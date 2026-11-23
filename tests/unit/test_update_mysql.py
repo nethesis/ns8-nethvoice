@@ -83,6 +83,7 @@ fi
                                  "UPDATE pjsip SET data = '90'"]:
                     self.assertEqual(mutation in calls, '--migrate' in options, mutation)
                 self.assertIn('INSERT INTO sipsettings', calls)
+                self.assertIn('CREATE TABLE IF NOT EXISTS `sync_status`', calls)
 
     def softphone_codec_calls(self, *options, **changes):
         for sql in (ROOT / 'mariadb/docker-entrypoint-initdb.d').glob('*.sql'):
