@@ -42,6 +42,7 @@ getFromRequest(request, 'rebranding_login_background_url', 'LOGIN_BACKGROUND_URL
 
 getFromRequest(request, 'rebranding_wizard_brand_name', 'WIZARD_BRAND_NAME', os.getenv('WIZARD_BRAND_NAME', ''))
 getFromRequest(request, 'rebranding_wizard_login_logo_url', 'WIZARD_LOGIN_LOGO_URL', os.getenv('WIZARD_LOGIN_LOGO_URL', ''))
+getFromRequest(request, 'rebranding_wizard_logo_light_url', 'WIZARD_LOGO_LIGHT_URL', os.getenv('WIZARD_LOGO_LIGHT_URL', ''))
 getFromRequest(request, 'rebranding_wizard_favicon_url', 'WIZARD_FAVICON_URL', os.getenv('WIZARD_FAVICON_URL', ''))
 getFromRequest(request, 'rebranding_wizard_login_background_url', 'WIZARD_LOGIN_BACKGROUND_URL', os.getenv('WIZARD_LOGIN_BACKGROUND_URL', ''))
 
