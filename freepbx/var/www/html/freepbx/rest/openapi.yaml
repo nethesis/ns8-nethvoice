@@ -2056,6 +2056,12 @@ paths:
                     nullable: true
         '400':
           description: Not a source URL or invalid door phone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoSourceError'
+        '429':
+          description: Too many reachability checks in the last minute
         '500':
           description: Internal server error
       operationId: post_cti_streaming_reachability
@@ -2158,7 +2164,12 @@ paths:
                 - type: string
                   description: Legacy Base64 image
         '400':
-          description: Invalid URL
+          description: Invalid URL, or invalid door phone (field `door_phone`
+            or `secret`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoSourceError'
         '500':
           description: Internal server error
       operationId: post_cti_sources_test
@@ -2191,8 +2202,11 @@ paths:
                   description: Return a VideoSourceCheck also for HTTP sources
                 door_phone:
                   type: string
-                  description: MAC of the door phone whose password is used
-                    when `secret` is empty, as for `POST /cti/streaming`
+                  description: MAC of the door phone of the source; without
+                    `secret` and with the door phone user name its generated
+                    password is used, only for an address the door phone
+                    registers from or when `door_phone_confirm_address` is
+                    true (400, field `secret`, otherwise)
                 door_phone_confirm_address:
                   type: boolean
                   description: The administrator confirms that the host of
