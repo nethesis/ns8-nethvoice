@@ -1166,6 +1166,12 @@
     "Click and hold to take current parking in call": "Clicca e tieni premuto per riprendere la chiamata parcheggiata"
   },
   "Devices": {
+    "Headset call controls": "Controlli di chiamata della cuffia",
+    "Headset call controls description": "Rispondi, chiudi, silenzia e metti in attesa le chiamate con i tasti di una cuffia USB.",
+    "Connect headset": "Collega cuffia",
+    "Disconnect headset": "Scollega cuffia",
+    "Headset in use": "In uso: {{name}}",
+    "No headset connected": "Nessuna cuffia collegata",
     "No keys found": "Nessun tasto trovato",
     "No devices available": "Nessun dispositivo disponibile",
     "Download app": "Scarica app",

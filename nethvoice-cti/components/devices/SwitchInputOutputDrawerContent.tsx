@@ -26,6 +26,7 @@ import { isEmpty } from 'lodash'
 import { setJSONItem } from '../../lib/storage'
 import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 import { useTheme } from '../../theme/Context'
+import { HeadsetCallControls } from './HeadsetCallControls'
 
 export interface SwitchInputOutputDrawerContentProps extends ComponentPropsWithRef<'div'> {
   config: any
@@ -459,6 +460,9 @@ export const SwitchInputOutputDrawerContent = forwardRef<
               </>
             )}
           </Listbox>
+
+          {/* Call controls of a USB headset */}
+          <HeadsetCallControls />
         </>
 
         {/* Inline notification */}
