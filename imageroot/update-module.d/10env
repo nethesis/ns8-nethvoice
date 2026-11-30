@@ -79,9 +79,10 @@ if 'NETHVOICE_USER_PORTAL_PASSWORD' in passwords:
 agent.unset_env('NETHVOICE_USER_PORTAL_USERNAME')
 agent.unset_env('NETHVOICE_USER_PORTAL_PASSWORD')
 
-# Set the brand site and docs static URLs
-agent.set_env('BRAND_SITE', 'https://www.nethesis.it/soluzioni/nethvoice')
-agent.set_env('BRAND_DOCS', 'https://docs.nethvoice.com/it/')
+if os.getenv('BRAND_SITE') is None:
+    agent.set_env('BRAND_SITE', 'https://www.nethesis.it/soluzioni/nethvoice')
+if os.getenv('BRAND_DOCS') in (None, 'https://docs.nethserver.org/projects/ns8/it/latest/nethvoice.html'):
+    agent.set_env('BRAND_DOCS', 'https://docs.nethvoice.com/it/')
 
 if os.getenv('NETHCTI_UI_PRODUCT_NAME') is None:
     agent.set_env('NETHCTI_UI_PRODUCT_NAME', os.getenv('BRAND_NAME', 'NethVoice CTI'))
