@@ -70,6 +70,26 @@ def test_v9_assets_are_mirrored_without_modifying_v8():
         assert (root/name).read_bytes()==(CONTRACT/name).read_bytes()
 
 
+@pytest.mark.asyncio
+async def test_attended_reason_guidance_survives_directory_delegation():
+    from voice_agent.tools import ToolRegistry
+    value = publication()
+    value['consultation'].update(mode='attended', phone=True, assistant_id='internal')
+    value['tool_bindings'][1]['config'].update(extensions_enabled=True, extension_allowlist=['extension:203'])
+    controller = AsyncMock()
+    registry = ToolRegistry(value, lambda: [{'id': 'extension:203', 'name': 'Alice'}], controller)
+    transfer = next(tool for tool in registry.advertised() if tool['name'] == 'nv_pbx_transfer_v3')
+    for guidance in (registry.transfer_confirmation_context(), await registry.routing_context(), transfer['description']):
+        assert 'name the person and give the reason in the same turn' in guidance
+        assert 'Look up the person by name and carry the reason through delegation' in guidance
+        assert 'Ask for the reason only when it is missing' in guidance
+    await registry.invoke('lookup', 'nv_pbx_find_destinations_v1', {'query': 'Alice'})
+    await registry.invoke('transfer', 'nv_pbx_transfer_v3', {
+        'destination_id': 'extension:203', 'confirmed': True, 'reason': 'about a quote',
+    })
+    controller.transfer.assert_awaited_once_with('extension:203', reason='about a quote')
+
+
 async def prepared(phone=True,chat=False):
     runtime,storage,controller,_=fixtures()
     call=await admit(runtime)
