@@ -95,7 +95,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
     ? [
         {
           id: 'remove',
-          label: t('common.remove'),
+          label: t('admin_control.revoke'),
           icon: faCircleMinus,
           danger: true,
           action: () => openFromMenu(() => emit('remove', admin)),

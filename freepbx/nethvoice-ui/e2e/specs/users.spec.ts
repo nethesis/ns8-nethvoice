@@ -2637,11 +2637,11 @@ test.describe('user accounts', () => {
       for (const [username, reason] of [
         [
           'a.miller',
-          'Only the superadmin can change the password of an administrator, disable it or delete it.',
+          'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
         ],
         [
           'c.davis',
-          "You can't change the password of, disable or delete a superadmin or an administrator of another PBX.",
+          "You can't change the password of, disable or delete a superadmin or a user with access to another PBX.",
         ],
       ]) {
         await openRowMenu(page, username)
@@ -2684,10 +2684,10 @@ test.describe('user accounts', () => {
       })
       await page.goto('./users/users')
 
-      await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Full access')
+      await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
       await openRowMenu(page, 'a.miller')
       await expect(page.getByTestId('account-restriction-a.miller')).toHaveText(
-        'Only the superadmin can change the password of an administrator, disable it or delete it.',
+        'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
       )
       await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeDisabled()
       await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled()
@@ -2726,7 +2726,7 @@ test.describe('user accounts', () => {
       await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
       await drawer.getByRole('button', { name: 'Change', exact: true }).click()
       await expect(drawer.getByTestId('change-password-error')).toContainText(
-        'Only the superadmin can change the password of an administrator, disable it or delete it.',
+        'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
       )
     })
   })
@@ -2742,9 +2742,9 @@ test.describe('user accounts', () => {
     })
     await page.goto('./users/users')
 
-    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
+    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Limited access')
     await expect(page.getByTestId('admin-badge-c.davis')).toHaveText('Superadmin')
-    await expect(page.getByTestId('admin-badge-d.jones')).toHaveText('Administrator of another PBX')
+    await expect(page.getByTestId('admin-badge-d.jones')).toHaveText('Access to another PBX')
   })
 
   test('a superadmin cannot act on domain administrators', async ({ page, mockApi }) => {
@@ -2776,7 +2776,7 @@ test.describe('user accounts', () => {
     for (const username of ['c.davis', 'd.jones']) {
       await openRowMenu(page, username)
       await expect(page.getByTestId(`account-restriction-${username}`)).toHaveText(
-        "You can't change the password of, disable or delete a superadmin or an administrator of another PBX.",
+        "You can't change the password of, disable or delete a superadmin or a user with access to another PBX.",
       )
       await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeDisabled()
       await page.keyboard.press('Escape')
@@ -2794,7 +2794,7 @@ test.describe('user accounts', () => {
       json: ACCOUNTS.map((account) => ({ ...account, admin_access: 'full_access' })),
     })
     await page.goto('./users/users')
-    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Full access')
+    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
     await openRowMenu(page, 'a.miller')
     await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeEnabled()
     await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeEnabled()

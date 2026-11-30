@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, test } from '../fixtures/mockApi'
 
 test.describe('shell', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
@@ -152,6 +152,23 @@ test.describe('shell', () => {
     await accountButtons.click()
     await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
   })
+
+  for (const [permissions, role] of [
+    [['superadmin'], 'Superadmin'],
+    [
+      ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'],
+      'Administrator',
+    ],
+    [['dashboard', 'users'], 'Limited access'],
+  ] as const) {
+    test(`shows the access ${role} in the account menu`, async ({ page, mockApi }) => {
+      mockPermissions(mockApi, [...permissions])
+      await page.goto('./dashboard')
+
+      await page.getByRole('button', { name: 'Open account menu' }).click()
+      await expect(page.getByTestId('account-role')).toHaveText(role)
+    })
+  }
 
   test('switches the theme from the account menu', async ({ page }) => {
     await page.goto('./dashboard')

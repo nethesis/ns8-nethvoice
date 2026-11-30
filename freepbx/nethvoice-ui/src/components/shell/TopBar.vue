@@ -31,6 +31,7 @@ import { useNotificationsStore } from '@/stores/notifications'
 import { LEGACY_WIZARD_URL } from '@/lib/config'
 import { useDashboardSubscription } from '@/queries/dashboard/subscription'
 import { usePermissions } from '@/queries/permissions/me'
+import { SECTIONS } from '@/lib/permissions/permissions'
 
 const emit = defineEmits<{ openSidebar: [] }>()
 
@@ -52,6 +53,18 @@ const { isSuperadmin, permissions } = usePermissions()
 const topBarButtonClasses =
   'flex rounded-full p-2.5 text-secondary-neutral hover:bg-elevation-2 hover:text-primary-neutral transition-colors duration-(--duration-small)'
 const shakeNotificationsIcon = ref(false)
+
+const roleLabel = computed(() => {
+  if (isSuperadmin.value) {
+    return t('shell.superadmin')
+  }
+  if (permissions.value.length === 0) {
+    return ''
+  }
+  return SECTIONS.every((section) => permissions.value.includes(section))
+    ? t('shell.administrator')
+    : t('shell.limited_access')
+})
 
 const initials = computed(() =>
   loginStore.username
@@ -250,7 +263,13 @@ function openNotificationsDrawer() {
                     <p class="text-primary-neutral text-sm font-medium">
                       {{ loginStore.username }}
                     </p>
-                    <p class="text-secondary-neutral text-xs">{{ $t('shell.administrator') }}</p>
+                    <p
+                      v-if="roleLabel"
+                      class="text-secondary-neutral text-xs"
+                      data-testid="account-role"
+                    >
+                      {{ roleLabel }}
+                    </p>
                   </div>
                   <hr class="my-1" />
                 </template>
