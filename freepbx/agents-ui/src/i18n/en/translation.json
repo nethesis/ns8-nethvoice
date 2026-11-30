@@ -505,11 +505,13 @@
     "transcription": "Call transcription",
     "transcriptionHelp": "Generated text can be incomplete or differ from what was heard. No audio recording is saved.",
     "providerWarningTitle": "Provider warning",
+    "playbackWarningTitle": "Audio playback warning",
     "events": {
       "provider_warning": "Provider warning"
     },
     "providerCodes": {
-      "input_audio_rate_limit_exceeded": "The provider dropped some caller audio because it arrived too fast"
+      "input_audio_rate_limit_exceeded": "The provider dropped some caller audio because it arrived too fast",
+      "media_output_degraded": "The PBX skipped some audio sent to the caller during a playback delay."
     }
   },
   "trunksPage": {

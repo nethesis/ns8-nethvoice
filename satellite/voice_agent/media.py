@@ -204,6 +204,7 @@ class AudioBridge:
         self.tasks = []
         self.stopped = False
         self.input_real_frames = self.input_silence_frames = 0
+        self.output_skipped_frames = 0
         self.max_input_gap_ms = self.max_real_input_gap_ms = 0
 
     def start(self):
@@ -248,7 +249,9 @@ class AudioBridge:
                 if self.stopped:
                     return
                 sent = await self.media.write(frame)
-                if sent and hasattr(self.provider, 'audio_played'):
+                if not sent:
+                    self.output_skipped_frames += 1
+                elif hasattr(self.provider, 'audio_played'):
                     self.provider.audio_played(frame)
                 deadline = max(deadline + FRAME_SECONDS, time.monotonic())
         except asyncio.CancelledError:

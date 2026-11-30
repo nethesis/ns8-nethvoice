@@ -505,11 +505,13 @@
     "transcription": "Trascrizione della chiamata",
     "transcriptionHelp": "Il testo generato può essere incompleto o diverso da quanto ascoltato. Non viene salvata alcuna registrazione audio.",
     "providerWarningTitle": "Avviso del provider",
+    "playbackWarningTitle": "Avviso sulla riproduzione audio",
     "events": {
       "provider_warning": "Avviso del provider"
     },
     "providerCodes": {
-      "input_audio_rate_limit_exceeded": "Il provider ha scartato parte dell'audio del chiamante perché arrivava troppo velocemente"
+      "input_audio_rate_limit_exceeded": "Il provider ha scartato parte dell'audio del chiamante perché arrivava troppo velocemente",
+      "media_output_degraded": "Durante un ritardo di riproduzione, il centralino ha saltato parte dell’audio in uscita verso chi chiamava."
     }
   },
   "trunksPage": {

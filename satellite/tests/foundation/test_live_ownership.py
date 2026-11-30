@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -26,6 +27,28 @@ async def test_zero_bridge_capacity_records_overload_before_native_fallback(monk
     controller.create_media_channel.assert_not_awaited()
     controller.set_variable.assert_any_await('test', 'VOICE_AGENT_CAPACITY_EXCEEDED', '1')
     controller.continue_channel.assert_awaited_once_with('test')
+
+
+@pytest.mark.asyncio
+async def test_skipped_playback_updates_activity_without_failing_the_call():
+    runtime, storage, controller = live_runtime()
+    runtime.converse = AsyncMock()
+    call = await admit(runtime)
+    bridge = SimpleNamespace(stopped=False, output_skipped_frames=1, input_real_frames=1,
+                             input_silence_frames=0, max_input_gap_ms=20, max_real_input_gap_ms=20)
+
+    async def stop():
+        bridge.stopped = True
+
+    bridge.stop = stop
+    call.audio_bridge = bridge
+    await runtime.quiesce_media(call)
+    await runtime.quiesce_media(call)
+    warnings = [event for event in runtime.monitoring.pending.values()
+                if event['event_type'] == 'provider_warning']
+    assert [event['provider_code'] for event in warnings] == ['media_output_degraded']
+    assert not call.terminal
+    await runtime.finish(call, 'completed')
 
 
 @pytest.mark.asyncio

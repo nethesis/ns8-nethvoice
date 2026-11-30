@@ -223,7 +223,9 @@ async def test_output_pump_only_counts_delivered_audio_and_reports_sustained_ove
     provider = SimpleNamespace(audio=audio, audio_played=played.append)
     media = SimpleNamespace(write=AsyncMock(side_effect=[False, True, ProviderError('media_backpressure')]))
 
-    await AudioBridge(media, provider, failed.append)._pump_output()
+    bridge = AudioBridge(media, provider, failed.append)
+    await bridge._pump_output()
 
     assert played == [frames[1]]
+    assert bridge.output_skipped_frames == 1
     assert failed == ['media_backpressure']

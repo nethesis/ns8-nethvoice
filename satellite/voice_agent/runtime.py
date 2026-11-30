@@ -987,6 +987,9 @@ class Runtime:
         if call.audio_bridge:
             bridge = call.audio_bridge
             if not bridge.stopped:
+                if bridge.output_skipped_frames and call.admitted:
+                    self.monitoring.emit(call.run_id, 'provider_warning', provider_code='media_output_degraded',
+                                         key='media-output-degraded', elapsed_ms=self.trace(call).elapsed())
                 marks = getattr(call.adapter, 'startup_marks', {})
                 timings = {key: self.trace(call).elapsed(at) for key, at in marks.items()}
                 LOG.info('Live audio run=%s startup_ms=%s real_frames=%d silence_frames=%d '

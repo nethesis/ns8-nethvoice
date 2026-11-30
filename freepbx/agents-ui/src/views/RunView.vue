@@ -350,7 +350,13 @@ const partial = computed(
         :key="code"
         data-testid="run-provider-warning"
         kind="info"
-        :title="t('runDetail.providerWarningTitle')"
+        :title="
+          t(
+            code === 'media_output_degraded'
+              ? 'runDetail.playbackWarningTitle'
+              : 'runDetail.providerWarningTitle',
+          )
+        "
         :description="warningText(code)"
       />
       <RouterLink

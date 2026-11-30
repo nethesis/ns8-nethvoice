@@ -17,7 +17,8 @@ const trace = [
   {event_id:'b',event_type:'trace_finished',span_id:'child',parent_span_id:'parent',phase:'provider_sideband',status:'failed',elapsed_ms:500,duration_ms:400,http_status:503,error_code:'provider_http_503',occurred_at:'2026-10-20 12:00:01'},
   {event_id:'c',event_type:'provider_warning',provider_code:'input_audio_rate_limit_exceeded',elapsed_ms:1500,occurred_at:'2026-10-20 12:00:02'},
   {event_id:'d',event_type:'consultation_announced',elapsed_ms:3000,occurred_at:'2026-10-20 12:00:03'},
-  {event_id:'e',event_type:'consultation_held',elapsed_ms:3100,occurred_at:'2026-10-20 12:00:03'}];
+  {event_id:'e',event_type:'consultation_held',elapsed_ms:3100,occurred_at:'2026-10-20 12:00:03'},
+  {event_id:'f',event_type:'provider_warning',provider_code:'media_output_degraded',elapsed_ms:5000,occurred_at:'2026-10-20 12:00:05'}];
 
 async function open(page: Page, language: string, run: Record<string, unknown>) {
   page.on('pageerror', error => {throw error;});
@@ -54,7 +55,10 @@ for (const scenario of [{language:'en',width:1440}, {language:'it',width:390}]) 
     await expect(summary).toContainText(en ? '20 Oct 2026, 14:00:00' : '20 ott 2026, 14:00:00');
     await expect(summary).toContainText(en ? '20 s' : '20 s');
     await expect(summary.getByRole('link',{name:en?'Open call record':'Apri il registro della chiamata'})).toHaveAttribute('href',/display=cdr/);
-    await expect(page.getByTestId('run-provider-warning')).toContainText(en ? 'The provider dropped some caller audio because it arrived too fast' : "Il provider ha scartato parte dell'audio del chiamante");
+    const warnings = page.getByTestId('run-provider-warning');
+    await expect(warnings.nth(0)).toContainText(en ? 'The provider dropped some caller audio because it arrived too fast' : "Il provider ha scartato parte dell'audio del chiamante");
+    await expect(warnings.nth(1)).toContainText(en ? 'Audio playback warning' : 'Avviso sulla riproduzione audio');
+    await expect(warnings.nth(1)).toContainText(en ? 'The PBX skipped some audio sent to the caller' : 'il centralino ha saltato parte dell’audio');
     await expect(page.getByRole('textbox',{name:en?'Call transcription':'Trascrizione della chiamata'})).toHaveValue(/Vorrei parlare con Matteo/);
     // Diagnostics stay collapsed until opened.
     await expect(page.getByTestId('trace-timeline')).toBeHidden();
