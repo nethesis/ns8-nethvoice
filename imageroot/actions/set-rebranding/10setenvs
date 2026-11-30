@@ -66,8 +66,10 @@ if 'system_id' in subscription:
         getFromRequest(request, 'rebranding_nethlink_company_url', 'NETHCTI_UI_COMPANY_URL', 'https://www.nethesis.it/')
         getFromRequest(request, 'rebranding_nethlink_company_url', 'NETHCTI_COMPANY_URL', 'https://www.nethesis.it/')
 
-        # QR codes open the rebranded mobile app only when the partner has one
-        agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if request.get('rebranding_mobile_app') else 'false')
+        # QR codes open the rebranded mobile app only when the partner has one.
+        # Older clients do not send the field: keep the current value.
+        if 'rebranding_mobile_app' in request:
+            agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if request['rebranding_mobile_app'] else 'false')
 
         # try to restart the service if needed
         agent.run_helper(*'systemctl --user try-restart nethcti-ui.service'.split()).check_returncode()

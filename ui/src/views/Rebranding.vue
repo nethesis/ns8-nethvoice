@@ -1200,8 +1200,11 @@ export default {
       return this.normalizeExternalUrl(this.nethlinkCompanyUrlPreview);
     },
     mobileAppId() {
-      // Acrobits Cloud ID that the CTI writes in the QR code
-      return (this.rebranding_brand_name?.trim() || "NethVoice").toUpperCase();
+      // Acrobits Cloud ID that the CTI writes in the QR code: the saved
+      // product name, which the Mobile App tab submits, not the one being typed
+      const savedBrandName =
+        this.savedRebrandingConfig.rebranding_brand_name?.trim();
+      return (savedBrandName || "NethVoice").toUpperCase();
     },
     nethlinkDockIconUrl() {
       return require("../assets/nethlink_dock_icon.svg");
