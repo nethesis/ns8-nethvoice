@@ -21,6 +21,8 @@ for key in ("satellite_call_transcription_enabled", "satellite_voicemail_transcr
         Path('transcription-refresh.pending').touch(mode=0o600)
 if "voice_agent_enabled" in request:
     agent.set_env("VOICE_AGENT_ENABLED", "true" if request["voice_agent_enabled"] else "false")
+if "voice_agent_live_ws_max_calls" in request:
+    agent.set_env("VOICE_AGENT_LIVE_WS_MAX_CALLS", str(request["voice_agent_live_ws_max_calls"]))
 if "chat_enabled" in request and request["chat_enabled"] != (env.get("CHAT_ENABLED") == "true"):
     Path('cti-chat-refresh.pending').touch(mode=0o600)
 if "satellite_call_transcription_enabled" in request:

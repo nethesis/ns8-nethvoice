@@ -241,6 +241,9 @@
   },
   "integrations": {
     "voice_agent_preview": "Voice agents preview",
+    "voice_agent_live_limit": "Concurrent GPT Live calls",
+    "voice_agent_live_limit_help": "The default of 2 includes callers and phone consultations. Set 0 to send all new GPT Live calls to fallback.",
+    "voice_agent_live_limit_invalid": "Enter a whole number from 0 to 32.",
     "disable_voice_agent_preview": "Disable voice agents preview",
     "disable_voice_agent_preview_description": "Calls routed to voice agents will follow their fallback destinations.",
     "disable_voice_agent_preview_button": "Disable preview",

@@ -99,6 +99,16 @@
                   $t("common.enabled")
                 }}</template>
               </NsToggle>
+              <NsTextInput
+                v-if="voiceAgentEnabled && voiceAgentLiveLimit !== null"
+                :label="$t('integrations.voice_agent_live_limit')"
+                v-model="voiceAgentLiveLimit"
+                type="number"
+                :helper-text="$t('integrations.voice_agent_live_limit_help')"
+                :invalid-message="error.voice_agent_live_ws_max_calls"
+                :disabled="loading.setIntegrations"
+                ref="voice_agent_live_ws_max_calls"
+              />
               <NsInlineNotification
                 v-if="applyStatus !== 'applied'"
                 :kind="applyStatus === 'failed' ? 'error' : 'info'"
@@ -352,6 +362,7 @@ export default {
       openaiApiKey: "",
       savedOpenaiKey: false,
       voiceAgentEnabled: false,
+      voiceAgentLiveLimit: null,
       savedVoiceAgentEnabled: false,
       voiceAgentPreviewImpact: null,
       showDisablePreviewModal: false,
@@ -375,6 +386,7 @@ export default {
         setIntegrations: "",
         deepgram_api_key: "",
         openai_api_key: "",
+        voice_agent_live_ws_max_calls: "",
         chat_retention_days: "",
         chat_upload_quota_mb: "",
         chat_upload_max_file_mb: "",
@@ -489,6 +501,11 @@ export default {
         integrations.satellite_call_summary_enabled || false;
       this.savedOpenaiKey = !!integrations.openai_api_key;
       this.voiceAgentEnabled = !!integrations.voice_agent_enabled;
+      this.voiceAgentLiveLimit = Number.isInteger(
+        integrations.voice_agent_live_ws_max_calls
+      )
+        ? String(integrations.voice_agent_live_ws_max_calls)
+        : null;
       this.savedVoiceAgentEnabled = this.voiceAgentEnabled;
       this.inheritedAgents =
         integrations.inherited_agents === undefined
@@ -555,6 +572,22 @@ export default {
       if (this.loading.setIntegrations || !this.validateChat()) {
         return;
       }
+      this.error.voice_agent_live_ws_max_calls = "";
+      const limit = Number(this.voiceAgentLiveLimit);
+      if (
+        this.voiceAgentEnabled &&
+        this.voiceAgentLiveLimit !== null &&
+        (String(this.voiceAgentLiveLimit).trim() === "" ||
+          !Number.isInteger(limit) ||
+          limit < 0 ||
+          limit > 32)
+      ) {
+        this.error.voice_agent_live_ws_max_calls = this.$t(
+          "integrations.voice_agent_live_limit_invalid"
+        );
+        this.focusElement("voice_agent_live_ws_max_calls");
+        return;
+      }
       if (this.savedVoiceAgentEnabled && !this.voiceAgentEnabled) {
         this.showDisablePreviewModal = true;
         return;
@@ -601,6 +634,10 @@ export default {
           action: taskAction,
           data: {
             voice_agent_enabled: this.voiceAgentEnabled,
+            ...(this.voiceAgentEnabled &&
+              this.voiceAgentLiveLimit !== null && {
+                voice_agent_live_ws_max_calls: Number(this.voiceAgentLiveLimit),
+              }),
             chat_enabled: this.isChatEnabled,
             ...(this.isChatEnabled && {
               chat_retention_days: Number(this.chatRetentionDays),

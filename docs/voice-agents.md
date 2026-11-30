@@ -140,9 +140,11 @@ validated snapshot before opening any paid provider session. Signed SIP webhooks
 are accepted only at `/satellite-webhooks/openai` and `/satellite-webhooks/grok`,
 with original-byte verification, replay bounds and pending-call correlation.
 The private readiness endpoint requires authentication and binds to loopback.
-Incoming GPT-Live calls and consultations share a default limit of two and obey
-a global ceiling. At capacity, the call records the capacity outcome and follows
-the native fallback. Satellite requests a localized notice before the hard call deadline. Missing or
+Incoming GPT-Live calls and phone consultations share a default limit of two.
+Administrators can set the limit in Integrations from zero to 32. Zero sends all
+new GPT-Live calls to their native fallback. At capacity, incoming calls hear a
+busy announcement and follow their native fallback with the capacity outcome in
+Activity. Satellite requests a localized notice before the hard call deadline. Missing or
 delayed playback never extends that deadline. ARI disconnect takes the native
 fallback when Asterisk REST remains reachable. New admissions resume after
 reconnect.

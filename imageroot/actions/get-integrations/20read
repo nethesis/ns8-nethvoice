@@ -9,6 +9,7 @@ import json
 import sys
 import os
 from pathlib import Path
+import re
 import subprocess
 
 import agent
@@ -30,6 +31,8 @@ config = {
 }
 
 config['voice_agent_enabled'] = os.getenv('VOICE_AGENT_ENABLED', '').lower() == 'true'
+live_limit = os.getenv('VOICE_AGENT_LIVE_WS_MAX_CALLS') or '2'
+config['voice_agent_live_ws_max_calls'] = min(int(live_limit), 32) if re.fullmatch(r'[0-9]{1,2}', live_limit) else 0
 config['satellite_apply_status'] = ('pending' if any(Path('satellite-apply.' + name).exists() for name in ('pending', 'running'))
                                     else 'failed' if Path('satellite-apply.failed').exists() else 'applied')
 config['satellite_apply_error'] = None

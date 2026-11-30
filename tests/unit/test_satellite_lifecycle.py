@@ -365,10 +365,25 @@ def test_integrations_only_runs_chat_actions_for_chat_changes(tmp_path, monkeypa
 
     save(voice_agent_enabled=True, chat_enabled=True, chat_retention_days=365)
     assert not Path('calls').exists()
+    save(voice_agent_live_ws_max_calls=4)
+    assert env['VOICE_AGENT_LIVE_WS_MAX_CALLS'] == '4' and not Path('calls').exists()
     save(chat_retention_days=42)
     assert Path('calls').read_text().splitlines() == ['46chat']
     save(chat_enabled=False)
     assert Path('calls').read_text().splitlines() == ['46chat', '45chat_routes', '46chat', 'systemctl']
+
+
+@pytest.mark.parametrize('value, expected', [(None, 2), ('0', 0), ('4', 4), ('99', 32), ('invalid', 0)])
+def test_integrations_reads_effective_live_limit(installation, monkeypatch, capsys, value, expected):
+    if value is None:
+        monkeypatch.delenv('VOICE_AGENT_LIVE_WS_MAX_CALLS', raising=False)
+    else:
+        monkeypatch.setenv('VOICE_AGENT_LIVE_WS_MAX_CALLS', value)
+    runpy.run_path(str(ROOT / 'actions/get-integrations/20read'))
+    result = json.loads(capsys.readouterr().out)
+    output_schema = json.loads((ROOT / 'actions/get-integrations/validate-output.json').read_text())
+    Draft7Validator(output_schema).validate(result)
+    assert result['voice_agent_live_ws_max_calls'] == expected
 
 
 def test_chat_action_publishes_enabled_marker(installation, tmp_path, monkeypatch):

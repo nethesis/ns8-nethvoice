@@ -187,6 +187,9 @@
   },
   "integrations": {
     "voice_agent_preview": "Anteprima agenti vocali",
+    "voice_agent_live_limit": "Chiamate GPT Live simultanee",
+    "voice_agent_live_limit_help": "Il valore predefinito è 2 e include chiamate e consultazioni telefoniche. Imposta 0 per inviare tutte le nuove chiamate GPT Live alla destinazione alternativa.",
+    "voice_agent_live_limit_invalid": "Inserisci un numero intero da 0 a 32.",
     "disable_voice_agent_preview": "Disabilita anteprima agenti vocali",
     "disable_voice_agent_preview_description": "Le chiamate dirette agli agenti vocali seguiranno le rispettive destinazioni alternative.",
     "disable_voice_agent_preview_button": "Disabilita anteprima",

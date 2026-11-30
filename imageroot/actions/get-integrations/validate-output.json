@@ -29,6 +29,7 @@
     ],
     "properties": {
         "voice_agent_enabled": {"type": "boolean"},
+        "voice_agent_live_ws_max_calls": {"type": "integer", "minimum": 0, "maximum": 32},
         "satellite_apply_status": {"enum": ["applied", "pending", "failed"]},
         "satellite_apply_error": {"enum": [null, "apply_failed", "port_allocation_failed", "unsupported_development_database",
                                            "runtime_initialization_failed", "voice_agent_runtime_not_ready"]},
