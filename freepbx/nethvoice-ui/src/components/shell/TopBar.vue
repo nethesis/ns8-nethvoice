@@ -48,7 +48,7 @@ const { state: subscriptionState } = useDashboardSubscription()
 const isEnterprise = computed(() => subscriptionState.value.data?.plan === 'enterprise')
 const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
-const { isSuperadmin, permissions } = usePermissions()
+const { can, isSuperadmin, permissions } = usePermissions()
 
 const topBarButtonClasses =
   'flex rounded-full p-2.5 text-secondary-neutral hover:bg-elevation-2 hover:text-primary-neutral transition-colors duration-(--duration-small)'
@@ -84,6 +84,10 @@ const accountMenuOptions = computed(() => [
           icon: faCircleUser,
           action: () => router.push({ name: 'account' }),
         },
+      ]
+    : []),
+  ...(can('settings')
+    ? [
         {
           id: 'settings',
           label: t('settings.title'),

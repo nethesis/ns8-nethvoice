@@ -422,6 +422,94 @@ paths:
               schema:
                 $ref: '#/components/schemas/TwoFactorError'
       operationId: post_me_2fa_disable
+  /me/password:
+    get:
+      summary: Tell whether the signed-in administrator can change their password.
+      tags:
+      - Account
+      description: The password cannot be changed here when the user domain is
+        external. API keys cannot call it.
+      security:
+      - FreePBXAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersDomainStatus'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_me_password
+  /me/change-password:
+    post:
+      summary: Change the password of the signed-in administrator.
+      tags:
+      - Account
+      description: The current password is checked by the user domain with the
+        limits of `/signin`, and a wrong one answers 400, never 401. The new password
+        must follow the password policy of the user domain, or the default rules when
+        the policy cannot be read, and is changed by the user domain with the session
+        of the administrator. The session of the new UI stays valid. API keys cannot
+        call it.
+      security:
+      - FreePBXAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeOwnPassword'
+      responses:
+        '204':
+          description: Changed
+        '400':
+          description: '`invalid_request` or `incorrect_password` (field `current_password`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeOwnPasswordError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`domain_not_manageable`: the user domain is external'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeOwnPasswordError'
+        '422':
+          description: '`password_same`, `password_complexity`, `password_history`,
+            `password_minimum_age` or `password_rejected` (field `new_password`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeOwnPasswordError'
+        '429':
+          description: '`too_many_attempts`: too many wrong passwords'
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next attempt.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeOwnPasswordError'
+        '503':
+          description: '`domain_unavailable` or `throttle_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeOwnPasswordError'
+      operationId: post_me_change_password
   /testauth:
     post:
       summary: Validate FreePBX credentials and disclose the shared secret.
@@ -7390,6 +7478,43 @@ components:
             once.
           items:
             type: string
+    ChangeOwnPassword:
+      type: object
+      required:
+      - current_password
+      - new_password
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+    ChangeOwnPasswordError:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          enum:
+          - invalid_request
+          - incorrect_password
+          - domain_not_manageable
+          - password_same
+          - password_complexity
+          - password_history
+          - password_minimum_age
+          - password_rejected
+          - too_many_attempts
+          - domain_unavailable
+          - throttle_unavailable
+        message:
+          type: string
+        field:
+          type: string
     TwoFactorDisable:
       type: object
       required:
@@ -9969,6 +10094,8 @@ components:
 tags:
 - name: API keys
   description: Personal API keys of the administrators, for external applications.
+- name: Account
+  description: The account of the signed-in administrator.
 - name: AdminPhone
   description: Service WebRTC extension used by the administrator to place test calls.
 - name: Admins

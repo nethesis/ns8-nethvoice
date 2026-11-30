@@ -54,45 +54,53 @@ const mockKeys = (mockApi: MockApi, initial: Key[] = []) => {
   return keys
 }
 
-test.describe('settings, API keys', () => {
+test.describe('account, API keys', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
-    mockApi.on('GET', '/freepbx/rest/settings/languages', {
-      json: { it: { default: false }, en: { default: true } },
-    })
+    mockApi
+      .on('GET', '/freepbx/rest/me/2fa', { json: { enabled: false } })
+      .on('GET', '/freepbx/rest/me/password', { json: { manageable: true, reason: null } })
   })
 
-  test('shows the General and API keys tabs to a superadmin', async ({ page, mockApi }) => {
+  test('shows the General and API keys tabs of the account', async ({ page, mockApi }) => {
     mockKeys(mockApi)
-    await page.goto('./settings')
+    await page.goto('./account')
 
     await expect(page.getByRole('link', { name: 'General' })).toBeVisible()
     await page.getByRole('link', { name: 'API keys' }).click()
 
-    await expect(page).toHaveURL(/\/settings\/api-keys$/)
+    await expect(page).toHaveURL(/\/account\/api-keys$/)
     await expect(page.getByText('No API keys configured')).toBeVisible()
     await expect(page.getByText("You haven't created any API keys yet.")).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Filter API keys' })).toHaveCount(0)
   })
 
-  test('shows only the API keys to an administrator without the Settings section', async ({
+  test('shows the API keys to an administrator without the Settings section', async ({
     page,
     mockApi,
   }) => {
     mockPermissions(mockApi, ['users'], 'alice')
     mockKeys(mockApi)
-    await page.goto('./settings')
+    await page.goto('./account/api-keys')
 
     await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'General' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'General' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
     expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
+  })
+
+  test('opens the API keys of the account from the previous address', async ({ page, mockApi }) => {
+    mockKeys(mockApi)
+    await page.goto('./settings/api-keys')
+
+    await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
+    await expect(page.getByText('No API keys configured')).toBeVisible()
   })
 
   test('creates a key, shows it once and copies it', async ({ page, mockApi, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     mockKeys(mockApi)
-    await page.goto('./settings/api-keys')
+    await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
 
     const drawer = page.getByRole('dialog')
@@ -139,7 +147,7 @@ test.describe('settings, API keys', () => {
       status: 400,
       json: { code: 'incorrect_password', message: 'Incorrect password', field: 'password' },
     })
-    await page.goto('./settings/api-keys')
+    await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
     const drawer = page.getByRole('dialog')
     await drawer.getByRole('textbox', { name: 'Name' }).fill('CRM')
@@ -148,7 +156,7 @@ test.describe('settings, API keys', () => {
 
     await expect(drawer.getByText('Incorrect password')).toBeVisible()
     await expect(drawer.getByLabel('Account password')).toBeFocused()
-    await expect(page).toHaveURL(/\/settings\/api-keys$/)
+    await expect(page).toHaveURL(/\/account\/api-keys$/)
     expect(mockApi.callsTo('GET', '/freepbx/rest/logout')).toHaveLength(0)
   })
 
@@ -158,7 +166,7 @@ test.describe('settings, API keys', () => {
       status: 409,
       json: { code: 'max_keys_reached', message: 'limit', field: 'limit', value: '5' },
     })
-    await page.goto('./settings/api-keys')
+    await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
     const drawer = page.getByRole('dialog')
     await drawer.getByRole('textbox', { name: 'Name' }).fill('Sixth')
@@ -182,7 +190,7 @@ test.describe('settings, API keys', () => {
       key('Expired', { expires_at: '2026-11-02T00:00:00Z' }),
       key('Billing', { mode: 'write', last_used_at: '2026-11-29T08:00:00Z' }),
     ])
-    await page.goto('./settings/api-keys')
+    await page.goto('./account/api-keys')
 
     const rows = page.getByTestId('api-key-row')
     await expect(rows).toHaveCount(3)
@@ -216,7 +224,7 @@ test.describe('settings, API keys', () => {
   test('keeps the keys on screen when the revocation fails', async ({ page, mockApi }) => {
     mockKeys(mockApi, [key('Billing')])
     mockApi.on('DELETE', `${KEYS_PATH}/:id`, { status: 404, json: { code: 'not_found' } })
-    await page.goto('./settings/api-keys')
+    await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Revoke Billing' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click()
 

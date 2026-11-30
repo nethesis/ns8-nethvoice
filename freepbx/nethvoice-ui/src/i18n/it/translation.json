@@ -1920,8 +1920,6 @@
     "admin_password_changed": "Password aggiornata",
     "admin_password_changed_description": "La password amministratore è stata aggiornata. Usala dal prossimo accesso.",
     "cannot_change_admin_password": "Impossibile cambiare la password amministratore",
-    "tab_general": "Generale",
-    "tab_api_keys": "API key",
     "api_keys": {
       "api_keys": "API key",
       "description": "Le API key permettono ad applicazioni esterne (CRM, gestionali, …) di autenticarsi alle API del centralino per tuo conto senza accesso interattivo. Una key non può mai fare più di quanto permettono i tuoi permessi. Trattale come password.",
@@ -1976,7 +1974,10 @@
       "cannot_copy_description": "Il browser non ha consentito la copia. Copia la key mostrata sopra, poi chiudi.",
       "key_created_warning_title": "Non vedrai più questa key",
       "key_created_warning_description": "Per sicurezza, la key completa viene mostrata una sola volta. Se la perdi, revocala e creane una nuova."
-    }
+    },
+    "legacy_admin_password": "Password dell'account admin del vecchio wizard",
+    "legacy_admin_password_description": "L'account admin locale è usato dall'interfaccia precedente e dalle integrazioni legacy.",
+    "legacy_admin_password_changed_description": "La password dell'account admin del vecchio wizard è stata aggiornata"
   },
   "setup": {
     "progress": "Avanzamento della configurazione",
@@ -2544,7 +2545,39 @@
       "disable_confirmation": "Gli accessi chiederanno solo la password, anche in {cti} e NethLink, e ogni sessione di {cti} e NethLink verrà chiusa.",
       "disabled_title": "Autenticazione a due fattori disabilitata",
       "disabled_description": "Gli accessi chiedono solo la password"
-    }
+    },
+    "general": "Generale",
+    "api_keys": "API key",
+    "change_password": "Cambia password",
+    "current_password": "Password attuale",
+    "new_password": "Nuova password",
+    "confirm_password": "Conferma password",
+    "current_password_required": "Inserisci la password attuale",
+    "new_password_required": "Inserisci la nuova password",
+    "confirm_password_required": "Conferma la nuova password",
+    "passwords_do_not_match": "Le password non corrispondono",
+    "new_password_must_be_different_from_current": "La nuova password deve essere diversa dalla password attuale",
+    "new_password_requirements_not_met": "Scegli una password che soddisfi tutti i requisiti",
+    "current_password_incorrect_password": "La password attuale non è corretta",
+    "new_password_same": "La nuova password deve essere diversa dalla password attuale",
+    "new_password_complexity": "La password non rispetta le regole di complessità del provider di account",
+    "new_password_history": "Questa password è stata usata di recente. Scegline una diversa.",
+    "new_password_minimum_age": "La password è stata cambiata troppo di recente. Riprova più tardi.",
+    "new_password_rejected": "La password non rispetta le regole del provider di account",
+    "password_requirements": {
+      "min_length": "Almeno {minLength} caratteri",
+      "uppercase": "Almeno una lettera maiuscola (A-Z)",
+      "lowercase": "Almeno una lettera minuscola (a-z)",
+      "number": "Almeno un numero (0-9)",
+      "special": "Almeno un carattere speciale (!{'@'}#$%…)",
+      "requirement_met": "Requisito soddisfatto",
+      "requirement_not_met": "Requisito non soddisfatto"
+    },
+    "password_changed": "Password cambiata",
+    "password_changed_description": "La tua password è stata cambiata",
+    "cannot_change_password": "Impossibile cambiare password",
+    "password_change_disabled": "La modifica della password è disabilitata",
+    "password_change_disabled_external_description": "Il tuo account appartiene a un provider di account esterno. Cambia la password dove è gestito il provider di account."
   },
   "ne_stepper": {
     "step": "Passo"

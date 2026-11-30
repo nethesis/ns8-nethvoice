@@ -188,6 +188,46 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/me/password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Tell whether the signed-in administrator can change their password.
+     * @description The password cannot be changed here when the user domain is external. API keys cannot call it.
+     */
+    get: operations['get_me_password']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/change-password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Change the password of the signed-in administrator.
+     * @description The current password is checked by the user domain with the limits of `/signin`, and a wrong one answers 400, never 401. The new password must follow the password policy of the user domain, or the default rules when the policy cannot be read, and is changed by the user domain with the session of the administrator. The session of the new UI stays valid. API keys cannot call it.
+     */
+    post: operations['post_me_change_password']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/testauth': {
     parameters: {
       query?: never
@@ -3823,6 +3863,29 @@ export interface components {
       /** @description One-time codes to sign in without the device, shown only once. */
       recovery_codes: string[]
     }
+    ChangeOwnPassword: {
+      /** Format: password */
+      current_password: string
+      /** Format: password */
+      new_password: string
+    }
+    ChangeOwnPasswordError: {
+      /** @enum {string} */
+      code:
+        | 'invalid_request'
+        | 'incorrect_password'
+        | 'domain_not_manageable'
+        | 'password_same'
+        | 'password_complexity'
+        | 'password_history'
+        | 'password_minimum_age'
+        | 'password_rejected'
+        | 'too_many_attempts'
+        | 'domain_unavailable'
+        | 'throttle_unavailable'
+      message?: string
+      field?: string
+    }
     TwoFactorDisable: {
       /** Format: password */
       password: string
@@ -5493,6 +5556,113 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+    }
+  }
+  get_me_password: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UsersDomainStatus']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+    }
+  }
+  post_me_change_password: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeOwnPassword']
+      }
+    }
+    responses: {
+      /** @description Changed */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `invalid_request` or `incorrect_password` (field `current_password`) */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChangeOwnPasswordError']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `domain_not_manageable`: the user domain is external */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChangeOwnPasswordError']
+        }
+      }
+      /** @description `password_same`, `password_complexity`, `password_history`, `password_minimum_age` or `password_rejected` (field `new_password`) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChangeOwnPasswordError']
+        }
+      }
+      /** @description `too_many_attempts`: too many wrong passwords */
+      429: {
+        headers: {
+          /** @description Seconds to wait before the next attempt. */
+          'Retry-After'?: number
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChangeOwnPasswordError']
+        }
+      }
+      /** @description `domain_unavailable` or `throttle_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ChangeOwnPasswordError']
         }
       }
     }

@@ -35,7 +35,7 @@ import {
   validateApiKeyForm,
   type ApiKeyForm,
   type ApiKeyFormField,
-} from '@/lib/settings/apiKeys'
+} from '@/lib/account/apiKeys'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
 const { isShown = false } = defineProps<{ isShown: boolean }>()

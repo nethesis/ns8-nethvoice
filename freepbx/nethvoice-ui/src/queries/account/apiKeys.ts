@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { defineQuery, useQuery } from '@pinia/colada'
-import { API_KEYS_KEY, getApiKeys } from '@/lib/settings/apiKeys'
+import { API_KEYS_KEY, getApiKeys } from '@/lib/account/apiKeys'
 import { useLoginStore } from '@/stores/login'
 
 export const useApiKeys = defineQuery(() => {
