@@ -676,7 +676,7 @@
       "other_technology_read_only": "Questo trunk usa la tecnologia {technology} e si può modificare solo dalle impostazioni avanzate.",
       "read_only": "Sola lettura",
       "cannot_load_gateways": "Impossibile recuperare i gateway, quindi i loro trunk potrebbero comparire anche qui",
-      "trunk_name_placeholder": "es. Ingresso",
+      "trunk_name_placeholder": "es. TWT-0212345678",
       "phone_number_placeholder": "es. +39 02 1234567",
       "username_placeholder": "es. account_98765",
       "filter_trunks": "Filtra trunk VoIP",

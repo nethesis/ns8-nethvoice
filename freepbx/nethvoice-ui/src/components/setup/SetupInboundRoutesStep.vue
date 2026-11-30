@@ -8,8 +8,10 @@ import SetupStepLayout from './SetupStepLayout.vue'
 import CreateInboundRouteButton from '@/components/routes/CreateInboundRouteButton.vue'
 import InboundRoutesTable from '@/components/routes/InboundRoutesTable.vue'
 import { useSetupNavigation } from '@/composables/useSetupNavigation'
+import { usePermissions } from '@/queries/permissions/me'
 
 const { advancing, goToNextStep } = useSetupNavigation('inbound-routes')
+const { isSuperadmin } = usePermissions()
 </script>
 
 <template>
@@ -20,13 +22,13 @@ const { advancing, goToNextStep } = useSetupNavigation('inbound-routes')
     @next="goToNextStep()"
   >
     <template #description>
-      <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-        <p class="text-secondary-neutral max-w-3xl">
-          {{ $t('setup.inbound_routes.description_line_1') }}<br />
-          {{ $t('setup.inbound_routes.description_line_2') }}
-        </p>
-        <CreateInboundRouteButton kind="secondary" size="md" />
-      </div>
+      <p class="text-secondary-neutral max-w-3xl">
+        {{ $t('setup.inbound_routes.description_line_1') }}<br />
+        {{ $t('setup.inbound_routes.description_line_2') }}
+      </p>
+    </template>
+    <template v-if="isSuperadmin" #actions>
+      <CreateInboundRouteButton kind="secondary" size="md" />
     </template>
     <InboundRoutesTable />
   </SetupStepLayout>

@@ -193,6 +193,10 @@ const isConfigured = (username: string) => {
   return draft !== '' && !issueFor(username)
 }
 
+const configuredUsersCount = computed(
+  () => users.value.filter((user) => isConfigured(user.username)).length,
+)
+
 const hasIssues = computed(() => Object.keys(draftIssues.value).length > 0)
 
 function setDraft(username: string, value: string) {
@@ -397,10 +401,12 @@ function provisionAndContinue() {
       failedUsername = error instanceof ProvisioningError ? error.username : ''
 
       if (error instanceof ProvisioningError && error.phase === 'extension') {
-        const kind = getExtensionErrorKind(error.cause)
-
-        if (kind === 'in_use') {
-          serverIssues.value = { ...serverIssues.value, [error.username]: 'users.extension_in_use' }
+        serverIssues.value = {
+          ...serverIssues.value,
+          [error.username]:
+            getExtensionErrorKind(error.cause) === 'in_use'
+              ? 'users.extension_in_use'
+              : 'users.step_failed_extension',
         }
       }
       notificationsStore.createNotification({
@@ -555,7 +561,10 @@ function provisionAndContinue() {
             </h2>
             <p class="text-tertiary-neutral text-sm" data-testid="users-counter">
               {{
-                t('users.configured_counter', { configured: configuredCount, total: users.length })
+                t('users.configured_counter', {
+                  configured: configuredUsersCount,
+                  total: users.length,
+                })
               }}
             </p>
           </div>
@@ -593,6 +602,7 @@ function provisionAndContinue() {
                   :model-value="drafts[user.username] ?? ''"
                   :placeholder="t('users.extension_placeholder')"
                   :invalid-message="issueFor(user.username)"
+                  :aria-invalid="issueFor(user.username) ? 'true' : undefined"
                   :aria-label="t('setup.users.extension_of', { name: user.displayName })"
                   :disabled="advancing"
                   inputmode="numeric"

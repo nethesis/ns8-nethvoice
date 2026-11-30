@@ -474,7 +474,7 @@ const {
     const created = await createUser(
       newUser,
       isSetup.value
-        ? { ...settings, extension: newUser.extension, voicemail: false, devices: [] }
+        ? { ...settings, extension: newUser.extension, voicemail: false, devices: ['webrtc'] }
         : settings,
     )
 

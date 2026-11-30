@@ -168,6 +168,38 @@ test.describe('trunks: physical', () => {
     expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')).toHaveLength(0)
   })
 
+  test('clears the error of a field as soon as it changes', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/physical')
+
+    await page.getByRole('button', { name: 'Create physical trunk' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(page.getByText('Choose a manufacturer')).toBeVisible()
+    await expect(page.getByText('Enter the MAC address')).toBeVisible()
+
+    await page.getByText('Grandstream', { exact: true }).last().click()
+    await expect(page.getByText('Choose a manufacturer')).toHaveCount(0)
+    await page.getByRole('combobox', { name: 'Device model' }).click()
+    await page.getByRole('option', { name: /ht802/ }).click()
+    await expect(page.getByText('Choose a model', { exact: true })).toHaveCount(0)
+    await page.getByRole('textbox', { name: 'MAC address' }).fill('02:2a:3b:4c:5d:6e')
+    await expect(page.getByText('Enter the MAC address')).toHaveCount(0)
+    await expect(page.getByText('Enter the IP address')).toBeVisible()
+
+    await page.getByRole('textbox', { name: 'Device IP address' }).fill('192.168.10.24')
+    await page.getByRole('textbox', { name: 'Subnet mask' }).fill('255.255.255.0')
+    await page.getByRole('textbox', { name: 'Network gateway' }).fill('192.168.10.1')
+    await page.getByRole('combobox', { name: 'Port FXS 2' }).click()
+    await page.getByRole('option', { name: /c\.davis \(301\)/ }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(page.getByText('Assign the previous ports first')).toBeVisible()
+
+    await page.getByRole('combobox', { name: 'Port FXS 2' }).click()
+    await page.getByRole('option', { name: /a\.miller \(300\)/ }).click()
+    await expect(page.getByText('Assign the previous ports first')).toHaveCount(0)
+    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')).toHaveLength(0)
+  })
+
   test('creates an ISDN gateway', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
     mockApi.on('POST', '/freepbx/rest/devices/gateways', {

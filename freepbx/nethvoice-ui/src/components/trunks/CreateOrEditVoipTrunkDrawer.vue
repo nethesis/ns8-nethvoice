@@ -287,18 +287,42 @@ watch(
   },
 )
 
-watch(
-  () =>
-    isEditing.value || usesNameAsUsername(form.value.provider)
-      ? ''
-      : getSuggestedTrunkName(selectedProvider.value?.name ?? '', form.value.phoneNumber),
-  (suggestion) => {
-    if (isShown && form.value.name === suggestedName.value) {
-      form.value.name = suggestion
-      suggestedName.value = suggestion
-    }
-  },
+const nameSuggestion = computed(() =>
+  isEditing.value || usesNameAsUsername(form.value.provider)
+    ? ''
+    : getSuggestedTrunkName(selectedProvider.value?.name ?? '', form.value.phoneNumber),
 )
+
+watch(nameSuggestion, (suggestion) => {
+  if (isShown && (form.value.name === suggestedName.value || form.value.name.trim() === '')) {
+    form.value.name = suggestion
+    suggestedName.value = suggestion
+  }
+})
+
+function trimOrRestoreName() {
+  form.value.name = form.value.name.trim()
+
+  if (form.value.name === '' && nameSuggestion.value) {
+    form.value.name = nameSuggestion.value
+    suggestedName.value = nameSuggestion.value
+  }
+}
+
+function clearIssue(field: VoipTrunkField) {
+  if (validationIssues.value[field]) {
+    validationIssues.value = Object.fromEntries(
+      Object.entries(validationIssues.value).filter(([key]) => key !== field),
+    )
+  }
+}
+
+for (const field of FIELD_ORDER) {
+  watch(
+    () => form.value[field],
+    () => clearIssue(field),
+  )
+}
 
 function validate(): boolean {
   validationIssues.value = validateVoipTrunkForm(form.value, {
@@ -418,7 +442,7 @@ function issue(field: VoipTrunkField): string {
           :invalid-message="issue('name')"
           :disabled="saving || isEditing"
           :maxlength="TRUNK_NAME_MAX_LENGTH"
-          @blur="form.name = form.name.trim()"
+          @blur="trimOrRestoreName"
         />
         <NeTextInput
           ref="phoneNumberRef"

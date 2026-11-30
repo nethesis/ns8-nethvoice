@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useMutation, useQueryCache } from '@pinia/colada'
@@ -64,6 +64,7 @@ const { state: inboundState, refetch: refetchInbound } = useInboundRoutes()
 const { state: outboundState, refetch: refetchOutbound } = useOutboundRoutes()
 
 const isFinishModalShown = ref(false)
+const finishDescriptionRef = useTemplateRef<HTMLElement>('finishDescriptionRef')
 
 const { country } = usePbxCountry({ remember: false })
 
@@ -150,6 +151,13 @@ function askToCompleteSetup() {
   if (!completing.value) {
     isFinishModalShown.value = true
   }
+}
+
+function focusFinishCancel() {
+  setTimeout(() => {
+    const buttons = finishDescriptionRef.value?.closest('form')?.querySelectorAll('button')
+    buttons?.[buttons.length - 1]?.focus()
+  })
 }
 
 function completeSetup() {
@@ -328,8 +336,9 @@ function completeSetup() {
     :close-aria-label="t('common.close')"
     @close="isFinishModalShown = false"
     @primary-click="completeSetup"
+    @show="focusFinishCancel"
   >
-    <p>
+    <p ref="finishDescriptionRef">
       {{
         t('setup.summary.finish_setup_description', {
           brand: runtimeConfigStore.config.brandName,
