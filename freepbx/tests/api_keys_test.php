@@ -347,7 +347,8 @@ $tests['a bearer API key takes only the key path of the authenticator'] = functi
     [$status, $body] = call($app, 'GET', ['Authorization' => 'Bearer ' . $token] + $boss);
     check($status === 200 && $body['user'] === 'alice', 'the key must win over the session headers: ' . json_encode($body));
     $invalid = [401, ['error' => 'Unauthorized: invalid api key']];
-    foreach (['Bearer nvk_garbage', 'Bearer ' . substr($token, 0, -1) . '0', 'Bearer nvk_'] as $header) {
+    $wrong = substr($token, 0, -1) . (substr($token, -1) === '0' ? '1' : '0');
+    foreach (['Bearer nvk_garbage', 'Bearer ' . $wrong, 'Bearer nvk_'] as $header) {
         [$status, $body] = call($app, 'GET', ['Authorization' => $header] + $boss);
         check([$status, $body] === $invalid, 'a bad key must not fall back to the session headers: ' . json_encode([$status, $body]));
     }
