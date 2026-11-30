@@ -173,7 +173,8 @@ class Consultations:
                     try:
                         await self.phone(c)
                     except CapacityExceeded:
-                        raise
+                        c.failure_reason = 'capacity_exceeded'
+                        self.emit(c, 'phone_failed', c.failure_reason)
                     except Exception:
                         if c.releasing or c.uncertain:
                             raise
@@ -191,8 +192,7 @@ class Consultations:
                     await self.resolve(c, 'unavailable')
         except CapacityExceeded:
             c.failure_reason = 'capacity_exceeded'
-            self.emit(c, 'unavailable', c.failure_reason)
-            await self.runtime.finish(c.caller, 'fallback', c.failure_reason, fallback=True)
+            await self.resolve(c, 'unavailable')
         except TimeoutError:
             c.failure_reason = 'consultation_' + c.stage + '_timeout'
             await self.resolve(c, 'timed_out')

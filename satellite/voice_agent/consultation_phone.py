@@ -84,9 +84,25 @@ class PhoneConsultation:
         self.cleanup_task = None
 
     async def ring(self, seconds, connect_only=False):
-        c = self.consultation
         if seconds <= 0:
             return False
+        if not connect_only:
+            from .consultation import CapacityExceeded
+            adapter = self.consultation.caller.assistant_binding['adapter']
+            if not self.runtime.capacity_available(adapter):
+                raise CapacityExceeded()
+            self.runtime.reserved_adapters[self.channel] = adapter
+        try:
+            answered = await self._ring_and_wait(seconds)
+        finally:
+            self.runtime.reserved_adapters.pop(self.channel, None)
+        if answered and not connect_only:
+            self.consultation.stage = 'provider'
+            await self.start_assistant()
+        return answered
+
+    async def _ring_and_wait(self, seconds):
+        c = self.consultation
         self.coordinator.channels[self.channel] = c
         c.answered.clear()
         await self.runtime.owned_resource(c.caller,
@@ -108,9 +124,6 @@ class PhoneConsultation:
                     return False
                 c.responses.put_nowait(event)
         self.answered = True
-        if not connect_only:
-            c.stage = 'provider'
-            await self.start_assistant()
         return True
 
     async def start_assistant(self):
@@ -165,7 +178,7 @@ class PhoneConsultation:
         self.closed = True
         try:
             # End the handset leg before provider usage finalization can wait.
-            if not preserve:
+            if not preserve and (self.channel in self.coordinator.channels or self.private is not None):
                 await self.runtime.controller.hangup(self.channel)
         finally:
             try:

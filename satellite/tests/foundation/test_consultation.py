@@ -286,6 +286,57 @@ async def test_capacity_includes_pending_public_admissions():
 
 
 @pytest.mark.asyncio
+async def test_full_consultation_capacity_leaves_caller_connected(monkeypatch):
+    monkeypatch.setenv('VOICE_AGENT_LIVE_WS_MAX_CALLS', '1')
+    runtime, storage, controller, call, client = await prepared()
+    call.binding['adapter'] = call.assistant_binding['adapter'] = 'live_ws'
+    try:
+        await runtime.consultations.start(call, 'extension:203', 'reason')
+        consultation = call.consultation
+        await runtime.consultations.begin(call)
+        await consultation.task
+        controller.originate_consult.assert_not_awaited()
+        controller.hangup.assert_not_awaited()
+        controller.continue_channel.assert_not_awaited()
+        controller.add_to_bridge.assert_awaited_with(call.bridge_id, [call.caller_id])
+        report = call.adapter.consultation_say.await_args.args[1]
+        assert report['failure_reason'] == 'capacity_exceeded'
+        assert not call.terminal and call.consultation is None
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_phone_reserves_capacity_while_ringing_and_releases_on_cancellation(monkeypatch):
+    from voice_agent.consultation_phone import PhoneConsultation
+    monkeypatch.setenv('VOICE_AGENT_LIVE_WS_MAX_CALLS', '2')
+    runtime, storage, controller, call, client = await prepared()
+    call.binding['adapter'] = call.assistant_binding['adapter'] = 'live_ws'
+    entered = asyncio.Event()
+
+    async def originating(*args, **kwargs):
+        entered.set()
+
+    controller.originate_consult.side_effect = originating
+    try:
+        await runtime.consultations.start(call, 'extension:203', 'reason')
+        consultation = call.consultation
+        consultation.deadline = time.monotonic() + 5
+        phone = PhoneConsultation(runtime, runtime.consultations, consultation)
+        consultation.phone = phone
+        ringing = asyncio.create_task(phone.ring(5))
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            assert not runtime.capacity_available('live_ws')
+        finally:
+            ringing.cancel()
+            await asyncio.gather(ringing, return_exceptions=True)
+        assert runtime.capacity_available('live_ws')
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_uncertain_native_release_never_resumes_or_hangs_up_human_legs():
     runtime,storage,controller,call,client=await prepared()
     coordinator=runtime.consultations
