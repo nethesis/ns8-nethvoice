@@ -13,6 +13,8 @@ FRAME_SECONDS = .02
 PCMU_SILENCE = b'\xff' * FRAME_BYTES
 MAX_AUDIO_BYTES = 16000  # Two seconds of PCMU/8000, never an unbounded queue.
 MAX_INPUT_BACKLOG_FRAMES = 5
+MAX_OUTPUT_QUEUE_FRAMES = 5
+OUTPUT_BACKPRESSURE_TIMEOUT = 2
 
 
 class AudioBuffer:
@@ -77,6 +79,7 @@ class AsteriskWebSocketMedia:
         self._ws = self._reader = None
         self._closed = self._input_enabled = False
         self._status_at = 0.0
+        self._output_stalled_at = None
         self.queue_frames = 0
         self.input_bytes = self.output_bytes = 0
 
@@ -151,25 +154,32 @@ class AsteriskWebSocketMedia:
             raise ProviderError('media_eof')
         await asyncio.wait_for(self._ws.send_json({'command': name}), 2)
 
-    async def write(self, frame):
+    async def write(self, frame) -> bool:
         if len(frame) != FRAME_BYTES or not self.ready.is_set() or self.error:
             raise ProviderError(self.error or 'media_identity_invalid')
-        await asyncio.wait_for(self.writable.wait(), 2)
+        try:
+            await asyncio.wait_for(self.writable.wait(), OUTPUT_BACKPRESSURE_TIMEOUT)
+        except TimeoutError:
+            raise ProviderError('media_backpressure') from None
         # Monitor the driver's queue as well as our application buffer. XOFF's
         # default threshold is many seconds, too late for conversational audio.
         if time.monotonic() - self._status_at >= .1:
             await self.command('GET_STATUS')
             self._status_at = time.monotonic()
-        stalled = time.monotonic()
-        while self.queue_frames > 5:
-            if time.monotonic() - stalled >= 2:
+        if self.error:
+            raise ProviderError(self.error)
+        if self.queue_frames > MAX_OUTPUT_QUEUE_FRAMES:
+            now = time.monotonic()
+            if self._output_stalled_at is None:
+                self._output_stalled_at = now
+            elif now - self._output_stalled_at >= OUTPUT_BACKPRESSURE_TIMEOUT:
                 raise ProviderError('media_backpressure')
-            await asyncio.sleep(.02)
-            await self.command('GET_STATUS')
-            if self.error:
-                raise ProviderError(self.error)
+            # Skip this frame instead of queuing stale speech during a short stall.
+            return False
         await asyncio.wait_for(self._ws.send_bytes(frame), 2)
+        self._output_stalled_at = None
         self.output_bytes += len(frame)
+        return True
 
     async def flush(self):
         self.stop_input()
@@ -237,15 +247,16 @@ class AudioBridge:
                 await asyncio.sleep(max(0, deadline - time.monotonic()))
                 if self.stopped:
                     return
-                await self.media.write(frame)
-                if hasattr(self.provider, 'audio_played'):
+                sent = await self.media.write(frame)
+                if sent and hasattr(self.provider, 'audio_played'):
                     self.provider.audio_played(frame)
                 deadline = max(deadline + FRAME_SECONDS, time.monotonic())
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as error:
             if not self.stopped:
-                self.failure('media_transport_failed')
+                overloaded = isinstance(error, ProviderError) and str(error) == 'media_backpressure'
+                self.failure('media_backpressure' if overloaded else 'media_transport_failed')
 
     async def stop(self):
         if self.stopped:

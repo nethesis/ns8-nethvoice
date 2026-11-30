@@ -1,6 +1,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
@@ -8,6 +9,7 @@ from aiohttp.test_utils import TestServer
 import aiohttp
 
 from voice_agent.media import AudioBridge, AudioBuffer, AsteriskWebSocketMedia, FRAME_SECONDS, PCMU_SILENCE
+from voice_agent import media as media_module
 from voice_agent.providers.realtime import ProviderError
 
 
@@ -186,3 +188,42 @@ async def test_backpressure_does_not_block_caller_input_or_control_messages():
                 await asyncio.gather(task, return_exceptions=True)
             await transport.close()
             await server.close()
+
+
+@pytest.mark.asyncio
+async def test_output_skips_stale_frames_until_asterisk_recovers(monkeypatch):
+    now = 10.0
+    monkeypatch.setattr(media_module, 'time', SimpleNamespace(monotonic=lambda: now))
+    media = AsteriskWebSocketMedia('owned', '00000000-0000-4000-8000-000000000003')
+    media._ws = SimpleNamespace(closed=False, send_json=AsyncMock(), send_bytes=AsyncMock())
+    media.ready.set()
+    media.queue_frames = 6
+
+    assert not await media.write(b'a' * 160)
+    now += 1.9
+    assert not await media.write(b'b' * 160)
+    media.queue_frames = 0
+    assert await media.write(b'c' * 160)
+    media._ws.send_bytes.assert_awaited_once_with(b'c' * 160)
+    assert media.output_bytes == 160
+
+    media.queue_frames = 6
+    assert not await media.write(b'd' * 160)
+    now += 2.1
+    with pytest.raises(ProviderError, match='media_backpressure'):
+        await media.write(b'e' * 160)
+
+
+@pytest.mark.asyncio
+async def test_output_pump_only_counts_delivered_audio_and_reports_sustained_overload():
+    frames = [bytes([value]) * 160 for value in range(3)]
+    audio = AudioBuffer()
+    audio.append(b''.join(frames))
+    played, failed = [], []
+    provider = SimpleNamespace(audio=audio, audio_played=played.append)
+    media = SimpleNamespace(write=AsyncMock(side_effect=[False, True, ProviderError('media_backpressure')]))
+
+    await AudioBridge(media, provider, failed.append)._pump_output()
+
+    assert played == [frames[1]]
+    assert failed == ['media_backpressure']
