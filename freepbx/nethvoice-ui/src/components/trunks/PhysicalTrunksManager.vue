@@ -49,7 +49,7 @@ import {
   type Gateway,
 } from '@/lib/trunks/gateways'
 import { TRUNKS_LIVE_STATE_REFRESH_INTERVAL } from '@/lib/trunks/liveState'
-import { getCallableLines, getGatewayCallLines } from '@/lib/trunks/trunkCall'
+import { canCallThroughTrunks, getCallableLines, getGatewayCallLines } from '@/lib/trunks/trunkCall'
 import { PAGE_SIZES } from '@/lib/common'
 import { useGatewayModels, useGateways } from '@/queries/trunks/gateways'
 import { useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
@@ -96,7 +96,7 @@ const isLoaded = computed(() => !isLoading.value && gatewaysState.value.data !==
 
 const gateways = computed(() => gatewaysState.value.data ?? [])
 
-const { can } = usePermissions()
+const { can, permissions } = usePermissions()
 
 usePolling(
   () => {
@@ -186,7 +186,13 @@ function getCallLines(gateway: Gateway) {
 const callLines = computed(() => (currentGateway.value ? getCallLines(currentGateway.value) : []))
 
 function getCallUnavailableReason(gateway: Gateway): string {
-  if (variant !== 'admin' || getCallLines(gateway).length > 0) {
+  if (variant !== 'admin') {
+    return ''
+  }
+  if (!canCallThroughTrunks(permissions.value)) {
+    return t('trunks.call.not_allowed')
+  }
+  if (getCallLines(gateway).length > 0) {
     return ''
   }
   return getGatewayCallLines(gateway, trunksState.value.data ?? []).length > 0
@@ -234,7 +240,7 @@ function getKebabMenuItems(gateway: Gateway): NeDropdownItem[] {
             id: 'callThroughTrunk',
             label: t('trunks.call.title'),
             icon: faPhone,
-            disabled: getCallLines(gateway).length === 0,
+            disabled: getCallUnavailableReason(gateway) !== '',
             action: () => showCallModal(gateway),
           },
         ]

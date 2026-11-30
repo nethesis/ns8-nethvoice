@@ -15,6 +15,8 @@ class Pbx {
     public static array $users = [];
     public static array $commands = [];
     public static array $reloads = [];
+    public static array $ampusers = [];
+    public static bool $astdbStuck = false;
 
     public static function reset() {
         self::$sip = [
@@ -29,6 +31,8 @@ class Pbx {
         self::$users = [['id' => 1, 'username' => 'alice', 'default_extension' => '201']];
         self::$commands = [];
         self::$reloads = [];
+        self::$ampusers = ['admin' => '*', 'boss' => 'nethvoice:superadmin', 'trunker' => 'nethvoice:dashboard;nethvoice:trunks', 'dash' => 'nethvoice:dashboard;nethvoice:routes', 'legacy' => 'cdr;trunks'];
+        self::$astdbStuck = false;
     }
 }
 
@@ -49,6 +53,9 @@ class FakeStatement {
                 break;
             case 'REPLACE INTO sip SET id = ?, keyword = ?, data = ?':
                 Pbx::$sip[$args[0]][$args[1]] = (string) $args[2];
+                break;
+            case 'SELECT sections FROM ampusers WHERE username = ?':
+                $this->result = isset(Pbx::$ampusers[$args[0]]) ? [['sections' => Pbx::$ampusers[$args[0]]]] : [];
                 break;
             case 'SELECT * FROM ringgroups WHERE grpnum= ?':
                 $this->result = in_array($args[0], Pbx::$ringgroups, true) ? [['grpnum' => $args[0]]] : [];
@@ -135,6 +142,7 @@ class FakeAstman {
     public function database_get($family, $key) { return Pbx::$astdb[$family.'/'.$key] ?? false; }
     public function database_put($family, $key, $value) { Pbx::$astdb[$family.'/'.$key] = (string) $value; return true; }
     public function database_del($family, $key) {
+        if (Pbx::$astdbStuck) return false;
         $found = isset(Pbx::$astdb[$family.'/'.$key]);
         unset(Pbx::$astdb[$family.'/'.$key]);
         return $found;
@@ -161,6 +169,8 @@ class FreePBX {
 }
 
 $astman = new FakeAstman();
+require __DIR__.'/../var/www/html/freepbx/rest/vendor/autoload.php';
+require __DIR__.'/../var/www/html/freepbx/rest/lib/Permissions.php';
 require __DIR__.'/../var/www/html/freepbx/rest/lib/libAdminPhone.php';
 
 $authFile = tempnam(sys_get_temp_dir(), 'adminphone-auth');
@@ -294,4 +304,42 @@ $threw = false;
 try { adminPhoneSession($env); } catch (RuntimeException $e) { $threw = true; }
 check($threw && count(Pbx::$created) === 0, 'exhausted numbering not reported');
 
-echo "PASS: administrator phone created without users, reused, repaired, rotated, revoked and removed\n";
+$grant = fn() => Pbx::$astdb['NETHVOICE_ADMINPHONE/trunks'] ?? null;
+Pbx::reset();
+$created = adminPhoneSession($env, null, $authFile, 'trunker')['session'];
+check($created['trunk_calls'] === true && $grant() === 'trunker', 'a new phone opened by the trunks section must call through trunks');
+$writeAuth($created['secret']);
+foreach ([['admin', true], ['boss', true], ['trunker', true], ['dash', false], ['legacy', false], ['ghost', false], ['', false], [null, false]] as [$user, $allowed]) {
+    Pbx::$astdb['NETHVOICE_ADMINPHONE/trunks'] = 'previous';
+    $session = adminPhoneSession($env, null, $authFile, $user)['session'];
+    check($session['trunk_calls'] === $allowed, 'wrong trunk calls for '.json_encode($user));
+    check($grant() === ($allowed ? $user : null), 'the trunk calls grant does not follow the session of '.json_encode($user));
+    check($authSecret('770000') === $session['secret'], 'the session of '.json_encode($user).' did not rotate the secret');
+}
+
+adminPhoneSession($env, null, $authFile, 'trunker');
+unlink($authFile);
+$offline = adminPhoneSession($env, null, $authFile, 'trunker');
+check($offline['session']['reloading'] === true && $offline['session']['trunk_calls'] === false && $grant() === null, 'a secret not applied live must not grant trunk calls while the old secret still works');
+$writeAuth(Pbx::$sip['770000']['secret']);
+
+adminPhoneSession($env, null, $authFile, 'trunker');
+Pbx::$astdbStuck = true;
+$threw = false;
+try { adminPhoneSession($env, null, $authFile, 'dash'); } catch (RuntimeException $e) { $threw = true; }
+check($threw && $grant() === 'trunker', 'a grant that cannot be cleared must stop the session');
+Pbx::$astdbStuck = false;
+
+adminPhoneSession($env, null, $authFile, 'admin');
+check(adminPhoneRevoke($lockFile, $authFile, fn() => null) === true && $grant() === null, 'revoking must clear the trunk calls grant');
+adminPhoneSession($env, null, $authFile, 'admin');
+unlink($authFile);
+$reloads = 0;
+check(adminPhoneRevoke($lockFile, $authFile, function () use (&$reloads) { $reloads++; }) === true && $reloads === 1 && $grant() === null, 'revoking without the PJSIP configuration must clear the grant too');
+$writeAuth(Pbx::$sip['770000']['secret']);
+adminPhoneSession($env, null, $authFile, 'admin');
+check(adminPhoneDelete() === true && $grant() === null, 'removing the phone must clear the trunk calls grant');
+Pbx::$astdb['NETHVOICE_ADMINPHONE/trunks'] = 'admin';
+check(adminPhoneRevoke($lockFile, $authFile, fn() => null) === false && $grant() === null, 'revoking a missing phone must clear a leftover grant');
+
+echo "PASS: administrator phone created without users, reused, repaired, rotated, revoked and removed; trunk calls follow the session\n";

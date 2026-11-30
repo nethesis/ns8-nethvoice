@@ -42,6 +42,7 @@ const SESSION = {
   sip_port: 5060,
   cti_host: 'cti2.example.org',
   reloading: false,
+  trunk_calls: true,
 }
 
 const mockSession = (session: object = SESSION) =>
@@ -417,6 +418,49 @@ describe('useAdminPhoneStore', () => {
 
     store.handleIslandEvent('phone-island-call-ended', {})
     expect(store.inCall).toBe(false)
+    calls.stop()
+  })
+
+  it('opens a new session before a trunk call when the current one cannot call through trunks', async () => {
+    mockSession({ ...SESSION, trunk_calls: false })
+    const store = createStore()
+    const calls = callStarts()
+
+    await store.enable()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    mockSession({ ...SESSION, secret: 'beefcafe' })
+    await store.call('***2*021234567')
+    await vi.runAllTimersAsync()
+
+    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(atob(store.dataConfig)).toBe('cti2.example.org:::770000:beefcafe:127.0.0.1:5060')
+    expect(calls.numbers).toEqual([])
+
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    await vi.runAllTimersAsync()
+    expect(calls.numbers).toEqual(['***2*021234567'])
+
+    store.handleIslandEvent('phone-island-call-ended', {})
+    await store.call('***2*021234568')
+    await store.call('201')
+    await vi.runAllTimersAsync()
+    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(calls.numbers).toEqual(['***2*021234567', '***2*021234568', '201'])
+    calls.stop()
+  })
+
+  it('calls other numbers right away when the session cannot call through trunks', async () => {
+    mockSession({ ...SESSION, trunk_calls: false })
+    const store = createStore()
+    const calls = callStarts()
+
+    await store.enable()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    await store.call('201')
+    await vi.runAllTimersAsync()
+
+    expect(api.POST).toHaveBeenCalledTimes(1)
+    expect(calls.numbers).toEqual(['201'])
     calls.stop()
   })
 

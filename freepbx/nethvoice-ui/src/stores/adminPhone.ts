@@ -25,6 +25,7 @@ import {
   type AdminPhoneState,
   type AdminPhoneTabMessage,
 } from '@/lib/adminPhone/adminPhone'
+import { isTrunkCallDestination } from '@/lib/trunks/trunkCall'
 import { useLoginStore } from '@/stores/login'
 import { describeError } from '@/stores/notifications'
 
@@ -362,6 +363,11 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
       return
     }
     if (state.value === 'ready') {
+      if (isTrunkCallDestination(target) && session.value?.trunkCalls === false) {
+        pendingNumber.value = target
+        await renew()
+        return
+      }
       startCall(target)
       return
     }

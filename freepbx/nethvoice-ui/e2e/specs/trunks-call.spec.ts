@@ -242,4 +242,43 @@ test.describe('trunks: call through a trunk', () => {
 
     await expect(island(page)).toHaveAttribute('data-calls', '***2*021234567')
   })
+
+  test('opens a new administrator phone session when the current one cannot call through trunks', async ({
+    page,
+    mockApi,
+  }) => {
+    let sessions = 0
+    mockTrunksApi(mockApi)
+    mockApi.on('POST', '/freepbx/rest/adminphone/session', () => {
+      sessions += 1
+      return {
+        json: {
+          extension: '770000',
+          secret: `e2e-sip-secret-${sessions}`,
+          display_name: 'Admin (test)',
+          sip_host: '127.0.0.1',
+          sip_port: 5060,
+          cti_host: 'cti.example.org',
+          reloading: false,
+          trunk_calls: sessions > 1,
+        },
+      }
+    })
+    await page.goto('./trunks/voip')
+    await expect(island(page)).toHaveAttribute(
+      'data-config',
+      Buffer.from('cti.example.org:::770000:e2e-sip-secret-1:127.0.0.1:5060').toString('base64'),
+    )
+
+    const dialog = await openCallModal(page, 'main_trunk')
+    await dialog.getByRole('textbox', { name: 'Phone number' }).fill('021234567')
+    await dialog.getByRole('button', { name: 'Call', exact: true }).click()
+
+    await expect(island(page)).toHaveAttribute('data-calls', '***2*021234567')
+    await expect(island(page)).toHaveAttribute(
+      'data-config',
+      Buffer.from('cti.example.org:::770000:e2e-sip-secret-2:127.0.0.1:5060').toString('base64'),
+    )
+    expect(mockApi.callsTo('POST', '/freepbx/rest/adminphone/session')).toHaveLength(2)
+  })
 })
