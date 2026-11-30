@@ -20,14 +20,12 @@ import {
 import {
   ADMIN_PASSWORD_MIN_LENGTH,
   ADMIN_PASSWORD_REQUIREMENTS,
-  ADMIN_USERNAME,
   changeAdminPassword,
   getChangeAdminPasswordIssues,
   isWrongCurrentPasswordError,
   type ChangeAdminPasswordField,
   type ChangeAdminPasswordForm,
 } from '@/lib/settings/adminPassword'
-import { useLoginStore } from '@/stores/login'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
 const { isShown = false } = defineProps<{ isShown?: boolean }>()
@@ -35,7 +33,6 @@ const { isShown = false } = defineProps<{ isShown?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const loginStore = useLoginStore()
 const notificationsStore = useNotificationsStore()
 
 const currentPassword = ref('')
@@ -70,20 +67,13 @@ const {
   reset: changePasswordReset,
   error: changePasswordError,
 } = useMutation({
-  mutation: async (form: ChangeAdminPasswordForm) => {
-    await changeAdminPassword(form)
-    await loginStore.login(
-      ADMIN_USERNAME,
-      form.newPassword,
-      loginStore.rememberedUsername() === ADMIN_USERNAME,
-    )
-  },
+  mutation: (form: ChangeAdminPasswordForm) => changeAdminPassword(form),
   onSuccess() {
     setTimeout(() => {
       notificationsStore.createNotification({
         kind: 'success',
         title: t('settings.admin_password_changed'),
-        description: t('settings.admin_password_changed_description'),
+        description: t('settings.legacy_admin_password_changed_description'),
       })
     }, 500)
     emit('close')

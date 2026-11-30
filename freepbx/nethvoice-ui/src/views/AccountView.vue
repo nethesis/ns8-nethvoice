@@ -4,91 +4,55 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NeButton, NeSkeleton } from '@nethesis/vue-components'
-import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCircleCheck, faCircleXmark } from '@fortawesome/free-solid-svg-icons'
-import DisableTwoFactorModal from '@/components/account/DisableTwoFactorModal.vue'
-import EnableTwoFactorDrawer from '@/components/account/EnableTwoFactorDrawer.vue'
-import LoadError from '@/components/common/LoadError.vue'
-import { useTwoFactorStatus } from '@/queries/account/twoFactor'
+import { NeTabs } from '@nethesis/vue-components'
+import ApiKeysPanel from '@/components/account/apiKeys/ApiKeysPanel.vue'
+import GeneralPanel from '@/components/account/GeneralPanel.vue'
+import { useRouteTab } from '@/composables/useRouteTab'
+import { vKeyboardTabs } from '@/lib/keyboardTabs'
 import { useLoginStore } from '@/stores/login'
-import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+
+const TAB_NAMES = ['general', 'api-keys'] as const
 
 const { t } = useI18n()
 const loginStore = useLoginStore()
-const runtimeConfigStore = useRuntimeConfigStore()
-const { state, refetch } = useTwoFactorStatus()
+const { selectedTab } = useRouteTab(TAB_NAMES)
 
-const isShownEnableDrawer = ref(false)
-const isShownDisableModal = ref(false)
+const tabs = computed(() => [
+  { name: 'general', label: t('account.general') },
+  { name: 'api-keys', label: t('account.api_keys') },
+])
 
-const enabled = computed(() => state.value.data === true)
+function selectTab(tabName: string) {
+  const tab = TAB_NAMES.find((name) => name === tabName)
+
+  if (tab && tab !== selectedTab.value) {
+    selectedTab.value = tab
+  }
+}
 </script>
 
 <template>
   <div>
-    <div class="mb-8 flex max-w-186 flex-col gap-2">
+    <div class="mb-7 flex max-w-186 flex-col gap-2">
       <h1 class="text-primary-neutral text-2xl font-medium">{{ t('account.title') }}</h1>
       <p class="text-secondary-neutral">
         {{ t('account.description', { name: loginStore.username }) }}
       </p>
     </div>
-    <div class="flex max-w-186 flex-col gap-8">
-      <section aria-labelledby="two-factor-heading" class="flex flex-col gap-6 pb-8 lg:flex-row">
-        <h4
-          id="two-factor-heading"
-          class="text-primary-neutral w-75 shrink-0 text-base font-medium"
-        >
-          {{ t('account.two_factor.title') }}
-        </h4>
-        <div class="flex min-w-0 flex-1 flex-col gap-4">
-          <NeSkeleton v-if="state.status === 'pending'" :lines="3" />
-          <LoadError
-            v-else-if="state.status === 'error' && state.data === undefined"
-            :error="state.error"
-            :title="t('account.two_factor.cannot_load')"
-            @retry="refetch()"
-          />
-          <template v-else>
-            <span class="flex items-center gap-2" data-testid="two-factor-status">
-              <FontAwesomeIcon
-                :icon="enabled ? faCircleCheck : faCircleXmark"
-                :class="['size-4 shrink-0', enabled ? 'text-icon-enabled' : 'text-icon-neutral']"
-                aria-hidden="true"
-              />
-              {{ enabled ? t('common.enabled') : t('common.disabled') }}
-            </span>
-            <p class="text-secondary-neutral">
-              {{
-                enabled
-                  ? t('account.two_factor.enabled_description', {
-                      cti: runtimeConfigStore.config.ctiProductName,
-                    })
-                  : t('account.two_factor.disabled_state_description', {
-                      cti: runtimeConfigStore.config.ctiProductName,
-                    })
-              }}
-            </p>
-            <div>
-              <NeButton
-                v-if="enabled"
-                kind="secondary"
-                size="lg"
-                @click="isShownDisableModal = true"
-              >
-                {{ t('account.two_factor.disable_two_factor') }}
-              </NeButton>
-              <NeButton v-else kind="secondary" size="lg" @click="isShownEnableDrawer = true">
-                {{ t('account.two_factor.enable_two_factor') }}
-              </NeButton>
-            </div>
-          </template>
-        </div>
-      </section>
+    <div class="mb-8 overflow-x-auto">
+      <NeTabs
+        v-keyboard-tabs
+        :tabs="tabs"
+        :selected="selectedTab"
+        :sr-tabs-label="t('ne_tabs.tabs')"
+        :sr-select-tab-label="t('ne_tabs.select_a_tab')"
+        class="min-w-max"
+        @select-tab="selectTab"
+      />
     </div>
-    <EnableTwoFactorDrawer :is-shown="isShownEnableDrawer" @close="isShownEnableDrawer = false" />
-    <DisableTwoFactorModal :visible="isShownDisableModal" @close="isShownDisableModal = false" />
+    <GeneralPanel v-if="selectedTab === 'general'" />
+    <ApiKeysPanel v-else />
   </div>
 </template>

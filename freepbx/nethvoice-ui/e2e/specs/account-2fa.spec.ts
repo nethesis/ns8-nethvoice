@@ -39,6 +39,7 @@ test.describe('account, two-factor authentication', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockPermissions(mockApi, ['users'], 'alice')
+    mockApi.on('GET', `${REST}/me/password`, { json: { manageable: true, reason: null } })
   })
 
   test('opens the account settings from the account menu', async ({ page, mockApi }) => {

@@ -37,6 +37,7 @@ class Fixture {
     public array $accounts = [];
     public array $expiration = ['status' => 'success', 'expired' => false, 'must_change' => false];
     public ?array $portalFailure = null;
+    public array $portalResponses = [];
     public string $token = 'invented-token';
     public string $url = 'https://users-admin.example.org/api';
     public ?string $prefix = 'nethvoice3';
@@ -95,7 +96,7 @@ class Fixture {
                 }
                 return ['status' => 200, 'data' => ['code' => 200, 'token' => 'user-token-' . $account['uid'], 'claims' => ['uid' => $account['uid'], 'groups' => $account['groups'], 'scope' => ['change-password']]]];
             }
-            return ['status' => 200, 'data' => $this->expiration];
+            return $this->portalResponses[$handler] ?? ['status' => 200, 'data' => $this->expiration];
         };
         return new DomainAdmins(
             $this->db, SECRET, $client, $portal, $this->prefix, DOMAIN, 'voice.example.org',
@@ -923,6 +924,110 @@ $tests['an administrator with two-factor authentication signs in only with a val
     check(signIn($f, 'erin', PASSWORD) === [503, ['code' => 'two_factor_unavailable', 'message' => 'Two-factor authentication is not reachable, try again later'], []] && $f->row('erin') === null, 'an unknown two-factor status must refuse the sign-in');
     check($otp('alice', ['123456'])[0] === 400 && $otp('alice', str_repeat('1', 65))[0] === 400, 'a malformed code must be refused');
     check(signIn($f, 'alice', 'wrong')[1]['code'] === 'invalid_credentials', 'a wrong password must still be a wrong password');
+    $f->cleanup();
+};
+
+const NEW_PASSWORD = 'Brand-New-Pass-7';
+
+function changeOwn(DomainAdmins $admins, string $user, $body, string $address = '192.0.2.30'): array {
+    return $admins->changePassword($user, $body, $address);
+}
+
+$tests['an administrator changes their own password through the user domain and keeps the session'] = function () {
+    $f = new Fixture();
+    $signed = signIn($f, 'alice', PASSWORD);
+    check($signed[0] === 200, 'alice must sign in');
+    $before = $f->row('alice');
+    $issued = $f->db->query("SELECT key_issued_at FROM rest_domain_admins WHERE username = 'alice'")->fetchColumn();
+    $f->portalCalls = [];
+    $f->calls = [];
+    $f->portalResponses['change-password'] = ['status' => 200, 'data' => ['status' => 'success', 'message' => 'password_changed']];
+    $result = changeOwn($f->admins(), 'alice', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD]);
+    check($result === [204, null, []], 'the password must be changed: ' . json_encode($result));
+    check($f->portalCalls === [
+        ['login', ['username' => 'alice', 'password' => PASSWORD], ''],
+        ['change-password', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD], 'user-token-alice'],
+    ], 'the password must be changed with the session of the administrator: ' . json_encode($f->portalCalls));
+    check(array_column($f->calls, 0) === ['get-password-policy'], 'only the policy must be read with the NethVoice account: ' . json_encode($f->calls));
+    check($f->row('alice') === $before, 'the session key must stay valid');
+    check($f->db->query("SELECT key_issued_at FROM rest_domain_admins WHERE username = 'alice'")->fetchColumn() === $issued, 'the session must not be renewed');
+    $f->cleanup();
+};
+
+$tests['a wrong current password answers 400 on its field, never 401, and shares the sign-in throttle'] = function () {
+    $f = new Fixture();
+    $admins = $f->admins();
+    $incorrect = [400, ['code' => 'incorrect_password', 'message' => 'Incorrect password', 'field' => 'current_password'], []];
+    foreach ([['alice', 'wrong'], ['alice', ''], ['admin', 'Admin-Password-1'], ['support-abc123', 'Support-Password-1']] as [$user, $current]) {
+        $result = changeOwn($admins, $user, ['current_password' => $current, 'new_password' => NEW_PASSWORD], '192.0.2.31');
+        check($result === $incorrect, json_encode([$user, $current]) . ' must be an incorrect current password: ' . json_encode($result));
+    }
+    check(!in_array('change-password', array_column($f->portalCalls, 0), true), 'a wrong current password must not reach the change');
+    for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT; $i++) {
+        changeOwn($admins, 'carol', ['current_password' => 'wrong', 'new_password' => NEW_PASSWORD], '192.0.2.32');
+    }
+    $throttled = changeOwn($admins, 'carol', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD], '192.0.2.32');
+    check($throttled[0] === 429 && $throttled[1]['code'] === 'too_many_attempts' && isset($throttled[2]['Retry-After']), 'repeated failures must be throttled: ' . json_encode($throttled));
+    check(signIn($f, 'carol', PASSWORD, '192.0.2.32')[0] === 429, 'the sign-in must share the throttle');
+    $f->portalFailure = ['status' => 500, 'data' => null];
+    check(changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD], '192.0.2.33')[1]['code'] === 'domain_unavailable', 'an unreachable user domain must not look like a wrong password');
+    $f->cleanup();
+};
+
+$tests['the change of the own password refuses invalid, equal and weak passwords before the user domain'] = function () {
+    $f = new Fixture();
+    $admins = $f->admins();
+    foreach ([null, [], ['current_password' => PASSWORD], ['current_password' => PASSWORD, 'new_password' => ''], ['current_password' => PASSWORD, 'new_password' => ['x']],
+        ['current_password' => PASSWORD, 'new_password' => str_repeat('Aa1!', 65)], ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD, 'user' => 'bob']] as $body) {
+        check(changeOwn($admins, 'alice', $body) === [400, ['code' => 'invalid_request', 'message' => 'Invalid request'], []], json_encode($body) . ' must be refused');
+    }
+    check($f->portalCalls === [], 'invalid requests must not reach the user domain');
+    $same = changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => PASSWORD]);
+    check($same === [422, ['code' => 'password_same', 'message' => 'The new password must be different from the current one', 'field' => 'new_password'], []], 'the same password must be refused: ' . json_encode($same));
+    $f->responses['get-password-policy'] = reply(500, null);
+    $weak = [422, ['code' => 'password_complexity', 'message' => 'The password does not meet the complexity rules of the user domain', 'field' => 'new_password'], []];
+    foreach (['Sh-1a', 'alllowercase-1', 'ALLUPPERCASE-1', 'NoDigits-here', 'NoSymbols123'] as $password) {
+        check(changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => $password]) === $weak, "$password must be weak with the fallback rules");
+    }
+    $f->responses['get-password-policy'] = reply(200, ['status' => 'success', 'policy' => ['strength' => ['enforced' => true, 'password_min_length' => 20, 'complexity_check' => true]]]);
+    check(changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD]) === $weak, 'the minimum length of the domain must apply');
+    check(!in_array('change-password', array_column($f->portalCalls, 0), true), 'refused passwords must not reach the change');
+    $f->responses['get-password-policy'] = reply(200, ['status' => 'success', 'policy' => ['strength' => ['enforced' => false]]]);
+    $f->portalResponses['change-password'] = ['status' => 200, 'data' => ['status' => 'success', 'message' => 'password_changed']];
+    check(changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => 'simple'])[0] === 204, 'a domain without strength rules decides alone');
+    $f->cleanup();
+};
+
+$tests['the answers of the user domain to the change of the own password are told apart'] = function () {
+    $f = new Fixture();
+    $admins = $f->admins();
+    $cases = [
+        ['error_password_complexity', 422, 'password_complexity', 'new_password'],
+        ['error_password_length', 422, 'password_complexity', 'new_password'],
+        ['error_password_history', 422, 'password_history', 'new_password'],
+        ['error_password_minimum_age', 422, 'password_minimum_age', 'new_password'],
+        ['error_invalid_credentials', 400, 'incorrect_password', 'current_password'],
+        ['error_unknown', 422, 'password_rejected', 'new_password'],
+    ];
+    foreach ($cases as [$message, $status, $code, $field]) {
+        $f->portalResponses['change-password'] = ['status' => 200, 'data' => ['status' => 'failure', 'message' => $message]];
+        $result = changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD]);
+        check($result[0] === $status && $result[1]['code'] === $code && $result[1]['field'] === $field, "$message must be $code: " . json_encode($result));
+    }
+    $f->portalResponses['change-password'] = ['status' => 0, 'data' => null];
+    check(changeOwn($admins, 'alice', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD])[1]['code'] === 'domain_unavailable', 'an unreachable user domain must be told');
+    $f->cleanup();
+};
+
+$tests['an external user domain cannot change passwords and says so before asking for one'] = function () {
+    $f = new Fixture();
+    check($f->admins()->passwordStatus() === [200, ['manageable' => true, 'reason' => null], []], 'an internal user domain changes passwords');
+    $f->url = '';
+    $f->external = sambaDirectory();
+    $admins = $f->admins();
+    check($admins->passwordStatus() === [200, ['manageable' => false, 'reason' => 'external'], []], 'an external user domain must be told');
+    check(changeOwn($admins, 'administrator', ['current_password' => PASSWORD, 'new_password' => NEW_PASSWORD]) === [409, ['code' => 'domain_not_manageable', 'message' => 'The user domain cannot be managed from NethVoice'], []], 'an external user domain must refuse the change');
+    check($f->external->reads === [] && $f->portalCalls === [], 'the external directory must not be asked');
     $f->cleanup();
 };
 

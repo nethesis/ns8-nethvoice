@@ -51,8 +51,8 @@ import {
   type ApiKey,
   type ApiKeySortKey,
   type ApiKeyStatus,
-} from '@/lib/settings/apiKeys'
-import { useApiKeys } from '@/queries/settings/apiKeys'
+} from '@/lib/account/apiKeys'
+import { useApiKeys } from '@/queries/account/apiKeys'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
 const SORT_KEYS: ApiKeySortKey[] = ['name', 'mode', 'last_used_at', 'expires_at', 'status']

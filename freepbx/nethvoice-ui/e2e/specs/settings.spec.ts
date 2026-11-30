@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { E2E_SIGN_IN_KEY, expect, SIGN_IN_PATH, test } from '../fixtures/mockApi'
+import { E2E_CREDENTIALS, expect, mockPermissions, SIGN_IN_PATH, test } from '../fixtures/mockApi'
 
 const CURRENT_PASSWORD = 'Current,pass1'
 const NEW_PASSWORD = 'Brand,new2026'
@@ -112,14 +112,35 @@ test.describe('settings', () => {
   })
 
   test.describe('change admin password', () => {
-    test('is not offered to administrators other than admin', async ({ page }) => {
-      await page.addInitScript(() => {
-        localStorage.setItem('secretkey', JSON.stringify({ user: 'operator', hash: 'e2e' }))
-      })
+    test('is offered to the superadmin as the account of the previous wizard', async ({
+      page,
+      mockApi,
+    }) => {
+      mockPermissions(mockApi, ['superadmin'], 'administrator')
+      await page.goto('./settings')
+
+      await expect(
+        page.getByRole('heading', { name: 'Password of the previous wizard admin account' }),
+      ).toBeVisible()
+      await expect(
+        page.getByText(
+          'The local admin account is used by the previous interface and by legacy integrations.',
+        ),
+      ).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Change admin password' })).toBeVisible()
+    })
+
+    test('is not offered to an administrator with the Settings section', async ({
+      page,
+      mockApi,
+    }) => {
+      mockPermissions(mockApi, ['settings'], 'operator')
       await page.goto('./settings')
 
       await expect(page.getByRole('combobox', { name: 'Language' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Change admin password' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Advanced settings' })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'API keys' })).toHaveCount(0)
     })
 
     test('validates the form before calling the API', async ({ page, mockApi }) => {
@@ -186,7 +207,9 @@ test.describe('settings', () => {
       await drawer.getByRole('button', { name: 'Change password' }).click()
 
       await expect(page.getByText('Password updated', { exact: true })).toBeVisible()
-      await expect(page.getByText('The admin password has been updated.')).toBeVisible()
+      await expect(
+        page.getByText('The password of the previous wizard admin account has been updated'),
+      ).toBeVisible()
       await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0)
       await expect(page).toHaveURL(/\/nethvoice\/settings$/)
 
@@ -196,14 +219,12 @@ test.describe('settings', () => {
       expect(mockApi.callsTo('POST', '/freepbx/rest/testauth').map((call) => call.body)).toEqual([
         { username: 'admin', password: CURRENT_PASSWORD },
       ])
-      expect(mockApi.callsTo('POST', SIGN_IN_PATH).map((call) => call.body)).toEqual([
-        { username: 'admin', password: NEW_PASSWORD },
-      ])
+      expect(mockApi.callsTo('POST', SIGN_IN_PATH)).toHaveLength(0)
 
       const stored = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('secretkey') ?? '{}'),
       )
-      expect(stored).toEqual({ user: 'admin', hash: E2E_SIGN_IN_KEY })
+      expect(stored).toEqual(E2E_CREDENTIALS)
     })
 
     test('reports a failure inside the drawer', async ({ page, mockApi }) => {

@@ -183,6 +183,20 @@
       "callers": ["ui:account"],
       "reason": "Self-service: disables two-factor authentication of the signed-in administrator with their password and a valid code."
     },
+    "GET /me/password": {
+      "intent": "lookup",
+      "domain_only": true,
+      "session_only": true,
+      "callers": ["ui:account"],
+      "reason": "Self-service: whether the signed-in administrator can change their password here, or the user domain is external."
+    },
+    "POST /me/change-password": {
+      "intent": "lookup",
+      "domain_only": true,
+      "session_only": true,
+      "callers": ["ui:account"],
+      "reason": "Self-service: the signed-in administrator changes their own password in the user domain after typing the current one, with the throttle of the sign-in."
+    },
     "GET /contexts": {
       "intent": "superadmin",
       "callers": ["legacy"],
@@ -1142,7 +1156,7 @@
     "POST /users/{username}/password": {
       "intent": "superadmin",
       "callers": ["ui:settings", "legacy"],
-      "reason": "Changes an account password; the settings screen offers it only for admin."
+      "reason": "Changes an account password; the settings screen offers it only to the superadmin, for the local admin account of the previous wizard."
     },
     "GET /users/{username}/password": {
       "intent": "superadmin",

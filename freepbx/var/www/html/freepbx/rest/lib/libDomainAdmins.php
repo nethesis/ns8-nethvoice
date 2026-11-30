@@ -9,6 +9,7 @@ require_once __DIR__ . '/Permissions.php';
 require_once __DIR__ . '/libUsersAdmin.php';
 require_once __DIR__ . '/libDomainDirectory.php';
 require_once __DIR__ . '/libTwoFactor.php';
+require_once __DIR__ . '/libCsvImport.php';
 
 const DOMAIN_ADMINS_FULL_ACCESS = 'full_access';
 const DOMAIN_ADMINS_LOCK = '/var/run/nethvoice/domain-admins.lock';
@@ -44,6 +45,16 @@ const DOMAIN_ADMINS_MESSAGES = [
     'invalid_mail' => 'Invalid email address',
     'password_rejected' => 'The password does not meet the rules of the user domain',
     'account_created' => 'The account was created in the user domain, but its permissions could not be granted',
+    'password_same' => 'The new password must be different from the current one',
+    'password_complexity' => 'The password does not meet the complexity rules of the user domain',
+    'password_history' => 'The password was used recently',
+    'password_minimum_age' => 'The password was changed too recently',
+];
+const DOMAIN_ADMINS_PASSWORD_ERRORS = [
+    'error_password_complexity' => 'password_complexity',
+    'error_password_length' => 'password_complexity',
+    'error_password_history' => 'password_history',
+    'error_password_minimum_age' => 'password_minimum_age',
 ];
 const DOMAIN_ADMINS_NEW_USERNAME_PATTERN = '/^[a-z][a-z0-9._-]{0,31}$/D';
 const DOMAIN_ADMINS_DISPLAY_NAME_MAX_LENGTH = 50;
@@ -407,9 +418,61 @@ class DomainAdmins
 
     public function verifyPassword(string $username, $password, string $address): ?array
     {
+        $checked = $this->checkOwnPassword($username, $password, $address, 'password');
+        return array_key_exists('token', $checked) ? null : $checked;
+    }
+
+    public function passwordStatus(): array
+    {
+        $external = $this->isExternal();
+        return [200, ['manageable' => !$external, 'reason' => $external ? 'external' : null], []];
+    }
+
+    public function changePassword(string $username, $body, string $address): array
+    {
+        if (!is_array($body) || array_diff(array_keys($body), ['current_password', 'new_password'])
+            || !array_key_exists('current_password', $body) || !is_string($body['new_password'] ?? null)
+            || $body['new_password'] === '' || strlen($body['new_password']) > USERS_ADMIN_MAX_LENGTH) {
+            return [...domainAdminsError(400, 'invalid_request'), []];
+        }
+        if ($this->isExternal()) {
+            return [...domainAdminsError(409, 'domain_not_manageable'), []];
+        }
+        $current = $body['current_password'];
+        $new = $body['new_password'];
+        $checked = $this->checkOwnPassword($username, $current, $address, 'current_password');
+        if (!array_key_exists('token', $checked)) {
+            return $checked;
+        }
+        if ($new === $current) {
+            return $this->newPasswordError(422, 'password_same');
+        }
+        if (csvImportWeakPassword($new, usersAdminPasswordPolicy($this->client))) {
+            return $this->newPasswordError(422, 'password_complexity');
+        }
+        $result = ($this->portal)('change-password', ['current_password' => $current, 'new_password' => $new], (string) $checked['token']);
+        $status = $result['data']['status'] ?? null;
+        if ($result['status'] === 200 && $status === 'success') {
+            return [204, null, []];
+        }
+        if ($result['status'] === 200 && $status === 'failure') {
+            $message = $result['data']['message'] ?? null;
+            if ($message === 'error_invalid_credentials') {
+                return $this->incorrectPassword('current_password');
+            }
+            return $this->newPasswordError(422, is_string($message) && isset(DOMAIN_ADMINS_PASSWORD_ERRORS[$message]) ? DOMAIN_ADMINS_PASSWORD_ERRORS[$message] : 'password_rejected');
+        }
+        if ($result['status'] === 400) {
+            return $this->newPasswordError(422, 'password_rejected');
+        }
+        return domainAdminsSignInError(503, 'domain_unavailable');
+    }
+
+    private function checkOwnPassword(string $username, $password, string $address, string $field): array
+    {
         if (!is_string($password) || $password === '' || strlen($password) > USERS_ADMIN_MAX_LENGTH
             || preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) !== 1) {
-            return $this->incorrectPassword();
+            return $this->incorrectPassword($field);
         }
         $account = strtolower($username);
         if (!$this->throttle->available()) {
@@ -425,16 +488,22 @@ class DomainAdmins
         }
         if ($checked === false || strcasecmp($checked[0]['uid'], $username) !== 0) {
             $this->throttle->fail($address, $account);
-            return $this->incorrectPassword();
+            return $this->incorrectPassword($field);
         }
         $this->throttle->succeed($address, $account);
-        return null;
+        return ['token' => $checked[1]];
     }
 
-    private function incorrectPassword(): array
+    private function incorrectPassword(string $field = 'password'): array
     {
         [$status, $body, $headers] = domainAdminsSignInError(400, 'incorrect_password');
-        return [$status, $body + ['field' => 'password'], $headers];
+        return [$status, $body + ['field' => $field], $headers];
+    }
+
+    private function newPasswordError(int $status, string $code): array
+    {
+        [$status, $body] = domainAdminsError($status, $code);
+        return [$status, $body + ['field' => 'new_password'], []];
     }
 
     private function checkCredentials(string $username, string $password): array|false|null

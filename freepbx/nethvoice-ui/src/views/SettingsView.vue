@@ -4,39 +4,17 @@
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { NeButton, NeTabs } from '@nethesis/vue-components'
-import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons'
+import { ref } from 'vue'
+import { NeButton } from '@nethesis/vue-components'
+import { faArrowUpRightFromSquare, faKey } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import ApiKeysPanel from '@/components/settings/apiKeys/ApiKeysPanel.vue'
-import GeneralSettingsPanel from '@/components/settings/GeneralSettingsPanel.vue'
-import { useRouteTab } from '@/composables/useRouteTab'
+import ChangeAdminPasswordDrawer from '@/components/settings/ChangeAdminPasswordDrawer.vue'
+import PbxLanguageSection from '@/components/settings/PbxLanguageSection.vue'
 import { FREEPBX_ADMIN_URL } from '@/lib/config'
-import { vKeyboardTabs } from '@/lib/keyboardTabs'
 import { usePermissions } from '@/queries/permissions/me'
 
-const TAB_NAMES = ['general', 'api-keys'] as const
-
-const { t } = useI18n()
-const { isSuperadmin, can } = usePermissions()
-const { selectedTab } = useRouteTab(TAB_NAMES)
-
-const canGeneral = computed(() => can('settings'))
-const currentTab = computed(() => (canGeneral.value ? selectedTab.value : 'api-keys'))
-
-const tabs = computed(() => [
-  ...(canGeneral.value ? [{ name: 'general', label: t('settings.tab_general') }] : []),
-  { name: 'api-keys', label: t('settings.tab_api_keys') },
-])
-
-function selectTab(tabName: string) {
-  const tab = TAB_NAMES.find((name) => name === tabName)
-
-  if (tab && tab !== currentTab.value) {
-    selectedTab.value = tab
-  }
-}
+const { isSuperadmin } = usePermissions()
+const isPasswordDrawerShown = ref(false)
 
 function openAdvancedSettings() {
   window.open(FREEPBX_ADMIN_URL, '_blank', 'noopener')
@@ -45,7 +23,7 @@ function openAdvancedSettings() {
 
 <template>
   <div>
-    <div class="mb-7 flex flex-wrap items-start justify-between gap-4">
+    <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
       <h1 class="text-primary-neutral text-2xl font-medium">{{ $t('settings.title') }}</h1>
       <NeButton v-if="isSuperadmin" kind="secondary" size="lg" @click="openAdvancedSettings">
         <template #prefix>
@@ -54,18 +32,47 @@ function openAdvancedSettings() {
         {{ $t('settings.advanced_settings') }}
       </NeButton>
     </div>
-    <div class="mb-8 overflow-x-auto">
-      <NeTabs
-        v-keyboard-tabs
-        :tabs="tabs"
-        :selected="currentTab"
-        :sr-tabs-label="t('ne_tabs.tabs')"
-        :sr-select-tab-label="t('ne_tabs.select_a_tab')"
-        class="min-w-max"
-        @select-tab="selectTab"
-      />
+    <div class="flex max-w-186 flex-col gap-8">
+      <section
+        aria-labelledby="pbx-language-heading"
+        class="flex flex-col gap-6 border-b border-gray-200 pb-8 lg:flex-row dark:border-gray-700"
+      >
+        <h4
+          id="pbx-language-heading"
+          class="text-primary-neutral w-75 shrink-0 text-base font-medium"
+        >
+          {{ $t('settings.pbx_language') }}
+        </h4>
+        <PbxLanguageSection />
+      </section>
+      <section
+        v-if="isSuperadmin"
+        aria-labelledby="legacy-admin-password-heading"
+        aria-describedby="legacy-admin-password-description"
+        class="flex flex-col gap-6 pb-8 lg:flex-row"
+      >
+        <div class="flex w-75 shrink-0 flex-col gap-2">
+          <h4 id="legacy-admin-password-heading" class="text-primary-neutral text-base font-medium">
+            {{ $t('settings.legacy_admin_password') }}
+          </h4>
+          <p id="legacy-admin-password-description" class="text-secondary-neutral text-sm">
+            {{ $t('settings.legacy_admin_password_description') }}
+          </p>
+        </div>
+        <div>
+          <NeButton kind="secondary" size="lg" @click="isPasswordDrawerShown = true">
+            <template #prefix>
+              <FontAwesomeIcon :icon="faKey" class="size-4" aria-hidden="true" />
+            </template>
+            {{ $t('settings.change_admin_password') }}
+          </NeButton>
+        </div>
+      </section>
     </div>
-    <GeneralSettingsPanel v-if="currentTab === 'general'" />
-    <ApiKeysPanel v-else />
+    <ChangeAdminPasswordDrawer
+      v-if="isSuperadmin"
+      :is-shown="isPasswordDrawerShown"
+      @close="isPasswordDrawerShown = false"
+    />
   </div>
 </template>

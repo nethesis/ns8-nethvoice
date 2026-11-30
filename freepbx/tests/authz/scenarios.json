@@ -26,6 +26,15 @@
       "body_contains": ["Forbidden: invalid user"]
     },
     {
+      "name": "the FreePBX admin account of the previous wizard cannot change a password of the user domain",
+      "as": "admin",
+      "method": "POST",
+      "path": "/me/change-password",
+      "body": { "current_password": "x", "new_password": "y" },
+      "expect": 403,
+      "body_contains": ["Forbidden: invalid user"]
+    },
+    {
       "name": "the FreePBX admin account of the previous wizard cannot manage the administrators",
       "as": "admin",
       "method": "GET",
@@ -61,6 +70,14 @@
       "as": "userer",
       "method": "GET",
       "path": "/me",
+      "expect": 200
+    },
+    {
+      "name": "an administrator with one section changes their own password",
+      "as": "userer",
+      "method": "POST",
+      "path": "/me/change-password",
+      "body": { "current_password": "x", "new_password": "y" },
       "expect": 200
     },
     {
@@ -654,6 +671,14 @@
       "method": "POST",
       "path": "/me/2fa/disable",
       "body": { "password": "x", "otp": "1" },
+      "expect": 403
+    },
+    {
+      "name": "a key cannot change the password of its owner",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/me/change-password",
+      "body": { "current_password": "x", "new_password": "y" },
       "expect": 403
     },
     {

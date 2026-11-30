@@ -1920,8 +1920,6 @@
     "admin_password_changed": "Password updated",
     "admin_password_changed_description": "The admin password has been updated. Use it from your next sign-in.",
     "cannot_change_admin_password": "Cannot change admin password",
-    "tab_general": "General",
-    "tab_api_keys": "API keys",
     "api_keys": {
       "api_keys": "API keys",
       "description": "API keys let external applications (CRM, ERP, …) authenticate to the PBX API on your behalf without an interactive sign-in. A key can never do more than your permissions allow. Treat them like passwords.",
@@ -1976,7 +1974,10 @@
       "cannot_copy_description": "The browser did not allow copying. Copy the key shown above, then close.",
       "key_created_warning_title": "You won't see this key again",
       "key_created_warning_description": "For security, the full key is shown only once. If you lose it, revoke it and create a new one."
-    }
+    },
+    "legacy_admin_password": "Password of the previous wizard admin account",
+    "legacy_admin_password_description": "The local admin account is used by the previous interface and by legacy integrations.",
+    "legacy_admin_password_changed_description": "The password of the previous wizard admin account has been updated"
   },
   "setup": {
     "progress": "Setup progress",
@@ -2544,7 +2545,39 @@
       "disable_confirmation": "Sign-ins will ask only for the password, also in {cti} and NethLink, and every {cti} and NethLink session will be signed out.",
       "disabled_title": "Two-factor authentication disabled",
       "disabled_description": "Sign-ins ask only for the password"
-    }
+    },
+    "general": "General",
+    "api_keys": "API keys",
+    "change_password": "Change password",
+    "current_password": "Current password",
+    "new_password": "New password",
+    "confirm_password": "Confirm password",
+    "current_password_required": "Enter the current password",
+    "new_password_required": "Enter the new password",
+    "confirm_password_required": "Confirm the new password",
+    "passwords_do_not_match": "Passwords do not match",
+    "new_password_must_be_different_from_current": "New password must be different from current password",
+    "new_password_requirements_not_met": "Choose a password that meets all requirements",
+    "current_password_incorrect_password": "Current password is incorrect",
+    "new_password_same": "New password must be different from current password",
+    "new_password_complexity": "The password does not meet the complexity rules of the account provider",
+    "new_password_history": "This password was used recently. Choose a different one.",
+    "new_password_minimum_age": "The password was changed too recently. Try again later.",
+    "new_password_rejected": "The password does not meet the rules of the account provider",
+    "password_requirements": {
+      "min_length": "Minimum {minLength} characters",
+      "uppercase": "At least one uppercase letter (A-Z)",
+      "lowercase": "At least one lowercase letter (a-z)",
+      "number": "At least one number (0-9)",
+      "special": "At least one special character (!{'@'}#$%…)",
+      "requirement_met": "Requirement met",
+      "requirement_not_met": "Requirement not met"
+    },
+    "password_changed": "Password changed",
+    "password_changed_description": "Your password has been changed",
+    "cannot_change_password": "Cannot change password",
+    "password_change_disabled": "Password change is disabled",
+    "password_change_disabled_external_description": "Your account belongs to an external account provider. Change the password where the account provider is managed."
   },
   "ne_stepper": {
     "step": "Step"
