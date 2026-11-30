@@ -7,7 +7,9 @@
 
 require_once __DIR__ . '/Permissions.php';
 require_once __DIR__ . '/libUsersAdmin.php';
+require_once __DIR__ . '/libDomainDirectory.php';
 
+const DOMAIN_ADMINS_FULL_ACCESS = 'full_access';
 const DOMAIN_ADMINS_LOCK = '/var/run/nethvoice/domain-admins.lock';
 const DOMAIN_ADMINS_FAILURES = '/var/run/nethvoice/signin-failures.json';
 const DOMAIN_ADMINS_FAILURE_WINDOW = 300;
@@ -55,7 +57,33 @@ function domainAdminsSignInError(int $status, string $code, array $headers = [])
 
 function domainAdminsSections(array $permissions): string
 {
+    $permissions = $permissions === [DOMAIN_ADMINS_FULL_ACCESS] ? NETHVOICE_SECTIONS : $permissions;
     return implode(';', array_map(fn($permission) => NETHVOICE_SECTION_PREFIX . $permission, $permissions));
+}
+
+function domainAdminsIsLegacyLocal(string $username, string $sections): bool
+{
+    $entries = array_values(array_filter(array_map('trim', explode(';', $sections)), fn($entry) => $entry !== ''));
+    if (!$entries || strtolower($username) === 'admin' || stripos($username, 'support-') === 0) {
+        return false;
+    }
+    foreach ($entries as $entry) {
+        if (!str_starts_with($entry, NETHVOICE_SECTION_PREFIX)) {
+            return false;
+        }
+    }
+    return nethvoiceParseSections($sections) !== [];
+}
+
+function domainAdminsLocalAccess(string $sections): array
+{
+    $permissions = nethvoiceParseSections($sections);
+    return $permissions === [NETHVOICE_SUPERADMIN] ? [DOMAIN_ADMINS_FULL_ACCESS] : $permissions;
+}
+
+function domainAdminsCallsTrunks(?string $sections): bool
+{
+    return (bool) array_intersect([NETHVOICE_SUPERADMIN, 'trunks'], nethvoiceParseSections((string) $sections));
 }
 
 function domainAdminsAccountKey($dbh, string $username): string
@@ -204,7 +232,8 @@ class DomainAdmins
         private string $lockFile = DOMAIN_ADMINS_LOCK,
         private string $failuresFile = DOMAIN_ADMINS_FAILURES,
         ?callable $clock = null,
-        ?callable $random = null
+        ?callable $random = null,
+        private ?DomainAdminsDirectory $external = null
     ) {
         $this->portal = $portal;
         $this->clock = $clock ?? 'time';
@@ -221,19 +250,66 @@ class DomainAdmins
     public function groupNames(): array
     {
         $groups = usersAdminOwnGroups($this->prefix);
-        return $groups ?: array_fill_keys(array_merge([NETHVOICE_SUPERADMIN], NETHVOICE_SECTIONS), '');
+        return $groups ?: array_fill_keys(array_merge([DOMAIN_ADMINS_FULL_ACCESS], NETHVOICE_SECTIONS), '');
     }
 
-    public function permissionsOf(array $groupNames): array
+    public function accessOf(array $groupNames): array
     {
         if ($this->prefix === null) {
             return [];
         }
         $names = array_map('strtolower', array_filter($groupNames, 'is_string'));
-        if (in_array(USERS_ADMIN_DOMAIN_ADMINS_GROUP, $names, true) || in_array($this->prefix . '-admins', $names, true)) {
+        if (in_array(USERS_ADMIN_DOMAIN_ADMINS_GROUP, $names, true)) {
             return [NETHVOICE_SUPERADMIN];
         }
+        if (in_array($this->prefix . '-admins', $names, true)) {
+            return [DOMAIN_ADMINS_FULL_ACCESS];
+        }
         return array_values(array_filter(NETHVOICE_SECTIONS, fn($section) => in_array($this->prefix . '-' . $section, $names, true)));
+    }
+
+    public function permissionsOf(array $groupNames): array
+    {
+        $access = $this->accessOf($groupNames);
+        return $access === [DOMAIN_ADMINS_FULL_ACCESS] ? NETHVOICE_SECTIONS : $access;
+    }
+
+    private function isExternal(): bool
+    {
+        return !$this->client->isConfigured();
+    }
+
+    private function readsDomain(): bool
+    {
+        return $this->client->isConfigured() || $this->external !== null;
+    }
+
+    private function watchedGroups(): array
+    {
+        return array_values(array_unique(array_merge([USERS_ADMIN_DOMAIN_ADMINS_GROUP], array_values(usersAdminOwnGroups($this->prefix)))));
+    }
+
+    private function snapshot(): ?array
+    {
+        if ($this->prefix === null) {
+            return null;
+        }
+        if ($this->isExternal()) {
+            $read = $this->external?->read($this->watchedGroups());
+            if (!is_array($read) || !is_array($read['groups'] ?? null) || !is_array($read['users'] ?? null)) {
+                return null;
+            }
+            $groups = array_values(array_filter($read['groups'], fn($group) => is_array($group) && is_string($group['group'] ?? null) && is_array($group['users'] ?? null)));
+            $users = array_values(array_filter($read['users'], fn($user) => is_array($user) && is_string($user['user'] ?? null) && $user['user'] !== ''));
+            return ['groups' => $groups, 'users' => array_map(fn($user) => [
+                'user' => $user['user'],
+                'display_name' => is_string($user['display_name'] ?? null) ? $user['display_name'] : null,
+                'locked' => is_bool($user['locked'] ?? null) ? $user['locked'] : null,
+            ], $users)];
+        }
+        $groups = usersAdminGroups($this->client);
+        $users = $groups === null ? null : $this->domainUsers();
+        return $users === null ? null : ['groups' => $groups, 'users' => $users];
     }
 
     public function signIn($body, string $address): array
@@ -260,43 +336,51 @@ class DomainAdmins
         }
 
         if ($local !== null && !$this->isManaged($local['username'])) {
-            $permissions = nethvoiceParseSections($local['sections']);
-            if (!$permissions || !hash_equals((string) $local['password_sha1'], sha1($password))) {
-                return $this->failed($address, $account);
-            }
-            $this->throttle->succeed($address, $account);
-            return [200, [
-                'user' => $local['username'],
-                'secretkey' => sha1($local['username'] . $local['password_sha1'] . $this->secret),
-                'permissions' => $permissions,
-                'source' => 'local',
-            ], []];
+            return domainAdminsSignInError(401, 'invalid_credentials');
         }
-        if ($this->isReserved($username) || !$this->client->isConfigured() || $this->portal === null || $this->prefix === null) {
+        if ($this->isReserved($username) || $this->prefix === null) {
             return $this->failed($address, $account);
         }
 
-        $login = ($this->portal)('login', ['username' => $username, 'password' => $password], '');
-        if ($login['status'] === 401) {
+        if ($this->client->isConfigured()) {
+            if ($this->portal === null) {
+                return $this->failed($address, $account);
+            }
+            $login = ($this->portal)('login', ['username' => $username, 'password' => $password], '');
+            if ($login['status'] === 401) {
+                return $this->failed($address, $account);
+            }
+            $claims = $login['data']['claims'] ?? null;
+            $token = $login['data']['token'] ?? null;
+            if ($login['status'] !== 200 || !is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)
+                || !is_string($token) || $token === '') {
+                return domainAdminsSignInError(503, 'domain_unavailable');
+            }
+        } elseif ($this->external !== null) {
+            $claims = $this->external->authenticate($username, $password);
+            if ($claims === false) {
+                return $this->failed($address, $account);
+            }
+            if (!is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)) {
+                return domainAdminsSignInError(503, 'domain_unavailable');
+            }
+            $token = null;
+        } else {
             return $this->failed($address, $account);
-        }
-        $claims = $login['data']['claims'] ?? null;
-        $token = $login['data']['token'] ?? null;
-        if ($login['status'] !== 200 || !is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)
-            || !is_string($token) || $token === '') {
-            return domainAdminsSignInError(503, 'domain_unavailable');
         }
         $permissions = $this->permissionsOf($claims['groups']);
         if (!$permissions) {
             return $this->failed($address, $account);
         }
-        $expiration = ($this->portal)('get-password-expiration', [], $token);
-        if ($expiration['status'] !== 200 || !is_array($expiration['data'])) {
-            return domainAdminsSignInError(503, 'domain_unavailable');
-        }
-        if (!empty($expiration['data']['expired']) || !empty($expiration['data']['must_change'])) {
-            $this->locked(fn() => $this->revokeKey($claims['uid']));
-            return domainAdminsSignInError(403, 'password_expired');
+        if ($token !== null) {
+            $expiration = ($this->portal)('get-password-expiration', [], $token);
+            if ($expiration['status'] !== 200 || !is_array($expiration['data'])) {
+                return domainAdminsSignInError(503, 'domain_unavailable');
+            }
+            if (!empty($expiration['data']['expired']) || !empty($expiration['data']['must_change'])) {
+                $this->locked(fn() => $this->revokeKey($claims['uid']));
+                return domainAdminsSignInError(403, 'password_expired');
+            }
         }
         $uid = $claims['uid'];
         if (preg_match(USERS_ADMIN_USERNAME_PATTERN, $uid) !== 1 || $this->isReserved($uid)) {
@@ -311,6 +395,7 @@ class DomainAdmins
             }
             $reuse = $row !== null && $managed && preg_match('/^[0-9a-f]{40}$/D', (string) $row['password_sha1']) === 1 && $this->keyFresh($uid);
             $hash = $reuse ? (string) $row['password_sha1'] : ($this->random)();
+            $this->noteSections($row['sections'] ?? null, domainAdminsSections($permissions));
             $this->store($uid, $hash, domainAdminsSections($permissions), $row !== null, $managed, !$reuse);
             return $hash;
         });
@@ -328,11 +413,10 @@ class DomainAdmins
 
     public function overview(string $caller): array
     {
-        $groups = null;
-        $users = null;
-        if (!$this->client->isConfigured()) {
+        $snapshot = $this->readsDomain() ? $this->snapshot() : null;
+        if ($this->isExternal()) {
             $reason = 'external';
-        } elseif ($this->prefix === null || ($groups = usersAdminGroups($this->client)) === null || ($users = $this->domainUsers()) === null) {
+        } elseif ($snapshot === null) {
             $reason = 'unavailable';
         } else {
             $reason = null;
@@ -344,37 +428,38 @@ class DomainAdmins
         }
         $admins = [];
         $localNames = [];
+        $locals = [];
         foreach ($this->query('SELECT username, sections FROM ampusers') as $row) {
             $name = (string) $row['username'];
             if (isset($managed[strtolower($name)])) {
                 continue;
             }
             $localNames[strtolower($name)] = true;
-            $permissions = nethvoiceParseSections((string) $row['sections']);
-            if (!$permissions || stripos($name, 'support-') === 0) {
-                continue;
+            if (domainAdminsIsLegacyLocal($name, (string) $row['sections'])) {
+                $locals[] = ['username' => $name, 'permissions' => domainAdminsLocalAccess((string) $row['sections'])];
             }
-            $why = strcasecmp($name, $caller) === 0 ? 'own_account' : (strtolower($name) === 'admin' ? 'builtin' : 'local_account');
-            $admins[] = $this->entry($name, null, 'local', $permissions, [], null, false, $why === 'local_account', $why);
         }
 
-        if ($reason === null) {
+        if ($snapshot !== null) {
+            $groups = $snapshot['groups'];
             $roles = usersAdminRoles($groups, $this->prefix);
             $memberships = $this->memberships($groups);
-            foreach ($users as $user) {
+            foreach ($snapshot['users'] as $user) {
                 $key = strtolower($user['user']);
                 $own = $memberships[$key] ?? [];
                 $domainAdmin = isset($roles['domain'][$key]);
                 if ((!$domainAdmin && !$own) || isset($localNames[$key])) {
                     continue;
                 }
-                $permissions = $domainAdmin ? [NETHVOICE_SUPERADMIN] : $this->permissionsOf($own);
+                $permissions = $domainAdmin ? [NETHVOICE_SUPERADMIN] : $this->accessOf($own);
                 if (strcasecmp($user['user'], $caller) === 0) {
                     $why = 'own_account';
                 } elseif ($domainAdmin) {
                     $why = 'domain_admin';
                 } elseif ($this->isReserved($user['user'])) {
                     $why = 'builtin';
+                } elseif ($reason !== null) {
+                    $why = 'domain_not_manageable';
                 } else {
                     $why = null;
                 }
@@ -383,10 +468,11 @@ class DomainAdmins
         } else {
             foreach ($managed as $row) {
                 $own = strcasecmp($row['username'], $caller) === 0;
-                $admins[] = $this->entry($row['username'], null, 'domain', nethvoiceParseSections((string) ($row['sections'] ?? '')), [], null, false, false, $own ? 'own_account' : 'domain_not_manageable');
+                $admins[] = $this->entry($row['username'], null, 'domain', $this->storedAccess((string) ($row['sections'] ?? '')), [], null, false, false, $own ? 'own_account' : 'domain_not_manageable');
             }
         }
         usort($admins, fn($a, $b) => strcasecmp($a['username'], $b['username']));
+        usort($locals, fn($a, $b) => strcasecmp($a['username'], $b['username']));
 
         return [200, [
             'prefix' => $this->prefix ?? '',
@@ -394,10 +480,43 @@ class DomainAdmins
             'manageable' => $reason === null,
             'reason' => $reason,
             'admins' => $admins,
+            'domain_groups' => $this->domainGroups($snapshot['groups'] ?? null),
+            'local_admins' => $locals,
         ]];
     }
 
+    private function storedAccess(string $sections): array
+    {
+        $permissions = nethvoiceParseSections($sections);
+        return $permissions === NETHVOICE_SECTIONS ? [DOMAIN_ADMINS_FULL_ACCESS] : $permissions;
+    }
+
+    private function domainGroups(?array $groups): array
+    {
+        $found = [];
+        foreach ($groups ?? [] as $group) {
+            $found[strtolower($group['group'])] = $group;
+        }
+        $wanted = [NETHVOICE_SUPERADMIN => USERS_ADMIN_DOMAIN_ADMINS_GROUP] + ($this->prefix === null ? [] : usersAdminOwnGroups($this->prefix));
+        $rows = [];
+        foreach ($wanted as $permission => $name) {
+            $group = $found[strtolower($name)] ?? null;
+            $rows[] = [
+                'permission' => $permission,
+                'group' => $group['group'] ?? $name,
+                'exists' => $groups === null ? null : $group !== null,
+                'members' => $groups === null ? null : array_values($group['users'] ?? []),
+            ];
+        }
+        return $rows;
+    }
+
     public function setPermissions(string $username, $body, string $caller): array
+    {
+        return $this->grant($username, $body, $caller, null);
+    }
+
+    private function grant(string $username, $body, string $caller, ?string $replacing): array
     {
         $permissions = $this->requestedPermissions($body);
         if ($permissions === null || preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) !== 1) {
@@ -408,14 +527,14 @@ class DomainAdmins
             return $error;
         }
         $local = $this->ampuser($username);
-        if ($local !== null && !$this->isManaged($local['username'])) {
+        if ($local !== null && !$this->isManaged($local['username']) && !$this->replaces($local['username'], $replacing)) {
             return domainAdminsError(403, 'local_account');
         }
         $error = $this->availabilityError();
         if ($error !== null) {
             return $error;
         }
-        return $this->locked(function () use ($username, $permissions) {
+        return $this->locked(function () use ($username, $permissions, $replacing) {
             $users = $this->domainUsers();
             $groups = $users === null ? null : usersAdminGroups($this->client);
             if ($groups === null) {
@@ -437,14 +556,56 @@ class DomainAdmins
                 return domainAdminsError(502, 'provider_error');
             }
             if ($this->isManaged($user['user'])) {
+                $this->noteSections($this->ampuser($user['user'])['sections'] ?? null, domainAdminsSections($permissions));
                 $this->execute('UPDATE ampusers SET sections = ? WHERE username = ?', [domainAdminsSections($permissions), $user['user']]);
             }
+            $this->dropReplaced($replacing);
             $own = array_values(array_intersect_key($this->groupNames(), array_flip($permissions)));
             return [200, $this->entry($user['user'], $user['display_name'], 'domain', $permissions, $own, $user['locked'], true, true, null)];
         });
     }
 
     public function create($body, string $caller): array
+    {
+        return $this->createAccount($body, $caller, null);
+    }
+
+    public function convert(string $localUsername, $body, string $caller): array
+    {
+        if (preg_match(USERS_ADMIN_USERNAME_PATTERN, $localUsername) !== 1 || !is_array($body) || !is_string($body['username'] ?? null)) {
+            return domainAdminsError(400, 'invalid_request');
+        }
+        $local = $this->ampuser($localUsername);
+        if ($local === null || $this->isManaged($local['username'])) {
+            return domainAdminsError(404, 'user_not_found');
+        }
+        if (!domainAdminsIsLegacyLocal($local['username'], $local['sections'])) {
+            return domainAdminsError(403, 'protected_account');
+        }
+        if (array_key_exists('password', $body)) {
+            return $this->createAccount($body, $caller, $local['username']);
+        }
+        if (array_diff(array_keys($body), ['username', 'permissions'])) {
+            return domainAdminsError(400, 'invalid_request');
+        }
+        return $this->grant($body['username'], ['permissions' => $body['permissions'] ?? null], $caller, $local['username']);
+    }
+
+    private function replaces(string $username, ?string $replacing): bool
+    {
+        return $replacing !== null && strcasecmp($username, $replacing) === 0;
+    }
+
+    private function dropReplaced(?string $replacing): void
+    {
+        if ($replacing === null || $this->isManaged($replacing)) {
+            return;
+        }
+        $this->execute('DELETE FROM ampusers WHERE username = ?', [$replacing]);
+        $this->revoked = true;
+    }
+
+    private function createAccount($body, string $caller, ?string $replacing): array
     {
         $account = $this->requestedAccount($body);
         $permissions = $account === null ? null : $this->requestedPermissions(['permissions' => $body['permissions']]);
@@ -459,14 +620,15 @@ class DomainAdmins
         if ($error !== null) {
             return $error;
         }
-        if ($this->ampuser($username) !== null) {
+        $local = $this->ampuser($username);
+        if ($local !== null && !$this->replaces($local['username'], $replacing)) {
             return domainAdminsError(409, 'local_account');
         }
         $error = $this->availabilityError();
         if ($error !== null) {
             return $error;
         }
-        return $this->locked(function () use ($account, $username, $permissions) {
+        return $this->locked(function () use ($account, $username, $permissions, $replacing) {
             $users = $this->domainUsers();
             $groups = $users === null ? null : usersAdminGroups($this->client);
             if ($groups === null) {
@@ -488,6 +650,7 @@ class DomainAdmins
             if (!usersAdminAddMembers($this->client, [$username])) {
                 error_log('domain-admins: cannot add ' . $username . ' to the members of this NethVoice');
             }
+            $this->dropReplaced($replacing);
             $own = array_values(array_intersect_key($this->groupNames(), array_flip($permissions)));
             return [201, $this->entry($username, $account['display_name'], 'domain', $permissions, $own, false, true, true, null)];
         });
@@ -504,6 +667,9 @@ class DomainAdmins
         }
         $local = $this->ampuser($username);
         if ($local !== null && !$this->isManaged($local['username'])) {
+            if (!domainAdminsIsLegacyLocal($local['username'], $local['sections'])) {
+                return domainAdminsError(403, 'protected_account');
+            }
             $this->execute('DELETE FROM ampusers WHERE username = ?', [$local['username']]);
             $this->revoked = true;
             $this->notifyRevoked();
@@ -555,20 +721,17 @@ class DomainAdmins
             if (!$rows) {
                 return true;
             }
-            if (!$this->client->isConfigured()) {
+            if (!$this->readsDomain()) {
                 $this->withdrawStale($rows);
                 return true;
             }
-            if ($this->prefix === null) {
+            $snapshot = $this->snapshot();
+            if ($snapshot === null) {
                 $this->withdrawStale($rows);
                 return false;
             }
-            $groups = usersAdminGroups($this->client);
-            $users = $groups === null ? null : $this->domainUsers();
-            if ($users === null) {
-                $this->withdrawStale($rows);
-                return false;
-            }
+            $groups = $snapshot['groups'];
+            $users = $snapshot['users'];
             $active = [];
             foreach ($users as $user) {
                 if ($user['locked'] !== true) {
@@ -586,6 +749,7 @@ class DomainAdmins
                 }
                 $sections = domainAdminsSections($permissions);
                 if ($sections !== $row['sections']) {
+                    $this->noteSections($row['sections'], $sections);
                     $this->execute('UPDATE ampusers SET sections = ? WHERE username = ?', [$sections, $row['username']]);
                 }
                 $this->execute('UPDATE rest_domain_admins SET synced_at = ? WHERE username = ?', [$this->now(), $row['username']]);
@@ -619,11 +783,11 @@ class DomainAdmins
             return null;
         }
         foreach ($permissions as $permission) {
-            if (!is_string($permission) || !in_array($permission, array_merge([NETHVOICE_SUPERADMIN], NETHVOICE_SECTIONS), true)) {
+            if (!is_string($permission) || !in_array($permission, array_merge([DOMAIN_ADMINS_FULL_ACCESS], NETHVOICE_SECTIONS), true)) {
                 return null;
             }
         }
-        if (in_array(NETHVOICE_SUPERADMIN, $permissions, true)) {
+        if (in_array(DOMAIN_ADMINS_FULL_ACCESS, $permissions, true)) {
             return count($permissions) === 1 ? $permissions : null;
         }
         return array_values(array_intersect(NETHVOICE_SECTIONS, $permissions));
@@ -763,7 +927,7 @@ class DomainAdmins
     private function description(string $permission): string
     {
         $name = trim('NethVoice ' . $this->host);
-        return $permission === NETHVOICE_SUPERADMIN ? "$name: full access" : $name . ': ' . ucfirst($permission) . ' section';
+        return $permission === DOMAIN_ADMINS_FULL_ACCESS ? "$name: full access" : $name . ': ' . ucfirst($permission) . ' section';
     }
 
     private function ampuser(string $username): ?array
@@ -851,6 +1015,13 @@ class DomainAdmins
         $this->revoked = true;
     }
 
+    private function noteSections(?string $before, string $after): void
+    {
+        if (domainAdminsCallsTrunks($before) && !domainAdminsCallsTrunks($after)) {
+            $this->revoked = true;
+        }
+    }
+
     private function notifyRevoked(): void
     {
         if (!$this->revoked) {
@@ -919,7 +1090,12 @@ function domainAdminsDefault(): DomainAdmins
         $url === '' ? null : fn(string $handler, array $payload, string $token) => domainAdminsPortalCall($url, $handler, $payload, $token),
         usersAdminGroupPrefix(),
         (string) ($_ENV['USER_DOMAIN'] ?? getenv('USER_DOMAIN') ?: ''),
-        (string) ($_ENV['NETHVOICE_HOST'] ?? getenv('NETHVOICE_HOST') ?: '')
+        (string) ($_ENV['NETHVOICE_HOST'] ?? getenv('NETHVOICE_HOST') ?: ''),
+        DOMAIN_ADMINS_LOCK,
+        DOMAIN_ADMINS_FAILURES,
+        null,
+        null,
+        domainDirectoryDefault()
     ))->onRevoke(function () {
         require_once __DIR__ . '/libAdminPhone.php';
         adminPhoneRevoke();

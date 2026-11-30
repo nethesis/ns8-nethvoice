@@ -224,6 +224,46 @@ test.describe('login', () => {
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
   })
 
+  test('refuses the FreePBX admin account with the answer of wrong credentials', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on('POST', SIGN_IN_PATH, { status: 401, json: { code: 'invalid_credentials' } })
+
+    await page.goto('./login')
+    await page.getByRole('textbox', { name: 'Username' }).fill('admin')
+    await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+
+    await expect(page.locator('form').getByText('Cannot sign in', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText(
+        'Username or password is not correct, or the account is not an administrator.',
+      ),
+    ).toBeVisible()
+    await expect(page.locator('form')).not.toContainText('local')
+    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    expect(mockApi.callsTo('POST', '/freepbx/rest/testauth')).toHaveLength(0)
+    expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
+  })
+
+  test('signs out a stored session of a local account that the new UI no longer accepts', async ({
+    page,
+    mockApi,
+    signedIn,
+  }) => {
+    void signedIn
+    mockApi.on('GET', '/freepbx/rest/me', {
+      status: 403,
+      json: { error: 'Forbidden: invalid user' },
+    })
+
+    await page.goto('./dashboard')
+
+    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
+  })
+
   test('signs in a domain administrator with the username of the account provider', async ({
     page,
     mockApi,

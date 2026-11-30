@@ -29,6 +29,7 @@ class TestDatabase {
     public function execute($args) {
         $this->row = isset(AMPUSERS[$args[0]])
             ? ['username' => $args[0], 'password_sha1' => sha1($args[0]), 'sections' => AMPUSERS[$args[0]]]
+                + (in_array($args[0], ['admin', 'boss'], true) ? ['nethvoice_managed' => null, 'nethvoice_key_issued_at' => null] : ['nethvoice_managed' => $args[0], 'nethvoice_key_issued_at' => gmdate('Y-m-d H:i:s')])
             : false;
     }
     public function fetch($mode) { return $this->row; }

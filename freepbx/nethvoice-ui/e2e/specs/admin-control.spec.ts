@@ -7,7 +7,7 @@ import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi
 const REST = '/freepbx/rest'
 
 const GROUPS = {
-  superadmin: 'nethvoice3-admins',
+  full_access: 'nethvoice3-admins',
   dashboard: 'nethvoice3-dashboard',
   users: 'nethvoice3-users',
   trunks: 'nethvoice3-trunks',
@@ -20,7 +20,7 @@ const GROUPS = {
 type Admin = {
   username: string
   display_name: string | null
-  source: 'local' | 'domain' | 'domain_admin'
+  source: 'domain' | 'domain_admin'
   permissions: string[]
   groups: string[]
   locked: boolean | null
@@ -49,31 +49,18 @@ const domainAdmin = (
   ...overrides,
 })
 
+type LocalAdmin = { username: string; permissions: string[] }
+
+type DomainGroup = {
+  permission: string
+  group: string
+  exists: boolean | null
+  members: string[] | null
+}
+
 const ADMINS: Admin[] = [
-  {
-    username: 'admin',
-    display_name: null,
-    source: 'local',
-    permissions: ['superadmin'],
-    groups: [],
-    locked: null,
-    editable: false,
-    removable: false,
-    reason: 'builtin',
-  },
-  {
-    username: 'operator',
-    display_name: null,
-    source: 'local',
-    permissions: ['dashboard'],
-    groups: [],
-    locked: null,
-    editable: false,
-    removable: true,
-    reason: 'local_account',
-  },
   domainAdmin('a.miller', 'Anna Miller', ['users', 'phones']),
-  domainAdmin('b.smith', 'Bob Smith', ['superadmin'], { locked: true }),
+  domainAdmin('b.smith', 'Bob Smith', ['full_access'], { locked: true }),
   domainAdmin('d.jones', 'Daniel Jones', ['superadmin'], {
     source: 'domain_admin',
     groups: [],
@@ -83,12 +70,30 @@ const ADMINS: Admin[] = [
   }),
 ]
 
+const LOCAL_ADMINS: LocalAdmin[] = [
+  { username: 'operator', permissions: ['dashboard'] },
+  { username: 'qa_boss', permissions: ['full_access'] },
+]
+
+const DOMAIN_GROUPS: DomainGroup[] = [
+  { permission: 'superadmin', group: 'Domain Admins', exists: true, members: ['d.jones'] },
+  { permission: 'full_access', group: GROUPS.full_access, exists: true, members: ['b.smith'] },
+  { permission: 'dashboard', group: GROUPS.dashboard, exists: false, members: [] },
+  { permission: 'users', group: GROUPS.users, exists: true, members: ['a.miller'] },
+  { permission: 'trunks', group: GROUPS.trunks, exists: true, members: [] },
+  { permission: 'routes', group: GROUPS.routes, exists: false, members: [] },
+  { permission: 'phones', group: GROUPS.phones, exists: true, members: ['a.miller'] },
+  { permission: 'integrations', group: GROUPS.integrations, exists: false, members: [] },
+  { permission: 'settings', group: GROUPS.settings, exists: false, members: [] },
+]
+
 const ACCOUNTS = [
   { username: 'a.miller', display_name: 'Anna Miller', admin_access: 'sections' },
-  { username: 'b.smith', display_name: 'Bob Smith', admin_access: 'superadmin', locked: true },
+  { username: 'b.smith', display_name: 'Bob Smith', admin_access: 'full_access', locked: true },
   { username: 'c.davis', display_name: 'Christopher Davis', admin_access: null },
   { username: 'd.jones', display_name: 'Daniel Jones', domain_admin: true },
   { username: 'e.brown', display_name: 'Emma Brown', admin_access: 'superadmin' },
+  { username: 'operator', display_name: 'Olivia Reed', admin_access: null },
   { username: 'f.green', display_name: 'Frank Green', admin_access: 'other_instance' },
   { username: 'support-desk', display_name: 'Support desk', admin_access: null },
 ].map((account) => ({
@@ -102,12 +107,15 @@ type ControlOptions = {
   manageable?: boolean
   reason?: string | null
   admins?: Admin[]
+  localAdmins?: LocalAdmin[]
+  domainGroups?: DomainGroup[]
   prefix?: string
   groups?: Record<string, string>
 }
 
 const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
   let admins = (options.admins ?? ADMINS).map((admin) => ({ ...admin }))
+  let localAdmins = (options.localAdmins ?? LOCAL_ADMINS).map((admin) => ({ ...admin }))
 
   mockApi
     .on('GET', `${REST}/users/domain`, { json: { manageable: true, reason: null } })
@@ -119,8 +127,27 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
         manageable: options.manageable ?? true,
         reason: options.reason ?? null,
         admins,
+        domain_groups: options.domainGroups ?? DOMAIN_GROUPS,
+        local_admins: localAdmins,
       },
     }))
+    .on('POST', `${REST}/admins/:username/convert`, (request) => {
+      const local = decodeURIComponent(request.path.split('/').at(-2) ?? '')
+      const { username, display_name, permissions } = request.body as {
+        username: string
+        display_name?: string
+        permissions: string[]
+      }
+      const account = ACCOUNTS.find((candidate) => candidate.username === username)
+      const converted = domainAdmin(
+        username,
+        display_name ?? account?.display_name ?? '',
+        permissions,
+      )
+      localAdmins = localAdmins.filter((admin) => admin.username !== local)
+      admins = [...admins.filter((admin) => admin.username !== username), converted]
+      return { status: display_name === undefined ? 200 : 201, json: converted }
+    })
     .on('PUT', `${REST}/admins/:username`, (request) => {
       const username = decodeURIComponent(request.path.split('/').at(-1) ?? '')
       const { permissions } = request.body as { permissions: string[] }
@@ -145,14 +172,19 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
     .on('DELETE', `${REST}/admins/:username`, (request) => {
       const username = decodeURIComponent(request.path.split('/').at(-1) ?? '')
       admins = admins.filter((admin) => admin.username !== username)
+      localAdmins = localAdmins.filter((admin) => admin.username !== username)
       return { status: 204 }
     })
   return mockApi
 }
 
-const table = (page: Page) => page.getByRole('grid', { name: 'Administrators' })
+const table = (page: Page) => page.getByRole('grid', { name: 'Administrators', exact: true })
 
 const row = (page: Page, username: string) => page.getByTestId(`admin-${username}`)
+
+const localRow = (page: Page, username: string) => page.getByTestId(`local-admin-${username}`)
+
+const groupRow = (page: Page, permission: string) => page.getByTestId(`admin-group-${permission}`)
 
 const toasts = (page: Page) => page.getByTestId('toast-notifications')
 
@@ -205,78 +237,142 @@ test.describe('admin control', () => {
     await expect(row(page, 'a.miller')).toContainText('Physical phones')
     await expect(row(page, 'a.miller')).toContainText('Domain group')
     await expect(row(page, 'b.smith')).toContainText('Full access')
+    await expect(row(page, 'b.smith')).not.toContainText('Superadmin')
     await expect(page.getByTestId('admin-disabled-b.smith')).toHaveText('Disabled')
     await expect(row(page, 'd.jones')).toContainText('Domain administrator')
-    await expect(row(page, 'admin')).toContainText('Local account')
-    await expect(row(page, 'admin')).toContainText('Full access')
-    await expect(row(page, 'operator')).toContainText('Dashboard')
+    await expect(row(page, 'd.jones')).toContainText('Superadmin')
+    await expect(row(page, 'operator')).toHaveCount(0)
+    await expect(row(page, 'admin')).toHaveCount(0)
 
     const groups = page.getByTestId('admin-control-groups')
     await expect(groups).toContainText('Domain groups')
-    for (const group of Object.values(GROUPS)) {
+    for (const group of [...Object.values(GROUPS), 'Domain Admins']) {
       await expect(groups.getByRole('button', { name: group, exact: true })).toBeVisible()
     }
+    await expect(groupRow(page, 'superadmin')).toContainText('Superadmin')
+    await expect(groupRow(page, 'superadmin')).toContainText('1 member: d.jones')
+    await expect(groupRow(page, 'full_access')).toContainText('Full access')
+    await expect(groupRow(page, 'full_access')).toContainText('1 member: b.smith')
+    await expect(groupRow(page, 'trunks')).toContainText('No members')
+    await expect(groupRow(page, 'routes')).toContainText(
+      'Created when you add the first administrator',
+    )
     await expect(
       page.getByRole('navigation').getByRole('link', { name: 'Admin control' }),
     ).toHaveAttribute('aria-current', 'page')
   })
 
-  test('shows why some administrators are read only', async ({ page }) => {
+  test('shows why a domain administrator is read only', async ({ page }) => {
     await page.goto('./admin-control')
 
-    for (const [username, reason] of [
-      [
-        'admin',
-        'Built-in administrator, always with full access. Change its password in Settings.',
-      ],
-      [
-        'd.jones',
-        'Domain administrators always have full access. You can change them from the Domains and users page of NethServer 8.',
-      ],
-      [
-        'operator',
-        "Local administrator created in the previous interface: its access can't be changed, only removed.",
-      ],
-    ]) {
-      await expect(row(page, username).getByRole('button', { name: /^Edit/ })).toHaveCount(0)
-      const readOnly = page.getByTestId(`admin-read-only-${username}`)
-      await expect(readOnly).toContainText('Not editable')
-      await expect(readOnly).toContainText(reason)
-      await readOnly.hover()
-      await expect(page.locator('[data-tippy-root]').getByText(reason)).toBeVisible()
-    }
-
-    await expect(page.getByRole('button', { name: 'Actions for admin' })).toHaveCount(0)
+    const reason =
+      'Domain administrators are superadmins, above every other administrator. You can change them from the Domains and users page of NethServer 8.'
+    await expect(row(page, 'd.jones').getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    const readOnly = page.getByTestId('admin-read-only-d.jones')
+    await expect(readOnly).toContainText('Not editable')
+    await expect(readOnly).toContainText(reason)
+    await readOnly.hover()
+    await expect(page.locator('[data-tippy-root]').getByText(reason)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Actions for d.jones' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Actions for operator' })).toBeVisible()
   })
 
-  for (const width of [1440, 390]) {
-    test(`keeps the not editable label in the same place with and without a menu at ${width} px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 })
-      await page.goto('./admin-control')
-      await expect(page.getByRole('button', { name: 'Actions for operator' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Actions for admin' })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Actions for d.jones' })).toHaveCount(0)
+  test('lists apart the local administrators, which can no longer sign in', async ({ page }) => {
+    await page.goto('./admin-control')
 
-      const box = async (username: string) => {
-        const label = page.getByTestId(`admin-read-only-${username}`)
-        await expect(label).toContainText('Not editable')
-        const bounds = await label.boundingBox()
-        expect(bounds).not.toBeNull()
-        return bounds!
-      }
-      const withMenu = await box('operator')
+    const locals = page.getByTestId('local-admins')
+    await expect(locals).toContainText('Local administrators can no longer sign in')
+    await expect(locals).toContainText(
+      'Administrators now come only from the account provider. Convert each local administrator to a domain user with the same access, or delete it.',
+    )
+    await expect(locals.getByRole('grid', { name: 'Local administrators' })).toBeVisible()
+    await expect(localRow(page, 'operator')).toContainText('Dashboard')
+    await expect(localRow(page, 'qa_boss')).toContainText('Full access')
+    await expect(
+      localRow(page, 'operator').getByRole('button', { name: 'Convert to a domain user operator' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Actions for local administrator operator' }),
+    ).toBeVisible()
+  })
 
-      for (const username of ['admin', 'd.jones']) {
-        const withoutMenu = await box(username)
-        expect(Math.abs(withoutMenu.x - withMenu.x)).toBeLessThan(1)
-        expect(Math.abs(withoutMenu.width - withMenu.width)).toBeLessThan(1)
-      }
+  test('converts a local administrator to the domain user with the same name', async ({
+    page,
+    mockApi,
+  }) => {
+    await page.goto('./admin-control')
+    await localRow(page, 'operator')
+      .getByRole('button', { name: 'Convert to a domain user operator' })
+      .click()
+
+    const drawer = page.getByRole('dialog', { name: 'Convert to a domain user' })
+    await expect(drawer).toContainText(
+      'The local administrator operator is replaced by a user of the account provider with the access chosen below, then deleted.',
+    )
+    await expect(drawer.getByRole('radio', { name: /^Existing user/ })).toBeChecked()
+    await expect(drawer.getByRole('checkbox', { name: /^Dashboard/ })).toBeChecked()
+    await drawer.getByRole('button', { name: 'Convert', exact: true }).click()
+
+    await expect(toasts(page).getByText('Administrator converted')).toBeVisible()
+    await expect(
+      toasts(page).getByText('Local administrator operator has been replaced by operator.'),
+    ).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/admins/operator/convert`)[0].body).toEqual({
+      username: 'operator',
+      permissions: ['dashboard'],
     })
-  }
+    await expect(localRow(page, 'operator')).toHaveCount(0)
+    await expect(row(page, 'operator')).toContainText('Dashboard')
+  })
+
+  test('converts a local administrator to a new domain user with full access', async ({
+    page,
+    mockApi,
+  }) => {
+    await page.goto('./admin-control')
+    await localRow(page, 'qa_boss')
+      .getByRole('button', { name: 'Convert to a domain user qa_boss' })
+      .click()
+
+    const drawer = page.getByRole('dialog', { name: 'Convert to a domain user' })
+    await expect(drawer.getByRole('radio', { name: /^Full access/ })).toBeChecked()
+    await drawer.getByText('New user', { exact: true }).click()
+    await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveValue('qa_boss')
+    await drawer.getByRole('textbox', { name: 'First name', exact: true }).fill('Quinn')
+    await drawer.getByRole('textbox', { name: 'Last name' }).fill('Boss')
+    await drawer.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD)
+    await drawer.getByLabel('Confirm password').fill(NEW_PASSWORD)
+    await drawer.getByRole('button', { name: 'Convert', exact: true }).click()
+
+    await expect(toasts(page).getByText('Administrator converted')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/admins/qa_boss/convert`)[0].body).toEqual({
+      username: 'qa_boss',
+      display_name: 'Quinn Boss',
+      password: NEW_PASSWORD,
+      permissions: ['full_access'],
+    })
+    await expect(localRow(page, 'qa_boss')).toHaveCount(0)
+    await expect(row(page, 'qa_boss')).toContainText('Full access')
+  })
+
+  test('shows a refused conversion in the drawer and keeps the local administrator', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on('POST', `${REST}/admins/:username/convert`, {
+      status: 403,
+      json: { code: 'domain_admin', message: 'invented server detail' },
+    })
+    await page.goto('./admin-control')
+    await localRow(page, 'operator')
+      .getByRole('button', { name: 'Convert to a domain user operator' })
+      .click()
+    const drawer = page.getByRole('dialog', { name: 'Convert to a domain user' })
+    await drawer.getByRole('button', { name: 'Convert', exact: true }).click()
+
+    await expect(drawer.getByText('Cannot convert administrator')).toBeVisible()
+    await expect(drawer.getByText('invented server detail')).toHaveCount(0)
+    await expect(localRow(page, 'operator')).toBeVisible()
+  })
 
   test('adds an administrator for some sections', async ({ page, mockApi }) => {
     await page.goto('./admin-control')
@@ -320,7 +416,7 @@ test.describe('admin control', () => {
 
     await expect(toasts(page).getByText('Administrator added')).toBeVisible()
     expect(mockApi.callsTo('PUT', `${REST}/admins/f.green`)[0].body).toEqual({
-      permissions: ['superadmin'],
+      permissions: ['full_access'],
     })
     await expect(row(page, 'f.green')).toContainText('Full access')
   })
@@ -472,7 +568,7 @@ test.describe('admin control', () => {
     for (const [username, reason] of [
       ['a.miller', 'Already an administrator'],
       ['d.jones', 'Already an administrator'],
-      ['e.brown', 'Already has full access'],
+      ['e.brown', 'Already a superadmin'],
       ['support-desk', 'Reserved username'],
     ]) {
       const option = page.getByRole('option', { name: new RegExp(`^${username}`) })
@@ -524,7 +620,7 @@ test.describe('admin control', () => {
 
     await expect(toasts(page).getByText('Administrator updated')).toBeVisible()
     expect(mockApi.callsTo('PUT', `${REST}/admins/a.miller`)[0].body).toEqual({
-      permissions: ['superadmin'],
+      permissions: ['full_access'],
     })
     await expect(row(page, 'a.miller')).toContainText('Full access')
   })
@@ -544,7 +640,7 @@ test.describe('admin control', () => {
     await expect(drawer.getByText('Cannot save administrator')).toBeVisible()
     await expect(
       drawer.getByText(
-        'Domain administrators always have full access. You can change them from the Domains and users page of NethServer 8.',
+        'Domain administrators are superadmins, above every other administrator. You can change them from the Domains and users page of NethServer 8.',
       ),
     ).toBeVisible()
     await expect(drawer.getByText('invented server detail')).toHaveCount(0)
@@ -569,16 +665,18 @@ test.describe('admin control', () => {
     await expect(row(page, 'a.miller')).toHaveCount(0)
   })
 
-  test('removes a local administrator of the previous interface', async ({ page, mockApi }) => {
+  test('deletes a local administrator of an earlier version', async ({ page, mockApi }) => {
     await page.goto('./admin-control')
-    await page.getByRole('button', { name: 'Actions for operator' }).click()
-    await page.getByRole('menuitem', { name: 'Remove' }).click()
+    await page.getByRole('button', { name: 'Actions for local administrator operator' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
 
-    const modal = page.getByRole('dialog', { name: 'Remove administrator' })
+    const modal = page.getByRole('dialog', { name: 'Delete local administrator' })
+    await expect(modal).toContainText('Local administrator operator will be deleted.')
     await expect(modal).toContainText('The local account is deleted.')
-    await modal.getByRole('button', { name: 'Remove', exact: true }).click()
+    await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
-    await expect(row(page, 'operator')).toHaveCount(0)
+    await expect(toasts(page).getByText('Local administrator deleted')).toBeVisible()
+    await expect(localRow(page, 'operator')).toHaveCount(0)
     expect(mockApi.callsTo('DELETE', `${REST}/admins/operator`)).toHaveLength(1)
   })
 
@@ -649,20 +747,76 @@ test.describe('admin control without a manageable account provider', () => {
     void signedIn
   })
 
-  test('is read only with an external account provider', async ({ page, mockApi }) => {
+  test('is read only with an external account provider and tells which groups to create', async ({
+    page,
+    mockApi,
+  }) => {
+    const readOnly = { editable: false, removable: false, reason: 'domain_not_manageable' }
     mockAdminsApi(mockApi, {
       manageable: false,
       reason: 'external',
-      admins: ADMINS.filter((admin) => admin.source === 'local'),
+      admins: [
+        domainAdmin('Administrator', 'Administrator', ['superadmin'], {
+          source: 'domain_admin',
+          groups: [],
+          editable: false,
+          removable: false,
+          reason: 'domain_admin',
+        }),
+        domainAdmin('mario.rossi', 'Mario Rossi', ['users'], readOnly),
+      ],
+      domainGroups: [
+        {
+          permission: 'superadmin',
+          group: 'Domain Admins',
+          exists: true,
+          members: ['Administrator'],
+        },
+        { permission: 'full_access', group: GROUPS.full_access, exists: false, members: [] },
+        { permission: 'users', group: 'NethVoice3-Users', exists: true, members: ['mario.rossi'] },
+      ],
     })
     await page.goto('./admin-control')
 
     const notice = page.getByTestId('admin-control-not-manageable')
-    await expect(notice).toContainText("Domain users can't be administrators")
+    await expect(notice).toContainText('Administrators are managed in the account provider')
+    await expect(notice).toContainText(
+      'The account provider is external: administrators are the members of the groups below, which you create and change in the account provider.',
+    )
     await expect(page.getByRole('button', { name: 'Add administrator' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Actions for operator' })).toBeVisible()
-    await expect(page.getByTestId('admin-read-only-operator')).toBeVisible()
-    await expect(page.getByTestId('admin-control-groups')).toHaveCount(0)
+    await expect(row(page, 'mario.rossi')).toContainText('Users and groups')
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Actions for (?!local)/ })).toHaveCount(0)
+    await page.getByTestId('admin-read-only-mario.rossi').hover()
+    await expect(
+      page
+        .locator('[data-tippy-root]')
+        .getByText(
+          'The account provider is external: administrators are the members of the groups below, which you create and change in the account provider.',
+        ),
+    ).toBeVisible()
+
+    const groups = page.getByTestId('admin-control-groups')
+    await expect(groups).toContainText(
+      'Create these groups in the account provider with exactly these names, then add the administrators to them.',
+    )
+    await expect(
+      groups.getByRole('button', { name: 'NethVoice3-Users', exact: true }),
+    ).toBeVisible()
+    await expect(groupRow(page, 'users')).toContainText('1 member: mario.rossi')
+    await expect(groupRow(page, 'full_access')).toContainText(
+      'Create it in the account provider to use it',
+    )
+    await expect(groupRow(page, 'superadmin')).toContainText('1 member: Administrator')
+
+    const locals = page.getByTestId('local-admins')
+    await expect(locals).toContainText(
+      'Add a user of the account provider to the groups below in place of each local administrator, then delete it.',
+    )
+    await expect(locals.getByRole('button', { name: /^Convert/ })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Actions for local administrator operator' }),
+    ).toBeVisible()
   })
 
   test('offers only existing users when the account provider cannot create accounts', async ({
@@ -684,7 +838,7 @@ test.describe('admin control without a manageable account provider', () => {
     await expect(drawer.getByRole('combobox', { name: 'User' })).toBeVisible()
   })
 
-  test('removes a local administrator while the account provider cannot be reached', async ({
+  test('deletes a local administrator while the account provider cannot be reached', async ({
     page,
     mockApi,
   }) => {
@@ -692,13 +846,27 @@ test.describe('admin control without a manageable account provider', () => {
     await page.goto('./admin-control')
 
     await expect(page.getByRole('button', { name: 'Actions for a.miller' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Actions for operator' }).click()
-    await page.getByRole('menuitem', { name: 'Remove' }).click()
-    const modal = page.getByRole('dialog', { name: 'Remove administrator' })
-    await modal.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(
+      page.getByTestId('local-admins').getByRole('button', { name: /^Convert/ }),
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: 'Actions for local administrator operator' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    const modal = page.getByRole('dialog', { name: 'Delete local administrator' })
+    await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
-    await expect(row(page, 'operator')).toHaveCount(0)
+    await expect(localRow(page, 'operator')).toHaveCount(0)
     expect(mockApi.callsTo('DELETE', `${REST}/admins/operator`)).toHaveLength(1)
+  })
+
+  test('shows when the groups cannot be read', async ({ page, mockApi }) => {
+    mockAdminsApi(mockApi, {
+      manageable: false,
+      reason: 'unavailable',
+      domainGroups: DOMAIN_GROUPS.map((group) => ({ ...group, exists: null, members: null })),
+    })
+    await page.goto('./admin-control')
+
+    await expect(groupRow(page, 'trunks')).toContainText("Can't be read now")
   })
 
   test('hides the domain groups when the PBX has no group prefix', async ({ page, mockApi }) => {
@@ -781,7 +949,7 @@ test.describe('admin control without a manageable account provider', () => {
   })
 
   test('shows the empty state', async ({ page, mockApi }) => {
-    mockAdminsApi(mockApi, { admins: [] })
+    mockAdminsApi(mockApi, { admins: [], localAdmins: [] })
     await page.goto('./admin-control')
 
     await expect(page.getByText('No administrators configured')).toBeVisible()

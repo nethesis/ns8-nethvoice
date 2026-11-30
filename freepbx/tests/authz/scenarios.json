@@ -18,6 +18,67 @@
   },
   "rest": [
     {
+      "name": "the FreePBX admin account of the previous wizard cannot open a session of the new UI",
+      "as": "admin",
+      "method": "GET",
+      "path": "/me",
+      "expect": 403,
+      "body_contains": ["Forbidden: invalid user"]
+    },
+    {
+      "name": "the FreePBX admin account of the previous wizard cannot manage the administrators",
+      "as": "admin",
+      "method": "GET",
+      "path": "/admins",
+      "expect": 403,
+      "body_contains": ["Forbidden: invalid user"]
+    },
+    {
+      "name": "the FreePBX admin account keeps the routes of the previous wizard",
+      "as": "admin",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 200
+    },
+    {
+      "name": "a local superadmin created by an earlier build of the new UI keeps only the routes of the previous wizard",
+      "as": "localboss",
+      "method": "GET",
+      "path": "/me",
+      "expect": 403,
+      "body_contains": ["Forbidden: invalid user"]
+    },
+    {
+      "name": "a local section administrator created by an earlier build of the new UI is refused everywhere",
+      "as": "localuserer",
+      "method": "GET",
+      "path": "/users/false",
+      "expect": 403,
+      "body_contains": ["Forbidden: invalid user"]
+    },
+    {
+      "name": "an administrator from the user domain opens a session of the new UI",
+      "as": "userer",
+      "method": "GET",
+      "path": "/me",
+      "expect": 200
+    },
+    {
+      "name": "a full access administrator cannot manage the administrators",
+      "as": "allsections",
+      "method": "PUT",
+      "path": "/admins/alice",
+      "body": { "permissions": ["users"] },
+      "expect": 403
+    },
+    {
+      "name": "a full access administrator cannot read the provisioning account of a phone",
+      "as": "allsections",
+      "method": "GET",
+      "path": "/phones/account/AC-CD-EF-01-02-03",
+      "expect": 403
+    },
+    {
       "name": "a users administrator cannot pass SQL through the username of GET /mobiles/{username}",
       "as": "userer",
       "method": "GET",
@@ -493,6 +554,28 @@
     }
   ],
   "tancredi": [
+    {
+      "name": "a local section administrator created by an earlier build of the new UI cannot reach Tancredi",
+      "as": "localuserer",
+      "method": "GET",
+      "path": "/phones",
+      "expect": 403
+    },
+    {
+      "name": "the FreePBX admin account keeps Tancredi for the previous wizard",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/defaults",
+      "expect": 200
+    },
+    {
+      "name": "a full access administrator cannot import a provisioning template",
+      "as": "allsections",
+      "method": "POST",
+      "path": "/templates",
+      "body": { "name": "custom.tmpl", "content": "{{ 1 }}" },
+      "expect": 403
+    },
     {
       "name": "a phones administrator changes the phone defaults",
       "as": "phoner",

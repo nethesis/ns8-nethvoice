@@ -26,6 +26,7 @@ import {
   AdminFormSchema,
   buildNewAdmin,
   buildPermissions,
+  convertLocalAdmin,
   createAdmin,
   getAdminCandidates,
   getAdminErrorCode,
@@ -37,11 +38,15 @@ import {
   setAdminPermissions,
   type AdminAccess,
   type AdminAccount,
+  type AdminConversion,
+  type AdminGrant,
+  type AdminPermission,
+  type LocalAdmin,
   type NewAdmin,
   type NewAdminField,
 } from '@/lib/admins/admins'
 import type { Focusable } from '@/lib/common'
-import { SECTIONS, type Permission } from '@/lib/permissions/permissions'
+import { SECTIONS } from '@/lib/permissions/permissions'
 import { PASSWORD_MIN_LENGTH } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@/lib/users/csv'
 import { useFocusReturn } from '@/composables/useFocusReturn'
@@ -54,7 +59,9 @@ import { describeError, useNotificationsStore } from '@/stores/notifications'
 type UserMode = 'existing' | 'new'
 
 type SaveRequest =
-  { kind: 'existing'; name: string; granted: Permission[] } | { kind: 'new'; newAdmin: NewAdmin }
+  | { kind: 'existing'; name: string; granted: AdminGrant[] }
+  | { kind: 'new'; newAdmin: NewAdmin }
+  | { kind: 'convert'; local: string; conversion: AdminConversion }
 
 const NEW_FIELDS: NewAdminField[] = [
   'username',
@@ -82,11 +89,15 @@ const emptyAccount = (): Record<NewAdminField, string> => ({
 const {
   isShown = false,
   currentAdmin = undefined,
+  localAdmin = undefined,
   admins,
+  localAdmins = [],
 } = defineProps<{
   isShown: boolean
   currentAdmin: AdminAccount | undefined
+  localAdmin?: LocalAdmin
   admins: AdminAccount[]
+  localAdmins?: LocalAdmin[]
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -133,6 +144,19 @@ const newFieldRefs: Record<NewAdminField, typeof newUsernameRef> = {
 }
 
 const isEdit = computed(() => currentAdmin !== undefined)
+
+const isConvert = computed(() => !isEdit.value && localAdmin !== undefined)
+
+const initialState = ref('')
+
+const formState = () =>
+  JSON.stringify({
+    mode: mode.value,
+    username: username.value,
+    newAccount: newAccount.value,
+    access: access.value,
+    sections: [...sections.value].sort(),
+  })
 
 const isNew = computed(() => !isEdit.value && mode.value === 'new')
 
@@ -242,19 +266,13 @@ const comboboxLabels = computed(() => ({
   optionalLabel: t('common.optional'),
 }))
 
-const initialPermissions = computed<Permission[]>(() => currentAdmin?.permissions ?? [])
+const initialPermissions = computed<AdminPermission[]>(() => currentAdmin?.permissions ?? [])
 
 const permissions = computed(() => buildPermissions(access.value, sections.value))
 
 const isDirty = computed(() => {
   if (!isEdit.value) {
-    return (
-      mode.value !== 'existing' ||
-      username.value !== '' ||
-      NEW_FIELDS.some((field) => newAccount.value[field] !== '') ||
-      sections.value.length > 0 ||
-      access.value !== 'sections'
-    )
+    return formState() !== initialState.value
   }
   const initial = initialPermissions.value
   return (
@@ -263,20 +281,47 @@ const isDirty = computed(() => {
   )
 })
 
+const drawerTitle = computed(() => {
+  if (isEdit.value) {
+    return t('admin_control.edit_admin')
+  }
+  return isConvert.value ? t('admin_control.convert_to_domain_user') : t('admin_control.add_admin')
+})
+
 const newIssue = (field: NewAdminField) => {
   const key = newIssues.value[field]
   return key ? t(key, ISSUE_PARAMS[key] ?? {}) : ''
 }
 
 const { mutate, isLoading, error, reset } = useMutation({
-  mutation: (request: SaveRequest) =>
-    request.kind === 'new'
+  mutation: (request: SaveRequest) => {
+    if (request.kind === 'convert') {
+      return convertLocalAdmin(request.local, request.conversion)
+    }
+    return request.kind === 'new'
       ? createAdmin(request.newAdmin)
-      : setAdminPermissions(request.name, request.granted),
+      : setAdminPermissions(request.name, request.granted)
+  },
   onSuccess(_data, request) {
     const added = !isEdit.value
-    const name = request.kind === 'new' ? request.newAdmin.username : request.name
+    const name =
+      request.kind === 'new'
+        ? request.newAdmin.username
+        : request.kind === 'convert'
+          ? request.conversion.username
+          : request.name
     setTimeout(() => {
+      if (request.kind === 'convert') {
+        notificationsStore.createNotification({
+          kind: 'success',
+          title: t('admin_control.admin_converted'),
+          description: t('admin_control.admin_converted_description', {
+            name: request.local,
+            user: name,
+          }),
+        })
+        return
+      }
       notificationsStore.createNotification({
         kind: 'success',
         title: added ? t('admin_control.admin_added') : t('admin_control.admin_updated'),
@@ -288,7 +333,9 @@ const { mutate, isLoading, error, reset } = useMutation({
     emit('close')
   },
   onError(failure, request) {
-    const issue = request.kind === 'new' ? getNewAdminFieldIssue(failure) : null
+    const isNewAccount =
+      request.kind === 'new' || (request.kind === 'convert' && 'password' in request.conversion)
+    const issue = isNewAccount ? getNewAdminFieldIssue(failure) : null
 
     if (issue) {
       newIssues.value = { [issue.field]: issue.message }
@@ -296,7 +343,7 @@ const { mutate, isLoading, error, reset } = useMutation({
     }
   },
   onSettled: (_data, _error, request) => {
-    if (request.kind === 'new') {
+    if (request.kind !== 'existing') {
       void invalidateUsers()
       void invalidateAccounts()
     }
@@ -307,6 +354,15 @@ const { mutate, isLoading, error, reset } = useMutation({
 const isErrorShown = computed(
   () => error.value !== null && !(isNew.value && getNewAdminFieldIssue(error.value)),
 )
+
+const errorTitle = computed(() => {
+  if (isEdit.value) {
+    return t('admin_control.cannot_save_admin')
+  }
+  return isConvert.value
+    ? t('admin_control.cannot_convert_admin')
+    : t('admin_control.cannot_add_admin')
+})
 
 const errorDescription = computed(() => {
   const code = getAdminErrorCode(error.value)
@@ -339,9 +395,18 @@ watch(
     isShownUnsavedModal.value = false
     mode.value = 'existing'
     newAccount.value = emptyAccount()
+    const source = currentAdmin ?? localAdmin
     username.value = currentAdmin?.username ?? ''
-    access.value = currentAdmin && isFullAccess(currentAdmin.permissions) ? 'full' : 'sections'
-    sections.value = currentAdmin ? getAdminSections(currentAdmin.permissions) : []
+    if (!currentAdmin && localAdmin) {
+      newAccount.value.username = localAdmin.username.toLowerCase()
+      username.value =
+        accountsState.value.data?.find(
+          (account) => account.username.toLowerCase() === localAdmin.username.toLowerCase(),
+        )?.username ?? ''
+    }
+    access.value = source && isFullAccess(source.permissions) ? 'full' : 'sections'
+    sections.value = source ? getAdminSections(source.permissions) : []
+    initialState.value = formState()
     focusElement(currentAdmin ? accessRef : usernameRef)
   },
 )
@@ -405,6 +470,8 @@ function validateNewAdmin(): NewAdmin | null {
       newAccount.value.username.trim().toLowerCase(),
       accountsState.value.data ?? [],
       admins,
+      localAdmins,
+      localAdmin?.username,
     )
 
     if (conflict) {
@@ -435,7 +502,9 @@ function save() {
   if (isNew.value) {
     const newAdmin = validateNewAdmin()
 
-    if (newAdmin) {
+    if (newAdmin && isConvert.value && localAdmin) {
+      mutate({ kind: 'convert', local: localAdmin.username, conversion: newAdmin })
+    } else if (newAdmin) {
       mutate({ kind: 'new', newAdmin })
     }
     return
@@ -457,6 +526,14 @@ function save() {
       }
     }
     focusElement(usernameIssue.value ? usernameRef : sectionsRef)
+    return
+  }
+  if (isConvert.value && localAdmin) {
+    mutate({
+      kind: 'convert',
+      local: localAdmin.username,
+      conversion: { username: result.output.username, permissions: permissions.value },
+    })
     return
   }
   mutate({ kind: 'existing', name: result.output.username, granted: permissions.value })
@@ -483,12 +560,15 @@ function discardChanges() {
 <template>
   <NeSideDrawer
     :is-shown="isShown"
-    :title="isEdit ? t('admin_control.edit_admin') : t('admin_control.add_admin')"
+    :title="drawerTitle"
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form novalidate @submit.prevent="save">
       <div class="space-y-6">
+        <p v-if="isConvert && localAdmin" class="text-secondary-neutral">
+          {{ t('admin_control.convert_admin_description', { name: localAdmin.username }) }}
+        </p>
         <NeRadioSelection
           v-if="!isEdit"
           v-model="modeValue"
@@ -611,9 +691,7 @@ function discardChanges() {
         <NeInlineNotification
           v-if="isErrorShown"
           kind="error"
-          :title="
-            isEdit ? t('admin_control.cannot_save_admin') : t('admin_control.cannot_add_admin')
-          "
+          :title="errorTitle"
           :description="errorDescription"
         />
       </div>
@@ -622,7 +700,7 @@ function discardChanges() {
           {{ t('common.cancel') }}
         </NeButton>
         <NeButton type="submit" kind="primary" size="lg" :disabled="isLoading" :loading="isLoading">
-          {{ isEdit ? t('common.save') : t('common.add') }}
+          {{ isEdit ? t('common.save') : isConvert ? t('admin_control.convert') : t('common.add') }}
         </NeButton>
       </div>
     </form>

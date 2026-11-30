@@ -83,9 +83,17 @@ describe('parseUserAccounts', () => {
       { username: 'c.davis', admin_access: 'other_instance' },
       { username: 'd.jones', admin_access: null },
       { username: 'e.brown', admin_access: 'something_new' },
+      { username: 'f.green', admin_access: 'full_access' },
     ]).map((account) => account.adminAccess)
 
-    expect(accesses).toEqual(['superadmin', 'sections', 'other_instance', null, null])
+    expect(accesses).toEqual([
+      'superadmin',
+      'sections',
+      'other_instance',
+      null,
+      null,
+      'full_access',
+    ])
   })
 
   it('reads whether the account is a member of this instance', () => {
@@ -214,7 +222,7 @@ describe('getAccountRestriction', () => {
     ).toBeNull()
   })
 
-  it('protects full access administrators and those of another instance from everyone', () => {
+  it('protects superadmins and the administrators of another instance from everyone', () => {
     for (const adminAccess of ['superadmin', 'other_instance'] as const) {
       for (const isSuperadmin of [true, false]) {
         expect(
@@ -227,6 +235,17 @@ describe('getAccountRestriction', () => {
         ).toBe('superadmin_account')
       }
     }
+  })
+
+  it('protects full access administrators from everyone but the superadmin', () => {
+    const base = {
+      username: 'd.jones',
+      signedInUsername: 'helpdesk',
+      account: { ...account, domainAdmin: false, adminAccess: 'full_access' as const },
+    }
+
+    expect(getAccountRestriction({ ...base, isSuperadmin: false })).toBe('nethvoice_admin')
+    expect(getAccountRestriction({ ...base, isSuperadmin: true })).toBeNull()
   })
 
   it('protects section administrators from limited administrators only', () => {

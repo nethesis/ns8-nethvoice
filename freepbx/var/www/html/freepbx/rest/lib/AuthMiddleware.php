@@ -71,7 +71,7 @@ class AuthMiddleware implements MiddlewareInterface
         $username = $user['username'] ?? '';
         $permissions = $username ? nethvoicePermissionsFor($user) : [];
 
-        if (!$username || !$permissions) {
+        if (!$username || !$permissions || !nethvoiceLocalAccountAllowed($user, $permissions, $request->getUri()->getPath())) {
             return $this->jsonResponse(['error' => 'Forbidden: invalid user'], 403);
         }
         $hash = sha1($username . $password_sha1 . $this->secret);

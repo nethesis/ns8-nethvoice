@@ -22,6 +22,7 @@ const NETHVOICE_SECTION_PREFIX = 'nethvoice:';
 const NETHVOICE_USERNAME_ATTRIBUTE = 'nethvoice_username';
 const NETHVOICE_PERMISSIONS_ATTRIBUTE = 'nethvoice_permissions';
 const NETHVOICE_ADMIN_KEY_LIFETIME = 43200;
+const NETHVOICE_DOMAIN_ONLY_PATHS = ['/me', '/admins'];
 
 const NETHVOICE_ROUTE_RULES = [
     'GET /me' => NETHVOICE_LOOKUP,
@@ -140,6 +141,27 @@ function nethvoiceParseSections($sections): array
 function nethvoicePermissionsFor(array $user): array
 {
     return nethvoiceParseSections($user['sections'] ?? '');
+}
+
+function nethvoiceIsDomainOnlyPath(string $path): bool
+{
+    $path = str_starts_with($path, '/freepbx/rest/') ? substr($path, strlen('/freepbx/rest')) : $path;
+    foreach (NETHVOICE_DOMAIN_ONLY_PATHS as $prefix) {
+        if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function nethvoiceLocalAccountAllowed(array $user, array $permissions, string $path): bool
+{
+    if (($user['nethvoice_managed'] ?? null) !== null) {
+        return true;
+    }
+
+    return $permissions === [NETHVOICE_SUPERADMIN] && !nethvoiceIsDomainOnlyPath($path);
 }
 
 function nethvoiceAdminKeyExpired($issuedAt, int $now): bool

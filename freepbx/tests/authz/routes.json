@@ -6,22 +6,26 @@
     "Rules of thumb: anything that returns secrets, runs commands, changes global PBX state, or is used only by the previous wizard or by no client is superadmin; reads needed by several sections are lookup. The previous wizard always signs in as a superadmin.",
     "callers records who calls the route: ui:<area> for the new UI, legacy for the previous wizard, mcp, nethcti-server, none.",
     "known_finding marks a reviewed disagreement between intent and code: the test prints it and does not fail. When the code is fixed the test fails until known_finding is removed.",
-    "Request-level checks for limited administrators (rejected parameters, removed secrets) and the Tancredi section checks are asserted in scenarios.json."
+    "Request-level checks for limited administrators (rejected parameters, removed secrets) and the Tancredi section checks are asserted in scenarios.json.",
+    "Personas with managed true are administrators from the user domain (a row in rest_domain_admins): boss is a member of the domain admins group (superadmin), allsections a member of <prefix>-admins (full access: every section, nothing reserved to the superadmin) or of every section group. Personas with local true are ampusers rows that the new UI never accepts: admin is the technical FreePBX account of the previous wizard, localboss and localuserer were created by earlier builds of the new UI. A local account other than a superadmin is refused everywhere; a local superadmin keeps the routes of the previous wizard but is refused on the routes marked domain_only, which only the new UI calls."
   ],
   "personas": {
-    "admin": { "sections": "*", "grants": ["superadmin"] },
-    "boss": { "sections": "nethvoice:superadmin", "grants": ["superadmin"] },
-    "dash": { "sections": "nethvoice:dashboard", "grants": ["dashboard"] },
-    "userer": { "sections": "nethvoice:users", "grants": ["users"] },
-    "trunker": { "sections": "nethvoice:trunks", "grants": ["trunks"] },
-    "router": { "sections": "nethvoice:routes", "grants": ["routes"] },
-    "phoner": { "sections": "nethvoice:phones", "grants": ["phones"] },
-    "integrator": { "sections": "nethvoice:integrations", "grants": ["integrations"] },
-    "setter": { "sections": "nethvoice:settings", "grants": ["settings"] },
+    "admin": { "sections": "*", "grants": ["superadmin"], "local": true },
+    "boss": { "sections": "nethvoice:superadmin", "grants": ["superadmin"], "managed": true },
+    "dash": { "sections": "nethvoice:dashboard", "grants": ["dashboard"], "managed": true },
+    "userer": { "sections": "nethvoice:users", "grants": ["users"], "managed": true },
+    "trunker": { "sections": "nethvoice:trunks", "grants": ["trunks"], "managed": true },
+    "router": { "sections": "nethvoice:routes", "grants": ["routes"], "managed": true },
+    "phoner": { "sections": "nethvoice:phones", "grants": ["phones"], "managed": true },
+    "integrator": { "sections": "nethvoice:integrations", "grants": ["integrations"], "managed": true },
+    "setter": { "sections": "nethvoice:settings", "grants": ["settings"], "managed": true },
     "allsections": {
       "sections": "nethvoice:dashboard;nethvoice:users;nethvoice:trunks;nethvoice:routes;nethvoice:phones;nethvoice:integrations;nethvoice:settings",
-      "grants": ["dashboard", "users", "trunks", "routes", "phones", "integrations", "settings"]
+      "grants": ["dashboard", "users", "trunks", "routes", "phones", "integrations", "settings"],
+      "managed": true
     },
+    "localboss": { "sections": "nethvoice:superadmin", "grants": ["superadmin"], "local": true },
+    "localuserer": { "sections": "nethvoice:users", "grants": [], "local": true },
     "legacy": { "sections": "cdr;queues", "grants": [] },
     "ghost": { "sections": null, "grants": [] },
     "anonymous": { "sections": null, "grants": [], "anonymous": true }
@@ -66,26 +70,37 @@
     },
     "GET /admins": {
       "intent": "superadmin",
+      "domain_only": true,
       "callers": ["ui:admin-control"],
       "reason": "Lists the administrators and the user domain groups that grant their permissions; it decides who manages the PBX."
     },
     "POST /admins": {
       "intent": "superadmin",
+      "domain_only": true,
       "callers": ["ui:admin-control"],
       "reason": "Creates an account in the user domain and grants it permissions by changing the NethVoice groups: only a superadmin may grant them."
     },
     "PUT /admins/{username}": {
       "intent": "superadmin",
+      "domain_only": true,
       "callers": ["ui:admin-control"],
       "reason": "Grants permissions by changing the NethVoice groups of the user domain: only a superadmin may grant them."
     },
     "DELETE /admins/{username}": {
       "intent": "superadmin",
+      "domain_only": true,
       "callers": ["ui:admin-control"],
-      "reason": "Removes the permissions of an administrator, or deletes a local administrator."
+      "reason": "Removes the permissions of an administrator, or deletes a local administrator created by an earlier build of the new UI."
+    },
+    "POST /admins/{username}/convert": {
+      "intent": "superadmin",
+      "domain_only": true,
+      "callers": ["ui:admin-control"],
+      "reason": "Replaces a local administrator created by an earlier build of the new UI with a user of the user domain, granting permissions through the NethVoice groups: only a superadmin may grant them."
     },
     "GET /me": {
       "intent": "lookup",
+      "domain_only": true,
       "callers": ["ui:shell"],
       "reason": "Returns the signed-in administrator and the sections it holds; the UI needs it to build the menu."
     },

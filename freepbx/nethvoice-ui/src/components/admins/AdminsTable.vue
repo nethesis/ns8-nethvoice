@@ -28,7 +28,12 @@ import {
   NeTooltip,
   type NeDropdownItem,
 } from '@nethesis/vue-components'
-import { getAdminSections, isFullAccess, type AdminAccount } from '@/lib/admins/admins'
+import {
+  getAdminSections,
+  isFullAccess,
+  isSuperadminAccess,
+  type AdminAccount,
+} from '@/lib/admins/admins'
 
 const {
   admins,
@@ -46,11 +51,10 @@ const { t } = useI18n()
 
 const isEditable = (admin: AdminAccount) => admin.editable && !disabledReason
 
-const isRemovable = (admin: AdminAccount) =>
-  admin.removable && (admin.source === 'local' || !disabledReason)
+const isRemovable = (admin: AdminAccount) => admin.removable && !disabledReason
 
 const readOnlyReason = (admin: AdminAccount) => {
-  if (admin.reason) {
+  if (admin.reason && !(admin.reason === 'domain_not_manageable' && disabledReason)) {
     return t(`admin_control.reason_${admin.reason}`)
   }
   return disabledReason || t('admin_control.reason_read_only')
@@ -142,7 +146,10 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
         </NeTableCell>
         <NeTableCell :data-label="t('admin_control.access')">
           <div class="flex flex-wrap gap-1">
-            <NeBadgeV2 v-if="isFullAccess(admin.permissions)" kind="indigo" size="xs">
+            <NeBadgeV2 v-if="isSuperadminAccess(admin.permissions)" kind="indigo" size="xs">
+              {{ t('admin_control.superadmin') }}
+            </NeBadgeV2>
+            <NeBadgeV2 v-else-if="isFullAccess(admin.permissions)" kind="indigo" size="xs">
               {{ t('admin_control.full_access') }}
             </NeBadgeV2>
             <NeBadgeV2

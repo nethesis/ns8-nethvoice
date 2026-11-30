@@ -11,12 +11,18 @@ import { faCirclePlus } from '@fortawesome/free-solid-svg-icons'
 import { NeButton, NeCard, NeInlineNotification, NeSpinner } from '@nethesis/vue-components'
 import AdminDrawer from '@/components/admins/AdminDrawer.vue'
 import AdminsTable from '@/components/admins/AdminsTable.vue'
+import LocalAdminsPanel from '@/components/admins/LocalAdminsPanel.vue'
 import RemoveAdminModal from '@/components/admins/RemoveAdminModal.vue'
 import ClickToCopy from '@/components/common/ClickToCopy.vue'
 import LoadError from '@/components/common/LoadError.vue'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
-import type { AdminAccount } from '@/lib/admins/admins'
-import { SECTIONS, SUPERADMIN, type Permission } from '@/lib/permissions/permissions'
+import {
+  FULL_ACCESS,
+  type AdminAccount,
+  type DomainGroup,
+  type LocalAdmin,
+} from '@/lib/admins/admins'
+import { SUPERADMIN } from '@/lib/permissions/permissions'
 import { useAdminControl } from '@/queries/admins/admins'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
@@ -25,11 +31,15 @@ const runtimeConfigStore = useRuntimeConfigStore()
 const { state, asyncStatus, refetch } = useAdminControl()
 
 const currentAdmin = ref<AdminAccount | undefined>()
+const currentLocalAdmin = ref<LocalAdmin | undefined>()
 const isShownDrawer = ref(false)
 const isShownRemoveModal = ref(false)
+const isShownRemoveLocalModal = ref(false)
 
 const control = computed(() => state.value.data)
 const admins = computed(() => control.value?.admins ?? [])
+const localAdmins = computed(() => control.value?.localAdmins ?? [])
+const isExternal = computed(() => control.value?.reason === 'external')
 const loading = computed(() => state.value.status === 'pending')
 const loadError = computed(() => (state.value.status === 'error' ? state.value.error : null))
 
@@ -46,31 +56,64 @@ const disabledReason = computed(() => {
     : t('admin_control.reason_unavailable')
 })
 
-const groupRows = computed(() => {
-  const groups = control.value?.groups
-
-  if (!groups) {
-    return []
+const groupLabel = (permission: DomainGroup['permission']) => {
+  if (permission === SUPERADMIN) {
+    return t('admin_control.superadmin')
   }
-  const permissions: Permission[] = [SUPERADMIN, ...SECTIONS]
+  return permission === FULL_ACCESS ? t('admin_control.full_access') : t(`${permission}.title`)
+}
 
-  return permissions
-    .filter((permission) => groups[permission])
-    .map((permission) => ({
-      permission,
-      label: permission === SUPERADMIN ? t('admin_control.full_access') : t(`${permission}.title`),
-      group: groups[permission],
-    }))
-})
+const groupStatus = (group: DomainGroup) => {
+  if (group.exists === null || group.members === null) {
+    return t('admin_control.group_unknown')
+  }
+  if (group.exists) {
+    return t(
+      'admin_control.group_members',
+      { count: group.members.length, names: group.members.join(', ') },
+      group.members.length,
+    )
+  }
+  if (group.permission === SUPERADMIN) {
+    return t('admin_control.group_not_found')
+  }
+  return isExternal.value
+    ? t('admin_control.group_create_external')
+    : t('admin_control.group_created_on_first_admin')
+}
+
+const groupRows = computed(() =>
+  control.value?.prefix
+    ? control.value.domainGroups.map((group) => ({
+        permission: group.permission,
+        label: groupLabel(group.permission),
+        group: group.group,
+        status: groupStatus(group),
+      }))
+    : [],
+)
 
 function showAddDrawer() {
   currentAdmin.value = undefined
+  currentLocalAdmin.value = undefined
   isShownDrawer.value = true
 }
 
 function showEditDrawer(admin: AdminAccount) {
   currentAdmin.value = admin
+  currentLocalAdmin.value = undefined
   isShownDrawer.value = true
+}
+
+function showConvertDrawer(admin: LocalAdmin) {
+  currentAdmin.value = undefined
+  currentLocalAdmin.value = admin
+  isShownDrawer.value = true
+}
+
+function showRemoveLocalModal(admin: LocalAdmin) {
+  currentLocalAdmin.value = admin
+  isShownRemoveLocalModal.value = true
 }
 
 function showRemoveModal(admin: AdminAccount) {
@@ -139,21 +182,36 @@ function showRemoveModal(admin: AdminAccount) {
           @remove="showRemoveModal"
         />
       </div>
+      <LocalAdminsPanel
+        v-if="localAdmins.length > 0"
+        :local-admins="localAdmins"
+        :can-convert="control?.manageable === true"
+        @convert="showConvertDrawer"
+        @remove="showRemoveLocalModal"
+      />
       <NeCard
-        v-if="control && control.reason !== 'external' && groupRows.length > 0"
+        v-if="control && groupRows.length > 0"
         :title="t('admin_control.domain_groups')"
-        :description="t('admin_control.domain_groups_description')"
+        :description="
+          isExternal
+            ? t('admin_control.domain_groups_description_external')
+            : t('admin_control.domain_groups_description')
+        "
         data-testid="admin-control-groups"
       >
-        <dl class="mt-4 flex flex-col gap-3">
+        <dl class="mt-4 flex flex-col gap-4">
           <div
             v-for="row in groupRows"
             :key="row.permission"
             class="flex flex-col gap-1 sm:flex-row sm:gap-6"
+            :data-testid="`admin-group-${row.permission}`"
           >
             <dt class="text-secondary-neutral shrink-0 text-sm sm:w-48">{{ row.label }}</dt>
-            <dd class="text-primary-neutral min-w-0 text-sm wrap-anywhere">
-              <ClickToCopy :text="row.group" />
+            <dd class="flex min-w-0 flex-col gap-1 text-sm">
+              <span class="text-primary-neutral wrap-anywhere">
+                <ClickToCopy :text="row.group" />
+              </span>
+              <span class="text-secondary-neutral wrap-anywhere">{{ row.status }}</span>
             </dd>
           </div>
         </dl>
@@ -162,13 +220,21 @@ function showRemoveModal(admin: AdminAccount) {
     <AdminDrawer
       :is-shown="isShownDrawer"
       :current-admin="currentAdmin"
+      :local-admin="currentLocalAdmin"
       :admins="admins"
+      :local-admins="localAdmins"
       @close="isShownDrawer = false"
     />
     <RemoveAdminModal
       :visible="isShownRemoveModal"
       :admin="currentAdmin"
       @close="isShownRemoveModal = false"
+    />
+    <RemoveAdminModal
+      :visible="isShownRemoveLocalModal"
+      :admin="currentLocalAdmin"
+      local
+      @close="isShownRemoveLocalModal = false"
     />
   </div>
 </template>

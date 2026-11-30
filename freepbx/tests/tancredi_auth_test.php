@@ -36,13 +36,16 @@ const USERS = [
     'phoner' => 'nethvoice:phones',
     'userer' => 'nethvoice:users',
     'dash' => 'nethvoice:dashboard',
+    'localphoner' => 'nethvoice:phones',
 ];
+
+const MANAGED = ['phoner', 'userer', 'dash'];
 
 class TestAuth extends NethVoiceAuth
 {
     protected function findUser(string $username): array
     {
-        return isset(USERS[$username]) ? [['username' => $username, 'password_sha1' => sha1($username), 'sections' => USERS[$username]]] : [];
+        return isset(USERS[$username]) ? [['username' => $username, 'password_sha1' => sha1($username), 'sections' => USERS[$username], 'nethvoice_managed' => in_array($username, MANAGED, true) ? $username : null, 'nethvoice_key_issued_at' => gmdate('Y-m-d H:i:s')]] : [];
     }
 }
 
@@ -221,4 +224,6 @@ $static = $factory->createServerRequest('GET', 'http://localhost/tancredi/api/v1
     ->withHeader('Authentication', 'static static-token')->withHeader('HTTP_HOST', '127.0.0.1');
 check((string) $auth->process($static, $handler)->getBody() === $phone, 'the static token must read the phone unchanged');
 
+check(NethVoiceAuth::isAllowedAccount(['sections' => 'nethvoice:phones', 'nethvoice_managed' => 'x']) && NethVoiceAuth::isAllowedAccount(['sections' => '*', 'nethvoice_managed' => null]) && !NethVoiceAuth::isAllowedAccount(['sections' => 'nethvoice:phones', 'nethvoice_managed' => null]), 'only administrators from the user domain or a local superadmin may use Tancredi');
+check($auth->process(request($factory, 'localphoner', 'GET', '/phones'), new FixedHandler('[]'))->getStatusCode() === 403, 'a local phones administrator of an earlier build must be refused');
 echo "PASS: Tancredi access, SIP line passwords hidden from sections, LDAP password, LDAP phonebook server, port and encryption writable, provisioning tokens and URLs and phone redirection variables only for the superadmin, phone web passwords only for the phones section, the users section only reads the phones, models and defaults, custom provisioning templates written only by the superadmin\n";

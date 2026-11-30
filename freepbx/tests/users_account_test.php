@@ -243,7 +243,7 @@ $tests['refuses protected accounts, the own account and bad requests'] = functio
     check($provider->calls === [], 'nothing must reach the provider');
 };
 
-$tests['protects domain administrators, superadmins and administrators of other instances'] = function () {
+$tests['protects domain administrators, full access administrators and administrators of other instances'] = function () {
     $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
     $users = reply(200, ['status' => 'success', 'message' => 'users_listed', 'users' => array_map(
         fn($user) => ['user' => $user, 'display_name' => ucfirst($user), 'locked' => false],
@@ -268,7 +268,7 @@ $tests['protects domain administrators, superadmins and administrators of other 
     ];
     $expected = [
         'bob' => ['superadmin' => 'domain_admin', 'limited' => 'domain_admin'],
-        'carol' => ['superadmin' => 'superadmin_account', 'limited' => 'superadmin_account'],
+        'carol' => ['superadmin' => null, 'limited' => 'nethvoice_admin'],
         'erin' => ['superadmin' => 'superadmin_account', 'limited' => 'superadmin_account'],
         'frank' => ['superadmin' => 'superadmin_account', 'limited' => 'superadmin_account'],
         'dave' => ['superadmin' => null, 'limited' => 'nethvoice_admin'],
@@ -336,8 +336,8 @@ $tests['tells the administrator access of each account'] = function () {
         [$status, $accounts] = usersAdminListAccounts($provider->client());
         check($status === 200, 'list must succeed');
         $access = array_column($accounts, 'admin_access', 'username');
-        check($access === ['alice' => null, 'bob' => 'superadmin', 'carol' => 'superadmin', 'dave' => 'sections', 'erin' => 'other_instance', 'frank' => null, 'gina' => 'sections'], 'unexpected access: ' . json_encode($access));
-        check(array_column($accounts, 'domain_admin', 'username')['carol'] === false, 'a NethVoice superadmin is not a domain administrator');
+        check($access === ['alice' => null, 'bob' => 'superadmin', 'carol' => 'full_access', 'dave' => 'sections', 'erin' => 'other_instance', 'frank' => null, 'gina' => 'sections'], 'unexpected access: ' . json_encode($access));
+        check(array_column($accounts, 'domain_admin', 'username')['carol'] === false, 'a full access administrator is not a domain administrator');
     } finally {
         unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
     }

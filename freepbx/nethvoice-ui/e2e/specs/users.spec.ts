@@ -2675,6 +2675,24 @@ test.describe('user accounts', () => {
       await expect(drawer.getByRole('textbox', { name: /^Extension/ })).toBeEnabled()
     })
 
+    test('cannot act on a full access administrator', async ({ page, mockApi }) => {
+      mockApi.on('GET', `${REST}/users/domain/accounts`, {
+        json: ACCOUNTS.map((account) => ({
+          ...account,
+          admin_access: account.username === 'a.miller' ? 'full_access' : null,
+        })),
+      })
+      await page.goto('./users/users')
+
+      await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Full access')
+      await openRowMenu(page, 'a.miller')
+      await expect(page.getByTestId('account-restriction-a.miller')).toHaveText(
+        'Only the superadmin can change the password of an administrator, disable it or delete it.',
+      )
+      await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeDisabled()
+      await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled()
+    })
+
     test('leaves the users who are not part of this PBX to the superadmin', async ({
       page,
       mockApi,
@@ -2769,6 +2787,18 @@ test.describe('user accounts', () => {
       await drawer.getByRole('button', { name: 'Cancel' }).click()
       await expect(drawer.getByRole('button', { name: 'Cancel' })).toBeHidden()
     }
+  })
+
+  test('a superadmin can act on full access administrators', async ({ page, mockApi }) => {
+    mockApi.on('GET', `${REST}/users/domain/accounts`, {
+      json: ACCOUNTS.map((account) => ({ ...account, admin_access: 'full_access' })),
+    })
+    await page.goto('./users/users')
+    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Full access')
+    await openRowMenu(page, 'a.miller')
+    await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeEnabled()
+    await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeEnabled()
+    await expect(page.getByTestId('account-restriction-a.miller')).toHaveCount(0)
   })
 
   test('a superadmin can act on section administrators', async ({ page, mockApi }) => {

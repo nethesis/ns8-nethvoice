@@ -5,7 +5,7 @@ import * as v from 'valibot'
 import { api } from '@/lib/api/client'
 import { isApiError } from '@/lib/api/errors'
 import { compareNatural } from '@/lib/common'
-import { SECTIONS, SUPERADMIN, type Permission, type Section } from '@/lib/permissions/permissions'
+import { SECTIONS, SUPERADMIN, type Section } from '@/lib/permissions/permissions'
 import { EmailSchema, type UserAccount } from '@/lib/users/accounts'
 import { getFullName, NEW_ACCOUNT_ENTRIES } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, hasControlCharacters } from '@/lib/users/csv'
@@ -13,13 +13,14 @@ import type { components } from '@/lib/api/schema'
 
 export const ADMINS_KEY = 'admins'
 
-export const ADMIN_SOURCES = ['local', 'domain', 'domain_admin'] as const
+export const FULL_ACCESS = 'full_access'
+
+export const ADMIN_SOURCES = ['domain', 'domain_admin'] as const
 
 export const ADMIN_REASONS = [
   'builtin',
   'own_account',
   'domain_admin',
-  'local_account',
   'domain_not_manageable',
 ] as const
 
@@ -49,11 +50,15 @@ export type AdminControlReason = 'external' | 'unavailable'
 
 export type AdminAccess = 'full' | 'sections'
 
+export type AdminGrant = Section | typeof FULL_ACCESS
+
+export type AdminPermission = AdminGrant | typeof SUPERADMIN
+
 export type AdminAccount = {
   username: string
   displayName: string
   source: AdminSource
-  permissions: Permission[]
+  permissions: AdminPermission[]
   groups: string[]
   locked: boolean | null
   editable: boolean
@@ -61,12 +66,26 @@ export type AdminAccount = {
   reason: AdminReason | null
 }
 
+export type DomainGroup = {
+  permission: AdminPermission
+  group: string
+  exists: boolean | null
+  members: string[] | null
+}
+
+export type LocalAdmin = {
+  username: string
+  permissions: AdminGrant[]
+}
+
 export type AdminControl = {
   prefix: string
-  groups: Record<Permission, string>
+  groups: Record<AdminGrant, string>
   manageable: boolean
   reason: AdminControlReason | null
   admins: AdminAccount[]
+  domainGroups: DomainGroup[]
+  localAdmins: LocalAdmin[]
 }
 
 export type AdminCandidate = {
@@ -77,15 +96,18 @@ export type AdminCandidate = {
 
 export type AdminCandidateRestriction = 'already_admin' | 'reserved' | 'superadmin'
 
-const PERMISSIONS: readonly string[] = [SUPERADMIN, ...SECTIONS]
+const PERMISSIONS: readonly string[] = [SUPERADMIN, FULL_ACCESS, ...SECTIONS]
 
-const isPermission = (value: string): value is Permission => PERMISSIONS.includes(value)
+const isPermission = (value: string): value is AdminPermission => PERMISSIONS.includes(value)
+
+const isGrant = (value: string): value is AdminGrant =>
+  value !== SUPERADMIN && PERMISSIONS.includes(value)
 
 const isSection = (value: string): value is Section =>
   (SECTIONS as readonly string[]).includes(value)
 
 const GroupsSchema = v.object({
-  superadmin: v.string(),
+  full_access: v.string(),
   dashboard: v.string(),
   users: v.string(),
   trunks: v.string(),
@@ -107,12 +129,26 @@ const AdminAccountSchema = v.object({
   reason: v.optional(v.nullable(v.picklist(ADMIN_REASONS)), null),
 })
 
+const DomainGroupSchema = v.object({
+  permission: v.string(),
+  group: v.string(),
+  exists: v.nullable(v.boolean()),
+  members: v.nullable(v.array(v.string())),
+})
+
+const LocalAdminSchema = v.object({
+  username: v.pipe(v.string(), v.nonEmpty()),
+  permissions: v.array(v.string()),
+})
+
 const AdminControlSchema = v.object({
   prefix: v.string(),
   groups: GroupsSchema,
   manageable: v.boolean(),
   reason: v.optional(v.nullable(v.picklist(['external', 'unavailable'])), null),
   admins: v.array(AdminAccountSchema),
+  domain_groups: v.optional(v.array(DomainGroupSchema), []),
+  local_admins: v.optional(v.array(LocalAdminSchema), []),
 })
 
 const RESERVED_USERNAME = /^(admin|support-.*)$/i
@@ -121,10 +157,17 @@ export const isReservedUsername = (username: string): boolean => RESERVED_USERNA
 
 const PROTECTED_USERNAMES = ['administrator', 'guest', 'krbtgt', 'ldapservice']
 
-export const sortPermissions = (permissions: readonly Permission[]): Permission[] =>
-  permissions.includes(SUPERADMIN)
-    ? [SUPERADMIN]
-    : SECTIONS.filter((section) => permissions.includes(section))
+export function sortPermissions(permissions: readonly AdminGrant[]): AdminGrant[]
+export function sortPermissions(permissions: readonly AdminPermission[]): AdminPermission[]
+export function sortPermissions(permissions: readonly AdminPermission[]): AdminPermission[] {
+  if (permissions.includes(SUPERADMIN)) {
+    return [SUPERADMIN]
+  }
+  if (permissions.includes(FULL_ACCESS)) {
+    return [FULL_ACCESS]
+  }
+  return SECTIONS.filter((section) => permissions.includes(section))
+}
 
 const parseAdminAccount = (raw: v.InferOutput<typeof AdminAccountSchema>): AdminAccount => ({
   username: raw.username,
@@ -149,6 +192,15 @@ export const parseAdminControl = (raw: unknown): AdminControl => {
     admins: control.admins
       .map(parseAdminAccount)
       .sort((first, second) => compareNatural(first.username, second.username)),
+    domainGroups: control.domain_groups.flatMap((group) =>
+      isPermission(group.permission) ? [{ ...group, permission: group.permission }] : [],
+    ),
+    localAdmins: control.local_admins
+      .map((admin) => ({
+        username: admin.username,
+        permissions: sortPermissions(admin.permissions.filter(isGrant)),
+      }))
+      .sort((first, second) => compareNatural(first.username, second.username)),
   }
 }
 
@@ -159,11 +211,23 @@ export const getAdminControl = async (): Promise<AdminControl> => {
 
 export const setAdminPermissions = async (
   username: string,
-  permissions: Permission[],
+  permissions: AdminGrant[],
 ): Promise<void> => {
   await api.PUT('/admins/{username}', {
     params: { path: { username } },
     body: { permissions },
+  })
+}
+
+export type AdminConversion = components['schemas']['AdminConvert']
+
+export const convertLocalAdmin = async (
+  localUsername: string,
+  conversion: AdminConversion,
+): Promise<void> => {
+  await api.POST('/admins/{username}/convert', {
+    params: { path: { username: localUsername } },
+    body: conversion,
   })
 }
 
@@ -189,14 +253,17 @@ export const getAdminErrorCode = (error: unknown): AdminErrorCode | null => {
   return ADMIN_ERROR_CODES.find((known) => known === code) ?? null
 }
 
-export const isFullAccess = (permissions: readonly Permission[]): boolean =>
+export const isSuperadminAccess = (permissions: readonly AdminPermission[]): boolean =>
   permissions.includes(SUPERADMIN)
 
-export const getAdminSections = (permissions: readonly Permission[]): Section[] =>
+export const isFullAccess = (permissions: readonly AdminPermission[]): boolean =>
+  permissions.includes(FULL_ACCESS)
+
+export const getAdminSections = (permissions: readonly AdminPermission[]): Section[] =>
   permissions.filter(isSection)
 
-export const buildPermissions = (access: AdminAccess, sections: readonly string[]): Permission[] =>
-  access === 'full' ? [SUPERADMIN] : SECTIONS.filter((section) => sections.includes(section))
+export const buildPermissions = (access: AdminAccess, sections: readonly string[]): AdminGrant[] =>
+  access === 'full' ? [FULL_ACCESS] : SECTIONS.filter((section) => sections.includes(section))
 
 export const AdminFormSchema = v.pipe(
   v.object({
@@ -276,7 +343,7 @@ export type NewAdminAccount = v.InferOutput<typeof NewAdminAccountSchema>
 
 export type NewAdminField = keyof NewAdminAccount
 
-export const buildNewAdmin = (account: NewAdminAccount, permissions: Permission[]): NewAdmin => ({
+export const buildNewAdmin = (account: NewAdminAccount, permissions: AdminGrant[]): NewAdmin => ({
   username: account.username,
   display_name: getFullName(account),
   password: account.password,
@@ -288,15 +355,20 @@ export const getNewAdminConflict = (
   username: string,
   accounts: readonly UserAccount[],
   admins: readonly AdminAccount[],
+  localAdmins: readonly LocalAdmin[] = [],
+  replacing = '',
 ): string | null => {
   if (isReservedUsername(username) || PROTECTED_USERNAMES.includes(username.toLowerCase())) {
     return 'admin_control.username_reserved'
   }
-  const admin = admins.find((candidate) => sameUsername(candidate.username, username))
-
-  if (admin?.source === 'local') {
+  if (
+    !sameUsername(username, replacing) &&
+    localAdmins.some((local) => sameUsername(local.username, username))
+  ) {
     return 'admin_control.username_local_admin'
   }
+  const admin = admins.find((candidate) => sameUsername(candidate.username, username))
+
   if (admin || accounts.some((account) => sameUsername(account.username, username))) {
     return 'users.username_already_exists'
   }

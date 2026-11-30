@@ -152,6 +152,26 @@ test.describe('groups', () => {
     ])
   })
 
+  test('keeps the groups of the PBX editable with an external account provider', async ({
+    page,
+    mockApi,
+  }) => {
+    mockGroups(mockApi)
+      .on('GET', '/freepbx/rest/users/domain', { json: { manageable: false, reason: 'external' } })
+      .on('POST', '/freepbx/rest/cti/groups', { json: '5' })
+    await page.goto('./users/groups')
+
+    await expect(rows(page)).toHaveCount(3)
+    await page.getByRole('button', { name: 'Create group' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Marketing')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+
+    await expect(page.getByRole('heading', { name: 'Create group', exact: true })).toBeHidden()
+    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups')[0].body).toEqual({
+      name: 'Marketing',
+    })
+  })
+
   test('validates the name before creating', async ({ page, mockApi }) => {
     mockGroups(mockApi)
     await page.goto('./users/groups')
