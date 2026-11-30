@@ -9,6 +9,7 @@ import {
   DEFAULT_RUNTIME_CONFIG,
   localizeDocsUrl,
   parseRuntimeConfig,
+  STOCK_FAVICON_URL,
   useRuntimeConfigStore,
 } from './runtimeConfig'
 
@@ -194,5 +195,101 @@ describe('useRuntimeConfigStore', () => {
       expect(store.failed).toBe(true)
       expect(store.config).toEqual(DEFAULT_RUNTIME_CONFIG)
     }
+  })
+})
+
+describe('favicon', () => {
+  const CUSTOM_FAVICON = 'https://cdn.example.org/favicon.png'
+
+  const createStore = () => {
+    const pinia = createPinia()
+    createApp({}).use(pinia)
+    setActivePinia(pinia)
+    return useRuntimeConfigStore()
+  }
+
+  const stubImage = (outcome: 'load' | 'error') => {
+    const sources: string[] = []
+    vi.stubGlobal(
+      'Image',
+      class {
+        private listeners: Record<string, () => void> = {}
+
+        addEventListener(event: string, listener: () => void) {
+          this.listeners[event] = listener
+        }
+
+        set src(value: string) {
+          sources.push(value)
+          this.listeners[outcome]?.()
+        }
+      },
+    )
+    return sources
+  }
+
+  const renderLink = (href: string) => {
+    document.head.innerHTML = `<link rel="icon" href="${href}" sizes="32x32" />`
+    return document.querySelector<HTMLLinkElement>("link[rel='icon']")!
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.head.innerHTML = ''
+  })
+
+  it('should show the custom favicon when it loads', async () => {
+    const link = renderLink(STOCK_FAVICON_URL)
+    const sources = stubImage('load')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ FAVICON_URL: CUSTOM_FAVICON }))),
+    )
+
+    await createStore().load()
+
+    expect(sources).toEqual([CUSTOM_FAVICON])
+    expect(link.getAttribute('href')).toBe(CUSTOM_FAVICON)
+  })
+
+  it('should fall back to the stock favicon when the custom one cannot be loaded', async () => {
+    const link = renderLink(CUSTOM_FAVICON)
+    stubImage('error')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ FAVICON_URL: CUSTOM_FAVICON }))),
+    )
+
+    await createStore().load()
+
+    expect(link.getAttribute('href')).toBe(STOCK_FAVICON_URL)
+  })
+
+  it('should check the favicon of the page when the configuration cannot be read', async () => {
+    const link = renderLink(CUSTOM_FAVICON)
+    const sources = stubImage('error')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 })),
+    )
+
+    await createStore().load()
+
+    expect(sources).toEqual([CUSTOM_FAVICON])
+    expect(link.getAttribute('href')).toBe(STOCK_FAVICON_URL)
+  })
+
+  it('should leave the stock favicon alone', async () => {
+    const link = renderLink(STOCK_FAVICON_URL)
+    const sources = stubImage('error')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ FAVICON_URL: '' }))),
+    )
+
+    await createStore().load()
+
+    expect(sources).toEqual([])
+    expect(link.getAttribute('href')).toBe(STOCK_FAVICON_URL)
   })
 })
