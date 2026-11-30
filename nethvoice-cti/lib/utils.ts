@@ -5,6 +5,7 @@ import { PropsWithChildren } from 'react'
 import axios from 'axios'
 import { store } from '../store'
 import { eventDispatch } from './hooks/eventDispatch'
+import { getFaviconUrl } from './loginAppearance'
 
 export interface ClearProps {
   key: string
@@ -331,7 +332,7 @@ export function getConfiguredFaviconUrl() {
   }
 
   // @ts-ignore
-  return window.CONFIG.FAVICON_URL || '/favicon.ico'
+  return getFaviconUrl(window.CONFIG)
 }
 
 export function convertToCSV(objArray: any) {

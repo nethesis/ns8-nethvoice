@@ -70,11 +70,24 @@ const pickThemedImages = (
   return null
 }
 
+const configValue = (config: BrandingConfig, key: string): string =>
+  hasValue(config?.[key]) ? (config?.[key] as string) : ''
+
+const savedFiles = (
+  config: BrandingConfig,
+  lightKey: string,
+  darkKey: string,
+  files: ThemedImages,
+): ThemedImages => ({
+  light: configValue(config, lightKey) || files.light,
+  dark: configValue(config, darkKey) || files.dark,
+})
+
 export const getLoginLogos = (config: BrandingConfig): ThemedImages | null => {
   const customLoginLogos = pickThemedImages(
     hasValue(config?.LOGIN_LOGO_URL),
     hasValue(config?.LOGIN_LOGO_DARK_URL),
-    STOCK_LOGIN_LOGOS,
+    savedFiles(config, 'LOGIN_LOGO_FILE', 'LOGIN_LOGO_DARK_FILE', STOCK_LOGIN_LOGOS),
   )
   if (customLoginLogos) {
     return customLoginLogos
@@ -82,7 +95,7 @@ export const getLoginLogos = (config: BrandingConfig): ThemedImages | null => {
   const customNavbarLogos = pickThemedImages(
     hasValue(config?.NAVBAR_LOGO_URL),
     hasValue(config?.NAVBAR_LOGO_DARK_URL),
-    CUSTOM_NAVBAR_LOGOS,
+    savedFiles(config, 'NAVBAR_LOGO_FILE', 'NAVBAR_LOGO_DARK_FILE', CUSTOM_NAVBAR_LOGOS),
   )
   if (customNavbarLogos) {
     return customNavbarLogos
@@ -95,7 +108,8 @@ export const getLoginLogos = (config: BrandingConfig): ThemedImages | null => {
 
 export const getLoginBackgrounds = (config: BrandingConfig): ThemedImages => {
   if (hasValue(config?.LOGIN_BACKGROUND_URL)) {
-    return { light: CUSTOM_LOGIN_BACKGROUND, dark: CUSTOM_LOGIN_BACKGROUND }
+    const background = configValue(config, 'LOGIN_BACKGROUND_FILE') || CUSTOM_LOGIN_BACKGROUND
+    return { light: background, dark: background }
   }
   return { ...DEFAULT_LOGIN_BACKGROUNDS }
 }
@@ -111,9 +125,6 @@ export const getLoginBackgroundLayers = (config: BrandingConfig): ThemedImages =
   }
 }
 
-const configValue = (config: BrandingConfig, key: string): string =>
-  hasValue(config?.[key]) ? (config?.[key] as string) : ''
-
 export const getNavbarLogos = (config: BrandingConfig): ThemedImages | null => {
   const light = configValue(config, 'NAVBAR_LOGO_URL')
   const dark = configValue(config, 'NAVBAR_LOGO_DARK_URL')
@@ -125,3 +136,12 @@ export const getNavbarLogos = (config: BrandingConfig): ThemedImages | null => {
   }
   return { ...CUSTOM_NAVBAR_LOGOS }
 }
+
+export const getQrCodeLogo = (config: BrandingConfig): string =>
+  (hasValue(config?.NAVBAR_LOGO_URL) && configValue(config, 'NAVBAR_LOGO_FILE')) ||
+  CUSTOM_NAVBAR_LOGOS.light
+
+export const getFaviconUrl = (config: BrandingConfig): string =>
+  (hasValue(config?.FAVICON_URL) && configValue(config, 'FAVICON_FILE')) ||
+  configValue(config, 'FAVICON_URL') ||
+  '/favicon.ico'
