@@ -794,8 +794,11 @@
                               </span>
                             </div>
                           </div>
-                          <div class="reports-login-shell">
-                            <div class="reports-login-panel">
+                          <div
+                            class="reports-login-shell"
+                            :style="reportsBackgroundStyle"
+                          >
+                            <div class="reports-login-card">
                               <div class="reports-login-brand">
                                 <img
                                   :src="reportsLogoUrl"
@@ -820,10 +823,6 @@
                                 </div>
                               </div>
                             </div>
-                            <div
-                              class="reports-login-side"
-                              :style="reportsBackgroundStyle"
-                            ></div>
                           </div>
                         </div>
                       </div>
@@ -1169,7 +1168,7 @@ export default {
       }
 
       return {
-        backgroundImage: `url(${require("../assets/reports_login_background.png")})`,
+        backgroundImage: `url(${require("../assets/reports_login_background_dark.svg")})`,
         backgroundSize: "cover",
         backgroundPosition: "center",
       };
@@ -2055,23 +2054,32 @@ export default {
 }
 
 .reports-login-preview {
-  background: #111827;
+  background: #1f2937;
 }
 
 .reports-login-shell {
   display: flex;
   flex: 1;
   min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  background-color: #1f2937;
+  box-sizing: border-box;
 }
 
-.reports-login-panel {
-  width: 320px;
-  padding: 1.75rem;
+.reports-login-card {
+  width: 100%;
+  max-width: 300px;
+  padding: 2rem 1.5rem;
+  border-radius: 12px;
   background: #111827;
   color: #f9fafb;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -4px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: 1.25rem;
   box-sizing: border-box;
 }
 
@@ -2083,47 +2091,46 @@ export default {
 }
 
 .reports-login-logo {
-  max-width: 220px;
-  max-height: 48px;
+  max-width: 100%;
+  height: 28px;
+  object-fit: contain;
 }
 
 .reports-login-subtitle {
   color: #10b981;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
   text-align: center;
 }
 
 .reports-login-form {
-  margin-top: 2rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 .reports-login-label {
   text-align: left;
   font-size: 0.875rem;
+  font-weight: 500;
+  color: #e5e7eb;
 }
 
 .reports-login-input {
-  height: 2.5rem;
-  border-radius: 4px;
+  height: 2.25rem;
+  border-radius: 6px;
   background: #030712;
-  border: 1px solid #374151;
+  box-shadow: inset 0 0 0 1px #6b7280;
 }
 
 .reports-login-button {
   margin-top: 1rem;
-  border-radius: 4px;
-  background: #059669;
-  color: #fff;
+  border-radius: 6px;
+  background: #10b981;
+  color: #030712;
   text-align: center;
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-}
-
-.reports-login-side {
-  flex: 1;
-  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  font-weight: 500;
 }
 
 .wizard-login-preview {
@@ -2423,20 +2430,11 @@ export default {
   }
 
   .reports-login-shell {
-    flex-direction: column;
     min-height: 360px;
   }
 
   .rebranding-shared-save-content {
     align-items: flex-start;
-  }
-
-  .reports-login-panel {
-    width: 100%;
-  }
-
-  .reports-login-side {
-    min-height: 180px;
   }
 
   .wizard-login-shell {
