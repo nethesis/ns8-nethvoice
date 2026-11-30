@@ -1204,6 +1204,10 @@ func TestAdminUserEndpointsRequireSuperAdmin(t *testing.T) {
 		{"DELETE", "/admin/tokens/persistent/testuser/all", http.StatusNoContent},
 		{"GET", "/admin/2fa/testuser", http.StatusOK},
 		{"DELETE", "/admin/2fa/testuser", http.StatusNoContent},
+		{"POST", "/admin/2fa/testuser/recovery-codes", http.StatusNotFound},
+		{"POST", "/admin/2fa/testuser/qr-code", http.StatusOK},
+		{"POST", "/admin/2fa/testuser/recovery-codes", http.StatusOK},
+		{"POST", "/admin/2fa/testuser/verify-otp", http.StatusBadRequest},
 	}
 
 	for _, ep := range endpoints {

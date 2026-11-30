@@ -6,16 +6,23 @@
 package methods
 
 import (
+	"crypto/rand"
+	"encoding/base32"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/dgryski/dgoogauth"
 	"github.com/gin-gonic/gin"
 
+	"github.com/nethesis/nethcti-middleware/configuration"
 	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/store"
+	"github.com/nethesis/nethcti-middleware/utils"
 )
 
 // adminAllAudiences is the DELETE-only audience that revokes every token and
@@ -209,4 +216,135 @@ func AdminDisable2FA(c *gin.Context) {
 
 	logs.Log("[INFO][ADMIN] 2FA disabled for user " + username + ", all sessions invalidated")
 	c.Status(http.StatusNoContent)
+}
+
+func AdminQRCode2FA(c *gin.Context) {
+	username, ok := getAdminUsername(c)
+	if !ok {
+		return
+	}
+
+	enabled2FA, err := get2FAEnabled(username)
+	if err != nil {
+		logs.Log("[ERROR][ADMIN] failed to read the 2FA status of user " + username + ": " + err.Error())
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to read the 2FA status"})
+		return
+	}
+	if enabled2FA {
+		c.JSON(http.StatusConflict, gin.H{"message": "2FA already enabled"})
+		return
+	}
+
+	random := make([]byte, 20)
+	if _, err := rand.Read(random); err != nil {
+		logs.Log("[ERROR][ADMIN] failed to generate the 2FA secret of user " + username + ": " + err.Error())
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to generate the 2FA secret"})
+		return
+	}
+
+	result, secret := setUserSecret(username, base32.StdEncoding.EncodeToString(random))
+	if !result {
+		logs.Log("[ERROR][ADMIN] failed to write the 2FA secret of user " + username)
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to write the 2FA secret"})
+		return
+	}
+
+	params := url.Values{}
+	params.Add("secret", secret)
+	params.Add("algorithm", "SHA1")
+	params.Add("digits", "6")
+	params.Add("period", "30")
+	otpURL := url.URL{
+		Scheme:   "otpauth",
+		Host:     "totp",
+		Path:     "/" + configuration.Config.Issuer2FA + ":" + username,
+		RawQuery: params.Encode(),
+	}
+
+	c.JSON(http.StatusOK, gin.H{"url": otpURL.String(), "key": secret})
+}
+
+func AdminVerifyOTP(c *gin.Context) {
+	username, ok := getAdminUsername(c)
+	if !ok {
+		return
+	}
+
+	var payload struct {
+		OTP string `json:"otp"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil || strings.TrimSpace(payload.OTP) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid request"})
+		return
+	}
+	otp := strings.TrimSpace(payload.OTP)
+
+	if retryAfter := otpLockedFor(username); retryAfter > 0 {
+		logs.Log("[ERROR][ADMIN] OTP verification locked for user " + username)
+		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())+1))
+		c.JSON(http.StatusTooManyRequests, gin.H{"message": "too_many_attempts"})
+		return
+	}
+
+	secret := getUserSecret(username)
+	if len(secret) == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"message": "2FA not configured"})
+		return
+	}
+
+	otpc := &dgoogauth.OTPConfig{
+		Secret:     secret,
+		WindowSize: 3,
+	}
+	valid, err := otpc.Authenticate(otp)
+	if err != nil || !valid {
+		recoveryCodes := getRecoveryCodes(username)
+		if !utils.Contains(otp, recoveryCodes) {
+			otpFailed(username)
+			c.JSON(http.StatusBadRequest, gin.H{"message": "invalid_otp"})
+			return
+		}
+		if !updateRecoveryCodes(username, utils.Remove(otp, recoveryCodes)) {
+			logs.Log("[ERROR][ADMIN] failed to update the 2FA recovery codes of user " + username)
+			c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to update the recovery codes"})
+			return
+		}
+	}
+
+	otpSucceeded(username)
+
+	enabled2FA, err := get2FAEnabled(username)
+	if err != nil {
+		logs.Log("[ERROR][ADMIN] failed to read the 2FA status of user " + username + ": " + err.Error())
+		c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to read the 2FA status"})
+		return
+	}
+
+	enabledNow := false
+	if !enabled2FA {
+		if !enable2FA(username) {
+			logs.Log("[ERROR][ADMIN] failed to enable 2FA for user " + username)
+			c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to enable 2FA"})
+			return
+		}
+		enabledNow = true
+		_ = store.RemoveAllJWTTokens(username)
+		logs.Log("[INFO][ADMIN] 2FA enabled for user " + username + ", all sessions invalidated")
+	}
+
+	c.JSON(http.StatusOK, gin.H{"status": true, "enabled_now": enabledNow})
+}
+
+func AdminGet2FARecoveryCodes(c *gin.Context) {
+	username, ok := getAdminUsername(c)
+	if !ok {
+		return
+	}
+
+	if len(getUserSecret(username)) == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"message": "2FA not configured"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"codes": getRecoveryCodes(username)})
 }
