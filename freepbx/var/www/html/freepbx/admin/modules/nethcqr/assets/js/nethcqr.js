@@ -23,7 +23,9 @@ $(document).ready(function(){
 	invalid_elements();
 	timeout_elements();
 
-	var new_entrie = '<tr>' + $('#nethcqr_entries > tbody:last').find('tr:last').html() + '</tr>';
+	var new_entry = $('#nethcqr_entries > tbody:last').find('tr:last').clone();
+	new_entry.children('td').eq(2).html(document.getElementById('nethcqr_new_destination').innerHTML);
+	var new_entrie = '<tr>' + new_entry.html() + '</tr>';
 	$('#add_entrie').click(function(){
 		id = new Date().getTime();//must be cached, as we have many replaces to do and the time can shift
 		var last_position = $('#nethcqr_entries > tbody:last').find('tr:last').find('input[name="entries[position][]"]').val()
