@@ -4,19 +4,19 @@
 -->
 
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  NeButton,
-  NeFormItemLabel,
-  NeHeading,
-  NeTextInput,
-  NeTooltip,
-} from '@nethesis/vue-components'
+import { NeButton, NeFormItemLabel, NeTextInput, NeTooltip } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCirclePlus, faTrash } from '@fortawesome/free-solid-svg-icons'
 import { NODE_WIDTH } from '@/lib/visualplan/layout'
-import { entryOutputId, EXISTING_TYPES, getOutputs, type FlowNode } from '@/lib/visualplan/model'
+import {
+  entryOutputId,
+  EXISTING_TYPES,
+  getOutputs,
+  type FlowNode,
+  type OutputDef,
+} from '@/lib/visualplan/model'
 import { useVisualPlanStore } from '@/stores/visualPlan'
 import { useVisualPlanLabels } from '@/composables/useVisualPlanLabels'
 import SelectField from '@/components/visualplan/SelectField.vue'
@@ -35,11 +35,15 @@ const fixedOutputs = computed(() =>
   outputs.value.filter((output) => !output.id.startsWith('entry:')),
 )
 
+// The only exit of an item is just its destination.
+const fieldLabel = (output: OutputDef): string =>
+  output.labelKey === 'visual_plan.outputs.destination'
+    ? t('visual_plan.fields.destination')
+    : outputLabel(output)
+
 const isIvr = computed(() => props.node.type === 'ivr')
 
 const CATALOG_PREFIX = 'catalog:'
-
-const headingId = `destinations-${useId()}`
 
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label)
 
@@ -190,15 +194,12 @@ const updateEntry = (entryId: string, value: string) => {
       {{ isIvr ? t('visual_plan.add_option') : t('visual_plan.add_condition') }}
     </NeButton>
   </section>
-  <section v-if="fixedOutputs.length" class="space-y-6" :aria-labelledby="headingId">
-    <NeHeading :id="headingId" tag="h3" class="pt-2 text-sm!">
-      {{ t('visual_plan.destinations') }}
-    </NeHeading>
+  <section v-if="fixedOutputs.length" class="space-y-6" :aria-label="t('visual_plan.destinations')">
     <SelectField
       v-for="output in fixedOutputs"
       :key="output.id"
       :model-value="targetOf(output.id)"
-      :label="outputLabel(output)"
+      :label="fieldLabel(output)"
       :options="targetOptions"
       :invalid-message="outputError(output.id)"
       :disabled="store.readOnly"

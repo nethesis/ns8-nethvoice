@@ -113,7 +113,7 @@ test.describe('visual plan', () => {
 
     await page.getByRole('button', { name: 'Fit to screen' }).click()
     await page.locator('.vue-flow').getByText('Holiday line').click()
-    await inspector.getByRole('combobox', { name: 'Next' }).click()
+    await inspector.getByRole('combobox', { name: 'Destination', exact: true }).click()
     await page.getByRole('option', { name: /Holiday/ }).click()
 
     await expect(page.getByText(/error/)).toHaveCount(0)
@@ -575,7 +575,7 @@ test.describe('visual plan', () => {
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Closed').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
-    await inspector.getByRole('combobox', { name: 'Next' }).click()
+    await inspector.getByRole('combobox', { name: 'Destination', exact: true }).click()
     await page.getByRole('option', { name: /Hotline \(601\)/ }).click()
 
     await expect(page.locator('.vue-flow').getByText('Hotline (601)')).toBeVisible()

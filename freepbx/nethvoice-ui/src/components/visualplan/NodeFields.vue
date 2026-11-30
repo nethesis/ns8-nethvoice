@@ -244,7 +244,7 @@ const mailboxMissing = computed(() => {
         :model-value="node.data.extension"
         :label="t('visual_plan.fields.mailbox')"
         :options="extensionOptions"
-        :placeholder="t('visual_plan.fields.choose_extension')"
+        :placeholder="t('visual_plan.fields.choose_mailbox')"
         searchable
         :helper-text="mailboxMissing ? t('visual_plan.fields.mailbox_helper') : ''"
         :invalid-message="err('extension')"
@@ -406,9 +406,6 @@ const mailboxMissing = computed(() => {
         :disabled="disabled"
         @update:model-value="set('maxWait', $event.trim() === '' ? 0 : toInt($event))"
       />
-      <h3 class="text-primary-neutral text-sm font-medium">
-        {{ t('visual_plan.caller_experience') }}
-      </h3>
       <SelectField
         :model-value="node.data.ringing"
         :label="t('visual_plan.fields.while_waiting')"
@@ -480,7 +477,11 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="node.type === 'ivr' ? t('visual_plan.fields.ivr_name_placeholder') : ''"
+        :placeholder="
+          node.type === 'ivr'
+            ? t('visual_plan.fields.ivr_name_placeholder')
+            : t('visual_plan.fields.cqr_name_placeholder')
+        "
         :invalid-message="err('name')"
         :disabled="disabled"
         @update:model-value="set('name', $event)"
@@ -594,6 +595,14 @@ const mailboxMissing = computed(() => {
     </template>
 
     <template v-else-if="node.type === 'callFlowControl'">
+      <NeTextInput
+        :model-value="node.data.name"
+        :label="t('visual_plan.fields.name')"
+        :placeholder="t('visual_plan.fields.call_flow_name_placeholder')"
+        :invalid-message="err('name')"
+        :disabled="disabled"
+        @update:model-value="set('name', $event)"
+      />
       <SelectField
         v-if="node.isNew"
         :model-value="node.data.id"
@@ -609,19 +618,13 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.control_code')"
         disabled
       />
-      <NeTextInput
-        :model-value="node.data.name"
-        :label="t('visual_plan.fields.name')"
-        :invalid-message="err('name')"
-        :disabled="disabled"
-        @update:model-value="set('name', $event)"
-      />
     </template>
 
     <template v-else-if="node.type === 'setCallerId'">
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.name')"
+        :placeholder="t('visual_plan.fields.set_cid_name_placeholder')"
         :invalid-message="err('description')"
         :disabled="disabled"
         @update:model-value="set('description', $event)"
@@ -688,6 +691,7 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
+        :placeholder="t('visual_plan.fields.queue_exit_name_placeholder')"
         :invalid-message="err('name')"
         :disabled="disabled"
         @update:model-value="set('name', $event)"
@@ -698,6 +702,7 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
+        :placeholder="t('visual_plan.fields.queue_options_name_placeholder')"
         :invalid-message="err('name')"
         :disabled="disabled"
         @update:model-value="set('name', $event)"
@@ -786,6 +791,7 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.name')"
+        :placeholder="t('visual_plan.fields.queue_priority_name_placeholder')"
         :invalid-message="err('description')"
         :disabled="disabled"
         @update:model-value="set('description', $event)"

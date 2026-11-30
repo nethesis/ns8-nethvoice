@@ -114,6 +114,7 @@ export const useVisualPlanLabels = () => {
       case 'queuePriority':
         return node.data.description
       case 'directDid':
+        if (!node.data.prefix && !node.data.root) return ''
         return t('visual_plan.direct_did_title', {
           prefix: node.data.prefix || '-',
           root: node.data.root || '-',
