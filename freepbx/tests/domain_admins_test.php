@@ -41,6 +41,7 @@ class Fixture {
     public string $url = 'https://users-admin.example.org/api';
     public ?string $prefix = 'nethvoice3';
     public ?FakeDirectory $external = null;
+    public ?TwoFactorClient $twoFactor = null;
     public int $now = 1000000;
     public int $randoms = 0;
     public string $directory;
@@ -101,7 +102,8 @@ class Fixture {
             $this->directory . '/domain-admins.lock', $this->directory . '/signin-failures.json',
             fn() => $this->now,
             function () { $this->randoms++; return str_repeat(dechex($this->randoms % 16), 40); },
-            $this->external
+            $this->external,
+            $this->twoFactor
         );
     }
 
@@ -861,6 +863,67 @@ $tests['the external directory escapes the LDAP filters and reads the entries'] 
     foreach (['NETHVOICE_LDAP_HOST', 'NETHVOICE_LDAP_BASE'] as $i => $name) {
         if ($saved[$i] === null) { unset($_ENV[$name]); } else { $_ENV[$name] = $saved[$i]; }
     }
+};
+
+class FakeTwoFactor {
+    public array $enabled = ['alice' => true, 'bob' => false];
+    public array $calls = [];
+    public array $verify = [200, ['status' => true, 'enabled_now' => false], []];
+
+    public function client(): TwoFactorClient {
+        return new TwoFactorClient(function (string $method, string $path, ?array $body) {
+            $this->calls[] = [$method, $path, $body];
+            $user = explode('/', $path)[3];
+            if ($method === 'GET') {
+                return array_key_exists($user, $this->enabled) ? ['status' => 200, 'data' => ['status' => $this->enabled[$user]]] : ['status' => 500, 'data' => null];
+            }
+            return ['status' => $this->verify[0], 'data' => $this->verify[1], 'headers' => $this->verify[2]];
+        });
+    }
+}
+
+$tests['the password check of a signed-in administrator answers 400 and shares the sign-in throttle'] = function () {
+    $f = new Fixture();
+    $admins = $f->admins();
+    $incorrect = [400, ['code' => 'incorrect_password', 'message' => 'Incorrect password', 'field' => 'password'], []];
+    check($admins->verifyPassword('alice', PASSWORD, '192.0.2.10') === null, 'the right password must pass');
+    check($f->portalCalls[0] === ['login', ['username' => 'alice', 'password' => PASSWORD], ''], 'the password must be checked by the user domain');
+    foreach ([['alice', 'wrong'], ['alice', ''], ['alice', null], ['alice', ['x']], ['admin', 'Admin-Password-1'], ['support-abc123', 'Support-Password-1']] as [$user, $password]) {
+        check($admins->verifyPassword($user, $password, '192.0.2.11') === $incorrect, json_encode([$user, $password]) . ' must be an incorrect password');
+    }
+    check(count($f->portalCalls) === 2, 'empty passwords and reserved accounts must not reach the user domain: ' . count($f->portalCalls));
+    for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT; $i++) {
+        $admins->verifyPassword('carol', 'wrong', '192.0.2.12');
+    }
+    $throttled = $admins->verifyPassword('carol', PASSWORD, '192.0.2.12');
+    check($throttled[0] === 429 && $throttled[1]['code'] === 'too_many_attempts' && isset($throttled[2]['Retry-After']), 'repeated failures must be throttled: ' . json_encode($throttled));
+    check(signIn($f, 'carol', PASSWORD, '192.0.2.12')[0] === 429, 'the sign-in must share the throttle');
+    $f->portalFailure = ['status' => 500, 'data' => null];
+    check($admins->verifyPassword('alice', PASSWORD, '192.0.2.13')[1]['code'] === 'domain_unavailable', 'an unreachable user domain must not look like a wrong password');
+    $f->cleanup();
+};
+
+$tests['an administrator with two-factor authentication signs in only with a valid code'] = function () {
+    $f = new Fixture();
+    $fake = new FakeTwoFactor();
+    $f->twoFactor = $fake->client();
+    $otp = fn(string $user, $code) => $f->admins()->signIn(['username' => $user, 'password' => PASSWORD, 'otp' => $code], '192.0.2.20');
+    check(signIn($f, 'alice', PASSWORD) === [401, ['code' => 'otp_required', 'message' => 'Enter the verification code'], []], 'a missing code must be asked');
+    check($otp('alice', '') [1]['code'] === 'otp_required' && $f->row('alice') === null, 'no key without the code');
+    $fake->verify = [400, ['message' => 'invalid_otp'], []];
+    check($otp('alice', '000000') === [401, ['code' => 'invalid_otp', 'message' => 'Invalid verification code'], []] && $f->row('alice') === null, 'a wrong code must be refused');
+    $fake->verify = [429, ['message' => 'too_many_attempts'], ['Retry-After' => '900']];
+    check($otp('alice', '000000') === [429, ['code' => 'too_many_attempts', 'message' => 'Too many failed attempts, try again later'], ['Retry-After' => '900']], 'the middleware lockout must be returned');
+    $fake->verify = [200, ['status' => true, 'enabled_now' => false], []];
+    $signed = $otp('alice', ' 123456 ');
+    check($signed[0] === 200 && $signed[1]['user'] === 'alice' && $f->row('alice') !== null, 'a valid code must sign in: ' . json_encode($signed));
+    check(end($fake->calls) === ['POST', '/admin/2fa/alice/verify-otp', ['otp' => '123456']], 'unexpected verification: ' . json_encode(end($fake->calls)));
+    $calls = count($fake->calls);
+    check(signIn($f, 'bob', PASSWORD)[0] === 200 && count($fake->calls) === $calls + 1, 'an administrator without two-factor authentication must sign in with the password only');
+    check(signIn($f, 'erin', PASSWORD) === [503, ['code' => 'two_factor_unavailable', 'message' => 'Two-factor authentication is not reachable, try again later'], []] && $f->row('erin') === null, 'an unknown two-factor status must refuse the sign-in');
+    check($otp('alice', ['123456'])[0] === 400 && $otp('alice', str_repeat('1', 65))[0] === 400, 'a malformed code must be refused');
+    check(signIn($f, 'alice', 'wrong')[1]['code'] === 'invalid_credentials', 'a wrong password must still be a wrong password');
+    $f->cleanup();
 };
 
 $failures = 0;

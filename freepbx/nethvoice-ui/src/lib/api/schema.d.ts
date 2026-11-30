@@ -64,6 +64,130 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/me/api-keys': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List the API keys of the signed-in administrator.
+     * @description Newest first, revoked and expired keys included. Secrets are never returned. API keys cannot call it.
+     */
+    get: operations['get_me_api_keys']
+    put?: never
+    /**
+     * Create an API key for the signed-in administrator.
+     * @description The password of the administrator is checked again by the user domain, with the limits of `/signin`. At most 5 active keys (not revoked and not expired) per administrator. The `token` is returned only here: only a salted hash of its secret is stored. API keys cannot call it.
+     */
+    post: operations['post_me_api_keys']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/api-keys/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Revoke an API key of the signed-in administrator.
+     * @description The key stops working at once and stays listed as revoked. API keys cannot call it.
+     */
+    delete: operations['delete_me_api_keys_id']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/2fa': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Whether two-factor authentication is enabled for the signed-in administrator.
+     * @description Two-factor authentication is shared with the CTI and NethLink of the same user. API keys cannot call it.
+     */
+    get: operations['get_me_2fa']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/2fa/setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Return the authenticator secret of the signed-in administrator.
+     * @description The secret is created the first time and kept until two-factor authentication is enabled with `POST /me/2fa/enable`. API keys cannot call it.
+     */
+    post: operations['post_me_2fa_setup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/2fa/enable': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Enable two-factor authentication with a code of the authenticator.
+     * @description Returns the recovery codes, only this time. The other sessions of the CTI and NethLink of the same user are signed out. After 5 wrong codes the verification is locked for 15 minutes. API keys cannot call it.
+     */
+    post: operations['post_me_2fa_enable']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/2fa/disable': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Disable two-factor authentication with the password and a code.
+     * @description The password is checked by the user domain with the limits of `/signin`; the code can be a recovery code. Every session of the CTI and NethLink of the same user is signed out. API keys cannot call it.
+     */
+    post: operations['post_me_2fa_disable']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/testauth': {
     parameters: {
       query?: never
@@ -75,7 +199,7 @@ export interface paths {
     put?: never
     /**
      * Validate FreePBX credentials and disclose the shared secret.
-     * @description Body: `{ "username": "", "password": "" }`. For a superadmin returns `{ "result": "<secret>" }` with status 200; otherwise 401, also for the correct password of an administrator who is not superadmin (use `/signin`). The FreePBX session (`AMP_user`) stays open only for superadmin. Failed attempts share the limits of `/signin`; correct passwords are not limited.
+     * @description Body: `{ "username": "", "password": "" }`. For a superadmin returns `{ "result": "<secret>" }` with status 200; otherwise 401, also for the correct password of an administrator who is not superadmin (use `/signin`). The FreePBX session (`AMP_user`) stays open only for superadmin. Accounts with two-factor authentication are refused (`admin` and `support-*` are never checked). Failed attempts share the limits of `/signin`; correct passwords are not limited.
      */
     post: operations['post_testauth']
     delete?: never
@@ -95,7 +219,7 @@ export interface paths {
     put?: never
     /**
      * Sign in an administrator and return the Secretkey to send from then on.
-     * @description Body: `{ "username": "", "password": "" }`. Only accounts of the user domain sign in: a local account (`ampusers`, e.g. `admin`) gets the answer of a wrong password, without counting as a failed attempt. The credentials are checked by the user domain (users-admin for a domain of this cluster, LDAP for an external one): the domain admins group of the user domain (`domain admins`, Samba and Active Directory `Domain Admins`, in any case) gives `superadmin`, `<prefix>-admins` (full access) gives every section, `<prefix>-<section>` its section. The shared secret is never returned.
+     * @description Body: `{ "username": "", "password": "" }`. Only accounts of the user domain sign in: a local account (`ampusers`, e.g. `admin`) gets the answer of a wrong password, without counting as a failed attempt. The credentials are checked by the user domain (users-admin for a domain of this cluster, LDAP for an external one): the domain admins group of the user domain (`domain admins`, Samba and Active Directory `Domain Admins`, in any case) gives `superadmin`, `<prefix>-admins` (full access) gives every section, `<prefix>-<section>` its section. The shared secret is never returned. With two-factor authentication (shared with the CTI) the request must also carry `otp`, a code of the authenticator or a recovery code; after 5 wrong codes the verification is locked for 15 minutes (429).
      */
     post: operations['post_signin']
     delete?: never
@@ -144,6 +268,26 @@ export interface paths {
      * @description A domain account is removed from every `<prefix>-*` group; the account itself is not changed. A local administrator created by an earlier build of the new UI (an `ampusers` row with only `nethvoice:<section>` sections) is deleted; other local accounts, `admin` included, are `protected_account`. In both cases the administrator is signed out at once.
      */
     delete: operations['delete_admins_username']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins/{username}/2fa': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Reset the two-factor authentication of another administrator.
+     * @description For an administrator who lost the device. Every session of the CTI and NethLink of that user is signed out. The own account is managed from `/me/2fa`.
+     */
+    delete: operations['delete_admins_username_2fa']
     options?: never
     head?: never
     patch?: never
@@ -3593,6 +3737,114 @@ export interface components {
       /** Format: password */
       password: string
     }
+    SignInRequest: {
+      username: string
+      /** Format: password */
+      password: string
+      /** @description Code of the authenticator or recovery code, for an account with two-factor authentication. */
+      otp?: string
+    }
+    ApiKey: {
+      /** Format: uuid */
+      id: string
+      name: string
+      /** @description Public part of the key, after `nvk_`. */
+      key_public: string
+      mode: components['schemas']['ApiKeyMode']
+      /** Format: date-time */
+      expires_at: string
+      /**
+       * Format: date-time
+       * @description Recorded at most once a minute.
+       */
+      last_used_at: string | null
+      last_used_ip: string | null
+      /** Format: date-time */
+      revoked_at: string | null
+      /** Format: date-time */
+      created_at: string
+    }
+    /**
+     * @description `read`: only `GET`; `write`: everything but `DELETE`.
+     * @enum {string}
+     */
+    ApiKeyMode: 'read' | 'write'
+    ApiKeyList: {
+      api_keys: components['schemas']['ApiKey'][]
+    }
+    ApiKeyCreate: {
+      /** @description Trimmed; control characters are refused. */
+      name: string
+      mode: components['schemas']['ApiKeyMode']
+      /** @default 90 */
+      expires_in_days: number
+      /**
+       * Format: password
+       * @description Password of the signed-in administrator.
+       */
+      password: string
+    }
+    ApiKeyCreated: components['schemas']['ApiKey'] & {
+      /** @description The whole key, `nvk_<public>.<secret>`, returned only once. */
+      token: string
+    }
+    ApiKeyError: {
+      /** @enum {string} */
+      code:
+        | 'invalid_request'
+        | 'name_required'
+        | 'name_too_long'
+        | 'mode_required'
+        | 'expires_in_days_invalid'
+        | 'password_required'
+        | 'incorrect_password'
+        | 'max_keys_reached'
+        | 'not_found'
+        | 'too_many_attempts'
+        | 'domain_unavailable'
+        | 'throttle_unavailable'
+      message?: string
+      field?: string
+      value?: string
+    }
+    TwoFactorStatus: {
+      enabled: boolean
+    }
+    TwoFactorSetup: {
+      /** @description `otpauth://totp/...` URL to show as a QR code. */
+      url: string
+      /** @description The same secret in base32, to type by hand. */
+      key: string
+    }
+    TwoFactorCode: {
+      otp: string
+    }
+    TwoFactorEnabled: {
+      /** @description One-time codes to sign in without the device, shown only once. */
+      recovery_codes: string[]
+    }
+    TwoFactorDisable: {
+      /** Format: password */
+      password: string
+      otp: string
+    }
+    TwoFactorError: {
+      /** @enum {string} */
+      code:
+        | 'invalid_request'
+        | 'invalid_otp'
+        | 'incorrect_password'
+        | 'already_enabled'
+        | 'not_enabled'
+        | 'setup_required'
+        | 'too_many_attempts'
+        | 'two_factor_unavailable'
+        | 'domain_unavailable'
+        | 'throttle_unavailable'
+        | 'own_account'
+      message?: string
+      field?: string
+    }
     TestAuthResponse: {
       /** @description Shared secret used to compute the Secretkey header. */
       result: string
@@ -3618,6 +3870,10 @@ export interface components {
         | 'too_many_attempts'
         | 'domain_unavailable'
         | 'throttle_unavailable'
+        | 'otp_required'
+        | 'invalid_otp'
+        | 'two_factor_enabled'
+        | 'two_factor_unavailable'
       message?: string
     }
     /** @description Name of the user domain group of each permission that NethVoice grants. */
@@ -3700,6 +3956,8 @@ export interface components {
        * @enum {string|null}
        */
       reason: 'builtin' | 'own_account' | 'domain_admin' | 'domain_not_manageable' | null
+      /** @description Only in `GET /admins`; whether two-factor authentication is enabled, `null` when it cannot be read. */
+      two_factor?: boolean | null
     }
     AdminControl: {
       prefix: string
@@ -4876,6 +5134,369 @@ export interface operations {
       }
     }
   }
+  get_me_api_keys: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyList']
+        }
+      }
+      /** @description Forbidden, also for every API key and every local account */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+    }
+  }
+  post_me_api_keys: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApiKeyCreate']
+      }
+    }
+    responses: {
+      /** @description Key created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyCreated']
+        }
+      }
+      /** @description `invalid_request`, a field error (`name_required`, `name_too_long`, `mode_required`, `expires_in_days_invalid`, `password_required`) or `incorrect_password`, with the field in `field`. A wrong password is 400, not 401, so the session stays open. */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyError']
+        }
+      }
+      /** @description Forbidden, also for every API key and every local account */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `max_keys_reached`, with `field` `limit` and the limit in `value` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyError']
+        }
+      }
+      /** @description `too_many_attempts`: too many wrong passwords */
+      429: {
+        headers: {
+          /** @description Seconds to wait before the next attempt. */
+          'Retry-After'?: number
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyError']
+        }
+      }
+      /** @description `domain_unavailable` or `throttle_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyError']
+        }
+      }
+    }
+  }
+  delete_me_api_keys_id: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Key revoked */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden, also for every API key and every local account */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `not_found`: not a key of this administrator, or already revoked */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiKeyError']
+        }
+      }
+    }
+  }
+  get_me_2fa: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorStatus']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `two_factor_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+    }
+  }
+  post_me_2fa_setup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorSetup']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `already_enabled` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description `two_factor_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+    }
+  }
+  post_me_2fa_enable: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TwoFactorCode']
+      }
+    }
+    responses: {
+      /** @description Enabled */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorEnabled']
+        }
+      }
+      /** @description `invalid_otp`, with `field` `otp` */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `already_enabled` or `setup_required` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description `too_many_attempts` */
+      429: {
+        headers: {
+          /** @description Seconds to wait before the next attempt. */
+          'Retry-After'?: number
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description `two_factor_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+    }
+  }
+  post_me_2fa_disable: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TwoFactorDisable']
+      }
+    }
+    responses: {
+      /** @description Disabled */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `invalid_request`, `incorrect_password` (field `password`) or `invalid_otp` (field `otp`) */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `not_enabled` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description `too_many_attempts`: too many wrong passwords or codes */
+      429: {
+        headers: {
+          /** @description Seconds to wait before the next attempt. */
+          'Retry-After'?: number
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+      /** @description `two_factor_unavailable`, `domain_unavailable` or `throttle_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
+        }
+      }
+    }
+  }
   post_testauth: {
     parameters: {
       query?: never
@@ -4905,6 +5526,15 @@ export interface operations {
         }
         content?: never
       }
+      /** @description `two_factor_enabled`: the account has two-factor authentication and must sign in to the new UI */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignInError']
+        }
+      }
       /** @description `too_many_attempts`: too many failed attempts for this account from this address, or for any account from this address */
       429: {
         headers: {
@@ -4916,7 +5546,7 @@ export interface operations {
           'application/json': components['schemas']['SignInError']
         }
       }
-      /** @description `throttle_unavailable`: the failed attempts cannot be recorded */
+      /** @description `throttle_unavailable`: the failed attempts cannot be recorded; `two_factor_unavailable`: the two-factor status of the account cannot be read */
       503: {
         headers: {
           [name: string]: unknown
@@ -4936,7 +5566,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['TestAuthRequest']
+        'application/json': components['schemas']['SignInRequest']
       }
     }
     responses: {
@@ -4958,7 +5588,7 @@ export interface operations {
           'application/json': components['schemas']['SignInError']
         }
       }
-      /** @description `invalid_credentials`, also for valid domain credentials of an account without NethVoice permissions and for every local account (`admin` included), whatever the password */
+      /** @description `invalid_credentials`, also for valid domain credentials of an account without NethVoice permissions and for every local account (`admin` included), whatever the password; `otp_required`: the password is right and the account has two-factor authentication, send it again with `otp`; `invalid_otp`: wrong code */
       401: {
         headers: {
           [name: string]: unknown
@@ -4987,7 +5617,7 @@ export interface operations {
           'application/json': components['schemas']['SignInError']
         }
       }
-      /** @description `domain_unavailable`: the credentials match no local administrator and the user domain is not reachable; `throttle_unavailable`: the failed attempts cannot be recorded */
+      /** @description `domain_unavailable`: the credentials match no local administrator and the user domain is not reachable; `throttle_unavailable`: the failed attempts cannot be recorded; `two_factor_unavailable`: the two-factor status of the account cannot be read */
       503: {
         headers: {
           [name: string]: unknown
@@ -5255,6 +5885,53 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AdminError']
+        }
+      }
+    }
+  }
+  delete_admins_username_2fa: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        username: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Reset, also when it was not enabled */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `invalid_request` */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description Missing permission, or `own_account` */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description `two_factor_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TwoFactorError']
         }
       }
     }

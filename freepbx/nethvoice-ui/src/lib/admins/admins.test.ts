@@ -10,6 +10,7 @@ import {
   AdminFormSchema,
   buildNewAdmin,
   buildPermissions,
+  canResetTwoFactor,
   convertLocalAdmin,
   createAdmin,
   getAdminCandidates,
@@ -73,6 +74,18 @@ const admin = (username: string): AdminAccount => ({
   editable: true,
   removable: true,
   reason: null,
+  twoFactor: null,
+})
+
+describe('canResetTwoFactor', () => {
+  it('offers the reset only for another administrator with two-factor authentication', () => {
+    expect(canResetTwoFactor({ ...admin('alice'), twoFactor: true })).toBe(true)
+    expect(canResetTwoFactor({ ...admin('alice'), twoFactor: false })).toBe(false)
+    expect(canResetTwoFactor({ ...admin('alice'), twoFactor: null })).toBe(false)
+    expect(canResetTwoFactor({ ...admin('alice'), twoFactor: true, reason: 'own_account' })).toBe(
+      false,
+    )
+  })
 })
 
 describe('parseAdminControl', () => {
@@ -94,6 +107,7 @@ describe('parseAdminControl', () => {
           editable: false,
           removable: false,
           reason: 'domain_admin',
+          two_factor: true,
         }),
       ],
       domain_groups: [
@@ -141,6 +155,7 @@ describe('parseAdminControl', () => {
         editable: false,
         removable: false,
         reason: 'domain_admin',
+        twoFactor: true,
       },
       {
         username: 'b.smith',
@@ -152,6 +167,7 @@ describe('parseAdminControl', () => {
         editable: true,
         removable: true,
         reason: null,
+        twoFactor: null,
       },
     ])
   })

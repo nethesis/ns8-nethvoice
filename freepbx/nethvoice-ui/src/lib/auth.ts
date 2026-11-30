@@ -31,6 +31,9 @@ export const SIGN_IN_FAILURES = [
   'domain_unavailable',
   'throttle_unavailable',
   'storage_unavailable',
+  'otp_required',
+  'invalid_otp',
+  'two_factor_unavailable',
   'generic',
 ] as const
 
@@ -98,6 +101,9 @@ export const toSignInError = (error: unknown, retryAfter: string | null): SignIn
   }
   const code = readCode(error.body)
 
+  if (error.status === 401 && (code === 'otp_required' || code === 'invalid_otp')) {
+    return new SignInError(code, null, error)
+  }
   if (error.status === 401) {
     return new SignInError('invalid_credentials', null, error)
   }
@@ -107,8 +113,11 @@ export const toSignInError = (error: unknown, retryAfter: string | null): SignIn
   if (error.status === 429) {
     return new SignInError('too_many_attempts', parseRetryAfter(retryAfter), error)
   }
-  if (error.status === 503 && code === 'throttle_unavailable') {
-    return new SignInError('throttle_unavailable', null, error)
+  if (
+    error.status === 503 &&
+    (code === 'throttle_unavailable' || code === 'two_factor_unavailable')
+  ) {
+    return new SignInError(code, null, error)
   }
   if (error.status === 503) {
     return new SignInError('domain_unavailable', null, error)
@@ -116,12 +125,16 @@ export const toSignInError = (error: unknown, retryAfter: string | null): SignIn
   return new SignInError('generic', null, error)
 }
 
-export const postSignIn = async (username: string, password: string): Promise<SignInResult> => {
+export const postSignIn = async (
+  username: string,
+  password: string,
+  otp = '',
+): Promise<SignInResult> => {
   let retryAfter: string | null = null
 
   try {
     const { data } = await api.POST('/signin', {
-      body: { username, password },
+      body: otp ? { username, password, otp } : { username, password },
       fetch: async (request) => {
         const response = await globalThis.fetch(request)
         retryAfter = response.headers.get('Retry-After')

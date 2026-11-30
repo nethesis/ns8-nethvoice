@@ -65,6 +65,14 @@ check(nethvoicePermissionsFor(['username' => 'dash', 'sections' => 'nethvoice:da
 
 $expected = [
     'GET /me' => 'lookup',
+    'GET /me/api-keys' => 'lookup',
+    'POST /me/api-keys' => 'lookup',
+    'DELETE /me/api-keys/{id}' => 'lookup',
+    'GET /me/2fa' => 'lookup',
+    'POST /me/2fa/setup' => 'lookup',
+    'POST /me/2fa/enable' => 'lookup',
+    'POST /me/2fa/disable' => 'lookup',
+    'DELETE /admins/{username}/2fa' => 'superadmin',
     'GET /logout' => 'lookup',
     'GET /users/{all}' => 'lookup',
     'GET /users/count' => 'lookup',
@@ -179,6 +187,7 @@ sort($superadminOnly);
 $expectedSuperadminOnly = [
     'DELETE /adminphone',
     'DELETE /admins/{username}',
+    'DELETE /admins/{username}/2fa',
     'DELETE /cti/customer_card/template/{name}',
     'DELETE /outboundroutes/{route_id}/trunks/{id}',
     'GET /admins',

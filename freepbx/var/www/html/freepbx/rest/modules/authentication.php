@@ -80,6 +80,12 @@ $app->post('/testauth', function (Request $request, Response $response, $args) {
                 unset($_SESSION['AMP_user']);
                 return $response->withStatus(401);
             }
+            $twoFactor = strtolower($account) === 'admin' || str_starts_with(strtolower($account), 'support-') ? false : twoFactorDefault()->status($account);
+            if ($twoFactor !== false) {
+                unset($_SESSION['AMP_user']);
+                $code = $twoFactor === null ? 'two_factor_unavailable' : 'two_factor_enabled';
+                return jsonResponse($response, ['code' => $code, 'message' => TWO_FACTOR_MESSAGES[$code]], $twoFactor === null ? 503 : 403);
+            }
             @session_regenerate_id(true);
             unset($no_auth);
             require(__DIR__.'/../config.inc.php');

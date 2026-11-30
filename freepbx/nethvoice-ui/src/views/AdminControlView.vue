@@ -13,6 +13,7 @@ import AdminDrawer from '@/components/admins/AdminDrawer.vue'
 import AdminsTable from '@/components/admins/AdminsTable.vue'
 import LocalAdminsPanel from '@/components/admins/LocalAdminsPanel.vue'
 import RemoveAdminModal from '@/components/admins/RemoveAdminModal.vue'
+import ResetTwoFactorModal from '@/components/admins/ResetTwoFactorModal.vue'
 import ClickToCopy from '@/components/common/ClickToCopy.vue'
 import LoadError from '@/components/common/LoadError.vue'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
@@ -35,6 +36,7 @@ const currentLocalAdmin = ref<LocalAdmin | undefined>()
 const isShownDrawer = ref(false)
 const isShownRemoveModal = ref(false)
 const isShownRemoveLocalModal = ref(false)
+const isShownResetTwoFactorModal = ref(false)
 
 const control = computed(() => state.value.data)
 const admins = computed(() => control.value?.admins ?? [])
@@ -120,6 +122,11 @@ function showRemoveModal(admin: AdminAccount) {
   currentAdmin.value = admin
   isShownRemoveModal.value = true
 }
+
+function showResetTwoFactorModal(admin: AdminAccount) {
+  currentAdmin.value = admin
+  isShownResetTwoFactorModal.value = true
+}
 </script>
 
 <template>
@@ -180,6 +187,7 @@ function showRemoveModal(admin: AdminAccount) {
           @add="showAddDrawer"
           @edit="showEditDrawer"
           @remove="showRemoveModal"
+          @reset-two-factor="showResetTwoFactorModal"
         />
       </div>
       <LocalAdminsPanel
@@ -229,6 +237,11 @@ function showRemoveModal(admin: AdminAccount) {
       :visible="isShownRemoveModal"
       :admin="currentAdmin"
       @close="isShownRemoveModal = false"
+    />
+    <ResetTwoFactorModal
+      :visible="isShownResetTwoFactorModal"
+      :admin="currentAdmin"
+      @close="isShownResetTwoFactorModal = false"
     />
     <RemoveAdminModal
       :visible="isShownRemoveLocalModal"

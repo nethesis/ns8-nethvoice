@@ -30,7 +30,8 @@ test.describe('section permissions', () => {
     }
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
   })
 
   test.describe('dashboard only', () => {
@@ -53,13 +54,14 @@ test.describe('section permissions', () => {
       const menu = page.getByRole('navigation')
 
       await expect(menu.getByRole('link', { name: 'Dashboard', exact: true }).first()).toBeVisible()
-      for (const section of MENU_SECTIONS.slice(1)) {
+      await expect(menu.getByRole('link', { name: 'Settings', exact: true }).first()).toBeVisible()
+      for (const section of MENU_SECTIONS.slice(1).filter((name) => name !== 'Settings')) {
         await expect(menu.getByRole('link', { name: section, exact: true })).toHaveCount(0)
       }
     })
 
     test('redirects a forbidden section to the dashboard and says why', async ({ page }) => {
-      for (const path of ['./trunks', './settings', './users/groups', './setup']) {
+      for (const path of ['./trunks', './users/groups', './setup']) {
         await page.goto(path)
         await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
         await expect(
@@ -132,7 +134,9 @@ test.describe('section permissions', () => {
       expect(mockApi.callsTo('GET', `${TANCREDI}/phones`)).toHaveLength(0)
     })
 
-    test('hides the legacy wizard and the settings from the account menu', async ({ page }) => {
+    test('hides the legacy wizard and keeps the account and the settings in the account menu', async ({
+      page,
+    }) => {
       await page.goto('./dashboard')
       await page.getByRole('button', { name: 'Open account menu' }).click()
 
@@ -140,7 +144,17 @@ test.describe('section permissions', () => {
       await expect(
         page.getByRole('menuitem', { name: 'Go to the previous interface' }),
       ).toHaveCount(0)
-      await expect(page.getByRole('menuitem', { name: 'Settings' })).toHaveCount(0)
+      await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
+    })
+
+    test('opens only the API keys of the settings', async ({ page, mockApi }) => {
+      mockApi.on('GET', '/freepbx/rest/me/api-keys', { json: { api_keys: [] } })
+      await page.goto('./settings/general')
+
+      await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
+      await expect(page.getByRole('combobox', { name: 'Language' })).toHaveCount(0)
+      expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
     })
 
     test('blocks the app while the setup is not completed', async ({ page, mockApi }) => {

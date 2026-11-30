@@ -64,6 +64,7 @@ export type AdminAccount = {
   editable: boolean
   removable: boolean
   reason: AdminReason | null
+  twoFactor: boolean | null
 }
 
 export type DomainGroup = {
@@ -127,6 +128,7 @@ const AdminAccountSchema = v.object({
   editable: v.boolean(),
   removable: v.boolean(),
   reason: v.optional(v.nullable(v.picklist(ADMIN_REASONS)), null),
+  two_factor: v.optional(v.nullable(v.boolean()), null),
 })
 
 const DomainGroupSchema = v.object({
@@ -179,6 +181,7 @@ const parseAdminAccount = (raw: v.InferOutput<typeof AdminAccountSchema>): Admin
   editable: raw.editable,
   removable: raw.removable,
   reason: raw.reason,
+  twoFactor: raw.two_factor,
 })
 
 export const parseAdminControl = (raw: unknown): AdminControl => {
@@ -202,6 +205,13 @@ export const parseAdminControl = (raw: unknown): AdminControl => {
       }))
       .sort((first, second) => compareNatural(first.username, second.username)),
   }
+}
+
+export const canResetTwoFactor = (admin: AdminAccount): boolean =>
+  admin.twoFactor === true && admin.reason !== 'own_account'
+
+export const resetAdminTwoFactor = async (username: string): Promise<void> => {
+  await api.DELETE('/admins/{username}/2fa', { params: { path: { username } } })
 }
 
 export const getAdminControl = async (): Promise<AdminControl> => {
