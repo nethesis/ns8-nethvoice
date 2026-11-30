@@ -837,6 +837,10 @@
     "cannotSave": "Cannot save agent",
     "cannotPublish": "Cannot publish agent",
     "cannotSynchronize": "Cannot synchronize agent",
+    "fallbackUnregistered": "Fallback extension has no registered device",
+    "fallbackUnregisteredHelp": "Register a device for extension {extension} or change the fallback destination in VisualPlan.",
+    "fallbackRegistrationUnavailable": "Fallback device status unavailable",
+    "fallbackRegistrationUnavailableHelp": "Check device registration for extension {extension} in FreePBX.",
     "savedAsDraft": "The changes have been saved as a draft.",
     "draftSavedHelp": "The draft of agent {name} has been saved",
     "consultation": {

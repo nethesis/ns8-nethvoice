@@ -837,6 +837,10 @@
     "cannotSave": "Impossibile salvare l'agente",
     "cannotPublish": "Impossibile pubblicare l'agente",
     "cannotSynchronize": "Impossibile sincronizzare l'agente",
+    "fallbackUnregistered": "L'interno alternativo non ha dispositivi registrati",
+    "fallbackUnregisteredHelp": "Registra un dispositivo per l'interno {extension} o cambia la destinazione alternativa in VisualPlan.",
+    "fallbackRegistrationUnavailable": "Stato dei dispositivi dell'interno alternativo non disponibile",
+    "fallbackRegistrationUnavailableHelp": "Controlla la registrazione dei dispositivi dell'interno {extension} in FreePBX.",
     "savedAsDraft": "Le modifiche sono state salvate come bozza.",
     "draftSavedHelp": "La bozza dell'agente {name} è stata salvata",
     "consultation": {

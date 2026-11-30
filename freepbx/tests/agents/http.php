@@ -13,7 +13,21 @@ $q->execute(['http-viewer','synthetic-viewer-hash','devices']);
 class FreePBX {
     public static ?array $referencedAgentIds=['receptionist'=>true,'consultation_assistant'=>true];
     public static int $routeInventoryReads=0;
+    public static string $extensionHint='PJSIP/203&PJSIP/9203&Custom:DND203';
+    public static array $endpointResponses=[];
+    public static int $registrationReads=0;
     public static function Database() { return $GLOBALS['db']; }
+    public static function create() { return (object)['astman'=>new class {
+        public function ExtensionState($extension,$context) {
+            assert($extension==='203' && $context==='ext-local');
+            FreePBX::$registrationReads++;
+            return ['Response'=>'Success','Hint'=>FreePBX::$extensionHint];
+        }
+        public function Command($command) {
+            assert(in_array($command,['pjsip show endpoint 203','pjsip show endpoint 9203'],true));
+            return FreePBX::$endpointResponses[$command]??['Response'=>'Error'];
+        }
+    }]; }
     public static function Satellite() { return new class {
         public function agentDirectory() { return ['items'=>[['id'=>'extension:203','type'=>'extension','name'=>'Test extension','description'=>'','available'=>true,'native_destination'=>'from-did-direct,203,1']],'modules'=>['extension'=>true,'queue'=>false,'ivr'=>false]]; }
         public function agentExtensions() { return [['id'=>'extension:203','name'=>'Test extension']]; }
@@ -106,6 +120,45 @@ $badDraft=array_replace($draft,['fallback_destination_id'=>'extension:203']);
 assert($status===422 && $error===['error'=>'fallback_managed_by_visualplan','field'=>'draft.fallback_destination_id']);
 [$status,$savedProfile]=api('GET','/profiles/'.$created['agent_id']);
 assert($status===200 && $savedProfile['revision']===$created['revision'] && $savedProfile['draft']['fallback_destination_id']==='hangup');
+assert(!array_key_exists('fallback_extension_registered',$savedProfile) && FreePBX::$registrationReads===0);
+$profilePath='/profiles/'.$created['agent_id'];
+$snapshot=json_decode(file_get_contents($root.'/lib/agents/contracts/published-v8.example.json'),true);
+$snapshot['agent_id']=$created['agent_id'];
+$snapshot['destination_id']=$created['destination_id'];
+$snapshot['fallback_destination_id']='extension:203';
+$q=$db->prepare('INSERT INTO voice_agent_versions (agent_id,workflow_version,definition_json) VALUES (?,1,?)');
+$q->execute([$created['agent_id'],json_encode($snapshot)]);
+$q=$db->prepare('UPDATE voice_agent_agents SET active_workflow_version=1 WHERE agent_id=?');
+$q->execute([$created['agent_id']]);
+[$status]=api('GET',$profilePath,null,['Secretkey'=>'wrong']);
+assert($status===403 && FreePBX::$registrationReads===0);
+[$status,$profiles]=api('GET','/profiles');
+assert($status===200 && FreePBX::$registrationReads===0);
+$endpoint=function($id,$contact='') {
+    return ['Response'=>'Success','data'=>" Endpoint:  $id/$id  Unavailable   0 of inf\n"
+        ."      Aor:  $id  1\n".$contact];
+};
+FreePBX::$endpointResponses=[
+    'pjsip show endpoint 203'=>$endpoint('203'),
+    'pjsip show endpoint 9203'=>$endpoint('9203'),
+];
+[$status,$savedProfile]=api('GET',$profilePath);
+assert($status===200 && $savedProfile['fallback_extension_registered']===false);
+FreePBX::$endpointResponses['pjsip show endpoint 9203']=$endpoint('9203',"    Contact:  9203/sip:9203@192.0.2.8:5060    synthetic   Unavail   nan\n");
+[$status,$savedProfile]=api('GET',$profilePath);
+assert($status===200 && $savedProfile['fallback_extension_registered']===true);
+assert(!str_contains(json_encode($savedProfile),'192.0.2.8'));
+FreePBX::$endpointResponses['pjsip show endpoint 9203']=['Response'=>'Success','data'=>'Unable to find object 9203.'];
+[$status,$savedProfile]=api('GET',$profilePath);
+assert($status===200 && array_key_exists('fallback_extension_registered',$savedProfile) && $savedProfile['fallback_extension_registered']===null);
+FreePBX::$extensionHint='PJSIP/203&IAX2/203';
+[$status,$savedProfile]=api('GET',$profilePath);
+assert($status===200 && array_key_exists('fallback_extension_registered',$savedProfile) && $savedProfile['fallback_extension_registered']===null);
+FreePBX::$extensionHint='&Custom:DND203,CustomPresence:203';
+[$status,$savedProfile]=api('GET',$profilePath);
+assert($status===200 && $savedProfile['fallback_extension_registered']===false);
+$q=$db->prepare('UPDATE voice_agent_agents SET active_workflow_version=NULL WHERE agent_id=?');
+$q->execute([$created['agent_id']]);
 [$status]=api('PUT','/profiles/'.$created['agent_id'],['expected_revision'=>0,'profile'=>['name'=>'Stale','draft'=>$draft]],$csrf); assert($status===409);
 [$status]=api('GET','/destinations',null,['Secretkey'=>'wrong']); assert($status===403);
 [$status,$destinations]=api('GET','/destinations?limit=1'); assert($status===200 && count($destinations['items'])===1);

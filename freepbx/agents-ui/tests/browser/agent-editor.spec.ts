@@ -10,6 +10,44 @@ function ready(values: Record<string, unknown> = {}) {
 const footer = (page: Page) => page.getByTestId("agent-footer");
 const unsaved = (page: Page) => page.getByRole("dialog").filter({ hasText: "Unsaved changes" });
 
+for (const registered of [false, true, null]) {
+  test(`published fallback device registration advisory (${registered})`, async ({ page }) => {
+    const draft = ready().draft;
+    draft.fallback_destination_id = "extension:203";
+    const mock = await mockApi(page, {
+      profiles: {
+        receptionist: ready({
+          draft,
+          workflow_version: 2,
+          draft_version: 2,
+          enabled: true,
+          routable: true,
+          published: { ...draft, workflow_version: 2 },
+          fallback_extension_registered: registered,
+        }),
+      },
+      intercept: async (route, method, path, body) => {
+        if (method !== "PUT" || path !== "/profiles/receptionist") return false;
+        const { fallback_extension_registered: _status, ...profile } = mock.profiles.receptionist;
+        await route.fulfill({ json: { ...profile, name: body.profile.name, draft: body.profile.draft, revision: 2 } });
+        return true;
+      },
+    });
+    await page.goto("./#/agents/receptionist");
+    await expect(page.getByRole("heading", { name: "Receptionist" })).toBeVisible();
+    const missing = page.getByText("Fallback extension has no registered device", { exact: true });
+    const unavailable = page.getByText("Fallback device status unavailable", { exact: true });
+    await expect(missing).toHaveCount(registered === false ? 1 : 0);
+    await expect(unavailable).toHaveCount(registered === null ? 1 : 0);
+    if (registered === false) {
+      await page.getByRole("textbox", { name: "Name", exact: true }).fill("Receptionist edited");
+      await page.getByRole("button", { name: "Save draft", exact: true }).click();
+      await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+      await expect(missing).toBeVisible();
+    }
+  });
+}
+
 test("agent page: sections, collapsed troubleshooting, versions and readable GPT-Live settings", async ({ page }) => {
   await mockApi(page, { profiles: { receptionist: ready({ workflow_version: 2, draft_version: 2, enabled: true, routable: true, published: { ...ready().draft, workflow_version: 2 } }) } });
   await page.goto("./#/agents/receptionist");

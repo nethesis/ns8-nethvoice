@@ -76,6 +76,12 @@ const agents = useQuery({
 });
 const form = useAgentForm(computed(() => catalog.data.value));
 const record = ref<Agent>();
+const fallbackExtension = computed(
+  () =>
+    record.value?.published?.fallback_destination_id?.match(
+      /^extension:([0-9]{1,20})$/,
+    )?.[1],
+);
 const external = form.isExternal;
 const internal = computed(() => form.agentType.value === "consultation");
 const sipLab = computed(() => catalog.data.value?.sip_lab_enabled === true);
@@ -92,6 +98,18 @@ watch(
 const failure = ref<{ title: string; description: string }>();
 
 function accept(value: Agent) {
+  const current = record.value;
+  if (
+    value.fallback_extension_registered === undefined &&
+    current?.agent_id === value.agent_id &&
+    current.published?.fallback_destination_id ===
+      value.published?.fallback_destination_id
+  ) {
+    value = {
+      ...value,
+      fallback_extension_registered: current.fallback_extension_registered,
+    };
+  }
   record.value = value;
   form.load(value);
   queryClient.setQueryData(["agent", value.agent_id], value);
@@ -526,6 +544,30 @@ const debug = computed(() => form.draft.value.debug);
         :title="t('agentForm.draftNotPublished')"
         :description="
           t('agentForm.draftNotPublishedHelp', { published: published })
+        "
+      />
+      <NeInlineNotification
+        v-if="
+          fallbackExtension && record.fallback_extension_registered === false
+        "
+        kind="warning"
+        :title="t('agentEditor.fallbackUnregistered')"
+        :description="
+          t('agentEditor.fallbackUnregisteredHelp', {
+            extension: fallbackExtension,
+          })
+        "
+      />
+      <NeInlineNotification
+        v-if="
+          fallbackExtension && record.fallback_extension_registered === null
+        "
+        kind="info"
+        :title="t('agentEditor.fallbackRegistrationUnavailable')"
+        :description="
+          t('agentEditor.fallbackRegistrationUnavailableHelp', {
+            extension: fallbackExtension,
+          })
         "
       />
       <SettingsSection

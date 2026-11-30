@@ -29,6 +29,39 @@ final class Native
     }
     public function directory(): array { return \FreePBX::Satellite()->agentDirectory(); }
     public function extensions(): array { return \FreePBX::Satellite()->agentExtensions(); }
+    public function extensionHasRegisteredDevice(string $extension): ?bool
+    {
+        if (!preg_match('/^[0-9]{1,20}$/D', $extension)) return null;
+        $manager = \FreePBX::create()->astman;
+        $state = $manager->ExtensionState($extension, 'ext-local');
+        $hint = $state['Hint'] ?? '';
+        if (($state['Response'] ?? '') !== 'Success' || !is_string($hint) || $hint === '' || strlen($hint) >= 255) return null;
+
+        [$hint, $presence] = array_pad(explode(',', $hint, 2), 2, '');
+        $nativePresence = $presence === 'CustomPresence:'.$extension;
+        $devices = [];
+        $complete = true;
+        foreach (explode('&', $hint) as $entry) {
+            if (preg_match('/^PJSIP\/([0-9]{1,20})$/D', $entry, $match)) {
+                $devices[$match[1]] = true;
+            } elseif ($entry !== 'Custom:DND'.$extension && !($entry === '' && $nativePresence)) {
+                $complete = false;
+            }
+        }
+        foreach (array_keys($devices) as $device) {
+            $result = $manager->Command('pjsip show endpoint '.$device);
+            $output = $result['data'] ?? $result['Output'] ?? null;
+            if (($result['Response'] ?? '') !== 'Success' || !is_string($output)
+                || !preg_match('/^\h*Endpoint:\h+'.preg_quote((string)$device, '/').'(?:\/|\h|$)/m', $output)
+                || !preg_match('/^\h*Aor:\h+[A-Za-z0-9_.-]+\h+[0-9]+\h*$/m', $output)) {
+                $complete = false;
+                continue;
+            }
+            // A contact may be registered but temporarily unreachable.
+            if (preg_match('/^\h*Contact:\h+[A-Za-z0-9_.-]+\/\S+/m', $output)) return true;
+        }
+        return $complete && ($devices || $nativePresence) ? false : null;
+    }
     public function provision(string $operation, array $binding, ?array $previous): int
     { return \FreePBX::Satellite()->agentTrunk($operation, $binding, $previous); }
     public function apply(): bool { return \FreePBX::Satellite()->applyAgentDialplan(); }

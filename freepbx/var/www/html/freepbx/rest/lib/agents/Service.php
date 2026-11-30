@@ -158,6 +158,16 @@ final class Service
             default => isset($referenced[$agent['agent_id']]),
         }],$this->all());
     }
+    public function profile(string $id): array
+    {
+        $agent = $this->get($id);
+        $fallback = $agent['published']['fallback_destination_id'] ?? '';
+        if (is_string($fallback) && preg_match('/^extension:([0-9]{1,20})$/D', $fallback, $match)) {
+            try { $agent['fallback_extension_registered'] = $this->native->extensionHasRegisteredDevice($match[1]); }
+            catch (\Throwable $error) { $agent['fallback_extension_registered'] = null; }
+        }
+        return $agent;
+    }
     public function get(string $id): array
     {
         self::id($id);
