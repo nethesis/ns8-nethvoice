@@ -481,6 +481,59 @@ async def test_ari_receives_queued_transfer_events_before_disconnect_cleanup():
 
 
 @pytest.mark.asyncio
+async def test_ari_drains_full_queue_in_order_without_disconnect():
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    from voice_agent.ari import AriController
+
+    event_types = ['StasisStart', 'ChannelUserevent', 'StasisEnd']
+    received = []
+    saturated, release, drained = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    disconnected = AsyncMock()
+
+    class ObservedQueue(asyncio.Queue):
+        async def put(self, item):
+            if self.full():
+                saturated.set()
+            await super().put(item)
+
+    async def events(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        for kind in event_types:
+            await ws.send_json({'type': kind, 'channel': {'id': 'synthetic-caller'}})
+        async for _ in ws:
+            pass
+        return ws
+
+    async def on_event(event):
+        if event['type'] == 'AgentAriConnected':
+            return
+        await release.wait()
+        received.append(event['type'])
+        if len(received) == len(event_types):
+            drained.set()
+
+    app = web.Application()
+    app.router.add_get('/ari/events', events)
+    async with TestServer(app) as server:
+        controller = AriController(str(server.make_url('/')), 'user', 'test', on_event=on_event,
+                                   on_disconnect=disconnected)
+        controller._queue = ObservedQueue(maxsize=1)
+        await controller.start()
+        try:
+            await asyncio.wait_for(saturated.wait(), 2)
+            assert controller.connected and not received
+            release.set()
+            await asyncio.wait_for(drained.wait(), 2)
+            assert controller.connected and received == event_types
+            disconnected.assert_not_awaited()
+        finally:
+            release.set()
+            await controller.stop()
+
+
+@pytest.mark.asyncio
 async def test_reconnect_removes_only_empty_sip_bridges_with_persisted_owners():
     runtime, storage, controller, _ = fixtures()
     call = await admit(runtime)

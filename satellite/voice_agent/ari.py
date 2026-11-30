@@ -99,11 +99,12 @@ class AriController:
                         if message.type == aiohttp.WSMsgType.TEXT:
                             try:
                                 event = json.loads(message.data)
-                                self._queue.put_nowait((self._generation, event))
-                            except (ValueError, asyncio.QueueFull):
-                                LOG.warning("Agent ARI event rejected or queue full")
+                            except ValueError:
+                                LOG.warning("Agent ARI event rejected")
                                 await ws.close()
                                 break
+                            # Wait for room so a burst preserves FIFO without ending active calls.
+                            await self._queue.put((self._generation, event))
                         elif message.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED):
                             break
             except asyncio.CancelledError:
