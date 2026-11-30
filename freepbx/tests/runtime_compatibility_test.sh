@@ -12,6 +12,18 @@ env -i PATH=/usr/bin:/bin /usr/bin/env php -r 'exit(PHP_MAJOR_VERSION === 8 ? 0 
 echo 'PHP works with the user-cron PATH and the legacy absolute path'
 php -d zend.assertions=1 -d assert.exception=1 "$(dirname "$0")/agents/destination-select.php"
 
+cron_class=/var/www/html/freepbx/admin/libraries/BMO/Cron.class.php
+framework_cron_class=/var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs/admin/libraries/BMO/Cron.class.php
+grep -A1 -F 'function installCrontab($arr) {' "$cron_class" | grep -Eq '^[[:space:]]*return;$'
+cmp -s "$cron_class" "$framework_cron_class"
+echo 'The no-op Cron class replaces both the live and the framework copy'
+php -r 'require "/var/www/html/freepbx/admin/libraries/Composer/vendor/autoload.php";
+    require $argv[1];
+    $cron = new FreePBX\Cron("asterisk");
+    $cron->removeAll("/nonexistent/cron-test");
+    exit($cron->remove("* * * * * /nonexistent/cron-test") === false ? 0 : 1);' "$cron_class"
+echo 'The Cron class removal methods take their lock and run'
+
 test_dir=$(mktemp -d)
 asterisk_pid=
 cleanup() {

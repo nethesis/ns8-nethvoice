@@ -2,7 +2,7 @@
 
 **Working document. Remove before merging this PR.**
 
-The initial audit on 2026-11-26 was against [`dc12968b`](https://github.com/nethesis/ns8-nethvoice/commit/dc12968b41ac6f59fb5fd7c19f8fd32e13389452). The branch includes `main` through `5f76671e`. The entries distinguish automated checks from lab measurements and identify the image where they were recorded.
+The initial audit on 2026-11-26 was against [`dc12968b`](https://github.com/nethesis/ns8-nethvoice/commit/dc12968b41ac6f59fb5fd7c19f8fd32e13389452). The branch includes `main` through `6f090f68`. The entries distinguish automated checks from lab measurements and identify the image where they were recorded.
 
 
 The matching-image call retests for GPT-Live mid-call drops and the silent private greeting passed. The historical sideband disconnect was not reproduced. See R2–R4 and R17 for the test cases.
