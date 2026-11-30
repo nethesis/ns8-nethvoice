@@ -59,15 +59,26 @@ CTI_ASSETS = {
 
 FAKE_WGET = '''#!/bin/sh
 printf "%s\\n" "$@" >> "$(dirname "$0")/wget.log"
-url="$2"
-output="$4"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -O) output="$2"; shift ;;
+    -*) ;;
+    *) url="$1" ;;
+  esac
+  shift
+done
 case "$url" in
   *missing*) printf 'partial' > "$output"; exit 1 ;;
   *refused*) exit 4 ;;
 esac
 [ -e "$(dirname "$0")/public/config/config.production.js" ] && echo "$url" >> "$(dirname "$0")/late.log"
+case "$url" in
+  *content-type=*) printf '  HTTP/1.1 302 Found\\r\\n  Content-Type: text/html\\r\\n  HTTP/1.1 200 OK\\r\\n  content-type: %s\\r\\n' "${url##*content-type=}" >&2 ;;
+esac
 printf 'custom %s' "$url" > "$output"
 '''
+
+CTI_FILES = {key: key[:-len('_URL')] + '_FILE' for key in CTI_ASSETS}
 
 
 class CtiEntrypointTest(GeneratorTest):
@@ -98,6 +109,10 @@ class CtiEntrypointTest(GeneratorTest):
         for name in CTI_ASSETS.values():
             (self.dir / 'public' / name).write_text('stock')
 
+    def downloads(self):
+        return sorted(path.name for path in (self.dir / 'public').iterdir()
+                      if path.name.endswith(('.download', '.headers')))
+
     def test_downloaded_assets_replace_the_stock_files(self):
         self.write_stock_assets()
         urls = {key: f'https://cdn.example.org/{name}' for key, name in CTI_ASSETS.items()}
@@ -105,8 +120,49 @@ class CtiEntrypointTest(GeneratorTest):
         for key, name in CTI_ASSETS.items():
             with self.subTest(key=key):
                 self.assertEqual(config[key], urls[key])
+                self.assertEqual(config[CTI_FILES[key]], f'/{name}')
                 self.assertEqual((self.dir / 'public' / name).read_text(), f'custom {urls[key]}')
-                self.assertFalse((self.dir / 'public' / f'{name}.download').exists())
+        self.assertEqual(self.downloads(), [])
+
+    def test_assets_are_saved_with_the_extension_of_their_content_type(self):
+        types = {'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpg', 'IMAGE/JPG': 'jpg',
+                 'image/webp': 'webp', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico'}
+        for content_type, extension in types.items():
+            for key, name in CTI_ASSETS.items():
+                with self.subTest(content_type=content_type, key=key):
+                    shutil.rmtree(self.dir / 'public', ignore_errors=True)
+                    self.write_stock_assets()
+                    url = f'https://cdn.example.org/brand.svg?content-type={content_type}'
+                    config = self.render(**{key: url})
+                    saved = name.rsplit('.', 1)[0] + '.' + extension
+                    self.assertEqual(config[key], url)
+                    self.assertEqual(config[CTI_FILES[key]], f'/{saved}')
+                    self.assertEqual((self.dir / 'public' / saved).read_text(), f'custom {url}')
+                    self.assertEqual((self.dir / 'public' / name).exists(), saved == name)
+                    self.assertEqual(self.downloads(), [])
+                    for other in set(CTI_ASSETS.values()) - {name}:
+                        self.assertEqual((self.dir / 'public' / other).read_text(), 'stock')
+
+    def test_without_an_image_content_type_the_url_gives_the_extension(self):
+        cases = {'https://cdn.example.org/logo.PNG': 'png', 'https://cdn.example.org/a.b/logo.jpeg?v=2#top': 'jpg',
+                 'https://cdn.example.org/logo.webp?content-type=application/octet-stream': 'webp',
+                 'https://cdn.example.org/favicon.ico': 'ico', 'https://cdn.example.org/logo.svg?x=a.png': 'svg',
+                 'https://cdn.example.org/logo': None, 'https://cdn.example.org/logo.gif': None,
+                 'https://cdn.example.org/': None}
+        for url, extension in cases.items():
+            for key, name in (('LOGIN_LOGO_URL', 'login_logo.svg'), ('FAVICON_URL', 'favicon.ico')):
+                with self.subTest(url=url, key=key):
+                    shutil.rmtree(self.dir / 'public', ignore_errors=True)
+                    self.write_stock_assets()
+                    config = self.render(**{key: url})
+                    saved = name.rsplit('.', 1)[0] + '.' + extension if extension else name
+                    self.assertEqual(config[CTI_FILES[key]], f'/{saved}')
+                    self.assertEqual((self.dir / 'public' / saved).read_text(), f'custom {url}')
+
+    def test_no_custom_asset_leaves_the_files_empty(self):
+        config = self.render()
+        for key in CTI_ASSETS:
+            self.assertEqual(config[CTI_FILES[key]], '')
 
     def test_failed_downloads_clear_the_key(self):
         for reason in ('missing', 'refused'):
@@ -116,7 +172,8 @@ class CtiEntrypointTest(GeneratorTest):
                     self.write_stock_assets()
                     config = self.render(**{key: f'https://cdn.example.org/{reason}/{name}'})
                     self.assertEqual(config[key], '')
-                    self.assertFalse((self.dir / 'public' / f'{name}.download').exists())
+                    self.assertEqual(config[CTI_FILES[key]], '')
+                    self.assertEqual(self.downloads(), [])
                     if name == 'favicon.ico':
                         self.assertEqual((self.dir / 'public' / name).read_text(), 'stock')
                     else:
@@ -136,7 +193,7 @@ class CtiEntrypointTest(GeneratorTest):
 
     def test_assets_are_downloaded_before_the_configuration_is_written(self):
         self.render(**{key: f'https://cdn.example.org/{name}' for key, name in CTI_ASSETS.items()})
-        self.assertEqual(len((self.dir / 'wget.log').read_text().splitlines()), 4 * len(CTI_ASSETS))
+        self.assertEqual(len((self.dir / 'wget.log').read_text().splitlines()), 5 * len(CTI_ASSETS))
         self.assertFalse((self.dir / 'late.log').exists())
 
     def test_normal_values_are_written_as_before(self):
@@ -159,7 +216,7 @@ class CtiEntrypointTest(GeneratorTest):
         self.render(NAVBAR_LOGO_URL=url, LOGIN_LOGO_DARK_URL=url, LOGIN_BACKGROUND_URL=url)
         arguments = (self.dir / 'wget.log').read_text().splitlines()
         self.assertEqual(arguments.count(url), 3)
-        self.assertEqual(len(arguments), 12)
+        self.assertEqual(len(arguments), 15)
 
 
 class ReportsConfigTest(GeneratorTest):
