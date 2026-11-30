@@ -187,6 +187,12 @@
   },
   "integrations": {
     "voice_agent_preview": "Anteprima agenti vocali",
+    "disable_voice_agent_preview": "Disabilita anteprima agenti vocali",
+    "disable_voice_agent_preview_description": "Le chiamate dirette agli agenti vocali seguiranno le rispettive destinazioni alternative.",
+    "disable_voice_agent_preview_button": "Disabilita anteprima",
+    "voice_agent_preview_route": "{name} → {destination}",
+    "voice_agent_preview_hangup": "Chiudi la chiamata",
+    "voice_agent_preview_extension": "Interno {number}",
     "refresh_apply_status": "Aggiorna stato",
     "apply_pending": "In attesa di applicare le impostazioni di Satellite",
     "apply_failed": "Impossibile applicare le impostazioni di Satellite. Consulta il log del servizio satellite-apply e salva di nuovo.",

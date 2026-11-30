@@ -36,7 +36,7 @@
               heading
               :line-count="8"
             ></cv-skeleton-text>
-            <cv-form v-else @submit.prevent="setIntegrations">
+            <cv-form v-else @submit.prevent="requestSave">
               <h4 class="mb-4">{{ $t("integrations.chat") }}</h4>
               <NsToggle
                 :label="$t('integrations.chat_toggle')"
@@ -272,6 +272,48 @@
         </cv-column>
       </cv-row>
     </template>
+    <NsModal
+      v-if="core && isAppConfigured"
+      :visible="showDisablePreviewModal"
+      :close-aria-label="$t('status.close')"
+      @modal-hidden="showDisablePreviewModal = false"
+      @primary-click="confirmDisablePreview"
+    >
+      <template slot="title">{{
+        $t("integrations.disable_voice_agent_preview")
+      }}</template>
+      <template slot="content">
+        <p>{{ $t("integrations.disable_voice_agent_preview_description") }}</p>
+        <p v-if="voiceAgentPreviewImpact === null">
+          {{ $t("integrations.inventory_unavailable") }}
+        </p>
+        <ul
+          v-else-if="voiceAgentPreviewImpact.length"
+          class="bx--list--unordered"
+        >
+          <li
+            v-for="agent in voiceAgentPreviewImpact"
+            :key="agent.agent_id"
+            class="bx--list__item"
+          >
+            {{
+              $t("integrations.voice_agent_preview_route", {
+                name: agent.name,
+                destination: previewFallbackLabel(
+                  agent.fallback_destination_id
+                ),
+              })
+            }}
+          </li>
+        </ul>
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{
+        $t("integrations.disable_voice_agent_preview_button")
+      }}</template>
+    </NsModal>
   </cv-grid>
 </template>
 
@@ -310,6 +352,9 @@ export default {
       openaiApiKey: "",
       savedOpenaiKey: false,
       voiceAgentEnabled: false,
+      savedVoiceAgentEnabled: false,
+      voiceAgentPreviewImpact: null,
+      showDisablePreviewModal: false,
       applyStatus: "applied",
       applyError: null,
       inheritedAgents: [],
@@ -426,6 +471,11 @@ export default {
       this.loading[loadingField] = false;
       this.applyStatus = integrations.satellite_apply_status || "applied";
       this.applyError = integrations.satellite_apply_error || null;
+      this.voiceAgentPreviewImpact = Array.isArray(
+        integrations.voice_agent_preview_impact
+      )
+        ? integrations.voice_agent_preview_impact
+        : null;
       if (loadingField === "refreshApplyStatus") {
         return;
       }
@@ -439,6 +489,7 @@ export default {
         integrations.satellite_call_summary_enabled || false;
       this.savedOpenaiKey = !!integrations.openai_api_key;
       this.voiceAgentEnabled = !!integrations.voice_agent_enabled;
+      this.savedVoiceAgentEnabled = this.voiceAgentEnabled;
       this.inheritedAgents =
         integrations.inherited_agents === undefined
           ? []
@@ -489,10 +540,34 @@ export default {
       }
       return true;
     },
-    async setIntegrations() {
-      if (!this.validateChat()) {
+    previewFallbackLabel(destination) {
+      if (destination === "hangup") {
+        return this.$t("integrations.voice_agent_preview_hangup");
+      }
+      if (destination.startsWith("extension:")) {
+        return this.$t("integrations.voice_agent_preview_extension", {
+          number: destination.slice("extension:".length),
+        });
+      }
+      return destination.replace(/^native:/, "");
+    },
+    requestSave() {
+      if (this.loading.setIntegrations || !this.validateChat()) {
         return;
       }
+      if (this.savedVoiceAgentEnabled && !this.voiceAgentEnabled) {
+        this.showDisablePreviewModal = true;
+        return;
+      }
+      this.setIntegrations();
+    },
+    confirmDisablePreview() {
+      if (this.showDisablePreviewModal) {
+        this.showDisablePreviewModal = false;
+        this.setIntegrations();
+      }
+    },
+    async setIntegrations() {
       const hasDeepgramApiKey = this.hasDeepgramApiKey;
       const hasOpenaiApiKey =
         this.hasOpenaiApiKey && this.isCallTranscriptionEnabled;

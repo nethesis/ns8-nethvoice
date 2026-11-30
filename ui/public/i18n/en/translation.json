@@ -241,6 +241,12 @@
   },
   "integrations": {
     "voice_agent_preview": "Voice agents preview",
+    "disable_voice_agent_preview": "Disable voice agents preview",
+    "disable_voice_agent_preview_description": "Calls routed to voice agents will follow their fallback destinations.",
+    "disable_voice_agent_preview_button": "Disable preview",
+    "voice_agent_preview_route": "{name} → {destination}",
+    "voice_agent_preview_hangup": "End the call",
+    "voice_agent_preview_extension": "Extension {number}",
     "refresh_apply_status": "Refresh status",
     "apply_pending": "Waiting to apply Satellite settings",
     "apply_failed": "Satellite settings could not be applied. Check the satellite-apply service journal and save again.",
