@@ -264,6 +264,49 @@ watch(
   },
 )
 
+const withoutIssue = (key: string): GatewayValidationIssues =>
+  Object.fromEntries(Object.entries(validationIssues.value).filter(([name]) => name !== key))
+
+function clearIssue(field: GatewayField) {
+  if (validationIssues.value[field]) {
+    validationIssues.value = withoutIssue(field)
+  }
+}
+
+function clearPortIssue(kind: 'fxoNumbers' | 'fxsExtensions', index: number) {
+  const portIssues = validationIssues.value[kind]
+
+  if (!portIssues?.[index]) {
+    return
+  }
+  const remaining = Object.fromEntries(
+    Object.entries(portIssues).filter(([key]) => Number(key) !== index),
+  )
+  validationIssues.value =
+    Object.keys(remaining).length > 0
+      ? { ...validationIssues.value, [kind]: remaining }
+      : withoutIssue(kind)
+}
+
+for (const field of FIELD_ORDER) {
+  watch(
+    () => form.value[field],
+    () => clearIssue(field),
+  )
+}
+
+for (const kind of ['fxoNumbers', 'fxsExtensions'] as const) {
+  watch(
+    () => [...form.value[kind]],
+    (values, previous) =>
+      values.forEach((value, index) => {
+        if (value !== previous[index]) {
+          clearPortIssue(kind, index)
+        }
+      }),
+  )
+}
+
 function applyModelPorts(model: GatewayModel | undefined) {
   const { isdnModes, fxoNumbers, fxsExtensions } = withModelPorts(form.value, model)
   form.value.isdnModes = isdnModes

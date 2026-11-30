@@ -676,7 +676,7 @@
       "other_technology_read_only": "This trunk uses the {technology} technology and can be changed only from the advanced settings.",
       "read_only": "Read only",
       "cannot_load_gateways": "Cannot retrieve the gateways, so their trunks may be listed here too",
-      "trunk_name_placeholder": "e.g. Inbound",
+      "trunk_name_placeholder": "e.g. TWT-0212345678",
       "phone_number_placeholder": "e.g. +39 02 1234567",
       "username_placeholder": "e.g. account_98765",
       "filter_trunks": "Filter VoIP trunks",

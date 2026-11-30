@@ -409,6 +409,22 @@ test.describe('setup wizard: summary', () => {
     expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
   })
 
+  for (const width of [1440, 390]) {
+    test(`opens the confirmation with the focus on Cancel at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('./setup/summary')
+      await page.getByRole('button', { name: 'Finish setup' }).click()
+
+      const modal = page.getByRole('dialog', { name: 'Finish setup' })
+      await expect(modal.getByRole('button', { name: 'Cancel' })).toBeFocused()
+      await expect(modal.getByRole('button', { name: 'Finish', exact: true })).not.toBeFocused()
+      await page.keyboard.press('Enter')
+
+      await expect(modal).toHaveCount(0)
+      await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
+    })
+  }
+
   test('returns the focus to Finish setup when the dialog is closed with Esc', async ({ page }) => {
     await page.goto('./setup/summary')
     const finish = page.getByRole('button', { name: 'Finish setup' })

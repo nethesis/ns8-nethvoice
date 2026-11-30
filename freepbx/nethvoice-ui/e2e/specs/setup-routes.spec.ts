@@ -93,6 +93,26 @@ test.describe('setup wizard: inbound routes', () => {
     })
   })
 
+  test('aligns Create route to the right of the description like the other steps', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('./setup/inbound-routes')
+
+    const heading = await page
+      .getByRole('heading', { name: 'Inbound routes', level: 1 })
+      .boundingBox()
+    const button = await page.getByRole('button', { name: /Create route/ }).boundingBox()
+    const description = await page
+      .getByText('Inbound routes are created and managed using the Visual Plan.')
+      .boundingBox()
+    expect(Math.abs(button!.x + button!.width - (heading!.x + heading!.width))).toBeLessThanOrEqual(
+      1,
+    )
+    expect(button!.y).toBeLessThan(description!.y + description!.height)
+    expect(button!.y + button!.height).toBeGreaterThan(description!.y)
+  })
+
   test('never saves a step after the summary while the wizard is in progress', async ({
     page,
     mockApi,

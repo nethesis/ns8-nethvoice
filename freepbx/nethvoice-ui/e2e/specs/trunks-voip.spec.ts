@@ -314,6 +314,58 @@ test.describe('trunks: VoIP', () => {
     expect(mockApi.callsTo('POST', '/freepbx/rest/trunks')).toHaveLength(0)
   })
 
+  test('clears the error of a field as soon as it changes', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/voip')
+
+    await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(page.getByText('Enter a name for the trunk')).toBeVisible()
+    await expect(page.getByText('Enter the phone number')).toBeVisible()
+
+    await page.getByRole('combobox', { name: 'Provider' }).click()
+    await page.getByRole('option', { name: 'MessageNet' }).click()
+    await expect(page.getByText('Choose a provider', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('textbox', { name: 'Trunk name' })).toHaveValue('MessageNet')
+    await expect(page.getByText('Enter a name for the trunk')).toHaveCount(0)
+    await expect(page.getByText('Filled in from the provider and the phone number.')).toBeVisible()
+
+    await page.getByRole('textbox', { name: 'Phone number' }).fill('021234567')
+    await expect(page.getByText('Enter the phone number')).toHaveCount(0)
+    await page.getByLabel('Password').fill('invented-password')
+    await expect(page.getByText('Enter the password', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Enter the username', { exact: true })).toBeVisible()
+  })
+
+  test('restores the suggested trunk name when the field is left empty', async ({
+    page,
+    mockApi,
+  }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/voip')
+
+    await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
+    const name = page.getByRole('textbox', { name: 'Trunk name' })
+    await page.getByRole('combobox', { name: 'Provider' }).click()
+    await page.getByRole('option', { name: 'MessageNet' }).click()
+    await page.getByRole('textbox', { name: 'Phone number' }).fill('021234567')
+    await expect(name).toHaveValue('MessageNet-021234567')
+
+    await name.fill('')
+    await expect(name).toHaveValue('')
+    await name.blur()
+    await expect(name).toHaveValue('MessageNet-021234567')
+
+    await name.fill('')
+    await page.getByRole('textbox', { name: 'Phone number' }).fill('029876543')
+    await expect(name).toHaveValue('MessageNet-029876543')
+
+    await name.fill('office_trunk')
+    await name.blur()
+    await page.getByRole('textbox', { name: 'Phone number' }).fill('021234567')
+    await expect(name).toHaveValue('office_trunk')
+  })
+
   test('keeps the trunk name label when the provider uses it as username', async ({
     page,
     mockApi,
@@ -570,7 +622,7 @@ test.describe('trunks: VoIP', () => {
     await expect(page.getByRole('combobox', { name: 'Provider' })).toBeFocused()
     await expect(page.getByRole('textbox', { name: 'Trunk name' })).toHaveAttribute(
       'placeholder',
-      'e.g. Inbound',
+      'e.g. TWT-0212345678',
     )
     await expect(page.getByRole('textbox', { name: 'Phone number' })).toHaveAttribute(
       'placeholder',

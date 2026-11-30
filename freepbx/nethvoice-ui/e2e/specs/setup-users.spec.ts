@@ -455,6 +455,74 @@ test.describe('setup: users and extensions', () => {
     expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
   })
 
+  test('marks the extension that the server could not assign and does not count it', async ({
+    page,
+    mockApi,
+  }) => {
+    mockStep(mockApi)
+    mockWrites(mockApi).on('POST', `${REST}/mainextensions`, {
+      status: 500,
+      json: { message: 'boom' },
+    })
+    await page.goto('./setup/users')
+
+    const card = page.getByTestId('setup-user-d.jones')
+    const extension = extensionInput(page, 'Daniel Jones')
+    await extension.fill('302')
+    await expect(card.locator('svg[data-icon="check"]')).toHaveCount(1)
+    await expect(page.getByTestId('users-counter')).toHaveText(
+      '3 out of 3 users configured with an extension',
+    )
+    await page.getByRole('button', { name: 'Next' }).click()
+
+    await expect(
+      page.getByTestId('toast-notifications').getByText('Cannot configure users'),
+    ).toBeVisible()
+    await expect(card.getByText('Cannot assign the extension')).toBeVisible()
+    await expect(extension).toHaveValue('302')
+    await expect(extension).toHaveAttribute('aria-invalid', 'true')
+    await expect(extension).toBeFocused()
+    await expect(card.locator('svg[data-icon="check"]')).toHaveCount(0)
+    await expect(page.getByTestId('users-counter')).toHaveText(
+      '2 out of 3 users configured with an extension',
+    )
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+
+    await extension.fill('303')
+    await expect(card.getByText('Cannot assign the extension')).toHaveCount(0)
+    await expect(extension).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(card.locator('svg[data-icon="check"]')).toHaveCount(1)
+  })
+
+  for (const width of [1440, 768]) {
+    test(`keeps the toasts above the actions of the step at ${width} px`, async ({
+      page,
+      mockApi,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      mockStep(mockApi)
+      mockWrites(mockApi).on('POST', `${REST}/mainextensions`, {
+        status: 500,
+        json: { message: 'boom' },
+      })
+      await page.goto('./setup/users')
+
+      await extensionInput(page, 'Daniel Jones').fill('302')
+      await page.getByRole('button', { name: 'Next' }).click()
+
+      const toast = page
+        .getByTestId('toast-notifications')
+        .getByText('Cannot configure users')
+        .locator('xpath=ancestor::*[contains(@class, "shadow")][1]')
+      await expect(toast).toBeVisible()
+      const create = page.getByRole('button', { name: 'Create user' })
+      await expect(create).toBeVisible()
+      const toastBox = (await toast.boundingBox())!
+      const createBox = (await create.boundingBox())!
+      expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(createBox.y)
+    })
+  }
+
   test('shows a toast when the step cannot be saved after the users', async ({ page, mockApi }) => {
     mockStep(mockApi)
     mockWrites(mockApi).on('POST', `${REST}/configuration/wizard`, {
@@ -494,6 +562,14 @@ test.describe('setup: users and extensions', () => {
         }
         return { status: 200 }
       })
+      .on('POST', `${REST}/webrtc`, (request) => {
+        const { extension } = request.body as { extension: string }
+        created = created && {
+          ...created,
+          devices: [{ ...RAW_USERS[0].devices[0], id: 9, extension: `9${extension}` }],
+        }
+        return { json: { extension: `9${extension}`, mobile_extension: null } }
+      })
     await page.goto('./setup/users')
 
     await page.getByRole('button', { name: 'Create user' }).click()
@@ -521,6 +597,9 @@ test.describe('setup: users and extensions', () => {
     expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/14`)[0].body).toEqual({
       profile_id: 1,
     })
+    expect(mockApi.callsTo('POST', `${REST}/webrtc`).map((call) => call.body)).toEqual([
+      { extension: '305' },
+    ])
     await expect(extensionInput(page, 'Emma Johnson')).toHaveValue('305')
 
     await page.reload()
