@@ -11,6 +11,7 @@ const ON_DARK = '/brand/on-dark.svg'
 const ON_LIGHT = '/brand/on-light.svg'
 const ON_LOGIN = '/brand/on-login.svg'
 const BACKGROUND = '/brand/background.webp'
+const FAVICON = '/brand/favicon.png'
 
 const serveConfig = async (page: Page, config: Record<string, string>) => {
   await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: config }))
@@ -197,6 +198,30 @@ test.describe('rebranding: sign in page', () => {
       'src',
       /nethvoice-login-bg-dark\.svg/,
     )
+  })
+
+  test('uses the custom favicon', async ({ page }) => {
+    await serveConfig(page, { BRAND_NAME: 'Acme Voice', FAVICON_URL: FAVICON })
+    await page.route('**/brand/favicon.png', (route) =>
+      route.fulfill({ contentType: 'image/svg+xml', body: LOGO_SVG }),
+    )
+    await page.goto('./login')
+
+    await expect(page.locator("link[rel='icon']")).toHaveAttribute('href', /\/brand\/favicon\.png$/)
+  })
+
+  test('falls back to the default favicon when the custom one does not load', async ({ page }) => {
+    await serveConfig(page, { BRAND_NAME: 'Acme Voice', FAVICON_URL: FAVICON })
+    await page.route('**/brand/favicon.png', (route) => route.fulfill({ status: 404 }))
+    await page.addInitScript((favicon) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.querySelector("link[rel='icon']")?.setAttribute('href', favicon)
+      })
+    }, FAVICON)
+    await page.goto('./login')
+
+    await expect(page).toHaveTitle(/Acme Voice$/)
+    await expect(page.locator("link[rel='icon']")).toHaveAttribute('href', '/nethvoice/favicon.ico')
   })
 })
 

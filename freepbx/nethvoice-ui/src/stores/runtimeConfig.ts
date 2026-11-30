@@ -5,10 +5,12 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
 import i18n from '@/i18n'
-import { CTI_PRODUCT_NAME, PRODUCT_NAME, RUNTIME_CONFIG_URL } from '@/lib/config'
+import { APP_BASE_PATH, CTI_PRODUCT_NAME, PRODUCT_NAME, RUNTIME_CONFIG_URL } from '@/lib/config'
 import { isRebranded } from '@/lib/signInSplash'
 
 const OptionalText = v.optional(v.fallback(v.string(), ''), '')
+
+export const STOCK_FAVICON_URL = `${APP_BASE_PATH}favicon.ico`
 
 export const RuntimeConfigSchema = v.object({
   BRAND_NAME: OptionalText,
@@ -125,19 +127,20 @@ export const useRuntimeConfigStore = defineStore('runtimeConfig', () => {
   const failed = ref(false)
 
   const applyFavicon = (faviconUrl: string) => {
-    if (!faviconUrl) {
-      return
-    }
     const favicon = document.querySelector<HTMLLinkElement>("link[rel='icon']")
+    const url = faviconUrl || favicon?.getAttribute('href') || STOCK_FAVICON_URL
 
-    if (!favicon) {
+    if (!favicon || url === STOCK_FAVICON_URL) {
       return
     }
     const image = new Image()
     image.addEventListener('load', () => {
-      favicon.href = faviconUrl
+      favicon.href = url
     })
-    image.src = faviconUrl
+    image.addEventListener('error', () => {
+      favicon.href = STOCK_FAVICON_URL
+    })
+    image.src = url
   }
 
   const load = async () => {
