@@ -30,7 +30,11 @@ function csvImportCell($value): string
 
 function csvImportWeakPassword(string $password, $policy): bool
 {
-    $strength = is_array($policy) && is_array($policy['strength'] ?? null) ? $policy['strength'] : null;
+    if (!is_array($policy)) {
+        return !preg_match('/^.{8}/su', $password) || !preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password)
+            || !preg_match('/[0-9]/', $password) || !preg_match('/[^A-Za-z0-9\s]/', $password);
+    }
+    $strength = is_array($policy['strength'] ?? null) ? $policy['strength'] : null;
     if ($strength === null || ($strength['enforced'] ?? null) !== true) {
         return false;
     }
@@ -45,6 +49,13 @@ function csvImportWeakPassword(string $password, $policy): bool
         $classes += preg_match($class, $password);
     }
     return $classes < 3;
+}
+
+function csvImportAddUserConflict($response): bool
+{
+    $data = is_string($response) ? json_decode($response, true) : null;
+    $errors = is_array($data) && is_array($data['error'] ?? null) ? array_filter($data['error'], 'is_array') : [];
+    return in_array('user_already_exists', array_column($errors, 'error'), true);
 }
 
 function csvImportAddUserProblem($response): string
