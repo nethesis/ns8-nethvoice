@@ -44,7 +44,12 @@ def _get_json(get, url, **kwargs):
 
 def _query_collect(subscription, get):
     url = subscription['collect_url'].rstrip('/') + '/rebranding'
-    body = _get_json(get, url, auth=(subscription['system_id'], subscription['auth_token']))
+    try:
+        body = _get_json(get, url, auth=(subscription['system_id'], subscription['auth_token']))
+    except CheckFailed as error:
+        if str(error) == 'HTTP 401':
+            return False
+        raise
     data = body.get('data') if isinstance(body, dict) else None
     enabled = data.get('enabled') if isinstance(data, dict) else None
     if not isinstance(enabled, bool):
