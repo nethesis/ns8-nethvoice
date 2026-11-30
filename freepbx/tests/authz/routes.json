@@ -4,7 +4,7 @@
     "intent is what the route SHOULD require, decided from what the endpoint does and from which screen of the new UI calls it (freepbx/nethvoice-ui/src). It is never copied from NETHVOICE_ROUTE_RULES or NETHVOICE_PREFIX_RULES in rest/lib/Permissions.php: a disagreement with the code is the finding.",
     "Values: public (no credentials, only the authenticator), superadmin, lookup (any administrator with at least one section), one section, or a list of sections (any one is enough).",
     "Rules of thumb: anything that returns secrets, runs commands, changes global PBX state, or is used only by the previous wizard or by no client is superadmin; reads needed by several sections are lookup. The previous wizard always signs in as a superadmin.",
-    "callers records who calls the route: ui:<area> for the new UI, legacy for the previous wizard, mcp, nethcti-server, none.",
+    "callers records who calls the route: ui:<area> for the new UI, legacy for the previous wizard, nethcti-server, none.",
     "known_finding marks a reviewed disagreement between intent and code: the test prints it and does not fail. When the code is fixed the test fails until known_finding is removed.",
     "Request-level checks for limited administrators (rejected parameters, removed secrets) and the Tancredi section checks are asserted in scenarios.json.",
     "Personas with managed true are administrators from the user domain (a row in rest_domain_admins): boss is a member of the domain admins group (superadmin), allsections a member of <prefix>-admins (full access: every section, nothing reserved to the superadmin) or of every section group. Personas with local true are ampusers rows that the new UI never accepts: admin is the technical FreePBX account of the previous wizard, localboss and localuserer were created by earlier builds of the new UI. A local account other than a superadmin is refused everywhere; a local superadmin keeps the routes of the previous wizard but is refused on the routes marked domain_only, which only the new UI calls.",
@@ -211,8 +211,8 @@
     },
     "GET /configuration/userprovider": {
       "intent": "superadmin",
-      "callers": ["legacy", "mcp"],
-      "reason": "Describes the account provider of the PBX; the MCP documents it as superadmin only."
+      "callers": ["legacy"],
+      "reason": "Describes the account provider of the PBX; superadmin only."
     },
     "GET /configuration/mode": {
       "intent": "superadmin",
@@ -226,7 +226,7 @@
     },
     "GET /configuration/wizard": {
       "intent": "lookup",
-      "callers": ["ui:shell", "ui:setup", "legacy", "mcp"],
+      "callers": ["ui:shell", "ui:setup", "legacy"],
       "reason": "Every administrator needs to know whether the first configuration is still in progress to be routed to the right page."
     },
     "POST /configuration/wizard": {
@@ -499,7 +499,7 @@
     },
     "GET /dashboard/calls": {
       "intent": "dashboard",
-      "callers": ["ui:dashboard", "mcp"],
+      "callers": ["ui:dashboard"],
       "reason": "Call statistics of the dashboard."
     },
     "GET /dashboard/system": {
@@ -756,8 +756,8 @@
     },
     "GET /inboundroutes/count": {
       "intent": "lookup",
-      "callers": ["ui:dashboard", "legacy", "mcp"],
-      "reason": "Counter shown on the dashboard and in the MCP overview, open to any administrator."
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
     },
     "GET /inboundroutes": {
       "intent": "lookup",
@@ -777,13 +777,13 @@
     },
     "GET /outboundroutes/count": {
       "intent": "lookup",
-      "callers": ["ui:dashboard", "legacy", "mcp"],
-      "reason": "Counter shown on the dashboard and in the MCP overview, open to any administrator."
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
     },
     "GET /outboundroutes": {
       "intent": "lookup",
-      "callers": ["ui:routes", "ui:trunks", "ui:setup", "legacy", "mcp"],
-      "reason": "Outbound routes are read by the routes and trunks screens and by the MCP."
+      "callers": ["ui:routes", "ui:trunks", "ui:setup", "legacy"],
+      "reason": "Outbound routes are read by the routes and trunks screens."
     },
     "GET /outboundroutes/defaults": {
       "intent": "routes",
@@ -844,8 +844,8 @@
     },
     "GET /mainextensions/userlimits": {
       "intent": "lookup",
-      "callers": ["ui:users", "ui:dashboard", "legacy", "mcp"],
-      "reason": "Subscription user limit shown by the users and dashboard screens and by the MCP."
+      "callers": ["ui:users", "ui:dashboard", "legacy"],
+      "reason": "Subscription user limit shown by the users and dashboard screens."
     },
     "GET /migration/ismigration": {
       "intent": "superadmin",
@@ -1085,8 +1085,8 @@
     },
     "GET /trunks/count": {
       "intent": "lookup",
-      "callers": ["ui:dashboard", "legacy", "mcp"],
-      "reason": "Counter shown on the dashboard and in the MCP overview, open to any administrator."
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
     },
     "GET /trunks": {
       "intent": "lookup",
@@ -1121,8 +1121,8 @@
     },
     "GET /users/count": {
       "intent": "lookup",
-      "callers": ["ui:dashboard", "legacy", "mcp"],
-      "reason": "Counter shown on the dashboard and in the MCP overview, open to any administrator."
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
     },
     "GET /users/sync": {
       "intent": "users",
@@ -1131,8 +1131,8 @@
     },
     "GET /users/{all}": {
       "intent": "lookup",
-      "callers": ["ui:users", "ui:phones", "ui:trunks", "ui:setup", "legacy", "mcp"],
-      "reason": "User directory read by several screens and by the MCP; secrets are removed for limited administrators and forcing a synchronization (all = true) needs the users section, checked by the handler."
+      "callers": ["ui:users", "ui:phones", "ui:trunks", "ui:setup", "legacy"],
+      "reason": "User directory read by several screens; secrets are removed for limited administrators and forcing a synchronization (all = true) needs the users section, checked by the handler."
     },
     "POST /users": {
       "intent": "superadmin",
