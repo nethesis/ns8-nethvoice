@@ -6,7 +6,14 @@ import { parseWizardState } from './wizard'
 
 describe('parseWizardState', () => {
   it('should consider an empty table as a wizard to start', () => {
-    expect(parseWizardState([])).toEqual({ inProgress: true, legacyStep: 0 })
+    expect(parseWizardState([])).toEqual({ inProgress: true, legacyStep: -1 })
+  })
+
+  it('should read a wizard started at the first step', () => {
+    expect(parseWizardState([{ step: 0, status: 'true' }])).toEqual({
+      inProgress: true,
+      legacyStep: 0,
+    })
   })
 
   it('should read a wizard in progress', () => {

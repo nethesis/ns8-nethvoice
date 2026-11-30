@@ -22,6 +22,8 @@ export type SetupStep = {
 
 export const LEGACY_FINAL_STEP = 13
 
+export const LEGACY_NOT_STARTED_STEP = -1
+
 export const LEGACY_SUMMARY_STEP = 12
 
 export const SETUP_STEPS: SetupStep[] = [

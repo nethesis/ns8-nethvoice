@@ -107,7 +107,7 @@ $app->post('/configuration/wizard', function (Request $request, Response $respon
         sql('TRUNCATE `rest_wizard`');
         // insert wizard data
         $dbh = FreePBX::Database();
-        $sql = 'REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)';
+        $sql = "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)";
         $stmt = $dbh->prepare($sql);
         if ($res = $stmt->execute(array($step,$status))) {
             return $response->withStatus(200);

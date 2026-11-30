@@ -12,7 +12,8 @@ import {
 } from './guard'
 
 const completed = { inProgress: false, legacyStep: 13 }
-const neverStarted = { inProgress: true, legacyStep: 0 }
+const neverStarted = { inProgress: true, legacyStep: -1 }
+const atSystem = { inProgress: true, legacyStep: 0 }
 const atVoipTrunks = { inProgress: true, legacyStep: 3 }
 
 describe('isSetupRoute', () => {
@@ -27,6 +28,12 @@ describe('isSetupRoute', () => {
 describe('getCurrentSetupRoute', () => {
   it('should open the welcome page when no step was saved', () => {
     expect(getCurrentSetupRoute(neverStarted)).toEqual({ name: 'setup' })
+  })
+
+  it('should open the first step once the setup was started', () => {
+    expect(getCurrentSetupRoute(atSystem)).toEqual({ name: 'setup-system' })
+    expect(getWizardRedirect('dashboard', atSystem)).toEqual({ name: 'setup-system' })
+    expect(getWizardRedirect('setup-users', atSystem)).toEqual({ name: 'setup-system' })
   })
 
   it('should open the saved step', () => {
