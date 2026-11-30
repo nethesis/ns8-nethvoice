@@ -14,7 +14,7 @@ COPY nethvoice-ui/src ./src
 RUN npm run build-only
 
 # Stage 1: Build Asterisk
-FROM docker.io/debian:trixie@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6 as builder
+FROM docker.io/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 as builder
 
 # Set fixed Asterisk version
 ARG ASTERISK_VERSION=22.12.0
@@ -222,7 +222,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libbcg729-dev l
 # frame. Only the RTSP demuxer, the usual camera codecs and the JPEG encoder
 # are built (about 10 MB instead of ~470 MB for the Debian ffmpeg package);
 # the binaries link only libc and the libssl3 of the final image.
-FROM docker.io/debian:trixie@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6 as ffmpeg_builder
+FROM docker.io/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 as ffmpeg_builder
 ARG FFMPEG_VERSION=8.1.3
 ARG DEBIAN_FRONTEND=noninteractive
 COPY remote-artifacts.sha256 /usr/src/ffmpeg/remote-artifacts.sha256
