@@ -187,7 +187,8 @@ export function getMobileAppId() {
   }
   // @ts-ignore
   const rebranded = window.CONFIG.MOBILE_APP_REBRANDING === 'true'
-  const brandName = getBrandName().trim()
+  // Acrobits Cloud IDs cannot contain spaces
+  const brandName = getBrandName().replace(/\s+/g, '')
   return rebranded && brandName ? brandName.toUpperCase() : 'NETHVOICE'
 }
 

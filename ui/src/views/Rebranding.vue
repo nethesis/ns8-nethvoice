@@ -1201,9 +1201,10 @@ export default {
     },
     mobileAppId() {
       // Acrobits Cloud ID that the CTI writes in the QR code: the saved
-      // product name, which the Mobile App tab submits, not the one being typed
+      // product name, which the Mobile App tab submits, not the one being typed.
+      // Acrobits Cloud IDs cannot contain spaces.
       const savedBrandName =
-        this.savedRebrandingConfig.rebranding_brand_name?.trim();
+        this.savedRebrandingConfig.rebranding_brand_name?.replace(/\s+/g, "");
       return (savedBrandName || "NethVoice").toUpperCase();
     },
     nethlinkDockIconUrl() {
