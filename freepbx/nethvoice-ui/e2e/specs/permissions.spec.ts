@@ -30,7 +30,7 @@ test.describe('section permissions', () => {
     }
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
   })
 
