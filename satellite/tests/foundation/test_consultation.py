@@ -785,6 +785,7 @@ async def test_private_hangup_precedes_slow_provider_finalization():
     try:
         await runtime.consultations.start(call,'extension:203','Open ticket')
         c=call.consultation;phone=PhoneConsultation(runtime,runtime.consultations,c)
+        runtime.consultations.channels[phone.channel] = c
         async def detach(*,wait=True):await release.wait()
         phone.detach=detach
         closing=asyncio.create_task(phone.close())
