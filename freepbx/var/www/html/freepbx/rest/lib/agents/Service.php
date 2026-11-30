@@ -100,7 +100,10 @@ final class Service
         return ['sip_lab_enabled'=>Preview::sipEnabled(),'openai_webhook_url'=>$webhookUrl,'grok_webhook_url'=>$grokWebhookUrl,'agent_types'=>[['id'=>'basic_voice','name'=>'Basic Voice'],['id'=>'consultation','name'=>'Internal consultation assistant'],['id'=>'cleverai','name'=>'CleverAI']],
             'tools'=>$tools,'draft_defaults'=>self::emptyDraft(),
             'consultation_defaults'=>self::consultationDraft(),
-            'consultation_assistants'=>array_values(array_map(fn($row)=>['agent_id'=>$row['agent_id'],'name'=>$row['name'],'workflow_version'=>$row['workflow_version']],array_filter($this->all(),fn($row)=>$row['agent_type']==='consultation' && $row['enabled'] && $row['published'] && $row['sync_status']==='synced'))),
+            'chat_enabled'=>Preview::chatEnabled(),
+            'consultation_assistants'=>array_values(array_map(fn($row)=>['agent_id'=>$row['agent_id'],'name'=>$row['name'],'workflow_version'=>$row['workflow_version'],
+                'model'=>$row['published']['conversation']['model'],'chat_model'=>$row['published']['chat_model']],
+                array_filter($this->all(),fn($row)=>$row['agent_type']==='consultation' && $row['enabled'] && $row['published'] && $row['sync_status']==='synced'))),
             'providers'=>Preview::sipEnabled()?['openai','grok','cleverai']:['openai'], 'extensions'=>$this->native->extensions(),
             'default_language'=>$this->native->defaultLanguage(),'languages'=>ProviderCatalog::languages(),
             'provider_credentials'=>array_combine(['openai','grok'],array_map(fn($p)=>['environment_available'=>ProviderCatalog::environmentKey($p)!==''],['openai','grok']))];

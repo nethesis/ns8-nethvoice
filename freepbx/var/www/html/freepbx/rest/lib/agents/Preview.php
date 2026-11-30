@@ -27,4 +27,10 @@ final class Preview
 
     public static function enabled(): bool { return strtolower(self::value('VOICE_AGENT_ENABLED'))==='true'; }
     public static function sipEnabled(): bool { return self::enabled() && strtolower(self::value('VOICE_AGENT_SIP_LAB_ENABLED'))==='true'; }
+    public static function chatEnabled(): bool
+    {
+        $directory='/run/nethvoice-preview';
+        if (PHP_SAPI==='cli' && !is_dir($directory)) return strtolower((string)getenv('CHAT_ENABLED'))==='true';
+        return is_file($directory.'/chat-enabled');
+    }
 }

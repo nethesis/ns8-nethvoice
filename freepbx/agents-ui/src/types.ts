@@ -69,10 +69,13 @@ export interface Catalog {
   tools: ToolDefinition[];
   draft_defaults: Draft;
   consultation_defaults: Draft;
+  chat_enabled?: boolean;
   consultation_assistants: {
     agent_id: string;
     name: string;
     workflow_version: number;
+    model?: string;
+    chat_model?: string | null;
   }[];
   extensions: { id: string; name: string }[];
   providers: string[];

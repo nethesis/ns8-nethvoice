@@ -53,7 +53,9 @@ try{$service->remove($assistant['agent_id'],$assistant['revision'],'synthetic-ad
 $invalid=$agent['draft'];$invalid['consultation']['phone']=false;$invalid['consultation']['chat']=false;
 try{$service->save($agent['agent_id'],['name'=>$agent['name'],'draft'=>$invalid],$agent['revision'],'synthetic-admin');assert(false);}catch(RuntimeException $error){assert($error->getMessage()==='invalid_configuration');}
 try{$service->setFallbacks([$agent['agent_id']=>['expected_revision'=>$agent['revision'],'destination_id'=>'native:voice-agent-'.$assistant['agent_id'].',s,1']],'synthetic-admin');assert(false);}catch(RuntimeException $error){assert($error->getMessage()==='internal_agent_not_public');}
-assert(in_array($assistant['agent_id'],array_column($service->catalog()['consultation_assistants'],'agent_id'),true));
+$assistants=array_column($service->catalog()['consultation_assistants'],null,'agent_id');
+assert($assistants[$assistant['agent_id']]['model']===$assistant['published']['conversation']['model']);
+assert($assistants[$assistant['agent_id']]['chat_model']==='gpt-6-luna');
 Schema::install($db);assert($service->get($agent['agent_id'])['published']===$agent['published']);
 $builtin=$service->get('consultation_assistant');
 $configured=$builtin['draft'];$configured['provider_binding_id']=$binding;

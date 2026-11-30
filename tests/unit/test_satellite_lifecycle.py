@@ -371,6 +371,26 @@ def test_integrations_only_runs_chat_actions_for_chat_changes(tmp_path, monkeypa
     assert Path('calls').read_text().splitlines() == ['46chat', '45chat_routes', '46chat', 'systemctl']
 
 
+def test_chat_action_publishes_enabled_marker(installation, tmp_path, monkeypatch):
+    sdk = sys.modules['agent']
+    sdk.assert_exp = lambda condition, message: None if condition else pytest.fail(message)
+    sdk.SD_WARNING = ''
+    sdk.read_envfile = lambda name: {'CHAT_COMPONENT_SECRET': 'synthetic'}
+    monkeypatch.setattr(subprocess, 'run', lambda *args, **kwargs: SimpleNamespace(returncode=0))
+    monkeypatch.setenv('AGENT_STATE_DIR', str(tmp_path))
+    monkeypatch.setenv('NETHCTI_UI_HOST', 'cti.example.invalid')
+    for name in ('CHAT_C2S_PORT', 'CHAT_HTTP_PORT', 'CHAT_COMPONENT_PORT', 'CHAT_GW_PORT'):
+        monkeypatch.setenv(name, '30001')
+    marker = tmp_path / 'voice-preview/chat-enabled'
+    monkeypatch.setenv('CHAT_ENABLED', 'true')
+    runpy.run_path(str(ROOT / 'actions/configure-module/46chat'))
+    assert marker.is_file() and marker.parent.stat().st_mode & 0o005 == 0o005
+    monkeypatch.setenv('CHAT_ENABLED', 'false')
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(ROOT / 'actions/configure-module/46chat'))
+    assert result.value.code == 0 and not marker.exists()
+
+
 def test_legacy_empty_failure_flag_is_reported_generically(installation, capsys):
     Path('satellite-apply.failed').touch()
     runpy.run_path(str(ROOT / 'actions/get-integrations/20read'))

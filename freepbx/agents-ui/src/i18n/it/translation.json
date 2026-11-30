@@ -854,7 +854,8 @@
       "phone": "Telefonata",
       "chat": "Messaggio in chat",
       "chatHelp": "Invia un messaggio al collega nella chat di NethVoice CTI. Il collega deve avere il permesso chat di NethVoice CTI.",
-      "chatNeedsModel": "Non disponibile: {name} non ha un modello di testo per la chat. Imposta il suo @:{'agentEditor.chatModel'} o usa GPT Live 1 come modello vocale."
+      "chatNeedsModel": "Non disponibile: {name} non ha un modello di testo per la chat. Imposta il suo @:{'agentEditor.chatModel'} o usa GPT Live 1 come modello vocale.",
+      "chatDisabled": "Abilita la chat NethVoice nelle integrazioni per usare la consultazione in chat."
     },
     "errors": {
       "name": "Inserisci un nome",

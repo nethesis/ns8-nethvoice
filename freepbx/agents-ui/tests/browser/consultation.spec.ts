@@ -75,3 +75,26 @@ test("chat consultation follows the model of the published assistant", async ({ 
   await page.getByRole("radio", { name: /Consult before connecting/ }).check();
   await expect(chat).toBeEnabled();
 });
+
+test("chat consultation uses catalog availability without an assistant profile", async ({ page }) => {
+  const mock = await mockApi(page, {
+    chatEnabled: false,
+    assistants: [{ agent_id: "internal", name: "Private assistant", workflow_version: 1, model: "gpt-live-1", chat_model: null }],
+  });
+  const attended = page.getByRole("radio", { name: /Consult before connecting/ });
+  const chat = page.getByRole("checkbox", { name: "Chat message", exact: true });
+  await page.goto("./#/agents/receptionist");
+  await attended.check();
+  await expect(chat).toBeDisabled();
+  await expect(page.getByText("Enable NethVoice chat in Integrations to use chat consultation.")).toBeVisible();
+  mock.chatEnabled = true;
+  mock.assistants[0].model = "gpt-realtime-2.1";
+  await page.reload();
+  await attended.check();
+  await expect(chat).toBeDisabled();
+  await expect(page.getByText(/Private assistant has no text model for chat/)).toBeVisible();
+  mock.assistants[0].chat_model = "synthetic-text-model";
+  await page.reload();
+  await attended.check();
+  await expect(chat).toBeEnabled();
+});

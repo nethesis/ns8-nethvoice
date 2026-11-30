@@ -1,5 +1,6 @@
 import { expect, type Page, type Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import type { Catalog } from "../../src/types";
 
 // Synthetic REST API for the agent list, the Create agent drawer and the
 // agent page.
@@ -102,7 +103,8 @@ export interface Mock {
   sipLab: boolean;
   trunks: Record<string, unknown>[];
   profiles: Record<string, Profile>;
-  assistants: { agent_id: string; name: string; workflow_version: number }[];
+  assistants: Catalog["consultation_assistants"];
+  chatEnabled?: boolean;
   requests: string[];
   // Answers a request before the default handlers, or returns false.
   intercept?: (
@@ -164,6 +166,7 @@ export async function mockApi(
           draft_defaults: emptyDraft(),
           consultation_defaults: consultationDraft(),
           consultation_assistants: mock.assistants,
+          chat_enabled: mock.chatEnabled,
           extensions: [],
           providers: mock.sipLab ? ["openai", "grok", "cleverai"] : ["openai"],
           default_language: "it",

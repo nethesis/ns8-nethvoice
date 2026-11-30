@@ -34,27 +34,28 @@ const unpublished = computed(() =>
     (item) => item.agent_type === "consultation" && !item.workflow_version,
   ),
 );
-// The service answers a chat consultation with the chat model of the
-// published assistant, or with the text model of GPT Live 1. Unknown
-// while the agents load: then the option stays available.
-const assistantRecord = computed(() =>
-  (props.agents || []).find((item) => item.agent_id === selected.value),
-);
 const chatModelMissing = computed(() => {
-  const published = assistantRecord.value?.published;
+  if (known.value?.model)
+    return !known.value.chat_model && known.value.model !== "gpt-live-1";
+  // Older FreePBX images expose the model on the profile only.
+  const published = props.agents?.find(
+    (item) => item.agent_id === selected.value,
+  )?.published;
   return (
     !!published &&
     !published.chat_model &&
     published.conversation?.model !== "gpt-live-1"
   );
 });
-const chatDescription = computed(() =>
-  chatModelMissing.value
-    ? t("agentEditor.consultation.chatNeedsModel", {
-        name: assistantRecord.value?.name,
-      })
-    : t("agentEditor.consultation.chatHelp"),
-);
+const chatDisabled = computed(() => props.catalog?.chat_enabled === false);
+const chatDescription = computed(() => {
+  if (chatDisabled.value) return t("agentEditor.consultation.chatDisabled");
+  if (chatModelMissing.value)
+    return t("agentEditor.consultation.chatNeedsModel", {
+      name: known.value?.name,
+    });
+  return t("agentEditor.consultation.chatHelp");
+});
 function setMode(value: string) {
   form.clearError("consultation");
   if (mode.value === value) return;
@@ -186,7 +187,7 @@ function openAssistant() {
           id="consult-chat"
           :model-value="consultation.chat"
           :label="t('agentEditor.consultation.chat')"
-          :disabled="chatModelMissing && !consultation.chat"
+          :disabled="(chatDisabled || chatModelMissing) && !consultation.chat"
           @update:model-value="setChannel('chat', $event)"
           ><template #description>{{ chatDescription }}</template></NeCheckbox
         >

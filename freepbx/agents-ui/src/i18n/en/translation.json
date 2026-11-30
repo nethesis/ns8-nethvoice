@@ -854,7 +854,8 @@
       "phone": "Phone call",
       "chat": "Chat message",
       "chatHelp": "Sends a message to the colleague in the NethVoice CTI chat. The colleague needs the chat permission of NethVoice CTI.",
-      "chatNeedsModel": "Not available: {name} has no text model for chat. Set its @:{'agentEditor.chatModel'}, or use GPT Live 1 as its voice model."
+      "chatNeedsModel": "Not available: {name} has no text model for chat. Set its @:{'agentEditor.chatModel'}, or use GPT Live 1 as its voice model.",
+      "chatDisabled": "Enable NethVoice chat in Integrations to use chat consultation."
     },
     "errors": {
       "name": "Enter a name",
