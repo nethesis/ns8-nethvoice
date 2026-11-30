@@ -110,6 +110,48 @@ def test_idempotent_projection_and_hourly_histograms(monitor_database):
         assert cursor.fetchone()['state']=='pending'
 
 
+def test_caller_completion_keeps_terminal_time_after_cleanup_summary(monitor_database):
+    from voice_agent.monitoring import Monitoring
+    from voice_agent.runtime import Call
+    from voice_agent.storage import Storage
+
+    call = Call(str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4()), 'synthetic',
+                {'agent_id': 'synthetic_cleanup', 'workflow_version': 1, 'max_call_duration_seconds': 60},
+                {'binding_id': 'synthetic', 'provider': 'openai', 'adapter': 'live_ws'}, None)
+    storage = Storage()
+    storage.admit(call)
+    terminal_time = datetime.now(timezone.utc)
+    monitor = Monitoring(storage)
+    monitor.emit(call.run_id, 'completed', outcome='completed', occurred_at=terminal_time.isoformat())
+    terminal = next(iter(monitor.pending.values()))
+    storage.event(terminal)
+
+    def run():
+        with monitor_database('monitor') as db, db.cursor(dictionary=True) as cursor:
+            cursor.execute('SELECT outcome,ended_at,duration_ms,trace_status FROM asteriskcdrdb.voice_agent_runs '
+                           'WHERE run_id=%s', (call.run_id,))
+            return cursor.fetchone()
+
+    assert run() == {'outcome': 'completed', 'ended_at': terminal_time.replace(tzinfo=None),
+                     'duration_ms': None, 'trace_status': 'recording'}
+    cleanup_time = terminal_time + timedelta(seconds=15)
+    monitor.emit(call.run_id, 'trace_finished', outcome='completed', phase='cleanup', status='completed',
+                 span_id=str(uuid.uuid4()), elapsed_ms=19000, duration_ms=15000, run_duration_ms=4000,
+                 trace_complete=True, occurred_at=cleanup_time.isoformat())
+    summary = list(monitor.pending.values())[-1]
+    storage.event(summary)
+    storage.event(terminal)
+    storage.event(summary)
+
+    assert run() == {'outcome': 'completed', 'ended_at': terminal_time.replace(tzinfo=None),
+                     'duration_ms': 4000, 'trace_status': 'complete'}
+    with monitor_database('monitor') as db, db.cursor() as cursor:
+        cursor.execute("SELECT metric, dimension, result, samples, total FROM asteriskcdrdb.voice_agent_metric_hours "
+                       "WHERE agent_id='synthetic_cleanup' ORDER BY metric")
+        assert cursor.fetchall() == [('phase_duration', 'cleanup', 'completed', 1, 15000),
+                                     ('run_duration', '', 'completed', 1, 4000)]
+
+
 def test_pending_claim_retries_and_conflicts(monitor_database):
     from voice_agent.runtime import Call
     from voice_agent.storage import ClaimRejected, Storage

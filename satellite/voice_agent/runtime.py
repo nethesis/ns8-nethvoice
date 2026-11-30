@@ -1091,6 +1091,15 @@ class Runtime:
         elif call.ending_by_agent:
             outcome, fallback = 'ended_by_agent', False
         consultation = call.consultation
+        trace = self.trace(call)
+        caller_duration = None
+        if (call.admitted and call.caller_left and outcome in ('completed', 'interrupted')
+                and call.binding.get('adapter') == 'live_ws'
+                and not (consultation and (consultation.releasing or consultation.transferred or consultation.uncertain))):
+            # The caller leg has ended. Provider close can still deliver final usage.
+            caller_duration = trace.elapsed()
+            self.monitoring.emit(call.run_id, outcome, outcome=outcome, error=error,
+                                 elapsed_ms=caller_duration)
         if consultation:
             await self.consultations.cancel(call, exclude=initiator)
             # A concurrent shutdown/provider failure may have begun before the
@@ -1105,7 +1114,6 @@ class Runtime:
         if call.hangup_task and call.hangup_task is not initiator:
             call.hangup_task.cancel()
             await asyncio.gather(call.hangup_task, return_exceptions=True)
-        trace = self.trace(call)
         if not call.admitted:
             trace.enabled = False
         trace.end(ACTIVE_SPAN.get(), 'completed' if outcome in ('transferred','ended_by_agent') else 'failed' if outcome in ('failed','fallback') else 'cancelled', error=error)
@@ -1191,11 +1199,18 @@ class Runtime:
             self.transcripts.flush(call)
         except Exception:
             self.transcripts.failed(call)
-        trace.end(cleanup_span, 'failed' if cleanup_failed else 'completed',error='cleanup_failed' if cleanup_failed else None)
-        details = trace.finish()
-        kind = outcome if outcome in ('completed','fallback','failed','interrupted') else 'completed'
-        if call.admitted:
-            self.monitoring.emit(call.run_id,kind,outcome=outcome,error=error,elapsed_ms=self.trace(call).elapsed(),**details)
+        cleanup_status = 'failed' if cleanup_failed else 'completed'
+        cleanup_error = 'cleanup_failed' if cleanup_failed else None
+        if caller_duration is not None:
+            details = trace.finish(exclude=cleanup_span)
+            details['run_duration_ms'] = caller_duration
+            trace.end(cleanup_span, cleanup_status, error=error or cleanup_error, outcome=outcome, **details)
+        else:
+            trace.end(cleanup_span, cleanup_status, error=cleanup_error)
+            details = trace.finish()
+            kind = outcome if outcome in ('completed','fallback','failed','interrupted') else 'completed'
+            if call.admitted:
+                self.monitoring.emit(call.run_id,kind,outcome=outcome,error=error,elapsed_ms=trace.elapsed(),**details)
         self.calls.pop(call.session_id,None)
         if call.work_lease is not None:
             call.work_lease.close()

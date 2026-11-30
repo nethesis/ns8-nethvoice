@@ -131,7 +131,7 @@ class CallTrace:
         detailed = self.events < 255
         if not detailed:
             self.gap('trace_limit')
-            if phase != 'tool':
+            if phase not in ('tool', 'cleanup'):
                 return None
         span = str(uuid.uuid4())
         self.spans[span] = {'phase': phase, 'parent_span_id': parent,
@@ -159,10 +159,13 @@ class CallTrace:
                 destination_id=record['destination_id'],**values)
             if not ok:
                 self.gap()
-        if record['detailed']:
-            self._emit('trace_finished', key='span:' + span + ':end', span_id=span,
-                at=at, parent_span_id=record['parent_span_id'], phase=record['phase'], status=status,
-                tool_id=record['tool_id'], duration_ms=measured, **values)
+        details = dict(key='span:' + span + ':end', span_id=span, parent_span_id=record['parent_span_id'],
+                       phase=record['phase'], status=status, tool_id=record['tool_id'], duration_ms=measured, **values)
+        if 'run_duration_ms' in values and self.enabled:
+            # Keep the terminal summary even if detailed trace events were capped.
+            self.monitor.emit(self.run_id, 'trace_finished', elapsed_ms=self.elapsed(at), **details)
+        elif record['detailed']:
+            self._emit('trace_finished', at=at, **details)
 
     @asynccontextmanager
     async def measure(self, phase, **values):
@@ -232,9 +235,9 @@ class CallTrace:
             self.first_output_ms = self.elapsed(at)
             self._emit('provider_output', key='provider-first-output',at=at)
 
-    def finish(self):
+    def finish(self, *, exclude=None):
         for span, record in list(self.spans.items()):
-            if not record['done']:
+            if span != exclude and not record['done']:
                 if record['phase'] == 'response':
                     self.usage_incomplete = True
                 self.end(span, 'cancelled')

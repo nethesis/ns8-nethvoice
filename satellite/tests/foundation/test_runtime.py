@@ -903,6 +903,54 @@ async def test_caller_hangup_before_provider_connection_is_interrupted_not_compl
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('trace_at_cap', [False, True])
+async def test_live_caller_hangup_records_outcome_before_provider_usage_close(trace_at_cap):
+    runtime, _, controller, _ = fixtures()
+    call = await admit(runtime)
+    call.binding['adapter'] = 'live_ws'
+    call.media_connected = True
+    provider_closing = asyncio.Event()
+    finish_usage = asyncio.Event()
+    timestamp = [call.trace.origin + 4]
+    call.trace.clock = lambda: timestamp[0]
+    if trace_at_cap:
+        call.trace.events = 256
+
+    class Adapter:
+        usage_snapshot = None
+
+        async def close(self):
+            provider_closing.set()
+            await finish_usage.wait()
+            self.usage_snapshot = {'scope': 'latest_live_session', 'seconds': 4, 'final': True}
+
+    call.adapter = Adapter()
+    try:
+        await runtime.event({'type': 'StasisEnd', 'channel': {'id': call.caller_id}})
+        await asyncio.wait_for(provider_closing.wait(), 1)
+        terminal = [event for event in runtime.monitoring.pending.values() if event['outcome']]
+        assert len(terminal) == 1 and terminal[0]['event_type'] == 'completed'
+        assert terminal[0]['elapsed_ms'] == 4000
+        assert call.session_id in runtime.calls
+        controller.hangup.assert_awaited_once_with(call.leg_id)
+
+        timestamp[0] += 15
+    finally:
+        finish_usage.set()
+        await runtime.finish(call, 'completed', join=True)
+    events = list(runtime.monitoring.pending.values())
+    assert [event['event_type'] for event in events].count('completed') == 1
+    summaries = [event for event in events if 'run_duration_ms' in event]
+    assert len(summaries) == 1 and summaries[0]['event_type'] == 'trace_finished'
+    assert summaries[0]['run_duration_ms'] == 4000 and summaries[0]['duration_ms'] == 15000
+    assert summaries[0]['trace_complete'] is not trace_at_cap
+    usage = next(event for event in events if event['event_type'] == 'usage_snapshot')
+    assert usage['usage_complete'] is not trace_at_cap
+    assert json.loads(usage['usage_json']) == {'live_seconds': 4}
+    assert call.session_id not in runtime.calls
+
+
+@pytest.mark.asyncio
 async def test_connection_phases_and_response_metadata_are_bounded_and_deduplicated():
     runtime, storage, controller, snapshot = fixtures()
     call = await admit(runtime)

@@ -41,7 +41,7 @@ def record_event(db, observation):
                     (occurred, outcome, event.get('error_code'), event['run_id']))
             cursor.execute("UPDATE asteriskcdrdb.voice_agent_pending_calls SET state='finished' WHERE run_id=%s", (event['run_id'],))
         if event.get('run_duration_ms') is not None:
-            if run['outcome'] == event.get('outcome'):
+            if run['outcome'] == event.get('outcome') and event['event_type'] != 'trace_finished':
                 cursor.execute('UPDATE asteriskcdrdb.voice_agent_runs SET ended_at=%s WHERE run_id=%s',(occurred,event['run_id']))
             cursor.execute('UPDATE asteriskcdrdb.voice_agent_runs SET duration_ms=%s,first_output_ms=%s,'
                 "trace_status=IF(trace_status='partial' OR %s=0,'partial','complete') WHERE run_id=%s",
