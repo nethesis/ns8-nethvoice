@@ -33,7 +33,7 @@ final class Monitoring
     /** Shared typed filters; hour-aligned windows keep lists and rollups consistent. */
     public static function filters(array $query, bool $summary=false): array
     {
-        $allowed=$summary?['from','to','agent_id','provider','adapter','timezone']:['from','to','agent_id','provider','adapter','outcome','error_code','tool_id','phase','query','page'];
+        $allowed=$summary?['from','to','agent_id','provider','adapter','timezone']:['from','to','agent_id','provider','adapter','outcome','error_code','tool_id','phase','query','page','page_size'];
         if (array_diff(array_keys($query),$allowed)) self::fail();
         foreach ($query as $value) if (!is_string($value) && !is_int($value)) self::fail();
         $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
@@ -70,6 +70,11 @@ final class Monitoring
         $page=(string)($query['page']??'1');
         if (!preg_match('/^[1-9][0-9]{0,4}$/D',$page) || (int)$page>10000) self::fail('invalid_page');
         $result['page']=(int)$page;
+        if (!$summary) {
+            $pageSize=(string)($query['page_size']??'25');
+            if (!in_array($pageSize,['10','25','50','100'],true)) self::fail('invalid_page_size');
+            $result['page_size']=(int)$pageSize;
+        }
         return $result;
     }
     private function query(string $sql,array $args=[]): \PDOStatement
@@ -133,8 +138,18 @@ final class Monitoring
     public function runs(array $query,bool $searchNumbers=false): array
     {
         $f=self::filters($query); [$where,$args]=self::where($f,searchNumbers:$searchNumbers && $this->hasNumberColumns());
-        $rows=$this->query('SELECT '.$this->runColumns().' FROM asteriskcdrdb.voice_agent_runs r LEFT JOIN asterisk.voice_agent_agents a ON a.agent_id=r.agent_id WHERE '.$where.' ORDER BY r.started_at DESC,r.run_id DESC LIMIT 26 OFFSET '.(($f['page']-1)*25),$args)->fetchAll(\PDO::FETCH_ASSOC);
-        return ['items'=>array_map([self::class,'row'],array_slice($rows,0,25)),'page'=>$f['page'],'has_more'=>count($rows)>25];
+        $pageSize=$f['page_size'];
+        $offset=($f['page']-1)*$pageSize;
+        $fromWhere=' FROM asteriskcdrdb.voice_agent_runs r LEFT JOIN asterisk.voice_agent_agents a ON a.agent_id=r.agent_id WHERE '.$where;
+        $rows=$this->query('SELECT '.$this->runColumns().$fromWhere.' ORDER BY r.started_at DESC,r.run_id DESC LIMIT '.($pageSize+1).' OFFSET '.$offset,$args)->fetchAll(\PDO::FETCH_ASSOC);
+        $total=(int)$this->query('SELECT COUNT(*)'.$fromWhere,$args)->fetchColumn();
+        return [
+            'items'=>array_map([self::class,'row'],array_slice($rows,0,$pageSize)),
+            'page'=>$f['page'],
+            'page_size'=>$pageSize,
+            'has_more'=>count($rows)>$pageSize,
+            'total'=>$total,
+        ];
     }
     public function run(string $id): array
     {

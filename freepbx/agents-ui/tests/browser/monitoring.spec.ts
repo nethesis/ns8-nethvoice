@@ -33,6 +33,19 @@ async function mock(page: Page, language: string, options: {timezoneUnavailable?
       expect(route.request().headers()['x-agents-csrf']).toBe('synthetic-csrf');
       const body = route.request().postDataJSON();
       seen.searches.push(body);
+      if (options.pagedSearch && options.total) {
+        const currentPage = Number(body.page);
+        const pageSize = Number(body.page_size ?? 25);
+        const total = 28;
+        const count = Math.min(pageSize, Math.max(0, total - (currentPage - 1) * pageSize));
+        await route.fulfill({json: {
+          items: Array.from({length: count}, (_, i) => ({...olderRun, run_id: `s-${currentPage}-${i}`})),
+          has_more: currentPage * pageSize < total,
+          total,
+          page_size: pageSize,
+        }});
+        return;
+      }
       await route.fulfill({json: options.pagedSearch ? {items:Array.from({length:25},(_,i)=>({...olderRun,run_id:'s-'+i})),has_more:true} : {items:String(body.query).includes('333')?[run]:[],has_more:false}});
       return;
     }
@@ -195,6 +208,23 @@ test('a search without a total keeps Previous and Next', async ({page}) => {
   const pagination = page.getByTestId('calls-pagination');
   await expect(pagination).toContainText('Calls 1–25');
   await expect(pagination.getByRole('button', {name: 'Next', exact: true})).toBeEnabled();
+});
+
+test('search pagination uses the filtered total and keeps page size in the request body', async ({page}) => {
+  const seen = await mock(page, 'en', {pagedSearch: true, total: true});
+  await page.goto('./#/activity');
+  const search = '333';
+  await page.getByPlaceholder('Filter by number, agent or run ID').fill(search);
+  const pagination = page.getByTestId('calls-pagination');
+  await expect(pagination).toContainText('1 - 25 of 28');
+  await pagination.getByRole('button', {name: '2', exact: true}).click();
+  await expect(pagination).toContainText('26 - 28 of 28');
+  expect(seen.searches.at(-1)).toMatchObject({query: search, page: 2});
+  await pagination.getByLabel('Show').getByRole('button').click();
+  await page.getByRole('option', {name: '10', exact: true}).click();
+  await expect(pagination).toContainText('1 - 10 of 28');
+  expect(seen.searches.at(-1)).toMatchObject({query: search, page: 1, page_size: '10'});
+  expect(seen.runs.every(params => !params.has('query'))).toBe(true);
 });
 
 test('counter values sit on the right of their title', async ({page}) => {

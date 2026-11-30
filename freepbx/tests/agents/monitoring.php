@@ -6,7 +6,7 @@ assert(Monitoring::retentionDays() === 90);
 putenv('VOICE_AGENT_MONITORING_RETENTION_DAYS=30');
 assert(Monitoring::retentionDays() === 30);
 putenv('VOICE_AGENT_MONITORING_RETENTION_DAYS');
-foreach (['from'=>[], 'page'=>'0', 'provider'=>'untrusted', 'phase'=>'arbitrary', 'query'=>str_repeat('x',101), 'outcome'=>'failed,untrusted', 'agent_id'=>'receptionist,Bad', 'adapter'=>'live,'] as $key=>$bad) {
+foreach (['from'=>[], 'page'=>'0', 'page_size'=>'20', 'provider'=>'untrusted', 'phase'=>'arbitrary', 'query'=>str_repeat('x',101), 'outcome'=>'failed,untrusted', 'agent_id'=>'receptionist,Bad', 'adapter'=>'live,'] as $key=>$bad) {
     try { Monitoring::filters([$key=>$bad]); assert(false); }
     catch (RuntimeException $e) { assert($e->getCode()===422); }
 }
@@ -14,12 +14,15 @@ $db=new PDO(getenv('M0_TEST_DSN').';dbname=asterisk','root','',[PDO::ATTR_ERRMOD
 $monitor=new Monitoring($db);
 $id='77777777-7777-4777-a777-777777777777';
 $db->prepare("INSERT INTO asteriskcdrdb.voice_agent_runs (run_id,agent_id,workflow_version,started_at,ended_at,outcome,retention_until,provider,adapter,model,monitoring_version,trace_status,duration_ms) VALUES (?,'receptionist',11,NOW()-INTERVAL 20 DAY,NOW()-INTERVAL 20 DAY,'transferred',NOW()+INTERVAL 70 DAY,'openai','realtime','synthetic-model',2,'complete',1200)")->execute([$id]);
-assert(count($monitor->runs(['query'=>$id])['items'])===1);
+$defaultPage=$monitor->runs(['query'=>$id]);
+assert(count($defaultPage['items'])===1 && $defaultPage['total']===1 && $defaultPage['page_size']===25);
 $db->prepare('UPDATE asteriskcdrdb.voice_agent_runs SET caller_number=?,called_number=? WHERE run_id=?')->execute(['+12025550159','+12025550170',$id]);
 foreach (['5550159','5550170'] as $number) {
-    assert($monitor->runs(['query'=>$number])['items']===[]);
-    $numberMatches=$monitor->runs(['query'=>$number],searchNumbers:true)['items'];
-    assert(count($numberMatches)===1 && $numberMatches[0]['run_id']===$id);
+    assert($monitor->runs(['query'=>$number])['total']===0);
+    $numberPage=$monitor->runs(['query'=>$number,'outcome'=>'transferred','page_size'=>10],searchNumbers:true);
+    assert($numberPage['total']===1 && $numberPage['page_size']===10 && !$numberPage['has_more']);
+    assert(count($numberPage['items'])===1 && $numberPage['items'][0]['run_id']===$id);
+    assert($monitor->runs(['query'=>$number,'outcome'=>'failed'],searchNumbers:true)['total']===0);
 }
 assert(count($monitor->runs(['query'=>$id,'outcome'=>'failed'])['items'])===0);
 assert(count($monitor->runs(['query'=>$id,'outcome'=>'failed,transferred'])['items'])===1);
@@ -89,6 +92,13 @@ try {
     assert(!in_array($id,array_column($monitor->runs([])['items'],'run_id'),true));
     assert(count($monitor->runs(['query'=>$id])['items'])===1);
     assert($monitor->runs(['query'=>"%' OR 1=1 --"])['items']===[]);
+    $firstPage=$monitor->runs(['agent_id'=>'monitoring_load','page_size'=>'50']);
+    $secondPage=$monitor->runs(['agent_id'=>'monitoring_load','page_size'=>'50','page'=>2]);
+    assert($firstPage['total']===100000 && count($firstPage['items'])===50 && $firstPage['has_more']);
+    assert($secondPage['total']===100000 && count($secondPage['items'])===50 && $secondPage['has_more']);
+    assert(array_intersect(array_column($firstPage['items'],'run_id'),array_column($secondPage['items'],'run_id'))===[]);
+    $emptyPage=$monitor->runs(['agent_id'=>'monitoring_load','page_size'=>100,'page'=>1001]);
+    assert($emptyPage['total']===100000 && $emptyPage['items']===[] && !$emptyPage['has_more']);
     $summary=$monitor->summary(['agent_id'=>'monitoring_load']);
     assert($summary['coverage']['total_runs']===100000 && count($summary['trends'])>=89);
     printf("100,000 synthetic runs: history, search and 90-day summary %.3fs\n",microtime(true)-$start);
