@@ -286,6 +286,26 @@ async def test_capacity_includes_pending_public_admissions():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('code', ['chat_model_required', 'chat_model_unsupported', 'chat_unavailable'])
+async def test_chat_configuration_failures_reach_activity(code):
+    runtime, storage, controller, call, client = await prepared(phone=False, chat=True)
+    call.assistant_snapshot['chat_model'] = 'gpt-realtime' if code == 'chat_model_unsupported' else None
+    if code == 'chat_unavailable':
+        client.recipient.return_value['chat_allowed'] = False
+    try:
+        await runtime.consultations.start(call, 'extension:203', 'reason')
+        consultation = call.consultation
+        await runtime.consultations.begin(call)
+        await consultation.task
+        assert call.adapter.consultation_say.await_args.args[1]['failure_reason'] == code
+        assert any(event['event_type'] == 'consultation_failed' and event['error_code'] == code
+                   for event in runtime.monitoring.pending.values())
+        client.send.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_full_consultation_capacity_leaves_caller_connected(monkeypatch):
     monkeypatch.setenv('VOICE_AGENT_LIVE_WS_MAX_CALLS', '1')
     runtime, storage, controller, call, client = await prepared()

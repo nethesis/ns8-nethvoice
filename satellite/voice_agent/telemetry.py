@@ -19,6 +19,7 @@ PROVIDER_CODES = frozenset(('other', 'invalid_value', 'unknown_parameter', 'unsu
     'invalid_request_error', 'invalid_function_parameters', 'model_not_found', 'invalid_api_key', 'insufficient_quota',
     'invalid_session_id', 'decision_already_made', 'unsupported_parameter', 'invalid_model',
     'model_not_supported', 'srtp_required', 'rate_limit_exceeded', 'input_audio_rate_limit_exceeded', 'server_error'))
+CHAT_CONFIGURATION_ERRORS = frozenset(('chat_model_required', 'chat_model_unsupported', 'chat_unavailable'))
 ERRORS = frozenset(('other', 'timeout', 'cancelled', 'transport', 'provider_error',
     'tool_denied', 'destination_denied', 'invalid_arguments', 'invalid_invocation',
     'hangup_unavailable', 'hangup_failed', 'tool_unavailable', 'tool_capacity_exceeded', 'recent_lookup_unavailable',
@@ -36,7 +37,7 @@ ERRORS = ERRORS | frozenset('consultation_' + stage + '_' + result
     'consultation_recovery_failed','consultation_update_failed','consultation_handoff_failed','consultation_no_answer',
     'consultation_busy','consultation_recipient_closed','consultation_recipient_unavailable',
     'private_service_unavailable','private_service_invalid','chat_provider_unavailable',
-    'chat_denied','chat_capacity','invalid_chat_reply','invalid_chat_decision','invalid_chat_opening'))
+    'chat_denied','chat_capacity','invalid_chat_reply','invalid_chat_decision','invalid_chat_opening')) | CHAT_CONFIGURATION_ERRORS
 TOOLS = frozenset(('pbx.find_destinations',
                    'pbx.find_recent_callers', 'pbx.transfer', 'telephony.hangup'))
 USAGE_KEYS = ('response_input_tokens', 'response_output_tokens', 'response_total_tokens',

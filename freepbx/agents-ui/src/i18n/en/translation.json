@@ -275,6 +275,7 @@
     "sip_lab_required": "SIP Realtime models are experimental and not enabled on this system. Select GPT Live 1.",
     "consultation_assistant_unavailable": "Publish an available internal consultation assistant first.",
     "consultation_chat_model_required": "Set a text model on the internal assistant before enabling chat consultation.",
+    "consultation_chat_model_unsupported": "Choose a text model for chat consultation.",
     "internal_agent_not_public": "Internal consultation assistants cannot be public destinations.",
     "webhook_not_configured": "Configure the trunk webhook automatically or save a manual signing secret before publishing a SIP agent.",
     "webhook_url_unavailable": "Configure a valid public NethVoice hostname before setting up the webhook.",

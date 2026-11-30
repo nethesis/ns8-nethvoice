@@ -6,7 +6,7 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-from .telemetry import error_info
+from .telemetry import CHAT_CONFIGURATION_ERRORS, error_info
 
 
 LOG = logging.getLogger(__name__)
@@ -199,8 +199,9 @@ class Consultations:
         except asyncio.CancelledError:
             await self.resolve(c, 'cancelled', speak=False)
             raise
-        except Exception:
-            c.failure_reason = 'consultation_' + c.stage + '_failed'
+        except Exception as error:
+            code = error_info(error)['error']
+            c.failure_reason = code if code in CHAT_CONFIGURATION_ERRORS else 'consultation_' + c.stage + '_failed'
             await self.resolve(c, 'failed')
         finally:
             if update:

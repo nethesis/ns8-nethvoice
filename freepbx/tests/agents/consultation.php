@@ -28,6 +28,15 @@ $example=json_decode(file_get_contents(__DIR__.'/../../var/www/html/freepbx/rest
 $internal=Service::consultationDraft();$internal['provider_binding_id']=$binding;$internal['conversation']=$example['conversation'];$internal['chat_model']='gpt-6-luna';
 $assistant=$service->save(null,['name'=>'Synthetic internal assistant','draft'=>$internal],0,'synthetic-admin');
 assert(!$assistant['routable'] && $assistant['agent_type']==='consultation');
+$invalidChat=$internal;$invalidChat['chat_model']='gpt-realtime';
+$realtimeAssistant=$service->save(null,['name'=>'Synthetic invalid chat assistant','draft'=>$invalidChat],0,'synthetic-admin');
+try {
+    $service->publish($realtimeAssistant['agent_id'],$realtimeAssistant['revision'],'synthetic-admin');
+    assert(false);
+} catch (\NethVoice\Agents\FieldError $error) {
+    assert($error->getMessage()==='consultation_chat_model_unsupported' && $error->field==='draft.chat_model');
+}
+assert(!$service->get($realtimeAssistant['agent_id'])['published']);
 $assistant=$service->publish($assistant['agent_id'],$assistant['revision'],'synthetic-admin');
 assert($assistant['published']['role']==='consultation' && !$assistant['routable']);
 assert(!array_filter($assistant['published']['tool_bindings'],fn($b)=>$b['enabled']));

@@ -21,6 +21,11 @@ final class ProviderCatalog
         }
         return $model;
     }
+    public static function supportsChatModel(string $provider, string $model): bool
+    {
+        return !in_array($model,array_column(self::capabilities($provider)['models'],'id'),true)
+            && ($provider!=='openai' || !str_contains($model,'realtime'));
+    }
     public static function validateConversation(string $provider, array $conversation): void
     {
         $id=self::validateModel($provider,$conversation['model']??null);

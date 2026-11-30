@@ -317,10 +317,15 @@ PROMPT;
             if (($draft['consultation']['mode']??null)==='attended') {
                 $assistant=$this->get($draft['consultation']['assistant_id']);
                 if ($assistant['agent_type']!=='consultation' || !$assistant['enabled'] || !$assistant['published'] || $assistant['sync_status']!=='synced' || !$this->bindingReady($assistant['published'])) self::fail('consultation_assistant_unavailable');
-                if ($draft['consultation']['chat'] && !$assistant['published']['chat_model'] && $assistant['published']['conversation']['model']!=='gpt-live-1') self::fail('consultation_chat_model_required');
+                if ($draft['consultation']['chat']) {
+                    $published=$assistant['published'];
+                    if (!$published['chat_model'] && $published['conversation']['model']!=='gpt-live-1') self::fail('consultation_chat_model_required');
+                    if ($published['chat_model'] && !ProviderCatalog::supportsChatModel($published['provider'],$published['chat_model'])) self::fail('consultation_chat_model_unsupported');
+                }
             }
             if (!$draft['provider_binding_id']) self::fail('provider_required',field:'draft.provider_binding_id');
             $binding=$this->binding($draft['provider_binding_id']);
+            if (($draft['chat_model']??null) && !ProviderCatalog::supportsChatModel($binding['provider'],$draft['chat_model'])) self::fail('consultation_chat_model_unsupported',field:'draft.chat_model');
             $secrets=json_decode($this->crypto->decryptSecret($binding['secrets_encrypted']),true,512,JSON_THROW_ON_ERROR);
             if (empty($secrets['api_key']) && ProviderCatalog::environmentKey($binding['provider'])==='') self::fail('provider_credentials_unavailable',field:'draft.provider_binding_id');
             if ($draft['conversation']['model']!==null && $draft['conversation']['model']!=='gpt-live-1' && !Preview::sipEnabled()) self::fail('sip_lab_required',409,'draft.conversation.model');
