@@ -183,6 +183,24 @@ check($hook->usermanDelUser(9, 'userman', ['username' => 'qa_bob', 'default_exte
 $removals[] = [7, 'qa_alice'];
 check($hook->usermanDelUser(8, 'userman', ['username' => 'qa_alice']) === true && $orphaned === [], 'the removal mark of another user was used');
 check($hook->usermanDelUser(7, 'userman', ['username' => 'qa_alice', 'default_extension' => '201']) === true && $orphaned === [[7, 'qa_alice', true]], 'a user removed from the admin interface kept the extensions');
+
+$reattached = [];
+$members = [];
+$membersFail = false;
+function reattachOrphanExtension($user) { $GLOBALS['reattached'][] = $user['username'] ?? null; return ($user['username'] ?? null) === 'qa_alice' ? '201' : false; }
+function usersAdminDefaultClient() { return 'client'; }
+function usersAdminAddMembers($client, array $usernames) { $GLOBALS['members'][] = [$client, $usernames]; return !$GLOBALS['membersFail']; }
+$freepbx->Userman->users[9] = ['id' => 9, 'username' => 'qa_bob', 'displayname' => 'Bob', 'default_extension' => 'none'];
+$restored = $hook->usermanAddUser(7, 'userman', []);
+$restoredMembers = $members;
+$members = [];
+$notRestored = $hook->usermanAddUser(9, 'userman', []);
+$notRestoredMembers = $members;
+$membersFail = true;
+$restoredWithoutMembers = $hook->usermanAddUser(7, 'userman', []);
 ini_set('display_errors', (string) $display);
+check($restored === true && $restoredMembers === [['client', ['qa_alice']]], 'a user who got the extension back was not added to the members of this NethVoice: ' . json_encode($restoredMembers));
+check($notRestored === false && $notRestoredMembers === [] && $reattached === ['qa_alice', 'qa_bob', 'qa_alice'], 'a user without an orphan extension was added to the members: ' . json_encode($notRestoredMembers));
+check($restoredWithoutMembers === true, 'a failed membership update undid the restored extension');
 
 echo "PASS: display name changes update the phone key labels of the main extension\n";
