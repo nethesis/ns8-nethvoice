@@ -243,13 +243,31 @@ if ($data['codeavailable'] === null) {
 }
 
 // Saved agents, including built-ins, are projected from the PHP library.
-$agentData = nethvplan_attempt(function () use ($langArray) {
+$agentData = nethvplan_attempt(function () use ($langArray, $data) {
     $agents = ['satellite-agent-destination' => [], 'voice-agents' => []];
     require_once dirname(__DIR__,4).'/rest/lib/agents/Preview.php';
-    if (!\NethVoice\Agents\Preview::enabled()) return $agents;
+    $previewEnabled=\NethVoice\Agents\Preview::enabled();
+    $referenced=[];
+    if (!$previewEnabled) {
+        foreach (['incoming','app-announcement','app-daynight','timeconditions','ivr','cqr','ext-queues','ext-group'] as $type) {
+            foreach (array_keys($data[$type]) as $id) {
+                foreach (nethvplan_outputs($data,$type,$id) as $output) {
+                    if (preg_match('/^voice-agent-([a-z][a-z0-9_-]{0,47}),s,1$/D',$output['destination'],$match)) $referenced[$match[1]]=true;
+                }
+            }
+        }
+        if (!$referenced) return $agents;
+    }
     foreach (FreePBX::Satellite()->agentDestinations() as $agent) {
-        $agents['satellite-agent-destination'][$agent['agent_id']] = $agent;
-        $agents['voice-agents'][$agent['agent_id']] = \NethVoice\Agents\VisualPlan::widget($agent, $langArray);
+        $id=$agent['agent_id'];
+        if (!$previewEnabled) {
+            if (isset($referenced[$id])) {
+                $agents['satellite-agent-destination'][$id]=array_intersect_key($agent,array_flip(['agent_id','name','kind','revision','routable']));
+            }
+        } else {
+            $agents['satellite-agent-destination'][$id]=$agent;
+            $agents['voice-agents'][$id]=\NethVoice\Agents\VisualPlan::widget($agent,$langArray);
+        }
     }
     return $agents;
 }, null, 'voice-agents');
@@ -607,7 +625,7 @@ function nethvplan_renderData($data, $dest, $id)
 
     switch ($dest) {
         case 'satellite-agent-destination':
-            return \NethVoice\Agents\VisualPlan::widget($data[$dest][$id], $langArray, (int)$xPos, (int)$yPos);
+            return \NethVoice\Agents\VisualPlan::widget($data[$dest][$id], $langArray, (int)$xPos, (int)$yPos, \NethVoice\Agents\Preview::enabled());
 
         case "incoming":
             $widget['type'] = "Base";

@@ -64,6 +64,7 @@ $connectionArray = array_filter(
 // Validate all agent references before any route or PBX write.
 require_once dirname(__DIR__, 4) . '/rest/lib/agents/VisualPlan.php';
 require_once dirname(__DIR__, 4) . '/rest/lib/agents/Service.php';
+$previewEnabled=\NethVoice\Agents\Preview::enabled();
 try {
     $hasAgent=false;
     foreach ($widgetArray as $widget) $hasAgent=$hasAgent || str_starts_with($widget['id']??'', 'satellite-agent-destination%');
@@ -71,21 +72,22 @@ try {
     if ($hasAgent) {
         $user = $_SESSION['AMP_user'];
         if ($user->getMode() !== 'database' || !$user->checkSection('*')) throw new RuntimeException('forbidden', 403);
-        if (!\NethVoice\Agents\Preview::enabled()) throw new RuntimeException('agent_preview_disabled',409);
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['visualplan_agent_csrf']) ||
             !hash_equals($_SESSION['visualplan_agent_csrf'], $_SERVER['HTTP_X_VISUALPLAN_AGENT_CSRF'] ?? '')) throw new RuntimeException('forbidden', 403);
         // Fallback changes can publish a revision, so verify the current ampusers grant.
         $sections = $user->getAmpUser($user->username)['sections'] ?? [];
         if (!in_array('*', $sections, true)) throw new RuntimeException('forbidden', 403);
-        foreach ($widgetArray as $widget) {
-            if (!str_starts_with($widget['id']??'','satellite-agent-destination%')) continue;
-            $agent=(new \NethVoice\Agents\Service(FreePBX::Database()))->get($widget['userData']['agent_id']??'');
-            if (!is_int($widget['userData']['revision']??null) || $widget['userData']['revision']!==$agent['revision']) throw new RuntimeException('revision_conflict',409);
+        if ($previewEnabled) {
+            foreach ($widgetArray as $widget) {
+                if (!str_starts_with($widget['id']??'','satellite-agent-destination%')) continue;
+                $agent=(new \NethVoice\Agents\Service(FreePBX::Database()))->get($widget['userData']['agent_id']??'');
+                if (!is_int($widget['userData']['revision']??null) || $widget['userData']['revision']!==$agent['revision']) throw new RuntimeException('revision_conflict',409);
+            }
+            \NethVoice\Agents\VisualPlan::validateGraph($widgetArray,$connectionArray, function($id) {
+                foreach (FreePBX::Satellite()->agentDestinations() as $agent) if ($agent['agent_id'] === $id) return $agent;
+                throw new RuntimeException('agent_not_found', 404);
+            });
         }
-        \NethVoice\Agents\VisualPlan::validateGraph($widgetArray,$connectionArray, function($id) {
-            foreach (FreePBX::Satellite()->agentDestinations() as $agent) if ($agent['agent_id'] === $id) return $agent;
-            throw new RuntimeException('agent_not_found', 404);
-        });
     }
 } catch (Throwable $error) {
     http_response_code(in_array($error->getCode(), [403,404,409,422], true) ? $error->getCode() : 422);
@@ -101,7 +103,17 @@ $currentVisited = array();
 $returnedIdArray = array();
 
 try {
-    if ($hasAgent) {
+    if (!$previewEnabled) {
+        $preserveCanvas=static function() use ($widgetArray,$connectionArray) {
+            \NethVoice\Agents\VisualPlan::validatePreviewOff($widgetArray,$connectionArray);
+            nethvplan_extraction($widgetArray,$connectionArray,false);
+        };
+        if ($hasAgent) {
+            (new \NethVoice\Agents\Service(FreePBX::Database()))->saveVisualPlan([],$preserveCanvas);
+        } else {
+            $preserveCanvas();
+        }
+    } elseif ($hasAgent) {
         $revisions=[];
         foreach ($widgetArray as $widget) {
             if (str_starts_with($widget['id']??'','satellite-agent-destination%')) {
@@ -119,11 +131,11 @@ try {
     $reason = $error->getMessage();
     $code = $error->getCode() === 409 ? 'agent_revision_conflict' : 'agent_fallback_unavailable';
     if ($hasAgent && in_array($reason, ['fallback_cycle','destination_unavailable','agent_not_ready'], true)) $code = $reason;
-    echo json_encode(['error' => $hasAgent ? $code : 'visualplan_save_failed']);
+    echo json_encode(['error' => $reason === 'agent_preview_disabled' ? $reason : ($hasAgent ? $code : 'visualplan_save_failed')]);
     exit;
 }
 
-function nethvplan_extraction($dataArray, $connectionArray)
+function nethvplan_extraction($dataArray, $connectionArray, bool $writeAgentFallbacks = true)
 {
     foreach ($dataArray as $key => $value) {
         // get type of widget
@@ -135,6 +147,7 @@ function nethvplan_extraction($dataArray, $connectionArray)
     }
     $changes=[];
     foreach ($dataArray as $widget) {
+        if (!$writeAgentFallbacks) break;
         if (!str_starts_with($widget['id']??'','satellite-agent-destination%')) continue;
         $id=$widget['userData']['agent_id'];
         $targets=nethvplan_getDestination($widget,$connectionArray);
@@ -858,14 +871,12 @@ function nethvplan_switchCreate($wType, $value, $connectionArray)
                     $idReturn = $idCQR;
                 }
                 $cqrArray = array();
-                $position = 1;
-                foreach ($value['entities'] as $k => $v) {
-                    if ($k > 3 && !is_numeric($v['id'])) {
-                        $pos[] = $position;
-                        $position += 1;
-                        $cond[] = $v['text'];
-                        $goto[] = trim($destinations["output_".$v['id']] ?? "");
-                    }
+                $savedEntries = !\NethVoice\Agents\Preview::enabled() && $id ? nethcqr_get_entries($id) : [];
+                foreach (\NethVoice\Agents\VisualPlan::cqrOptionPositions($value['entities'], $savedEntries ?: []) as $index => $position) {
+                    $v=$value['entities'][$index];
+                    $pos[] = $position;
+                    $cond[] = $v['text'];
+                    $goto[] = trim($destinations["output_".$v['id']] ?? "");
                 }
                 $cqrArray['position'] = $pos;
                 $cqrArray['condition'] = $cond;

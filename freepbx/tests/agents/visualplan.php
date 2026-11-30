@@ -27,7 +27,14 @@ if (($argv[1] ?? '') === '--save-endpoint') {
             };
         }
     }
-    function core_did_get($extension, $cidnum) { return false; }
+    function core_did_get($extension, $cidnum) {
+        if (!in_array('--saved-agent', $GLOBALS['argv'], true) || $extension!=='201' || $cidnum!=='202') return false;
+        return ['destination'=>'voice-agent-internal,s,1']+array_fill_keys([
+            'alertinfo','mohclass','rvolume','privacyman','pmmaxretries','pmminlength','ringing','fanswer','reversal',
+            'grppre','delay_answer','pricid','indication_zone',
+        ], '');
+    }
+    function core_did_del($extension, $cidnum) { $GLOBALS['nativeDestinations'][] = 'deleted'; }
     function core_did_add($route, $destination) { $GLOBALS['nativeDestinations'][] = $destination; }
     function system($command) { return ''; }
 
@@ -87,6 +94,8 @@ $widget=VisualPlan::widget($agent, ['base_agent_string'=>'Agent','base_details_s
 assert($widget['userData']['agent_id']==='internal');
 assert(VisualPlan::resolve($widget, fn($id)=>$agent)==='voice-agent-internal,s,1');
 assert(count(array_filter($widget['entities'], fn($e)=>$e['type']==='output'))===1);
+$disabledWidget=VisualPlan::widget($agent, [], 0, 0, false);
+assert(!$disabledWidget['userData']['routable'] && array_column($disabledWidget['entities'],'type')===['input']);
 $connection=['source'=>['node'=>'incoming%test','port'=>'output_incoming%test'],'target'=>['node'=>$widget['id'],'port'=>'input_'.$widget['id']]];
 VisualPlan::validateGraph([$widget],[$connection],fn($id)=>$agent);
 foreach ([[[],[$connection]],[[$widget],[array_replace($connection,['source'=>['node'=>$widget['id']]])]],[[$widget],[array_replace($connection,['target'=>['node'=>$widget['id'],'port'=>'forged']])]]] as [$widgets,$connections]) {
@@ -110,6 +119,56 @@ try { VisualPlan::resolve($widget,fn($id)=>$agent); throw new Exception('disable
 catch (RuntimeException $error) { assert($error->getMessage()==='agent_not_ready'); }
 echo "VisualPlan stable references and readiness passed\n";
 
+if (isset($agent)) {
+    // Native getters drive the comparison. Posted entity destinations are only display hints.
+    function core_did_get($extension, $cidnum) { return $GLOBALS['savedFields']; }
+    function ringgroups_get($extension) { return $GLOBALS['savedFields']; }
+    function queues_get($extension) { return $GLOBALS['savedFields']; }
+    function announcement_get($id) { return $GLOBALS['savedFields']; }
+    function ivr_get_details($id) { return $GLOBALS['savedFields']; }
+    function ivr_get_entries($id) { return $GLOBALS['savedEntries']; }
+    function nethcqr_get_details($id = '') { return [$GLOBALS['savedFields']+['id_cqr'=>'8','name'=>'CQR']]; }
+    function nethcqr_get_entries($id) { return $GLOBALS['savedEntries']; }
+    function timeconditions_get($id) { return $GLOBALS['savedFields']; }
+    function daynight_get_obj($code) { return $GLOBALS['savedFields']; }
+}
+$dest='voice-agent-internal,s,1';
+foreach ([
+    ['incoming',0,['destination'=>$dest],[]],
+    ['ext-group',5,['postdest'=>$dest],[]],
+    ['ext-queues',8,['goto'=>$dest],[]],
+    ['app-announcement',2,['post_dest'=>$dest],[]],
+    ['ivr',2,['invalid_destination'=>$dest],[]],
+    ['ivr',3,['timeout_destination'=>$dest],[]],
+    ['ivr',4,[],[['selection'=>'7','dest'=>$dest]]],
+    ['cqr',2,['default_destination'=>$dest],[]],
+    ['cqr',4,[],[3=>['condition'=>'VIP','destination'=>$dest]]],
+    ['timeconditions',2,['truegoto'=>$dest],[]],
+    ['timeconditions',3,['falsegoto'=>$dest],[]],
+    ['app-daynight',1,['day'=>$dest],[]],
+    ['app-daynight',2,['night'=>$dest],[]],
+] as [$type,$port,$savedFields,$savedEntries]) {
+    $entities=[];
+    for ($i=0;$i<=max($port,3);$i++) {
+        $entities[]=['id'=>'port-'.$i,'text'=>$i===0?'201/202 (Test route)':($type==='cqr'?'VIP':($i===4?'7':''))];
+    }
+    $source=['id'=>$type.'%8','userData'=>['id'=>'8','extension'=>'201','code'=>'0','name'=>'CQR'],'entities'=>$entities];
+    $selected=['source'=>['node'=>$source['id'],'port'=>'output_port-'.$port],'target'=>$connection['target']];
+    VisualPlan::validatePreviewOff([$source,$disabledWidget],[$selected]);
+    if ($type==='cqr' && $savedEntries) assert(VisualPlan::cqrOptionPositions($entities,$savedEntries)===[4=>3]);
+    $wrongPort=$selected;
+    $wrongPort['source']['port']='output_port-unrelated';
+    foreach ([[[$source],[]],[[$source,$disabledWidget],[$wrongPort]]] as [$nodes,$edges]) {
+        try {
+            VisualPlan::validatePreviewOff($nodes,$edges);
+            throw new LogicException('disabled route change was accepted');
+        } catch (RuntimeException $error) {
+            assert($error->getMessage()==='agent_preview_disabled',$type);
+        }
+    }
+}
+echo "VisualPlan preview-off guard checked every native Agent output field\n";
+
 $temp = sys_get_temp_dir() . '/visualplan-test-' . bin2hex(random_bytes(8));
 mkdir($temp, 0700);
 file_put_contents($temp . '/preview.env', "VOICE_AGENT_ENABLED=true\n");
@@ -131,9 +190,20 @@ try {
         --$staleWidget['userData']['revision'];
         $cases[] = ['admin', 'test-csrf', [$native, $staleWidget, $agentConnection], 409, ['error' => 'agent_revision_conflict'], 1, []];
     }
-    foreach ($cases as [$user, $csrf, $body, $status, $response, $lookups, $destinations]) {
+    $disabled=['error'=>'agent_preview_disabled'];
+    $cases[]=['operator','',[$native],409,$disabled,0,[],false,true];
+    if (getenv('M0_TEST_DSN')) {
+        $cases[]=['admin','test-csrf',[$native,$disabledWidget,$agentConnection],200,['success'=>[]],1,
+            ['deleted','voice-agent-internal,s,1'],false,true];
+        $cases[]=['admin','test-csrf',[$native,$disabledWidget,$agentConnection],409,$disabled,1,[],false,false];
+        $cases[]=['admin','wrong-csrf',[$native,$disabledWidget,$agentConnection],403,['error'=>'forbidden'],0,[],false,true];
+    }
+    foreach ($cases as $case) {
+        [$user,$csrf,$body,$status,$response,$lookups,$destinations,$preview,$saved]=array_pad($case,9,null);
+        file_put_contents($temp.'/preview.env','VOICE_AGENT_ENABLED=' . ($preview===false?'false':'true') . "\n");
         $command = [PHP_BINARY, '-d', 'disable_functions=system', __FILE__, '--save-endpoint', $temp, $user, $csrf];
         if ($lookups) $command[] = '--with-database';
+        if ($saved) $command[] = '--saved-agent';
         $process = proc_open($command,
             [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
         assert(is_resource($process));
