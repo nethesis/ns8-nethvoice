@@ -516,13 +516,13 @@ test.describe('login', () => {
     signedIn,
   }) => {
     void signedIn
-    mockApi.on('GET', '/freepbx/rest/settings/languages', {
-      json: { it: { default: false }, en: { default: true } },
-    })
+    mockApi
+      .on('GET', '/freepbx/rest/me/2fa', { json: { enabled: false } })
+      .on('GET', '/freepbx/rest/me/password', { json: { manageable: true, reason: null } })
 
-    await page.goto('./login?redirect=/settings')
+    await page.goto('./login?redirect=/account')
 
-    await expect(page).toHaveURL(/\/nethvoice\/settings$/)
+    await expect(page).toHaveURL(/\/nethvoice\/account$/)
   })
 
   test('ignores a redirect outside the application', async ({ page, mockApi }) => {

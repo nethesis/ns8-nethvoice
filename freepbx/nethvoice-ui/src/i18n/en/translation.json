@@ -72,7 +72,8 @@
     "switch_to_standard_view": "Switch to standard view",
     "enterprise_instance": "Enterprise subscription",
     "superadmin": "Superadmin",
-    "limited_access": "Limited access"
+    "limited_access": "Limited access",
+    "advanced_settings": "Advanced settings"
   },
   "login": {
     "username": "Username",
@@ -1885,22 +1886,7 @@
     "password_server_changed_error": "Enter the password again to connect to a different server."
   },
   "settings": {
-    "title": "Settings",
-    "advanced_settings": "Advanced settings",
-    "cannot_load_settings": "Cannot retrieve settings",
-    "pbx_language": "PBX language",
-    "language": "Language",
-    "language_helper": "Language used by the PBX for system prompts and automated voice messages",
-    "language_required": "Choose a language",
-    "language_saved": "PBX language saved",
-    "language_saved_description": "The PBX language is now {language}",
     "cannot_save_language": "Cannot save PBX language",
-    "admin_password": "Admin password",
-    "change_admin_password": "Change admin password",
-    "current_password": "Current password",
-    "new_password": "New password",
-    "confirm_password": "Confirm password",
-    "change_password": "Change password",
     "password_requirements": {
       "min_length": "Minimum {minLength} characters",
       "uppercase": "At least one uppercase letter (A-Z)",
@@ -1910,16 +1896,6 @@
       "requirement_met": "Requirement met",
       "requirement_not_met": "Requirement not met"
     },
-    "current_password_required": "Enter the current password",
-    "current_password_wrong": "The current password is not correct",
-    "new_password_required": "Enter the new password",
-    "new_password_requirements_not_met": "The password does not meet the requirements",
-    "new_password_must_be_different": "The new password must be different from the current one",
-    "confirm_password_required": "Confirm the new password",
-    "passwords_do_not_match": "Passwords do not match",
-    "admin_password_changed": "Password updated",
-    "admin_password_changed_description": "The admin password has been updated. Use it from your next sign-in.",
-    "cannot_change_admin_password": "Cannot change admin password",
     "api_keys": {
       "api_keys": "API keys",
       "description": "API keys let external applications (CRM, ERP, …) authenticate to the PBX API on your behalf without an interactive sign-in. A key can never do more than your permissions allow. Treat them like passwords.",
@@ -1974,10 +1950,7 @@
       "cannot_copy_description": "The browser did not allow copying. Copy the key shown above, then close.",
       "key_created_warning_title": "You won't see this key again",
       "key_created_warning_description": "For security, the full key is shown only once. If you lose it, revoke it and create a new one."
-    },
-    "legacy_admin_password": "Password of the previous wizard admin account",
-    "legacy_admin_password_description": "The local admin account is used by the previous interface and by legacy integrations.",
-    "legacy_admin_password_changed_description": "The password of the previous wizard admin account has been updated"
+    }
   },
   "setup": {
     "progress": "Setup progress",
@@ -2405,11 +2378,10 @@
     "section_description_routes": "Inbound and outbound routes.",
     "section_description_phones": "Physical phones, models and their provisioning settings.",
     "section_description_integrations": "Phonebook, video sources, parameterized URLs and customer cards.",
-    "section_description_settings": "Language of the PBX.",
     "source_local": "Local account",
     "source_domain": "Domain group",
     "source_domain_admin": "Domain administrator",
-    "reason_builtin": "Built-in administrator, always with access to every section. Change its password in @:{'settings.title'}.",
+    "reason_builtin": "Built-in administrator, always with access to every section. Change its password in @:{'shell.advanced_settings'}.",
     "reason_own_account": "You can't change or remove the account you are signed in with.",
     "reason_domain_admin": "Domain administrators are superadmins, with access to everything. You can change them from the Domains and users page of NethServer 8.",
     "reason_local_account": "Local account created in the previous interface: its access can't be changed, it can only be deleted.",
@@ -2577,7 +2549,9 @@
     "password_changed_description": "Your password has been changed",
     "cannot_change_password": "Cannot change password",
     "password_change_disabled": "Password change is disabled",
-    "password_change_disabled_external_description": "Your account belongs to an external account provider. Change the password where the account provider is managed."
+    "password_change_disabled_external_description": "Your account belongs to an external account provider. Change the password where the account provider is managed.",
+    "ui_language": "User interface language",
+    "language": "Language"
   },
   "ne_stepper": {
     "step": "Step"

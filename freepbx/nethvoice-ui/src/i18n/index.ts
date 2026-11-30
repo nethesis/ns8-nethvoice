@@ -79,6 +79,14 @@ export async function setLocale(locale: string, username: string | undefined = u
   document.documentElement.setAttribute('lang', locale)
 }
 
+export async function loadUserLocale(username: string) {
+  const saved: unknown = getPreference('locale', username)
+
+  if (typeof saved === 'string' && SUPPORTED_LOCALES.includes(saved)) {
+    await setLocale(saved)
+  }
+}
+
 // Load initial locale messages
 export const initialLocaleLoaded = loadLocaleMessages(i18n.global.locale.value).catch(
   () => undefined,

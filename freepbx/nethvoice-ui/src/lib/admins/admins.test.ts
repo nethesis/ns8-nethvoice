@@ -37,7 +37,6 @@ const GROUPS = {
   routes: 'nethvoice3-routes',
   phones: 'nethvoice3-phones',
   integrations: 'nethvoice3-integrations',
-  settings: 'nethvoice3-settings',
 }
 
 const rawAdmin = (overrides: Record<string, unknown>) => ({
@@ -96,7 +95,7 @@ describe('parseAdminControl', () => {
       manageable: true,
       reason: null,
       admins: [
-        rawAdmin({ username: 'b.smith', permissions: ['settings', 'dashboard', 'unknown'] }),
+        rawAdmin({ username: 'b.smith', permissions: ['phones', 'dashboard', 'settings'] }),
         rawAdmin({
           username: 'Administrator',
           display_name: null,
@@ -161,7 +160,7 @@ describe('parseAdminControl', () => {
         username: 'b.smith',
         displayName: 'Anna Miller',
         source: 'domain',
-        permissions: ['dashboard', 'settings'],
+        permissions: ['dashboard', 'phones'],
         groups: ['nethvoice3-users'],
         locked: false,
         editable: true,
@@ -220,7 +219,7 @@ describe('parseAdminControl', () => {
 
 describe('permissions', () => {
   it('orders the sections and keeps superadmin and full access alone', () => {
-    expect(sortPermissions(['settings', 'users'])).toEqual(['users', 'settings'])
+    expect(sortPermissions(['integrations', 'users'])).toEqual(['users', 'integrations'])
     expect(sortPermissions(['users', 'superadmin'])).toEqual(['superadmin'])
     expect(sortPermissions(['users', 'full_access'])).toEqual(['full_access'])
     expect(sortPermissions(['full_access', 'superadmin'])).toEqual(['superadmin'])
@@ -234,9 +233,9 @@ describe('permissions', () => {
 
   it('builds the permissions to send from the form', () => {
     expect(buildPermissions('full', ['users'])).toEqual(['full_access'])
-    expect(buildPermissions('sections', ['settings', 'users', 'unknown'])).toEqual([
+    expect(buildPermissions('sections', ['integrations', 'users', 'settings'])).toEqual([
       'users',
-      'settings',
+      'integrations',
     ])
   })
 })

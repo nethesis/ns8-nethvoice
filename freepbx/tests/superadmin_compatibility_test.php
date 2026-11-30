@@ -171,7 +171,7 @@ foreach ($modules as $module) {
 }
 
 $superadmin = ['superadmin'];
-$limited = ['users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+$limited = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 function call($app, $caller, $method, $path, $body = null) {
     $request = (new ServerRequestFactory())->createServerRequest($method, $path)->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $caller);
     if ($body !== null) { $request = $request->withParsedBody($body); }

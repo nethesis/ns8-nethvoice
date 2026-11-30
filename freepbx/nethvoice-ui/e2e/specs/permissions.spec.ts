@@ -12,7 +12,6 @@ const MENU_SECTIONS = [
   'Routes',
   'Physical phones',
   'Integrations',
-  'Settings',
 ]
 
 test.describe('section permissions', () => {
@@ -28,8 +27,10 @@ test.describe('section permissions', () => {
     for (const section of MENU_SECTIONS) {
       await expect(menu.getByRole('link', { name: section, exact: true }).first()).toBeVisible()
     }
+    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Advanced settings' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
   })
@@ -60,7 +61,7 @@ test.describe('section permissions', () => {
     })
 
     test('redirects a forbidden section to the dashboard and says why', async ({ page }) => {
-      for (const path of ['./trunks', './settings', './users/groups', './setup']) {
+      for (const path of ['./trunks', './integrations', './users/groups', './setup']) {
         await page.goto(path)
         await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
         await expect(
@@ -133,7 +134,7 @@ test.describe('section permissions', () => {
       expect(mockApi.callsTo('GET', `${TANCREDI}/phones`)).toHaveLength(0)
     })
 
-    test('hides the legacy wizard and the settings and keeps the account in the account menu', async ({
+    test('hides the legacy wizard and the advanced settings and keeps the account in the account menu', async ({
       page,
     }) => {
       await page.goto('./dashboard')
@@ -143,6 +144,7 @@ test.describe('section permissions', () => {
       await expect(
         page.getByRole('menuitem', { name: 'Go to the previous interface' }),
       ).toHaveCount(0)
+      await expect(page.getByRole('menuitem', { name: 'Advanced settings' })).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
     })
@@ -155,9 +157,13 @@ test.describe('section permissions', () => {
       await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
       expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
 
-      await page.goto('./settings/general')
-      await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-      await expect(page.getByRole('combobox', { name: 'Language' })).toHaveCount(0)
+      for (const path of ['./settings', './settings/general']) {
+        await page.goto(path)
+        await expect(page).toHaveURL(/\/nethvoice\/account$/)
+        await expect(
+          page.getByRole('heading', { name: 'Account settings', level: 1 }),
+        ).toBeVisible()
+      }
       expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
     })
 

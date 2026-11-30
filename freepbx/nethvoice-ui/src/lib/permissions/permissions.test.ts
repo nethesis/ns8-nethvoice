@@ -28,6 +28,13 @@ describe('parseMe', () => {
     ).toEqual({ username: 'alice', permissions: ['dashboard', 'superadmin'] })
   })
 
+  it('should ignore the settings section, which no longer exists', () => {
+    expect(parseMe({ username: 'alice', permissions: ['settings', 'users'] })).toEqual({
+      username: 'alice',
+      permissions: ['users'],
+    })
+  })
+
   it('should reject a malformed answer', () => {
     expect(() => parseMe({ username: 'alice' })).toThrow()
     expect(() => parseMe(null)).toThrow()
@@ -46,7 +53,6 @@ describe('canAccess', () => {
       'routes',
       'phones',
       'integrations',
-      'settings',
     ])
   })
 

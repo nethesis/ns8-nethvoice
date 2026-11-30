@@ -24,6 +24,7 @@ import { useMe } from '@/queries/permissions/me'
 import { IS_E2E } from '@/lib/config'
 import { canAccess } from '@/lib/permissions/permissions'
 import { areSystemAlertsAllowed, useSystemAlerts } from '@/composables/useSystemAlerts'
+import { loadUserLocale } from '@/i18n'
 
 const themeStore = useThemeStore()
 const densityStore = useDensityStore()
@@ -68,6 +69,16 @@ watch(
       })
     }
   },
+)
+
+watch(
+  () => loginStore.username,
+  (username) => {
+    if (username) {
+      loadUserLocale(username)
+    }
+  },
+  { immediate: true },
 )
 
 watch(

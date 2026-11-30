@@ -37,7 +37,7 @@ test.describe('setup wizard: navigation guard', () => {
   }) => {
     mockWizardState(mockApi, 3)
 
-    for (const path of ['./dashboard', './settings', './users/users']) {
+    for (const path of ['./dashboard', './account', './users/users']) {
       await page.goto(path)
       await expect(page).toHaveURL(/\/nethvoice\/setup\/voip-trunks$/)
     }

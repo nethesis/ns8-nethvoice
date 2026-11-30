@@ -91,13 +91,12 @@ test.describe('shell', () => {
   })
 
   test('marks the current page in the side menu', async ({ page }) => {
-    await page.goto('./settings')
+    await page.goto('./integrations')
 
     const navigation = page.getByRole('navigation')
-    await expect(navigation.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    await expect(
+      navigation.getByRole('link', { name: 'Integrations', exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
     await expect(
       navigation.getByRole('link', { name: 'Dashboard', exact: true }),
     ).not.toHaveAttribute('aria-current')

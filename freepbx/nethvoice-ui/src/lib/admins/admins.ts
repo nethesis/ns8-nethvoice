@@ -115,7 +115,6 @@ const GroupsSchema = v.object({
   routes: v.string(),
   phones: v.string(),
   integrations: v.string(),
-  settings: v.string(),
 })
 
 const AdminAccountSchema = v.object({

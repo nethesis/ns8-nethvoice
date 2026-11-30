@@ -13,6 +13,7 @@ import { useLoginStore } from '@/stores/login'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import {
   faArrowRightFromBracket,
+  faArrowUpRightFromSquare,
   faAward,
   faBars,
   faBell,
@@ -27,7 +28,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useI18n } from 'vue-i18n'
 import { useNotificationsStore } from '@/stores/notifications'
-import { LEGACY_WIZARD_URL } from '@/lib/config'
+import { FREEPBX_ADMIN_URL, LEGACY_WIZARD_URL } from '@/lib/config'
 import { useDashboardSubscription } from '@/queries/dashboard/subscription'
 import { usePermissions } from '@/queries/permissions/me'
 import { SECTIONS } from '@/lib/permissions/permissions'
@@ -92,6 +93,12 @@ const accountMenuOptions = computed(() => [
           label: t('shell.open_legacy_wizard'),
           icon: faClockRotateLeft,
           action: () => window.location.assign(LEGACY_WIZARD_URL),
+        },
+        {
+          id: 'advancedSettings',
+          label: t('shell.advanced_settings'),
+          icon: faArrowUpRightFromSquare,
+          action: () => window.open(FREEPBX_ADMIN_URL, '_blank', 'noopener'),
         },
       ]
     : []),

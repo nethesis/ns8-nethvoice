@@ -204,7 +204,7 @@ foreach (['webrtc.php', 'nethlink.php', 'physicalextensions.php', 'devices.php',
 }
 require_once "$sandbox/rest/lib/libCTI.php";
 
-$caller = ['users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+$caller = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 function call($app, $method, $path, $body = null) {
     $request = (new ServerRequestFactory())->createServerRequest($method, $path)->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $GLOBALS['caller']);
     if ($body !== null) { $request = $request->withParsedBody($body); }
@@ -278,7 +278,7 @@ resetFakes();
 FakeTancrediDefaults::$defaults = null;
 FakeTancrediDefaults::$reads = 0;
 check(call($app, 'POST', '/physicalextensions', ['mac' => 'AC:CD:EF:01:02:03', 'model' => 'yealink-T46'])[0] === 200 && FakeTancrediDefaults::$reads === 0, 'adding a phone without a user must not read the Tancredi defaults');
-$caller = ['users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+$caller = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 error_reporting(E_ALL);
 
 $source = file_get_contents("$rest/lib/libExtensions.php");
@@ -678,7 +678,7 @@ foreach ([
     }
     check(!($status === 400 && in_array($answer, $newRefusals, true)) && !($status === 400 && $answer === '' && in_array($path, ['/settings/defaultlanguage', '/extension/201'], true)), "the superadmin request $method $path " . json_encode($body) . " got a refusal of the limited administrators: $status $answer");
 }
-$caller = ['users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+$caller = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 error_reporting(E_ALL);
 
 $mobileRows = function ($sql, $params) {
@@ -1019,6 +1019,6 @@ resetFakes();
 [$exitCode, $status, $events] = $importWith([base64_encode($exported)], ['QA_EXISTING' => 'alice,bob', 'QA_MAIN' => 'alice=201,bob=202']);
 check($exitCode === 0 && in_array(['sql', ['00393330000000', 'alice', '00393330000000']], $events, true) && in_array(['sql', [null, 'bob', null]], $events, true), 'an exported mobile did not import back unchanged: ' . json_encode([$status, $events]));
 
-$caller = ['users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+$caller = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 
 echo "PASS: invalid extensions, MACs, ring times, template names, CTI profile names and control characters in bulk, trunk, route, language, display name and gateway values never reach SQL, AMI or FreePBX; valid values reach them unchanged\n";

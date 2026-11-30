@@ -6,18 +6,22 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NeButton, NeInlineNotification, NeSkeleton } from '@nethesis/vue-components'
+import { NeButton, NeInlineNotification, NeListbox, NeSkeleton } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleCheck, faCircleXmark, faKey } from '@fortawesome/free-solid-svg-icons'
 import ChangePasswordDrawer from '@/components/account/ChangePasswordDrawer.vue'
 import DisableTwoFactorModal from '@/components/account/DisableTwoFactorModal.vue'
 import EnableTwoFactorDrawer from '@/components/account/EnableTwoFactorDrawer.vue'
 import LoadError from '@/components/common/LoadError.vue'
+import { setLocale, SUPPORTED_LOCALES } from '@/i18n'
+import { getLanguageLabel } from '@/lib/settings/system'
 import { useOwnPasswordStatus } from '@/queries/account/password'
 import { useTwoFactorStatus } from '@/queries/account/twoFactor'
+import { useLoginStore } from '@/stores/login'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
-const { t } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
+const loginStore = useLoginStore()
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state, refetch } = useTwoFactorStatus()
 const { state: passwordState } = useOwnPasswordStatus()
@@ -28,11 +32,39 @@ const isShownDisableModal = ref(false)
 
 const enabled = computed(() => state.value.data === true)
 const passwordChangeDisabled = computed(() => passwordState.value.data?.manageable === false)
+
+const languageOptions = SUPPORTED_LOCALES.map((item) => ({
+  id: item,
+  label: getLanguageLabel(item),
+}))
+
+const uiLanguage = computed({
+  get: () => locale.value,
+  set: (value: string) => setLocale(value, loginStore.username),
+})
 </script>
 
 <template>
   <div>
     <div class="flex max-w-186 flex-col gap-8">
+      <section aria-labelledby="ui-language-heading" class="flex flex-col gap-6 lg:flex-row">
+        <h4
+          id="ui-language-heading"
+          class="text-primary-neutral w-75 shrink-0 text-base font-medium"
+        >
+          {{ t('account.ui_language') }}
+        </h4>
+        <div class="w-full max-w-105 min-w-0">
+          <NeListbox
+            v-model="uiLanguage"
+            :label="t('account.language')"
+            :options="languageOptions"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :optional-label="t('common.optional')"
+          />
+        </div>
+      </section>
+      <hr class="border-gray-200 dark:border-gray-700" />
       <section aria-labelledby="change-password-heading" class="flex flex-col gap-6 lg:flex-row">
         <h4
           id="change-password-heading"

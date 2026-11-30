@@ -20,7 +20,7 @@ describe('isSetupRoute', () => {
   it('should recognize the welcome page and the steps', () => {
     expect(isSetupRoute('setup')).toBe(true)
     expect(isSetupRoute('setup-users')).toBe(true)
-    expect(isSetupRoute('settings')).toBe(false)
+    expect(isSetupRoute('account')).toBe(false)
     expect(isSetupRoute(undefined)).toBe(false)
   })
 })
@@ -53,7 +53,7 @@ describe('getWizardRedirect', () => {
 
   it('should send the app pages to the saved step while the wizard is in progress', () => {
     expect(getWizardRedirect('dashboard', atVoipTrunks)).toEqual({ name: 'setup-voip-trunks' })
-    expect(getWizardRedirect('settings', neverStarted)).toEqual({ name: 'setup' })
+    expect(getWizardRedirect('account', neverStarted)).toEqual({ name: 'setup' })
     expect(getWizardRedirect('not-found', atVoipTrunks)).toEqual({ name: 'setup-voip-trunks' })
   })
 

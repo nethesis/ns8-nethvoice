@@ -55,7 +55,7 @@ test.describe('system alerts', () => {
 
   test('alerts when a trunk goes down and when it recovers', async ({ page, mockApi }) => {
     const respond = mockLiveTrunks(mockApi, { json: ONLINE })
-    await page.goto('./settings')
+    await page.goto('./account')
     await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
     await expect(toasts(page).getByText('Trunk unreachable')).toHaveCount(0)
 
@@ -84,7 +84,7 @@ test.describe('system alerts', () => {
     mockApi,
   }) => {
     mockLiveTrunks(mockApi, { json: OFFLINE })
-    await page.goto('./settings')
+    await page.goto('./account')
 
     await expect(toasts(page).getByText('Trunk unreachable')).toBeVisible()
 
@@ -98,7 +98,7 @@ test.describe('system alerts', () => {
 
   test('clears all the notifications', async ({ page, mockApi }) => {
     mockLiveTrunks(mockApi, { json: OFFLINE })
-    await page.goto('./settings')
+    await page.goto('./account')
     await expect(toasts(page).getByText('Trunk unreachable')).toBeVisible()
 
     let drawer = await openDrawer(page)
@@ -113,7 +113,7 @@ test.describe('system alerts', () => {
 
   test('alerts when the live data cannot be loaded twice in a row', async ({ page, mockApi }) => {
     const respond = mockLiveTrunks(mockApi, { status: 503 })
-    await page.goto('./settings')
+    await page.goto('./account')
     await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
     await expect(toasts(page).getByText('Cannot load live data')).toHaveCount(0)
 
@@ -130,7 +130,7 @@ test.describe('system alerts', () => {
 
   test('stays silent when the account cannot read the live data', async ({ page, mockApi }) => {
     mockLiveTrunks(mockApi, { status: 403, json: { message: 'Forbidden: missing permission' } })
-    await page.goto('./settings')
+    await page.goto('./account')
     await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
     const done = checksDone(mockApi)
 
@@ -141,8 +141,8 @@ test.describe('system alerts', () => {
   })
 
   for (const sections of [
-    ['trunks', 'settings'],
-    ['dashboard', 'settings'],
+    ['trunks', 'integrations'],
+    ['dashboard', 'integrations'],
   ]) {
     test(`alerts a limited administrator with ${sections[0]} when a trunk goes down`, async ({
       page,
@@ -153,8 +153,8 @@ test.describe('system alerts', () => {
       })
       mockPermissions(mockApi, sections, 'operator')
       const respond = mockLiveTrunks(mockApi, { json: ONLINE })
-      await page.goto('./settings')
-      await expect(page).toHaveURL(/\/nethvoice\/settings$/)
+      await page.goto('./account')
+      await expect(page).toHaveURL(/\/nethvoice\/account$/)
       await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
 
       respond({ json: OFFLINE })
@@ -170,10 +170,10 @@ test.describe('system alerts', () => {
     await page.addInitScript(() => {
       localStorage.setItem('secretkey', JSON.stringify({ user: 'operator', hash: 'e2e-secret' }))
     })
-    mockPermissions(mockApi, ['settings'], 'operator')
+    mockPermissions(mockApi, ['integrations'], 'operator')
     mockLiveTrunks(mockApi, { json: OFFLINE })
-    await page.goto('./settings')
-    await expect(page).toHaveURL(/\/nethvoice\/settings$/)
+    await page.goto('./account')
+    await expect(page).toHaveURL(/\/nethvoice\/account$/)
 
     await page.clock.runFor(POLL_INTERVAL * 2)
 
@@ -186,7 +186,7 @@ test.describe('system alerts', () => {
     mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
       json: { configured: 8, limit: 8, configurable: 0 },
     })
-    await page.goto('./settings')
+    await page.goto('./account')
 
     await expect(toasts(page).getByText('Extension limit reached')).toBeVisible()
 

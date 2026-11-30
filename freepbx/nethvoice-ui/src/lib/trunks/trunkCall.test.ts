@@ -145,9 +145,9 @@ describe('trunk call permission', () => {
     expect(canCallThroughTrunks(['superadmin'])).toBe(true)
     expect(canCallThroughTrunks(['trunks'])).toBe(true)
     expect(canCallThroughTrunks(['dashboard', 'trunks', 'routes'])).toBe(true)
-    expect(
-      canCallThroughTrunks(['dashboard', 'routes', 'users', 'phones', 'integrations', 'settings']),
-    ).toBe(false)
+    expect(canCallThroughTrunks(['dashboard', 'routes', 'users', 'phones', 'integrations'])).toBe(
+      false,
+    )
     expect(canCallThroughTrunks([])).toBe(false)
   })
 

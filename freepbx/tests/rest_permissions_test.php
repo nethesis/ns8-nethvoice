@@ -55,7 +55,8 @@ check(nethvoiceParseSections('*') === ['superadmin'], '* must grant superadmin')
 check(nethvoiceParseSections('cdr;*') === ['superadmin'], '* among other sections must grant superadmin');
 check(nethvoiceParseSections(['*']) === ['superadmin'], 'sections may be given as an array');
 check(nethvoiceParseSections('nethvoice:superadmin;nethvoice:users') === ['superadmin'], 'nethvoice:superadmin must grant superadmin');
-check(nethvoiceParseSections('nethvoice:settings;nethvoice:dashboard') === ['dashboard', 'settings'], 'sections must follow the menu order');
+check(nethvoiceParseSections('nethvoice:phones;nethvoice:dashboard') === ['dashboard', 'phones'], 'sections must follow the menu order');
+check(nethvoiceParseSections('nethvoice:settings;nethvoice:dashboard') === ['dashboard'], 'the removed settings section must be ignored');
 check(nethvoiceParseSections(AMPUSERS['mixed']) === ['users', 'phones'], 'unknown and foreign sections must be ignored');
 check(nethvoiceParseSections('nethvoice:*') === [], 'nethvoice:* must not grant anything');
 check(nethvoiceParseSections('cdr*') === [], 'a * inside another section must not grant superadmin');
@@ -148,7 +149,7 @@ $expected = [
     'POST /phonebook/test' => 'integrations',
     'GET /phonebook/ldap' => 'phones',
     'POST /phonebook/config[/{id}]' => 'integrations',
-    'POST /settings/defaultlanguage' => 'settings',
+    'POST /settings/defaultlanguage' => 'superadmin',
     'POST /users/{username}/password' => 'superadmin',
     'GET /users/{username}/password' => 'superadmin',
     'GET /phones/account/{mac}' => 'superadmin',
@@ -207,6 +208,7 @@ $expectedSuperadminOnly = [
     'GET /migration/oldusers',
     'GET /migration/report',
     'GET /phones/account/{mac}',
+    'GET /settings/conferenceurl',
     'GET /users/{username}/password',
     'POST /admins',
     'POST /admins/{username}/convert',
@@ -242,6 +244,8 @@ $expectedSuperadminOnly = [
     'POST /migration/timeconditions',
     'POST /migration/timegroups',
     'POST /migration/trunksroutesassignements',
+    'POST /settings/defaultlanguage',
+    'POST /settings/language',
     'POST /signin',
     'POST /testauth',
     'POST /users',
@@ -304,7 +308,8 @@ check(status($app, $factory, 'dash', 'GET', '/login') === 403, 'the FreePBX sess
 check(status($app, $factory, 'mixed', 'PATCH', '/physicalextensions/AA-BB') === 200, 'phones may be changed from the users section');
 check(status($app, $factory, 'mixed', 'PATCH', '/trunks/1') === 403, 'users and phones must not reach trunks');
 
-check(status($app, $factory, 'setter', 'POST', '/settings/defaultlanguage') === 200, 'settings must reach settings');
+check(status($app, $factory, 'setter', 'POST', '/settings/defaultlanguage') === 403, 'the removed settings section must give no access');
+check(status($app, $factory, 'setter', 'GET', '/trunks') === 403, 'the removed settings section must not count as a section');
 foreach (['/users/setter/password', '/users/SETTER/password', '/users/admin/password'] as $path) {
     check(status($app, $factory, 'setter', 'POST', $path) === 403, "changing a password is reserved to superadmin: $path");
 }

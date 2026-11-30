@@ -14,7 +14,6 @@ const GROUPS = {
   routes: 'nethvoice3-routes',
   phones: 'nethvoice3-phones',
   integrations: 'nethvoice3-integrations',
-  settings: 'nethvoice3-settings',
 }
 
 type Admin = {
@@ -84,7 +83,6 @@ const DOMAIN_GROUPS: DomainGroup[] = [
   { permission: 'routes', group: GROUPS.routes, exists: false, members: [] },
   { permission: 'phones', group: GROUPS.phones, exists: true, members: ['a.miller'] },
   { permission: 'integrations', group: GROUPS.integrations, exists: false, members: [] },
-  { permission: 'settings', group: GROUPS.settings, exists: false, members: [] },
 ]
 
 const ACCOUNTS = [
@@ -496,7 +494,7 @@ test.describe('admin control', () => {
     })
     const drawer = await openNewUser(page)
     await fillNewUser(drawer)
-    await drawer.getByRole('checkbox', { name: /^Settings/ }).check()
+    await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(drawer.getByText('This username already exists')).toBeVisible()
@@ -597,13 +595,13 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText('Choose at least one section')).toBeVisible()
 
+    await expect(drawer.getByRole('checkbox', { name: /^Settings/ })).toHaveCount(0)
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
-    await drawer.getByRole('checkbox', { name: /^Settings/ }).check()
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
     expect(mockApi.callsTo('PUT', `${REST}/admins/a.miller`)[0].body).toEqual({
-      permissions: ['integrations', 'settings'],
+      permissions: ['integrations'],
     })
     await expect(row(page, 'a.miller')).toContainText('Integrations')
     await expect(row(page, 'a.miller')).not.toContainText('Physical phones')
@@ -965,21 +963,19 @@ test.describe('admin control for a limited administrator', () => {
     await page.addInitScript(() => {
       localStorage.setItem('secretkey', JSON.stringify({ user: 'operator', hash: 'e2e-secret' }))
     })
-    mockPermissions(mockApi, ['settings'], 'operator')
-    mockApi.on('GET', `${REST}/settings/languages`, {
-      json: { it: { default: false }, en: { default: true } },
-    })
+    mockPermissions(mockApi, ['integrations'], 'operator')
+    mockApi.allowUnmockedCalls()
   })
 
   test('cannot see the section nor open it', async ({ page, mockApi }) => {
-    await page.goto('./settings')
-    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+    await page.goto('./integrations')
+    await expect(page.getByRole('heading', { name: 'Integrations', level: 1 })).toBeVisible()
     await expect(
       page.getByRole('navigation').getByRole('link', { name: 'Access control' }),
     ).toHaveCount(0)
 
     await page.goto('./admin-control')
-    await expect(page).toHaveURL(/\/nethvoice\/settings$/)
+    await expect(page).toHaveURL(/\/nethvoice\/integrations(\/[a-z-]+)?$/)
     await expect(toasts(page).getByText('Section not available')).toBeVisible()
     expect(mockApi.callsTo('GET', `${REST}/admins`)).toHaveLength(0)
   })

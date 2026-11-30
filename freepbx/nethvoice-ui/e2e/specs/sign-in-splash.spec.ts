@@ -140,19 +140,19 @@ test.describe('sign-in splash', () => {
     await freezeClock(page)
     await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: DEFAULT_CONFIG }))
     const configLoaded = page.waitForResponse('**/nethvoice/config.json')
-    await page.goto('./settings')
+    await page.goto('./account')
     await configLoaded
-    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/settings$/)
+    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/account$/)
     await signIn(page)
 
     const splash = page.getByTestId('sign-in-splash')
     await expect(splash).toBeVisible()
     await page.clock.runFor(SPLASH_MS * 2)
     await expect(splash).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/settings$/)
+    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/account$/)
 
     releaseWizard()
-    await expect(page).toHaveURL(/\/nethvoice\/settings$/)
+    await expect(page).toHaveURL(/\/nethvoice\/account$/)
     await page.clock.resume()
     await expect(splash).toBeHidden()
   })
@@ -196,10 +196,10 @@ test.describe('sign-in splash', () => {
     signedIn,
   }) => {
     void signedIn
-    await page.goto('./settings')
-    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+    await page.goto('./account')
+    await expect(page.getByRole('heading', { name: 'Account settings', exact: true })).toBeVisible()
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Account settings', exact: true })).toBeVisible()
     await page.getByRole('navigation').getByRole('link', { name: 'Dashboard', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
 
