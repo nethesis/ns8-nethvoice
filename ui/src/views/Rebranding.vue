@@ -94,6 +94,20 @@
           />
         </cv-column>
       </cv-row>
+      <cv-row v-if="canRemoveBranding">
+        <cv-column>
+          <NsInlineNotification
+            kind="warning"
+            :title="$t('rebranding.custom_branding_still_applied')"
+            :description="
+              $t('rebranding.custom_branding_still_applied_description')
+            "
+            :actionLabel="$t('rebranding.remove_branding')"
+            @action="showRemoveBrandingModal"
+            :showCloseButton="false"
+          />
+        </cv-column>
+      </cv-row>
       <cv-row v-if="loading.getRebranding">
         <cv-column>
           <cv-tile light>
@@ -959,6 +973,33 @@
         </cv-column>
       </cv-row>
     </template>
+    <NsModal
+      size="default"
+      kind="danger"
+      :visible="isRemoveBrandingModalShown"
+      :isLoading="loading.removeBranding"
+      :primary-button-disabled="loading.removeBranding"
+      @modal-hidden="hideRemoveBrandingModal"
+      @primary-click="removeBranding"
+    >
+      <template slot="title">{{ $t("rebranding.remove_branding") }}</template>
+      <template slot="content">
+        <p>{{ $t("rebranding.remove_branding_warning") }}</p>
+        <NsInlineNotification
+          v-if="error.removeBranding"
+          kind="error"
+          :title="$t('action.set-rebranding')"
+          :description="error.removeBranding"
+          :showCloseButton="false"
+        />
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{
+        $t("rebranding.remove_branding")
+      }}</template>
+    </NsModal>
   </cv-grid>
 </template>
 
@@ -1034,18 +1075,22 @@ export default {
       lastSubmittedRebrandingPayloads: {
         setBrandName: null,
         setRebranding: null,
+        removeBranding: null,
       },
+      isRemoveBrandingModalShown: false,
       savedRebrandingConfig: {},
       isDarkMode: false,
       loading: {
         getRebranding: false,
         setBrandName: false,
         setRebranding: false,
+        removeBranding: false,
       },
       error: {
         getRebranding: "",
         setBrandName: "",
         setRebranding: "",
+        removeBranding: "",
       },
     };
   },
@@ -1179,6 +1224,23 @@ export default {
     },
     nethlinkDockIconUrl() {
       return require("../assets/nethlink_dock_icon.svg");
+    },
+    isStockBranding() {
+      const stock = this.getPayloadDefaults();
+
+      return Object.keys(stock).every((key) => {
+        const value = (this.savedRebrandingConfig[key] || "").trim();
+        return value === "" || value === stock[key];
+      });
+    },
+    canRemoveBranding() {
+      return (
+        !this.rebranding_active &&
+        !this.rebranding_check_failed &&
+        !this.loading.getRebranding &&
+        !this.error.getRebranding &&
+        !this.isStockBranding
+      );
     },
   },
   beforeRouteEnter(to, from, next) {
@@ -1595,6 +1657,21 @@ export default {
           this.savedRebrandingConfig
       );
       this.loading[submissionKey] = false;
+
+      if (submissionKey === "removeBranding") {
+        this.isRemoveBrandingModalShown = false;
+        this.getRebranding();
+      }
+    },
+    showRemoveBrandingModal() {
+      this.error.removeBranding = "";
+      this.isRemoveBrandingModalShown = true;
+    },
+    hideRemoveBrandingModal() {
+      this.isRemoveBrandingModalShown = false;
+    },
+    removeBranding() {
+      this.submitRebranding(this.getPayloadDefaults(), "removeBranding");
     },
     formatCheckedAt(checkedAt) {
       const date = new Date(checkedAt);
