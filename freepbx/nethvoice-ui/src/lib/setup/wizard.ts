@@ -3,6 +3,7 @@
 
 import * as v from 'valibot'
 import { api } from '@/lib/api/client'
+import { LEGACY_NOT_STARTED_STEP } from '@/lib/setup/steps'
 
 export const WIZARD_STATE_KEY = 'wizardState'
 
@@ -22,7 +23,7 @@ export const parseWizardState = (raw: unknown): WizardState => {
   const rows = v.parse(WizardRowsSchema, raw)
 
   if (rows.length === 0) {
-    return { inProgress: true, legacyStep: 0 }
+    return { inProgress: true, legacyStep: LEGACY_NOT_STARTED_STEP }
   }
   const [row] = rows
 

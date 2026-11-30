@@ -5,6 +5,7 @@ import {
   getPreviousStep,
   getStepForLegacyStep,
   getStepIndex,
+  LEGACY_NOT_STARTED_STEP,
   LEGACY_SUMMARY_STEP,
   SETUP_STEPS,
   type SetupStepId,
@@ -22,7 +23,7 @@ export const isSetupRoute = (routeName: unknown): boolean =>
   (routeName === SETUP_WELCOME_ROUTE || routeName.startsWith(SETUP_STEP_ROUTE_PREFIX))
 
 export const getCurrentSetupRoute = (state: WizardState): NamedRoute =>
-  state.legacyStep > 0
+  state.legacyStep > LEGACY_NOT_STARTED_STEP
     ? { name: `${SETUP_STEP_ROUTE_PREFIX}${getStepForLegacyStep(state.legacyStep).id}` }
     : { name: SETUP_WELCOME_ROUTE }
 

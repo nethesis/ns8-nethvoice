@@ -44,6 +44,22 @@ test.describe('setup wizard: navigation guard', () => {
     await expect(page.getByRole('heading', { name: 'VoIP trunks', level: 1 })).toBeVisible()
   })
 
+  test('sends the app pages to the first step once the setup was started', async ({
+    page,
+    mockApi,
+  }) => {
+    mockWizardState(mockApi, 0)
+
+    for (const path of ['./dashboard', './setup/users']) {
+      await page.goto(path)
+      await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+    }
+    await expect(page.getByRole('heading', { name: 'System settings', level: 1 })).toBeVisible()
+
+    await page.goto('./setup')
+    await expect(page.getByRole('button', { name: 'Start setup' })).toBeVisible()
+  })
+
   test('does not skip ahead of the saved step but allows the previous ones', async ({
     page,
     mockApi,
