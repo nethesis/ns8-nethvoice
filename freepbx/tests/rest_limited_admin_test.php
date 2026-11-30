@@ -16,7 +16,7 @@ const AMPUSERS = [
     'integrator' => 'nethvoice:integrations',
     'userer' => 'nethvoice:users',
     'phoner' => 'nethvoice:phones',
-    'allsections' => 'nethvoice:dashboard;nethvoice:users;nethvoice:trunks;nethvoice:routes;nethvoice:phones;nethvoice:integrations;nethvoice:settings',
+    'allsections' => 'nethvoice:dashboard;nethvoice:users;nethvoice:trunks;nethvoice:routes;nethvoice:phones;nethvoice:integrations',
 ];
 
 class FreePBX {

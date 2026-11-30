@@ -72,7 +72,8 @@
     "switch_to_standard_view": "Passa alla vista standard",
     "enterprise_instance": "Subscription Enterprise",
     "superadmin": "Superamministratore",
-    "limited_access": "Accesso limitato"
+    "limited_access": "Accesso limitato",
+    "advanced_settings": "Impostazioni avanzate"
   },
   "login": {
     "username": "Nome utente",
@@ -1885,22 +1886,7 @@
     "password_server_changed_error": "Inserisci di nuovo la password per connetterti a un server diverso."
   },
   "settings": {
-    "title": "Impostazioni",
-    "advanced_settings": "Impostazioni avanzate",
-    "cannot_load_settings": "Impossibile recuperare le impostazioni",
-    "pbx_language": "Lingua del centralino",
-    "language": "Lingua",
-    "language_helper": "Lingua usata dal centralino per i messaggi di sistema e i messaggi vocali automatici",
-    "language_required": "Scegli una lingua",
-    "language_saved": "Lingua del centralino salvata",
-    "language_saved_description": "La lingua del centralino ora è {language}",
     "cannot_save_language": "Impossibile salvare la lingua del centralino",
-    "admin_password": "Password amministratore",
-    "change_admin_password": "Cambia password amministratore",
-    "current_password": "Password attuale",
-    "new_password": "Nuova password",
-    "confirm_password": "Conferma password",
-    "change_password": "Cambia password",
     "password_requirements": {
       "min_length": "Almeno {minLength} caratteri",
       "uppercase": "Almeno una lettera maiuscola (A-Z)",
@@ -1910,16 +1896,6 @@
       "requirement_met": "Requisito soddisfatto",
       "requirement_not_met": "Requisito non soddisfatto"
     },
-    "current_password_required": "Inserisci la password attuale",
-    "current_password_wrong": "La password attuale non è corretta",
-    "new_password_required": "Inserisci la nuova password",
-    "new_password_requirements_not_met": "La password non soddisfa i requisiti",
-    "new_password_must_be_different": "La nuova password deve essere diversa da quella attuale",
-    "confirm_password_required": "Conferma la nuova password",
-    "passwords_do_not_match": "Le password non coincidono",
-    "admin_password_changed": "Password aggiornata",
-    "admin_password_changed_description": "La password amministratore è stata aggiornata. Usala dal prossimo accesso.",
-    "cannot_change_admin_password": "Impossibile cambiare la password amministratore",
     "api_keys": {
       "api_keys": "API key",
       "description": "Le API key permettono ad applicazioni esterne (CRM, gestionali, …) di autenticarsi alle API del centralino per tuo conto senza accesso interattivo. Una key non può mai fare più di quanto permettono i tuoi permessi. Trattale come password.",
@@ -1974,10 +1950,7 @@
       "cannot_copy_description": "Il browser non ha consentito la copia. Copia la key mostrata sopra, poi chiudi.",
       "key_created_warning_title": "Non vedrai più questa key",
       "key_created_warning_description": "Per sicurezza, la key completa viene mostrata una sola volta. Se la perdi, revocala e creane una nuova."
-    },
-    "legacy_admin_password": "Password dell'account admin del vecchio wizard",
-    "legacy_admin_password_description": "L'account admin locale è usato dall'interfaccia precedente e dalle integrazioni legacy.",
-    "legacy_admin_password_changed_description": "La password dell'account admin del vecchio wizard è stata aggiornata"
+    }
   },
   "setup": {
     "progress": "Avanzamento della configurazione",
@@ -2405,11 +2378,10 @@
     "section_description_routes": "Rotte in ingresso e in uscita.",
     "section_description_phones": "Telefoni fisici, modelli e impostazioni di provisioning.",
     "section_description_integrations": "Rubrica, sorgenti video, URL parametrizzati e schede cliente.",
-    "section_description_settings": "Lingua del centralino.",
     "source_local": "Account locale",
     "source_domain": "Gruppo del dominio",
     "source_domain_admin": "Amministratore del dominio",
-    "reason_builtin": "Amministratore predefinito, sempre con accesso a tutte le sezioni. Cambia la sua password in @:{'settings.title'}.",
+    "reason_builtin": "Amministratore predefinito, sempre con accesso a tutte le sezioni. Cambia la sua password in @:{'shell.advanced_settings'}.",
     "reason_own_account": "Non puoi modificare o rimuovere l'account con cui hai effettuato l'accesso.",
     "reason_domain_admin": "Gli amministratori del dominio sono superamministratori, con accesso a tutto. Puoi modificarli dalla pagina Domini e utenti di NethServer 8.",
     "reason_local_account": "Account locale creato nell'interfaccia precedente: il suo accesso non può essere modificato, può solo essere eliminato.",
@@ -2577,7 +2549,9 @@
     "password_changed_description": "La tua password è stata cambiata",
     "cannot_change_password": "Impossibile cambiare password",
     "password_change_disabled": "La modifica della password è disabilitata",
-    "password_change_disabled_external_description": "Il tuo account appartiene a un provider di account esterno. Cambia la password dove è gestito il provider di account."
+    "password_change_disabled_external_description": "Il tuo account appartiene a un provider di account esterno. Cambia la password dove è gestito il provider di account.",
+    "ui_language": "Lingua interfaccia utente",
+    "language": "Lingua"
   },
   "ne_stepper": {
     "step": "Passo"

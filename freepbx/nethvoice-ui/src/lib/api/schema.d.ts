@@ -2950,7 +2950,10 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Set the default system language and tone zone. */
+    /**
+     * Set the default system language and tone zone.
+     * @description Requires the superadmin permission.
+     */
     post: operations['post_settings_defaultlanguage']
     delete?: never
     options?: never
@@ -3948,7 +3951,6 @@ export interface components {
       routes: string
       phones: string
       integrations: string
-      settings: string
     }
     /**
      * @description `superadmin`: member of the domain admins group, above every other administrator; `full_access`: member of `<prefix>-admins`, every section without the operations reserved to the superadmin; otherwise a section.
@@ -3963,20 +3965,12 @@ export interface components {
       | 'routes'
       | 'phones'
       | 'integrations'
-      | 'settings'
     /**
      * @description `full_access` alone, or one or more sections.
      * @enum {string}
      */
     AdminGrant:
-      | 'full_access'
-      | 'dashboard'
-      | 'users'
-      | 'trunks'
-      | 'routes'
-      | 'phones'
-      | 'integrations'
-      | 'settings'
+      'full_access' | 'dashboard' | 'users' | 'trunks' | 'routes' | 'phones' | 'integrations'
     AdminDomainGroup: {
       permission: components['schemas']['AdminPermission']
       /** @description The name as the user domain spells it when the group exists. */
@@ -4070,14 +4064,7 @@ export interface components {
     }
     /** @enum {string} */
     AdminSection:
-      | 'superadmin'
-      | 'dashboard'
-      | 'users'
-      | 'trunks'
-      | 'routes'
-      | 'phones'
-      | 'integrations'
-      | 'settings'
+      'superadmin' | 'dashboard' | 'users' | 'trunks' | 'routes' | 'phones' | 'integrations'
     CurrentAdmin: {
       username: string
       permissions: components['schemas']['AdminSection'][]
@@ -12040,13 +12027,6 @@ export interface operations {
     responses: {
       /** @description Successful response */
       200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description For administrators who are not superadmin, the language contains C0 control characters or DEL. The body is empty. */
-      400: {
         headers: {
           [name: string]: unknown
         }

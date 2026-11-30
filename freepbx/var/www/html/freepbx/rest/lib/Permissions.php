@@ -17,7 +17,7 @@ require_once __DIR__ . '/libSecurity.php';
 
 const NETHVOICE_SUPERADMIN = 'superadmin';
 const NETHVOICE_LOOKUP = 'lookup';
-const NETHVOICE_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+const NETHVOICE_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
 const NETHVOICE_SECTION_PREFIX = 'nethvoice:';
 const NETHVOICE_USERNAME_ATTRIBUTE = 'nethvoice_username';
 const NETHVOICE_PERMISSIONS_ATTRIBUTE = 'nethvoice_permissions';
@@ -121,7 +121,6 @@ const NETHVOICE_PREFIX_RULES = [
     '/cti/paramurls' => 'integrations',
     '/cti/dbconn' => 'integrations',
     '/cti/customer_card' => 'integrations',
-    '/settings' => 'settings',
     '/admins' => NETHVOICE_SUPERADMIN,
 ];
 

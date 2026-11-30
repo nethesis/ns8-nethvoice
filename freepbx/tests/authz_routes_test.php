@@ -18,7 +18,7 @@ use Tancredi\Entity\NethVoiceAuth;
 
 const SECRET = 'server-secret';
 const TANCREDI_SECRET = 'tancredi-secret';
-const INTENTS = ['public', 'superadmin', 'lookup', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+const INTENTS = ['public', 'superadmin', 'lookup', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
 const VERBS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'any', 'map', 'group', 'redirect'];
 
 function check($condition, $message) {

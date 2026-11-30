@@ -75,10 +75,7 @@ test.describe('account, API keys', () => {
     await expect(page.getByRole('textbox', { name: 'Filter API keys' })).toHaveCount(0)
   })
 
-  test('shows the API keys to an administrator without the Settings section', async ({
-    page,
-    mockApi,
-  }) => {
+  test('shows the API keys to an administrator with one section', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['users'], 'alice')
     mockKeys(mockApi)
     await page.goto('./account/api-keys')

@@ -332,6 +332,7 @@ $tests['tells the administrator access of each account'] = function () {
             ['group' => 'nethvoice-admins', 'users' => ['erin', 'gina']],
             ['group' => 'nethvoice3-unknown', 'users' => ['frank']],
             ['group' => 'nethvoicefans', 'users' => ['frank']],
+            ['group' => 'nethvoice3-settings', 'users' => ['alice']],
         ]);
         [$status, $accounts] = usersAdminListAccounts($provider->client());
         check($status === 200, 'list must succeed');

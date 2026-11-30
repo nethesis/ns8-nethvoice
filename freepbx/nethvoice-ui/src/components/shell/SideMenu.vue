@@ -14,7 +14,6 @@ import {
   faNetworkWired as fasNetworkWired,
   faRoute as fasRoute,
   faCubes as fasCubes,
-  faGear as fasGear,
   faShieldHalved as fasShieldHalved,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
@@ -25,7 +24,6 @@ import {
   faNetworkWired as falNetworkWired,
   faRoute as falRoute,
   faCubes as falCubes,
-  faGear as falGear,
   faOfficePhone as falOfficePhone,
   faShieldHalved as falShieldHalved,
 } from '@nethesis/nethesis-light-svg-icons'
@@ -86,13 +84,6 @@ const navigation: MenuItem[] = [
     permission: 'integrations',
     solidIcon: fasCubes,
     lightIcon: falCubes,
-  },
-  {
-    name: 'settings.title',
-    to: 'settings',
-    permission: 'settings',
-    solidIcon: fasGear,
-    lightIcon: falGear,
   },
   {
     name: 'admin_control.title',

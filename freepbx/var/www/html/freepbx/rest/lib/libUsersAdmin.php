@@ -19,7 +19,7 @@ const USERS_ADMIN_MEMBERS_LOCK = '/var/run/nethvoice/users-members.lock';
 const USERS_ADMIN_SYNC_WAIT_MICROSECONDS = 6000000;
 const USERS_ADMIN_SYNC_STEP_MICROSECONDS = 250000;
 const USERS_ADMIN_DISPLAY_NAME_MAX_LENGTH = 50;
-const USERS_ADMIN_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'];
+const USERS_ADMIN_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
 const USERS_ADMIN_GROUP_PREFIX_PATTERN = '/^nethvoice([a-z0-9-]{0,22}[a-z0-9])?$/D';
 const USERS_ADMIN_NETHVOICE_GROUP_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:admins|dashboard|users|trunks|routes|phones|integrations|settings)$/D';
 const USERS_ADMIN_POLICY_ERRORS = [
@@ -378,6 +378,8 @@ function usersAdminRoles(array $groups, ?string $prefix): array
             $role = 'full';
         } elseif (isset($own[$name])) {
             $role = 'sections';
+        } elseif ($prefix !== null && $name === $prefix . '-settings') {
+            continue;
         } elseif (preg_match(USERS_ADMIN_NETHVOICE_GROUP_PATTERN, $name) === 1) {
             $role = 'other';
         } else {

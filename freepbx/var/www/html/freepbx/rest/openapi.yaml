@@ -5497,14 +5497,12 @@ paths:
   /settings/defaultlanguage:
     post:
       summary: Set the default system language and tone zone.
+      description: Requires the superadmin permission.
       tags:
       - Settings
       responses:
         '200':
           description: Successful response
-        '400':
-          description: For administrators who are not superadmin, the language contains
-            C0 control characters or DEL. The body is empty.
         '500':
           description: Internal server error
       operationId: post_settings_defaultlanguage
@@ -7615,7 +7613,6 @@ components:
       - routes
       - phones
       - integrations
-      - settings
       properties:
         full_access:
           type: string
@@ -7631,8 +7628,6 @@ components:
           type: string
         integrations:
           type: string
-        settings:
-          type: string
     AdminPermission:
       type: string
       description: '`superadmin`: member of the domain admins group, above every
@@ -7647,7 +7642,6 @@ components:
       - routes
       - phones
       - integrations
-      - settings
     AdminGrant:
       type: string
       description: '`full_access` alone, or one or more sections.'
@@ -7659,7 +7653,6 @@ components:
       - routes
       - phones
       - integrations
-      - settings
     AdminDomainGroup:
       type: object
       required:
@@ -7903,7 +7896,6 @@ components:
       - routes
       - phones
       - integrations
-      - settings
     CurrentAdmin:
       type: object
       required:

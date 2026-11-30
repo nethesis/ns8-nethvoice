@@ -22,7 +22,6 @@ export const SECTIONS = [
   'routes',
   'phones',
   'integrations',
-  'settings',
 ] as const
 
 export type Section = (typeof SECTIONS)[number]

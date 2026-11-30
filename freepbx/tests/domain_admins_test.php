@@ -407,7 +407,7 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     signIn($f, 'alice', PASSWORD);
     [$status, $data] = $f->admins()->overview('Bob');
     check($status === 200 && $data['prefix'] === 'nethvoice3' && $data['manageable'] === true && $data['reason'] === null, 'unexpected status: ' . json_encode($data));
-    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations', 'settings' => 'nethvoice3-settings'], 'unexpected groups');
+    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations'], 'unexpected groups');
     $admins = array_column($data['admins'], null, 'username');
     check(array_keys($admins) === ['administrator', 'alice', 'Bob', 'dave', 'erin'], 'local accounts must never be listed as administrators: ' . json_encode(array_keys($admins)));
     check($admins['Bob']['source'] === 'domain_admin' && $admins['Bob']['permissions'] === ['superadmin'] && $admins['Bob']['reason'] === 'own_account' && !$admins['Bob']['editable'], 'unexpected own entry');
@@ -419,7 +419,7 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     check($f->admins()->overview('alice')[1]['admins'][1]['reason'] === 'own_account', 'the caller must not edit the own entry');
 
     $byPermission = array_column($data['domain_groups'], null, 'permission');
-    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
+    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
     check($byPermission['superadmin'] === ['permission' => 'superadmin', 'group' => 'domain admins', 'exists' => true, 'members' => ['Bob', 'administrator']], 'unexpected domain admins group: ' . json_encode($byPermission['superadmin']));
     check($byPermission['trunks'] === ['permission' => 'trunks', 'group' => 'nethvoice3-trunks', 'exists' => true, 'members' => ['alice', 'dave']], 'unexpected trunks group');
     check($byPermission['users'] === ['permission' => 'users', 'group' => 'nethvoice3-users', 'exists' => false, 'members' => []], 'a missing group must be told: ' . json_encode($byPermission['users']));
@@ -432,6 +432,14 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     check($data['domain_groups'][1] === ['permission' => 'full_access', 'group' => 'nethvoice3-admins', 'exists' => null, 'members' => null], 'unreadable groups must be unknown');
     $f->url = '';
     check($f->admins()->overview('Bob')[1]['reason'] === 'external', 'no users-admin must mean external');
+    $f->cleanup();
+};
+
+$tests['The group of the removed settings section gives no access'] = function () {
+    $f = new Fixture();
+    check($f->admins()->accessOf(['nethvoice3-settings']) === [], 'the settings group must give nothing');
+    check($f->admins()->accessOf(['nethvoice3-settings', 'nethvoice3-trunks']) === ['trunks'], 'the settings group must be ignored next to a section');
+    check(!in_array('nethvoice3-settings', $f->admins()->groupNames(), true), 'the settings group must not be offered');
     $f->cleanup();
 };
 
@@ -449,10 +457,10 @@ $tests['Admin control sets exactly the groups of the permissions'] = function ()
     check($f->row('alice')['sections'] === domainAdminsSections(NETHVOICE_SECTIONS), 'a signed-in administrator must get every section, not superadmin, at once');
 
     $f->calls = [];
-    check($f->admins()->setPermissions('dave', ['permissions' => ['settings', 'users', 'trunks']], 'admin')[1]['permissions'] === ['users', 'trunks', 'settings'], 'the sections must be in the canonical order');
+    check($f->admins()->setPermissions('dave', ['permissions' => ['integrations', 'users', 'trunks']], 'admin')[1]['permissions'] === ['users', 'trunks', 'integrations'], 'the sections must be in the canonical order');
     check($f->writes() === [
         ['add-group', ['group' => 'nethvoice3-users', 'description' => 'NethVoice voice.example.org: Users section', 'users' => ['dave']]],
-        ['add-group', ['group' => 'nethvoice3-settings', 'description' => 'NethVoice voice.example.org: Settings section', 'users' => ['dave']]],
+        ['add-group', ['group' => 'nethvoice3-integrations', 'description' => 'NethVoice voice.example.org: Integrations section', 'users' => ['dave']]],
     ], 'only the missing groups must be written: ' . json_encode($f->writes()));
     check($f->row('dave') === null, 'no row is created before the sign-in');
     foreach ($f->writes() as [, $payload]) {
@@ -467,7 +475,7 @@ $tests['Admin control sets exactly the groups of the permissions'] = function ()
 
 $tests['Admin control refuses invalid requests and protected accounts without writing'] = function () {
     $f = new Fixture();
-    foreach ([null, [], ['permissions' => []], ['permissions' => ['superadmin']], ['permissions' => ['full_access', 'users']], ['permissions' => ['bogus']], ['permissions' => ['users', 'users']], ['permissions' => ['users'], 'extra' => 1], ['permissions' => 'users'], ['permissions' => ['a' => 'users']], ['permissions' => ['lookup']]] as $body) {
+    foreach ([null, [], ['permissions' => []], ['permissions' => ['superadmin']], ['permissions' => ['full_access', 'users']], ['permissions' => ['bogus']], ['permissions' => ['settings']], ['permissions' => ['users', 'users']], ['permissions' => ['users'], 'extra' => 1], ['permissions' => 'users'], ['permissions' => ['a' => 'users']], ['permissions' => ['lookup']]] as $body) {
         check($f->admins()->setPermissions('alice', $body, 'admin') === domainAdminsError(400, 'invalid_request'), 'accepted: ' . json_encode($body));
     }
     $cases = [

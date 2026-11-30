@@ -205,7 +205,6 @@ test.describe('admin control, two-factor authentication', () => {
             routes: 'nethvoice3-routes',
             phones: 'nethvoice3-phones',
             integrations: 'nethvoice3-integrations',
-            settings: 'nethvoice3-settings',
           },
           manageable: true,
           reason: null,
