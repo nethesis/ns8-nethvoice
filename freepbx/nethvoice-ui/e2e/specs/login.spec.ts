@@ -238,7 +238,7 @@ test.describe('login', () => {
     await expect(page.locator('form').getByText('Cannot sign in', { exact: true })).toBeVisible()
     await expect(
       page.getByText(
-        'Username or password is not correct, or the account is not an administrator.',
+        "Username or password is not correct, or the account can't access the administration.",
       ),
     ).toBeVisible()
     await expect(page.locator('form')).not.toContainText('local')
@@ -292,7 +292,7 @@ test.describe('login', () => {
       remembered: 'a.miller',
     })
     expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(0)
-    await expect(page.getByRole('link', { name: 'Admin control' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Access control' })).toHaveCount(0)
   })
 
   for (const { name, status, json, headers, title, description } of [
@@ -301,7 +301,8 @@ test.describe('login', () => {
       status: 401,
       json: { code: 'invalid_credentials' },
       title: 'Cannot sign in',
-      description: 'Username or password is not correct, or the account is not an administrator.',
+      description:
+        "Username or password is not correct, or the account can't access the administration.",
     },
     {
       name: 'an expired password',
@@ -316,7 +317,7 @@ test.describe('login', () => {
       json: { code: 'account_conflict' },
       title: 'Cannot sign in',
       description:
-        'Your username is reserved or used by a local administrator. Ask the administrator for help.',
+        'Your username is reserved or used by a local account. Ask the administrator for help.',
     },
     {
       name: 'too many attempts, with the wait time',

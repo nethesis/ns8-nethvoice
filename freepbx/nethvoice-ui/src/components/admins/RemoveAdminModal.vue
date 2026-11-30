@@ -83,7 +83,7 @@ function confirmRemove() {
     :visible="visible"
     :title="local ? t('admin_control.delete_local_admin') : t('admin_control.remove_admin')"
     kind="warning"
-    :primary-label="local ? t('common.delete') : t('common.remove')"
+    :primary-label="local ? t('common.delete') : t('admin_control.revoke')"
     :cancel-label="t('common.cancel')"
     primary-button-kind="danger"
     :primary-button-disabled="isLoading"

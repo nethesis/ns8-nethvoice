@@ -700,7 +700,13 @@ function discardChanges() {
           {{ t('common.cancel') }}
         </NeButton>
         <NeButton type="submit" kind="primary" size="lg" :disabled="isLoading" :loading="isLoading">
-          {{ isEdit ? t('common.save') : isConvert ? t('admin_control.convert') : t('common.add') }}
+          {{
+            isEdit
+              ? t('common.save')
+              : isConvert
+                ? t('admin_control.convert')
+                : t('admin_control.grant')
+          }}
         </NeButton>
       </div>
     </form>
