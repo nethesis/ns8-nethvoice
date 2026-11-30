@@ -10,7 +10,9 @@ import {
   getLoginBackgroundLayers,
   getLoginBackgrounds,
   getLoginLogos,
+  getFaviconUrl,
   getNavbarLogos,
+  getQrCodeLogo,
   isRebranded,
 } from '../lib/loginAppearance.ts'
 
@@ -207,4 +209,91 @@ test('a rebranding without navbar logos shows the brand name instead of the stoc
   assert.equal(getNavbarLogos({ ...stockConfig, BRAND_NAME: 'Acme' }), null)
   assert.equal(getNavbarLogos({ ...stockConfig, BRAND_NAME: 'Acme', NAVBAR_LOGO_URL: '  ' }), null)
   assert.equal(getNavbarLogos(undefined), null)
+})
+
+test('custom login logos point to the files saved by the container', () => {
+  assert.deepEqual(
+    getLoginLogos({
+      ...stockConfig,
+      LOGIN_LOGO_URL: 'https://example.com/light.png',
+      LOGIN_LOGO_DARK_URL: 'https://example.com/dark',
+      LOGIN_LOGO_FILE: '/login_logo.png',
+      LOGIN_LOGO_DARK_FILE: '/login_logo_dark.webp',
+    }),
+    { light: '/login_logo.png', dark: '/login_logo_dark.webp' },
+  )
+  assert.deepEqual(
+    getLoginLogos({
+      ...stockConfig,
+      LOGIN_LOGO_DARK_URL: 'https://example.com/dark.jpg',
+      LOGIN_LOGO_DARK_FILE: '/login_logo_dark.jpg',
+    }),
+    { light: '/login_logo_dark.jpg', dark: '/login_logo_dark.jpg' },
+  )
+})
+
+test('the navbar fallback on the login page uses the saved navbar files', () => {
+  assert.deepEqual(
+    getLoginLogos({
+      ...stockConfig,
+      NAVBAR_LOGO_URL: 'https://example.com/navbar.png',
+      NAVBAR_LOGO_FILE: '/navbar_logo.png',
+    }),
+    { light: '/navbar_logo.png', dark: '/navbar_logo.png' },
+  )
+})
+
+test('a custom background points to the saved file', () => {
+  assert.deepEqual(
+    getLoginBackgroundLayers({
+      ...stockConfig,
+      LOGIN_BACKGROUND_URL: 'https://example.com/bg.jpg',
+      LOGIN_BACKGROUND_FILE: '/login_background.jpg',
+    }),
+    {
+      light: "url('/login_background.jpg'), url('/nethvoice-login-bg-light.svg')",
+      dark: "url('/login_background.jpg'), url('/nethvoice-login-bg-dark.svg')",
+    },
+  )
+})
+
+test('a saved file is ignored without its custom url', () => {
+  assert.deepEqual(
+    getLoginLogos({ ...stockConfig, LOGIN_LOGO_FILE: '/login_logo.png' }),
+    STOCK_LOGIN_LOGOS,
+  )
+  assert.deepEqual(
+    getLoginBackgrounds({ ...stockConfig, LOGIN_BACKGROUND_FILE: '/login_background.png' }),
+    DEFAULT_LOGIN_BACKGROUNDS,
+  )
+})
+
+test('the QR code logo is the saved light navbar logo', () => {
+  assert.equal(getQrCodeLogo(stockConfig), '/navbar_logo.svg')
+  assert.equal(getQrCodeLogo(undefined), '/navbar_logo.svg')
+  assert.equal(
+    getQrCodeLogo({
+      ...stockConfig,
+      NAVBAR_LOGO_URL: 'https://example.com/n.png',
+      NAVBAR_LOGO_FILE: '/navbar_logo.png',
+    }),
+    '/navbar_logo.png',
+  )
+})
+
+test('the favicon is the saved file, then the configured url, then the stock icon', () => {
+  assert.equal(getFaviconUrl(stockConfig), '/favicon.ico')
+  assert.equal(getFaviconUrl(undefined), '/favicon.ico')
+  assert.equal(
+    getFaviconUrl({ ...stockConfig, FAVICON_URL: 'https://example.com/f.png' }),
+    'https://example.com/f.png',
+  )
+  assert.equal(
+    getFaviconUrl({
+      ...stockConfig,
+      FAVICON_URL: 'https://example.com/f.png',
+      FAVICON_FILE: '/favicon.png',
+    }),
+    '/favicon.png',
+  )
 })
