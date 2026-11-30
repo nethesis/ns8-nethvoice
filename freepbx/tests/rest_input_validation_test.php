@@ -738,11 +738,12 @@ function fake_curl_exec($ch) {
     $GLOBALS["events"][] = ["post", basename($ch["url"]), $ch["body"]];
     if (in_array($ch["body"]["user"] ?? "", explode(",", (string) getenv("QA_ADD_WEAK")), true)) { return json_encode(["status" => "failure", "message" => "error_password_complexity"]); }
     if (in_array($ch["body"]["user"] ?? "", explode(",", (string) getenv("QA_ADD_FAILS")), true)) { return json_encode(["status" => "failure", "error" => [["error" => "unexpected"]]]); }
+    if (in_array($ch["body"]["user"] ?? "", explode(",", (string) getenv("QA_ADD_CONFLICT")), true)) { return json_encode(["status" => "failure", "error" => [["field" => "user", "error" => "user_already_exists"]]]); }
     return json_encode(["status" => "success"]);
 }
 function usersAdminAssignmentError($username, $caller, $client = null) { return in_array($username, explode(",", (string) getenv("QA_NONMEMBERS")), true) ? [403, ["code" => "not_instance_user"]] : null; }
 function usersAdminAddMembers($client, $usernames) { $GLOBALS["events"][] = ["members", $usernames]; return getenv("QA_MEMBERS_FAIL") !== "1"; }
-function usersAdminPasswordPolicy($client) { return getenv("QA_POLICY") === "1" ? ["strength" => ["enforced" => true, "password_min_length" => 8, "complexity_check" => true]] : null; }
+function usersAdminPasswordPolicy($client) { return match (getenv("QA_POLICY")) { "1" => ["strength" => ["enforced" => true, "password_min_length" => 8, "complexity_check" => true]], "unreadable" => null, default => ["strength" => ["enforced" => false]] }; }
 function usersAdminRemoveCreatedAccount($client, $username) { $GLOBALS["events"][] = ["removeCreated", $username]; return getenv("QA_REMOVE_FAILS") === "1" ? false : true; }
 function usersAdminAccountError($client, $username) { return getenv("QA_LEFT") === "1" ? null : [404, ["code" => "user_not_found"]]; }
 function fake_curl_error($ch) { return ""; }
@@ -931,13 +932,24 @@ foreach ([true, false] as $restricted) {
     check($exitCode === 1 && $problems === [['code' => 'weak_password', 'line' => 1, 'username' => 'qa_weak']] && array_column($posted, 'user') === ['qa_ok'], 'a password against the domain policy reached the user domain: ' . json_encode([$problems, $events]));
 }
 [$exitCode, $problems, $events] = $problemsOf([['qa_weak', 'Weak Example', '211', 'weakpass']], []);
-check($exitCode === 0 && $problems === [], 'without a readable policy the user domain must decide: ' . json_encode($problems));
+check($exitCode === 0 && $problems === [], 'a policy that is not enforced must let the user domain decide: ' . json_encode($problems));
+foreach ([true, false] as $restricted) {
+    [$exitCode, $problems, $events] = $problemsOf([['qa_x', 'QA X', '291', 'abc12345'], ['qa_ok', 'Ok Example', '212', 'Strong-Pass-1']], ['QA_POLICY' => 'unreadable'], $restricted);
+    $posted = array_column(array_filter($events, fn($event) => $event[0] === 'post'), 2);
+    check($exitCode === 1 && $problems === [['code' => 'weak_password', 'line' => 1, 'username' => 'qa_x']] && array_column($posted, 'user') === ['qa_ok'] && !in_array(['getUserID', 'qa_x'], $events, true), 'without a readable policy a weak password reached the user domain: ' . json_encode([$problems, $events]));
+}
 [$exitCode, $problems, $events] = $problemsOf([['qa_bad', 'Bad Example', '213', 'Rejected-Pass-1']], ['QA_ADD_WEAK' => 'qa_bad']);
 check($exitCode === 1 && $problems === [['code' => 'weak_password', 'line' => 1, 'username' => 'qa_bad']] && in_array(['removeCreated', 'qa_bad'], $events, true) && !in_array(['getUserID', 'qa_bad'], $events, true), 'an account refused for its password was left in the user domain: ' . json_encode([$problems, $events]));
 [$exitCode, $problems] = $problemsOf([['qa_bad', 'Bad Example', '213', 'Rejected-Pass-1']], ['QA_ADD_WEAK' => 'qa_bad', 'QA_REMOVE_FAILS' => '1']);
 check($problems === [['code' => 'account_created', 'line' => 1, 'username' => 'qa_bad'], ['code' => 'weak_password', 'line' => 1, 'username' => 'qa_bad']], 'an account that could not be removed was not reported: ' . json_encode($problems));
-[$exitCode, $problems, $events] = $problemsOf([['qa_gen', 'Gen Example', '214']], ['QA_ADD_FAILS' => 'qa_gen', 'QA_LEFT' => '1']);
-check($problems === [['code' => 'account_created', 'line' => 1, 'username' => 'qa_gen'], ['code' => 'create_failed', 'line' => 1, 'username' => 'qa_gen']] && !in_array(['removeCreated', 'qa_gen'], $events, true), 'an account left by a failed creation was removed or not reported: ' . json_encode([$problems, $events]));
+foreach ([true, false] as $restricted) {
+    [$exitCode, $problems, $events] = $problemsOf([['qa_gen', 'Gen Example', '214', 'Strong-Pass-1']], ['QA_ADD_FAILS' => 'qa_gen'], $restricted);
+    check($exitCode === 1 && $problems === [['code' => 'create_failed', 'line' => 1, 'username' => 'qa_gen']] && in_array(['removeCreated', 'qa_gen'], $events, true) && !in_array(['getUserID', 'qa_gen'], $events, true), 'an account left by a failed creation was not removed: ' . json_encode([$problems, $events]));
+}
+[$exitCode, $problems, $events] = $problemsOf([['qa_gen', 'Gen Example', '214']], ['QA_ADD_FAILS' => 'qa_gen', 'QA_REMOVE_FAILS' => '1']);
+check($problems === [['code' => 'account_created', 'line' => 1, 'username' => 'qa_gen'], ['code' => 'create_failed', 'line' => 1, 'username' => 'qa_gen']], 'an account left by a failed creation that could not be removed was not reported: ' . json_encode([$problems, $events]));
+[$exitCode, $problems, $events] = $problemsOf([['qa_race', 'Race Example', '219']], ['QA_ADD_CONFLICT' => 'qa_race'], false);
+check($problems === [['code' => 'create_failed', 'line' => 1, 'username' => 'qa_race']] && !in_array(['removeCreated', 'qa_race'], $events, true), 'an account created by someone else meanwhile was removed: ' . json_encode([$problems, $events]));
 [$exitCode, $problems, $events] = $problemsOf([['qa_out', 'Out Example', '215'], ['qa_in', 'In Example', '216']], ['QA_EXISTING' => 'qa_out,qa_in', 'QA_NONMEMBERS' => 'qa_out']);
 check($exitCode === 1 && $problems === [['code' => 'not_instance_user', 'line' => 1, 'username' => 'qa_out']] && !in_array(['getUserID', 'qa_out'], $events, true) && in_array(['getUserID', 'qa_in'], $events, true), 'a limited administrator imported a user who is not a member: ' . json_encode([$problems, $events]));
 [$exitCode, $problems, $events] = $problemsOf([['qa_out', 'Out Example', '215'], ['qa_none', 'None Example', '']], ['QA_EXISTING' => 'qa_out,qa_none', 'QA_NONMEMBERS' => 'qa_out'], false);
@@ -946,7 +958,9 @@ check($exitCode === 0 && in_array(['members', ['qa_out']], $events, true), 'the 
 check($exitCode === 1 && $problems === [['code' => 'membership_failed']] && in_array(['getUserID', 'qa_new'], $events, true), 'a new account left out of the members was not reported: ' . json_encode([$problems, $events]));
 [$exitCode, $problems] = $problemsOf([['qa_old', 'Old Example', '218']], ['QA_EXISTING' => 'qa_old', 'QA_MEMBERS_FAIL' => '1'], false);
 check($exitCode === 0 && $problems === [], 'the superadmin import of existing users failed for the members group: ' . json_encode($problems));
-check(csvImportWeakPassword('Abcdef1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === false && csvImportWeakPassword('abcdefg1', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === true && csvImportWeakPassword('Abc1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => false]]) === true && csvImportWeakPassword('abc', ['strength' => ['enforced' => false, 'password_min_length' => 8]]) === false && csvImportWeakPassword('abc', null) === false, 'the password policy is not applied as the user domain does');
+check(csvImportWeakPassword('Abcdef1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === false && csvImportWeakPassword('abcdefg1', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === true && csvImportWeakPassword('Abc1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => false]]) === true && csvImportWeakPassword('abc', ['strength' => ['enforced' => false, 'password_min_length' => 8]]) === false && csvImportWeakPassword('abc', ['strength' => ['enforced' => false]]) === false, 'the password policy is not applied as the user domain does');
+check(csvImportWeakPassword('abc12345', null) && csvImportWeakPassword('Abcdefg1', null) && csvImportWeakPassword('ABCDEFG1!', null) && csvImportWeakPassword('abcdefg1!', null) && csvImportWeakPassword('Abcdefgh!', null) && csvImportWeakPassword('Ab1!', null) && csvImportWeakPassword('Abcdef1 ', null) && !csvImportWeakPassword('Abcdef1!', null) && !csvImportWeakPassword('Zoë-Müller-1', null), 'without a readable policy the rules of the create form are not applied');
+check(csvImportAddUserConflict('{"status":"failure","error":[{"field":"user","error":"user_already_exists"}]}') && !csvImportAddUserConflict('{"status":"failure","error":[{"error":"unexpected"}]}') && !csvImportAddUserConflict(false) && !csvImportAddUserConflict('<html>'), 'an existing account is not recognized in the add-user failure');
 check(csvImportAddUserProblem('{"status":"failure","message":"error_password_history"}') === 'weak_password' && csvImportAddUserProblem('{"status":"failure","error":[{"field":"password","error":"x"}]}') === 'weak_password' && csvImportAddUserProblem('{"status":"failure","error":[{"field":"password"},{"error":"user_already_exists"}]}') === 'create_failed' && csvImportAddUserProblem(false) === 'create_failed' && csvImportAddUserProblem('<html>') === 'create_failed', 'the add-user failures are not classified');
 
 $deviceEvents = fn($events) => array_values(array_filter($events, fn($event) => in_array($event[0], ['createMainExtensionForUser', 'createExtension', 'webrtc', 'nethlink', 'deleteExtension', 'voicemail', 'delMailbox'], true)));

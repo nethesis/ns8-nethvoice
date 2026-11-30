@@ -53,7 +53,7 @@ function csvImportAddUserFailed($k, $username, $message, $response) {
     $GLOBALS['err'] .= "Error creating user ".$username.": ".$message."\n";
     $GLOBALS['usersAdmin'] = $GLOBALS['usersAdmin'] ?? usersAdminDefaultClient();
     $code = csvImportAddUserProblem($response);
-    $left = $code === 'weak_password' ? usersAdminRemoveCreatedAccount($GLOBALS['usersAdmin'], $username) === false : usersAdminAccountError($GLOBALS['usersAdmin'], $username) === null;
+    $left = !csvImportAddUserConflict($response) && usersAdminRemoveCreatedAccount($GLOBALS['usersAdmin'], $username) !== true;
     if ($left) {
         csvImportProblem('account_created', array('line' => $k + 1, 'username' => $username));
     }
