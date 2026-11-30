@@ -19,6 +19,7 @@ REJECTION_WINDOW = 10
 REJECTIONS_PER_SENDER = 10
 MAX_REJECTED_SENDERS = 1024
 MAX_IN_FLIGHT_PER_SENDER = 16
+MAX_WEBHOOKS_IN_FLIGHT = 32
 TRUSTED_FORWARDERS = '127.0.0.1,::1'
 
 
@@ -37,6 +38,7 @@ def create_app(token: str, runtime=None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=lifespan)
     rejected = OrderedDict()
     in_flight = {}
+    total_in_flight = 0
 
     def reject(sender):
         now = time.monotonic()
@@ -62,6 +64,7 @@ def create_app(token: str, runtime=None) -> FastAPI:
     @app.post('/satellite-webhooks/openai')
     @app.post('/satellite-webhooks/grok')
     async def webhook(request: Request):
+        nonlocal total_in_flight
         provider = request.url.path.rsplit('/', 1)[1]
         if provider not in ('openai', 'grok'):
             raise HTTPException(status_code=404, detail='not_found')
@@ -71,10 +74,11 @@ def create_app(token: str, runtime=None) -> FastAPI:
         # accepted from the local Traefik hop.
         sender = (provider, request.client.host if request.client else None)
         concurrent = in_flight.get(sender, 0)
-        if concurrent >= MAX_IN_FLIGHT_PER_SENDER:
+        if concurrent >= MAX_IN_FLIGHT_PER_SENDER or total_in_flight >= MAX_WEBHOOKS_IN_FLIGHT:
             raise HTTPException(status_code=429, detail='webhook_rate_limited',
                                 headers={'Retry-After': '1'})
         in_flight[sender] = concurrent + 1
+        total_in_flight += 1
         try:
             raw = bytearray()
             try:
@@ -92,6 +96,7 @@ def create_app(token: str, runtime=None) -> FastAPI:
             except ValueError:
                 raise reject(sender) from None
         finally:
+            total_in_flight -= 1
             in_flight[sender] -= 1
             if not in_flight[sender]:
                 del in_flight[sender]

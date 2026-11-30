@@ -57,13 +57,15 @@ def test_webhook_rejection_limit_is_per_client_and_expires(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_webhook_limits_concurrent_requests_by_sender(monkeypatch):
+@pytest.mark.parametrize('global_limit, other_status', [(3, 200), (2, 429)])
+async def test_webhook_limits_concurrent_requests(monkeypatch, global_limit, other_status):
     import asyncio
     from types import SimpleNamespace
     from httpx import ASGITransport, AsyncClient
     from voice_agent import runner
 
     monkeypatch.setattr(runner, 'MAX_IN_FLIGHT_PER_SENDER', 2)
+    monkeypatch.setattr(runner, 'MAX_WEBHOOKS_IN_FLIGHT', global_limit)
     webhook = AsyncMock(return_value={'status':'accepted'})
     app = create_app('synthetic-token', SimpleNamespace(sip_lab_enabled=True, webhook=webhook))
     path = '/satellite-webhooks/openai'
@@ -85,11 +87,40 @@ async def test_webhook_limits_concurrent_requests_by_sender(monkeypatch):
                 await asyncio.wait_for(entered.wait(), 1)
                 assert (await sender.post(path)).status_code == 429
                 async with AsyncClient(transport=ASGITransport(app=app, client=('192.0.2.2', 1)), base_url='http://lab') as other:
-                    assert (await other.post(path)).status_code == 200
+                    assert (await other.post('/satellite-webhooks/grok')).status_code == other_status
             finally:
                 release.set()
         assert all(delivery.result().status_code == 200 for delivery in deliveries)
         assert (await sender.post(path)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_webhook_cancellation_releases_global_slot(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from httpx import ASGITransport, AsyncClient
+    from voice_agent import runner
+
+    monkeypatch.setattr(runner, 'MAX_WEBHOOKS_IN_FLIGHT', 1)
+    blocked = asyncio.Event()
+
+    async def delayed_body():
+        blocked.set()
+        await asyncio.Event().wait()
+        yield b'{}'
+
+    webhook = AsyncMock(return_value={'status': 'accepted'})
+    app = create_app('synthetic-token', SimpleNamespace(sip_lab_enabled=True, webhook=webhook))
+    async with AsyncClient(transport=ASGITransport(app=app, client=('192.0.2.1', 1)), base_url='http://lab') as first, \
+               AsyncClient(transport=ASGITransport(app=app, client=('192.0.2.2', 1)), base_url='http://lab') as second:
+        delivery = asyncio.create_task(first.post('/satellite-webhooks/openai', content=delayed_body()))
+        try:
+            await asyncio.wait_for(blocked.wait(), 1)
+            assert (await second.post('/satellite-webhooks/grok')).status_code == 429
+        finally:
+            delivery.cancel()
+            await asyncio.gather(delivery, return_exceptions=True)
+        assert (await second.post('/satellite-webhooks/grok')).status_code == 200
 
 
 def test_published_repository_pins_and_checks_database_identity():
