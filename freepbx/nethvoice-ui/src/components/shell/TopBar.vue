@@ -18,7 +18,6 @@ import {
   faBell,
   faCircleQuestion,
   faClockRotateLeft,
-  faGear,
   faMoon,
   faSun,
   faTableCells,
@@ -48,7 +47,7 @@ const { state: subscriptionState } = useDashboardSubscription()
 const isEnterprise = computed(() => subscriptionState.value.data?.plan === 'enterprise')
 const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
-const { can, isSuperadmin, permissions } = usePermissions()
+const { isSuperadmin, permissions } = usePermissions()
 
 const topBarButtonClasses =
   'flex rounded-full p-2.5 text-secondary-neutral hover:bg-elevation-2 hover:text-primary-neutral transition-colors duration-(--duration-small)'
@@ -83,16 +82,6 @@ const accountMenuOptions = computed(() => [
           label: t('account.title'),
           icon: faCircleUser,
           action: () => router.push({ name: 'account' }),
-        },
-      ]
-    : []),
-  ...(can('settings')
-    ? [
-        {
-          id: 'settings',
-          label: t('settings.title'),
-          icon: faGear,
-          action: () => router.push({ name: 'settings' }),
         },
       ]
     : []),
