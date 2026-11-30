@@ -158,6 +158,25 @@ test("in the SIP lab the drawer has provider fields, the endpoint and the webhoo
   await expect(page.getByText("The API key cannot access this OpenAI project. Check the project ID.")).toHaveCount(2);
 });
 
+test("a save rejected for the project shows the error under the project field", async ({ page }) => {
+  const writes: string[] = [];
+  await mockTrunks(page, { lab: true, trunks: [sip], handle: (path) => {
+    writes.push(path);
+    return { status: 422, json: { error: "provider_project_unverified", field: "openai_project_id" } };
+  } });
+  await page.goto("./#/trunks");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByLabel(/^OpenAI project ID/).fill("proj_other");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const drawer = page.getByRole("dialog");
+  await expect(drawer.getByText("The API key cannot access this OpenAI project. Check the project ID.")).toBeVisible();
+  await expect(drawer.getByText("The request failed. Check the configuration and try again.")).toHaveCount(0);
+  await expect(page.getByLabel(/^OpenAI project ID/)).toHaveValue("proj_other");
+  expect(writes).toEqual(["/trunks/trunk_sip"]);
+  await page.getByLabel(/^OpenAI project ID/).fill("proj_sip");
+  await expect(drawer.getByText("The API key cannot access this OpenAI project. Check the project ID.")).toHaveCount(0);
+});
+
 for (const language of ["en", "it"]) {
   test(`the integrations key says where it is set and whether it is set (${language})`, async ({ page }) => {
     const en = language === "en";

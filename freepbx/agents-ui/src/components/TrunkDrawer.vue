@@ -205,6 +205,21 @@ function errorText(code: string) {
       ? t("error." + code)
       : t("error.request_failed");
 }
+// Whether the drawer shows the field that a server error refers to.
+function fieldShown(field: unknown) {
+  const f = form.value;
+  const digest = f.provider === "grok" && f.sip_auth_mode === "digest";
+  const shown: Record<string, boolean> = {
+    name: true,
+    openai_project_id: showProject.value,
+    grok_phone_number: f.provider === "grok",
+    sip_auth_username: digest,
+    sip_password: digest,
+    api_key: f.provider !== "cleverai",
+    webhook_secret: showWebhook.value,
+  };
+  return typeof field === "string" && shown[field] === true;
+}
 function webhookText(check: unknown) {
   return typeof check === "string" && te("trunkDrawer.webhookCheck." + check)
     ? t("trunkDrawer.webhookCheck." + check)
@@ -314,6 +329,16 @@ async function save() {
         !auth.authorized
       ) {
         session.interrupted(save);
+        return;
+      }
+      // A rejected field, such as a project the key cannot access, is
+      // shown under that field and the drawer stays open.
+      const field = errorDetails(failure).field;
+      if (fieldShown(field)) {
+        errors.value = {
+          ...errors.value,
+          [field as string]: errorText(errorCode(failure)),
+        };
         return;
       }
       throw failure;
