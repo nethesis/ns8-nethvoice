@@ -371,7 +371,9 @@ function satellite_build_agent_dialplan() {
             if ($agent['routable']) {
                 $ext->add($context,'s','',new ext_answer());
                 $ext->add($context,'s','',new ext_set('TIMEOUT(absolute)','35'));
+                $ext->add($context,'s','',new ext_set('VOICE_AGENT_CAPACITY_EXCEEDED','0'));
                 $ext->add($context,'s','',new ext_stasis('voice-agent','caller,'.$agent['agent_id']));
+                $ext->add($context,'s','',new ext_execif('$["${VOICE_AGENT_CAPACITY_EXCEEDED}" = "1"]','Playback','all-circuits-busy-now'));
             }
         }
         $ext->add($context,'s','fallback',new ext_set('TIMEOUT(absolute)','0'));

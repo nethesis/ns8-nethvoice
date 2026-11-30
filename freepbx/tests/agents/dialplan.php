@@ -44,6 +44,9 @@ $ext=new class {
 satellite_get_config_late('asterisk'); // transcription is disabled; agents remain available.
 $render=fn($context,$extension='s')=>array_column($ext->lines[$context][$extension],1);
 assert(in_array('Stasis(voice-agent,caller,receptionist)',$render('voice-agent-receptionist')));
+assert(array_slice($render('voice-agent-receptionist'),-5)===['Set(VOICE_AGENT_CAPACITY_EXCEEDED=0)',
+    'Stasis(voice-agent,caller,receptionist)','ExecIf($["${VOICE_AGENT_CAPACITY_EXCEEDED}" = "1"]?Playback(all-circuits-busy-now))',
+    'Set(TIMEOUT(absolute)=0)','Goto(${VOICE_AGENT_FALLBACK},s,1)']);
 assert(in_array('Set(TIMEOUT(absolute)=35)',$render('voice-agent-receptionist')));
 assert($render('voice-agent-receptionist','T')===['Set(TIMEOUT(absolute)=0)','Goto(${VOICE_AGENT_FALLBACK},s,1)']);
 assert(in_array('Goto(from-did-direct,203,1)',$render(satellite_agent_fallback_context('receptionist','extension:203'))));

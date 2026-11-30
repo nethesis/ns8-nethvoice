@@ -588,6 +588,11 @@ class Runtime:
             call.activity_caller_number, call.called_number = activity
             if not self.capacity_available(binding['adapter']):
                 try:
+                    await asyncio.wait_for(self.controller.set_variable(
+                        channel['id'], 'VOICE_AGENT_CAPACITY_EXCEEDED', '1'), .25)
+                except Exception:
+                    pass  # A missing announcement must not prevent native fallback.
+                try:
                     await asyncio.wait_for(asyncio.to_thread(self.storage.admit, call, capacity_fallback=True), 3)
                 except Exception:
                     self.monitoring.mark_degraded()

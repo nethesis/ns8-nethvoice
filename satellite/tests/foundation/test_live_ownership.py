@@ -24,6 +24,7 @@ async def test_zero_bridge_capacity_records_overload_before_native_fallback(monk
     assert storage.admit.call_args.kwargs == {'capacity_fallback': True}
     runtime.adapter_factory.assert_not_called()
     controller.create_media_channel.assert_not_awaited()
+    controller.set_variable.assert_any_await('test', 'VOICE_AGENT_CAPACITY_EXCEEDED', '1')
     controller.continue_channel.assert_awaited_once_with('test')
 
 
