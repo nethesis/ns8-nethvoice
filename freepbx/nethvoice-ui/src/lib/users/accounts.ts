@@ -17,7 +17,7 @@ export type UsersDomain = {
   reason: UsersDomainReason | null
 }
 
-export type AdminAccess = 'superadmin' | 'sections' | 'other_instance'
+export type AdminAccess = 'superadmin' | 'full_access' | 'sections' | 'other_instance'
 
 export type UserAccount = {
   username: string
@@ -83,7 +83,10 @@ const AccountsSchema = v.array(
     locked: v.optional(v.nullable(v.boolean()), null),
     domain_admin: v.optional(v.nullable(v.boolean()), null),
     admin_access: v.optional(
-      v.fallback(v.nullable(v.picklist(['superadmin', 'sections', 'other_instance'])), null),
+      v.fallback(
+        v.nullable(v.picklist(['superadmin', 'full_access', 'sections', 'other_instance'])),
+        null,
+      ),
       null,
     ),
     member: v.optional(v.nullable(v.boolean()), null),
@@ -201,7 +204,10 @@ export const getAccountRestriction = ({
   if (account?.adminAccess === 'superadmin' || account?.adminAccess === 'other_instance') {
     return 'superadmin_account'
   }
-  if (!isSuperadmin && account?.adminAccess === 'sections') {
+  if (
+    !isSuperadmin &&
+    (account?.adminAccess === 'sections' || account?.adminAccess === 'full_access')
+  ) {
     return 'nethvoice_admin'
   }
   if (!isSuperadmin && (account?.member === false || (!account?.member && mainExtension === ''))) {

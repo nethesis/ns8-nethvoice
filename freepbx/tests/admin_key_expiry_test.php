@@ -144,14 +144,15 @@ function restApp(): \Slim\App {
     $app = AppFactory::create();
     $app->setBasePath('/freepbx/rest');
     $app->get('/me', fn($req, $res) => $res->withStatus(200));
+    $app->get('/trunks', fn($req, $res) => $res->withStatus(200));
     $app->addRoutingMiddleware();
     $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory()));
     $app->addErrorMiddleware(false, false, false);
     return $app;
 }
 
-function restCall(string $user, string $key): ResponseInterface {
-    $request = (new ServerRequestFactory())->createServerRequest('GET', '/freepbx/rest/me')->withHeader('User', $user)->withHeader('Secretkey', $key);
+function restCall(string $user, string $key, string $path = '/me'): ResponseInterface {
+    $request = (new ServerRequestFactory())->createServerRequest('GET', '/freepbx/rest' . $path)->withHeader('User', $user)->withHeader('Secretkey', $key);
     return restApp()->handle($request);
 }
 
@@ -200,11 +201,18 @@ $tests['the key of a domain administrator is accepted for 12 hours and then refu
     $f->cleanup();
 };
 
-$tests['the keys of local administrators never expire'] = function () {
+$tests['the key of the local admin never expires on the routes of the previous wizard and opens no session of the new UI'] = function () {
     $f = new Fixture();
-    check(restCall('admin', sha1('admin' . sha1('Admin-Password-1') . SECRET))->getStatusCode() === 200, 'the local admin must keep working');
-    check(restCall('qa_trunks', sha1('qa_trunks' . sha1('Trunks-Password-1') . SECRET))->getStatusCode() === 200, 'a local limited admin must keep working');
-    check(tancrediCall('admin', sha1('admin' . sha1('Admin-Password-1') . SECRET)) === 200, 'Tancredi must keep accepting the local admin');
+    $admin = sha1('admin' . sha1('Admin-Password-1') . SECRET);
+    check(restCall('admin', $admin, '/trunks')->getStatusCode() === 200, 'the local admin must keep working for the previous wizard');
+    check(restCall('admin', $admin)->getStatusCode() === 403, 'the local admin must not open a session of the new UI');
+    check(tancrediCall('admin', $admin) === 200, 'Tancredi must keep accepting the local admin');
+    $f->local('qa_phones', 'Phones-Password-1', 'nethvoice:phones');
+    foreach (['qa_trunks' => 'Trunks-Password-1', 'qa_phones' => 'Phones-Password-1'] as $user => $password) {
+        $key = sha1($user . sha1($password) . SECRET);
+        check(restCall($user, $key, '/trunks')->getStatusCode() === 403 && restCall($user, $key)->getStatusCode() === 403, "the local limited admin $user must be refused");
+        check(tancrediCall($user, $key) === 403, "Tancredi must refuse the local limited admin $user");
+    }
     $f->cleanup();
 };
 

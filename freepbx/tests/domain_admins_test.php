@@ -40,6 +40,7 @@ class Fixture {
     public string $token = 'invented-token';
     public string $url = 'https://users-admin.example.org/api';
     public ?string $prefix = 'nethvoice3';
+    public ?FakeDirectory $external = null;
     public int $now = 1000000;
     public int $randoms = 0;
     public string $directory;
@@ -99,7 +100,8 @@ class Fixture {
             $this->db, SECRET, $client, $portal, $this->prefix, DOMAIN, 'voice.example.org',
             $this->directory . '/domain-admins.lock', $this->directory . '/signin-failures.json',
             fn() => $this->now,
-            function () { $this->randoms++; return str_repeat(dechex($this->randoms % 16), 40); }
+            function () { $this->randoms++; return str_repeat(dechex($this->randoms % 16), 40); },
+            $this->external
         );
     }
 
@@ -124,6 +126,52 @@ class Fixture {
     }
 }
 
+class FakeDirectory implements DomainAdminsDirectory {
+    public array $reads = [];
+    public bool $down = false;
+
+    public function __construct(public array $accounts, public array $groups, public array $users) {}
+
+    public function authenticate(string $username, string $password): array|false|null {
+        if ($this->down) {
+            return null;
+        }
+        $account = $this->accounts[strtolower($username)] ?? null;
+        return $account === null || $password !== PASSWORD ? false : $account;
+    }
+
+    public function read(array $groupNames): ?array {
+        $this->reads[] = $groupNames;
+        if ($this->down) {
+            return null;
+        }
+        $wanted = array_flip(array_map('strtolower', $groupNames));
+        return ['groups' => array_values(array_filter($this->groups, fn($group) => isset($wanted[strtolower($group['group'])]))), 'users' => $this->users];
+    }
+}
+
+function sambaDirectory(): FakeDirectory {
+    return new FakeDirectory(
+        [
+            'administrator' => ['uid' => 'Administrator', 'groups' => ['Domain Admins', 'Domain Users']],
+            'mario.rossi' => ['uid' => 'mario.rossi', 'groups' => ['NethVoice3-Users', 'Domain Users']],
+            'anna' => ['uid' => 'anna', 'groups' => ['nethvoice3-admins']],
+            'guido' => ['uid' => 'guido', 'groups' => ['Domain Users']],
+        ],
+        [
+            ['group' => 'Domain Admins', 'users' => ['Administrator']],
+            ['group' => 'NethVoice3-Users', 'users' => ['mario.rossi']],
+            ['group' => 'nethvoice3-admins', 'users' => ['anna']],
+            ['group' => 'Domain Users', 'users' => ['Administrator', 'mario.rossi', 'anna', 'guido']],
+        ],
+        [
+            ['user' => 'Administrator', 'display_name' => null, 'locked' => false],
+            ['user' => 'mario.rossi', 'display_name' => 'Mario Rossi', 'locked' => false],
+            ['user' => 'anna', 'display_name' => 'Anna Neri', 'locked' => null],
+        ]
+    );
+}
+
 function signIn(Fixture $f, string $username, string $password, string $address = '192.0.2.10'): array {
     return $f->admins()->signIn(['username' => $username, 'password' => $password], $address);
 }
@@ -143,15 +191,17 @@ $tests['the sections of the group names are the sections of the permissions'] = 
     }
 };
 
-$tests['a local administrator signs in with the key of the previous client'] = function () {
+$tests['local accounts never sign in to the new UI and get the answer of a wrong password'] = function () {
     $f = new Fixture();
-    $result = signIn($f, 'admin', 'Admin-Password-1');
-    check($result === [200, ['user' => 'admin', 'secretkey' => sha1('admin' . sha1('Admin-Password-1') . SECRET), 'permissions' => ['superadmin'], 'source' => 'local'], []], 'unexpected answer: ' . json_encode($result));
-    check(signIn($f, 'qa_trunks', 'Trunks-Password-1')[1]['permissions'] === ['trunks'], 'a local limited administrator must get its sections');
-    foreach ([['admin', 'wrong'], ['qa_trunks', 'Admin-Password-1'], ['fpbxonly', 'Fpbx-Password-1'], ['support-other', PASSWORD], ['Admin', PASSWORD]] as [$user, $password]) {
-        check(signIn($f, $user, $password)[0] === 401, "$user must be refused");
+    $wrong = [401, ['code' => 'invalid_credentials', 'message' => 'Invalid username or password'], []];
+    foreach ([['admin', 'Admin-Password-1'], ['ADMIN', 'Admin-Password-1'], ['admin', 'wrong'], ['qa_trunks', 'Trunks-Password-1'], ['qa_trunks', 'wrong'], ['fpbxonly', 'Fpbx-Password-1'], ['support-abc123', 'Support-Password-1'], ['support-other', PASSWORD]] as [$user, $password]) {
+        check(signIn($f, $user, $password) === $wrong, "$user must get the answer of a wrong password");
     }
     check($f->portalCalls === [] && $f->calls === [], 'local and reserved names must never reach the user domain');
+    for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT * 2; $i++) {
+        check(signIn($f, 'admin', 'Admin-Password-1') === $wrong, 'admin must never be throttled into another answer');
+    }
+    check((new SignInThrottle($f->directory . '/signin-failures.json', fn() => $f->now))->retryAfter('192.0.2.10', 'admin') === null, 'the refused sign-ins of admin must not throttle the login of the previous wizard');
     $f->cleanup();
 };
 
@@ -171,11 +221,12 @@ $tests['a domain administrator signs in with the sections of the groups'] = func
     check($again[1]['secretkey'] === $result[1]['secretkey'] && $f->randoms === 1, 'a second sign-in must reuse the credential');
     check($again[1]['permissions'] === ['routes'] && $f->row('alice')['sections'] === 'nethvoice:routes', 'a second sign-in must refresh the sections');
 
-    foreach (['bob' => 'Bob', 'erin' => 'erin'] as $user => $uid) {
-        $answer = signIn($f, $user, PASSWORD);
-        check($answer[1]['user'] === $uid && $answer[1]['permissions'] === ['superadmin'], "$user must be a superadmin: " . json_encode($answer));
-        check($f->row($uid)['sections'] === 'nethvoice:superadmin', "$user must never get the FreePBX '*' section");
-    }
+    $answer = signIn($f, 'bob', PASSWORD);
+    check($answer[1]['user'] === 'Bob' && $answer[1]['permissions'] === ['superadmin'], 'a domain administrator must be a superadmin: ' . json_encode($answer));
+    check($f->row('Bob')['sections'] === 'nethvoice:superadmin', "a domain administrator must never get the FreePBX '*' section");
+    $answer = signIn($f, 'erin', PASSWORD);
+    check($answer[1]['user'] === 'erin' && $answer[1]['permissions'] === NETHVOICE_SECTIONS, 'a member of <prefix>-admins must get every section and not superadmin: ' . json_encode($answer));
+    check($f->row('erin')['sections'] === domainAdminsSections(NETHVOICE_SECTIONS) && !in_array('superadmin', nethvoicePermissionsFor($f->row('erin')), true), 'full access must be stored as every section');
     $f->cleanup();
 };
 
@@ -220,7 +271,7 @@ $tests['the domain is not asked without a prefix or a users-admin service'] = fu
         $f = new Fixture();
         $f->$property = $value;
         check(signIn($f, 'alice', PASSWORD)[0] === 401 && $f->portalCalls === [], "no $property must disable the domain sign-in");
-        check(signIn($f, 'admin', 'Admin-Password-1')[0] === 200, "no $property must keep the local sign-in");
+        check(signIn($f, 'admin', 'Admin-Password-1')[0] === 401, "no $property must not open the local sign-in");
         $f->cleanup();
     }
 };
@@ -233,7 +284,7 @@ $tests['repeated failures are throttled'] = function () {
     $f->now += 10;
     $throttled = signIn($f, 'Alice', PASSWORD);
     check($throttled[0] === 429 && $throttled[1]['code'] === 'too_many_attempts' && $throttled[2] === ['Retry-After' => '290'], 'unexpected answer: ' . json_encode($throttled));
-    check(signIn($f, 'admin', 'Admin-Password-1')[0] === 200, 'other usernames must not be throttled');
+    check(signIn($f, 'bob', PASSWORD)[0] === 200, 'other usernames must not be throttled');
     check(signIn($f, 'alice', PASSWORD, '192.0.2.11')[0] === 200, 'another address must not be throttled');
     $f->now += DOMAIN_ADMINS_FAILURE_WINDOW;
     check(signIn($f, 'alice', PASSWORD)[0] === 200, 'the throttle must end after the window');
@@ -244,13 +295,14 @@ $tests['repeated failures are throttled'] = function () {
 $tests['usernames outside the valid pattern are refused before the throttle and the lookup'] = function () {
     $f = new Fixture();
     for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT; $i++) {
-        signIn($f, 'admin', 'wrong');
+        signIn($f, 'alice', 'wrong');
     }
-    foreach (['admin  ', ' admin', "admin\t", 'àdmin', 'ädmin', "admin\0", 'ad min'] as $username) {
-        $answer = signIn($f, $username, 'Admin-Password-1');
+    $f->portalCalls = [];
+    foreach (['alice  ', ' alice', "alice\t", 'àlice', 'älice', "alice\0", 'al ice'] as $username) {
+        $answer = signIn($f, $username, PASSWORD);
         check($answer[0] === 400 && $answer[1]['code'] === 'invalid_request', json_encode($username) . ' must be refused, got ' . json_encode($answer));
     }
-    check(signIn($f, 'ADMIN', 'Admin-Password-1')[0] === 429, 'another case of the same account must share its failures');
+    check(signIn($f, 'ALICE', PASSWORD)[0] === 429, 'another case of the same account must share its failures');
     check($f->portalCalls === [], 'refused usernames must not reach the domain');
     $f->cleanup();
 };
@@ -275,22 +327,22 @@ $tests['failures from one address are limited across usernames'] = function () {
     for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ADDRESS; $i++) {
         check(signIn($f, 'sprayed' . $i, 'Common-Password-1', '198.51.100.7')[0] === 401, 'a wrong password must be refused');
     }
-    $throttled = signIn($f, 'admin', 'Admin-Password-1', '198.51.100.7');
+    $throttled = signIn($f, 'bob', PASSWORD, '198.51.100.7');
     check($throttled[0] === 429 && $throttled[2] === ['Retry-After' => '300'], 'too many failures from one address must throttle every username: ' . json_encode($throttled));
-    check(signIn($f, 'admin', 'Admin-Password-1', '198.51.100.8')[0] === 200, 'another address must not be throttled');
+    check(signIn($f, 'bob', PASSWORD, '198.51.100.8')[0] === 200, 'another address must not be throttled');
     $f->now += DOMAIN_ADMINS_FAILURE_WINDOW;
-    check(signIn($f, 'admin', 'Admin-Password-1', '198.51.100.7')[0] === 200, 'the address throttle must end after the window');
+    check(signIn($f, 'bob', PASSWORD, '198.51.100.7')[0] === 200, 'the address throttle must end after the window');
     $f->cleanup();
 };
 
 $tests['failures from many addresses do not lock an account out'] = function () {
     $f = new Fixture();
     for ($i = 0; $i < 50; $i++) {
-        signIn($f, 'admin', 'wrong', '198.51.100.' . $i);
+        signIn($f, 'alice', 'wrong', '198.51.100.' . $i);
     }
-    check(signIn($f, 'admin', 'Admin-Password-1', '203.0.113.1')[0] === 200, 'failures from other addresses must not lock admin out');
+    check(signIn($f, 'alice', PASSWORD, '203.0.113.1')[0] === 200, 'failures from other addresses must not lock alice out');
     $stored = (string) file_get_contents($f->directory . '/signin-failures.json');
-    check(!str_contains($stored, 'admin') && !str_contains($stored, '198.51.100'), 'the failure file must not hold usernames or addresses');
+    check(!str_contains($stored, 'alice') && !str_contains($stored, '198.51.100'), 'the failure file must not hold usernames or addresses');
     $f->cleanup();
 };
 
@@ -302,9 +354,9 @@ $tests['a full failure table drops the oldest entries instead of new failures'] 
     }
     file_put_contents($f->directory . '/signin-failures.json', json_encode($old));
     for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT; $i++) {
-        signIn($f, 'qa_trunks', 'wrong');
+        signIn($f, 'alice', 'wrong');
     }
-    check(signIn($f, 'qa_trunks', 'Trunks-Password-1')[0] === 429, 'new failures must be counted when the table is full');
+    check(signIn($f, 'alice', PASSWORD)[0] === 429, 'new failures must be counted when the table is full');
     $stored = json_decode((string) file_get_contents($f->directory . '/signin-failures.json'), true);
     check(count($stored) === DOMAIN_ADMINS_FAILURES_TRACKED && !isset($stored['x0']) && isset($stored['x' . (DOMAIN_ADMINS_FAILURES_TRACKED - 1)]), 'the oldest entries must be dropped first: ' . count($stored));
     $f->cleanup();
@@ -315,7 +367,7 @@ $tests['sign-in is refused when the failures cannot be recorded'] = function () 
     mkdir($f->directory . '/signin-failures.json');
     check(signIn($f, 'admin', 'Admin-Password-1') === domainAdminsSignInError(503, 'throttle_unavailable'), 'sign-in must fail closed without the failure file');
     rmdir($f->directory . '/signin-failures.json');
-    check(signIn($f, 'admin', 'Admin-Password-1')[0] === 200, 'sign-in must work again with the failure file');
+    check(signIn($f, 'alice', PASSWORD)[0] === 200, 'sign-in must work again with the failure file');
     $f->cleanup();
 };
 
@@ -335,29 +387,48 @@ $tests['invalid sign-in requests are refused before any check'] = function () {
     $f->cleanup();
 };
 
-$tests['Admin control lists local, domain and domain administrator accounts'] = function () {
+$tests['Admin control lists the domain accounts and apart the local administrators of earlier builds'] = function () {
     $f = new Fixture();
+    $f->local('qa_boss', 'Boss-Password-1', 'nethvoice:superadmin');
+    $f->local('mario', 'Mario-Password-1', '*');
+    $f->local('qa_mixed', 'Mixed-Password-1', 'nethvoice:users;cdr');
+    $f->responses['list-users'] = users(['alice', 'Bob', 'carol', 'dave', 'administrator', 'erin', 'admin']);
+    $f->responses['list-groups'] = groups([
+        ['group' => 'domain admins', 'description' => '', 'users' => ['Bob', 'administrator']],
+        ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['alice', 'dave']],
+        ['group' => 'nethvoice3-phones', 'description' => '', 'users' => ['alice']],
+        ['group' => 'nethvoice3-admins', 'description' => '', 'users' => ['erin']],
+        ['group' => 'nethvoice-admins', 'description' => '', 'users' => ['carol']],
+        ['group' => 'sales', 'description' => '', 'users' => ['carol']],
+    ]);
     signIn($f, 'alice', PASSWORD);
-    [$status, $data] = $f->admins()->overview('admin');
+    [$status, $data] = $f->admins()->overview('Bob');
     check($status === 200 && $data['prefix'] === 'nethvoice3' && $data['manageable'] === true && $data['reason'] === null, 'unexpected status: ' . json_encode($data));
-    check($data['groups'] === ['superadmin' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations', 'settings' => 'nethvoice3-settings'], 'unexpected groups');
+    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations', 'settings' => 'nethvoice3-settings'], 'unexpected groups');
     $admins = array_column($data['admins'], null, 'username');
-    check(array_keys($admins) === ['admin', 'administrator', 'alice', 'Bob', 'dave', 'qa_trunks'], 'unexpected admins: ' . json_encode(array_keys($admins)));
-    check($admins['admin'] === ['username' => 'admin', 'display_name' => null, 'source' => 'local', 'permissions' => ['superadmin'], 'groups' => [], 'locked' => null, 'editable' => false, 'removable' => false, 'reason' => 'own_account'], 'unexpected admin');
-    check($admins['qa_trunks']['source'] === 'local' && $admins['qa_trunks']['removable'] === true && $admins['qa_trunks']['editable'] === false && $admins['qa_trunks']['reason'] === 'local_account', 'unexpected local administrator');
-    check($admins['Bob']['source'] === 'domain_admin' && $admins['Bob']['permissions'] === ['superadmin'] && $admins['Bob']['reason'] === 'domain_admin' && !$admins['Bob']['editable'], 'unexpected domain administrator');
+    check(array_keys($admins) === ['administrator', 'alice', 'Bob', 'dave', 'erin'], 'local accounts must never be listed as administrators: ' . json_encode(array_keys($admins)));
+    check($admins['Bob']['source'] === 'domain_admin' && $admins['Bob']['permissions'] === ['superadmin'] && $admins['Bob']['reason'] === 'own_account' && !$admins['Bob']['editable'], 'unexpected own entry');
+    check($admins['administrator']['source'] === 'domain_admin' && $admins['administrator']['reason'] === 'domain_admin' && !$admins['administrator']['editable'] && !$admins['administrator']['removable'], 'a domain administrator must be read-only');
+    check($admins['erin'] === ['username' => 'erin', 'display_name' => 'Erin', 'source' => 'domain', 'permissions' => ['full_access'], 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null], 'a member of <prefix>-admins must have full access: ' . json_encode($admins['erin']));
     check($admins['alice'] === ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['trunks', 'phones'], 'groups' => ['nethvoice3-trunks', 'nethvoice3-phones'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null], 'unexpected domain administrator alice: ' . json_encode($admins['alice']));
     check(!isset($admins['carol']), 'the administrators of another instance must not be listed');
-    check($f->admins()->overview('alice')[1]['admins'][2]['reason'] === 'own_account', 'the caller must not edit the own entry');
-    check($f->admins()->overview('admin')[1]['admins'][0]['reason'] === 'own_account' && $f->admins()->overview('qa_trunks')[1]['admins'][0]['reason'] === 'builtin', 'admin is the built-in administrator');
+    check($data['local_admins'] === [['username' => 'qa_boss', 'permissions' => ['full_access']], ['username' => 'qa_trunks', 'permissions' => ['trunks']]], 'only the local administrators created by the new UI must be listed apart: ' . json_encode($data['local_admins']));
+    check($f->admins()->overview('alice')[1]['admins'][1]['reason'] === 'own_account', 'the caller must not edit the own entry');
+
+    $byPermission = array_column($data['domain_groups'], null, 'permission');
+    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
+    check($byPermission['superadmin'] === ['permission' => 'superadmin', 'group' => 'domain admins', 'exists' => true, 'members' => ['Bob', 'administrator']], 'unexpected domain admins group: ' . json_encode($byPermission['superadmin']));
+    check($byPermission['trunks'] === ['permission' => 'trunks', 'group' => 'nethvoice3-trunks', 'exists' => true, 'members' => ['alice', 'dave']], 'unexpected trunks group');
+    check($byPermission['users'] === ['permission' => 'users', 'group' => 'nethvoice3-users', 'exists' => false, 'members' => []], 'a missing group must be told: ' . json_encode($byPermission['users']));
 
     $f->responses['list-groups'] = reply(500, ['code' => 500]);
-    [, $data] = $f->admins()->overview('admin');
+    [, $data] = $f->admins()->overview('Bob');
     check($data['manageable'] === false && $data['reason'] === 'unavailable', 'an unreachable domain must be unavailable');
     $alice = array_column($data['admins'], null, 'username')['alice'];
     check($alice['source'] === 'domain' && $alice['permissions'] === ['trunks', 'phones'] && $alice['reason'] === 'domain_not_manageable' && !$alice['removable'], 'known domain rows must be read-only: ' . json_encode($alice));
+    check($data['domain_groups'][1] === ['permission' => 'full_access', 'group' => 'nethvoice3-admins', 'exists' => null, 'members' => null], 'unreadable groups must be unknown');
     $f->url = '';
-    check($f->admins()->overview('admin')[1]['reason'] === 'external', 'no users-admin must mean external');
+    check($f->admins()->overview('Bob')[1]['reason'] === 'external', 'no users-admin must mean external');
     $f->cleanup();
 };
 
@@ -365,14 +436,14 @@ $tests['Admin control sets exactly the groups of the permissions'] = function ()
     $f = new Fixture();
     signIn($f, 'alice', PASSWORD);
     $f->calls = [];
-    $result = $f->admins()->setPermissions('ALICE', ['permissions' => ['superadmin']], 'admin');
-    check($result === [200, ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['superadmin'], 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
+    $result = $f->admins()->setPermissions('ALICE', ['permissions' => ['full_access']], 'admin');
+    check($result === [200, ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['full_access'], 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
     check($f->writes() === [
         ['add-group', ['group' => 'nethvoice3-admins', 'description' => 'NethVoice voice.example.org: full access', 'users' => ['alice']]],
         ['alter-group', ['group' => 'nethvoice3-trunks', 'users' => ['dave']]],
         ['alter-group', ['group' => 'nethvoice3-phones', 'users' => []]],
     ], 'unexpected writes: ' . json_encode($f->writes()));
-    check($f->row('alice')['sections'] === 'nethvoice:superadmin', 'a signed-in administrator must get the new permissions at once');
+    check($f->row('alice')['sections'] === domainAdminsSections(NETHVOICE_SECTIONS), 'a signed-in administrator must get every section, not superadmin, at once');
 
     $f->calls = [];
     check($f->admins()->setPermissions('dave', ['permissions' => ['settings', 'users', 'trunks']], 'admin')[1]['permissions'] === ['users', 'trunks', 'settings'], 'the sections must be in the canonical order');
@@ -393,7 +464,7 @@ $tests['Admin control sets exactly the groups of the permissions'] = function ()
 
 $tests['Admin control refuses invalid requests and protected accounts without writing'] = function () {
     $f = new Fixture();
-    foreach ([null, [], ['permissions' => []], ['permissions' => ['superadmin', 'users']], ['permissions' => ['bogus']], ['permissions' => ['users', 'users']], ['permissions' => ['users'], 'extra' => 1], ['permissions' => 'users'], ['permissions' => ['a' => 'users']], ['permissions' => ['lookup']]] as $body) {
+    foreach ([null, [], ['permissions' => []], ['permissions' => ['superadmin']], ['permissions' => ['full_access', 'users']], ['permissions' => ['bogus']], ['permissions' => ['users', 'users']], ['permissions' => ['users'], 'extra' => 1], ['permissions' => 'users'], ['permissions' => ['a' => 'users']], ['permissions' => ['lookup']]] as $body) {
         check($f->admins()->setPermissions('alice', $body, 'admin') === domainAdminsError(400, 'invalid_request'), 'accepted: ' . json_encode($body));
     }
     $cases = [
@@ -434,10 +505,12 @@ $tests['Admin control removes the permissions and signs the administrator out'] 
 
     $f->calls = [];
     check($f->admins()->remove('qa_trunks', 'admin') === [204, null] && $f->row('qa_trunks') === null && $f->calls === [], 'a local administrator must be deleted locally');
-    foreach ([['admin', 'qa_x', 'protected_account'], ['support-abc123', 'admin', 'protected_account'], ['bob', 'admin', 'domain_admin'], ['carol', 'admin', 'user_not_found'], ['admin', 'admin', 'own_account']] as [$target, $caller, $code]) {
+    $f->local('mario', 'Mario-Password-1', '*');
+    $f->local('qa_mixed', 'Mixed-Password-1', 'nethvoice:users;cdr');
+    foreach ([['admin', 'qa_x', 'protected_account'], ['support-abc123', 'admin', 'protected_account'], ['fpbxonly', 'Bob', 'protected_account'], ['mario', 'Bob', 'protected_account'], ['qa_mixed', 'Bob', 'protected_account'], ['bob', 'admin', 'domain_admin'], ['carol', 'admin', 'user_not_found'], ['admin', 'admin', 'own_account']] as [$target, $caller, $code]) {
         check($f->admins()->remove($target, $caller)[1]['code'] === $code, "$target by $caller must be $code");
     }
-    check($f->row('admin') !== null && $f->row('support-abc123') !== null && $f->writes() === [], 'nothing else may change');
+    check($f->row('admin') !== null && $f->row('support-abc123') !== null && $f->row('fpbxonly') !== null && $f->row('mario') !== null && $f->row('qa_mixed') !== null && $f->writes() === [], 'nothing else may change');
     $f->cleanup();
 };
 
@@ -457,7 +530,7 @@ $tests['Admin control creates an account without an extension and grants its per
     check($f->row('zoe') === null && $f->managed() === [], 'no row is created before the sign-in');
 
     $f->calls = [];
-    $result = $f->admins()->create(newAdmin(['username' => 'yuri', 'display_name' => '  Yuri Lane ', 'mail' => '', 'permissions' => ['superadmin']]), 'admin');
+    $result = $f->admins()->create(newAdmin(['username' => 'yuri', 'display_name' => '  Yuri Lane ', 'mail' => '', 'permissions' => ['full_access']]), 'admin');
     check($result[0] === 201 && $result[1]['display_name'] === 'Yuri Lane' && $result[1]['groups'] === ['nethvoice3-admins'], 'unexpected answer: ' . json_encode($result));
     check($f->writes()[0] === ['add-user', ['user' => 'yuri', 'display_name' => 'Yuri Lane', 'password' => PASSWORD, 'locked' => false, 'groups' => []]], 'an empty email must not be sent: ' . json_encode($f->writes()[0]));
     $f->cleanup();
@@ -498,6 +571,8 @@ $tests['Admin control refuses to create invalid, taken or protected accounts wit
         newAdmin(['mail' => 5]),
         newAdmin(['permissions' => []]),
         newAdmin(['permissions' => ['superadmin', 'users']]),
+        newAdmin(['permissions' => ['superadmin']]),
+        newAdmin(['permissions' => ['full_access', 'users']]),
     ];
     foreach ($bodies as $body) {
         check($f->admins()->create($body, 'admin') === domainAdminsError(400, 'invalid_request'), 'accepted: ' . json_encode($body));
@@ -632,6 +707,160 @@ $tests['removing, locking or withdrawing an administrator rotates the administra
     $failing = $f->admins()->onRevoke(function () { throw new RuntimeException('Asterisk is down'); });
     check($failing->remove('qa_phones', 'admin') === [204, null] && $f->row('qa_phones') === null, 'a failed rotation must not block the removal');
     $f->cleanup();
+};
+
+$tests['losing the trunk calls rotates the administrator phone once'] = function () {
+    $f = new Fixture();
+    $revoked = 0;
+    $count = function () use (&$revoked) { $revoked++; };
+    $admins = fn() => $f->admins()->onRevoke($count);
+    signIn($f, 'alice', PASSWORD);
+    check($f->row('alice')['sections'] === 'nethvoice:trunks;nethvoice:phones', 'unexpected sections after the sign-in');
+    check($admins()->setPermissions('alice', ['permissions' => ['users', 'trunks']], 'admin')[0] === 200 && $revoked === 0, 'keeping the trunks section must not rotate');
+    check($admins()->setPermissions('alice', ['permissions' => ['users']], 'admin')[0] === 200 && $f->row('alice')['sections'] === 'nethvoice:users' && $revoked === 1, 'losing the trunk calls must rotate');
+    check($admins()->setPermissions('alice', ['permissions' => ['phones']], 'admin')[0] === 200 && $revoked === 1, 'an administrator without trunk calls must not rotate again');
+
+    check($admins()->sync() === true && $f->row('alice')['sections'] === 'nethvoice:trunks;nethvoice:phones' && $revoked === 1, 'a re-read that adds the trunks section must not rotate');
+    $f->responses['list-groups'] = groups([
+        ['group' => 'domain admins', 'description' => '', 'users' => ['Bob', 'administrator']],
+        ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['dave']],
+        ['group' => 'nethvoice3-phones', 'description' => '', 'users' => ['alice']],
+    ]);
+    check($admins()->sync() === true && $f->row('alice')['sections'] === 'nethvoice:phones' && $revoked === 2, 'a re-read that removes the trunks section must rotate');
+
+    $f->accounts['alice']['groups'] = ['nethvoice3-trunks'];
+    check($admins()->signIn(['username' => 'alice', 'password' => PASSWORD], '192.0.2.10')[0] === 200 && $f->row('alice')['sections'] === 'nethvoice:trunks' && $revoked === 2, 'a sign-in that adds the trunks section must not rotate');
+    $f->accounts['alice']['groups'] = ['nethvoice3-phones'];
+    $admins()->signIn(['username' => 'alice', 'password' => PASSWORD], '192.0.2.10');
+    check($f->row('alice')['sections'] === 'nethvoice:phones' && $revoked === 3, 'a sign-in that removes the trunks section must rotate');
+    $f->cleanup();
+};
+
+$tests['a local administrator of an earlier build is converted to an existing domain user with the same name'] = function () {
+    $f = new Fixture();
+    $f->responses['list-users'] = users(['alice', 'Bob', 'dave', 'qa_trunks']);
+    check($f->admins()->convert('qa_trunks', ['username' => 'qa_trunks', 'permissions' => ['trunks']], 'Bob')[0] === 200, 'the conversion must succeed');
+    check($f->writes() === [['alter-group', ['group' => 'nethvoice3-trunks', 'users' => ['alice', 'dave', 'qa_trunks']]]], 'the domain user must join the section groups: ' . json_encode($f->writes()));
+    check($f->row('qa_trunks') === null, 'the local row must be deleted');
+    $f->accounts['qa_trunks'] = ['uid' => 'qa_trunks', 'groups' => ['nethvoice3-trunks']];
+    check(signIn($f, 'qa_trunks', PASSWORD)[1]['permissions'] === ['trunks'], 'the converted administrator must sign in from the user domain');
+    $f->cleanup();
+};
+
+$tests['a local administrator of an earlier build is converted to a new or another domain user'] = function () {
+    $f = new Fixture();
+    $f->local('qa_boss', 'Boss-Password-1', 'nethvoice:superadmin');
+    $result = $f->admins()->convert('qa_boss', ['username' => 'qa_boss', 'display_name' => 'Boss Hart', 'password' => PASSWORD, 'permissions' => ['full_access']], 'Bob');
+    check($result[0] === 201 && $result[1]['permissions'] === ['full_access'], 'unexpected answer: ' . json_encode($result));
+    check(array_column($f->writes(), 0) === ['add-user', 'add-group'] && $f->writes()[1][1]['group'] === 'nethvoice3-admins', 'the new user must get full access: ' . json_encode($f->writes()));
+    check($f->row('qa_boss') === null, 'the local row must be deleted');
+
+    $f->calls = [];
+    check($f->admins()->convert('qa_trunks', ['username' => 'dave', 'permissions' => ['trunks', 'routes']], 'Bob')[0] === 200 && $f->row('qa_trunks') === null, 'another domain user must replace the local row');
+
+    $f->local('qa_users', 'Users-Password-1', 'nethvoice:users');
+    $f->local('mario', 'Mario-Password-1', '*');
+    $f->calls = [];
+    $cases = [
+        ['admin', ['username' => 'alice', 'permissions' => ['users']], 403, 'protected_account'],
+        ['mario', ['username' => 'alice', 'permissions' => ['users']], 403, 'protected_account'],
+        ['fpbxonly', ['username' => 'alice', 'permissions' => ['users']], 403, 'protected_account'],
+        ['nobody', ['username' => 'alice', 'permissions' => ['users']], 404, 'user_not_found'],
+        ['qa_users', ['username' => 'bob', 'permissions' => ['users']], 403, 'domain_admin'],
+        ['qa_users', ['username' => 'zoe', 'permissions' => ['users']], 404, 'user_not_found'],
+        ['qa_users', ['username' => 'alice', 'permissions' => ['superadmin']], 400, 'invalid_request'],
+        ['qa_users', ['username' => 'alice', 'permissions' => ['users'], 'extra' => 1], 400, 'invalid_request'],
+        ['qa_users', ['username' => 'qa_users', 'display_name' => 'Q', 'password' => '', 'permissions' => ['users']], 400, 'invalid_request'],
+        ['qa_users', ['username' => 'alice', 'display_name' => 'Alice', 'password' => PASSWORD, 'permissions' => ['users']], 409, 'username_taken'],
+    ];
+    foreach ($cases as [$local, $body, $status, $code]) {
+        $result = $f->admins()->convert($local, $body, 'erin');
+        check($result[0] === $status && $result[1]['code'] === $code, "$local must be $code: " . json_encode($result));
+    }
+    check($f->writes() === [] && $f->row('qa_users') !== null && $f->row('admin') !== null && $f->row('mario') !== null, 'a refused conversion must change nothing');
+    $f->url = '';
+    check($f->admins()->convert('qa_users', ['username' => 'alice', 'permissions' => ['users']], 'Bob') === domainAdminsError(409, 'domain_not_manageable') && $f->row('qa_users') !== null, 'an external domain must keep the local row');
+    $f->cleanup();
+};
+
+$tests['Samba names: Domain Admins and groups in another case give the same permissions'] = function () {
+    $f = new Fixture();
+    $f->responses['list-users'] = users(['Administrator', 'mario.rossi', 'anna']);
+    $f->responses['list-groups'] = groups([
+        ['group' => 'Domain Admins', 'description' => '', 'users' => ['Administrator']],
+        ['group' => 'NethVoice3-Trunks', 'description' => '', 'users' => ['mario.rossi']],
+        ['group' => 'Administrators', 'description' => '', 'users' => ['Administrator']],
+    ]);
+    $f->accounts['administrator'] = ['uid' => 'Administrator', 'groups' => ['Domain Admins', 'Administrators']];
+    $f->accounts['mario.rossi'] = ['uid' => 'mario.rossi', 'groups' => ['NethVoice3-Trunks', 'Domain Users']];
+    check(signIn($f, 'administrator', PASSWORD)[1]['permissions'] === ['superadmin'], 'a member of Domain Admins must be the superadmin');
+    check(signIn($f, 'mario.rossi', PASSWORD)[1]['permissions'] === ['trunks'], 'a group in another case must give its section');
+    [, $data] = $f->admins()->overview('Administrator');
+    $admins = array_column($data['admins'], null, 'username');
+    check($admins['mario.rossi']['permissions'] === ['trunks'] && $admins['mario.rossi']['groups'] === ['nethvoice3-trunks'], 'unexpected Samba administrator: ' . json_encode($admins['mario.rossi']));
+    check($data['domain_groups'][0]['group'] === 'Domain Admins' && $data['domain_groups'][4]['group'] === 'NethVoice3-Trunks', 'the group names must be shown as the domain spells them');
+    $f->calls = [];
+    check($f->admins()->setPermissions('anna', ['permissions' => ['trunks']], 'Administrator')[0] === 200, 'a Samba user must get a section');
+    check($f->writes() === [['alter-group', ['group' => 'NethVoice3-Trunks', 'users' => ['mario.rossi', 'anna']]]], 'an existing group must keep its spelling: ' . json_encode($f->writes()));
+    check($f->admins()->setPermissions('administrator', ['permissions' => ['users']], 'mario.rossi')[1]['code'] === 'protected_account', 'Administrator is protected');
+    $f->cleanup();
+};
+
+$tests['an external user domain signs in its administrators and shows them read-only'] = function () {
+    $f = new Fixture();
+    $f->url = '';
+    $f->external = sambaDirectory();
+    $result = signIn($f, 'ADMINISTRATOR', PASSWORD);
+    check($result[0] === 200 && $result[1]['user'] === 'Administrator' && $result[1]['permissions'] === ['superadmin'] && $result[1]['source'] === 'domain', 'a member of Domain Admins must sign in as superadmin: ' . json_encode($result));
+    check(signIn($f, 'mario.rossi', PASSWORD)[1]['permissions'] === ['users'], 'a section group must be read from the external domain');
+    check(signIn($f, 'anna', PASSWORD)[1]['permissions'] === NETHVOICE_SECTIONS, '<prefix>-admins must give full access');
+    check(signIn($f, 'guido', PASSWORD) === [401, ['code' => 'invalid_credentials', 'message' => 'Invalid username or password'], []], 'a user without groups must get the answer of a wrong password');
+    check(signIn($f, 'mario.rossi', 'wrong')[0] === 401 && signIn($f, 'admin', 'Admin-Password-1')[0] === 401, 'wrong passwords and local accounts must be refused');
+    check($f->portalCalls === [] && $f->calls === [], 'an external domain must never reach users-admin');
+    check(array_keys($f->managed()) === ['Administrator', 'anna', 'mario.rossi'], 'unexpected rows: ' . json_encode($f->managed()));
+
+    [$status, $data] = $f->admins()->overview('Administrator');
+    check($status === 200 && $data['manageable'] === false && $data['reason'] === 'external', 'an external domain must be read-only: ' . json_encode($data));
+    $admins = array_column($data['admins'], null, 'username');
+    check(array_keys($admins) === ['Administrator', 'anna', 'mario.rossi'], 'unexpected admins: ' . json_encode(array_keys($admins)));
+    check($admins['mario.rossi'] === ['username' => 'mario.rossi', 'display_name' => 'Mario Rossi', 'source' => 'domain', 'permissions' => ['users'], 'groups' => ['nethvoice3-users'], 'locked' => false, 'editable' => false, 'removable' => false, 'reason' => 'domain_not_manageable'], 'unexpected external administrator: ' . json_encode($admins['mario.rossi']));
+    check($admins['anna']['permissions'] === ['full_access'] && !$admins['anna']['editable'], 'full access must be shown read-only');
+    $byPermission = array_column($data['domain_groups'], null, 'permission');
+    check($byPermission['superadmin']['group'] === 'Domain Admins' && $byPermission['superadmin']['members'] === ['Administrator'], 'unexpected domain admins group');
+    check($byPermission['trunks'] === ['permission' => 'trunks', 'group' => 'nethvoice3-trunks', 'exists' => false, 'members' => []], 'a group the customer did not create must be told');
+    check(!in_array('Domain Users', array_merge(...$f->external->reads), true), 'only the groups of the permissions may be read');
+
+    check($f->admins()->setPermissions('mario.rossi', ['permissions' => ['trunks']], 'Administrator') === domainAdminsError(409, 'domain_not_manageable'), 'an external domain must not be changed');
+    check($f->admins()->remove('mario.rossi', 'Administrator') === domainAdminsError(409, 'domain_not_manageable'), 'an external administrator must not be removed');
+    check($f->admins()->create(newAdmin(), 'Administrator') === domainAdminsError(409, 'domain_not_manageable'), 'an external domain must not get new accounts');
+
+    $f->external->groups[1]['users'] = [];
+    check($f->admins()->sync() === true && $f->row('mario.rossi') === null && $f->row('anna') !== null, 'the re-read must follow the external groups');
+    $f->external->down = true;
+    check(signIn($f, 'anna', PASSWORD)[1]['code'] === 'domain_unavailable', 'an unreachable external domain must be told');
+    check($f->admins()->sync() === false && $f->row('anna') !== null, 'an unreachable external domain must keep the rows within the grace time');
+    check($f->admins()->overview('anna')[1]['domain_groups'][0]['exists'] === null, 'unreadable external groups must be unknown');
+    $f->cleanup();
+};
+
+$tests['the external directory escapes the LDAP filters and reads the entries'] = function () {
+    check(domainDirectoryEscape('a*b(c)\\d' . "\0") === 'a\\2ab\\28c\\29\\5cd\\00', 'unexpected escape: ' . domainDirectoryEscape('a*b(c)\\d' . "\0"));
+    check(domainDirectoryAny('cn', ['domain admins']) === '(cn=domain admins)', 'a single value must not be wrapped');
+    check(domainDirectoryAny('cn', ['Domain Admins', 'x*)(uid=*']) === '(|(cn=Domain Admins)(cn=x\\2a\\29\\28uid=\\2a))', 'unexpected filter: ' . domainDirectoryAny('cn', ['Domain Admins', 'x*)(uid=*']));
+    $entry = ['count' => 2, 'cn' => ['count' => 1, 0 => 'Domain Admins'], 'member' => ['count' => 2, 0 => 'CN=Administrator,CN=Users,DC=ad,DC=example,DC=org', 1 => '']];
+    check(domainDirectoryValue($entry, 'CN') === 'Domain Admins' && domainDirectoryValues($entry, 'member') === ['CN=Administrator,CN=Users,DC=ad,DC=example,DC=org'], 'unexpected values');
+    check(domainDirectoryEntries(['count' => 1, 0 => $entry]) === [$entry] && domainDirectoryEntries(false) === [], 'unexpected entries');
+    $unconfigured = new LdapDomainDirectory('', '389', 'cn=reader', 'x', '', 'ad');
+    check($unconfigured->authenticate('alice', '') === false && $unconfigured->authenticate('alice', PASSWORD) === null && $unconfigured->read(['domain admins']) === null, 'an unconfigured directory must be unavailable and never accept an empty password');
+    $saved = [$_ENV['NETHVOICE_LDAP_HOST'] ?? null, $_ENV['NETHVOICE_LDAP_BASE'] ?? null];
+    unset($_ENV['NETHVOICE_LDAP_HOST'], $_ENV['NETHVOICE_LDAP_BASE']);
+    check(domainDirectoryDefault() === null, 'no LDAP settings must give no directory');
+    $_ENV['NETHVOICE_LDAP_HOST'] = '127.0.0.1';
+    $_ENV['NETHVOICE_LDAP_BASE'] = 'dc=example,dc=org';
+    check(domainDirectoryDefault() instanceof LdapDomainDirectory, 'the LDAP settings must give a directory');
+    foreach (['NETHVOICE_LDAP_HOST', 'NETHVOICE_LDAP_BASE'] as $i => $name) {
+        if ($saved[$i] === null) { unset($_ENV[$name]); } else { $_ENV[$name] = $saved[$i]; }
+    }
 };
 
 $failures = 0;

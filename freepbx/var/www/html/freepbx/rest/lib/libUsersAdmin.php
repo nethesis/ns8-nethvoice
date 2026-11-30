@@ -340,7 +340,7 @@ function usersAdminOwnGroups(?string $prefix): array
     if ($prefix === null) {
         return [];
     }
-    $groups = ['superadmin' => $prefix . '-admins'];
+    $groups = ['full_access' => $prefix . '-admins'];
     foreach (USERS_ADMIN_SECTIONS as $section) {
         $groups[$section] = $prefix . '-' . $section;
     }
@@ -367,7 +367,7 @@ function usersAdminGroups(UsersAdminClient $client): ?array
 function usersAdminRoles(array $groups, ?string $prefix): array
 {
     $own = array_flip(array_map('strtolower', usersAdminOwnGroups($prefix)));
-    $roles = ['domain' => [], 'superadmin' => [], 'sections' => [], 'other' => [], 'privileged' => []];
+    $roles = ['domain' => [], 'full' => [], 'sections' => [], 'other' => [], 'privileged' => []];
     foreach ($groups as $group) {
         $name = strtolower($group['group']);
         if (in_array($name, USERS_ADMIN_PRIVILEGED_GROUPS, true)) {
@@ -375,7 +375,7 @@ function usersAdminRoles(array $groups, ?string $prefix): array
         } elseif ($name === USERS_ADMIN_DOMAIN_ADMINS_GROUP) {
             $role = 'domain';
         } elseif ($name === $prefix . '-admins') {
-            $role = 'superadmin';
+            $role = 'full';
         } elseif (isset($own[$name])) {
             $role = 'sections';
         } elseif (preg_match(USERS_ADMIN_NETHVOICE_GROUP_PATTERN, $name) === 1) {
@@ -393,8 +393,11 @@ function usersAdminRoles(array $groups, ?string $prefix): array
 function usersAdminAccess(array $roles, string $username): ?string
 {
     $username = strtolower($username);
-    if (isset($roles['domain'][$username]) || isset($roles['superadmin'][$username])) {
+    if (isset($roles['domain'][$username])) {
         return 'superadmin';
+    }
+    if (isset($roles['full'][$username])) {
+        return 'full_access';
     }
     if (isset($roles['sections'][$username])) {
         return 'sections';
@@ -475,10 +478,10 @@ function usersAdminProtectedTargetError(UsersAdminClient $client, string $userna
     if (isset($roles['domain'][$username]) || isset($roles['privileged'][$username])) {
         return usersAdminError(403, 'domain_admin');
     }
-    if (isset($roles['superadmin'][$username]) || isset($roles['other'][$username])) {
+    if (isset($roles['other'][$username])) {
         return usersAdminError(403, 'superadmin_account');
     }
-    if (isset($roles['sections'][$username]) && empty($caller['superadmin'])) {
+    if ((isset($roles['full'][$username]) || isset($roles['sections'][$username])) && empty($caller['superadmin'])) {
         return usersAdminError(403, 'nethvoice_admin');
     }
     return null;

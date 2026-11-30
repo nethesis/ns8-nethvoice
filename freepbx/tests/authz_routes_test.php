@@ -37,6 +37,7 @@ $personas = $spec['personas'];
 
 class FreePBX {
     public static array $users = [];
+    public static array $managed = [];
     public static function Database() { return new TestDatabase(); }
 }
 
@@ -48,7 +49,7 @@ class TestDatabase {
     }
     public function execute($args) {
         $sections = FreePBX::$users[$args[0]] ?? null;
-        $this->row = $sections === null ? false : ['username' => $args[0], 'password_sha1' => sha1($args[0]), 'sections' => $sections];
+        $this->row = $sections === null ? false : ['username' => $args[0], 'password_sha1' => sha1($args[0]), 'sections' => $sections] + managedColumns($args[0]);
     }
     public function fetch($mode) { return $this->row; }
 }
@@ -82,7 +83,7 @@ class TestTancrediAuth extends NethVoiceAuth
 {
     protected function findUser(string $username): array {
         $sections = FreePBX::$users[$username] ?? null;
-        return $sections === null ? [] : [['username' => $username, 'password_sha1' => sha1($username), 'sections' => $sections]];
+        return $sections === null ? [] : [['username' => $username, 'password_sha1' => sha1($username), 'sections' => $sections] + managedColumns($username)];
     }
 }
 
@@ -137,10 +138,18 @@ function samplePath(string $pattern): string {
     }, $path);
 }
 
+function managedColumns(string $username): array {
+    $managed = isset(FreePBX::$managed[$username]);
+    return ['nethvoice_managed' => $managed ? $username : null, 'nethvoice_key_issued_at' => $managed ? gmdate('Y-m-d H:i:s') : null];
+}
+
 function expectedAllowed(array $entry, array $persona): bool {
     $intent = (array) $entry['intent'];
     if ($intent === ['public']) {
         return true;
+    }
+    if (!empty($entry['domain_only']) && !empty($persona['local'])) {
+        return false;
     }
     $grants = $persona['grants'];
     if (!$grants) {
@@ -202,8 +211,12 @@ function checkResponse(array $scenario, ResponseInterface $response, string $lab
 
 foreach ($personas as $name => $persona) {
     check(array_key_exists('grants', $persona) && is_array($persona['grants']), "persona $name has no grants");
+    check(empty($persona['managed']) || empty($persona['local']), "persona $name cannot be both managed and local");
     if ($persona['sections'] !== null) {
         FreePBX::$users[$name] = $persona['sections'];
+    }
+    if (!empty($persona['managed'])) {
+        FreePBX::$managed[$name] = true;
     }
 }
 
@@ -220,6 +233,7 @@ foreach ($spec['routes'] as $key => $entry) {
     check(count($intent) === 1 || !array_intersect($intent, ['public', 'superadmin', 'lookup']), "$key: public, superadmin and lookup cannot be combined with sections");
     check(is_string($entry['reason'] ?? null) && $entry['reason'] !== '', "$key: every intent needs a reason");
     check(!array_key_exists('known_finding', $entry) || (is_string($entry['known_finding']) && $entry['known_finding'] !== ''), "$key: a known finding must be described");
+    check(!array_key_exists('domain_only', $entry) || $entry['domain_only'] === true, "$key: domain_only can only be true");
 }
 
 $noJson = [];
@@ -230,7 +244,7 @@ $checks = 0;
 foreach ($spec['routes'] as $key => $entry) {
     [$method, $pattern] = explode(' ', $key, 2);
     $path = samplePath($pattern);
-    $reached = json_decode((string) sendRequest($app, $personas, 'admin', $method, $path)->getBody(), true);
+    $reached = json_decode((string) sendRequest($app, $personas, 'boss', $method, $path)->getBody(), true);
     check(($reached['route'] ?? null) === $key, "$key: the sample path $path reaches " . json_encode($reached['route'] ?? null));
     $mismatches = [];
     foreach ($personas as $name => $persona) {

@@ -22,6 +22,8 @@ const AMPUSERS = [
     'legacy' => 'cdr;queues',
 ];
 
+const MANAGED = ['boss', 'dash', 'setter', 'integrator', 'mixed', 'wildcard', 'star'];
+
 class FreePBX {
     public static function Database() { return new TestDatabase(); }
 }
@@ -35,6 +37,7 @@ class TestDatabase {
     public function execute($args) {
         $this->row = isset(AMPUSERS[$args[0]])
             ? ['username' => $args[0], 'password_sha1' => sha1($args[0]), 'sections' => AMPUSERS[$args[0]]]
+                + (in_array($args[0], MANAGED, true) ? ['nethvoice_managed' => $args[0], 'nethvoice_key_issued_at' => gmdate('Y-m-d H:i:s')] : ['nethvoice_managed' => null, 'nethvoice_key_issued_at' => null])
             : false;
     }
     public function fetch($mode) { return $this->row; }
@@ -197,6 +200,7 @@ $expectedSuperadminOnly = [
     'GET /phones/account/{mac}',
     'GET /users/{username}/password',
     'POST /admins',
+    'POST /admins/{username}/convert',
     'POST /configuration/allowexternalsips/{status:enabled|disabled}',
     'POST /configuration/externalip/{ip}',
     'POST /configuration/localnetworks',
@@ -269,9 +273,13 @@ foreach (['admin', 'boss'] as $user) {
     }
 }
 
-$me = call($app, $factory, 'admin', 'GET', '/me');
+$me = call($app, $factory, 'boss', 'GET', '/me');
 check($me->getStatusCode() === 200, '/me must answer the administrator');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'admin', 'permissions' => ['superadmin']], '/me must return the administrator permissions');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'boss', 'permissions' => ['superadmin']], '/me must return the administrator permissions');
+foreach ([['GET', '/me'], ['GET', '/admins'], ['PUT', '/admins/bob'], ['DELETE', '/admins/bob'], ['POST', '/admins/qa_old/convert']] as [$method, $path]) {
+    $refused = call($app, $factory, 'admin', $method, $path);
+    check($refused->getStatusCode() === 403 && json_decode((string) $refused->getBody(), true) === ['error' => 'Forbidden: invalid user'], "the FreePBX admin account must not reach $method $path of the new UI");
+}
 $me = call($app, $factory, 'mixed', 'GET', '/me');
 check(json_decode((string) $me->getBody(), true) === ['username' => 'mixed', 'permissions' => ['users', 'phones']], '/me must return the granted sections');
 

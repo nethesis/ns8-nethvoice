@@ -10,6 +10,7 @@ import {
   AdminFormSchema,
   buildNewAdmin,
   buildPermissions,
+  convertLocalAdmin,
   createAdmin,
   getAdminCandidates,
   getAdminErrorCode,
@@ -19,6 +20,7 @@ import {
   getAdminSections,
   isFullAccess,
   isReservedUsername,
+  isSuperadminAccess,
   parseAdminControl,
   sortPermissions,
   type AdminAccount,
@@ -27,7 +29,7 @@ import {
 vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn() } }))
 
 const GROUPS = {
-  superadmin: 'nethvoice3-admins',
+  full_access: 'nethvoice3-admins',
   dashboard: 'nethvoice3-dashboard',
   users: 'nethvoice3-users',
   trunks: 'nethvoice3-trunks',
@@ -83,33 +85,62 @@ describe('parseAdminControl', () => {
       admins: [
         rawAdmin({ username: 'b.smith', permissions: ['settings', 'dashboard', 'unknown'] }),
         rawAdmin({
-          username: 'admin',
+          username: 'Administrator',
           display_name: null,
-          source: 'local',
+          source: 'domain_admin',
           permissions: ['superadmin'],
           groups: [],
           locked: null,
           editable: false,
           removable: false,
-          reason: 'builtin',
+          reason: 'domain_admin',
         }),
+      ],
+      domain_groups: [
+        {
+          permission: 'superadmin',
+          group: 'Domain Admins',
+          exists: true,
+          members: ['Administrator'],
+        },
+        { permission: 'full_access', group: 'nethvoice3-admins', exists: false, members: [] },
+        { permission: 'trunks', group: 'nethvoice3-trunks', exists: null, members: null },
+        { permission: 'bogus', group: 'nethvoice3-bogus', exists: true, members: [] },
+      ],
+      local_admins: [
+        { username: 'qa_users', permissions: ['users', 'superadmin', 'unknown'] },
+        { username: 'qa_boss', permissions: ['full_access'] },
       ],
     })
 
     expect(control.prefix).toBe('nethvoice3')
-    expect(control.groups.superadmin).toBe('nethvoice3-admins')
+    expect(control.groups.full_access).toBe('nethvoice3-admins')
     expect(control.reason).toBeNull()
+    expect(control.domainGroups).toEqual([
+      {
+        permission: 'superadmin',
+        group: 'Domain Admins',
+        exists: true,
+        members: ['Administrator'],
+      },
+      { permission: 'full_access', group: 'nethvoice3-admins', exists: false, members: [] },
+      { permission: 'trunks', group: 'nethvoice3-trunks', exists: null, members: null },
+    ])
+    expect(control.localAdmins).toEqual([
+      { username: 'qa_boss', permissions: ['full_access'] },
+      { username: 'qa_users', permissions: ['users'] },
+    ])
     expect(control.admins).toEqual([
       {
-        username: 'admin',
+        username: 'Administrator',
         displayName: '',
-        source: 'local',
+        source: 'domain_admin',
         permissions: ['superadmin'],
         groups: [],
         locked: null,
         editable: false,
         removable: false,
-        reason: 'builtin',
+        reason: 'domain_admin',
       },
       {
         username: 'b.smith',
@@ -137,30 +168,56 @@ describe('parseAdminControl', () => {
     )
   })
 
+  it('reads an answer without the domain groups and the local administrators', () => {
+    const control = parseAdminControl({
+      prefix: 'nethvoice',
+      groups: GROUPS,
+      manageable: true,
+      admins: [],
+    })
+    expect(control.domainGroups).toEqual([])
+    expect(control.localAdmins).toEqual([])
+  })
+
   it('rejects an unexpected answer', () => {
     expect(() => parseAdminControl({ prefix: 'nethvoice', admins: [] })).toThrow()
+    for (const source of ['ldap', 'local']) {
+      expect(() =>
+        parseAdminControl({
+          prefix: 'nethvoice',
+          groups: GROUPS,
+          manageable: true,
+          admins: [rawAdmin({ source })],
+        }),
+      ).toThrow()
+    }
     expect(() =>
       parseAdminControl({
         prefix: 'nethvoice',
-        groups: GROUPS,
+        groups: { ...GROUPS, full_access: undefined, superadmin: 'nethvoice-admins' },
         manageable: true,
-        admins: [rawAdmin({ source: 'ldap' })],
+        admins: [],
       }),
     ).toThrow()
   })
 })
 
 describe('permissions', () => {
-  it('orders the sections and keeps full access alone', () => {
+  it('orders the sections and keeps superadmin and full access alone', () => {
     expect(sortPermissions(['settings', 'users'])).toEqual(['users', 'settings'])
     expect(sortPermissions(['users', 'superadmin'])).toEqual(['superadmin'])
-    expect(isFullAccess(['superadmin'])).toBe(true)
+    expect(sortPermissions(['users', 'full_access'])).toEqual(['full_access'])
+    expect(sortPermissions(['full_access', 'superadmin'])).toEqual(['superadmin'])
+    expect(isSuperadminAccess(['superadmin'])).toBe(true)
+    expect(isSuperadminAccess(['full_access'])).toBe(false)
+    expect(isFullAccess(['full_access'])).toBe(true)
+    expect(isFullAccess(['superadmin'])).toBe(false)
     expect(isFullAccess(['users'])).toBe(false)
     expect(getAdminSections(['superadmin', 'phones'])).toEqual(['phones'])
   })
 
   it('builds the permissions to send from the form', () => {
-    expect(buildPermissions('full', ['users'])).toEqual(['superadmin'])
+    expect(buildPermissions('full', ['users'])).toEqual(['full_access'])
     expect(buildPermissions('sections', ['settings', 'users', 'unknown'])).toEqual([
       'users',
       'settings',
@@ -201,6 +258,7 @@ describe('getAdminCandidates', () => {
         account('Admin'),
         account('support-x'),
         account('e.brown', { adminAccess: 'superadmin' }),
+        account('g.white', { adminAccess: 'full_access' }),
         account('f.green', { adminAccess: 'other_instance' }),
         account('a.miller'),
       ],
@@ -215,6 +273,7 @@ describe('getAdminCandidates', () => {
       ['d.jones', 'superadmin'],
       ['e.brown', 'superadmin'],
       ['f.green', null],
+      ['g.white', null],
       ['support-x', 'reserved'],
     ])
     expect(candidates[0].displayName).toBe('A.MILLER')
@@ -315,12 +374,12 @@ describe('new administrator', () => {
       password: 'Invented-Secret-42!',
       permissions: ['users'],
     })
-    expect(buildNewAdmin({ ...account, email: 'zoe@example.org' }, ['superadmin'])).toEqual({
+    expect(buildNewAdmin({ ...account, email: 'zoe@example.org' }, ['full_access'])).toEqual({
       username: 'z.hart',
       display_name: 'Zoe Hart',
       password: 'Invented-Secret-42!',
       mail: 'zoe@example.org',
-      permissions: ['superadmin'],
+      permissions: ['full_access'],
     })
   })
 
@@ -336,14 +395,26 @@ describe('new administrator', () => {
     expect(api.POST).toHaveBeenCalledWith('/admins', { body })
   })
 
+  it('posts the conversion of a local administrator', async () => {
+    const conversion = { username: 'qa_users', permissions: ['users' as const] }
+    vi.mocked(api.POST).mockResolvedValue({ data: undefined } as never)
+    await convertLocalAdmin('qa_users', conversion)
+    expect(api.POST).toHaveBeenCalledWith('/admins/{username}/convert', {
+      params: { path: { username: 'qa_users' } },
+      body: conversion,
+    })
+  })
+
   it('finds the usernames that cannot be created', () => {
     const accounts = [account('C.Davis')]
-    const admins = [{ ...admin('operator'), source: 'local' as const }, admin('a.miller')]
+    const admins = [admin('a.miller')]
+    const locals = [{ username: 'Operator', permissions: ['dashboard' as const] }]
 
     expect(getNewAdminConflict('c.davis', accounts, admins)).toBe('users.username_already_exists')
-    expect(getNewAdminConflict('operator', accounts, admins)).toBe(
+    expect(getNewAdminConflict('operator', accounts, admins, locals)).toBe(
       'admin_control.username_local_admin',
     )
+    expect(getNewAdminConflict('operator', accounts, admins, locals, 'operator')).toBeNull()
     expect(getNewAdminConflict('a.miller', accounts, admins)).toBe('users.username_already_exists')
     for (const username of ['admin', 'support-team', 'administrator', 'guest']) {
       expect(getNewAdminConflict(username, accounts, admins)).toBe(

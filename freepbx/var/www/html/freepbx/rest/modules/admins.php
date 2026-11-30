@@ -53,3 +53,11 @@ $app->put('/admins/{username}', function (Request $request, Response $response, 
 $app->delete('/admins/{username}', function (Request $request, Response $response, $args) {
     return domainAdminsResponse($response, domainAdminsDefault()->remove((string) $args['username'], domainAdminsCaller($request)));
 });
+
+$app->post('/admins/{username}/convert', function (Request $request, Response $response, $args) {
+    $result = domainAdminsDefault()->convert((string) $args['username'], nethvoiceRequestBody($request), domainAdminsCaller($request));
+    if ($result[0] === 201 && !usersAdminSynchronize()) {
+        error_log('domain-admins: the new administrator ' . ($result[1]['username'] ?? '') . ' is not synchronized with the PBX users yet');
+    }
+    return domainAdminsResponse($response, $result);
+});

@@ -21,6 +21,13 @@ info:
     with 401 and `{ "code": "session_expired" }`.
 
 
+    Local `ampusers` accounts that are not administrators from the user domain (the
+    FreePBX `admin` account of the previous wizard, FreePBX administrators, local
+    administrators created by earlier builds of the new UI) never get a session of
+    the new UI: `/me` and `/admins*` refuse them with 403 `Forbidden: invalid user`,
+    and a local account other than a superadmin is refused on every route.
+
+
     Authentication endpoints (`/login`, `/logout`, `/testauth`) do not require these
     headers.
 
@@ -78,10 +85,12 @@ paths:
   /me:
     get:
       summary: Return the authenticated administrator and the sections he can manage.
-      description: '`superadmin` grants every section and the endpoints reserved to
-        the FreePBX administrator. Requests to a section the administrator cannot
-        manage are rejected with 403 and `{ "message": "Forbidden: missing permission"
-        }`.'
+      description: '`superadmin` (members of the domain admins group of the user
+        domain) grants every section and the endpoints reserved to the superadmin.
+        Members of `<prefix>-admins` (full access) get every section, without the
+        endpoints reserved to the superadmin. Requests to a section the administrator
+        cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission"
+        }`. Local accounts are refused with 403 `Forbidden: invalid user`.'
       tags:
       - Authentication
       responses:
@@ -166,7 +175,8 @@ paths:
                 $ref: '#/components/schemas/SignInError'
         '401':
           description: '`invalid_credentials`, also for valid domain credentials
-            of an account without NethVoice permissions'
+            of an account without NethVoice permissions and for every local account
+            (`admin` included), whatever the password'
           content:
             application/json:
               schema:
@@ -199,11 +209,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SignInError'
-      description: 'Body: `{ "username": "", "password": "" }`. Local administrators
-        (`ampusers`, e.g. `admin`) are checked first. Otherwise the credentials are
-        checked by the user domain: the groups `<prefix>-admins` (full access), `<prefix>-<section>`
-        and the domain admins group of the user domain give the permissions. The
-        shared secret is never returned.'
+      description: 'Body: `{ "username": "", "password": "" }`. Only accounts of the
+        user domain sign in: a local account (`ampusers`, e.g. `admin`) gets the answer
+        of a wrong password, without counting as a failed attempt. The credentials
+        are checked by the user domain (users-admin for a domain of this cluster,
+        LDAP for an external one): the domain admins group of the user domain (`domain
+        admins`, Samba and Active Directory `Domain Admins`, in any case) gives `superadmin`,
+        `<prefix>-admins` (full access) gives every section, `<prefix>-<section>` its
+        section. The shared secret is never returned.'
       operationId: post_signin
       security: []
       requestBody:
@@ -220,9 +233,12 @@ paths:
       - Admins
       responses:
         '200':
-          description: Successful response. When the user domain is not manageable,
-            `admins` holds only what NethVoice knows locally and every domain entry
-            is read-only.
+          description: Successful response. `admins` holds only accounts of the
+            user domain. When the user domain is external (`reason` `external`),
+            the administrators and the groups are read from it and every entry
+            is read-only; when it cannot be read (`unavailable`), `admins` holds
+            only what NethVoice knows locally. `local_admins` lists the local administrators
+            created by earlier builds of the new UI, which can no longer sign in.
           content:
             application/json:
               schema:
@@ -351,7 +367,7 @@ paths:
                 $ref: '#/components/schemas/AdminError'
       operationId: put_admins_username
       description: The account becomes a member of exactly the groups of the given
-        permissions (`superadmin` alone, or one or more sections) and is removed
+        permissions (`full_access` alone, or one or more sections) and is removed
         from the other `<prefix>-*` groups. Missing groups are created. A signed-in
         administrator gets the new permissions with the next request.
       parameters:
@@ -413,14 +429,103 @@ paths:
                 $ref: '#/components/schemas/AdminError'
       operationId: delete_admins_username
       description: A domain account is removed from every `<prefix>-*` group; the
-        account itself is not changed. A local administrator other than `admin`
-        is deleted. In both cases the administrator is signed out at once.
+        account itself is not changed. A local administrator created by an earlier
+        build of the new UI (an `ampusers` row with only `nethvoice:<section>` sections)
+        is deleted; other local accounts, `admin` included, are `protected_account`.
+        In both cases the administrator is signed out at once.
       parameters:
       - name: username
         in: path
         required: true
         schema:
           type: string
+  /admins/{username}/convert:
+    post:
+      summary: Replace a local administrator of an earlier build with a user of the
+        user domain.
+      tags:
+      - Admins
+      responses:
+        '200':
+          description: The existing domain user got the permissions; the local administrator
+            was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccount'
+        '201':
+          description: The new domain user was created with the permissions; the local
+            administrator was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccount'
+        '400':
+          description: '`invalid_request`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '403':
+          description: Missing permission, or `protected_account` (the local account
+            was not created by the new UI), `own_account` or `domain_admin` (the
+            chosen domain user)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '404':
+          description: '`user_not_found`: no such local administrator, or no such
+            domain user'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '409':
+          description: '`username_taken`, `local_account` (another local administrator
+            has the chosen username) or `domain_not_manageable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '422':
+          description: '`invalid_mail` or `password_rejected`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '502':
+          description: '`provider_error` or `account_created`; the local administrator
+            is kept'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '503':
+          description: '`domain_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+      operationId: post_admins_username_convert
+      description: With `password` a new domain user is created, as with `POST /admins`;
+        without it the existing domain user `username` gets the permissions, as
+        with `PUT /admins/{username}`. The domain user may have the same username
+        as the local administrator. The local administrator is deleted only when
+        the permissions were granted.
+      parameters:
+      - name: username
+        in: path
+        required: true
+        description: The local administrator to replace.
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminConvert'
   /contexts:
     get:
       summary: List dialplan contexts available for assignment.
@@ -6275,10 +6380,14 @@ paths:
         it into Asterisk with a PJSIP reload and removes the registrations made with
         the previous one, so a client whose registration is refused asks for a new
         session. The secret also changes when an administrator is removed, locked or
-        loses all sections. FreePBX is reloaded in the background only when something
-        changed that a PJSIP reload cannot apply: `reloading` is then true and
-        registration may fail until the reload completes. The secret must be kept
-        in memory only.'
+        loses all sections, or loses both the trunks section and superadmin. FreePBX
+        is reloaded in the background only when something changed that a PJSIP reload
+        cannot apply: `reloading` is then true and registration may fail until the
+        reload completes. The secret must be kept in memory only. Calls through a
+        trunk (`***<trunk id>*<number>`) skip the outbound routes and are accepted
+        only for the session opened by a superadmin or by an administrator with
+        the trunks section; every other session calls only through the outbound
+        routes.'
       tags:
       - AdminPhone
       requestBody:
@@ -6766,6 +6875,7 @@ components:
             $ref: '#/components/schemas/AdminSection'
         source:
           type: string
+          description: Always `domain`; `local` was returned by earlier builds.
           enum:
           - local
           - domain
@@ -6788,9 +6898,10 @@ components:
           type: string
     AdminGroups:
       type: object
-      description: Name of the user domain group of each permission.
+      description: Name of the user domain group of each permission that NethVoice
+        grants.
       required:
-      - superadmin
+      - full_access
       - dashboard
       - users
       - trunks
@@ -6799,7 +6910,7 @@ components:
       - integrations
       - settings
       properties:
-        superadmin:
+        full_access:
           type: string
         dashboard:
           type: string
@@ -6815,6 +6926,97 @@ components:
           type: string
         settings:
           type: string
+    AdminPermission:
+      type: string
+      description: '`superadmin`: member of the domain admins group, above every
+        other administrator; `full_access`: member of `<prefix>-admins`, every section
+        without the operations reserved to the superadmin; otherwise a section.'
+      enum:
+      - superadmin
+      - full_access
+      - dashboard
+      - users
+      - trunks
+      - routes
+      - phones
+      - integrations
+      - settings
+    AdminGrant:
+      type: string
+      description: '`full_access` alone, or one or more sections.'
+      enum:
+      - full_access
+      - dashboard
+      - users
+      - trunks
+      - routes
+      - phones
+      - integrations
+      - settings
+    AdminDomainGroup:
+      type: object
+      required:
+      - permission
+      - group
+      - exists
+      - members
+      properties:
+        permission:
+          $ref: '#/components/schemas/AdminPermission'
+        group:
+          type: string
+          description: The name as the user domain spells it when the group exists.
+        exists:
+          type: boolean
+          nullable: true
+          description: Null when the groups cannot be read.
+        members:
+          type: array
+          nullable: true
+          items:
+            type: string
+    LocalAdmin:
+      type: object
+      required:
+      - username
+      - permissions
+      properties:
+        username:
+          type: string
+        permissions:
+          type: array
+          description: The access the local administrator had; a local superadmin
+            is shown as `full_access`, the access it gets when converted.
+          items:
+            $ref: '#/components/schemas/AdminGrant'
+    AdminConvert:
+      type: object
+      required:
+      - username
+      - permissions
+      properties:
+        username:
+          type: string
+          description: The domain user that replaces the local administrator; with
+            `password`, the username of the new domain user (pattern `^[a-z][a-z0-9._-]{0,31}$`).
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Required with `password`.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Creates a new domain user.
+        mail:
+          type: string
+        permissions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AdminGrant'
     AdminAccount:
       type: object
       required:
@@ -6835,17 +7037,16 @@ components:
           nullable: true
         source:
           type: string
-          description: '`local`: an `ampusers` administrator; `domain`: a member
-            of the `<prefix>-*` groups; `domain_admin`: a member of the domain admins
-            group, always with full access.'
+          description: '`domain`: a member of the `<prefix>-*` groups; `domain_admin`:
+            a member of the domain admins group, the superadmin. Local administrators
+            are in `local_admins`.'
           enum:
-          - local
           - domain
           - domain_admin
         permissions:
           type: array
           items:
-            $ref: '#/components/schemas/AdminSection'
+            $ref: '#/components/schemas/AdminPermission'
         groups:
           type: array
           description: The `<prefix>-*` groups the account belongs to.
@@ -6866,7 +7067,6 @@ components:
           - builtin
           - own_account
           - domain_admin
-          - local_account
           - domain_not_manageable
           - null
     AdminControl:
@@ -6877,6 +7077,8 @@ components:
       - manageable
       - reason
       - admins
+      - domain_groups
+      - local_admins
       properties:
         prefix:
           type: string
@@ -6896,6 +7098,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminAccount'
+        domain_groups:
+          type: array
+          description: The domain admins group and the `<prefix>-*` groups, whether
+            each exists in the user domain and its members.
+          items:
+            $ref: '#/components/schemas/AdminDomainGroup'
+        local_admins:
+          type: array
+          description: Local administrators created by earlier builds of the new UI;
+            they can no longer sign in and can be converted to a domain user or
+            deleted.
+          items:
+            $ref: '#/components/schemas/LocalAdmin'
     AdminPermissionsUpdate:
       type: object
       required:
@@ -6905,9 +7120,8 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: '`superadmin` alone, or one or more sections.'
           items:
-            $ref: '#/components/schemas/AdminSection'
+            $ref: '#/components/schemas/AdminGrant'
     AdminCreate:
       type: object
       required:
@@ -6935,9 +7149,8 @@ components:
           type: array
           minItems: 1
           uniqueItems: true
-          description: '`superadmin` alone, or one or more sections.'
           items:
-            $ref: '#/components/schemas/AdminSection'
+            $ref: '#/components/schemas/AdminGrant'
     AdminError:
       type: object
       required:
@@ -8695,6 +8908,7 @@ components:
       - sip_port
       - cti_host
       - reloading
+      - trunk_calls
       properties:
         extension:
           type: string
@@ -8719,6 +8933,11 @@ components:
           type: boolean
           description: True when the extension was created or changed and FreePBX
             is reloading.
+        trunk_calls:
+          type: boolean
+          description: True when this session may call through a trunk. False for
+            administrators without the trunks section, and when the new secret could
+            not be applied at once.
     UsersMessage:
       type: object
       properties:
@@ -8766,13 +8985,14 @@ components:
         admin_access:
           type: string
           nullable: true
-          description: 'Administrator permissions of the account: `superadmin` (domain
-            admin or member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>`
-            groups only), `other_instance` (member of the groups of another NethVoice
-            on the same user domain); null when none or when the groups cannot be
-            read.'
+          description: 'Administrator permissions of the account: `superadmin` (member
+            of the domain admins group), `full_access` (member of `<prefix>-admins`),
+            `sections` (member of `<prefix>-<section>` groups only), `other_instance`
+            (member of the groups of another NethVoice on the same user domain); null
+            when none or when the groups cannot be read.'
           enum:
           - superadmin
+          - full_access
           - sections
           - other_instance
           - null

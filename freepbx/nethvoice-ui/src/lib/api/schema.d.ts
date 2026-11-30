@@ -53,7 +53,7 @@ export interface paths {
     }
     /**
      * Return the authenticated administrator and the sections he can manage.
-     * @description `superadmin` grants every section and the endpoints reserved to the FreePBX administrator. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`.
+     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
      */
     get: operations['get_me']
     put?: never
@@ -95,7 +95,7 @@ export interface paths {
     put?: never
     /**
      * Sign in an administrator and return the Secretkey to send from then on.
-     * @description Body: `{ "username": "", "password": "" }`. Local administrators (`ampusers`, e.g. `admin`) are checked first. Otherwise the credentials are checked by the user domain: the groups `<prefix>-admins` (full access), `<prefix>-<section>` and the domain admins group of the user domain give the permissions. The shared secret is never returned.
+     * @description Body: `{ "username": "", "password": "" }`. Only accounts of the user domain sign in: a local account (`ampusers`, e.g. `admin`) gets the answer of a wrong password, without counting as a failed attempt. The credentials are checked by the user domain (users-admin for a domain of this cluster, LDAP for an external one): the domain admins group of the user domain (`domain admins`, Samba and Active Directory `Domain Admins`, in any case) gives `superadmin`, `<prefix>-admins` (full access) gives every section, `<prefix>-<section>` its section. The shared secret is never returned.
      */
     post: operations['post_signin']
     delete?: never
@@ -135,15 +135,35 @@ export interface paths {
     get?: never
     /**
      * Set the permissions of a domain account.
-     * @description The account becomes a member of exactly the groups of the given permissions (`superadmin` alone, or one or more sections) and is removed from the other `<prefix>-*` groups. Missing groups are created. A signed-in administrator gets the new permissions with the next request.
+     * @description The account becomes a member of exactly the groups of the given permissions (`full_access` alone, or one or more sections) and is removed from the other `<prefix>-*` groups. Missing groups are created. A signed-in administrator gets the new permissions with the next request.
      */
     put: operations['put_admins_username']
     post?: never
     /**
      * Remove the administrator permissions of an account.
-     * @description A domain account is removed from every `<prefix>-*` group; the account itself is not changed. A local administrator other than `admin` is deleted. In both cases the administrator is signed out at once.
+     * @description A domain account is removed from every `<prefix>-*` group; the account itself is not changed. A local administrator created by an earlier build of the new UI (an `ampusers` row with only `nethvoice:<section>` sections) is deleted; other local accounts, `admin` included, are `protected_account`. In both cases the administrator is signed out at once.
      */
     delete: operations['delete_admins_username']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins/{username}/convert': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Replace a local administrator of an earlier build with a user of the user domain.
+     * @description With `password` a new domain user is created, as with `POST /admins`; without it the existing domain user `username` gets the permissions, as with `PUT /admins/{username}`. The domain user may have the same username as the local administrator. The local administrator is deleted only when the permissions were granted.
+     */
+    post: operations['post_admins_username_convert']
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -3344,7 +3364,7 @@ export interface paths {
     put?: never
     /**
      * Prepare the administrator phone and return its SIP credentials.
-     * @description Creates the service extension when missing (first free number from 770000 to 770099, then kept in the module kvstore), repairs its WebRTC settings and returns the credentials for the Phone Island in SIP only mode. No Userman user, CTI user or device row is created, so the extension is not listed among users or operators and does not count in the user limit. Calls use the accountcode `nv-admin`. Every call generates a new secret, loads it into Asterisk with a PJSIP reload and removes the registrations made with the previous one, so a client whose registration is refused asks for a new session. The secret also changes when an administrator is removed, locked or loses all sections. FreePBX is reloaded in the background only when something changed that a PJSIP reload cannot apply: `reloading` is then true and registration may fail until the reload completes. The secret must be kept in memory only.
+     * @description Creates the service extension when missing (first free number from 770000 to 770099, then kept in the module kvstore), repairs its WebRTC settings and returns the credentials for the Phone Island in SIP only mode. No Userman user, CTI user or device row is created, so the extension is not listed among users or operators and does not count in the user limit. Calls use the accountcode `nv-admin`. Every call generates a new secret, loads it into Asterisk with a PJSIP reload and removes the registrations made with the previous one, so a client whose registration is refused asks for a new session. The secret also changes when an administrator is removed, locked or loses all sections, or loses both the trunks section and superadmin. FreePBX is reloaded in the background only when something changed that a PJSIP reload cannot apply: `reloading` is then true and registration may fail until the reload completes. The secret must be kept in memory only. Calls through a trunk (`***<trunk id>*<number>`) skip the outbound routes and are accepted only for the session opened by a superadmin or by an administrator with the trunks section; every other session calls only through the outbound routes.
      */
     post: operations['post_adminphone_session']
     delete?: never
@@ -3582,7 +3602,10 @@ export interface components {
       user: string
       secretkey: string
       permissions: components['schemas']['AdminSection'][]
-      /** @enum {string} */
+      /**
+       * @description Always `domain`; `local` was returned by earlier builds.
+       * @enum {string}
+       */
       source: 'local' | 'domain'
     }
     SignInError: {
@@ -3597,9 +3620,9 @@ export interface components {
         | 'throttle_unavailable'
       message?: string
     }
-    /** @description Name of the user domain group of each permission. */
+    /** @description Name of the user domain group of each permission that NethVoice grants. */
     AdminGroups: {
-      superadmin: string
+      full_access: string
       dashboard: string
       users: string
       trunks: string
@@ -3608,15 +3631,65 @@ export interface components {
       integrations: string
       settings: string
     }
+    /**
+     * @description `superadmin`: member of the domain admins group, above every other administrator; `full_access`: member of `<prefix>-admins`, every section without the operations reserved to the superadmin; otherwise a section.
+     * @enum {string}
+     */
+    AdminPermission:
+      | 'superadmin'
+      | 'full_access'
+      | 'dashboard'
+      | 'users'
+      | 'trunks'
+      | 'routes'
+      | 'phones'
+      | 'integrations'
+      | 'settings'
+    /**
+     * @description `full_access` alone, or one or more sections.
+     * @enum {string}
+     */
+    AdminGrant:
+      | 'full_access'
+      | 'dashboard'
+      | 'users'
+      | 'trunks'
+      | 'routes'
+      | 'phones'
+      | 'integrations'
+      | 'settings'
+    AdminDomainGroup: {
+      permission: components['schemas']['AdminPermission']
+      /** @description The name as the user domain spells it when the group exists. */
+      group: string
+      /** @description Null when the groups cannot be read. */
+      exists: boolean | null
+      members: string[] | null
+    }
+    LocalAdmin: {
+      username: string
+      /** @description The access the local administrator had; a local superadmin is shown as `full_access`, the access it gets when converted. */
+      permissions: components['schemas']['AdminGrant'][]
+    }
+    AdminConvert: {
+      /** @description The domain user that replaces the local administrator; with `password`, the username of the new domain user (pattern `^[a-z][a-z0-9._-]{0,31}$`). */
+      username: string
+      /** @description Required with `password`. */
+      display_name?: string
+      /** @description Creates a new domain user. */
+      password?: string
+      mail?: string
+      permissions: components['schemas']['AdminGrant'][]
+    }
     AdminAccount: {
       username: string
       display_name: string | null
       /**
-       * @description `local`: an `ampusers` administrator; `domain`: a member of the `<prefix>-*` groups; `domain_admin`: a member of the domain admins group, always with full access.
+       * @description `domain`: a member of the `<prefix>-*` groups; `domain_admin`: a member of the domain admins group, the superadmin. Local administrators are in `local_admins`.
        * @enum {string}
        */
-      source: 'local' | 'domain' | 'domain_admin'
-      permissions: components['schemas']['AdminSection'][]
+      source: 'domain' | 'domain_admin'
+      permissions: components['schemas']['AdminPermission'][]
       /** @description The `<prefix>-*` groups the account belongs to. */
       groups: string[]
       locked: boolean | null
@@ -3626,13 +3699,7 @@ export interface components {
        * @description Why the account is not editable or not removable.
        * @enum {string|null}
        */
-      reason:
-        | 'builtin'
-        | 'own_account'
-        | 'domain_admin'
-        | 'local_account'
-        | 'domain_not_manageable'
-        | null
+      reason: 'builtin' | 'own_account' | 'domain_admin' | 'domain_not_manageable' | null
     }
     AdminControl: {
       prefix: string
@@ -3642,10 +3709,13 @@ export interface components {
       /** @enum {string|null} */
       reason: 'external' | 'unavailable' | null
       admins: components['schemas']['AdminAccount'][]
+      /** @description The domain admins group and the `<prefix>-*` groups, whether each exists in the user domain and its members. */
+      domain_groups: components['schemas']['AdminDomainGroup'][]
+      /** @description Local administrators created by earlier builds of the new UI; they can no longer sign in and can be converted to a domain user or deleted. */
+      local_admins: components['schemas']['LocalAdmin'][]
     }
     AdminPermissionsUpdate: {
-      /** @description `superadmin` alone, or one or more sections. */
-      permissions: components['schemas']['AdminSection'][]
+      permissions: components['schemas']['AdminGrant'][]
     }
     AdminCreate: {
       username: string
@@ -3654,8 +3724,7 @@ export interface components {
       password: string
       /** @description Optional email address; an empty string sets none. */
       mail?: string
-      /** @description `superadmin` alone, or one or more sections. */
-      permissions: components['schemas']['AdminSection'][]
+      permissions: components['schemas']['AdminGrant'][]
     }
     AdminError: {
       /** @enum {string} */
@@ -4490,6 +4559,8 @@ export interface components {
       cti_host: string
       /** @description True when the extension was created or changed and FreePBX is reloading. */
       reloading: boolean
+      /** @description True when this session may call through a trunk. False for administrators without the trunks section, and when the new secret could not be applied at once. */
+      trunk_calls: boolean
     }
     UsersMessage: {
       message?: string
@@ -4508,10 +4579,10 @@ export interface components {
       /** @description Member of the domain admins group of the user domain; null when the groups cannot be read. */
       domain_admin: boolean | null
       /**
-       * @description Administrator permissions of the account: `superadmin` (domain admin or member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>` groups only), `other_instance` (member of the groups of another NethVoice on the same user domain); null when none or when the groups cannot be read.
+       * @description Administrator permissions of the account: `superadmin` (member of the domain admins group), `full_access` (member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>` groups only), `other_instance` (member of the groups of another NethVoice on the same user domain); null when none or when the groups cannot be read.
        * @enum {string|null}
        */
-      admin_access?: 'superadmin' | 'sections' | 'other_instance' | null
+      admin_access?: 'superadmin' | 'full_access' | 'sections' | 'other_instance' | null
       /** @description Member of the `<prefix>-members` group of this NethVoice, which is created on first use with the users that have a main extension; null when the group cannot be used (no prefix, external or read-only user domain, groups not readable), and then a user of this NethVoice is a user with a main extension. */
       member?: boolean | null
     }
@@ -4887,7 +4958,7 @@ export interface operations {
           'application/json': components['schemas']['SignInError']
         }
       }
-      /** @description `invalid_credentials`, also for valid domain credentials of an account without NethVoice permissions */
+      /** @description `invalid_credentials`, also for valid domain credentials of an account without NethVoice permissions and for every local account (`admin` included), whatever the password */
       401: {
         headers: {
           [name: string]: unknown
@@ -4936,7 +5007,7 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description Successful response. When the user domain is not manageable, `admins` holds only what NethVoice knows locally and every domain entry is read-only. */
+      /** @description Successful response. `admins` holds only accounts of the user domain. When the user domain is external (`reason` `external`), the administrators and the groups are read from it and every entry is read-only; when it cannot be read (`unavailable`), `admins` holds only what NethVoice knows locally. `local_admins` lists the local administrators created by earlier builds of the new UI, which can no longer sign in. */
       200: {
         headers: {
           [name: string]: unknown
@@ -5169,6 +5240,105 @@ export interface operations {
         }
       }
       /** @description `provider_error` */
+      502: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description `domain_unavailable` */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+    }
+  }
+  post_admins_username_convert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The local administrator to replace. */
+        username: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AdminConvert']
+      }
+    }
+    responses: {
+      /** @description The existing domain user got the permissions; the local administrator was deleted. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminAccount']
+        }
+      }
+      /** @description The new domain user was created with the permissions; the local administrator was deleted. */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminAccount']
+        }
+      }
+      /** @description `invalid_request` */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description Missing permission, or `protected_account` (the local account was not created by the new UI), `own_account` or `domain_admin` (the chosen domain user) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description `user_not_found`: no such local administrator, or no such domain user */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description `username_taken`, `local_account` (another local administrator has the chosen username) or `domain_not_manageable` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description `invalid_mail` or `password_rejected` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AdminError']
+        }
+      }
+      /** @description `provider_error` or `account_created`; the local administrator is kept */
       502: {
         headers: {
           [name: string]: unknown

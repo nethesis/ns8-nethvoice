@@ -69,7 +69,7 @@ class NethVoiceAuth implements MiddlewareInterface
         } elseif ($request->hasHeader('Secretkey') && $request->hasHeader('User')) {
             $user = $this->findUser($request->getHeaderLine('User'));
 
-            if (!empty($user) && self::isPhonesAdministrator($user[0]['sections'] ?? '')) {
+            if (!empty($user) && self::isPhonesAdministrator($user[0]['sections'] ?? '') && self::isAllowedAccount($user[0])) {
                 $password_sha1 = $user[0]['password_sha1'];
                 $username = $user[0]['username'];
 
@@ -121,6 +121,11 @@ class NethVoiceAuth implements MiddlewareInterface
         $issued = is_string($issuedAt) && $issuedAt !== '' ? strtotime($issuedAt . ' UTC') : false;
 
         return $issued === false || $now - $issued >= self::ADMIN_KEY_LIFETIME;
+    }
+
+    public static function isAllowedAccount(array $user): bool
+    {
+        return ($user['nethvoice_managed'] ?? null) !== null || self::isSuperAdministrator($user['sections'] ?? '');
     }
 
     public static function isPhonesAdministrator($sections): bool
