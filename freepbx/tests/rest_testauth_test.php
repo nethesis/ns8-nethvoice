@@ -52,6 +52,18 @@ class FakeApp {
     public function __call($method, $args) { $this->routes[strtoupper($method) . ' ' . $args[0]] = $args[1]; }
 }
 
+$twoFactorStatus = [];
+$twoFactorCalls = [];
+
+function testTwoFactor(): TwoFactorClient {
+    return new TwoFactorClient(function (string $method, string $path) {
+        global $twoFactorStatus, $twoFactorCalls;
+        $twoFactorCalls[] = "$method $path";
+        $user = explode('/', $path)[3];
+        return array_key_exists($user, $twoFactorStatus) ? ['status' => 200, 'data' => ['status' => $twoFactorStatus[$user]]] : ['status' => 0];
+    });
+}
+
 function domainAdminsClientAddress($request): string {
     return (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
 }
@@ -61,12 +73,12 @@ mkdir("$sandbox/rest/modules", 0700, true);
 mkdir("$sandbox/admin/libraries", 0700, true);
 define('FAILURES_FILE', "$sandbox/signin-failures.json");
 $source = str_replace(
-    ["__DIR__ . '/../lib/libDomainAdmins.php'", 'domainAdminsSignInThrottle()'],
-    [var_export($rest . '/lib/libDomainAdmins.php', true), 'domainAdminsSignInThrottle(FAILURES_FILE)'],
+    ["__DIR__ . '/../lib/libDomainAdmins.php'", 'domainAdminsSignInThrottle()', 'twoFactorDefault()'],
+    [var_export($rest . '/lib/libDomainAdmins.php', true), 'domainAdminsSignInThrottle(FAILURES_FILE)', 'testTwoFactor()'],
     file_get_contents("$rest/modules/authentication.php"),
     $count
 );
-check($count === 2, "authentication.php: unexpected number of replacements ($count)");
+check($count === 3, "authentication.php: unexpected number of replacements ($count)");
 file_put_contents("$sandbox/rest/modules/authentication.php", $source);
 file_put_contents("$sandbox/rest/config.inc.php", '<?php $config = ["settings" => ["secretkey" => ' . var_export(SECRET, true) . ']];');
 file_put_contents("$sandbox/admin/libraries/ampuser.class.php", '<?php
@@ -105,6 +117,7 @@ function testauth($app, $username, string $password, string $address = '192.0.2.
     }
 }
 
+$twoFactorStatus = ['qa_boss' => false];
 $ok = testauth($app, 'admin', 'Admin-Password-1');
 check($ok->getStatusCode() === 200 && json_decode((string) $ok->getBody(), true) === ['result' => SECRET], 'the superadmin must sign in as before: ' . $ok->getStatusCode());
 check(!file_exists(FAILURES_FILE) || json_decode((string) file_get_contents(FAILURES_FILE), true) === [], 'a successful sign-in must not be counted');
@@ -144,6 +157,16 @@ session_destroy();
 error_reporting($level);
 check($fixated->getStatusCode() === 200 && $regenerated !== '' && $regenerated !== 'qafixatedsession0123456789', 'the session id chosen before the sign-in was kept: ' . $regenerated);
 
+check(!in_array('GET /admin/2fa/admin', $twoFactorCalls, true) && in_array('GET /admin/2fa/qa_boss', $twoFactorCalls, true), 'only accounts other than admin must be checked: ' . json_encode($twoFactorCalls));
+$twoFactorStatus = ['qa_boss' => true];
+$refused = testauth($app, 'qa_boss', 'Boss-Password-1', '192.0.2.60');
+check($refused->getStatusCode() === 403 && json_decode((string) $refused->getBody(), true)['code'] === 'two_factor_enabled' && !str_contains((string) $refused->getBody(), SECRET), 'an account with two-factor authentication must use the new UI: ' . $refused->getStatusCode() . ' ' . $refused->getBody());
+check(testauth($app, 'qa_boss', 'wrong', '192.0.2.60')->getStatusCode() === 401, 'a wrong password must still be a wrong password');
+$twoFactorStatus = [];
+$unknown = testauth($app, 'qa_boss', 'Boss-Password-1', '192.0.2.61');
+check($unknown->getStatusCode() === 503 && json_decode((string) $unknown->getBody(), true)['code'] === 'two_factor_unavailable', 'an unknown two-factor status must refuse the sign-in: ' . $unknown->getStatusCode());
+check(testauth($app, 'admin', 'Admin-Password-1', '192.0.2.62')->getStatusCode() === 200, 'admin must sign in even when the middleware is not reachable');
+
 rename(FAILURES_FILE, FAILURES_FILE . '.saved');
 mkdir(FAILURES_FILE);
 $closed = testauth($app, 'admin', 'Admin-Password-1', '192.0.2.41');
@@ -151,4 +174,4 @@ rmdir(FAILURES_FILE);
 rename(FAILURES_FILE . '.saved', FAILURES_FILE);
 check($closed->getStatusCode() === 503 && json_decode((string) $closed->getBody(), true)['code'] === 'throttle_unavailable', 'a sign-in without the failure file must be refused: ' . $closed->getStatusCode());
 
-echo "PASS: POST /testauth throttles failures per address and account and per address, keeps successful sign-ins, gives the secret only to superadmins\n";
+echo "PASS: POST /testauth throttles failures per address and account and per address, keeps successful sign-ins, gives the secret only to superadmins without two-factor authentication\n";

@@ -56,6 +56,17 @@ describe('toSignInError', () => {
     expect(failure(new TypeError('Failed to fetch'))).toBe('generic')
   })
 
+  it('maps the answers of two-factor authentication', () => {
+    const failure = (error: unknown) => toSignInError(error, null).failure
+
+    expect(failure(apiError(401, { code: 'otp_required' }))).toBe('otp_required')
+    expect(failure(apiError(401, { code: 'invalid_otp' }))).toBe('invalid_otp')
+    expect(failure(apiError(503, { code: 'two_factor_unavailable' }))).toBe(
+      'two_factor_unavailable',
+    )
+    expect(failure(apiError(403, { code: 'otp_required' }))).toBe('generic')
+  })
+
   it('reads the wait time of too many attempts', () => {
     expect(toSignInError(apiError(429), '120').retryAfter).toBe(120)
     expect(toSignInError(apiError(429), null).retryAfter).toBeNull()
@@ -105,6 +116,33 @@ describe('postSignIn', () => {
     expect(new URL(request.url).pathname).toBe('/freepbx/rest/signin')
     expect(request.method).toBe('POST')
     expect(await request.json()).toEqual({ username: 'admin', password: 'Password,1' })
+  })
+
+  it('sends the verification code only when there is one', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            user: 'a.miller',
+            secretkey: 'c'.repeat(40),
+            permissions: ['users'],
+            source: 'domain',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await postSignIn('a.miller', 'Password,1', '123456')
+    await postSignIn('a.miller', 'Password,1', '')
+
+    const bodies = await Promise.all(
+      (fetchMock.mock.calls as unknown as [Request][]).map(([request]) => request.json()),
+    )
+    expect(bodies).toEqual([
+      { username: 'a.miller', password: 'Password,1', otp: '123456' },
+      { username: 'a.miller', password: 'Password,1' },
+    ])
   })
 
   it('passes the wait time of the server', async () => {

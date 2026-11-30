@@ -159,6 +159,40 @@ if ((int)$db->query($sql)->fetchColumn() === 0) {
 	$db->exec("ALTER TABLE `asterisk`.`rest_domain_admins` ADD COLUMN `key_issued_at` datetime DEFAULT NULL AFTER `synced_at`");
 }
 
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_api_keys` (
+  `id` char(36) NOT NULL,
+  `username` varchar(190) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `key_public` varchar(64) NOT NULL,
+  `key_secret_sha256` varchar(161) NOT NULL,
+  `mode` enum('read','write') NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `last_used_at` datetime DEFAULT NULL,
+  `last_used_ip` varchar(64) DEFAULT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `key_public` (`key_public`),
+  KEY `username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_api_key_audit` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `api_key_id` char(36) DEFAULT NULL,
+  `username` varchar(190) DEFAULT NULL,
+  `event` varchar(32) NOT NULL,
+  `reason` varchar(32) DEFAULT NULL,
+  `key_name` varchar(255) DEFAULT NULL,
+  `key_mode` varchar(10) DEFAULT NULL,
+  `ip` varchar(64) DEFAULT NULL,
+  `method` varchar(10) DEFAULT NULL,
+  `path` text,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `username_created` (`username`, `created_at`),
+  KEY `key_created` (`api_key_id`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 # Create hotel cti context if not exist and NETHVOICE_HOTEL environment variable is set
 # check if hotel profile exists
 $sql = 'SELECT id FROM `asterisk`.`rest_cti_profiles` WHERE name = "Hotel"';

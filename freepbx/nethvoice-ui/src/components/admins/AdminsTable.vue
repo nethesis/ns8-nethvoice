@@ -7,8 +7,11 @@
 import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
+  faArrowRotateLeft,
+  faCircleCheck,
   faCircleMinus,
   faCirclePlus,
+  faCircleXmark,
   faLock,
   faPenToSquare,
   faShieldHalved,
@@ -29,6 +32,7 @@ import {
   type NeDropdownItem,
 } from '@nethesis/vue-components'
 import {
+  canResetTwoFactor,
   getAdminSections,
   isFullAccess,
   isSuperadminAccess,
@@ -45,7 +49,12 @@ const {
   disabledReason?: string
 }>()
 
-const emit = defineEmits<{ add: []; edit: [admin: AdminAccount]; remove: [admin: AdminAccount] }>()
+const emit = defineEmits<{
+  add: []
+  edit: [admin: AdminAccount]
+  remove: [admin: AdminAccount]
+  resetTwoFactor: [admin: AdminAccount]
+}>()
 
 const { t } = useI18n()
 
@@ -71,13 +80,28 @@ const openFromMenu = (open: () => void) => {
 }
 
 const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
-  {
-    id: 'remove',
-    label: t('common.remove'),
-    icon: faCircleMinus,
-    danger: true,
-    action: () => openFromMenu(() => emit('remove', admin)),
-  },
+  ...(canResetTwoFactor(admin)
+    ? [
+        {
+          id: 'resetTwoFactor',
+          label: t('admin_control.reset_two_factor'),
+          icon: faArrowRotateLeft,
+          action: () => openFromMenu(() => emit('resetTwoFactor', admin)),
+        },
+      ]
+    : []),
+  ...(canResetTwoFactor(admin) && isRemovable(admin) ? [{ id: 'divider' }] : []),
+  ...(isRemovable(admin)
+    ? [
+        {
+          id: 'remove',
+          label: t('common.remove'),
+          icon: faCircleMinus,
+          danger: true,
+          action: () => openFromMenu(() => emit('remove', admin)),
+        },
+      ]
+    : []),
 ]
 </script>
 
@@ -100,13 +124,14 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
     :aria-label="t('admin_control.administrators')"
     card-breakpoint="lg"
     :loading="loading"
-    :skeleton-columns="4"
+    :skeleton-columns="5"
     :skeleton-rows="4"
   >
     <NeTableHead>
       <NeTableHeadCell>{{ t('common.name') }}</NeTableHeadCell>
       <NeTableHeadCell>{{ t('admin_control.access') }}</NeTableHeadCell>
       <NeTableHeadCell>{{ t('admin_control.source') }}</NeTableHeadCell>
+      <NeTableHeadCell>{{ t('admin_control.two_factor') }}</NeTableHeadCell>
       <NeTableHeadCell>
         <span class="sr-only">{{ t('common.actions') }}</span>
       </NeTableHeadCell>
@@ -166,6 +191,26 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
         <NeTableCell :data-label="t('admin_control.source')">
           {{ t(`admin_control.source_${admin.source}`) }}
         </NeTableCell>
+        <NeTableCell :data-label="t('admin_control.two_factor')">
+          <span
+            v-if="admin.twoFactor !== null"
+            class="flex items-center gap-2"
+            :data-testid="`admin-two-factor-${admin.username}`"
+          >
+            <FontAwesomeIcon
+              :icon="admin.twoFactor ? faCircleCheck : faCircleXmark"
+              :class="[
+                'size-4 shrink-0',
+                admin.twoFactor ? 'text-icon-enabled' : 'text-icon-neutral',
+              ]"
+              aria-hidden="true"
+            />
+            {{ admin.twoFactor ? t('common.enabled') : t('common.disabled') }}
+          </span>
+          <span v-else class="text-tertiary-neutral">{{
+            t('admin_control.two_factor_unknown')
+          }}</span>
+        </NeTableCell>
         <NeTableCell :data-label="t('common.actions')">
           <div class="-ml-2.5 flex items-center gap-2 lg:ml-0 lg:justify-end">
             <NeButton v-if="isEditable(admin)" kind="tertiary" @click="emit('edit', admin)">
@@ -191,7 +236,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
             </NeTooltip>
             <div class="flex w-10 shrink-0 justify-end">
               <NeDropdown
-                v-if="isRemovable(admin)"
+                v-if="menuItems(admin).length > 0"
                 :items="menuItems(admin)"
                 :align-to-right="true"
                 :open-menu-aria-label="t('admin_control.admin_actions', { name: admin.username })"

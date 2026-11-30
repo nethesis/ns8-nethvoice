@@ -8,6 +8,7 @@
 require_once __DIR__ . '/Permissions.php';
 require_once __DIR__ . '/libUsersAdmin.php';
 require_once __DIR__ . '/libDomainDirectory.php';
+require_once __DIR__ . '/libTwoFactor.php';
 
 const DOMAIN_ADMINS_FULL_ACCESS = 'full_access';
 const DOMAIN_ADMINS_LOCK = '/var/run/nethvoice/domain-admins.lock';
@@ -24,6 +25,10 @@ const DOMAIN_ADMINS_SIGNIN_MESSAGES = [
     'too_many_attempts' => 'Too many failed attempts, try again later',
     'domain_unavailable' => 'The user domain is not reachable',
     'throttle_unavailable' => 'Sign-in is temporarily unavailable, try again later',
+    'incorrect_password' => 'Incorrect password',
+    'otp_required' => 'Enter the verification code',
+    'invalid_otp' => 'Invalid verification code',
+    'two_factor_unavailable' => 'Two-factor authentication is not reachable, try again later',
 ];
 const DOMAIN_ADMINS_MESSAGES = [
     'invalid_request' => 'Invalid request',
@@ -233,7 +238,8 @@ class DomainAdmins
         private string $failuresFile = DOMAIN_ADMINS_FAILURES,
         ?callable $clock = null,
         ?callable $random = null,
-        private ?DomainAdminsDirectory $external = null
+        private ?DomainAdminsDirectory $external = null,
+        private ?TwoFactorClient $twoFactor = null
     ) {
         $this->portal = $portal;
         $this->clock = $clock ?? 'time';
@@ -314,14 +320,16 @@ class DomainAdmins
 
     public function signIn($body, string $address): array
     {
-        if (!is_array($body) || array_diff(array_keys($body), ['username', 'password'])
+        if (!is_array($body) || array_diff(array_keys($body), ['username', 'password', 'otp'])
             || !is_string($body['username'] ?? null) || !is_string($body['password'] ?? null)
             || $body['username'] === '' || $body['password'] === ''
-            || strlen($body['username']) > USERS_ADMIN_MAX_LENGTH || strlen($body['password']) > USERS_ADMIN_MAX_LENGTH) {
+            || strlen($body['username']) > USERS_ADMIN_MAX_LENGTH || strlen($body['password']) > USERS_ADMIN_MAX_LENGTH
+            || (array_key_exists('otp', $body) && $body['otp'] !== '' && !twoFactorValidOtp($body['otp']))) {
             return domainAdminsSignInError(400, 'invalid_request');
         }
         $username = $body['username'];
         $password = $body['password'];
+        $otp = $body['otp'] ?? '';
         if (preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) !== 1) {
             return domainAdminsSignInError(400, 'invalid_request');
         }
@@ -342,32 +350,14 @@ class DomainAdmins
             return $this->failed($address, $account);
         }
 
-        if ($this->client->isConfigured()) {
-            if ($this->portal === null) {
-                return $this->failed($address, $account);
-            }
-            $login = ($this->portal)('login', ['username' => $username, 'password' => $password], '');
-            if ($login['status'] === 401) {
-                return $this->failed($address, $account);
-            }
-            $claims = $login['data']['claims'] ?? null;
-            $token = $login['data']['token'] ?? null;
-            if ($login['status'] !== 200 || !is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)
-                || !is_string($token) || $token === '') {
-                return domainAdminsSignInError(503, 'domain_unavailable');
-            }
-        } elseif ($this->external !== null) {
-            $claims = $this->external->authenticate($username, $password);
-            if ($claims === false) {
-                return $this->failed($address, $account);
-            }
-            if (!is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)) {
-                return domainAdminsSignInError(503, 'domain_unavailable');
-            }
-            $token = null;
-        } else {
+        $checked = $this->checkCredentials($username, $password);
+        if ($checked === false) {
             return $this->failed($address, $account);
         }
+        if ($checked === null) {
+            return domainAdminsSignInError(503, 'domain_unavailable');
+        }
+        [$claims, $token] = $checked;
         $permissions = $this->permissionsOf($claims['groups']);
         if (!$permissions) {
             return $this->failed($address, $account);
@@ -385,6 +375,10 @@ class DomainAdmins
         $uid = $claims['uid'];
         if (preg_match(USERS_ADMIN_USERNAME_PATTERN, $uid) !== 1 || $this->isReserved($uid)) {
             return domainAdminsSignInError(403, 'account_conflict');
+        }
+        $refused = $this->secondFactor($uid, $otp);
+        if ($refused !== null) {
+            return $refused;
         }
 
         $hash = $this->locked(function () use ($uid, $permissions) {
@@ -409,6 +403,93 @@ class DomainAdmins
             'permissions' => $permissions,
             'source' => 'domain',
         ], []];
+    }
+
+    public function verifyPassword(string $username, $password, string $address): ?array
+    {
+        if (!is_string($password) || $password === '' || strlen($password) > USERS_ADMIN_MAX_LENGTH
+            || preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) !== 1) {
+            return $this->incorrectPassword();
+        }
+        $account = strtolower($username);
+        if (!$this->throttle->available()) {
+            return domainAdminsSignInError(503, 'throttle_unavailable');
+        }
+        $retry = $this->throttle->retryAfter($address, $account);
+        if ($retry !== null) {
+            return domainAdminsSignInError(429, 'too_many_attempts', ['Retry-After' => (string) $retry]);
+        }
+        $checked = $this->isReserved($username) || $this->prefix === null ? false : $this->checkCredentials($username, $password);
+        if ($checked === null) {
+            return domainAdminsSignInError(503, 'domain_unavailable');
+        }
+        if ($checked === false || strcasecmp($checked[0]['uid'], $username) !== 0) {
+            $this->throttle->fail($address, $account);
+            return $this->incorrectPassword();
+        }
+        $this->throttle->succeed($address, $account);
+        return null;
+    }
+
+    private function incorrectPassword(): array
+    {
+        [$status, $body, $headers] = domainAdminsSignInError(400, 'incorrect_password');
+        return [$status, $body + ['field' => 'password'], $headers];
+    }
+
+    private function checkCredentials(string $username, string $password): array|false|null
+    {
+        if ($this->client->isConfigured()) {
+            if ($this->portal === null) {
+                return false;
+            }
+            $login = ($this->portal)('login', ['username' => $username, 'password' => $password], '');
+            if ($login['status'] === 401) {
+                return false;
+            }
+            $claims = $login['data']['claims'] ?? null;
+            $token = $login['data']['token'] ?? null;
+            if ($login['status'] !== 200 || !is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)
+                || !is_string($token) || $token === '') {
+                return null;
+            }
+            return [$claims, $token];
+        }
+        if ($this->external !== null) {
+            $claims = $this->external->authenticate($username, $password);
+            if ($claims === false) {
+                return false;
+            }
+            if (!is_array($claims) || !is_string($claims['uid'] ?? null) || !is_array($claims['groups'] ?? null)) {
+                return null;
+            }
+            return [$claims, null];
+        }
+        return false;
+    }
+
+    private function secondFactor(string $uid, string $otp): ?array
+    {
+        if ($this->twoFactor === null) {
+            return null;
+        }
+        $enabled = $this->twoFactor->status($uid);
+        if ($enabled === null) {
+            return domainAdminsSignInError(503, 'two_factor_unavailable');
+        }
+        if (!$enabled) {
+            return null;
+        }
+        if (trim($otp) === '') {
+            return domainAdminsSignInError(401, 'otp_required');
+        }
+        $verify = $this->twoFactor->verify($uid, $otp);
+        return match ($verify['result']) {
+            'ok' => null,
+            'invalid' => domainAdminsSignInError(401, 'invalid_otp'),
+            'locked' => domainAdminsSignInError(429, 'too_many_attempts', $verify['retry'] === null ? [] : ['Retry-After' => (string) $verify['retry']]),
+            default => domainAdminsSignInError(503, 'two_factor_unavailable'),
+        };
     }
 
     public function overview(string $caller): array
@@ -1095,7 +1176,8 @@ function domainAdminsDefault(): DomainAdmins
         DOMAIN_ADMINS_FAILURES,
         null,
         null,
-        domainDirectoryDefault()
+        domainDirectoryDefault(),
+        twoFactorDefault()
     ))->onRevoke(function () {
         require_once __DIR__ . '/libAdminPhone.php';
         adminPhoneRevoke();

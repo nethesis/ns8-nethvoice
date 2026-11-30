@@ -95,10 +95,16 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'integrations.title', section: 'integrations' },
   },
   {
-    path: '/settings',
+    path: '/settings/:tab(general|api-keys)?',
     name: 'settings',
     component: () => import('@/views/SettingsView.vue'),
-    meta: { titleKey: 'settings.title', section: 'settings' },
+    meta: { titleKey: 'settings.title' },
+  },
+  {
+    path: '/account',
+    name: 'account',
+    component: () => import('@/views/AccountView.vue'),
+    meta: { titleKey: 'account.title' },
   },
   {
     path: '/admin-control',

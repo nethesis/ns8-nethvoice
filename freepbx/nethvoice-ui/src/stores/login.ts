@@ -84,8 +84,8 @@ export const useLoginStore = defineStore('login', () => {
     queryCache.invalidateQueries()
   }
 
-  const login = async (user: string, password: string, rememberUsername: boolean) => {
-    const signIn = await postSignIn(user, password)
+  const login = async (user: string, password: string, rememberUsername: boolean, otp = '') => {
+    const signIn = await postSignIn(user, password, otp)
 
     storeCredentials({ user: signIn.user, hash: signIn.secretkey })
     sessionExpired.value = false

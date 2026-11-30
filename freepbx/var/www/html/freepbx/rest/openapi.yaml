@@ -31,6 +31,21 @@ info:
     Authentication endpoints (`/login`, `/logout`, `/testauth`) do not require these
     headers.
 
+
+    ## API keys
+
+    An administrator from the user domain can create personal API keys (`POST /me/api-keys`)
+    for external applications. A key is sent as `Authorization: Bearer nvk_<public>.<secret>`
+    instead of `User` and `Secretkey`; when the header holds an `nvk_` key the session
+    headers are ignored. A key acts with the current sections of its owner (a superadmin
+    owner gives every section, never the endpoints reserved to the superadmin), a
+    `read` key reaches only `GET`, a `write` key everything but `DELETE`. `/me*`,
+    `/login`, `/logout`, `/admins*` and `/adminphone*` refuse every key with 403. A
+    key that is unknown, malformed, revoked, expired, or whose owner is no longer
+    an administrator gets 401 `{ "error": "Unauthorized: invalid api key" }`, whatever
+    the reason. Each key gets 10 requests per second with bursts of 20, then 429
+    with `Retry-After`.
+
     Shared secrets is saved inside the `passwords.env` file, under the `NETHVOICESECRETKEY`
     variable. '
   contact:
@@ -48,6 +63,7 @@ servers:
       description: Your NethVoice server hostname or IP
 security:
 - FreePBXAuth: []
+- ApiKeyBearer: []
 paths:
   /login:
     get:
@@ -107,6 +123,305 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       operationId: get_me
+  /me/api-keys:
+    get:
+      summary: List the API keys of the signed-in administrator.
+      tags:
+      - API keys
+      description: Newest first, revoked and expired keys included. Secrets are
+        never returned. API keys cannot call it.
+      security:
+      - FreePBXAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyList'
+        '403':
+          description: Forbidden, also for every API key and every local account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      operationId: get_me_api_keys
+    post:
+      summary: Create an API key for the signed-in administrator.
+      tags:
+      - API keys
+      description: 'The password of the administrator is checked again by the user
+        domain, with the limits of `/signin`. At most 5 active keys (not revoked
+        and not expired) per administrator. The `token` is returned only here: only
+        a salted hash of its secret is stored. API keys cannot call it.'
+      security:
+      - FreePBXAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+      responses:
+        '201':
+          description: Key created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreated'
+        '400':
+          description: '`invalid_request`, a field error (`name_required`, `name_too_long`,
+            `mode_required`, `expires_in_days_invalid`, `password_required`) or
+            `incorrect_password`, with the field in `field`. A wrong password is
+            400, not 401, so the session stays open.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '403':
+          description: Forbidden, also for every API key and every local account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`max_keys_reached`, with `field` `limit` and the limit in
+            `value`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '429':
+          description: '`too_many_attempts`: too many wrong passwords'
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next attempt.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '503':
+          description: '`domain_unavailable` or `throttle_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+      operationId: post_me_api_keys
+  /me/api-keys/{id}:
+    delete:
+      summary: Revoke an API key of the signed-in administrator.
+      tags:
+      - API keys
+      description: The key stops working at once and stays listed as revoked. API
+        keys cannot call it.
+      security:
+      - FreePBXAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Key revoked
+        '403':
+          description: Forbidden, also for every API key and every local account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: '`not_found`: not a key of this administrator, or already
+            revoked'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+      operationId: delete_me_api_keys_id
+  /me/2fa:
+    get:
+      summary: Whether two-factor authentication is enabled for the signed-in administrator.
+      tags:
+      - Two-factor authentication
+      description: Two-factor authentication is shared with the CTI and NethLink
+        of the same user. API keys cannot call it.
+      security:
+      - FreePBXAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorStatus'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: '`two_factor_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+      operationId: get_me_2fa
+  /me/2fa/setup:
+    post:
+      summary: Return the authenticator secret of the signed-in administrator.
+      tags:
+      - Two-factor authentication
+      description: The secret is created the first time and kept until two-factor
+        authentication is enabled with `POST /me/2fa/enable`. API keys cannot call
+        it.
+      security:
+      - FreePBXAuth: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetup'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`already_enabled`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '503':
+          description: '`two_factor_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+      operationId: post_me_2fa_setup
+  /me/2fa/enable:
+    post:
+      summary: Enable two-factor authentication with a code of the authenticator.
+      tags:
+      - Two-factor authentication
+      description: Returns the recovery codes, only this time. The other sessions
+        of the CTI and NethLink of the same user are signed out. After 5 wrong codes
+        the verification is locked for 15 minutes. API keys cannot call it.
+      security:
+      - FreePBXAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCode'
+      responses:
+        '200':
+          description: Enabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorEnabled'
+        '400':
+          description: '`invalid_otp`, with `field` `otp`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`already_enabled` or `setup_required`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '429':
+          description: '`too_many_attempts`'
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next attempt.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '503':
+          description: '`two_factor_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+      operationId: post_me_2fa_enable
+  /me/2fa/disable:
+    post:
+      summary: Disable two-factor authentication with the password and a code.
+      tags:
+      - Two-factor authentication
+      description: The password is checked by the user domain with the limits of
+        `/signin`; the code can be a recovery code. Every session of the CTI and
+        NethLink of the same user is signed out. API keys cannot call it.
+      security:
+      - FreePBXAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorDisable'
+      responses:
+        '204':
+          description: Disabled
+        '400':
+          description: '`invalid_request`, `incorrect_password` (field `password`)
+            or `invalid_otp` (field `otp`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`not_enabled`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '429':
+          description: '`too_many_attempts`: too many wrong passwords or codes'
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next attempt.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+        '503':
+          description: '`two_factor_unavailable`, `domain_unavailable` or `throttle_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+      operationId: post_me_2fa_disable
   /testauth:
     post:
       summary: Validate FreePBX credentials and disclose the shared secret.
@@ -133,8 +448,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SignInError'
+        '403':
+          description: '`two_factor_enabled`: the account has two-factor authentication
+            and must sign in to the new UI'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInError'
         '503':
-          description: '`throttle_unavailable`: the failed attempts cannot be recorded'
+          description: '`throttle_unavailable`: the failed attempts cannot be recorded;
+            `two_factor_unavailable`: the two-factor status of the account cannot
+            be read'
           content:
             application/json:
               schema:
@@ -142,8 +466,10 @@ paths:
       description: 'Body: `{ "username": "", "password": "" }`. For a superadmin
         returns `{ "result": "<secret>" }` with status 200; otherwise 401, also for
         the correct password of an administrator who is not superadmin (use `/signin`).
-        The FreePBX session (`AMP_user`) stays open only for superadmin. Failed attempts
-        share the limits of `/signin`; correct passwords are not limited.'
+        The FreePBX session (`AMP_user`) stays open only for superadmin. Accounts
+        with two-factor authentication are refused (`admin` and `support-*` are never
+        checked). Failed attempts share the limits of `/signin`; correct passwords
+        are not limited.'
       operationId: post_testauth
       security: []
       requestBody:
@@ -176,7 +502,9 @@ paths:
         '401':
           description: '`invalid_credentials`, also for valid domain credentials
             of an account without NethVoice permissions and for every local account
-            (`admin` included), whatever the password'
+            (`admin` included), whatever the password; `otp_required`: the password
+            is right and the account has two-factor authentication, send it again
+            with `otp`; `invalid_otp`: wrong code'
           content:
             application/json:
               schema:
@@ -204,7 +532,8 @@ paths:
         '503':
           description: '`domain_unavailable`: the credentials match no local administrator
             and the user domain is not reachable; `throttle_unavailable`: the failed
-            attempts cannot be recorded'
+            attempts cannot be recorded; `two_factor_unavailable`: the two-factor
+            status of the account cannot be read'
           content:
             application/json:
               schema:
@@ -216,7 +545,10 @@ paths:
         LDAP for an external one): the domain admins group of the user domain (`domain
         admins`, Samba and Active Directory `Domain Admins`, in any case) gives `superadmin`,
         `<prefix>-admins` (full access) gives every section, `<prefix>-<section>` its
-        section. The shared secret is never returned.'
+        section. The shared secret is never returned. With two-factor authentication
+        (shared with the CTI) the request must also carry `otp`, a code of the authenticator
+        or a recovery code; after 5 wrong codes the verification is locked for 15
+        minutes (429).'
       operationId: post_signin
       security: []
       requestBody:
@@ -224,7 +556,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TestAuthRequest'
+              $ref: '#/components/schemas/SignInRequest'
   /admins:
     get:
       summary: List the administrators of NethVoice and the user domain groups that
@@ -439,6 +771,42 @@ paths:
         required: true
         schema:
           type: string
+  /admins/{username}/2fa:
+    delete:
+      summary: Reset the two-factor authentication of another administrator.
+      tags:
+      - Admins
+      description: For an administrator who lost the device. Every session of the
+        CTI and NethLink of that user is signed out. The own account is managed
+        from `/me/2fa`.
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Reset, also when it was not enabled
+        '400':
+          description: '`invalid_request`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '403':
+          description: Missing permission, or `own_account`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminError'
+        '503':
+          description: '`two_factor_unavailable`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorError'
+      operationId: delete_admins_username_2fa
   /admins/{username}/convert:
     post:
       summary: Replace a local administrator of an earlier build with a user of the
@@ -6454,6 +6822,12 @@ components:
         - `User`: FreePBX administrator username
 
         - `Secretkey`: SHA1 hash of (user + SHA1(password) + secret)'
+    ApiKeyBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: nvk
+      description: 'Personal API key of an administrator: `Authorization: Bearer
+        nvk_<public>.<secret>`.'
   schemas:
     Error:
       type: object
@@ -6847,6 +7221,210 @@ components:
         password:
           type: string
           format: password
+    SignInRequest:
+      type: object
+      required:
+      - username
+      - password
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        otp:
+          type: string
+          maxLength: 64
+          description: Code of the authenticator or recovery code, for an account
+            with two-factor authentication.
+    ApiKey:
+      type: object
+      required:
+      - id
+      - name
+      - key_public
+      - mode
+      - expires_at
+      - last_used_at
+      - last_used_ip
+      - revoked_at
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        key_public:
+          type: string
+          description: Public part of the key, after `nvk_`.
+        mode:
+          $ref: '#/components/schemas/ApiKeyMode'
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Recorded at most once a minute.
+        last_used_ip:
+          type: string
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    ApiKeyMode:
+      type: string
+      description: '`read`: only `GET`; `write`: everything but `DELETE`.'
+      enum:
+      - read
+      - write
+    ApiKeyList:
+      type: object
+      required:
+      - api_keys
+      properties:
+        api_keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiKey'
+    ApiKeyCreate:
+      type: object
+      required:
+      - name
+      - mode
+      - password
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Trimmed; control characters are refused.
+        mode:
+          $ref: '#/components/schemas/ApiKeyMode'
+        expires_in_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+          default: 90
+        password:
+          type: string
+          format: password
+          description: Password of the signed-in administrator.
+    ApiKeyCreated:
+      allOf:
+      - $ref: '#/components/schemas/ApiKey'
+      - type: object
+        required:
+        - token
+        properties:
+          token:
+            type: string
+            description: The whole key, `nvk_<public>.<secret>`, returned only once.
+    ApiKeyError:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          enum:
+          - invalid_request
+          - name_required
+          - name_too_long
+          - mode_required
+          - expires_in_days_invalid
+          - password_required
+          - incorrect_password
+          - max_keys_reached
+          - not_found
+          - too_many_attempts
+          - domain_unavailable
+          - throttle_unavailable
+        message:
+          type: string
+        field:
+          type: string
+        value:
+          type: string
+    TwoFactorStatus:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+    TwoFactorSetup:
+      type: object
+      required:
+      - url
+      - key
+      properties:
+        url:
+          type: string
+          description: '`otpauth://totp/...` URL to show as a QR code.'
+        key:
+          type: string
+          description: The same secret in base32, to type by hand.
+    TwoFactorCode:
+      type: object
+      required:
+      - otp
+      properties:
+        otp:
+          type: string
+          maxLength: 64
+    TwoFactorEnabled:
+      type: object
+      required:
+      - recovery_codes
+      properties:
+        recovery_codes:
+          type: array
+          description: One-time codes to sign in without the device, shown only
+            once.
+          items:
+            type: string
+    TwoFactorDisable:
+      type: object
+      required:
+      - password
+      - otp
+      properties:
+        password:
+          type: string
+          format: password
+        otp:
+          type: string
+          maxLength: 64
+    TwoFactorError:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          enum:
+          - invalid_request
+          - invalid_otp
+          - incorrect_password
+          - already_enabled
+          - not_enabled
+          - setup_required
+          - too_many_attempts
+          - two_factor_unavailable
+          - domain_unavailable
+          - throttle_unavailable
+          - own_account
+        message:
+          type: string
+        field:
+          type: string
     TestAuthResponse:
       type: object
       required:
@@ -6894,6 +7472,10 @@ components:
           - too_many_attempts
           - domain_unavailable
           - throttle_unavailable
+          - otp_required
+          - invalid_otp
+          - two_factor_enabled
+          - two_factor_unavailable
         message:
           type: string
     AdminGroups:
@@ -7069,6 +7651,11 @@ components:
           - domain_admin
           - domain_not_manageable
           - null
+        two_factor:
+          type: boolean
+          nullable: true
+          description: Only in `GET /admins`; whether two-factor authentication is
+            enabled, `null` when it cannot be read.
     AdminControl:
       type: object
       required:
@@ -9380,6 +9967,8 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
 tags:
+- name: API keys
+  description: Personal API keys of the administrators, for external applications.
 - name: AdminPhone
   description: Service WebRTC extension used by the administrator to place test calls.
 - name: Admins
@@ -9430,6 +10019,9 @@ tags:
   description: Temporary task API stub kept for backward compatibility.
 - name: Trunks
   description: Manage SIP trunks and their credentials.
+- name: Two-factor authentication
+  description: Two-factor authentication of the signed-in administrator, shared with
+    the CTI and NethLink of the same user.
 - name: Users
   description: User provisioning helpers backed by the legacy FreePBX userman integration.
 - name: Voicemails

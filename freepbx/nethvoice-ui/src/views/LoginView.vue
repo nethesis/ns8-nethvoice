@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faArrowRightToBracket } from '@fortawesome/free-solid-svg-icons'
+import { faArrowLeft, faArrowRightToBracket } from '@fortawesome/free-solid-svg-icons'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import * as v from 'valibot'
@@ -45,9 +45,12 @@ const rememberUsername = ref(loginStore.rememberedUsername() !== '')
 const loading = ref(false)
 const loginError = ref<LoginError>('')
 const retryAfter = ref<number | null>(null)
-const validationIssues = ref<Partial<Record<'username' | 'password', string>>>({})
+const validationIssues = ref<Partial<Record<'username' | 'password' | 'otp', string>>>({})
+const otpStep = ref(false)
+const otp = ref('')
 const usernameRef = useTemplateRef<Focusable>('usernameRef')
 const passwordRef = useTemplateRef<Focusable>('passwordRef')
+const otpRef = useTemplateRef<Focusable>('otpRef')
 
 const customBackgroundFailed = ref(false)
 
@@ -102,22 +105,62 @@ function validate(): boolean {
   return false
 }
 
+function validateOtp(): boolean {
+  validationIssues.value = otp.value.trim() ? {} : { otp: 'login.otp_required' }
+
+  if (validationIssues.value.otp) {
+    focusElement(otpRef)
+    return false
+  }
+  return true
+}
+
+function backToPassword() {
+  otpStep.value = false
+  otp.value = ''
+  password.value = ''
+  loginError.value = ''
+  validationIssues.value = {}
+  focusElement(passwordRef)
+}
+
 async function signIn() {
   loginError.value = ''
 
-  if (!validate()) {
+  if (!(otpStep.value ? validateOtp() : validate())) {
     return
   }
   loading.value = true
 
   try {
-    await loginStore.login(username.value.trim(), password.value, rememberUsername.value)
+    await loginStore.login(
+      username.value.trim(),
+      password.value,
+      rememberUsername.value,
+      otpStep.value ? otp.value.trim() : '',
+    )
   } catch (error) {
-    loginError.value = error instanceof SignInError ? error.failure : 'generic'
-    retryAfter.value = error instanceof SignInError ? error.retryAfter : null
+    const failure = error instanceof SignInError ? error.failure : 'generic'
     loading.value = false
+
+    if (failure === 'otp_required') {
+      otpStep.value = true
+      otp.value = ''
+      await nextTick()
+      focusElement(otpRef)
+      return
+    }
+    if (failure === 'invalid_credentials' && otpStep.value) {
+      otpStep.value = false
+      password.value = ''
+    }
+    loginError.value = failure
+    retryAfter.value = error instanceof SignInError ? error.retryAfter : null
+    if (failure === 'invalid_otp') {
+      otp.value = ''
+    }
     await nextTick()
-    focusElement(passwordRef)
+    focusElement(otpStep.value ? otpRef : passwordRef)
     return
   }
 
@@ -162,7 +205,35 @@ async function signIn() {
           :title="$t(`login.${loginError}`)"
           :description="loginErrorDescription"
         />
-        <div class="flex flex-col gap-8">
+        <div v-if="otpStep" class="flex flex-col gap-6">
+          <p class="text-secondary-neutral">{{ $t('login.otp_description') }}</p>
+          <NeTextInput
+            id="otp"
+            ref="otpRef"
+            v-model="otp"
+            :label="$t('login.verification_code')"
+            :helper-text="$t('login.verification_code_helper')"
+            :invalid-message="validationIssues.otp ? $t(validationIssues.otp) : ''"
+            :disabled="loading"
+            :maxlength="64"
+            autocomplete="one-time-code"
+            autocapitalize="none"
+            spellcheck="false"
+          />
+          <NeButton
+            type="button"
+            kind="tertiary"
+            class="self-start"
+            :disabled="loading"
+            @click="backToPassword"
+          >
+            <template #prefix>
+              <FontAwesomeIcon :icon="faArrowLeft" class="size-4" aria-hidden="true" />
+            </template>
+            {{ $t('common.back') }}
+          </NeButton>
+        </div>
+        <div v-else class="flex flex-col gap-8">
           <NeTextInput
             id="username"
             ref="usernameRef"

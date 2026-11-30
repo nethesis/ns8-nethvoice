@@ -35,14 +35,14 @@ import { usePermissions } from '@/queries/permissions/me'
 type MenuItem = {
   name: string
   to: string
-  permission: Permission
+  permission: Permission | null
   solidIcon: IconDefinition
   lightIcon: IconDefinition
 }
 
 const { t } = useI18n()
 const route = useRoute()
-const { can } = usePermissions()
+const { can, permissions } = usePermissions()
 
 const navigation: MenuItem[] = [
   {
@@ -90,7 +90,7 @@ const navigation: MenuItem[] = [
   {
     name: 'settings.title',
     to: 'settings',
-    permission: 'settings',
+    permission: null,
     solidIcon: fasGear,
     lightIcon: falGear,
   },
@@ -103,7 +103,11 @@ const navigation: MenuItem[] = [
   },
 ]
 
-const allowedNavigation = computed(() => navigation.filter((item) => can(item.permission)))
+const allowedNavigation = computed(() =>
+  navigation.filter((item) =>
+    item.permission === null ? permissions.value.length > 0 : can(item.permission),
+  ),
+)
 
 function isCurrentRoute(itemPath: string) {
   return route.path === `/${itemPath}` || route.path.startsWith(`/${itemPath}/`)

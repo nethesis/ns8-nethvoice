@@ -551,6 +551,203 @@
       "handler_json": { "ldaps": { "enabled": true, "user": "cn=ldapuser,dc=phonebook,dc=nh", "password": "ldap-secret" } },
       "expect": 200,
       "json_equals": { "ldaps": { "enabled": true, "user": "cn=ldapuser,dc=phonebook,dc=nh", "password": "ldap-secret" } }
+    },
+    {
+      "name": "a read key of a superadmin reads the trunks",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 200
+    },
+    {
+      "name": "a read key cannot change anything",
+      "as": "bossreadkey",
+      "method": "POST",
+      "path": "/trunks",
+      "body": { "name": "x" },
+      "expect": 403
+    },
+    {
+      "name": "a write key creates but cannot delete",
+      "as": "bosswritekey",
+      "method": "DELETE",
+      "path": "/trunks/1",
+      "expect": 403
+    },
+    {
+      "name": "a write key of a superadmin acts with every section",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/inboundroutes",
+      "body": { "description": "x" },
+      "expect": 200
+    },
+    {
+      "name": "a key of a superadmin cannot read the password of an account",
+      "as": "bosswritekey",
+      "method": "GET",
+      "path": "/users/alice/password",
+      "expect": 403
+    },
+    {
+      "name": "a key of a superadmin cannot read the provisioning account of a phone",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/phones/account/AC-CD-EF-01-02-03",
+      "expect": 403
+    },
+    {
+      "name": "a key of a superadmin cannot read the final report with passwords",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/final",
+      "expect": 403
+    },
+    {
+      "name": "a key of a superadmin cannot create a domain user",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/users",
+      "body": { "username": "x" },
+      "expect": 403
+    },
+    {
+      "name": "a key never exceeds the sections of its owner",
+      "as": "usererwritekey",
+      "method": "POST",
+      "path": "/trunks",
+      "body": { "name": "x" },
+      "expect": 403
+    },
+    {
+      "name": "a key of a users administrator reads the users",
+      "as": "usererreadkey",
+      "method": "GET",
+      "path": "/users/false",
+      "expect": 200
+    },
+    {
+      "name": "a key cannot ask who it is",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/me",
+      "expect": 403
+    },
+    {
+      "name": "a key cannot list the API keys",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/me/api-keys",
+      "expect": 403
+    },
+    {
+      "name": "a key cannot create API keys",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/me/api-keys",
+      "body": { "name": "x", "mode": "write", "expires_in_days": 1, "password": "x" },
+      "expect": 403
+    },
+    {
+      "name": "a key cannot change two-factor authentication",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/me/2fa/disable",
+      "body": { "password": "x", "otp": "1" },
+      "expect": 403
+    },
+    {
+      "name": "a key cannot sign the owner out",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/logout",
+      "expect": 403
+    },
+    {
+      "name": "a key cannot open a FreePBX GUI session",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/login",
+      "expect": 403
+    },
+    {
+      "name": "a key cannot start the administrator phone",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/adminphone/session",
+      "expect": 403
+    },
+    {
+      "name": "a key cannot manage the administrators",
+      "as": "bosswritekey",
+      "method": "PUT",
+      "path": "/admins/alice",
+      "body": { "permissions": ["users"] },
+      "expect": 403
+    },
+    {
+      "name": "a key cannot reset the two-factor authentication of an administrator",
+      "as": "bosswritekey",
+      "method": "DELETE",
+      "path": "/admins/alice/2fa",
+      "expect": 403
+    },
+    {
+      "name": "a key takes the key path even with the session headers of a superadmin",
+      "as": "usererreadkey",
+      "method": "POST",
+      "path": "/trunks",
+      "body": { "name": "x" },
+      "with_session_of": "boss",
+      "expect": 403
+    },
+    {
+      "name": "a revoked key gets the generic answer",
+      "as": "revokedkey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 401,
+      "json_equals": { "error": "Unauthorized: invalid api key" }
+    },
+    {
+      "name": "an expired key gets the generic answer",
+      "as": "expiredkey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 401,
+      "json_equals": { "error": "Unauthorized: invalid api key" }
+    },
+    {
+      "name": "a key with a wrong secret gets the generic answer",
+      "as": "wrongsecretkey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 401,
+      "json_equals": { "error": "Unauthorized: invalid api key" }
+    },
+    {
+      "name": "the key of an administrator out of sync gets the generic answer",
+      "as": "stalekey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 401,
+      "json_equals": { "error": "Unauthorized: invalid api key" }
+    },
+    {
+      "name": "the key of a removed administrator gets the generic answer",
+      "as": "removedkey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 401,
+      "json_equals": { "error": "Unauthorized: invalid api key" }
+    },
+    {
+      "name": "a key held by a local account gets the generic answer",
+      "as": "localkey",
+      "method": "GET",
+      "path": "/trunks",
+      "expect": 401,
+      "json_equals": { "error": "Unauthorized: invalid api key" }
     }
   ],
   "tancredi": [

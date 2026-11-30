@@ -27,15 +27,18 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 require_once __DIR__ . '/Permissions.php';
+require_once __DIR__ . '/libApiKeys.php';
 
 class AuthMiddleware implements MiddlewareInterface
 {
     private $secret = NULL;
     private ResponseFactoryInterface $responseFactory;
+    private $apiKeys;
 
-    public function __construct($secret, ResponseFactoryInterface $responseFactory) {
+    public function __construct($secret, ResponseFactoryInterface $responseFactory, ?callable $apiKeys = null) {
         $this->secret = $secret;
         $this->responseFactory = $responseFactory;
+        $this->apiKeys = $apiKeys ?? fn() => apiKeysDefault();
     }
 
     /**
@@ -54,6 +57,10 @@ class AuthMiddleware implements MiddlewareInterface
         }
         if ($isTestAuthPath) {
             return $handler->handle($request);
+        }
+        $token = apiKeysBearer($request->getHeaderLine('Authorization'));
+        if ($token !== null) {
+            return $this->processApiKey($request, $handler, $token);
         }
 
         if (!$request->hasHeader('Secretkey') || !$request->hasHeader('User')) {
@@ -86,6 +93,29 @@ class AuthMiddleware implements MiddlewareInterface
             $request
                 ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $username)
                 ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions)
+        );
+    }
+
+    private function processApiKey(ServerRequestInterface $request, RequestHandlerInterface $handler, string $token): ResponseInterface
+    {
+        $result = ($this->apiKeys)()->authenticate(
+            $token,
+            apiKeysClientAddress($request),
+            strtoupper($request->getMethod()),
+            $request->getUri()->getPath()
+        );
+        if ($result['status'] === 429) {
+            return $this->jsonResponse(['error' => 'Too many requests'], 429)->withHeader('Retry-After', (string) $result['retry']);
+        }
+        if ($result['status'] !== 200) {
+            return $this->jsonResponse(['error' => API_KEYS_INVALID_MESSAGE], 401);
+        }
+
+        return $handler->handle(
+            $request
+                ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $result['username'])
+                ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $result['permissions'])
+                ->withAttribute(NETHVOICE_API_KEY_ATTRIBUTE, $result['key'])
         );
     }
 

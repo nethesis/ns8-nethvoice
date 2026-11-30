@@ -8,6 +8,7 @@
 include_once('lib/libUsers.php');
 include_once('lib/libDomainAdmins.php');
 include_once('lib/libMiddleware.php');
+include_once('lib/libTwoFactor.php');
 
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
@@ -35,7 +36,7 @@ $app->post('/signin', function (Request $request, Response $response) {
 });
 
 $app->get('/admins', function (Request $request, Response $response) {
-    return domainAdminsResponse($response, domainAdminsDefault()->overview(domainAdminsCaller($request)));
+    return domainAdminsResponse($response, twoFactorAnnotateAdmins(domainAdminsDefault()->overview(domainAdminsCaller($request)), twoFactorDefault()));
 });
 
 $app->post('/admins', function (Request $request, Response $response) {

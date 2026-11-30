@@ -56,7 +56,7 @@ describe('useLoginStore login', () => {
 
     await store.login('admin', 'Password,1', false)
 
-    expect(postSignIn).toHaveBeenCalledWith('admin', 'Password,1')
+    expect(postSignIn).toHaveBeenCalledWith('admin', 'Password,1', '')
     expect(store.credentials).toEqual({ user: 'admin', hash: 'a'.repeat(40) })
     expect(JSON.parse(localStorage.getItem('secretkey') ?? 'null')).toEqual({
       user: 'admin',

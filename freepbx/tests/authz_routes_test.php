@@ -143,10 +143,16 @@ function managedColumns(string $username): array {
     return ['nethvoice_managed' => $managed ? $username : null, 'nethvoice_key_issued_at' => $managed ? gmdate('Y-m-d H:i:s') : null];
 }
 
-function expectedAllowed(array $entry, array $persona): bool {
+function expectedAllowed(array $entry, array $persona, string $method): bool {
     $intent = (array) $entry['intent'];
     if ($intent === ['public']) {
         return true;
+    }
+    if (isset($persona['api_key'])) {
+        $mode = $persona['api_key']['mode'];
+        if (!empty($entry['session_only']) || ($mode === 'read' && $method !== 'GET') || ($mode === 'write' && $method === 'DELETE')) {
+            return false;
+        }
     }
     if (!empty($entry['domain_only']) && !empty($persona['local'])) {
         return false;
@@ -180,14 +186,65 @@ function buildApp(array $routes, NethvoiceLimitedAdminLookup $lookup, array &$ha
     }
     $app->add(new PermissionMiddleware($app->getResponseFactory(), $lookup));
     $app->addRoutingMiddleware();
-    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory()));
+    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory(), fn() => apiKeyStore()));
     $app->addErrorMiddleware(false, false, false);
     return $app;
 }
 
-function sendRequest($app, array $personas, string $persona, string $method, string $path, $body = null, string $type = 'application/json') {
+function apiKeyStore(): ApiKeys {
+    static $db = null, $tick = 0.0;
+    global $personas;
+    if ($db === null) {
+        $db = new PDO('sqlite::memory:');
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $db->exec('CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, sections TEXT NOT NULL)');
+        $db->exec('CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY)');
+        $db->exec('CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)');
+        $db->exec('CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT, username TEXT, event TEXT NOT NULL, reason TEXT, key_name TEXT, key_mode TEXT, ip TEXT, method TEXT, path TEXT, created_at TEXT NOT NULL)');
+        foreach (FreePBX::$users as $name => $sections) {
+            $db->prepare('INSERT INTO ampusers (username, sections) VALUES (?, ?)')->execute([$name, $sections]);
+        }
+        foreach (array_keys(FreePBX::$managed) as $name) {
+            $db->prepare('INSERT INTO rest_domain_admins (username) VALUES (?)')->execute([$name]);
+        }
+        foreach ($personas as $name => $persona) {
+            if (!isset($persona['api_key'])) {
+                continue;
+            }
+            $key = $persona['api_key'];
+            [$public, $secret] = apiKeysParse(personaToken($name));
+            $stored = ($key['state'] ?? '') === 'wrong_secret' ? str_repeat('0', 60) : $secret;
+            $db->prepare('INSERT INTO rest_api_keys (id, username, name, key_public, key_secret_sha256, mode, expires_at, revoked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
+                substr(sha1($name), 0, 8) . '-0000-4000-8000-000000000000',
+                $key['owner'],
+                $name,
+                $public,
+                apiKeysHash($stored, str_repeat('s', 16)),
+                $key['mode'],
+                ($key['state'] ?? '') === 'expired' ? '2020-01-01 00:00:00' : '2999-01-01 00:00:00',
+                ($key['state'] ?? '') === 'revoked' ? '2026-01-01 00:00:00' : null,
+                '2026-01-01 00:00:00',
+            ]);
+        }
+    }
+    $limiter = new ApiKeyRateLimiter(sys_get_temp_dir() . '/authz-api-keys-rate-' . getmypid() . '.json', function () use (&$tick) {
+        $tick += 1.0;
+        return 1800000000.0 + $tick;
+    });
+    return new ApiKeys($db, sys_get_temp_dir() . '/authz-api-keys-' . getmypid() . '.lock', $limiter);
+}
+
+function personaToken(string $persona): string {
+    return API_KEYS_PREFIX . substr(hash('sha256', 'public' . $persona), 0, 30) . '.' . substr(hash('sha256', 'secret' . $persona), 0, 60);
+}
+
+function sendRequest($app, array $personas, string $persona, string $method, string $path, $body = null, string $type = 'application/json', ?string $session = null) {
     $request = (new ServerRequestFactory())->createServerRequest($method, '/freepbx/rest' . $path);
-    if (empty($personas[$persona]['anonymous'])) {
+    if (isset($personas[$persona]['api_key'])) {
+        $request = $request->withHeader('Authorization', 'Bearer ' . personaToken($persona));
+        $persona = $session ?? $persona;
+    }
+    if (empty($personas[$persona]['anonymous']) && !isset($personas[$persona]['api_key'])) {
         $request = $request->withHeader('User', $persona)->withHeader('Secretkey', sha1($persona . sha1($persona) . SECRET));
     }
     if ($body !== null) {
@@ -212,6 +269,7 @@ function checkResponse(array $scenario, ResponseInterface $response, string $lab
 foreach ($personas as $name => $persona) {
     check(array_key_exists('grants', $persona) && is_array($persona['grants']), "persona $name has no grants");
     check(empty($persona['managed']) || empty($persona['local']), "persona $name cannot be both managed and local");
+    check(!isset($persona['api_key']) || (in_array($persona['api_key']['mode'] ?? null, ['read', 'write'], true) && is_string($persona['api_key']['owner'] ?? null) && $persona['sections'] === null), "persona $name has an invalid api_key");
     if ($persona['sections'] !== null) {
         FreePBX::$users[$name] = $persona['sections'];
     }
@@ -234,6 +292,7 @@ foreach ($spec['routes'] as $key => $entry) {
     check(is_string($entry['reason'] ?? null) && $entry['reason'] !== '', "$key: every intent needs a reason");
     check(!array_key_exists('known_finding', $entry) || (is_string($entry['known_finding']) && $entry['known_finding'] !== ''), "$key: a known finding must be described");
     check(!array_key_exists('domain_only', $entry) || $entry['domain_only'] === true, "$key: domain_only can only be true");
+    check(!array_key_exists('session_only', $entry) || $entry['session_only'] === true, "$key: session_only can only be true");
 }
 
 $noJson = [];
@@ -249,9 +308,9 @@ foreach ($spec['routes'] as $key => $entry) {
     $mismatches = [];
     foreach ($personas as $name => $persona) {
         $response = sendRequest($app, $personas, $name, $method, $path);
-        $allowed = $response->getStatusCode() !== 403;
+        $allowed = !in_array($response->getStatusCode(), [401, 403], true);
         $checks++;
-        if ($allowed !== expectedAllowed($entry, $persona)) {
+        if ($allowed !== expectedAllowed($entry, $persona, $method)) {
             $mismatches[] = ($allowed ? 'FAIL-OPEN ' : 'FAIL-CLOSED ') . $name;
         }
     }
@@ -273,7 +332,7 @@ foreach ($scenarios['rest'] as $scenario) {
     $label = 'scenario "' . $scenario['name'] . '"';
     $handlerJson = array_key_exists('handler_json', $scenario) ? ['value' => $scenario['handler_json']] : [];
     try {
-        checkResponse($scenario, sendRequest($scenarioApp, $personas, $scenario['as'], $scenario['method'], $scenario['path'], $scenario['body'] ?? null, $scenario['content_type'] ?? 'application/json'), $label);
+        checkResponse($scenario, sendRequest($scenarioApp, $personas, $scenario['as'], $scenario['method'], $scenario['path'], $scenario['body'] ?? null, $scenario['content_type'] ?? 'application/json', $scenario['with_session_of'] ?? null), $label);
     } catch (RuntimeException $e) {
         $failures[] = $e->getMessage();
     }

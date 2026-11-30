@@ -23,9 +23,18 @@ const NETHVOICE_USERNAME_ATTRIBUTE = 'nethvoice_username';
 const NETHVOICE_PERMISSIONS_ATTRIBUTE = 'nethvoice_permissions';
 const NETHVOICE_ADMIN_KEY_LIFETIME = 43200;
 const NETHVOICE_DOMAIN_ONLY_PATHS = ['/me', '/admins'];
+const NETHVOICE_API_KEY_ATTRIBUTE = 'nethvoice_api_key';
+const NETHVOICE_API_KEY_SESSION_ONLY_PATHS = ['/me', '/logout', '/login', '/admins', '/adminphone'];
 
 const NETHVOICE_ROUTE_RULES = [
     'GET /me' => NETHVOICE_LOOKUP,
+    'GET /me/api-keys' => NETHVOICE_LOOKUP,
+    'POST /me/api-keys' => NETHVOICE_LOOKUP,
+    'DELETE /me/api-keys/{id}' => NETHVOICE_LOOKUP,
+    'GET /me/2fa' => NETHVOICE_LOOKUP,
+    'POST /me/2fa/setup' => NETHVOICE_LOOKUP,
+    'POST /me/2fa/enable' => NETHVOICE_LOOKUP,
+    'POST /me/2fa/disable' => NETHVOICE_LOOKUP,
     'GET /logout' => NETHVOICE_LOOKUP,
     'GET /tasks/{task}' => NETHVOICE_LOOKUP,
     'GET /configuration/wizard' => NETHVOICE_LOOKUP,
@@ -169,6 +178,26 @@ function nethvoiceAdminKeyExpired($issuedAt, int $now): bool
     $issued = is_string($issuedAt) && $issuedAt !== '' ? strtotime($issuedAt . ' UTC') : false;
 
     return $issued === false || $now - $issued >= NETHVOICE_ADMIN_KEY_LIFETIME;
+}
+
+function nethvoiceApiKeyPermissions(array $ownerPermissions): array
+{
+    return $ownerPermissions === [NETHVOICE_SUPERADMIN] ? NETHVOICE_SECTIONS : $ownerPermissions;
+}
+
+function nethvoiceApiKeyAllows(string $mode, string $method, string $pattern): bool
+{
+    foreach (NETHVOICE_API_KEY_SESSION_ONLY_PATHS as $prefix) {
+        if ($pattern === $prefix || str_starts_with($pattern, $prefix . '/')) {
+            return false;
+        }
+    }
+    $method = nethvoiceRuleMethod($method);
+    if ($mode === 'read') {
+        return $method === 'GET';
+    }
+
+    return $mode === 'write' && $method !== 'DELETE';
 }
 
 function nethvoiceNormalizeAccess($rule): array
@@ -615,6 +644,10 @@ class PermissionMiddleware implements MiddlewareInterface
     {
         if ($this->isPublic($request, $route)) {
             return true;
+        }
+        $key = $request->getAttribute(NETHVOICE_API_KEY_ATTRIBUTE);
+        if (is_array($key) && !nethvoiceApiKeyAllows((string) ($key['mode'] ?? ''), $request->getMethod(), $route->getPattern())) {
+            return false;
         }
 
         return nethvoiceIsAllowed(

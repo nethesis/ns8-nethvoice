@@ -23,6 +23,7 @@ import {
   faSun,
   faTableCells,
   faTableCellsLarge,
+  faCircleUser,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useI18n } from 'vue-i18n'
@@ -46,7 +47,7 @@ const { state: subscriptionState } = useDashboardSubscription()
 const isEnterprise = computed(() => subscriptionState.value.data?.plan === 'enterprise')
 const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
-const { can, isSuperadmin } = usePermissions()
+const { isSuperadmin, permissions } = usePermissions()
 
 const topBarButtonClasses =
   'flex rounded-full p-2.5 text-secondary-neutral hover:bg-elevation-2 hover:text-primary-neutral transition-colors duration-(--duration-small)'
@@ -62,8 +63,14 @@ const initials = computed(() =>
 )
 
 const accountMenuOptions = computed(() => [
-  ...(can('settings')
+  ...(permissions.value.length > 0
     ? [
+        {
+          id: 'account',
+          label: t('account.title'),
+          icon: faCircleUser,
+          action: () => router.push({ name: 'account' }),
+        },
         {
           id: 'settings',
           label: t('settings.title'),
