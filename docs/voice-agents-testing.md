@@ -10,7 +10,10 @@ are needed for local tests. Run the commands from the NethVoice repository root.
 
 ```sh
 # With an isolated Python 3.12 environment active:
-(cd satellite && python -m pip install -r requirements.txt -r requirements-agent.lock -r requirements-dev.txt)
+python satellite/tools/verify-agent-lock.py
+python -m pip install --require-hashes --only-binary=:all: -r satellite/requirements-agent.hashes.txt
+python -m pip install -c satellite/requirements-agent.lock -r satellite/requirements.txt -r satellite/requirements-dev.txt
+python -m pip check
 (cd satellite && python -m pytest -o addopts='' tests -q)
 
 # M0_PYTHON can select the same isolated interpreter:

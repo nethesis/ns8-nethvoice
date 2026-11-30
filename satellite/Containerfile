@@ -11,14 +11,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy requirements file
 COPY requirements.txt /tmp/requirements.txt
-COPY requirements-agent.lock /tmp/requirements-agent.lock
+COPY requirements-agent.lock requirements-agent.hashes.txt /tmp/agent-lock/
+COPY tools/verify-agent-lock.py /tmp/agent-lock/tools/
 
 # Copy application files
 COPY *.py /tmp/
 COPY README.md /tmp/
 
 # Install dependencies
-RUN pip install --no-cache-dir --no-warn-script-location --user -r /tmp/requirements.txt -r /tmp/requirements-agent.lock
+RUN python /tmp/agent-lock/tools/verify-agent-lock.py && \
+    pip install --no-cache-dir --no-warn-script-location --user --require-hashes --only-binary=:all: -r /tmp/agent-lock/requirements-agent.hashes.txt && \
+    pip install --no-cache-dir --no-warn-script-location --user -r /tmp/requirements.txt -c /tmp/agent-lock/requirements-agent.lock && \
+    pip check
 
 # Final stage
 FROM docker.io/library/python:3.12.13-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36

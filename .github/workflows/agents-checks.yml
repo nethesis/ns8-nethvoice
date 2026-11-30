@@ -54,7 +54,10 @@ jobs:
           echo "VOICE_AGENT_EXTENSIONS_FILE=${RUNNER_TEMP}/framework/amp_conf/htdocs/admin/libraries/extensions.class.php" >> "$GITHUB_ENV"
       - name: Install test dependencies
         run: |
-          python -m pip install -r satellite/requirements-agent.lock -r satellite/requirements-dev.txt
+          python satellite/tools/verify-agent-lock.py
+          python -m pip install --require-hashes --only-binary=:all: -r satellite/requirements-agent.hashes.txt
+          python -m pip install -c satellite/requirements-agent.lock -r satellite/requirements-dev.txt
+          python -m pip check
           composer install --working-dir=freepbx/var/www/html/freepbx/rest --no-interaction --no-progress --prefer-dist
       - name: Run disposable database and runtime tests
         run: |

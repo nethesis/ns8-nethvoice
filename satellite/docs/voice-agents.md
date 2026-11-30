@@ -89,10 +89,18 @@ docker build -f Containerfile.agent -t nethvoice-voice-agent:preview .
 docker build -t nethvoice-satellite:preview .
 ```
 
-Install `requirements-agent.lock` and `requirements-dev.txt` in an isolated Python
-3.12 environment; install `requirements.txt` and native PortAudio dependencies for
-transcription tests. Foundation checks isolate their fixtures from transcription
-metrics. Run `freepbx/tests/agents/run-foundation.sh` from the NethVoice root. It
+Install the test dependencies in an isolated Python 3.12 environment.
+
+```sh
+python tools/verify-agent-lock.py
+python -m pip install --require-hashes --only-binary=:all: -r requirements-agent.hashes.txt
+python -m pip install -c requirements-agent.lock -r requirements-dev.txt
+```
+
+For transcription tests, install native PortAudio dependencies and run
+`python -m pip install -c requirements-agent.lock -r requirements.txt`.
+Foundation checks isolate their fixtures from transcription metrics.
+Run `freepbx/tests/agents/run-foundation.sh` from the NethVoice root. It
 prepares disposable MariaDB, applies the fresh baseline repeatedly, tests grants and
 restore, and runs paired contracts. Without this harness DB-specific cases skip.
 The standalone image starts only the runner as UID/GID 65532. The normal image

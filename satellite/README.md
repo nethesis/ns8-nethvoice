@@ -53,6 +53,23 @@ its event volume. The `:U` mount repairs legacy volume ownership for UID 65532;
 `:Z` preserves its private SELinux label. Credentials are filtered into
 `satellite.env`, without unrelated module secrets.
 
+## Update the voice-agent dependency lock
+
+Renovate tracks `requirements-agent.lock`. When a version changes, regenerate
+the checked-in artifact hashes from PyPI before merging the update. Run these
+commands from this directory.
+
+```sh
+uv pip compile --index-url https://pypi.org/simple --python-version 3.12 \
+  --no-deps --generate-hashes --no-annotate --no-header \
+  requirements-agent.lock -o requirements-agent.hashes.txt
+python3 tools/verify-agent-lock.py
+```
+
+CI and both image builds verify that the lock files agree and install
+voice-agent wheels with their checked-in hashes. The combined image then
+resolves transcription dependencies under the same version constraints.
+
 ## Voicemail transcription
 
 Voicemail transcription is enabled by setting the environment variable `SATELLITE_VOICEMAIL_TRANSCRIPTION_ENABLED` to `True` (also on NS8 interface)
