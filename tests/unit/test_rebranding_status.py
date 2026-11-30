@@ -134,7 +134,6 @@ class CheckTest(unittest.TestCase):
             'timeout': requests.Timeout('read timed out'),
             'connection': requests.ConnectionError('unreachable'),
             'non-200': FakeResponse(status_code=503, body={'data': {'enabled': True}}),
-            'unauthorized': FakeResponse(status_code=401, body={'code': 401}),
             'bad JSON': FakeResponse(text='<html>maintenance</html>'),
             'unexpected shape': FakeResponse(body={'data': {'enabled': 'yes'}}),
             'not an object': FakeResponse(body=['enabled']),
@@ -161,6 +160,20 @@ class CheckTest(unittest.TestCase):
 
         self.assertEqual(status, {'active': True, 'cached': True, 'check_failed': True,
                                   'checked_at': '2026-11-19T08:00:00Z'})
+
+    def test_system_refused_by_new_my_is_inactive_and_replaces_the_cache(self):
+        self.check(NEW_MY, FakeGet(collect_answer(True)), now='2026-11-19T08:00:00Z')
+
+        status, _ = self.check(NEW_MY, FakeGet(FakeResponse(status_code=401, body={'code': 401})))
+
+        self.assertEqual(status, {'active': False, 'cached': False, 'check_failed': False,
+                                  'checked_at': '2026-11-20T09:00:00Z'})
+        status, _ = self.check(NEW_MY, FakeGet(requests.Timeout()))
+        self.assertEqual((status['active'], status['cached']), (False, True))
+
+    def test_legacy_unauthorized_answer_is_still_a_failed_check(self):
+        status, _ = self.check(LEGACY_MY, FakeGet(FakeResponse(status_code=401)))
+        self.assertTrue(status['check_failed'])
 
     def test_cache_keeps_a_disabled_answer_too(self):
         self.check(NEW_MY, FakeGet(collect_answer(False)))
