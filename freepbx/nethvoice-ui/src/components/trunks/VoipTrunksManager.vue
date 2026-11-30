@@ -46,7 +46,7 @@ import {
   type Trunk,
 } from '@/lib/trunks/trunks'
 import { getCodecLabel, getProviderName } from '@/lib/trunks/providers'
-import { getCallableLines, getTrunkCallLines } from '@/lib/trunks/trunkCall'
+import { canCallThroughTrunks, getCallableLines, getTrunkCallLines } from '@/lib/trunks/trunkCall'
 import { getGatewayTrunkIds } from '@/lib/trunks/gateways'
 import {
   getTrunkProviderStatus,
@@ -76,7 +76,9 @@ const {
   refetch: refetchLiveState,
 } = useTrunksLiveState()
 
-const { can } = usePermissions()
+const { can, permissions } = usePermissions()
+
+const canCallTrunks = computed(() => canCallThroughTrunks(permissions.value))
 
 usePolling(() => {
   if (showsLiveStatus && can('trunks')) {
@@ -201,6 +203,16 @@ const callLines = computed(() =>
   currentTrunk.value ? getCallableLines(getTrunkCallLines(currentTrunk.value)) : [],
 )
 
+function getCallUnavailableReason(trunk: Trunk): string {
+  if (variant !== 'admin') {
+    return ''
+  }
+  if (!canCallTrunks.value) {
+    return t('trunks.call.not_allowed')
+  }
+  return trunk.disabled ? t('trunks.call.trunk_disabled') : ''
+}
+
 function getKebabMenuItems(trunk: Trunk): NeDropdownItem[] {
   return [
     ...(variant === 'admin'
@@ -209,7 +221,7 @@ function getKebabMenuItems(trunk: Trunk): NeDropdownItem[] {
             id: 'callThroughTrunk',
             label: t('trunks.call.title'),
             icon: faPhone,
-            disabled: trunk.disabled,
+            disabled: getCallUnavailableReason(trunk) !== '',
             action: () => showCallModal(trunk),
           },
           { id: 'divider-call' },
@@ -411,12 +423,12 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
                   :align-to-right="true"
                   :open-menu-aria-label="t('trunks.open_trunk_menu', { name: item.name })"
                 >
-                  <template v-if="variant === 'admin' && item.disabled" #menuHeader>
+                  <template v-if="getCallUnavailableReason(item)" #menuHeader>
                     <p
                       class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
                       :data-testid="`trunk-call-disabled-${item.id}`"
                     >
-                      {{ t('trunks.call.trunk_disabled') }}
+                      {{ getCallUnavailableReason(item) }}
                     </p>
                   </template>
                 </NeDropdown>

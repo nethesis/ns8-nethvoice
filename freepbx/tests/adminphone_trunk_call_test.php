@@ -35,6 +35,7 @@ check(array_keys($ext->_exts[$context]) === [' _***X. '], 'the administrator pho
 check(commands($ext, $context, '_***X.') === [
     'GotoIf($["${CHANNEL(channeltype)}" != "PJSIP"]?reject)',
     'GotoIf($["${CHANNEL(endpoint)}" != "770000"]?reject)',
+    'GotoIf($[${DB_EXISTS(NETHVOICE_ADMINPHONE/trunks)} = 0]?reject)',
     'Set(NETHVOICE_TRUNK_CALL=${EXTEN:3})',
     'GotoIf($[${REGEX("^[0-9]+[*][+]?[0-9]+$" ${NETHVOICE_TRUNK_CALL})} = 0]?reject)',
     'Set(NETHVOICE_TRUNK_CALL_TRUNK=${CUT(NETHVOICE_TRUNK_CALL,*,1)})',
@@ -74,6 +75,7 @@ foreach ([false, null, '', '77a000', '770000"]?x)', "770000\n"] as $invalid) {
 
 $library = file_get_contents(__DIR__ . '/../var/www/html/freepbx/rest/lib/libAdminPhone.php');
 check(str_contains($library, "define('ADMINPHONE_CONTEXT', '$context');") && str_contains($library, "'context' => ADMINPHONE_CONTEXT,"), 'the administrator phone does not use the trunk call context');
+check(str_contains($library, "define('ADMINPHONE_TRUNKS_FAMILY', 'NETHVOICE_ADMINPHONE');") && str_contains($library, "define('ADMINPHONE_TRUNKS_KEY', 'trunks');"), 'the dialplan does not read the trunk calls grant of the administrator phone session');
 $functions = file_get_contents(__DIR__ . '/../var/www/html/freepbx/admin/modules/nethcti3/functions.inc.php');
 check(str_contains($functions, "nethcti3_configure_adminphone_context(\$ext, FreePBX::Nethcti3()->getConfig('extension', 'adminphone'));"), 'the dialplan is not generated for the stored administrator phone');
 

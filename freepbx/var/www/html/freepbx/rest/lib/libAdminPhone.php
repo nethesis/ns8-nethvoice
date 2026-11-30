@@ -30,6 +30,8 @@ define('ADMINPHONE_SIP_HOST', '127.0.0.1');
 define('ADMINPHONE_CONTEXT', 'nethvoice-adminphone');
 define('ADMINPHONE_LOCK', '/var/run/nethvoice/adminphone.lock');
 define('ADMINPHONE_AUTH_CONF', '/etc/asterisk/pjsip.auth.conf');
+define('ADMINPHONE_TRUNKS_FAMILY', 'NETHVOICE_ADMINPHONE');
+define('ADMINPHONE_TRUNKS_KEY', 'trunks');
 
 function adminPhoneLocked(callable $callback, $lockFile = ADMINPHONE_LOCK) {
     $lock = fopen($lockFile, 'c');
@@ -253,15 +255,41 @@ function adminPhoneRotateSecret($extension, $authFile = ADMINPHONE_AUTH_CONF) {
     return $live;
 }
 
+function adminPhoneTrunkCaller() {
+    global $astman;
+    $caller = $astman->database_get(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY);
+    return $caller === false ? null : (string) $caller;
+}
+
+function adminPhoneClearTrunkCaller() {
+    global $astman;
+    $astman->database_del(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY);
+    if (adminPhoneTrunkCaller() !== null) {
+        throw new RuntimeException('Cannot clear the trunk calls of the administrator phone');
+    }
+}
+
+function adminPhoneMayCallTrunks($username) {
+    if (!is_string($username) || $username === '') {
+        return false;
+    }
+    $stmt = FreePBX::Database()->prepare('SELECT `sections` FROM `ampusers` WHERE `username` = ?');
+    $stmt->execute(array($username));
+    $permissions = nethvoiceParseSections((string) $stmt->fetchColumn());
+    return in_array(NETHVOICE_SUPERADMIN, $permissions, true) || in_array('trunks', $permissions, true);
+}
+
 function adminPhoneRevoke($lockFile = ADMINPHONE_LOCK, $authFile = ADMINPHONE_AUTH_CONF, ?callable $reload = null) {
     return adminPhoneLocked(function () use ($authFile, $reload) {
         $extension = adminPhoneStoredExtension();
         if (!adminPhoneExtensionExists($extension)) {
+            adminPhoneClearTrunkCaller();
             return false;
         }
         if (!adminPhoneRotateSecret($extension, $authFile)) {
             ($reload ?? 'adminPhoneReload')();
         }
+        adminPhoneClearTrunkCaller();
         return true;
     }, $lockFile);
 }
@@ -271,14 +299,21 @@ function adminPhoneSecret($extension) {
     return isset($data['secret']) ? $data['secret'] : null;
 }
 
-function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF) {
+function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF, $username = null) {
+    global $astman;
     $port = isset($env['ASTERISK_SIP_UDP_PORT']) ? (int) $env['ASTERISK_SIP_UDP_PORT'] : 0;
     if ($port <= 0) {
         throw new RuntimeException('ASTERISK_SIP_UDP_PORT is not set');
     }
     $state = adminPhoneEnsure($name);
-    if (!$state['created'] && !adminPhoneRotateSecret($state['extension'], $authFile)) {
+    adminPhoneClearTrunkCaller();
+    $live = $state['created'] || adminPhoneRotateSecret($state['extension'], $authFile);
+    if (!$live) {
         $state['changed'] = true;
+    }
+    $trunkCalls = $live && adminPhoneMayCallTrunks($username);
+    if ($trunkCalls && !$astman->database_put(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY, $username)) {
+        $trunkCalls = false;
     }
     return array(
         'session' => array(
@@ -289,6 +324,7 @@ function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF)
             'sip_port' => $port,
             'cti_host' => isset($env['NETHCTI_UI_HOST']) ? (string) $env['NETHCTI_UI_HOST'] : '',
             'reloading' => $state['changed'],
+            'trunk_calls' => $trunkCalls,
         ),
         'changed' => $state['changed'],
     );
@@ -308,6 +344,7 @@ function adminPhoneDelete() {
         $core->delDevice($extension);
         $astman->database_del('CW', $extension);
     }
+    adminPhoneClearTrunkCaller();
     $nethcti3->setConfig('extension', false, ADMINPHONE_KVSTORE_ID);
     return $existed;
 }

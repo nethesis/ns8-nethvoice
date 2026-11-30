@@ -175,6 +175,7 @@ function nethcti3_configure_adminphone_context($ext, $extension) {
     $number = 'NETHVOICE_TRUNK_CALL_NUMBER';
     $ext->add($context, $exten, '', new ext_gotoif('$["${CHANNEL(channeltype)}" != "PJSIP"]', 'reject'));
     $ext->add($context, $exten, '', new ext_gotoif('$["${CHANNEL(endpoint)}" != "' . $extension . '"]', 'reject'));
+    $ext->add($context, $exten, '', new ext_gotoif('$[${DB_EXISTS(NETHVOICE_ADMINPHONE/trunks)} = 0]', 'reject'));
     $ext->add($context, $exten, '', new ext_set($call, '${EXTEN:3}'));
     $ext->add($context, $exten, '', new ext_gotoif('$[${REGEX("^[0-9]+[*][+]?[0-9]+$" ${' . $call . '})} = 0]', 'reject'));
     $ext->add($context, $exten, '', new ext_set($trunk, '${CUT(' . $call . ',*,1)}'));

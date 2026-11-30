@@ -42,8 +42,9 @@ $app->post('/adminphone/session', function (Request $request, Response $response
     } catch (InvalidArgumentException $e) {
         return jsonResponse($response, array('message' => $e->getMessage()), 422);
     }
+    $username = (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
     try {
-        $result = adminPhoneLocked(fn() => adminPhoneSession($_ENV, $name));
+        $result = adminPhoneLocked(fn() => adminPhoneSession($_ENV, $name, ADMINPHONE_AUTH_CONF, $username));
         if ($result['changed']) {
             adminPhoneReload();
         }

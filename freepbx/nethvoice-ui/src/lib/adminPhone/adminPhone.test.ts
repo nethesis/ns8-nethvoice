@@ -33,6 +33,7 @@ const RAW_SESSION = {
   sip_port: 5060,
   cti_host: 'cti2.example.org',
   reloading: true,
+  trunk_calls: false,
 }
 
 const SESSION: AdminPhoneSession = {
@@ -43,6 +44,7 @@ const SESSION: AdminPhoneSession = {
   sipPort: 5060,
   ctiHost: 'cti2.example.org',
   reloading: true,
+  trunkCalls: false,
 }
 
 const mockGet = (responses: Record<string, unknown>) =>

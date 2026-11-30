@@ -186,6 +186,7 @@ export const test = base.extend<Fixtures>({
           sip_port: 5060,
           cti_host: 'cti.example.org',
           reloading: false,
+          trunk_calls: true,
         },
       })
       .on('GET', '/freepbx/rest/mainextensions/userlimits', {

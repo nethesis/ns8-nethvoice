@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  canCallThroughTrunks,
   getCallableLines,
   getGatewayCallLines,
   getGatewayLinePort,
@@ -10,6 +11,7 @@ import {
   getTrunkCallLines,
   getTrunkCallStatus,
   isTrunkCallBlocked,
+  isTrunkCallDestination,
   normalizeTrunkCallNumber,
   validateTrunkCallNumber,
   type TrunkCallContext,
@@ -135,5 +137,23 @@ describe('getTrunkCallStatus', () => {
     expect(isTrunkCallBlocked('elsewhere')).toBe(false)
     expect(isTrunkCallBlocked('connecting')).toBe(false)
     expect(isTrunkCallBlocked('ready')).toBe(false)
+  })
+})
+
+describe('trunk call permission', () => {
+  it('lets only the superadmin and the trunks section call through trunks', () => {
+    expect(canCallThroughTrunks(['superadmin'])).toBe(true)
+    expect(canCallThroughTrunks(['trunks'])).toBe(true)
+    expect(canCallThroughTrunks(['dashboard', 'trunks', 'routes'])).toBe(true)
+    expect(
+      canCallThroughTrunks(['dashboard', 'routes', 'users', 'phones', 'integrations', 'settings']),
+    ).toBe(false)
+    expect(canCallThroughTrunks([])).toBe(false)
+  })
+
+  it('recognizes the destinations that call through a trunk', () => {
+    expect(isTrunkCallDestination(getTrunkCallDestination(2, '021234567'))).toBe(true)
+    expect(isTrunkCallDestination('201')).toBe(false)
+    expect(isTrunkCallDestination('*43')).toBe(false)
   })
 })

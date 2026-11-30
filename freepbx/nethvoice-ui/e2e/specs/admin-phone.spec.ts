@@ -15,6 +15,7 @@ const SESSION = {
   sip_port: 5060,
   cti_host: 'cti.example.org',
   reloading: false,
+  trunk_calls: true,
 }
 
 const EXPECTED_CONFIG = Buffer.from(

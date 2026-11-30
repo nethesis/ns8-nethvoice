@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { AdminPhoneState } from '@/lib/adminPhone/adminPhone'
+import { canAccess, type Permission } from '@/lib/permissions/permissions'
 import type { Trunk } from './trunks'
 import type { Gateway } from './gateways'
 
@@ -50,6 +51,12 @@ export const validateTrunkCallNumber = (value: string): string => {
   }
   return ''
 }
+
+export const canCallThroughTrunks = (permissions: readonly Permission[]): boolean =>
+  canAccess(permissions, 'trunks')
+
+export const isTrunkCallDestination = (destination: string): boolean =>
+  destination.startsWith(TRUNK_CALL_PREFIX)
 
 export const getTrunkCallDestination = (trunkId: number, value: string): string =>
   `${TRUNK_CALL_PREFIX}${trunkId}*${normalizeTrunkCallNumber(value)}`

@@ -39,6 +39,7 @@ export type AdminPhoneSession = {
   sipPort: number
   ctiHost: string
   reloading: boolean
+  trunkCalls: boolean
 }
 
 export type PhoneIslandSignal =
@@ -78,6 +79,7 @@ const AdminPhoneSessionSchema = v.pipe(
     sip_port: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535)),
     cti_host: RequiredTextSchema,
     reloading: v.boolean(),
+    trunk_calls: v.boolean(),
   }),
   v.transform((session): AdminPhoneSession => ({
     extension: session.extension,
@@ -87,6 +89,7 @@ const AdminPhoneSessionSchema = v.pipe(
     sipPort: session.sip_port,
     ctiHost: session.cti_host,
     reloading: session.reloading,
+    trunkCalls: session.trunk_calls,
   })),
 )
 
