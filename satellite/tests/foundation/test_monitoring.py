@@ -1,6 +1,8 @@
 import asyncio
 import json
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock
 
 import pytest
@@ -105,3 +107,43 @@ async def test_database_rejection_during_startup_replay(tmp_path):
     assert len(list(tmp_path.glob('*.rejected'))) == 1
     assert not list(tmp_path.glob('*.json'))
     await after.stop()
+
+
+@pytest.mark.asyncio
+async def test_slow_monitoring_database_leaves_spool_and_default_executor_available(tmp_path, monkeypatch):
+    loop = asyncio.get_running_loop()
+    loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+    db_entered = asyncio.Event()
+    release_db = threading.Event()
+    disk_threads, db_threads = set(), set()
+    storage = MagicMock()
+
+    def write_to_db(event):
+        db_threads.add(threading.current_thread())
+        loop.call_soon_threadsafe(db_entered.set)
+        assert release_db.wait(5)
+
+    storage.event.side_effect = write_to_db
+    monitor = Monitoring(storage, tmp_path)
+    persist = monitor._persist
+
+    def persist_on_disk(event):
+        disk_threads.add(threading.current_thread())
+        persist(event)
+
+    monkeypatch.setattr(monitor, '_persist', persist_on_disk)
+    run_id = str(uuid.uuid4())
+    await monitor.start()
+    try:
+        assert monitor.emit(run_id, 'admitted')
+        await asyncio.wait_for(db_entered.wait(), 1)
+        assert monitor.emit(run_id, 'completed', outcome='completed')
+        default_thread = await asyncio.wait_for(asyncio.to_thread(threading.current_thread), 1)
+        await asyncio.wait_for(monitor.spool_queue.join(), 1)
+        assert len(list(tmp_path.glob('*.json'))) == 2
+        assert len(disk_threads | db_threads | {default_thread}) == 3
+    finally:
+        release_db.set()
+        await monitor.stop()
+    assert [call.args[0]['event_type'] for call in storage.event.call_args_list] == ['admitted', 'completed']
+    assert not list(tmp_path.glob('*.json'))

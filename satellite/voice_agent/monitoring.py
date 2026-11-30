@@ -5,7 +5,9 @@ import os
 import re
 import uuid
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
 from mysql.connector.errors import Error as DatabaseError
@@ -96,6 +98,7 @@ class Monitoring:
         self.degraded = False
         self.spool_disabled = False
         self.worker = self.spool_worker = self.retention_worker = None
+        self._disk_executor = self._db_executor = None
         self.directory = Path(directory or os.environ['VOICE_AGENT_EVENT_DIR']) if directory or os.getenv('VOICE_AGENT_EVENT_DIR') else None
         if self.directory:
             self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -143,6 +146,7 @@ class Monitoring:
         return run
 
     async def start(self):
+        self._disk_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice-agent-spool')
         if self.directory:
             # Files are bounded independently of in-memory replay, including stale files.
             def load():
@@ -171,7 +175,12 @@ class Monitoring:
                         bad = True
                         gaps.add(self._quarantine(path, event))
                 return loaded, bad, gaps
-            loaded, bad, gaps = await asyncio.to_thread(load)
+            try:
+                loaded, bad, gaps = await asyncio.get_running_loop().run_in_executor(self._disk_executor, load)
+            except BaseException:
+                self._disk_executor.shutdown(wait=False, cancel_futures=True)
+                self._disk_executor = None
+                raise
             self.degraded |= bad or bool(gaps)
             for event in sorted(loaded, key=lambda item: item['occurred_at']):
                 if event['event_id'] not in self.pending:
@@ -179,14 +188,17 @@ class Monitoring:
             for run_id in gaps - {''}:
                 self.emit(run_id, 'trace_gap')
             self.retention_worker = asyncio.create_task(self._expire_quarantine())
+        # The durable spool must keep accepting events while MariaDB is slow.
+        self._db_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice-agent-monitoring-db')
         self.spool_worker = asyncio.create_task(self._spool())
         self.worker = asyncio.create_task(self._write())
 
     async def _expire_quarantine(self):
+        loop = asyncio.get_running_loop()
         while True:
             await asyncio.sleep(3600)
             try:
-                await asyncio.to_thread(self._prune_rejected)
+                await loop.run_in_executor(self._disk_executor, self._prune_rejected)
             except OSError:
                 self.mark_degraded()
 
@@ -250,10 +262,11 @@ class Monitoring:
             temporary.unlink(missing_ok=True)
 
     async def _spool(self):
+        loop = asyncio.get_running_loop()
         while True:
             event = await self.spool_queue.get()
             try:
-                await asyncio.to_thread(self._persist, event)
+                await loop.run_in_executor(self._disk_executor, self._persist, event)
             except Exception:
                 self.spool_disabled = True
                 self.mark_degraded()
@@ -262,13 +275,14 @@ class Monitoring:
                 self.spool_queue.task_done()
 
     async def _write(self):
+        loop = asyncio.get_running_loop()
         while True:
             event = await self.queue.get()
             try:
                 await self.ready[event['event_id']].wait()
                 while True:
                     try:
-                        await asyncio.to_thread(self.storage.event, event)
+                        await loop.run_in_executor(self._db_executor, self.storage.event, event)
                     except (ValueError, DatabaseError) as error:
                         # Retry dependency/schema errors; reject only per-event failures.
                         if isinstance(error, DatabaseError) and error.errno not in (
@@ -281,7 +295,8 @@ class Monitoring:
                         self.mark_degraded()
                         if self.directory:
                             try:
-                                await asyncio.to_thread(self._quarantine, self.directory / (event['event_id'] + '.json'), event)
+                                await loop.run_in_executor(self._disk_executor, self._quarantine,
+                                                           self.directory / (event['event_id'] + '.json'), event)
                             except OSError:
                                 self.spool_disabled = True
                         if event['event_type'] != 'trace_gap':
@@ -295,7 +310,8 @@ class Monitoring:
                         self.last_write = datetime.now(timezone.utc).isoformat()
                         if self.directory:
                             try:
-                                await asyncio.to_thread((self.directory / (event['event_id'] + '.json')).unlink, missing_ok=True)
+                                path = self.directory / (event['event_id'] + '.json')
+                                await loop.run_in_executor(self._disk_executor, partial(path.unlink, missing_ok=True))
                             except OSError:
                                 self.spool_disabled = True
                                 self.mark_degraded()
@@ -315,18 +331,27 @@ class Monitoring:
 
     async def stop(self):
         try:
-            await asyncio.wait_for(self.queue.join(), timeout=5)
-        except asyncio.TimeoutError:
-            self.mark_degraded()
-        if self.directory and self.degraded:
             try:
-                await asyncio.to_thread(self._persist_marker)
-            except OSError:
-                pass
-        for task in (self.worker, self.spool_worker, self.retention_worker):
-            if task:
+                await asyncio.wait_for(self.queue.join(), timeout=5)
+            except TimeoutError:
+                self.mark_degraded()
+            if self.directory and self.degraded and self._disk_executor:
+                try:
+                    loop = asyncio.get_running_loop()
+                    await asyncio.wait_for(loop.run_in_executor(self._disk_executor, self._persist_marker), 1)
+                except (TimeoutError, OSError):
+                    pass
+        finally:
+            workers = [task for task in (self.worker, self.spool_worker, self.retention_worker) if task]
+            for task in workers:
                 task.cancel()
-        await asyncio.gather(*(t for t in (self.worker, self.spool_worker, self.retention_worker) if t), return_exceptions=True)
+            try:
+                await asyncio.gather(*workers, return_exceptions=True)
+            finally:
+                for executor in (self._disk_executor, self._db_executor):
+                    if executor:
+                        executor.shutdown(wait=False, cancel_futures=True)
+                self._disk_executor = self._db_executor = None
 
     def _persist_marker(self):
         descriptor = os.open(self.directory / 'monitoring-degraded', os.O_WRONLY | os.O_CREAT, 0o600)
