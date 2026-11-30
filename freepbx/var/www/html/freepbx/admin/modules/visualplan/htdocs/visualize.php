@@ -52,8 +52,8 @@ if (empty($lang)) {
 $langParts = explode("_", (string)$lang);
 $langCode = (isset($langParts[0]) && preg_match('/^[a-z]{2}$/', $langParts[0])) ? $langParts[0] : 'en';
 $languages = file_get_contents("i18n/".$langCode.".js");
-$languages = substr($languages, 0, -1);
-$langParts = explode("=", $languages);
+$languages = rtrim($languages, "; \t\r\n");
+$langParts = explode("=", $languages, 2);
 $language = trim($langParts[1]);
 $langArray = json_decode($language, true);
 
