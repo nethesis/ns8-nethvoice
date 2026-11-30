@@ -75,6 +75,14 @@ export default {
       isLogged: false,
     };
   },
+  watch: {
+    isLogged: {
+      immediate: true,
+      handler(isLogged) {
+        document.body.classList.toggle("login-visible", !isLogged);
+      },
+    },
+  },
   methods: {
     reportPageTitle() {
       const configuredBrand = (this.$root.config.BRAND_NAME || "").trim();
@@ -144,6 +152,10 @@ export default {
 
 body {
   min-width: 421px !important;
+
+  &.login-visible {
+    min-width: 0 !important;
+  }
 
   @media only screen and (max-width: $mobile-bound) {
     & {
