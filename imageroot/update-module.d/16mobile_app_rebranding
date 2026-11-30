@@ -18,5 +18,5 @@ import agent
 
 if os.getenv('NETHCTI_UI_MOBILE_APP_REBRANDING') is None:
     brand_name = os.getenv('BRAND_NAME', '').strip()
-    rebranded = brand_name not in ('', 'NethVoice')
+    rebranded = brand_name.upper() not in ('', 'NETHVOICE')
     agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if rebranded else 'false')

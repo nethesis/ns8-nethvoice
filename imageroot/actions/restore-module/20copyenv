@@ -147,5 +147,5 @@ for env in restore_envs:
 # brand name on rebranded installations, as update-module.d does
 if 'NETHCTI_UI_MOBILE_APP_REBRANDING' not in old_envs:
     brand_name = old_envs.get('BRAND_NAME', '').strip()
-    rebranded = brand_name not in ('', 'NethVoice')
+    rebranded = brand_name.upper() not in ('', 'NETHVOICE')
     agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if rebranded else 'false')
