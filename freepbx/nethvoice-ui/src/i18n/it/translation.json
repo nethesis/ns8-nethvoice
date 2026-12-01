@@ -625,8 +625,8 @@
   },
   "trunks": {
     "title": "Trunk",
-    "tab_voip": "Trunk VoIP",
-    "tab_physical": "Trunk fisici",
+    "tab_voip": "VoIP",
+    "tab_physical": "Fisici",
     "trunk": "Trunk",
     "updating": "Aggiornamento in corso…",
     "open_trunk_menu": "Apri il menu di {name}",
@@ -807,7 +807,9 @@
       "cannot_call": "Impossibile chiamare",
       "administrator_phone": "Telefono dell'amministratore",
       "not_allowed": "Solo gli utenti con accesso alla sezione Trunk possono chiamare tramite un trunk"
-    }
+    },
+    "voip_trunks": "Trunk VoIP",
+    "physical_trunks": "Trunk fisici"
   },
   "routes": {
     "title": "Rotte",

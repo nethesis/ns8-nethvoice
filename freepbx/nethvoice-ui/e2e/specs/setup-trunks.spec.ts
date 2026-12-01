@@ -39,8 +39,8 @@ test.describe('setup: trunks', () => {
       'Step 3 of 6: Trunks',
     )
     await expect(page).toHaveTitle('Trunks - NethVoice')
-    const voipTab = page.getByRole('link', { name: 'VoIP trunks', exact: true })
-    const physicalTab = page.getByRole('link', { name: 'Physical trunks', exact: true })
+    const voipTab = page.getByRole('link', { name: 'VoIP', exact: true })
+    const physicalTab = page.getByRole('link', { name: 'Physical', exact: true })
     await expect(voipTab).toHaveAttribute('aria-current', 'page')
     await expect(physicalTab).not.toHaveAttribute('aria-current')
     await expect(
@@ -120,7 +120,7 @@ test.describe('setup: trunks', () => {
       mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard').map((call) => call.body)
 
     await page.goto('./setup/trunks')
-    await page.getByRole('link', { name: 'Physical trunks', exact: true }).click()
+    await page.getByRole('link', { name: 'Physical', exact: true }).click()
     await expect(page).toHaveURL(/\/setup\/trunks\/physical$/)
     await page.getByRole('button', { name: 'Next' }).click()
 
@@ -132,7 +132,7 @@ test.describe('setup: trunks', () => {
 
     await expect(page).toHaveURL(/\/setup\/trunks$/)
     await expect(page.getByText('Step 3/6')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'VoIP trunks', exact: true })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'VoIP', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -158,7 +158,7 @@ test.describe('setup: trunks', () => {
     mockTrunksApi(mockApi)
     await page.goto('./setup/trunks')
 
-    const physicalTab = page.getByRole('link', { name: 'Physical trunks', exact: true })
+    const physicalTab = page.getByRole('link', { name: 'Physical', exact: true })
     await physicalTab.focus()
     await expect(physicalTab).toBeFocused()
     await page.keyboard.press('Enter')
