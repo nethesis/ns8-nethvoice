@@ -112,6 +112,14 @@ class Satellite extends \FreePBX_Helpers implements \BMO
         return array_values(array_filter((new \NethVoice\Agents\Service($this->db))->all(),fn($agent)=>$agent['agent_type']!=='consultation'));
     }
 
+    /** Saved name of an agent, also while the preview is off. */
+    public function agentName(string $id): ?string {
+        $statement=$this->db->prepare('SELECT name FROM asterisk.voice_agent_agents WHERE agent_id=? AND removed=0');
+        $statement->execute([$id]);
+        $name=$statement->fetchColumn();
+        return is_string($name) && $name!=='' ? $name : null;
+    }
+
     public function cleverAiTransport(string $id): ?array {
         require_once dirname(__DIR__, 3) . '/rest/lib/agents/Service.php';
         return (new \NethVoice\Agents\Service($this->db))->cleverAiTransport($id);

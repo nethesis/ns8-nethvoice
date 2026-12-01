@@ -135,7 +135,10 @@ function satellite_getdestinfo($dest) {
     if ($id===null) return false;
     if (!\NethVoice\Agents\Preview::enabled()) {
         if (array_key_exists($id,satellite_saved_agent_fallbacks()) || isset(satellite_referenced_agent_ids()[$id])) {
-            return ['description'=>'Agent: '.$id];
+            // Show the saved name; the identifier only when it cannot be read.
+            try { $name=FreePBX::Satellite()->agentName($id); }
+            catch (Throwable $error) { $name=null; }
+            return ['description'=>'Agent: '.($name===null?$id:htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))];
         }
         return [];
     }
