@@ -111,6 +111,7 @@ const props = defineProps<{
   reloading?: boolean
   breadcrumbs: Breadcrumb[]
   backTo: RouteLocationRaw
+  backOnEscape?: boolean
 }>()
 
 export type SaveOutcome = { created: boolean; name: string }
@@ -280,7 +281,6 @@ const rootTitle = computed(() => {
 const isCreate = computed(() => store.originalRouteKey === null)
 const pageTitle = computed(() => (isCreate.value ? t('visual_plan.create_title') : rootTitle.value))
 
-// A new route counts as changed only once something was done to it.
 const hasChanges = computed(() => store.isDirty && (!isCreate.value || store.canUndo))
 
 const flowNodes = computed<Node[]>(() =>
@@ -476,11 +476,10 @@ function requestSave() {
     saveBlocked.value = true
     return
   }
-  // Nothing to save: back to the list, as after a save.
   if (!store.isDirty) {
     if (!isCreate.value) {
       leaveConfirmed = true
-      emit('done', { created: false, name: rootTitle.value })
+      goBack()
     }
     return
   }
@@ -1060,14 +1059,26 @@ const isEditable = (target: EventTarget | null) =>
 
 const editorRef = useTemplateRef<HTMLElement>('editor')
 
-const isEditorTarget = (target: EventTarget | null) =>
-  target === document.body ||
-  (target instanceof Element &&
-    Boolean(editorRef.value?.contains(target)) &&
-    !target.closest('[role="dialog"], [data-visual-plan-form]'))
+const isEditorTarget = (target: EventTarget | null) => {
+  const editor = editorRef.value
+  if (!(target instanceof Element) || !editor) return target === document.body
+  if (target.contains(editor)) return true
+  return (
+    editor.contains(target) &&
+    !editor.contains(target.closest('[role="dialog"], [data-visual-plan-form]'))
+  )
+}
 
 const isCanvasTarget = (target: EventTarget | null) =>
   target instanceof Element && Boolean(canvasRef.value?.contains(target))
+
+let selectedBeforeEscape = false
+
+function onKeydownCapture(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    selectedBeforeEscape = store.selectedIds.length > 0 || selectedEdgeId.value !== null
+  }
+}
 
 function onKeydown(event: KeyboardEvent) {
   const mod = event.metaKey || event.ctrlKey
@@ -1101,12 +1112,14 @@ function onKeydown(event: KeyboardEvent) {
     } else if (selectedEdgeId.value) {
       removeEdge(selectedEdgeId.value)
     }
-  } else if (event.key === 'Escape') {
+  } else if (event.key === 'Escape' && !event.defaultPrevented) {
     if (store.simulation) {
       store.simulation = null
-    } else {
+    } else if (selectedBeforeEscape || !props.backOnEscape) {
       store.selectedIds = []
       selectedEdgeId.value = null
+    } else if (!unsavedModalShown.value && !paletteDrawerShown.value && !quickAdd.value) {
+      goBack()
     }
   }
 }
@@ -1119,14 +1132,15 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 }
 
 onMounted(() => {
-  // never keep the canvas hidden if the first view cannot be computed
   window.setTimeout(() => (viewReady.value = true), 1500)
+  window.addEventListener('keydown', onKeydownCapture, true)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 onBeforeUnmount(() => {
   finishMove()
+  window.removeEventListener('keydown', onKeydownCapture, true)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
@@ -1373,7 +1387,7 @@ function goBack() {
         <NeHeading tag="h1" class="min-w-0 flex-1 truncate text-2xl!" :title="pageTitle">
           {{ pageTitle }}
         </NeHeading>
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
           <NeButton kind="tertiary" size="lg" :loading="exporting" @click="exportImage()">
             <template #prefix>
               <FontAwesomeIcon :icon="faCircleArrowDown" aria-hidden="true" />

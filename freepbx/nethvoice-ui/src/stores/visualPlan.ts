@@ -53,7 +53,7 @@ import {
   type NodeType,
   type Position,
 } from '@/lib/visualplan/model'
-import { hasErrors, validateFlow, type Issue } from '@/lib/visualplan/validation'
+import { validateFlow, type Issue } from '@/lib/visualplan/validation'
 import { hiddenByCollapse } from '@/lib/visualplan/collapse'
 import { simulateCall, type SimulationOptions } from '@/lib/visualplan/simulation'
 
@@ -353,8 +353,6 @@ export const useVisualPlanStore = defineStore('visualPlan', () => {
   const isDirty = computed(
     () => changes.value.length > 0 || layoutDirty.value || hasUnsavedItems.value,
   )
-
-  const canSave = computed(() => isDirty.value && !hasErrors(allIssues.value))
 
   const selectedNode = computed(() =>
     selectedId.value ? (flow.value.nodes[selectedId.value] ?? null) : null,
@@ -850,7 +848,6 @@ export const useVisualPlanStore = defineStore('visualPlan', () => {
     layoutDirty,
     changes,
     isDirty,
-    canSave,
     dirtyIds,
     canUndo,
     canRedo,

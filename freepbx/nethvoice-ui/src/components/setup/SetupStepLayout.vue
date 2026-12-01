@@ -89,7 +89,13 @@ const STEP_LABEL_COLUMNS: Record<SetupStepId, string> = {
   summary: 'col-start-6',
 }
 
-onMounted(() => titleRef.value?.focus({ preventScroll: true }))
+function focusTitle() {
+  titleRef.value?.focus({ preventScroll: true })
+}
+
+onMounted(focusTitle)
+
+defineExpose({ focusTitle })
 
 function goToNextStep() {
   resetPreviousError()

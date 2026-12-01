@@ -93,23 +93,29 @@ async function reload() {
   }
   reloading.value = true
   const result = await refetch()
+  pendingReload.value = null
   if (result.status === 'success') {
     loadedKey.value = pending.key
     store.load(result.data, pending.key, pending.refs)
-    pendingReload.value = null
     try {
       const sent = cloneDeep(toRaw(store.positions))
       await saveVisualPlanLayout(pending.key, sent)
       store.markLayoutSaved(sent)
     } catch (error) {
-      notificationsStore.createNotification({
-        kind: 'error',
-        title: t('visual_plan.cannot_save_layout'),
-        description: describeError(error),
-      })
+      notifyLayoutError(error)
     }
+  } else {
+    notifyLayoutError(result.error)
   }
   reloading.value = false
+}
+
+function notifyLayoutError(error: unknown) {
+  notificationsStore.createNotification({
+    kind: 'error',
+    title: t('visual_plan.cannot_save_layout'),
+    description: describeError(error),
+  })
 }
 
 async function reloadData() {
@@ -137,7 +143,6 @@ async function onSaved(
   finish(outcome)
 }
 
-// Back to the inbound routes, once the call flow and its layout are saved.
 function finish(outcome: SaveOutcome) {
   router.push(backLocation)
   setTimeout(() => {
@@ -199,6 +204,7 @@ function goBack() {
       :reloading="reloading"
       :breadcrumbs="breadcrumbs"
       :back-to="backLocation"
+      :back-on-escape="variant === 'setup'"
       @saved="onSaved"
       @done="finish"
       @reload="reloadData"
