@@ -755,6 +755,26 @@ describe('createLimitedQueue', () => {
     await expect(failing).rejects.toThrow('down')
     await expect(next).resolves.toBe('ok')
   })
+
+  it('never starts a task whose signal is aborted while it waits', async () => {
+    const queue = createLimitedQueue(1)
+    let release = () => {}
+    const running = queue.run(() => new Promise<void>((resolve) => (release = resolve)))
+    const controller = new AbortController()
+    const task = vi.fn(() => Promise.resolve('sent'))
+    const waiting = queue.run(task, controller.signal)
+
+    controller.abort()
+
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
+    expect(queue.size).toBe(1)
+    await expect(queue.run(task, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    release()
+    await running
+    await expect(queue.run(() => Promise.resolve('next'))).resolves.toBe('next')
+    expect(task).not.toHaveBeenCalled()
+    expect(queue.size).toBe(0)
+  })
 })
 
 describe('devices and door phones', () => {

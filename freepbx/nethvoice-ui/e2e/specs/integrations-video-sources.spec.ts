@@ -122,6 +122,38 @@ test.describe('integrations: video sources', () => {
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(8)
   })
 
+  test('stops the queued tests when the administrator signs out', async ({ page, mockApi }) => {
+    for (let index = 1; index <= 5; index += 1) {
+      backend.addSource({ descr: `Camera ${index}`, url: `rtsp://192.0.2.${index}/live` })
+    }
+    backend.hold('test')
+    const pageErrors: string[] = []
+    const tests: { user: string | undefined; afterSignOut: boolean }[] = []
+    let signingOut = false
+
+    page.on('pageerror', (error) => pageErrors.push(`${error.name}: ${error.message}`))
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === TEST_PATH) {
+        tests.push({ user: request.headers()['user'], afterSignOut: signingOut })
+      }
+    })
+    await page.goto('./integrations/video-sources')
+    await expect.poll(() => backend.waiting('test')).toBe(2)
+
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+    signingOut = true
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible()
+    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/logout').length).toBe(1)
+    await page.waitForTimeout(500)
+
+    expect(pageErrors).toEqual([])
+    expect(tests).toEqual([
+      { user: 'admin', afterSignOut: false },
+      { user: 'admin', afterSignOut: false },
+    ])
+  })
+
   test('shows the loading state', async ({ page }) => {
     backend.hold('list')
     await page.goto('./integrations/video-sources')

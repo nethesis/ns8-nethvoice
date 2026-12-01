@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { PiniaColada } from '@pinia/colada'
+import { api } from '@/lib/api/client'
+import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
 import {
   checkStoredVideoSource,
   VIDEO_STATUS_CACHE_TIME,
@@ -12,6 +14,7 @@ import {
   type VideoSource,
   type VideoSourceCheck,
 } from '@/lib/integrations/videoSources'
+import { useLoginStore } from '@/stores/login'
 import { useVideoSourceChecks } from './videoSources'
 
 vi.mock('@/lib/integrations/videoSources', async (importOriginal) => ({
@@ -55,6 +58,7 @@ const flush = async () => {
 }
 
 const install = () => {
+  localStorage.setItem(CREDENTIALS_STORAGE_KEY, JSON.stringify({ user: 'admin', hash: 'key' }))
   const pinia = createPinia()
   createApp({}).use(pinia).use(PiniaColada)
   setActivePinia(pinia)
@@ -114,6 +118,26 @@ describe('useVideoSourceChecks', () => {
     sources.value = [...sources.value]
     await flush()
     expect(checkStoredVideoSource).toHaveBeenCalledTimes(5)
+  })
+
+  it('stops the running and the queued tests on sign out, without testing again', async () => {
+    const { checks } = setup(['a', 'b', 'c', 'd', 'e'].map((name) => source(name)))
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(VIDEO_STATUS_CONCURRENCY)
+    const signals = vi
+      .mocked(checkStoredVideoSource)
+      .mock.calls.map(([, signal]) => signal as AbortSignal)
+    vi.spyOn(api, 'GET').mockResolvedValue({ data: {}, response: new Response() } as never)
+
+    await useLoginStore().logout()
+    while (pending.length > 0) {
+      pending.shift()?.(check(true))
+      await flush()
+    }
+
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(VIDEO_STATUS_CONCURRENCY)
+    expect(checks.checkOf('a')).toBeNull()
   })
 
   it('runs two tests at a time', () => {
