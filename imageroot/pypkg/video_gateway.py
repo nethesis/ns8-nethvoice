@@ -68,24 +68,20 @@ def allocate_missing_ports(agent, env, log):
     allocated = {}
     tcp_missing = [name for name in TCP_PORT_VARS if not env.get(name)]
     if tcp_missing:
-        try:
-            start, end = agent.allocate_ports(len(tcp_missing), "tcp", keep_existing=True)
-        except Exception as ex:
-            spare = spare_tcp_ports(env)[:len(tcp_missing)] if "Max allowed" in str(ex) else []
-            if not spare:
-                raise
-            for name, port in zip(tcp_missing, spare):
-                allocated[name] = str(port)
-                agent.set_env(name, allocated[name])
+        spare = spare_tcp_ports(env)[:len(tcp_missing)]
+        for name, port in zip(tcp_missing, spare):
+            allocated[name] = str(port)
+            agent.set_env(name, allocated[name])
+        if spare:
             log(f"Unused TCP ports of the instance reused for the video gateway: {', '.join(map(str, spare))}")
-            tcp_missing = tcp_missing[len(spare):]
-            start, end = agent.allocate_ports(len(tcp_missing), "tcp", keep_existing=True) if tcp_missing else (None, None)
+        tcp_missing = tcp_missing[len(spare):]
+    if tcp_missing:
+        start, end = agent.allocate_ports(len(tcp_missing), "tcp", keep_existing=True)
         for offset, name in enumerate(tcp_missing):
             allocated[name] = str(int(start) + offset)
             # Record each allocation at once: a later failure must not leak it
             agent.set_env(name, allocated[name])
-        if tcp_missing:
-            log(f"New TCP ports allocated for the video gateway: {start}-{end}")
+        log(f"New TCP ports allocated for the video gateway: {start}-{end}")
     if not env.get(UDP_PORT_VAR):
         start, _end = agent.allocate_ports(1, "udp", keep_existing=True)
         allocated[UDP_PORT_VAR] = str(start)
