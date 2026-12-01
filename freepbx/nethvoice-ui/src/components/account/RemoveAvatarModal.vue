@@ -9,14 +9,13 @@ import { useI18n } from 'vue-i18n'
 import { useMutation, useQueryCache } from '@pinia/colada'
 import { NeInlineNotification, NeModal } from '@nethesis/vue-components'
 import { AVATAR_KEY, deleteAvatar } from '@/lib/account/avatar'
-import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { describeError } from '@/stores/notifications'
 
 const { visible = false } = defineProps<{ visible?: boolean }>()
 
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const notificationsStore = useNotificationsStore()
 const queryCache = useQueryCache()
 
 const {
@@ -27,13 +26,6 @@ const {
 } = useMutation({
   mutation: () => deleteAvatar(),
   onSuccess() {
-    setTimeout(() => {
-      notificationsStore.createNotification({
-        kind: 'success',
-        title: t('account.profile_picture_removed'),
-        description: t('account.profile_picture_removed_description'),
-      })
-    }, 500)
     emit('close')
   },
   onSettled() {
