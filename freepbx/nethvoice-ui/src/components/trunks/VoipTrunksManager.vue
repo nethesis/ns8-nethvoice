@@ -170,8 +170,10 @@ function getReadOnlyReason(trunk: Trunk): string {
       })
 }
 
-function getCodecsLabel(trunk: Trunk): string {
-  return trunk.codecs.map(getCodecLabel).join(', ')
+function getCodecLabels(trunk: Trunk): string[] {
+  return trunk.codecs.map((codec, index) =>
+    index < trunk.codecs.length - 1 ? `${getCodecLabel(codec)},` : getCodecLabel(codec),
+  )
 }
 
 function retry() {
@@ -278,7 +280,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             :disabled="!textFilter"
             @click="textFilter = ''"
           >
-            {{ t('common.reset_filters') }}
+            {{ t('common.clear_filter') }}
           </NeButton>
         </div>
         <TrunksUpdatingIndicator v-if="variant === 'admin' && isUpdating" />
@@ -378,7 +380,13 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
               <span class="break-words">{{ item.phoneNumber || '-' }}</span>
             </NeTableCell>
             <NeTableCell :data-label="t('trunks.voip.codecs')">
-              {{ getCodecsLabel(item) || '-' }}
+              <span v-if="item.codecs.length" data-testid="codecs">
+                <template v-for="(label, index) in getCodecLabels(item)" :key="index">
+                  <span class="whitespace-nowrap">{{ label }}</span
+                  >{{ ' ' }}
+                </template>
+              </span>
+              <template v-else>-</template>
             </NeTableCell>
             <template v-if="showsLiveStatus">
               <NeTableCell :data-label="t('trunks.voip.provider_status')">

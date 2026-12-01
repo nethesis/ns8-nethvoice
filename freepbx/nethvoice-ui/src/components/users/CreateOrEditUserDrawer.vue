@@ -909,6 +909,8 @@ const extensionChangeWarning = computed(
           :label="t('users.surname')"
           :invalid-message="issue('surname')"
           :disabled="saving || identityLocked"
+          optional
+          :optional-label="t('common.optional')"
         />
         <NeTextInput
           ref="emailRef"

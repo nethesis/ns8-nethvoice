@@ -182,7 +182,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
         :disabled="!isFiltered"
         @click="clearFilters"
       >
-        {{ t('common.reset_filters') }}
+        {{ t('common.clear_filter') }}
       </NeButton>
       <TrunksUpdatingIndicator v-if="isUpdating" class="ml-auto" />
     </div>

@@ -297,7 +297,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             :disabled="!textFilter"
             @click="textFilter = ''"
           >
-            {{ t('common.reset_filters') }}
+            {{ t('common.clear_filter') }}
           </NeButton>
         </div>
         <TrunksUpdatingIndicator v-if="variant === 'admin' && isUpdating" />

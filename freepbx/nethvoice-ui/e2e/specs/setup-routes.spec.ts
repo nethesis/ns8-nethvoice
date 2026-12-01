@@ -3,7 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockWizardState, test, type MockApi } from '../fixtures/mockApi'
-import { VISUAL_PLAN } from './visual-plan-data'
+import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
 
 const TWT = { trunkid: 2, name: 'TWT-0212345678' }
 const VODAFONE = { trunkid: 5, name: 'Vodafone-0698765432' }
@@ -172,7 +172,7 @@ test.describe('setup wizard: inbound routes', () => {
       'Destination',
       'Actions',
     ])
-    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(0)
 
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('nothing like this')
     await expect(page.getByText('No routes found')).toBeVisible()
@@ -359,6 +359,16 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(modal).toHaveCount(0)
     await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
     expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('opens with the whole flow in view on a laptop screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+
+    const canvas = page.getByRole('dialog', { name: 'Visual Plan' }).locator('.vue-flow')
+    await expect(canvas.getByText('Alice Fox (201)')).toBeVisible()
+    await expect(canvas.locator('.vue-flow__node')).toHaveCount(9)
+    await expect.poll(() => nodesOutside(canvas)).toEqual([])
   })
 
   test('keeps Simulate call reachable on a phone', async ({ page }) => {

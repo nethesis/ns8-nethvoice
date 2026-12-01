@@ -527,6 +527,11 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Create' }).click()
     await expect(drawer.getByText('Enter the username')).toBeVisible()
     await expect(drawer.getByText('Enter the password')).toBeVisible()
+    await expect(drawer.getByText('Enter the last name')).toBeVisible()
+    await expect(drawer.getByRole('textbox', { name: 'Last name' })).toHaveAccessibleName(
+      'Last name',
+    )
+    await expect(drawer.getByText('At least one special character (!@#$%…)')).toBeVisible()
 
     await drawer.getByRole('textbox', { name: 'Username' }).fill('a.miller')
     await drawer.getByRole('textbox', { name: 'First name', exact: true }).fill('Emma')
@@ -1797,7 +1802,7 @@ test.describe('user accounts', () => {
       'At least one uppercase letter (A-Z)',
       'At least one lowercase letter (a-z)',
       'At least one number (0-9)',
-      'At least one special character (!@#^&_?-)',
+      'At least one special character (!@#$%…)',
     ]) {
       await expect(drawer.getByText(rule)).toBeVisible()
     }
@@ -1951,6 +1956,7 @@ test.describe('user accounts', () => {
     const email = drawer.getByRole('textbox', { name: 'Email' })
     await expect(name).toHaveValue('Anna')
     await expect(surname).toHaveValue('Miller')
+    await expect(surname).toHaveAccessibleName(/^Last name\W*Optional\W*$/)
     await expect(email).toHaveValue('anna.miller@example.org')
     await expect(email).toHaveAttribute('placeholder', 'e.g. jane.doe@example.com')
 
@@ -2616,7 +2622,7 @@ test.describe('user accounts', () => {
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
     await expect(drawer.getByTestId('user-status-toggle').getByRole('checkbox')).toBeDisabled()
-    for (const field of [/^First name$/, /^Last name$/, /^Email/]) {
+    for (const field of [/^First name$/, /^Last name/, /^Email/]) {
       await expect(drawer.getByRole('textbox', { name: field })).toBeDisabled()
     }
     await drawer.getByRole('button', { name: 'Cancel' }).click()
@@ -2739,7 +2745,7 @@ test.describe('user accounts', () => {
         const drawer = page.getByRole('dialog', { name: `Edit user ${username}` })
         await expect(drawer.getByTestId('user-status-toggle').getByRole('checkbox')).toBeDisabled()
         await expect(drawer.getByTestId('user-status-helper')).toHaveText(reason)
-        for (const field of [/^First name$/, /^Last name$/, /^Email/]) {
+        for (const field of [/^First name$/, /^Last name/, /^Email/]) {
           const textbox = drawer.getByRole('textbox', { name: field })
           if (username === 'helpdesk') {
             await expect(textbox).toBeEnabled()
@@ -2786,7 +2792,7 @@ test.describe('user accounts', () => {
         await page.getByRole('button', { name: `Edit ${username}` }).click()
         const drawer = page.getByRole('dialog', { name: `Edit user ${username}` })
         await expect(drawer.getByTestId('user-status-helper')).toHaveText(reason)
-        for (const field of [/^First name$/, /^Last name$/, /^Email/]) {
+        for (const field of [/^First name$/, /^Last name/, /^Email/]) {
           await expect(drawer.getByRole('textbox', { name: field })).toBeDisabled()
         }
         await expect(drawer.getByRole('textbox', { name: /^Extension/ })).toBeFocused()
@@ -2802,7 +2808,7 @@ test.describe('user accounts', () => {
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'Edit d.jones' }).click()
       const drawer = page.getByRole('dialog', { name: 'Edit user d.jones' })
-      for (const field of [/^First name$/, /^Last name$/, /^Email/]) {
+      for (const field of [/^First name$/, /^Last name/, /^Email/]) {
         await expect(drawer.getByRole('textbox', { name: field })).toBeDisabled()
       }
       await expect(drawer.getByRole('textbox', { name: /^Extension/ })).toBeEnabled()
