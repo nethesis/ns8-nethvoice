@@ -213,10 +213,7 @@ function openNotificationsDrawer() {
                 <span class="sr-only">{{ $t('shell.show_notifications') }}</span>
                 <FontAwesomeIcon
                   :icon="faBell"
-                  :class="[
-                    'h-6 w-6 shrink-0 [--fa-animation-duration:2s]',
-                    { 'fa-shake': shakeNotificationsIcon },
-                  ]"
+                  :class="['h-6 w-6 shrink-0', { 'fa-shake': shakeNotificationsIcon }]"
                   aria-hidden="true"
                 />
               </button>
@@ -262,7 +259,7 @@ function openNotificationsDrawer() {
                       </div>
                       <div
                         v-if="roleLabel"
-                        class="mb-1 text-gray-500 dark:text-gray-400"
+                        class="text-tertiary-neutral mb-1"
                         data-testid="account-role"
                       >
                         {{ roleLabel }}

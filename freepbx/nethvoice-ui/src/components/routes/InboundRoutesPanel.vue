@@ -20,11 +20,14 @@ const isEmpty = computed(
 
 <template>
   <div>
-    <div v-if="!isEmpty" class="mb-6 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
-      <p class="max-w-2xl text-gray-600 dark:text-gray-400">
+    <div
+      v-if="!isEmpty"
+      class="mb-6 flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center"
+    >
+      <p class="text-secondary-neutral max-w-2xl">
         {{ $t('routes.inbound_description') }}
       </p>
-      <CreateInboundRouteButton size="lg" class="justify-self-start" :disabled="isLoading" />
+      <CreateInboundRouteButton size="lg" :disabled="isLoading" />
     </div>
     <InboundRoutesTable>
       <template #empty-state-action>

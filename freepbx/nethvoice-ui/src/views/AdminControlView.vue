@@ -133,7 +133,7 @@ function showResetTwoFactorModal(admin: AdminAccount) {
   <div>
     <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ t('admin_control.title') }}</h1>
     <div class="mb-8 flex flex-col items-start justify-between gap-6 xl:flex-row">
-      <p class="max-w-2xl text-gray-500 dark:text-gray-400">
+      <p class="text-tertiary-neutral max-w-2xl">
         {{ t('admin_control.description', { brand: runtimeConfigStore.config.brandName }) }}
       </p>
       <NeButton
