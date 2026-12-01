@@ -8,8 +8,7 @@ import { useSelector } from 'react-redux'
 import { RootState, store } from '../../../store'
 import { sortByProperty, sortByFavorite } from '../../../lib/utils'
 import { savePreference } from '../../../lib/storage'
-import { CategoryBarChart } from '../../chart/CategoryBarChart'
-import { CategoryRow } from '../../../lib/chart'
+import BarChartHorizontalWithTitle from '../../chart/HorizontalWithTitle'
 import { debounce, isEmpty } from 'lodash'
 import { EmptyState, IconSwitch, TextInput, Button } from '../../common'
 import { CustomThemedTooltip } from '../../common/CustomThemedTooltip'
@@ -240,41 +239,45 @@ export const RealTimeQueues: FC<RealTimeQueuesProps> = ({
                 Object.keys(filteredQueues).map((key) => {
                   const queue = filteredQueues[key]
                   let realtimeAgentCountersChartData = realTimeAgentCounters.counters[queue.queue]
-                  const waitingCalls = queue.waitingCallersList.length || 0
-                  const connectedCalls = realtimeAgentCountersChartData.connected || 0
-                  const toRows = (labels: string[], values: number[], colors: string[]) =>
-                    labels.map(
-                      (label, index): CategoryRow => ({
-                        key: `${index}`,
-                        label,
-                        bars: [
-                          {
-                            key: `${index}`,
-                            label,
-                            value: Number(values[index]) || 0,
-                            color: colors[index],
-                          },
-                        ],
-                      }),
-                    )
-                  const callsRows = toRows(
-                    labelsCalls,
-                    [waitingCalls, connectedCalls, waitingCalls + connectedCalls || 0],
-                    QUEUE_CALLS_CHART_COLORS,
-                  )
-                  const operatorsRows = toRows(
-                    labelsOperators,
-                    [
-                      queue.onlineOperators || 0,
-                      queue.numPausedOperators || 0,
-                      realtimeAgentCountersChartData.offline || 0,
-                      realtimeAgentCountersChartData.busy || 0,
-                      queue.onlineOperators -
-                        realtimeAgentCountersChartData.busy -
+                  const datasetsQueues = [
+                    {
+                      label: t('QueueManager.Calls'),
+                      data: [
+                        queue.waitingCallersList.length || 0,
+                        realtimeAgentCountersChartData.connected || 0,
+                        queue.waitingCallersList.length +
+                          realtimeAgentCountersChartData.connected || 0,
+                      ],
+                      backgroundColor: [...QUEUE_CALLS_CHART_COLORS],
+                      borderRadius: 10,
+                      barPercentage: 1,
+                      borderWidth: 0,
+                      borderSkipped: false,
+                      categorySpacing: 6,
+                      barThickness: 25,
+                    },
+                  ]
+                  const datasetsOperators = [
+                    {
+                      label: t('QueueManager.Operators'),
+                      data: [
+                        queue.onlineOperators || 0,
                         queue.numPausedOperators || 0,
-                    ],
-                    [EMERALD_600, YELLOW_500, GRAY_200, GRAY_600, GREEN_500],
-                  )
+                        realtimeAgentCountersChartData.offline || 0,
+                        realtimeAgentCountersChartData.busy || 0,
+                        queue.onlineOperators -
+                          realtimeAgentCountersChartData.busy -
+                          queue.numPausedOperators || 0,
+                      ],
+                      backgroundColor: [EMERALD_600, YELLOW_500, GRAY_200, GRAY_600, GREEN_500],
+                      borderRadius: 10,
+                      barPercentage: 1,
+                      borderWidth: 0,
+                      borderSkipped: false,
+                      categorySpacing: 6,
+                      barThickness: 10,
+                    },
+                  ]
                   return (
                     <div key={queue.queue}>
                       <li className='col-span-1 rounded-md shadow divide-gray-200 bg-cardBackgroud dark:bg-cardBackgroudDark dark:divide-gray-700'>
@@ -323,23 +326,17 @@ export const RealTimeQueues: FC<RealTimeQueuesProps> = ({
                         {queue.expanded && (
                           <>
                             <div className='w-full px-8 pt-1'>
-                              <CategoryBarChart
-                                caption={t('QueueManager.Calls')}
-                                title={t('QueueManager.Calls')}
-                                rows={callsRows}
-                                formatValue={(bar) => String(bar.value)}
-                                slotHeight={32}
-                                barThickness={20}
+                              <BarChartHorizontalWithTitle
+                                labels={labelsCalls}
+                                datasets={datasetsQueues}
+                                titleText={t('QueueManager.Calls') || ''}
                               />
                             </div>
                             <div className='w-full px-8 pt-1 pb-6'>
-                              <CategoryBarChart
-                                caption={t('QueueManager.Operators')}
-                                title={t('QueueManager.Operators')}
-                                rows={operatorsRows}
-                                formatValue={(bar) => String(bar.value)}
-                                slotHeight={24}
-                                barThickness={12}
+                              <BarChartHorizontalWithTitle
+                                labels={labelsOperators}
+                                datasets={datasetsOperators}
+                                titleText={t('QueueManager.Operators') || ''}
                               />
                             </div>
                           </>

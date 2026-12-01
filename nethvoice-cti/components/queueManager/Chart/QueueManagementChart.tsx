@@ -27,13 +27,8 @@ import { useTranslation } from 'react-i18next'
 import { RootState } from '../../../store'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { useSelector } from 'react-redux'
-import {
-  convertToHumanReadable,
-  getCallIcon,
-  openShowQueueCallDrawer,
-} from '../../../lib/queueManager'
-import { OverlapBar } from '../../../lib/chart'
-import { OverlapBarChart } from '../../chart/OverlapBarChart'
+import { getCallIcon, openShowQueueCallDrawer } from '../../../lib/queueManager'
+import BarChartHorizontal from '../../chart/HorizontalBarChart'
 import { EmptyState, Button } from '../../common'
 import { CustomThemedTooltip } from '../../common/CustomThemedTooltip'
 import { faArrowRight, faUser } from '@fortawesome/free-solid-svg-icons'
@@ -53,14 +48,15 @@ function classNames(...classes: any) {
   return classes.filter(Boolean).join(' ')
 }
 
-const overlapBar = (key: string, label: string, value: number, color: string): OverlapBar => ({
-  key,
+const barDataset = (label: string, value: number, backgroundColor: string, borderWidth = 0) => ({
   label,
-  value: Number(value) || 0,
-  color,
+  data: [value],
+  backgroundColor,
+  borderRadius: 10,
+  barPercentage: 0.5,
+  borderWidth,
+  borderSkipped: false,
 })
-
-const formatCount = (value: number) => String(value)
 
 export const QueueManagementChart: FC<QueueManagementChartProps> = ({
   className,
@@ -210,16 +206,13 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
     }
   }, [calls, isLoadedQueuesNotManaged])
 
+  const notManagedCustomersLabels = [t('QueueManager.Not managed customers details')]
+
   const notManagedCustomersDataset = [
-    overlapBar('abandon', t('Queues.outcome_ABANDON'), abandonedNotManaged, ORANGE_300),
-    overlapBar('failed', t('Queues.outcome_FAILED'), failedNotManaged, AMBER_300),
-    overlapBar('no-answer', t('Queues.outcome_NO ANSWER'), noAnswereNotManaged, BLUE_400),
-    overlapBar(
-      'exit-with-timeout',
-      t('Queues.outcome_EXITWITHTIMEOUT'),
-      exitWithTimeoutNotManaged,
-      PINK_400,
-    ),
+    barDataset(t('Queues.outcome_ABANDON'), abandonedNotManaged, ORANGE_300),
+    barDataset(t('Queues.outcome_FAILED'), failedNotManaged, AMBER_300),
+    barDataset(t('Queues.outcome_NO ANSWER'), noAnswereNotManaged, BLUE_400),
+    barDataset(t('Queues.outcome_EXITWITHTIMEOUT'), exitWithTimeoutNotManaged, PINK_400),
   ]
 
   //Connected calls chart values
@@ -285,47 +278,47 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
     }
   }
   //Connected calls chart functions section
+  const connectedCallsLabels = [t('QueueManager.Connected calls')]
+
   const ConnectedCallsDatasets = [
-    overlapBar('minimum', t('Queues.Minimum'), mininumConnectedCallsDatasets, GREEN_200),
-    overlapBar('average', t('Queues.Average'), averageConnectedCallsDatasets, GREEN_500),
-    overlapBar('maximum', t('Queues.Maximum'), maximumConnectedCallsDatasets, GREEN_800),
+    barDataset(t('Queues.Minimum'), mininumConnectedCallsDatasets, GREEN_200),
+    barDataset(t('Queues.Average'), averageConnectedCallsDatasets, GREEN_500),
+    barDataset(t('Queues.Maximum'), maximumConnectedCallsDatasets, GREEN_800),
   ]
 
   //Waiting calls chart functions section
+  const waitingCallsLabels = [t('QueueManager.Waiting calls')]
+
   const WaitingCallsDatasets = [
-    overlapBar('minimum', t('Queues.Minimum'), mininumWaitingCallsDatasets, AMBER_200),
-    overlapBar('average', t('Queues.Average'), averageWaitingCallsDatasets, AMBER_500),
-    overlapBar('maximum', t('Queues.Maximum'), maximumWaitingCallsDatasets, AMBER_800),
+    barDataset(t('Queues.Minimum'), mininumWaitingCallsDatasets, AMBER_200),
+    barDataset(t('Queues.Average'), averageWaitingCallsDatasets, AMBER_500),
+    barDataset(t('Queues.Maximum'), maximumWaitingCallsDatasets, AMBER_800),
   ]
 
   //total calls chart functions section
+  const totalCallsLabels = [t('QueueManager.Total calls')]
+
   const totalCallsDatasets = [
-    overlapBar('null', t('QueueManager.Null'), totalNullCalls, INDIGO_100),
-    overlapBar('failed', t('QueueManager.Failed'), totalCallsMissedStatus, INDIGO_400),
-    overlapBar('answered', t('QueueManager.Answered'), totalCallsAnsweredStatus, INDIGO_700),
-    overlapBar('in-progress', t('QueueManager.In progress'), inProgress, INDIGO_800),
+    barDataset(t('QueueManager.Null'), totalNullCalls, INDIGO_100),
+    barDataset(t('QueueManager.Failed'), totalCallsMissedStatus, INDIGO_400),
+    barDataset(t('QueueManager.Answered'), totalCallsAnsweredStatus, INDIGO_700),
+    barDataset(t('QueueManager.In progress'), inProgress, INDIGO_800),
   ]
+
+  const AnsweredCallsLabels = [t('QueueManager.Answered details')]
 
   const AnsweredCallsDatasets = [
-    overlapBar('before', t('QueueManager.Before 60s'), answeredBeforeSeconds, GREEN_300),
-    overlapBar('after', t('QueueManager.After 60s'), answeredAfterSeconds, GREEN_800),
+    barDataset(t('QueueManager.Before 60s'), answeredBeforeSeconds, GREEN_300),
+    barDataset(t('QueueManager.After 60s'), answeredAfterSeconds, GREEN_800),
   ]
 
+  const failedCallsLabels = [t('QueueManager.Failed details')]
+
   const failedCallsDatasets = [
-    overlapBar('expired', t('QueueManager.Expired'), expiredTime, ROSE_100),
-    overlapBar('abandoned', t('QueueManager.Abandoned'), abandonedCalls, ROSE_400),
-    overlapBar(
-      'no-agents-outqueue',
-      t('QueueManager.No agents outqueue'),
-      failedNoagentsOutqueue,
-      ROSE_700,
-    ),
-    overlapBar(
-      'no-agents-inqueue',
-      t('QueueManager.No agents inqueue'),
-      failedNoagentsInqueue,
-      ROSE_800,
-    ),
+    barDataset(t('QueueManager.Expired'), expiredTime, ROSE_100),
+    barDataset(t('QueueManager.Abandoned'), abandonedCalls, ROSE_400),
+    barDataset(t('QueueManager.No agents outqueue'), failedNoagentsOutqueue, ROSE_700, 0.5),
+    barDataset(t('QueueManager.No agents inqueue'), failedNoagentsInqueue, ROSE_800, 0.5),
   ]
 
   return (
@@ -342,15 +335,17 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
             </div>
             <div className='flex justify-center pt-2'>
               <div className='w-full h-full'>
-                <OverlapBarChart
-                  bars={ConnectedCallsDatasets}
-                  title={t('QueueManager.Connected calls')}
-                  formatValue={convertToHumanReadable}
+                <BarChartHorizontal
+                  labels={connectedCallsLabels}
+                  datasets={ConnectedCallsDatasets}
+                  titleText={t('QueueManager.Connected calls')}
+                  numericTooltip={false}
                 />
-                <OverlapBarChart
-                  bars={WaitingCallsDatasets}
-                  title={t('QueueManager.Waiting calls')}
-                  formatValue={convertToHumanReadable}
+                <BarChartHorizontal
+                  labels={waitingCallsLabels}
+                  datasets={WaitingCallsDatasets}
+                  titleText={t('QueueManager.Waiting calls')}
+                  numericTooltip={false}
                 />
               </div>
             </div>
@@ -369,20 +364,23 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
             </div>
             <div className='flex justify-center items-center px-3 pt-2'>
               <div className='w-full h-full flex flex-col space-y-4'>
-                <OverlapBarChart
-                  bars={totalCallsDatasets}
-                  title={`${t('QueueManager.Total calls')}: ${totalCallsStatus}`}
-                  formatValue={formatCount}
+                <BarChartHorizontal
+                  labels={totalCallsLabels}
+                  datasets={totalCallsDatasets}
+                  titleText={`${t('QueueManager.Total calls')}: ${totalCallsStatus}`}
+                  numericTooltip={true}
                 />
-                <OverlapBarChart
-                  bars={AnsweredCallsDatasets}
-                  title={`${t('QueueManager.Answered calls')}: ${totalCallsAnsweredStatus}`}
-                  formatValue={formatCount}
+                <BarChartHorizontal
+                  labels={AnsweredCallsLabels}
+                  datasets={AnsweredCallsDatasets}
+                  titleText={`${t('QueueManager.Answered calls')}: ${totalCallsAnsweredStatus}`}
+                  numericTooltip={true}
                 />
-                <OverlapBarChart
-                  bars={failedCallsDatasets}
-                  title={`${t('QueueManager.Failed calls')}: ${totalCallsMissedStatus}`}
-                  formatValue={formatCount}
+                <BarChartHorizontal
+                  labels={failedCallsLabels}
+                  datasets={failedCallsDatasets}
+                  titleText={`${t('QueueManager.Failed calls')}: ${totalCallsMissedStatus}`}
+                  numericTooltip={true}
                 />
               </div>
             </div>
@@ -402,10 +400,11 @@ export const QueueManagementChart: FC<QueueManagementChartProps> = ({
             </div>
             <div className='flex flex-col justify-center items-center px-4 mt-2'>
               <div className='w-full h-full'>
-                <OverlapBarChart
-                  bars={notManagedCustomersDataset}
-                  title={`${t('QueueManager.Total not managed')}: ${totalNotManaged}`}
-                  formatValue={formatCount}
+                <BarChartHorizontal
+                  labels={notManagedCustomersLabels}
+                  datasets={notManagedCustomersDataset}
+                  titleText={`${t('QueueManager.Total not managed')}: ${totalNotManaged}`}
+                  numericTooltip={true}
                 />
               </div>
               <div className='overflow-auto  scrollbar-thin scrollbar-thumb-gray-400 dark:scrollbar-thumb-gray-400 scrollbar-thumb-rounded-full scrollbar-thumb-opacity-50 scrollbar-track-gray-200 dark:scrollbar-track-gray-900 scrollbar-track-rounded-full scrollbar-track-opacity-25 mt-4 max-h-56 w-full'>
