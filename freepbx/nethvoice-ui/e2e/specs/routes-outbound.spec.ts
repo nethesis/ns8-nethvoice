@@ -50,6 +50,14 @@ const recordWindowOpen = (page: Page) =>
 const openedUrls = (page: Page) =>
   page.evaluate(() => (window as unknown as OpenedWindows).__openedUrls ?? [])
 
+const savedViewState = (page: Page, id: string) =>
+  page.evaluate(
+    (preference) =>
+      (JSON.parse(localStorage.getItem('preferences-admin') ?? '{}')[preference] ?? null)?.state ??
+      null,
+    `${id}ViewState`,
+  )
+
 const routeRow = (page: Page, title: string) =>
   page
     .getByRole('grid', { name: 'Outbound routes' })
@@ -128,9 +136,37 @@ test.describe('routes: outbound', () => {
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('nothing matches')
     await expect(page.getByText('No routes found')).toBeVisible()
     await expect(page.getByText('Try different or fewer words.')).toBeVisible()
-    await page.getByRole('button', { name: 'Clear filter' }).click()
+    await page.getByRole('button', { name: 'Clear filter' }).last().click()
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
     await expect(rows).toHaveCount(6)
+  })
+
+  test('clears only the text filter from the toolbar and keeps the sort', async ({ page }) => {
+    await page.goto('./routes/outbound')
+
+    const rows = page.getByRole('grid', { name: 'Outbound routes' }).getByRole('row')
+    const clearFilter = page.getByRole('button', { name: 'Clear filter' })
+
+    await expect(rows).toHaveCount(6)
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
+    await expect(clearFilter).toBeDisabled()
+    await page.getByRole('button', { name: 'Open sort menu' }).click()
+    await page.getByRole('menuitem', { name: 'Descending' }).click()
+    await page.keyboard.press('Escape')
+    await expect(rows.nth(1)).toContainText('Emergency')
+    await expect(clearFilter).toBeDisabled()
+
+    await page.getByRole('textbox', { name: 'Filter routes' }).fill('Toll')
+    await expect(rows).toHaveCount(2)
+    await clearFilter.click()
+
+    await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
+    await expect(rows).toHaveCount(6)
+    await expect(rows.nth(1)).toContainText('Emergency')
+    await expect(clearFilter).toBeDisabled()
+    await expect
+      .poll(() => savedViewState(page, 'outboundRoutesTable'))
+      .toEqual({ sortDescending: true })
   })
 
   test('warns about the routes whose trunks are all disabled', async ({ page, mockApi }) => {

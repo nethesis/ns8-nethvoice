@@ -166,9 +166,7 @@ useViewState(
   { ready: () => state.value.data !== undefined },
 )
 
-const areDefaultFiltersApplied = computed(
-  () => !textFilter.value.trim() && sortKey.value === DEFAULT_SORT_KEY && !sortDescending.value,
-)
+const isFiltered = computed(() => Boolean(textFilter.value.trim()))
 
 const isNoDataEmptyStateShown = computed(
   () => !loading.value && state.value.status === 'success' && routes.value.length === 0,
@@ -211,8 +209,6 @@ onMounted(() => {
 
 function clearFilters() {
   textFilter.value = ''
-  sortKey.value = DEFAULT_SORT_KEY
-  sortDescending.value = false
 }
 
 function showEditRouteDrawer(route: OutboundRoute) {
@@ -247,16 +243,16 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
       <NeSortDropdown
         v-model:sort-key="sortKey"
         v-model:sort-descending="sortDescending"
-        :label="t('sort.sort_by')"
+        :label="t('sort.sort')"
         :options="sortOptions"
-        :open-menu-aria-label="t('ne_dropdown.open_menu')"
+        :open-menu-aria-label="t('sort.open_sort_menu')"
         :sort-by-label="t('sort.sort_by')"
-        :sort-direction-label="t('sort.direction')"
+        :sort-direction-label="t('sort.sort_direction')"
         :ascending-label="t('sort.ascending')"
         :descending-label="t('sort.descending')"
       />
-      <NeButton kind="tertiary" :disabled="areDefaultFiltersApplied" @click="clearFilters">
-        {{ t('common.reset_filters') }}
+      <NeButton kind="tertiary" :disabled="!isFiltered" @click="clearFilters">
+        {{ t('common.clear_filter') }}
       </NeButton>
       <TrunksUpdatingIndicator v-if="isUpdating" class="ml-auto" />
     </div>

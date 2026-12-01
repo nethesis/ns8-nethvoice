@@ -1,6 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { Page } from '@playwright/test'
 import { expect, test } from '../fixtures/mockApi'
 import { EMPTY_VISUAL_PLAN } from './visual-plan-data'
 
@@ -46,6 +47,14 @@ const ANY_DID_ROUTES = {
     { extension: '', cidnum: '0612345678', description: 'VIP', destination: 'ext-queues,999,1' },
   ],
 }
+
+const savedViewState = (page: Page, id: string) =>
+  page.evaluate(
+    (preference) =>
+      (JSON.parse(localStorage.getItem('preferences-admin') ?? '{}')[preference] ?? null)?.state ??
+      null,
+    `${id}ViewState`,
+  )
 
 test.describe('routes: inbound', () => {
   test.beforeEach(async ({ signedIn, mockApi }) => {
@@ -200,6 +209,34 @@ test.describe('routes: inbound', () => {
     await page.getByRole('button', { name: 'Clear filter' }).first().click()
     await expect(rows).toHaveCount(3)
     await expect(rows.nth(2)).toContainText('123 from 345')
+  })
+
+  test('clears only the text filter from the toolbar and keeps the sort', async ({ page }) => {
+    await page.goto('./routes/inbound')
+
+    const rows = page.getByRole('grid', { name: 'Inbound routes' }).getByRole('row')
+    const clearFilter = page.getByRole('button', { name: 'Clear filter' })
+
+    await expect(rows).toHaveCount(3)
+    const lastRoute = (await rows.nth(2).textContent()) ?? ''
+    await expect(clearFilter).toBeDisabled()
+    await page.getByRole('button', { name: 'Open sort menu' }).click()
+    await page.getByRole('menuitem', { name: 'Descending' }).click()
+    await page.keyboard.press('Escape')
+    await expect(rows.nth(1)).toHaveText(lastRoute)
+    await expect(clearFilter).toBeDisabled()
+
+    await page.getByRole('textbox', { name: 'Filter routes' }).fill('queue')
+    await expect(rows).toHaveCount(2)
+    await clearFilter.click()
+
+    await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.nth(1)).toHaveText(lastRoute)
+    await expect(clearFilter).toBeDisabled()
+    await expect
+      .poll(() => savedViewState(page, 'inboundRoutesTable'))
+      .toEqual({ sortDescending: true })
   })
 
   test('shows an empty state', async ({ page, mockApi }) => {
