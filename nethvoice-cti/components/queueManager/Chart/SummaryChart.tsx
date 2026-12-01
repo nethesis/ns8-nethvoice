@@ -4,14 +4,20 @@
 import { FC, ComponentProps, ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { getQueueStats } from '../../../lib/queueManager'
-import { QUEUE_CALLS_CHART_COLORS } from '../../../lib/colors'
+import { convertToHumanReadable, getQueueStats } from '../../../lib/queueManager'
+import {
+  CategoryBar,
+  CategoryRow,
+  filterEmptyCategories,
+  getSeriesColor,
+  getShare,
+  toChartNumber,
+} from '../../../lib/chart'
 
 import { faCircleInfo, faUsers } from '@fortawesome/free-solid-svg-icons'
 import { EmptyState } from '../../common'
 import { CustomThemedTooltip } from '../../common/CustomThemedTooltip'
-import BarChartHorizontalNoLabels from '../../chart/HorizontalNoLabel'
-import MultipleInformationChart from '../../chart/MultipleInformationBarChart'
+import { CategoryBarChart } from '../../chart/CategoryBarChart'
 
 export interface SummaryChartProps extends ComponentProps<'div'> {
   selectedQueues: any
@@ -28,43 +34,60 @@ const FAILURE_TYPES = [
 const WAIT_TYPES = ['min_wait', 'avg_wait', 'max_wait']
 const DURATION_TYPES = ['min_duration', 'avg_duration', 'max_duration']
 
-const buildShareDatasets = (queuesStatus: any, selectedQueues: any, field: string) => {
-  const datasets: any[] = []
-  const total = selectedQueues.reduce((sum: any, queueKey: any) => {
+const buildShareRows = (queuesStatus: any, selectedQueues: any, field: string) => {
+  const queues = selectedQueues.filter((queueKey: any) => queuesStatus[queueKey])
+  const total = queues.reduce(
+    (sum: number, queueKey: any) => sum + toChartNumber(queuesStatus[queueKey][field]),
+    0,
+  )
+  const rows: CategoryRow[] = queues.map((queueKey: any) => {
     const queue = queuesStatus[queueKey]
-    return queue ? sum + (queue[field] || 0) : sum
-  }, 0)
-
-  for (const queueKey of selectedQueues) {
-    const queue = queuesStatus[queueKey]
-    if (queue) {
-      datasets.push({
-        label: `${queue.queueman}`,
-        data: [((queue[field] || 0) / total) * 100],
-        backgroundColor: [...QUEUE_CALLS_CHART_COLORS],
-        originalData: [queue[field] || 0],
-      })
+    return {
+      key: String(queueKey),
+      label: `${queue.queueman}`,
+      bars: [
+        {
+          key: field,
+          label: `${queue.queueman}`,
+          value: toChartNumber(queue[field]),
+          color: 'var(--chart-primary)',
+        },
+      ],
     }
-  }
-  return { datasets, total }
+  })
+  return { rows, total }
 }
 
-const buildBreakdownDatasets = (queuesStatus: any, selectedQueues: any, types: string[]) => {
-  const datasets: any[] = []
-  for (const queueKey of selectedQueues) {
-    const queue = queuesStatus[queueKey]
-    if (queue) {
-      const values = types.map((type) => queue[type] || 0)
-      datasets.push({
-        label: queue.queueman,
-        data: values,
-        backgroundColor: [...QUEUE_CALLS_CHART_COLORS],
-        originalData: values,
-        totalFailedInQueue: types.reduce((sum, type) => sum + (queue[type] || 0), 0),
-      })
-    }
-  }
-  return datasets
+const buildBreakdownRows = (
+  queuesStatus: any,
+  selectedQueues: any,
+  types: string[],
+  typeLabels: string[],
+) => {
+  const queues = selectedQueues
+    .filter((queueKey: any) => queuesStatus[queueKey])
+    .map((queueKey: any) => ({
+      key: String(queueKey),
+      label: `${queuesStatus[queueKey].queueman}`,
+      values: types.map((type) => toChartNumber(queuesStatus[queueKey][type])),
+    }))
+  const visibleTypes = filterEmptyCategories(types, queues)
+  const legend = visibleTypes.map((typeIndex) => ({
+    key: types[typeIndex],
+    label: typeLabels[typeIndex],
+    color: getSeriesColor(typeIndex),
+  }))
+  const rows: CategoryRow[] = queues.map((queue: any) => ({
+    key: queue.key,
+    label: queue.label,
+    bars: visibleTypes.map((typeIndex, legendIndex) => ({
+      key: types[typeIndex],
+      label: legend[legendIndex].label,
+      value: queue.values[typeIndex],
+      color: legend[legendIndex].color,
+    })),
+  }))
+  return { rows: legend.length ? rows : [], legend }
 }
 
 interface SummaryChartCardProps {
@@ -155,36 +178,87 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
   selectedQueues.sort((a: any, b: any) => parseInt(a) - parseInt(b))
 
   const totalCalls = useMemo(
-    () => buildShareDatasets(queuesStatus, selectedQueues, 'tot'),
+    () => buildShareRows(queuesStatus, selectedQueues, 'tot'),
     [queuesStatus, selectedQueues],
   )
   const callsBeforeLevel = useMemo(
-    () => buildShareDatasets(queuesStatus, selectedQueues, 'processed_less_sla'),
+    () => buildShareRows(queuesStatus, selectedQueues, 'processed_less_sla'),
     [queuesStatus, selectedQueues],
   )
   const failedCalls = useMemo(
-    () => buildShareDatasets(queuesStatus, selectedQueues, 'tot_failed'),
+    () => buildShareRows(queuesStatus, selectedQueues, 'tot_failed'),
     [queuesStatus, selectedQueues],
   )
   const callBack = useMemo(
-    () => buildShareDatasets(queuesStatus, selectedQueues, 'avg_recall_time'),
+    () => buildShareRows(queuesStatus, selectedQueues, 'avg_recall_time'),
     [queuesStatus, selectedQueues],
   )
   const invalidCalls = useMemo(
-    () => buildShareDatasets(queuesStatus, selectedQueues, 'tot_null'),
+    () => buildShareRows(queuesStatus, selectedQueues, 'tot_null'),
     [queuesStatus, selectedQueues],
   )
   const failedReasons = useMemo(
-    () => buildBreakdownDatasets(queuesStatus, selectedQueues, FAILURE_TYPES),
-    [queuesStatus, selectedQueues],
+    () =>
+      buildBreakdownRows(
+        queuesStatus,
+        selectedQueues,
+        FAILURE_TYPES,
+        FAILURE_TYPES.map((type) => `${t(`QueueManager.${type}`)}`),
+      ),
+    [queuesStatus, selectedQueues, t],
   )
   const waitingCalls = useMemo(
-    () => buildBreakdownDatasets(queuesStatus, selectedQueues, WAIT_TYPES),
-    [queuesStatus, selectedQueues],
+    () =>
+      buildBreakdownRows(
+        queuesStatus,
+        selectedQueues,
+        WAIT_TYPES,
+        WAIT_TYPES.map((type) => `${t(`QueueManager.${type}`)}`),
+      ),
+    [queuesStatus, selectedQueues, t],
   )
   const durationCalls = useMemo(
-    () => buildBreakdownDatasets(queuesStatus, selectedQueues, DURATION_TYPES),
-    [queuesStatus, selectedQueues],
+    () =>
+      buildBreakdownRows(
+        queuesStatus,
+        selectedQueues,
+        DURATION_TYPES,
+        DURATION_TYPES.map((type) => `${t(`QueueManager.${type}`)}`),
+      ),
+    [queuesStatus, selectedQueues, t],
+  )
+
+  const renderShareChart = (
+    title: string,
+    { rows, total }: { rows: CategoryRow[]; total: number },
+  ) => (
+    <CategoryBarChart
+      caption={title}
+      title={`${t('QueueManager.Total')}: ${total}`}
+      rows={rows}
+      formatValue={(bar: CategoryBar) => String(bar.value)}
+      describeBar={(bar: CategoryBar) => `${bar.value} (${getShare(bar.value, total).toFixed(2)}%)`}
+      slotHeight={36}
+      barThickness={20}
+    />
+  )
+
+  const renderBreakdownChart = (
+    title: string,
+    { rows, legend }: ReturnType<typeof buildBreakdownRows>,
+    isTime: boolean,
+  ) => (
+    <CategoryBarChart
+      caption={title}
+      rows={rows}
+      legend={legend}
+      formatValue={(bar: CategoryBar) =>
+        isTime ? convertToHumanReadable(bar.value) : String(bar.value)
+      }
+      slotHeight={16}
+      barThickness={12}
+      groupGap={0.75}
+    />
   )
 
   // without a selected queue there is nothing to chart: eight empty cards would be shown
@@ -242,11 +316,7 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
                 tooltipPlace={chart.place}
                 isIconPointer={chart.isIconPointer}
               >
-                <BarChartHorizontalNoLabels
-                  datasets={chart.data.datasets}
-                  titleText={`${t('QueueManager.Total')}: ${chart.data.total}`}
-                  queuedata={chart.data.datasets}
-                />
+                {renderShareChart(chart.title, chart.data)}
               </SummaryChartCard>
             ))}
 
@@ -256,11 +326,11 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
               tooltipText={t('QueueManager.SummaryUnansweredForReasonsChartDescription') || ''}
               tooltipPlace='left'
             >
-              <MultipleInformationChart
-                datasets={failedReasons}
-                failureTypes={FAILURE_TYPES.map((type) => `${t(`QueueManager.${type}`)}`)}
-                isTime={false}
-              />
+              {renderBreakdownChart(
+                t('QueueManager.Reasons for unanswered calls'),
+                failedReasons,
+                false,
+              )}
             </SummaryChartCard>
 
             <SummaryChartCard
@@ -269,11 +339,7 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
               tooltipText={t('QueueManager.Callback time') || ''}
               tooltipPlace='left'
             >
-              <BarChartHorizontalNoLabels
-                datasets={callBack.datasets}
-                titleText={`${t('QueueManager.Total')}: ${callBack.total}`}
-                queuedata={callBack.datasets}
-              />
+              {renderShareChart(t('QueueManager.Callback time'), callBack)}
             </SummaryChartCard>
 
             <SummaryChartCard
@@ -282,11 +348,7 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
               tooltipText={t('QueueManager.SummaryInvalidCallsChartDescription') || ''}
               tooltipPlace='left'
             >
-              <BarChartHorizontalNoLabels
-                datasets={invalidCalls.datasets}
-                titleText={`${t('QueueManager.Total')}: ${invalidCalls.total}`}
-                queuedata={invalidCalls.datasets}
-              />
+              {renderShareChart(t('QueueManager.Invalid calls'), invalidCalls)}
             </SummaryChartCard>
 
             <SummaryChartCard
@@ -295,11 +357,7 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
               tooltipText={t('QueueManager.SummaryWaitingTimesChartDescription') || ''}
               tooltipPlace='left'
             >
-              <MultipleInformationChart
-                datasets={waitingCalls}
-                failureTypes={WAIT_TYPES.map((type) => `${t(`QueueManager.${type}`)}`)}
-                isTime={true}
-              />
+              {renderBreakdownChart(t('QueueManager.Waiting times'), waitingCalls, true)}
             </SummaryChartCard>
 
             <SummaryChartCard
@@ -308,11 +366,7 @@ export const SummaryChart: FC<SummaryChartProps> = ({ className, selectedQueues 
               tooltipText={t('QueueManager.SummaryCallsDurationChartDescription') || ''}
               tooltipPlace='left'
             >
-              <MultipleInformationChart
-                datasets={durationCalls}
-                failureTypes={DURATION_TYPES.map((type) => `${t(`QueueManager.${type}`)}`)}
-                isTime={true}
-              />
+              {renderBreakdownChart(t('QueueManager.Calls duration'), durationCalls, true)}
             </SummaryChartCard>
           </div>
         </div>

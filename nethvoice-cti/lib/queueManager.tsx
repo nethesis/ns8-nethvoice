@@ -11,36 +11,6 @@ import { loadPreference, savePreference } from './storage'
 import { handleNetworkError } from './utils'
 import { intervalToDuration, format } from 'date-fns'
 import { openShowOperatorDrawer } from '../lib/operators'
-import {
-  AMBER_600_SHADOW,
-  BLUE_600_SHADOW,
-  CYAN_600_SHADOW,
-  EMERALD_600_SHADOW,
-  EMERALD_800_SHADOW,
-  GREEN_600_SHADOW,
-  GREEN_800_SHADOW,
-  INDIGO_600_SHADOW,
-  LIME_600_SHADOW,
-  PINK_600_SHADOW,
-  PURPLE_600_SHADOW,
-  ROSE_600_SHADOW,
-  SKY_600_SHADOW,
-  TEAL_600_SHADOW,
-  VIOLET_600_SHADOW,
-  YELLOW_600_SHADOW,
-  TEAL_800_SHADOW,
-  CYAN_800_SHADOW,
-  SKY_800_SHADOW,
-  BLUE_800_SHADOW,
-  INDIGO_800_SHADOW,
-  VIOLET_800_SHADOW,
-  PURPLE_800_SHADOW,
-  PINK_800_SHADOW,
-  ROSE_800_SHADOW,
-  AMBER_800_SHADOW,
-  YELLOW_800_SHADOW,
-  LIME_800_SHADOW,
-} from './colors'
 import { t } from 'i18next'
 
 export const PAGE_SIZE = 10
@@ -500,67 +470,6 @@ export const groupDataByHourLineChart = (data: any) => {
   })
 
   return groupedData
-}
-
-// Get color for line chart
-export const getRandomColor = (index: number) => {
-  const colors = [
-    GREEN_600_SHADOW,
-    EMERALD_600_SHADOW,
-    TEAL_600_SHADOW,
-    CYAN_600_SHADOW,
-    SKY_600_SHADOW,
-    BLUE_600_SHADOW,
-    INDIGO_600_SHADOW,
-    VIOLET_600_SHADOW,
-    PURPLE_600_SHADOW,
-    PINK_600_SHADOW,
-    ROSE_600_SHADOW,
-    AMBER_600_SHADOW,
-    YELLOW_600_SHADOW,
-    LIME_600_SHADOW,
-    SKY_600_SHADOW,
-    BLUE_600_SHADOW,
-    INDIGO_600_SHADOW,
-    VIOLET_600_SHADOW,
-    PURPLE_600_SHADOW,
-    PINK_600_SHADOW,
-    ROSE_600_SHADOW,
-    AMBER_600_SHADOW,
-  ]
-
-  const colorIndex = index % colors?.length
-  return colors[colorIndex]
-}
-
-export const getRandomColorDark = (index: number) => {
-  const colorsDarkTheme = [
-    GREEN_800_SHADOW,
-    EMERALD_800_SHADOW,
-    TEAL_800_SHADOW,
-    CYAN_800_SHADOW,
-    SKY_800_SHADOW,
-    BLUE_800_SHADOW,
-    INDIGO_800_SHADOW,
-    VIOLET_800_SHADOW,
-    PURPLE_800_SHADOW,
-    PINK_800_SHADOW,
-    ROSE_800_SHADOW,
-    AMBER_800_SHADOW,
-    YELLOW_800_SHADOW,
-    LIME_800_SHADOW,
-    SKY_800_SHADOW,
-    BLUE_800_SHADOW,
-    INDIGO_800_SHADOW,
-    VIOLET_800_SHADOW,
-    PURPLE_800_SHADOW,
-    PINK_800_SHADOW,
-    ROSE_800_SHADOW,
-    AMBER_800_SHADOW,
-  ]
-
-  const colorIndex = index % colorsDarkTheme?.length
-  return colorsDarkTheme[colorIndex]
 }
 
 //Get line chart values for each hours and each queue

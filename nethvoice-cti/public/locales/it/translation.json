@@ -109,7 +109,9 @@
     "Session expired": "Sessione scaduta",
     "SessionExpired": "Sessione scaduta",
     "User login duplicated": "Login utente duplicato",
-    "You have made login in another tab": "Hai effettuato il login in un'altra scheda"
+    "You have made login in another tab": "Hai effettuato il login in un'altra scheda",
+    "Reset zoom": "Reimposta zoom",
+    "Chart zoom hint": "Trascina sul grafico per ingrandire, fai doppio clic per reimpostare. Con la tastiera, premi + o - per lo zoom, le frecce sinistra e destra per spostarti, Esc per reimpostare."
   },
   "Login": {
     "User": "Nome utente",
@@ -1140,7 +1142,9 @@
     "No queue selected": "Nessuna coda selezionata",
     "No operators": "Nessun operatore",
     "No agents": "Nessun agente",
-    "Answered": "Risposta"
+    "Answered": "Risposta",
+    "Invalid": "Non valida",
+    "Hour": "Ora"
   },
   "CustomerCards": {
     "Customer data": "Informazioni cliente",
