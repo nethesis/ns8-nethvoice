@@ -187,6 +187,31 @@ test.describe('setup wizard: welcome and system settings', () => {
     await expect(timeZone.getByRole('definition').nth(1)).toHaveText(/^Dec 1, 2026, 1:01\sPM$/)
   })
 
+  test('breaks a long time zone only between its parts', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.route('**/nethvoice/config.json', (route) =>
+      route.fulfill({ json: { TIMEZONE: 'America/Argentina/ComodRivadavia' } }),
+    )
+
+    await page.goto('./setup/system')
+
+    const zone = page.getByTestId('setup-pbx-time-zone').getByRole('definition').first()
+    await expect(zone).toHaveText('America/Argentina/ComodRivadavia')
+    const lines = await zone.evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      const counts: number[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        counts.push(new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size)
+      }
+      return { counts, height: element.getBoundingClientRect().height }
+    })
+    expect(lines.counts.every((count) => count === 1)).toBe(true)
+    expect(lines.height).toBeGreaterThan(24)
+  })
+
   test('says when the PBX time zone is not known', async ({ page }) => {
     await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: {} }))
 
@@ -383,11 +408,18 @@ test.describe('setup wizard: welcome and system settings', () => {
         : { json: { it: { default: false }, en: { default: true } } },
     )
 
+    await page.route('**/nethvoice/config.json', (route) =>
+      route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } }),
+    )
+
     await page.goto('./setup/system')
 
     await expect(page.getByText('Cannot retrieve system settings')).toBeVisible()
     await expect(page.getByText('db down')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await expect(
+      page.getByTestId('setup-pbx-time-zone').getByRole('definition').first(),
+    ).toHaveText('Europe/Rome')
 
     failing = false
     await page.getByRole('button', { name: 'Retry' }).click()

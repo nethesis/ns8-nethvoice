@@ -58,6 +58,24 @@ describe('SetupPbxTimeZone', () => {
     expect(values(timeZone)[1]).toBe('Dec 1, 2026, 1:02 PM')
   })
 
+  it('should update the time only when a new minute starts', async () => {
+    const timeZone = mountTimeZone({ TIMEZONE: 'Europe/Rome' })
+
+    await vi.advanceTimersToNextTimerAsync()
+    expect(new Date().toISOString()).toBe('2026-12-01T12:01:00.000Z')
+    expect(values(timeZone)[1]).toBe('Dec 1, 2026, 1:01 PM')
+    await vi.advanceTimersToNextTimerAsync()
+    expect(new Date().toISOString()).toBe('2026-12-01T12:02:00.000Z')
+    expect(vi.getTimerCount()).toBe(1)
+  })
+
+  it('should let a long time zone break only between its parts', () => {
+    const zone = mountTimeZone({ TIMEZONE: 'America/Argentina/ComodRivadavia' }).findAll('dd')[0]!
+
+    expect(zone.text()).toBe('America/Argentina/ComodRivadavia')
+    expect(zone.findAll('wbr')).toHaveLength(2)
+  })
+
   it('should follow the interface language', async () => {
     i18n.global.locale.value = 'it'
     await loadLocaleMessages('it')
