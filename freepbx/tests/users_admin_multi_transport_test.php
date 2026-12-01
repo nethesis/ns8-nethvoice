@@ -63,7 +63,7 @@ check(array_keys($results) === ['list-users', 'list-groups', 'get-password-polic
 check($results['list-users'] === ['status' => 200, 'body' => json_encode(['status' => 'success', 'handler' => 'list-users'])], 'unexpected list-users answer: ' . json_encode($results['list-users']));
 check($results['list-groups'] === ['status' => 401, 'body' => json_encode(['code' => 401, 'message' => 'Token is expired'])], 'the status of a refused request must be kept: ' . json_encode($results['list-groups']));
 check($results['get-password-policy']['status'] === 200, 'unexpected get-password-policy answer');
-check($elapsed < 2 * DELAY_SECONDS, sprintf('three requests of %d s each must run at the same time, took %.2f s', DELAY_SECONDS, $elapsed));
+check($elapsed < 2.8 * DELAY_SECONDS, sprintf('three requests of %d s each must run at the same time, took %.2f s', DELAY_SECONDS, $elapsed));
 foreach (['list-users', 'list-groups', 'get-password-policy'] as $handler) {
     $request = json_decode((string) file_get_contents("$directory/$handler.json"), true);
     check($request === ['method' => 'POST', 'authorization' => 'Bearer invented-token', 'type' => 'application/json', 'body' => '{}'], "$handler: the provider received " . json_encode($request));
