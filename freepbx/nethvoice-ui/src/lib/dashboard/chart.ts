@@ -227,10 +227,10 @@ export const keepZoom = (zoom: TimeDomain | null, data: TimeDomain): TimeDomain 
     ? fitDomain(zoom[0], zoom[1] - zoom[0], data)
     : null
 
-export const formatPeriod = ([start, end]: TimeDomain, locale: string): string =>
+export const formatPeriod = ([start, end]: TimeDomain, locale: string, compact = false): string =>
   new Intl.DateTimeFormat(locale, {
     day: 'numeric',
-    month: 'short',
+    month: compact ? 'numeric' : 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',

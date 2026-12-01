@@ -1596,3 +1596,51 @@ test.describe('dashboard', () => {
     await expect(page.getByText('Session expired')).toBeVisible()
   })
 })
+
+test.describe('dashboard in Italian on a phone', () => {
+  test.use({ timezoneId: 'UTC', locale: 'it-IT', viewport: { width: 390, height: 844 } })
+
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockDashboard(mockApi)
+  })
+
+  test('fits the zoomed period and its reset on one line, then wraps them on a narrower phone', async ({
+    page,
+  }) => {
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    const chart = card.getByTestId('hourly-chart')
+    const periodButton = card.getByRole('button', { name: /^Periodo/ })
+    const shown = card.getByTestId('hourly-calls-period')
+    const reset = card.getByRole('button', { name: 'Reimposta zoom' })
+    const fontSize = (item: Locator) =>
+      item.evaluate((element) => getComputedStyle(element).fontSize)
+    await expect(chart).toBeVisible()
+
+    await dragOnChart(page, chart, [utc(3, 12), utc(18, 11)], utc(10, 0), utc(12, 0))
+    await page.mouse.up()
+    await expect(shown).toHaveText(period('10/11, 00:00', '12/11, 00:00'))
+    await expect(periodButton).toContainText('Personalizzato')
+    expect(await fontSize(periodButton)).toBe(
+      await fontSize(card.getByText('Chiamate per ora', { exact: true })),
+    )
+
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+    const shownBox = (await shown.boundingBox())!
+    const resetBox = (await reset.boundingBox())!
+    expect(Math.abs(middle(shownBox) - middle(resetBox))).toBeLessThanOrEqual(2)
+
+    await page.setViewportSize({ width: 320, height: 844 })
+    await expect
+      .poll(async () => (await reset.boundingBox())!.y)
+      .toBeGreaterThan((await shown.boundingBox())!.y + 10)
+    const cardBox = (await card.boundingBox())!
+    const wrappedShown = (await shown.boundingBox())!
+    const wrappedReset = (await reset.boundingBox())!
+    expect(wrappedShown.x + wrappedShown.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    expect(wrappedReset.x + wrappedReset.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    expect(wrappedReset.x).toBeGreaterThan(wrappedShown.x)
+  })
+})
