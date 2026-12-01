@@ -344,30 +344,17 @@ const describePoint = (point: CallsPoint) => {
     <template #topRight>
       <div
         v-if="!loading && history && history.historyStart !== null"
-        class="flex flex-wrap items-end justify-end gap-x-4 gap-y-1"
+        class="w-44 [&_label]:sr-only"
+        data-testid="hourly-calls-range"
+        @keydown.capture="openRangesWithClick"
       >
-        <template v-if="zoom">
-          <span class="text-secondary-neutral text-sm" data-testid="hourly-calls-period">
-            {{ period }}
-          </span>
-          <NeButton
-            kind="tertiary"
-            size="sm"
-            data-testid="hourly-calls-reset-zoom"
-            @click="resetZoomFromButton"
-          >
-            {{ $t('dashboard.hourly_calls.reset_zoom') }}
-          </NeButton>
-        </template>
-        <div class="w-44" data-testid="hourly-calls-range" @keydown.capture="openRangesWithClick">
-          <NeListbox
-            v-model="selectedRange"
-            :label="$t('dashboard.hourly_calls.period')"
-            :options="rangeOptions"
-            :no-options-label="$t('ne_combobox.no_options_label')"
-            :optional-label="$t('common.optional')"
-          />
-        </div>
+        <NeListbox
+          v-model="selectedRange"
+          :label="$t('dashboard.hourly_calls.period')"
+          :options="rangeOptions"
+          :no-options-label="$t('ne_combobox.no_options_label')"
+          :optional-label="$t('common.optional')"
+        />
       </div>
     </template>
     <div class="flex flex-col gap-4">
@@ -385,6 +372,22 @@ const describePoint = (point: CallsPoint) => {
         :server-detail="false"
         @retry="emit('retry')"
       />
+      <div
+        v-if="zoom && !loading && history && history.historyStart !== null"
+        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+      >
+        <span class="text-secondary-neutral text-sm" data-testid="hourly-calls-period">
+          {{ period }}
+        </span>
+        <NeButton
+          kind="tertiary"
+          size="sm"
+          data-testid="hourly-calls-reset-zoom"
+          @click="resetZoomFromButton"
+        >
+          {{ $t('dashboard.hourly_calls.reset_zoom') }}
+        </NeButton>
+      </div>
       <NeSkeleton v-if="loading" :lines="10" class="w-full" />
       <template v-else-if="!history">
         <p
