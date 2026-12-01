@@ -4,13 +4,7 @@
 import type { Component } from 'vue'
 
 export type SetupStepId =
-  | 'system'
-  | 'users'
-  | 'physical-trunks'
-  | 'voip-trunks'
-  | 'inbound-routes'
-  | 'outbound-routes'
-  | 'summary'
+  'system' | 'users' | 'trunks' | 'inbound-routes' | 'outbound-routes' | 'summary'
 
 export type SetupStep = {
   id: SetupStepId
@@ -42,18 +36,11 @@ export const SETUP_STEPS: SetupStep[] = [
     component: () => import('@/components/setup/SetupUsersStep.vue'),
   },
   {
-    id: 'physical-trunks',
-    path: 'physical-trunks',
-    i18n: 'physical_trunks',
+    id: 'trunks',
+    path: 'trunks/:tab(voip|physical)?',
+    i18n: 'trunks',
     legacyStep: 2,
-    component: () => import('@/components/setup/SetupPhysicalTrunksStep.vue'),
-  },
-  {
-    id: 'voip-trunks',
-    path: 'voip-trunks',
-    i18n: 'voip_trunks',
-    legacyStep: 3,
-    component: () => import('@/components/setup/SetupVoipTrunksStep.vue'),
+    component: () => import('@/components/setup/SetupTrunksStep.vue'),
   },
   {
     id: 'inbound-routes',

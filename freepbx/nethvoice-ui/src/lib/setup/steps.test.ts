@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   getNextStep,
+  getStepById,
   getPreviousStep,
   getStepForLegacyStep,
   getStepProgress,
@@ -17,10 +18,16 @@ describe('setup steps', () => {
     expect(SETUP_STEPS.every((step) => step.legacyStep < LEGACY_FINAL_STEP)).toBe(true)
   })
 
-  it('should have seven steps ending with the summary', () => {
-    expect(SETUP_STEPS).toHaveLength(7)
-    expect(SETUP_STEPS[6].id).toBe('summary')
-    expect(SETUP_STEPS[6].legacyStep).toBe(LEGACY_SUMMARY_STEP)
+  it('should have six steps ending with the summary', () => {
+    expect(SETUP_STEPS.map((step) => step.id)).toEqual([
+      'system',
+      'users',
+      'trunks',
+      'inbound-routes',
+      'outbound-routes',
+      'summary',
+    ])
+    expect(SETUP_STEPS[5].legacyStep).toBe(LEGACY_SUMMARY_STEP)
   })
 
   it('should keep legacy step numbers strictly increasing', () => {
@@ -33,12 +40,17 @@ describe('setup steps', () => {
   it('should navigate between adjacent steps', () => {
     expect(getPreviousStep('system')).toBeUndefined()
     expect(getNextStep('system')?.id).toBe('users')
+    expect(getNextStep('users')?.id).toBe('trunks')
+    expect(getPreviousStep('trunks')?.id).toBe('users')
+    expect(getNextStep('trunks')?.id).toBe('inbound-routes')
+    expect(getPreviousStep('inbound-routes')?.id).toBe('trunks')
     expect(getPreviousStep('summary')?.id).toBe('outbound-routes')
     expect(getNextStep('summary')).toBeUndefined()
   })
 
   it('should compute the progress of each step', () => {
-    expect(getStepProgress('system')).toBe(14)
+    expect(getStepProgress('system')).toBe(17)
+    expect(getStepProgress('trunks')).toBe(50)
     expect(getStepProgress('summary')).toBe(100)
   })
 })
@@ -47,9 +59,15 @@ describe('getStepForLegacyStep', () => {
   it('should map the steps shared with the legacy wizard', () => {
     expect(getStepForLegacyStep(0).id).toBe('system')
     expect(getStepForLegacyStep(1).id).toBe('users')
-    expect(getStepForLegacyStep(3).id).toBe('voip-trunks')
+    expect(getStepForLegacyStep(4).id).toBe('inbound-routes')
     expect(getStepForLegacyStep(5).id).toBe('outbound-routes')
     expect(getStepForLegacyStep(13).id).toBe('summary')
+  })
+
+  it('should resume at the trunks step from either legacy trunks step', () => {
+    expect(getStepForLegacyStep(2).id).toBe('trunks')
+    expect(getStepForLegacyStep(3).id).toBe('trunks')
+    expect(getStepById('trunks').legacyStep).toBe(2)
   })
 
   it('should resume at the last shared step when the legacy wizard went further', () => {

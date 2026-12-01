@@ -371,7 +371,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/voip-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
   })
 
   test('opens the welcome page on a system that was never configured', async ({

@@ -39,10 +39,33 @@ test.describe('setup wizard: navigation guard', () => {
 
     for (const path of ['./dashboard', './account', './users/users']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/voip-trunks$/)
+      await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     }
-    await expect(page.getByRole('heading', { name: 'VoIP trunks', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
   })
+
+  for (const step of [2, 3]) {
+    test(`resumes at the trunks step from the saved step ${step} of the previous wizard`, async ({
+      page,
+      mockApi,
+    }) => {
+      mockWizardState(mockApi, step)
+
+      await page.goto('./dashboard')
+
+      await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+      await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
+      await expect(page.getByText('Step 3/6')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'VoIP trunks', exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+
+      await page.goto('./setup/inbound-routes')
+      await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+      expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    })
+  }
 
   test('sends the app pages to the first step once the setup was started', async ({
     page,
@@ -67,14 +90,14 @@ test.describe('setup wizard: navigation guard', () => {
     mockWizardState(mockApi, 3)
 
     await page.goto('./setup/outbound-routes')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/voip-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
 
     await page.goto('./setup/summary')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/voip-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
 
     await page.goto('./setup/users')
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
-    await expect(page.getByText('Step 2/7')).toBeVisible()
+    await expect(page.getByText('Step 2/6')).toBeVisible()
   })
 
   for (const width of [1440, 390]) {
@@ -85,15 +108,15 @@ test.describe('setup wizard: navigation guard', () => {
       mockWizardState(mockApi, 3)
       await page.setViewportSize({ width, height: 844 })
 
-      await page.goto('./setup/voip-trunks')
+      await page.goto('./setup/trunks')
 
       const progress = page.getByRole('progressbar', { name: 'Setup progress' })
-      await expect(progress).toHaveAttribute('aria-valuetext', 'Step 4 of 7: VoIP trunks')
+      await expect(progress).toHaveAttribute('aria-valuetext', 'Step 3 of 6: Trunks')
       const bar = await progress.boundingBox()
-      const label = await page.getByText('Step 4/7', { exact: true }).boundingBox()
-      expect(Math.abs(label!.x + label!.width / 2 - (bar!.x + bar!.width / 2))).toBeLessThanOrEqual(
-        1,
-      )
+      const label = await page.getByText('Step 3/6', { exact: true }).boundingBox()
+      expect(
+        Math.abs(label!.x + label!.width / 2 - (bar!.x + (bar!.width * 5) / 12)),
+      ).toBeLessThanOrEqual(1)
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true)
@@ -109,15 +132,15 @@ test.describe('setup wizard: navigation guard', () => {
     await page.goto('./setup')
     await page.getByRole('button', { name: 'Start setup' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/voip-trunks$/)
-    await expect(page.getByRole('heading', { name: 'VoIP trunks', level: 1 })).toBeFocused()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeFocused()
     expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
   })
 
   test('signs out from the setup', async ({ page, mockApi }) => {
     mockWizardState(mockApi, 3)
 
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks')
     await page.getByRole('button', { name: 'Sign out' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/login$/)
@@ -130,7 +153,7 @@ test.describe('setup wizard: navigation guard', () => {
     mockWizardState(mockApi, 3)
     await page.setViewportSize({ width: 390, height: 844 })
 
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks')
 
     await expect(page.getByRole('link', { name: 'Need help?' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
@@ -276,12 +299,12 @@ test.describe('setup wizard: navigation guard', () => {
       return { json: [{ step: 3, status: 'true' }] }
     })
 
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks')
     await page.waitForTimeout(500)
     await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
     release()
 
-    await expect(page.getByRole('heading', { name: 'VoIP trunks', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
     await expect(page.getByTestId('phone-island-host')).toHaveCount(0)
     expect(mockApi.callsTo('POST', '/freepbx/rest/adminphone/session')).toHaveLength(0)
     expect(mockApi.callsTo('GET', '/freepbx/rest/adminphone')).toHaveLength(0)

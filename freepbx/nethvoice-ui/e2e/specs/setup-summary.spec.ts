@@ -73,6 +73,12 @@ const mockDashboard = (mockApi: MockApi) => {
 const section = (page: Page, title: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name: title }) })
 
+const voipTrunks = (page: Page) =>
+  section(page, '3. Trunks').getByTestId('setup-summary-voip-trunks')
+
+const physicalTrunks = (page: Page) =>
+  section(page, '3. Trunks').getByTestId('setup-summary-physical-trunks')
+
 test.describe('setup wizard: summary', () => {
   test.beforeEach(async ({ page, signedIn, mockApi }) => {
     void signedIn
@@ -84,27 +90,43 @@ test.describe('setup wizard: summary', () => {
   test('summarizes what was configured', async ({ page }) => {
     await page.goto('./setup/summary')
 
-    await expect(page.getByText('Step 7/7')).toBeVisible()
+    await expect(page.getByText('Step 6/6')).toBeVisible()
     await expect(section(page, '1. System settings')).toContainText('PBX country: Italy')
     await expect(section(page, '1. System settings')).toContainText('PBX language: Italian')
     await expect(section(page, '2. Extensions')).toContainText('2 of 3 users have an extension.')
-    await expect(section(page, '3. Physical trunks (optional)')).toContainText(
-      'No physical trunks configured',
-    )
-    await expect(section(page, '4. VoIP trunks')).toContainText('TWT-0212345678')
-    await expect(section(page, '4. VoIP trunks')).toContainText('+390212345678')
-    await expect(section(page, '5. Inbound routes')).toContainText(
+    await expect(physicalTrunks(page)).toContainText('No physical trunks configured')
+    await expect(voipTrunks(page)).toContainText('TWT-0212345678')
+    await expect(voipTrunks(page)).toContainText('+390212345678')
+    await expect(section(page, '4. Inbound routes')).toContainText(
       'Main office number: +39 02 1234567',
     )
-    await expect(section(page, '6. Outbound routes')).toContainText('National: TWT-0212345678')
+    await expect(section(page, '5. Outbound routes')).toContainText('National: TWT-0212345678')
     await expect(page.getByText('Some settings may need attention')).toHaveCount(0)
+  })
+
+  test('numbers one section per setup step, with the VoIP and the physical trunks together', async ({
+    page,
+  }) => {
+    await page.goto('./setup/summary')
+
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+      '1. System settings',
+      '2. Extensions',
+      '3. Trunks',
+      '4. Inbound routes',
+      '5. Outbound routes',
+    ])
+    await expect(section(page, '3. Trunks').getByRole('heading', { level: 3 })).toHaveText([
+      'VoIP trunks',
+      'Physical trunks',
+    ])
   })
 
   test('names the physical trunks by manufacturer and model', async ({ page, mockApi }) => {
     mockApi.on('GET', '/freepbx/rest/devices/gateways/list/all', { json: [ISDN_GATEWAY] })
     await page.goto('./setup/summary')
 
-    const physical = section(page, '3. Physical trunks (optional)')
+    const physical = physicalTrunks(page)
     await expect(physical).toContainText('Patton TRINITY ISDN 2 Porte 192.168.10.20')
     await expect(physical.getByText('Patton TRINITY ISDN 2 Porte')).toHaveClass(/font-medium/)
   })
@@ -113,7 +135,7 @@ test.describe('setup wizard: summary', () => {
     await page.addInitScript(() => localStorage.setItem('nethvoiceSetupCountry', 'en'))
     await page.goto('./setup/summary')
 
-    await expect(section(page, '6. Outbound routes')).toContainText('National: TWT-0212345678')
+    await expect(section(page, '5. Outbound routes')).toContainText('National: TWT-0212345678')
     await expect(section(page, '1. System settings')).toContainText('PBX country: Italy')
     await expect(section(page, '1. System settings')).not.toContainText('United States')
   })
@@ -126,7 +148,7 @@ test.describe('setup wizard: summary', () => {
     await page.addInitScript(() => localStorage.setItem('nethvoiceSetupCountry', 'en'))
     await page.goto('./setup/summary')
 
-    await expect(section(page, '6. Outbound routes')).toContainText('No outbound routes')
+    await expect(section(page, '5. Outbound routes')).toContainText('No outbound routes')
     await expect(section(page, '1. System settings')).toContainText('PBX country: United States')
   })
 
@@ -147,7 +169,7 @@ test.describe('setup wizard: summary', () => {
     await expect(page.getByText('No inbound routes are configured')).toBeVisible()
     await expect(page.getByText('No outbound route has trunks')).toBeVisible()
     await expect(page.getByText('Some outbound routes have no trunks')).toHaveCount(0)
-    await expect(section(page, '6. Outbound routes')).toContainText('National: No trunks')
+    await expect(section(page, '5. Outbound routes')).toContainText('National: No trunks')
   })
 
   test('marks the disabled trunks and gateways and warns when none can be used', async ({
@@ -187,10 +209,8 @@ test.describe('setup wizard: summary', () => {
 
     await expect(page.getByText('No trunks can be used')).toBeVisible()
     await expect(page.getByText('Some outbound routes have no trunks')).toBeVisible()
-    await expect(section(page, '3. Physical trunks (optional)')).toContainText(
-      'Patton SN4141 192.168.1.50 (Disabled)',
-    )
-    await expect(section(page, '6. Outbound routes').getByRole('listitem')).toHaveText([
+    await expect(physicalTrunks(page)).toContainText('Patton SN4141 192.168.1.50 (Disabled)')
+    await expect(section(page, '5. Outbound routes').getByRole('listitem')).toHaveText([
       'National: Patton_106ca3_isdn_1 (Disabled)',
       'Cellphone: TWT-0212345678 (Disabled), Patton_106ca3_isdn_1 (Disabled)',
       'International: No trunks',
@@ -219,9 +239,9 @@ test.describe('setup wizard: summary', () => {
 
     await page.goto('./setup/summary')
 
-    await expect(section(page, '4. VoIP trunks')).toContainText('TWT-0212345678')
-    await expect(section(page, '4. VoIP trunks')).toContainText('(Disabled)')
-    await expect(section(page, '4. VoIP trunks')).not.toContainText('VoiceAgentTrunk_2')
+    await expect(voipTrunks(page)).toContainText('TWT-0212345678')
+    await expect(voipTrunks(page)).toContainText('(Disabled)')
+    await expect(voipTrunks(page)).not.toContainText('VoiceAgentTrunk_2')
     await expect(page.getByText('No trunks can be used')).toBeVisible()
   })
 
@@ -238,7 +258,7 @@ test.describe('setup wizard: summary', () => {
 
     await page.goto('./setup/summary')
 
-    await expect(section(page, '5. Inbound routes').getByRole('listitem')).toHaveText([
+    await expect(section(page, '4. Inbound routes').getByRole('listitem')).toHaveText([
       'First: 7777',
       'Second: 0211223344',
     ])
@@ -258,18 +278,18 @@ test.describe('setup wizard: summary', () => {
     })
 
     await page.goto('./setup/summary')
-    await expect(section(page, '5. Inbound routes')).toContainText('Cannot load data')
+    await expect(section(page, '4. Inbound routes')).toContainText('Cannot load data')
     const failedCalls = mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length
 
     held = true
     failing = false
-    await section(page, '5. Inbound routes').getByRole('button', { name: 'Retry' }).click()
+    await section(page, '4. Inbound routes').getByRole('button', { name: 'Retry' }).click()
     await expect
       .poll(() => mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length)
       .toBeGreaterThan(failedCalls)
     release()
 
-    await expect(section(page, '5. Inbound routes')).toContainText('Sales department')
+    await expect(section(page, '4. Inbound routes')).toContainText('Sales department')
   })
 
   test('keeps a section when reading it again fails', async ({ page, mockApi }) => {
@@ -280,13 +300,13 @@ test.describe('setup wizard: summary', () => {
     )
 
     await page.goto('./setup/summary')
-    await expect(section(page, '5. Inbound routes')).toContainText('Sales department')
+    await expect(section(page, '4. Inbound routes')).toContainText('Sales department')
 
     failing = true
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 
-    await expect(section(page, '5. Inbound routes')).toContainText('Cannot load data')
-    await expect(section(page, '5. Inbound routes')).toContainText('Sales department')
+    await expect(section(page, '4. Inbound routes')).toContainText('Cannot load data')
+    await expect(section(page, '4. Inbound routes')).toContainText('Sales department')
   })
 
   test('completes the setup once and opens the dashboard', async ({ page, mockApi }) => {
@@ -302,7 +322,7 @@ test.describe('setup wizard: summary', () => {
     })
 
     await page.goto('./setup/summary')
-    await expect(section(page, '6. Outbound routes')).toContainText('National')
+    await expect(section(page, '5. Outbound routes')).toContainText('National')
 
     const finish = page.getByRole('button', { name: 'Finish setup' })
 
@@ -344,7 +364,7 @@ test.describe('setup wizard: summary', () => {
     })
 
     await page.goto('./setup/summary')
-    await expect(section(page, '6. Outbound routes')).toContainText('National')
+    await expect(section(page, '5. Outbound routes')).toContainText('National')
     await page.getByRole('button', { name: 'Finish setup' }).click()
     await page
       .getByRole('dialog', { name: 'Finish setup' })
@@ -359,7 +379,7 @@ test.describe('setup wizard: summary', () => {
     mockDashboard(mockApi)
 
     await page.goto('./setup/summary')
-    await expect(section(page, '6. Outbound routes')).toContainText('National')
+    await expect(section(page, '5. Outbound routes')).toContainText('National')
     mockApi.on('GET', '/freepbx/rest/configuration/wizard', {
       json: [{ step: 13, status: 'false' }],
     })

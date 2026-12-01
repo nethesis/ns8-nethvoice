@@ -714,7 +714,7 @@
       "description_line_1": "Configure physical trunks to connect your PBX to traditional telephony lines.",
       "description_line_2": "Use a supported gateway to enable communication with analog or ISDN networks.",
       "no_trunks": "No physical trunks configured",
-      "no_trunks_setup_description": "Create a physical trunk if your PBX is connected to analog or digital lines. You can skip this step.",
+      "no_trunks_setup_description": "Create a physical trunk if your PBX is connected to analog or digital lines. Otherwise, you can go on without one.",
       "add_physical_trunk": "Create physical trunk",
       "cannot_load_trunks": "Cannot retrieve the physical trunks",
       "cannot_load_models": "Cannot retrieve the gateway models",
@@ -2073,7 +2073,10 @@
     "cannot_check_setup": "Cannot check the setup status",
     "setup_already_completed": "Setup already completed",
     "setup_already_completed_description": "The setup was completed in another session.",
-    "step_short": "Step {step}/{total}"
+    "step_short": "Step {step}/{total}",
+    "trunks": {
+      "title": "Trunks"
+    }
   },
   "ne_table": {
     "go_to_previous_page": "Go to previous page",

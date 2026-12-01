@@ -25,7 +25,7 @@ test.describe('setup: users and extensions', () => {
     mockStep(mockApi)
     await page.goto('./setup/users')
 
-    await expect(page.getByText('Step 2/7')).toBeVisible()
+    await expect(page.getByText('Step 2/6')).toBeVisible()
     const progressFill = page.getByRole('progressbar', { name: 'Setup progress' }).locator('div')
     await expect(progressFill).not.toHaveAttribute('style')
     expect(
@@ -33,7 +33,7 @@ test.describe('setup: users and extensions', () => {
         (fill) =>
           fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width,
       ),
-    ).toBeCloseTo(2 / 7, 2)
+    ).toBeCloseTo(2 / 6, 2)
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
     await expect(extensionInput(page, 'Daniel Jones')).toHaveValue('')
     await expect(page.getByTestId('users-counter')).toHaveText(
@@ -71,7 +71,7 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/physical-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     await page.getByRole('button', { name: 'Previous' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
@@ -205,7 +205,7 @@ test.describe('setup: users and extensions', () => {
     await extensionInput(page, 'Daniel Jones').fill('302')
     await page.getByRole('button', { name: 'Next' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/physical-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mockApi.callsTo('POST', `${REST}/mainextensions`).map((call) => call.body)).toEqual([
       { username: 'd.jones', extension: '302' },
     ])
@@ -217,6 +217,26 @@ test.describe('setup: users and extensions', () => {
     ])
     expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)[0].body).toEqual({
       step: 2,
+      status: 'true',
+    })
+  })
+
+  test('keeps the saved step of an installation that was on the VoIP trunks step', async ({
+    page,
+    mockApi,
+  }) => {
+    mockWizardState(mockApi, 3)
+    mockStep(mockApi)
+    mockWrites(mockApi)
+    await page.goto('./setup/users')
+
+    await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
+    await page.getByRole('button', { name: 'Next' }).click()
+
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`).at(-1)?.body).toEqual({
+      step: 3,
       status: 'true',
     })
   })
@@ -308,7 +328,7 @@ test.describe('setup: users and extensions', () => {
     await extensionInput(page, 'Anna Miller').fill('310')
     await page.getByRole('button', { name: 'Next' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/physical-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mockApi.callsTo('POST', `${REST}/mainextensions`).map((call) => call.body)).toEqual([
       { username: 'a.miller', extension: '310' },
     ])
@@ -403,7 +423,7 @@ test.describe('setup: users and extensions', () => {
     expect(mockApi.callsTo('GET', `${REST}/logout`)).toHaveLength(0)
 
     release()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/physical-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mockApi.callsTo('GET', `${REST}/logout`)).toHaveLength(0)
   })
 
@@ -610,7 +630,7 @@ test.describe('setup: users and extensions', () => {
     )
     await page.getByRole('button', { name: 'Next' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/physical-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
     expect(mockApi.callsTo('POST', `${REST}/webrtc`).map((call) => call.body)).toEqual([
       { extension: '305' },
@@ -654,18 +674,18 @@ test.describe('setup: Previous moves the saved progress back', () => {
   })
 
   test('saves the previous step and resumes there after a reload', async ({ page, mockApi }) => {
-    await page.goto('./setup/physical-trunks')
-    await expect(page.getByText('Step 3/7')).toBeVisible()
+    await page.goto('./setup/trunks')
+    await expect(page.getByText('Step 3/6')).toBeVisible()
 
     await page.getByRole('button', { name: 'Previous' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
-    await expect(page.getByText('Step 2/7')).toBeVisible()
+    await expect(page.getByText('Step 2/6')).toBeVisible()
     expect(mockApi.callsTo('POST', WIZARD).map((call) => call.body)).toEqual([
       { step: 1, status: 'true' },
     ])
 
-    await page.goto('./setup/physical-trunks')
+    await page.goto('./setup/trunks')
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
 
     await page.goto('./setup')
@@ -683,8 +703,8 @@ test.describe('setup: Previous moves the saved progress back', () => {
     mockApi,
   }) => {
     mockApi.allowUnmockedCalls()
-    await page.goto('./setup/physical-trunks')
-    await expect(page.getByText('Step 3/7')).toBeVisible()
+    await page.goto('./setup/trunks')
+    await expect(page.getByText('Step 3/6')).toBeVisible()
     mockWizardState(mockApi, 13, false)
 
     await page.getByRole('button', { name: 'Previous' }).click()
@@ -706,8 +726,8 @@ test.describe('setup: Previous moves the saved progress back', () => {
       await saved
       return { status: 500, json: { message: 'boom' } }
     })
-    await page.goto('./setup/physical-trunks')
-    await expect(page.getByText('Step 3/7')).toBeVisible()
+    await page.goto('./setup/trunks')
+    await expect(page.getByText('Step 3/6')).toBeVisible()
 
     await page.getByRole('button', { name: 'Previous' }).click()
 
@@ -717,7 +737,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
 
     await expect(page.getByRole('main').getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/physical-trunks$/)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled()
     await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
     expect(mockApi.callsTo('POST', WIZARD)[0].body).toEqual({ step: 1, status: 'true' })
