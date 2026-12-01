@@ -570,17 +570,19 @@ class Runtime:
     async def activity_numbers(self, channel):
         # Read the original DID and presentation without expanding phone numbers into Stasis app data.
         # Optional metadata has a small shared deadline and never blocks call admission on failure.
+        # The caller name is usable only when its own presentation allows it.
         try:
-            presentation, did, dnid = await asyncio.wait_for(asyncio.gather(
+            presentation, name_presentation, did, dnid = await asyncio.wait_for(asyncio.gather(
                 *(self.controller.get_variable(channel['id'], name)
-                  for name in ('CALLERID(num-pres)', 'FROM_DID', 'CALLERID(dnid)')),
+                  for name in ('CALLERID(num-pres)', 'CALLERID(name-pres)', 'FROM_DID', 'CALLERID(dnid)')),
                 return_exceptions=True), timeout=0.25)
         except TimeoutError:
-            return None, None
+            return None, None, False
+        allowed = ('allowed_not_screened', 'allowed_passed_screen', 'allowed_failed_screen', 'allowed')
         caller = None
-        if presentation in ('allowed_not_screened', 'allowed_passed_screen', 'allowed_failed_screen', 'allowed'):
+        if presentation in allowed:
             caller = activity_number((channel.get('caller') or {}).get('number'))
-        return caller, activity_number(did) or activity_number(dnid)
+        return caller, activity_number(did) or activity_number(dnid), name_presentation in allowed
 
     async def admit(self, channel, agent_id):
         call = None
@@ -623,7 +625,7 @@ class Runtime:
             observations.append(('binding', binding_started, time.monotonic()))
             call = Call(str(uuid.uuid4()), str(uuid.uuid4()), new_channel_id(), channel['id'], copy.deepcopy(snapshot), copy.deepcopy(binding), linkedid)
             call.caller_number = normalize_number((channel.get('caller') or {}).get('number'))
-            call.activity_caller_number, call.called_number = activity
+            call.activity_caller_number, call.called_number, name_allowed = activity
             if call.activity_caller_number is None:
                 # A withheld or unconfirmed number must not find recent calls
                 # or reach the colleague in a consultation.
@@ -648,7 +650,8 @@ class Runtime:
             call.started_at = origin_at
             call.trace = CallTrace(self.monitoring, call.run_id, origin=origin)
             call.deadline = time.monotonic()+snapshot['max_call_duration_seconds']
-            call.caller_name = bounded_caller_name((channel.get('caller') or {}).get('name'))
+            # A withheld name stays out of the greeting and the consultation.
+            call.caller_name = bounded_caller_name((channel.get('caller') or {}).get('name')) if name_allowed else ''
             if snapshot.get('consultation', {}).get('mode') == 'attended':
                 try:
                     assistant = await asyncio.wait_for(asyncio.to_thread(

@@ -6,7 +6,7 @@ import hmac
 import json
 import time
 import threading
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import DEFAULT, AsyncMock, MagicMock
 
 import pytest
 from test_contract import CONTRACT
@@ -28,6 +28,9 @@ def fixtures():
     controller = AsyncMock()
     controller.connected = True
     controller.get_variable.return_value = 'synthetic-linkedid'
+    # Callers present their number and name unless a test withholds them.
+    controller.get_variable.side_effect = lambda _channel, name: (
+        'allowed' if name in ('CALLERID(num-pres)', 'CALLERID(name-pres)') else DEFAULT)
     runtime = Runtime(storage, controller, MagicMock())
     runtime.sip_lab_enabled = True  # Exercise the private SIP lab path in this fixture.
     return runtime, storage, controller, snapshot
@@ -67,16 +70,18 @@ async def test_admission_pins_configuration_and_persists_before_origination():
 ])
 async def test_caller_stasis_admission_records_activity_numbers(presentation, did, dnid, expected):
     runtime, storage, controller, _snapshot = fixtures()
-    variables = {'CHANNEL(linkedid)':'synthetic-linkedid','CALLERID(num-pres)':presentation,'FROM_DID':did,'CALLERID(dnid)':dnid}
+    variables = {'CHANNEL(linkedid)':'synthetic-linkedid','CALLERID(num-pres)':presentation,'CALLERID(name-pres)':presentation,
+                 'FROM_DID':did,'CALLERID(dnid)':dnid}
     controller.get_variable.side_effect = lambda _channel_id, name: variables[name]
     await runtime.event({'type':'StasisStart', 'args':['caller','basic_voice'], 'channel':{
-        'id':'caller', 'dialplan':{'context':'voice-agent-basic_voice'}, 'caller':{'number':'+1 (202) 555-0159'},
+        'id':'caller', 'dialplan':{'context':'voice-agent-basic_voice'}, 'caller':{'number':'+1 (202) 555-0159','name':'Synthetic Caller'},
     }})
     await runtime.admissions['caller']
     call = storage.admit.call_args.args[0]
     assert (call.activity_caller_number, call.called_number) == expected
     # A withheld number is neither looked up nor shown to a colleague.
     assert call.caller_number == expected[0]
+    assert call.caller_name == ('Synthetic Caller' if expected[0] else '')
     await runtime.finish(call, 'completed')
 
 
