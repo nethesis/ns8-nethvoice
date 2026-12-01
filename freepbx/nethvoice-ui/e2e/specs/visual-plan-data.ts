@@ -1,6 +1,8 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { Locator } from '@playwright/test'
+
 const queue = (id: string, name: string, destination = '') => ({
   id,
   name,
@@ -115,3 +117,19 @@ export const VISUAL_PLAN = {
     { id: 5, name: 'closed', description: 'Office closed' },
   ],
 }
+
+export const nodesOutside = (canvas: Locator): Promise<string[]> =>
+  canvas.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return Array.from(element.querySelectorAll('.vue-flow__node'))
+      .filter((node) => {
+        const box = node.getBoundingClientRect()
+        return (
+          box.left < bounds.left ||
+          box.top < bounds.top ||
+          box.right > bounds.right ||
+          box.bottom > bounds.bottom
+        )
+      })
+      .map((node) => node.textContent ?? '')
+  })

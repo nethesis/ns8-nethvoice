@@ -134,7 +134,7 @@ const simulation = computed(() => {
           {{ nodeTitle(node) || t('visual_plan.untitled') }}
         </p>
       </div>
-      <NeTooltip v-if="level" trigger-event="mouseenter focus" placement="top">
+      <NeTooltip v-if="level" trigger-event="mouseenter focus" placement="top" :interactive="false">
         <template #trigger>
           <button
             type="button"
@@ -157,7 +157,12 @@ const simulation = computed(() => {
           <div v-for="message in statusMessages" :key="message">{{ message }}</div>
         </template>
       </NeTooltip>
-      <NeTooltip v-if="canCollapse" trigger-event="mouseenter focus" placement="top">
+      <NeTooltip
+        v-if="canCollapse"
+        trigger-event="mouseenter focus"
+        placement="top"
+        :interactive="false"
+      >
         <template #trigger>
           <button
             type="button"

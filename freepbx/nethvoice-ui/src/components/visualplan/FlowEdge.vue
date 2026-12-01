@@ -85,7 +85,7 @@ const buttonTransform = computed(
   <BaseEdge :id="id" :path="path[0]" :marker-end="markerEnd" />
   <EdgeLabelRenderer v-if="data.picked && data.removable">
     <div class="nodrag nopan pointer-events-auto absolute" :style="{ transform: buttonTransform }">
-      <NeTooltip trigger-event="mouseenter focus" placement="top">
+      <NeTooltip trigger-event="mouseenter focus" placement="top" :interactive="false">
         <template #trigger>
           <button
             type="button"
