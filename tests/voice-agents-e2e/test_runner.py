@@ -24,6 +24,27 @@ def sample():
 
 
 class HarnessTests(unittest.TestCase):
+    def test_farewell_reports_heard_reminder_and_goodbye_if_sip_stays_connected(self):
+        phones = {role: Mock() for role in ("caller", "colleague", "denied")}
+        for phone in phones.values():
+            phone.incoming = 0
+        caller = phones["caller"]
+        caller.status.return_value = {"call": "CONFIRMED"}
+        caller.wait.side_effect = MediaError("SIP state timeout")
+        caller.received.side_effect = [b"reminder", b"farewell"]
+        phones["colleague"].status.return_value = {"incoming": 0}
+        speech = Mock()
+        speech.transcribe.side_effect = ["Qual è il motivo della chiamata? Qual è il motivo della chiamata?",
+                                         "Arrivederci."]
+        case = Call(Mock(), phones, {}, {"name": "name.wav", "farewell": "farewell.wav"},
+                    speech, "live", "reason-farewell", [])
+        with patch.object(case, "start"), patch.object(case, "hear_until"), patch("scenarios.time.sleep"):
+            with self.assertRaisesRegex(AssertionError, "SIP disconnected.*False"):
+                case.steps()
+        self.assertIn("Audible reason questions before farewell, including the first: 2", case.evidence)
+        self.assertIn("Caller heard a goodbye: True", case.evidence)
+        self.assertIn("Colleague INVITEs after the reason question: 0", case.evidence)
+
     def test_load_scores_each_transport_and_every_admitted_caller(self):
         live = dict(transport='live', adapter='live_ws', outcome='completed', still_connected=True,
                     greetings=1, heard_reply=True)

@@ -11,6 +11,10 @@
     "text": "Mi passa Giulia Ferri, per favore?",
     "model": "aura-2-cesare-it"
   },
+  "profileless": {
+    "text": "Mi passi Luca Riva, per favore. Chiamo per la consegna di un pianoforte.",
+    "model": "aura-2-cesare-it"
+  },
   "alternate": {
     "text": "Mi passa Luca Riva?",
     "model": "aura-2-cesare-it"

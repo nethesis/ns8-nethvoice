@@ -77,5 +77,6 @@ def measure_load(case, row):
         if greeting:
             origin, audio = greeting
             result.update(score_greeting(case.speech.greeting_words(audio), origin))
+        result['reply_audio_present'] = bool(reply)
         result['heard_reply'] = bool(reply and matches(case.speech.transcribe(reply, 'it'), REMEMBER_PHRASE))
     check_callers(row['callers'].values(), cap)

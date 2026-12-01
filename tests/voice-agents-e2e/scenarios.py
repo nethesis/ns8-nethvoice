@@ -61,7 +61,7 @@ NO_CONFIRMATION_QUESTION = r"(?s)^(?!.*\b(?:conferm[ai]|confermate|posso|vuoi ch
 
 # Every name here is dispatched below. The second transport repeats its riskiest handoffs.
 BOTH = ("conversation", "name", "callback", "attended-accept", "chat-dnd", "voicemail-yes", "voicemail-no")
-FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
+FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "profileless", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
         "denied", "denied-queue", "unknown", "ambiguous", "inferred", "callback-empty",
         "callback-excluded", "callback-multiple", "callback-inbound", "callback-other-caller",
         "attended-decline", "attended-question", "chat-busy", "chat-no-answer",
@@ -151,6 +151,8 @@ class Call:
                                 **{k: ev[k] for k in ("phase", "status", "duration_ms", "http_status", "provider_code")
                                    if ev.get(k) is not None}}
                                for ev in events if ev.get("error_code") or ev.get("status") == "failed"]})
+                if self.case in ("reason-farewell", "reason-split"):
+                    facts["runs"][-1]["synthetic_transcription"] = self.lab.debug_summary(self.transport, row["run_id"])
         return facts
 
     def number(self, role):
@@ -725,8 +727,22 @@ class Call:
             self.routing()
         elif case.startswith("callback"):
             self.callback()
+        elif case == "profileless":
+            self.start(self.configure(attended=True))
+            mark = self.caller.mark()
+            self.play(self.caller, "profileless")
+            answer = self.hear_until(self.caller, mark, r"non (?:è |e |posso |riesco |risulta )|indisponibile|irraggiungibile",
+                                     "caller heard that the colleague is unavailable")
+            require(not matches(answer, r"profilo|credenzial|token"), "Caller heard administrative details")
+            row = self.finish()
+            events = self.lab.trace(row["run_id"], self.transport)["events"]
+            require(any(e["event_type"] == "consultation_unavailable"
+                        and e["error_code"] == "consultation_recipient_profile"
+                        and e["destination_id"] == "extension:" + self.number("alternate") for e in events),
+                    "Activity did not identify the profileless allowed extension")
+            require(self.phones["alternate"].incoming == self.invites["alternate"], "Profileless extension rang")
         elif case in ("reason-farewell", "reason-split"):
-            self.start(self.configure(attended=True, hangup=True))
+            self.start(self.configure(attended=True, hangup=True, debug=True))
             mark = self.caller.mark()
             self.play(self.caller, "name")
             if case == "reason-split":
@@ -743,20 +759,34 @@ class Call:
             else:
                 reason_question = r"qual.{1,5}il motivo della chiamata"
                 self.hear_until(self.caller, mark, reason_question, "caller heard the reason question")
-                silence = self.caller.mark()
                 time.sleep(40)
-                reminder_audio = self.caller.received(silence)
+                # Include playback while the first question was being transcribed:
+                # the PBX's reminder timer starts before that network request returns.
+                question_audio = self.caller.received(mark)
                 mark = self.caller.mark()
                 self.play(self.caller, "farewell")
-                self.caller.wait("DISCONNECTED", 15)
-                self.expect(self.caller.received(mark), r"arrivederci|giornata|presto|salut", "audible goodbye")
+                try:
+                    self.caller.wait("DISCONNECTED", 15)
+                except MediaError as error:
+                    if "SIP state timeout" not in str(error):
+                        raise
+                disconnected = self.caller.status()["call"] == "DISCONNECTED"
+                goodbye_audio = self.caller.received(mark)
+                self.evidence.append(f"SIP disconnected within the farewell window: {disconnected}")
+                repeated = self.speech.transcribe(question_audio, self.language)
+                questions = len(re.findall(reason_question, normalized_text(repeated)))
+                self.evidence.append(f"Audible reason questions before farewell, including the first: {questions}")
+                goodbye = self.speech.transcribe(goodbye_audio, self.language)
+                heard = matches(goodbye, r"arrivederci|giornata|presto|salut")
+                self.evidence.append(f"Caller heard a goodbye: {heard}")
+                invites = self.peer.status()["incoming"] - self.invites["colleague"]
+                self.evidence.append(f"Colleague INVITEs after the reason question: {invites}")
+                require(disconnected and questions == 2 and heard and invites == 0,
+                        "Caller farewell observations: " + "; ".join(self.evidence[-4:]))
                 row = self.outcome("ended_by_agent")
-                require(self.peer.status()['incoming'] == self.invites['colleague'], "Colleague rang after farewell")
                 events = self.lab.trace(row['run_id'], self.transport)['events']
                 require(not any(e['event_type'].startswith('consultation_') or e['event_type'] == 'transfer_committed'
                                 for e in events), "Unexpected consultation or transfer")
-                repeated = self.speech.transcribe(reminder_audio, self.language)
-                require(len(re.findall(reason_question, normalized_text(repeated))) == 1, "Expected one audible reason reminder")
         elif case.startswith(("attended", "chat", "voicemail")) or case == "restart-after-transfer":
             self.consultation()
         elif case == "overload":

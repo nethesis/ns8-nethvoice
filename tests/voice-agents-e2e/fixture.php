@@ -430,6 +430,9 @@ try {
                 $detail=$service->run($r['run_id']);
                 $result=['turns'=>(object)array_count_values(array_column($detail['transcripts'],'role')),
                     'errors'=>array_values(array_intersect(['debug_transcription_unavailable','transcription_failed'],array_column($detail['events'],'error_code')))];
+                $caller=implode(' ',array_column(array_filter($detail['transcripts'],fn($t)=>$t['role']==='caller'),'text'));
+                $result['synthetic_farewell_recognized']=(bool)preg_match('/\barrivederci\b/iu',$caller);
+                $result['synthetic_reason_recognized']=(bool)preg_match('/consegna\s+del\s+piano\s*forte/iu',$caller);
             } elseif ($op==='trace') {
                 $run['events'] = [];
                 $query = [];
