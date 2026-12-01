@@ -245,6 +245,40 @@ const dragOnChart = async (
   await page.mouse.move(await plotX(chart, domain, to), y, { steps: 5 })
 }
 
+const cardItem = (page: Page, card: string) =>
+  page.getByTestId('dashboard-cards').locator(`> li[data-card="${card}"]`)
+
+const cardOrder = (page: Page) =>
+  page
+    .getByTestId('dashboard-cards')
+    .locator('> li')
+    .evaluateAll((items) => items.map((item) => item.getAttribute('data-card')))
+
+const grabCard = async (page: Page, card: string) => {
+  await cardItem(page, card).evaluate((item) =>
+    window.scrollBy(0, item.getBoundingClientRect().top - 120),
+  )
+  const box = (await cardItem(page, card).boundingBox())!
+  const point = { x: box.x + box.width * 0.4, y: box.y + 20 }
+
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.down()
+  return { box, point }
+}
+
+const moveOver = async (page: Page, card: string) => {
+  const box = (await cardItem(page, card).boundingBox())!
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 })
+}
+
+const expectWholeCard = async (page: Page, card: string, testId: string) => {
+  const itemBox = (await cardItem(page, card).boundingBox())!
+  const cardBox = (await cardItem(page, card).getByTestId(testId).boundingBox())!
+
+  expect(cardBox).toEqual(itemBox)
+}
+
 test.describe('dashboard', () => {
   test.use({ timezoneId: 'UTC' })
 
@@ -1271,6 +1305,137 @@ test.describe('dashboard', () => {
     await expect(cards.nth(2)).toHaveAttribute('data-card', 'presence')
   })
 
+  test('drags a card by its header and remembers the order', async ({ page }) => {
+    await page.goto('./dashboard')
+    await expect(page.getByTestId('hourly-chart')).toBeVisible()
+
+    const handleBox = (await cardItem(page, 'devices').getByTestId('drag-handle').boundingBox())!
+    const { box } = await grabCard(page, 'devices')
+    expect(handleBox.width).toBe(box.width)
+    expect(handleBox.height).toBeGreaterThanOrEqual(44)
+
+    await moveOver(page, 'phoneStatus')
+
+    await expect(page.getByTestId('card-placeholder')).toHaveAttribute('data-card', 'devices')
+    expect(await cardOrder(page)).toEqual([
+      'presence',
+      'phoneStatus',
+      'devices',
+      'callsSummary',
+      'calls',
+      'hourlyCalls',
+      'trunks',
+      'inboundRoutes',
+    ])
+    const dragged = page.getByTestId('dragged-card')
+    await expect(dragged.getByTestId('devices-card')).toBeVisible()
+    const draggedBox = (await dragged.boundingBox())!
+    expect([draggedBox.width, draggedBox.height]).toEqual([box.width, box.height])
+    expect((await dragged.getByTestId('devices-card').boundingBox())!.height).toBe(box.height)
+    await expect(page.getByTestId('tippy-content')).toHaveCount(0)
+    await expectWholeCard(page, 'presence', 'presence-card')
+    await expectWholeCard(page, 'phoneStatus', 'phone-status-card')
+    await expectWholeCard(page, 'callsSummary', 'calls-summary-card')
+    await expect(page.getByTestId('phone-status-card')).toContainText('Provisioned')
+
+    await page.mouse.up()
+
+    await expect(page.getByTestId('card-placeholder')).toHaveCount(0)
+    await expect(page.getByTestId('dragged-card')).toHaveCount(0)
+    await expect(cardItem(page, 'devices').getByTestId('devices-card')).toBeVisible()
+    await expect(page.getByTestId('card-move-status')).toHaveText(
+      'Devices moved to position 3 of 8',
+    )
+    await expect(cardItem(page, 'devices').getByTestId('drag-handle')).toBeFocused()
+
+    await page.reload()
+
+    await expect(cardItem(page, 'devices')).toBeVisible()
+    expect((await cardOrder(page)).slice(0, 3)).toEqual(['presence', 'phoneStatus', 'devices'])
+  })
+
+  test('drags a wide card without cutting it or its chart', async ({ page }) => {
+    await page.goto('./dashboard')
+    await expect(page.getByTestId('hourly-chart')).toBeVisible()
+    const chartBox = (await page.getByTestId('hourly-chart').boundingBox())!
+
+    const { box } = await grabCard(page, 'hourlyCalls')
+    await moveOver(page, 'calls')
+
+    await expect(page.getByTestId('card-placeholder')).toHaveAttribute('data-card', 'hourlyCalls')
+    const dragged = page.getByTestId('dragged-card')
+    const draggedBox = (await dragged.boundingBox())!
+    const draggedChartBox = (await dragged.getByTestId('hourly-chart').boundingBox())!
+    expect([draggedBox.width, draggedBox.height]).toEqual([box.width, box.height])
+    expect([draggedChartBox.width, draggedChartBox.height]).toEqual([
+      chartBox.width,
+      chartBox.height,
+    ])
+    await expectWholeCard(page, 'calls', 'calls-card')
+
+    await page.mouse.up()
+
+    expect((await cardOrder(page)).slice(4, 6)).toEqual(['hourlyCalls', 'calls'])
+  })
+
+  test('cancels a drag with Escape and ignores a click on the header', async ({ page }) => {
+    await page.goto('./dashboard')
+    await expect(page.getByTestId('hourly-chart')).toBeVisible()
+    const order = await cardOrder(page)
+
+    await grabCard(page, 'presence')
+    await moveOver(page, 'callsSummary')
+    await expect(page.getByTestId('card-placeholder')).toHaveAttribute('data-card', 'presence')
+    await page.keyboard.press('Escape')
+
+    await expect(page.getByTestId('card-placeholder')).toHaveCount(0)
+    expect(await cardOrder(page)).toEqual(order)
+    await page.mouse.up()
+    expect(await cardOrder(page)).toEqual(order)
+
+    const { point } = await grabCard(page, 'presence')
+    await page.mouse.move(point.x + 2, point.y + 1)
+    await expect(page.getByTestId('card-placeholder')).toHaveCount(0)
+    await page.mouse.up()
+
+    expect(await cardOrder(page)).toEqual(order)
+    await expect(page.getByTestId('card-move-status')).toHaveText('')
+  })
+
+  test('opens the period of the calls per hour without dragging its card', async ({ page }) => {
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    await expect(card.getByTestId('hourly-chart')).toBeVisible()
+    const periodButton = card.getByRole('button', { name: /^Period/ })
+    const buttonBox = (await periodButton.boundingBox())!
+    await page.mouse.move(buttonBox.x + 20, buttonBox.y + buttonBox.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(buttonBox.x + 60, buttonBox.y + buttonBox.height / 2, { steps: 5 })
+
+    await expect(page.getByTestId('card-placeholder')).toHaveCount(0)
+    await page.mouse.up()
+    await periodButton.click()
+    await page.getByRole('option', { name: 'Last 7 days' }).click()
+
+    await expect(periodButton).toContainText('Last 7 days')
+    expect((await cardOrder(page)).indexOf('hourlyCalls')).toBe(5)
+  })
+
+  test('scrolls the page while a card is dragged near the bottom edge', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 700 })
+    await page.goto('./dashboard')
+    await expect(page.getByTestId('hourly-chart')).toBeVisible()
+    const scrollY = await page.evaluate(() => window.scrollY)
+
+    await grabCard(page, 'presence')
+    await page.mouse.move(800, 690, { steps: 10 })
+
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollY + 200)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+  })
+
   test('warns when the community limit is exceeded', async ({ page, mockApi }) => {
     mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
       json: { configured: 10, limit: 8, configurable: 0 },
@@ -1642,5 +1807,54 @@ test.describe('dashboard in Italian on a phone', () => {
     expect(wrappedShown.x + wrappedShown.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
     expect(wrappedReset.x + wrappedReset.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
     expect(wrappedReset.x).toBeGreaterThan(wrappedShown.x)
+  })
+})
+
+test.describe('dashboard on a touch screen', () => {
+  test.use({ timezoneId: 'UTC', hasTouch: true })
+
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockDashboard(mockApi)
+  })
+
+  const touch = async (page: Page, points: { x: number; y: number }[], hold: number) => {
+    const session = await page.context().newCDPSession(page)
+    const [first, ...rest] = points
+
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [first],
+    })
+    await page.waitForTimeout(hold)
+    for (const point of rest) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+
+  const path = (from: { x: number; y: number }, to: { x: number; y: number }) =>
+    Array.from({ length: 11 }, (_, step) => ({
+      x: from.x + ((to.x - from.x) * step) / 10,
+      y: from.y + ((to.y - from.y) * step) / 10,
+    }))
+
+  test('drags a card after a long press but not after a swipe', async ({ page }) => {
+    await page.goto('./dashboard')
+    await expect(page.getByTestId('hourly-chart')).toBeVisible()
+    const order = await cardOrder(page)
+    const devices = (await cardItem(page, 'devices').boundingBox())!
+    const presence = (await cardItem(page, 'presence').boundingBox())!
+    const from = { x: devices.x + devices.width / 2, y: devices.y + 20 }
+    const to = { x: presence.x + presence.width / 2, y: presence.y + presence.height / 2 }
+
+    await touch(page, path(from, to), 50)
+
+    expect(await cardOrder(page)).toEqual(order)
+
+    await touch(page, path(from, to), 400)
+
+    await expect.poll(() => cardOrder(page)).toEqual(['devices', 'presence', ...order.slice(2)])
+    await expect(page.getByTestId('card-placeholder')).toHaveCount(0)
   })
 })

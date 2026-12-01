@@ -100,3 +100,43 @@ export const findCardInAdjacentRow = (
       : closest,
   ).card
 }
+
+export type CardBox = {
+  card: DashboardCardId
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+export const findCardAt = (
+  boxes: CardBox[],
+  x: number,
+  y: number,
+  dragged: DashboardCardId,
+): DashboardCardId | null =>
+  boxes.find(
+    (box) =>
+      box.card !== dragged &&
+      x >= box.left &&
+      x < box.left + box.width &&
+      y >= box.top &&
+      y < box.top + box.height,
+  )?.card ?? null
+
+const AUTO_SCROLL_EDGE = 48
+
+const AUTO_SCROLL_MAX_STEP = 16
+
+export const getAutoScrollStep = (y: number, top: number, bottom: number): number => {
+  const speed = (depth: number) =>
+    Math.ceil((Math.min(depth, AUTO_SCROLL_EDGE) / AUTO_SCROLL_EDGE) * AUTO_SCROLL_MAX_STEP)
+
+  if (y < top + AUTO_SCROLL_EDGE) {
+    return -speed(top + AUTO_SCROLL_EDGE - y)
+  }
+  if (y > bottom - AUTO_SCROLL_EDGE) {
+    return speed(y - bottom + AUTO_SCROLL_EDGE)
+  }
+  return 0
+}
