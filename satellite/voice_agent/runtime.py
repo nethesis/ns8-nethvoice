@@ -908,7 +908,6 @@ class Runtime:
                                               lambda: self.controller.destroy_bridge(call.bridge_id))
                     media_step = 'add_to_bridge'
                     await self.controller.add_to_bridge(call.bridge_id, [call.caller_id, call.leg_id])
-                    media.enable_input()
                 stage = 'provider_start'
                 async with trace.measure(stage):
                     provider_id = await asyncio.wait_for(call.adapter.start(profile, call.tools.advertised()), 15)
@@ -918,6 +917,9 @@ class Runtime:
                     call.provider_call_id = provider_id
                     if call.terminal:
                         return
+                # Nothing reads caller audio until the provider is up, and a slow
+                # start would fill the bounded buffer and end the call.
+                media.enable_input()
                 call.audio_bridge = AudioBridge(media, call.adapter,
                     lambda code: self.spawn(self.finish(call, 'fallback', code, fallback=True), call))
                 call.audio_bridge.start()

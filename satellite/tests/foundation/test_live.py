@@ -385,3 +385,37 @@ async def test_live_runtime_uses_common_grants_and_confirmed_transfer_over_tcp()
         await runtime.finish(call,'completed')
         await asyncio.gather(*list(runtime.tasks),return_exceptions=True)
         await server.close()
+
+
+@pytest.mark.asyncio
+async def test_live_ws_ignores_caller_audio_until_the_provider_starts():
+    # Caller audio during a slow provider start would fill the bounded buffer.
+    runtime,storage,controller,_=fixtures()
+    storage.binding.return_value['api_key']='key'
+    storage.snapshot.return_value=snapshot('gpt-live-1')
+    emulator=PrimaryLiveEmulator();server=TestServer(emulator.app);await server.start_server()
+    from voice_agent.media import AudioBuffer
+    media=SimpleNamespace(input=AudioBuffer(),failed=asyncio.Event(),error=None,
+        enable_input=Mock(),stop_input=Mock(),write=AsyncMock(),flush=AsyncMock(),close=AsyncMock())
+    controller.connect_media_channel.return_value=media
+    input_at_start=[]
+    def factory(binding):
+        adapter=create_adapter(binding)
+        adapter.http_base=str(server.make_url('/v1/live/sessions')).rstrip('/')
+        adapter.ws_base=adapter.http_base.replace('http:','ws:')
+        start=adapter.start
+        async def slow_start(*args):
+            input_at_start.append(media.enable_input.called)
+            return await start(*args)
+        adapter.start=slow_start
+        return adapter
+    runtime.adapter_factory=factory
+    call=await admit(runtime)
+    try:
+        await eventually(lambda:call.media_connected)
+        assert input_at_start==[False]
+        media.enable_input.assert_called_once()
+    finally:
+        await runtime.finish(call,'completed')
+        await asyncio.gather(*list(runtime.tasks),return_exceptions=True)
+        await server.close()
