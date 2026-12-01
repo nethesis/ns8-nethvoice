@@ -206,7 +206,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
     </NeEmptyState>
     <NeTable
       v-if="isTableShown"
-      :aria-label="t('routes.tab_inbound')"
+      :aria-label="t('routes.inbound_routes')"
       card-breakpoint="lg"
       :loading="state.status === 'pending'"
       :skeleton-columns="4"

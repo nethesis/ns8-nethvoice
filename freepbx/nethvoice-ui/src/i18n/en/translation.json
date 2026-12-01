@@ -809,8 +809,8 @@
   },
   "routes": {
     "title": "Routes",
-    "tab_inbound": "Inbound routes",
-    "tab_outbound": "Outbound routes",
+    "tab_inbound": "Inbound",
+    "tab_outbound": "Outbound",
     "inbound_description_line_1": "Define how incoming calls are routed to internal destinations.",
     "inbound_description_line_2": "Control call flow based on numbers, time conditions, and routing logic.",
     "outbound_description_line_1": "Define how outgoing calls are routed through available trunks.",
@@ -924,7 +924,8 @@
     "inbound_description": "Define how incoming calls are routed to internal destinations, by number dialed, caller and time.",
     "inbound_routes": "Inbound routes",
     "name": "Name",
-    "try_changing_filters": "Try changing your search filters."
+    "try_changing_filters": "Try changing your search filters.",
+    "outbound_routes": "Outbound routes"
   },
   "phones": {
     "title": "Physical phones",
