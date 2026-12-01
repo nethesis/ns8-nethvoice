@@ -955,8 +955,13 @@ PROMPT;
             }
             try { if (self::requiresNativeTrunk($row) || $row['freepbx_trunk_id']) $this->native->provision('delete',$this->nativeBinding($row),null); }
             catch (\Throwable $error) { self::fail('native_sync_failed',503); }
+            // Drop the credentials; keep only the webhook records that stop a later setup from creating a duplicate endpoint.
+            try { $kept=$row['secrets_encrypted']===''?[]:array_intersect_key(json_decode($this->crypto->decryptSecret($row['secrets_encrypted']),true,512,JSON_THROW_ON_ERROR),['openai_webhook'=>1,'openai_webhook_pending'=>1]); }
+            catch (\Throwable $error) { $kept=[]; }
+            $encrypted=$kept?$this->crypto->encryptSecret(self::encode($kept)):'';
+            $resetProof=array_key_exists('webhook_verified_key_generation',$row)?',webhook_verified_key_generation=NULL':'';
             $this->db->beginTransaction();
-            $this->query("UPDATE asterisk.voice_agent_bindings SET removed=1,revision=revision+1,sync_status='pending' WHERE binding_id=?",[$id]);
+            $this->query("UPDATE asterisk.voice_agent_bindings SET removed=1,secrets_encrypted=?,runtime_secrets_encrypted=NULL,webhook_verified_at=NULL".$resetProof.",revision=revision+1,sync_status='pending' WHERE binding_id=?",[$encrypted,$id]);
             $this->audit($id,$actor,'removed',$revision+1,true); $this->db->commit();
             return ['removed'=>true]+$this->synchronizeUnlocked($actor);
         });

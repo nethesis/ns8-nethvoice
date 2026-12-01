@@ -184,4 +184,17 @@ $draft['conversation']['options']['backend_instructions']='Test backend';
 $service->save(null,['name'=>'Live-only','draft'=>$draft],0,'test-admin');denied(fn()=>$setup($live),'webhook_unsupported');
 check(count($calls)===$before,'excluded_providers_not_contacted');
 check($beforeVersions===$versions(),'existing_publications_unchanged');
+// Removal drops credentials but keeps the endpoint records that prevent a duplicate creation.
+$plain=$make('Removed without webhook');$service->removeTrunk($plain['binding_id'],$plain['revision'],'test-admin');
+check($raw($plain['binding_id'])['secrets_encrypted']==='' && $raw($plain['binding_id'])['runtime_secrets_encrypted']===null,'removed_trunk_without_webhook_keeps_no_secrets');
+$service->removeTrunk($moved['binding_id'],$moved['revision'],'test-admin');
+$row=$raw($moved['binding_id']);$kept=$stored($moved['binding_id']);
+check($row['runtime_secrets_encrypted']===null && $row['webhook_verified_at']===null && $row['webhook_verified_key_generation']===null,'removed_trunk_drops_runtime_secrets');
+check(!array_diff(array_keys($kept),['openai_webhook','openai_webhook_pending']) && isset($kept['openai_webhook']['endpoint_id']) && !str_contains(json_encode($kept),'synthetic-moved-key') && !str_contains(json_encode($kept),$secret),'removed_trunk_keeps_only_webhook_records');
+$mode='uncertain_absent';$remote=[];$gone=$make('Removed uncertain',['api_key'=>'synthetic-removed','openai_project_id'=>'proj_removed']);
+denied(fn()=>$setup($gone),'webhook_provider_unavailable');$before=$countPosts();
+$service->removeTrunk($gone['binding_id'],$gone['revision'],'test-admin');
+check(array_keys($stored($gone['binding_id']))===['openai_webhook_pending'],'removed_trunk_keeps_pending_attempt');
+$mode='ok';denied(fn()=>$setup($make('After removal',['api_key'=>'synthetic-removed','openai_project_id'=>'proj_removed'])),'webhook_creation_uncertain');
+check($countPosts()===$before,'removed_trunk_pending_attempt_still_prevents_duplicate');
 echo "OpenAI automatic webhook setup, reuse, recovery, persistence, exclusions and secret redaction passed\n";
