@@ -815,12 +815,9 @@
     "title": "Rotte",
     "tab_inbound": "In ingresso",
     "tab_outbound": "In uscita",
-    "inbound_description_line_1": "Definisci come le chiamate in arrivo vengono instradate verso le destinazioni interne.",
-    "inbound_description_line_2": "Controlla il flusso delle chiamate in base a numeri, condizioni temporali e logiche di instradamento.",
     "outbound_description_line_1": "Definisci come le chiamate in uscita vengono instradate attraverso i trunk disponibili.",
     "outbound_description_line_2": "Configura le regole di instradamento e la priorità per gestire la distribuzione delle chiamate.",
     "route": "Rotta",
-    "description": "Descrizione",
     "destination": "Destinazione",
     "trunk_priority": "Priorità dei trunk",
     "filter_routes": "Filtra rotte",
@@ -830,7 +827,6 @@
     "opens_in_new_tab": "(si apre in una nuova scheda)",
     "edit_route_in_visual_plan": "la rotta {name} nel Visual Plan",
     "open_route_menu": "Apri il menu della rotta {name}",
-    "delete_route": "Elimina rotta",
     "delete_route_confirmation": "La rotta in ingresso {name} verrà eliminata definitivamente. Le sue chiamate saranno gestite dalle altre rotte in ingresso. Gli elementi che usa, come IVR e code, non vengono eliminati.",
     "route_deleted": "Rotta in ingresso eliminata",
     "cannot_delete_route": "Impossibile eliminare la rotta",
@@ -2028,18 +2024,14 @@
       "extension_required": "Assegna almeno un interno per continuare"
     },
     "physical_trunks": {
-      "title": "Trunk fisici",
       "description": "Configura i trunk fisici se il centralino è collegato alle linee telefoniche tradizionali tramite un gateway SIP supportato."
     },
     "voip_trunks": {
-      "title": "Trunk VoIP",
       "description": "Configura i trunk VoIP per abilitare le chiamate in ingresso e in uscita.",
       "description_details": "Potrai creare, modificare o eliminare i trunk in seguito dall'interfaccia di amministrazione."
     },
     "inbound_routes": {
-      "title": "Rotte in ingresso",
-      "description_line_1": "Definisci come le chiamate in arrivo vengono instradate verso le destinazioni interne.",
-      "description_line_2": "Le rotte in ingresso si creano e si gestiscono con il Visual Plan."
+      "title": "Rotte in ingresso"
     },
     "outbound_routes": {
       "title": "Rotte in uscita",
@@ -2052,7 +2044,6 @@
       "description": "Controlla le impostazioni configurate durante la procedura. Torna a un passo precedente per modificarle.",
       "finish_setup": "Completa la configurazione",
       "extensions": "Interni",
-      "physical_trunks": "Trunk fisici (opzionali)",
       "not_set": "Non impostato",
       "users_with_extension": "{configured} utenti su {total} hanno un interno.",
       "users_defaults": "Tutti gli utenti partono con il profilo Base e il Web phone abilitato.",
@@ -2511,7 +2502,6 @@
   },
   "account": {
     "title": "Impostazioni account",
-    "description": "Impostazioni di sicurezza del tuo account {name}.",
     "two_factor": {
       "title": "Autenticazione a due fattori",
       "enabled_description": "Ogni accesso richiede un codice della tua app di autenticazione. Vale anche per {cti} e NethLink.",
