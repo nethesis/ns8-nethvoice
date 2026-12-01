@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
+import { getPreference, savePreference } from '@nethesis/vue-components'
 import { api } from '@/lib/api/client'
 
 export const DASHBOARD_CALLS_KEY = 'dashboardCalls'
@@ -41,6 +42,40 @@ export const CALLS_RANGES = ['24h', '7d', '15d'] as const
 export type CallsRange = (typeof CALLS_RANGES)[number]
 
 export const CALLS_HISTORY_RANGE: CallsRange = '15d'
+
+export const CALLS_RANGE_HOURS: Record<CallsRange, number> = { '24h': 24, '7d': 168, '15d': 360 }
+
+export const DEFAULT_CALLS_RANGE: CallsRange = '15d'
+
+export const CALLS_RANGE_PREFERENCE = 'dashboardCallsRange'
+
+export const isCallsRange = (value: unknown): value is CallsRange =>
+  typeof value === 'string' && (CALLS_RANGES as readonly string[]).includes(value)
+
+export const normalizeCallsRange = (saved: unknown): CallsRange =>
+  isCallsRange(saved) ? saved : DEFAULT_CALLS_RANGE
+
+export const readCallsRange = (username: string): CallsRange => {
+  if (!username) {
+    return DEFAULT_CALLS_RANGE
+  }
+  try {
+    return normalizeCallsRange(getPreference(CALLS_RANGE_PREFERENCE, username))
+  } catch {
+    return DEFAULT_CALLS_RANGE
+  }
+}
+
+export const saveCallsRange = (range: CallsRange, username: string) => {
+  if (!username) {
+    return
+  }
+  try {
+    savePreference(CALLS_RANGE_PREFERENCE, range, username)
+  } catch {
+    return
+  }
+}
 
 const UnixTimeSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 

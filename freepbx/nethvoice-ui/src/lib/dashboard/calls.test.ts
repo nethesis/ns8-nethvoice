@@ -1,13 +1,18 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api/client'
 import {
+  CALLS_RANGE_HOURS,
+  CALLS_RANGES,
   getDashboardCallsHistory,
   isHistoryPartial,
+  normalizeCallsRange,
   parseCallsHistory,
   parseCallsSummary,
+  readCallsRange,
+  saveCallsRange,
 } from './calls'
 
 vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
@@ -102,5 +107,62 @@ describe('isHistoryPartial', () => {
   it('should not be partial when the history covers the period or is empty', () => {
     expect(isHistoryPartial(history)).toBe(false)
     expect(isHistoryPartial({ ...history, historyStart: null })).toBe(false)
+  })
+})
+
+describe('normalizeCallsRange', () => {
+  it('should keep a known period and fall back to the last 15 days', () => {
+    expect(normalizeCallsRange('24h')).toBe('24h')
+    expect(normalizeCallsRange('7d')).toBe('7d')
+    expect(normalizeCallsRange('30d')).toBe('15d')
+    expect(normalizeCallsRange(undefined)).toBe('15d')
+    expect(normalizeCallsRange(['7d'])).toBe('15d')
+  })
+
+  it('should give the hours of every period', () => {
+    expect(CALLS_RANGES.map((range) => CALLS_RANGE_HOURS[range])).toEqual([24, 168, 360])
+  })
+})
+
+describe('readCallsRange and saveCallsRange', () => {
+  const preferencesOf = (username: string) =>
+    JSON.parse(localStorage.getItem(`preferences-${username}`) || '{}')
+
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('should save the period of a user and read it back', () => {
+    saveCallsRange('24h', 'admin')
+
+    expect(preferencesOf('admin').dashboardCallsRange).toBe('24h')
+    expect(readCallsRange('admin')).toBe('24h')
+    expect(readCallsRange('other')).toBe('15d')
+  })
+
+  it('should neither read nor save without a user', () => {
+    saveCallsRange('7d', '')
+
+    expect(localStorage.length).toBe(0)
+    expect(readCallsRange('')).toBe('15d')
+  })
+
+  it('should ignore an unknown period and a storage that fails', () => {
+    localStorage.setItem('preferences-admin', JSON.stringify({ dashboardCallsRange: '1y' }))
+    expect(readCallsRange('admin')).toBe('15d')
+
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      expect(readCallsRange('admin')).toBe('15d')
+      expect(() => saveCallsRange('7d', 'admin')).not.toThrow()
+    } finally {
+      getItem.mockRestore()
+      setItem.mockRestore()
+    }
   })
 })

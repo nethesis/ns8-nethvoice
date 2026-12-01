@@ -152,6 +152,11 @@ export const MIN_ZOOM_SPAN = 3 * HOUR_MS
 
 export const MIN_DRAG_DISTANCE = 6
 
+export const getPeriodDomain = ([start, end]: TimeDomain, hours: number): TimeDomain => [
+  Math.min(end, Math.max(start, end - (hours - 1) * HOUR_MS)),
+  end,
+]
+
 export const getVisiblePoints = (series: CallsPoint[], [start, end]: TimeDomain): CallsPoint[] =>
   series.filter((point) => point.time >= start && point.time <= end)
 

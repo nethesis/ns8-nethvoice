@@ -7,7 +7,14 @@
 import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 import { useElementSize, useEventListener } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { NeButton, NeCard, NeEmptyState, NeSkeleton } from '@nethesis/vue-components'
+import {
+  NeButton,
+  NeCard,
+  NeEmptyState,
+  NeListbox,
+  NeSkeleton,
+  type NeListboxOption,
+} from '@nethesis/vue-components'
 import { faPhoneSlash } from '@fortawesome/free-solid-svg-icons'
 import { faEmptySet } from '@nethesis/nethesis-solid-svg-icons'
 import {
@@ -20,7 +27,17 @@ import {
 } from '@unovis/vue'
 import { AxisType, CurveType, type XYContainer } from '@unovis/ts'
 import LoadError from '@/components/common/LoadError.vue'
-import { isHistoryPartial, type CallsHistory, type CallsPoint } from '@/lib/dashboard/calls'
+import {
+  CALLS_RANGE_HOURS,
+  CALLS_RANGES,
+  isCallsRange,
+  isHistoryPartial,
+  readCallsRange,
+  saveCallsRange,
+  type CallsHistory,
+  type CallsPoint,
+  type CallsRange,
+} from '@/lib/dashboard/calls'
 import {
   formatCallCount,
   formatDateTime,
@@ -29,6 +46,7 @@ import {
   formatTimeTick,
   getIntegerTicks,
   getMaxTicks,
+  getPeriodDomain,
   getTimeTicks,
   getVisiblePoints,
   getZoomDomain,
@@ -40,12 +58,19 @@ import {
   summarizeSeries,
   type TimeDomain,
 } from '@/lib/dashboard/chart'
+import { useLoginStore } from '@/stores/login'
 
 const CHART_HEIGHT = 304
 const AREA_OPACITY = 0.6
 const ZOOM_IN_FACTOR = 0.5
 const ZOOM_OUT_FACTOR = 2
 const PAN_RATIO = 0.25
+
+const RANGE_LABELS: Record<CallsRange, string> = {
+  '24h': 'dashboard.hourly_calls.range.last_24_hours',
+  '7d': 'dashboard.hourly_calls.range.last_7_days',
+  '15d': 'dashboard.hourly_calls.range.last_15_days',
+}
 
 type Drag = { pointerId: number; startX: number; from: number; to: number; moved: boolean }
 
@@ -63,6 +88,8 @@ const emit = defineEmits<{ retry: [] }>()
 
 const { t, locale } = useI18n()
 
+const loginStore = useLoginStore()
+
 const hintId = useId()
 
 const series = computed<CallsPoint[]>(() => history?.series ?? [])
@@ -72,19 +99,70 @@ const dataDomain = computed<TimeDomain>(() => [
   series.value.at(-1)?.time ?? 1,
 ])
 
+const range = ref<CallsRange>(readCallsRange(loginStore.username))
+
+watch(
+  () => loginStore.username,
+  (username) => {
+    range.value = readCallsRange(username)
+  },
+)
+
+const periodDomain = computed(() =>
+  getPeriodDomain(dataDomain.value, CALLS_RANGE_HOURS[range.value]),
+)
+
 const zoom = ref<TimeDomain | null>(null)
 
-watch(dataDomain, (data) => {
-  zoom.value = keepZoom(zoom.value, data)
+watch(periodDomain, (domain) => {
+  zoom.value = keepZoom(zoom.value, domain)
 })
 
-const visibleDomain = computed(() => zoom.value ?? dataDomain.value)
+const visibleDomain = computed(() => zoom.value ?? periodDomain.value)
 
 const visibleSeries = computed(() => getVisiblePoints(series.value, visibleDomain.value))
 
 const segments = computed(() => splitIntoSegments(visibleSeries.value))
 
-const total = computed(() => summarizeSeries(series.value).total)
+const total = computed(
+  () => summarizeSeries(getVisiblePoints(series.value, periodDomain.value)).total,
+)
+
+const CUSTOM_RANGE = 'custom'
+
+const rangeOptions = computed<NeListboxOption[]>(() => [
+  ...CALLS_RANGES.map((id) => ({ id, label: t(RANGE_LABELS[id]) })),
+  ...(zoom.value
+    ? [{ id: CUSTOM_RANGE, label: t('dashboard.hourly_calls.range.custom'), disabled: true }]
+    : []),
+])
+
+const selectedRange = computed<string>({
+  get: () => (zoom.value ? CUSTOM_RANGE : range.value),
+  set: (id) => {
+    if (isCallsRange(id) && (zoom.value || id !== range.value)) {
+      zoom.value = null
+      range.value = id
+      saveCallsRange(id, loginStore.username)
+    }
+  },
+})
+
+const OPEN_KEYS = ['Enter', ' ', 'ArrowDown', 'ArrowUp']
+
+function openRangesWithClick(event: KeyboardEvent) {
+  const button = event.target
+
+  if (
+    button instanceof HTMLButtonElement &&
+    button.getAttribute('aria-expanded') === 'false' &&
+    OPEN_KEYS.includes(event.key)
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    button.click()
+  }
+}
 
 const summary = computed(() => summarizeSeries(visibleSeries.value))
 
@@ -131,7 +209,7 @@ const summaryText = computed(() => {
 
 const announcement = ref('')
 
-watch(zoom, () => {
+watch([zoom, range], () => {
   announcement.value = summaryText.value
 })
 
@@ -189,7 +267,7 @@ function onPointerUp(event: PointerEvent) {
     return
   }
   if (selection.value) {
-    zoom.value = getZoomDomain(selection.value.from, selection.value.to, dataDomain.value)
+    zoom.value = getZoomDomain(selection.value.from, selection.value.to, periodDomain.value)
   }
   drag.value = null
 }
@@ -214,12 +292,12 @@ function resetZoomFromButton() {
 }
 
 const KEY_ZOOMS: Record<string, (domain: TimeDomain) => TimeDomain | null | undefined> = {
-  '+': (domain) => scaleZoom(domain, ZOOM_IN_FACTOR, dataDomain.value),
-  '=': (domain) => scaleZoom(domain, ZOOM_IN_FACTOR, dataDomain.value),
-  '-': (domain) => scaleZoom(domain, ZOOM_OUT_FACTOR, dataDomain.value),
-  _: (domain) => scaleZoom(domain, ZOOM_OUT_FACTOR, dataDomain.value),
-  ArrowLeft: (domain) => (zoom.value ? panZoom(domain, -PAN_RATIO, dataDomain.value) : undefined),
-  ArrowRight: (domain) => (zoom.value ? panZoom(domain, PAN_RATIO, dataDomain.value) : undefined),
+  '+': (domain) => scaleZoom(domain, ZOOM_IN_FACTOR, periodDomain.value),
+  '=': (domain) => scaleZoom(domain, ZOOM_IN_FACTOR, periodDomain.value),
+  '-': (domain) => scaleZoom(domain, ZOOM_OUT_FACTOR, periodDomain.value),
+  _: (domain) => scaleZoom(domain, ZOOM_OUT_FACTOR, periodDomain.value),
+  ArrowLeft: (domain) => (zoom.value ? panZoom(domain, -PAN_RATIO, periodDomain.value) : undefined),
+  ArrowRight: (domain) => (zoom.value ? panZoom(domain, PAN_RATIO, periodDomain.value) : undefined),
   Escape: () => (zoom.value && !drag.value ? null : undefined),
 }
 
@@ -258,24 +336,38 @@ const describePoint = (point: CallsPoint) => {
     <template #title>
       <span class="flex items-center gap-2">
         <slot name="handle" />
-        <span class="text-secondary-neutral text-sm font-normal">
+        <span class="text-secondary-neutral text-sm font-normal whitespace-nowrap">
           {{ $t('dashboard.hourly_calls.title') }}
         </span>
       </span>
     </template>
     <template #topRight>
-      <div v-if="zoom" class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-        <span class="text-secondary-neutral text-sm" data-testid="hourly-calls-period">
-          {{ period }}
-        </span>
-        <NeButton
-          kind="tertiary"
-          size="sm"
-          data-testid="hourly-calls-reset-zoom"
-          @click="resetZoomFromButton"
-        >
-          {{ $t('dashboard.hourly_calls.reset_zoom') }}
-        </NeButton>
+      <div
+        v-if="!loading && history && history.historyStart !== null"
+        class="flex flex-wrap items-end justify-end gap-x-4 gap-y-1"
+      >
+        <template v-if="zoom">
+          <span class="text-secondary-neutral text-sm" data-testid="hourly-calls-period">
+            {{ period }}
+          </span>
+          <NeButton
+            kind="tertiary"
+            size="sm"
+            data-testid="hourly-calls-reset-zoom"
+            @click="resetZoomFromButton"
+          >
+            {{ $t('dashboard.hourly_calls.reset_zoom') }}
+          </NeButton>
+        </template>
+        <div class="w-44" data-testid="hourly-calls-range" @keydown.capture="openRangesWithClick">
+          <NeListbox
+            v-model="selectedRange"
+            :label="$t('dashboard.hourly_calls.period')"
+            :options="rangeOptions"
+            :no-options-label="$t('ne_combobox.no_options_label')"
+            :optional-label="$t('common.optional')"
+          />
+        </div>
       </div>
     </template>
     <div class="flex flex-col gap-4">
