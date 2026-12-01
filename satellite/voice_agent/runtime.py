@@ -27,7 +27,7 @@ from .contract import validate_snapshot
 from .recent_callers import RecentCallerResolver, normalize_number
 from .providers.webhook import InvalidPayload, InvalidSignature, decode_payload, sip_correlation, verify_webhook
 from .storage import ClaimRejected, trusted_target
-from .tools import ToolRegistry, WIRE_IDS, bounded_caller_name
+from .tools import REASON_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
 
 
 LOG=logging.getLogger(__name__)
@@ -1081,7 +1081,9 @@ class Runtime:
         token = None
         try:
             name = event.get('name')
-            tool_id = 'pbx.transfer' if name == 'nv_consultation_voicemail_v1' else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
+            # Consultation tools continue an attended transfer.
+            consultation_tools = ('nv_consultation_voicemail_v1', REASON_TOOL['name'])
+            tool_id = 'pbx.transfer' if name in consultation_tools else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
             arguments = event.get('arguments')
             destination = arguments.get('destination_id') if isinstance(arguments, dict) and tool_id == 'pbx.transfer' else None
             if not isinstance(destination, str) or not re.fullmatch(r'(extension|queue|ivr):[0-9]{1,20}', destination):

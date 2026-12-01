@@ -794,6 +794,9 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
     assert REASON_TOOL['name'] in {tool['name'] for tool in call.tools.advertised()}
     try:
         await runtime.handle_tool(call, {'name': REASON_TOOL['name'], 'invocation_id': 'reason', 'arguments': {}})
+        # Monitoring shows the reason request as part of the transfer.
+        started = [e for e in runtime.monitoring.queue._queue if e['event_type'] == 'tool_started']
+        assert started and started[-1]['tool_id'] == 'pbx.transfer'
         prompt = call.reason_prompt_task
         await asyncio.wait_for(entered.wait(), 1)
         await asyncio.sleep(.025)
