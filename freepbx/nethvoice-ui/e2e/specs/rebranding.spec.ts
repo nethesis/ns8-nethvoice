@@ -266,7 +266,7 @@ test.describe('rebranding: navigation sidebar', () => {
 
   const expectBrandName = async (page: Page) => {
     const brandName = page
-      .locator('div.h-12\\.5')
+      .locator('div.h-16')
       .filter({ visible: true })
       .getByText('Acme Voice', { exact: true })
     await expect(brandName).toHaveCount(1)
@@ -275,7 +275,7 @@ test.describe('rebranding: navigation sidebar', () => {
     await expect
       .poll(() =>
         brandName.evaluate((element) => {
-          const slot = element.closest('.h-12\\.5')?.getBoundingClientRect()
+          const slot = element.closest('.h-16')?.getBoundingClientRect()
           const box = element.getBoundingClientRect()
           return (
             !!slot &&

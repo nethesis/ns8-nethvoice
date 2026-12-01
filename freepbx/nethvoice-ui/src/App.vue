@@ -122,17 +122,17 @@ onMounted(() => {
       :aria-label="t('common.loading')"
       data-testid="app-loading"
     >
-      <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-75 lg:flex-col">
+      <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-72 lg:flex-col">
         <div
-          class="flex grow flex-col gap-y-5 border-r border-gray-200 bg-white px-2 pt-1 pb-4 dark:border-gray-700 dark:bg-gray-950"
+          class="flex grow flex-col gap-y-5 border-r border-gray-200 bg-white px-2 pb-4 dark:border-gray-700 dark:bg-gray-950"
         >
-          <div class="flex h-12.5 shrink-0 items-center px-4">
-            <BrandLogo class="h-5.5 w-auto" />
+          <div class="flex h-16 shrink-0 items-center">
+            <BrandLogo class="h-7 w-auto px-3" />
           </div>
           <NeSkeleton :lines="7" class="px-4" />
         </div>
       </div>
-      <div class="lg:pl-75">
+      <div class="lg:pl-72">
         <div
           class="h-16 border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-950"
         ></div>
