@@ -74,7 +74,7 @@ describe('getAccessRedirect', () => {
   it('should leave superadmin to the setup guard', () => {
     expect(getAccessRedirect('trunks', 'trunks', superadmin, completed)).toBeNull()
     expect(getAccessRedirect('trunks', 'trunks', superadmin, atVoipTrunks)).toEqual({
-      name: 'setup-voip-trunks',
+      name: 'setup-trunks',
     })
     expect(getAccessRedirect('setup', 'superadmin', superadmin, completed)).toEqual({
       name: 'dashboard',
@@ -86,7 +86,7 @@ describe('getAccessRedirect', () => {
       name: 'dashboard',
     })
     expect(getAccessRedirect('setup-pending', undefined, superadmin, atVoipTrunks)).toEqual({
-      name: 'setup-voip-trunks',
+      name: 'setup-trunks',
     })
   })
 

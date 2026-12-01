@@ -121,8 +121,8 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.goto('./setup/system')
 
     const bar = await page.getByRole('progressbar', { name: 'Setup progress' }).boundingBox()
-    const label = await page.getByText('Step 1/7', { exact: true }).boundingBox()
-    expect(Math.abs(label!.x + label!.width / 2 - (bar!.x + bar!.width / 14))).toBeLessThanOrEqual(
+    const label = await page.getByText('Step 1/6', { exact: true }).boundingBox()
+    expect(Math.abs(label!.x + label!.width / 2 - (bar!.x + bar!.width / 12))).toBeLessThanOrEqual(
       1,
     )
     expect(label!.y).toBeGreaterThan(bar!.y + bar!.height)
@@ -161,7 +161,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.goto('./setup/system')
 
     await expect(page.getByRole('heading', { name: 'System settings' })).toBeVisible()
-    await expect(page.getByText('Step 1/7')).toBeVisible()
+    await expect(page.getByText('Step 1/6')).toBeVisible()
     await expect(page.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute(
       'aria-valuenow',
       '1',
@@ -401,7 +401,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await expect(page.getByRole('heading', { name: 'System settings', level: 1 })).toBeFocused()
     await expect(page.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute(
       'aria-valuetext',
-      'Step 1 of 7: System settings',
+      'Step 1 of 6: System settings',
     )
   })
 

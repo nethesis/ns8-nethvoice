@@ -72,23 +72,21 @@ const showProductSymbol = computed(
 const stepNumber = computed(() => getStepIndex(stepId) + 1)
 
 const PROGRESS_WIDTHS: Record<SetupStepId, string> = {
-  system: 'w-1/7',
-  users: 'w-2/7',
-  'physical-trunks': 'w-3/7',
-  'voip-trunks': 'w-4/7',
-  'inbound-routes': 'w-5/7',
-  'outbound-routes': 'w-6/7',
+  system: 'w-1/6',
+  users: 'w-2/6',
+  trunks: 'w-3/6',
+  'inbound-routes': 'w-4/6',
+  'outbound-routes': 'w-5/6',
   summary: 'w-full',
 }
 
 const STEP_LABEL_COLUMNS: Record<SetupStepId, string> = {
   system: 'col-start-1',
   users: 'col-start-2',
-  'physical-trunks': 'col-start-3',
-  'voip-trunks': 'col-start-4',
-  'inbound-routes': 'col-start-5',
-  'outbound-routes': 'col-start-6',
-  summary: 'col-start-7',
+  trunks: 'col-start-3',
+  'inbound-routes': 'col-start-4',
+  'outbound-routes': 'col-start-5',
+  summary: 'col-start-6',
 }
 
 onMounted(() => titleRef.value?.focus({ preventScroll: true }))
@@ -140,7 +138,7 @@ function goToNextStep() {
             ]"
           />
         </div>
-        <div class="grid grid-cols-7">
+        <div class="grid grid-cols-6">
           <p
             :class="[
               'text-tertiary-neutral flex justify-center text-xs whitespace-nowrap',

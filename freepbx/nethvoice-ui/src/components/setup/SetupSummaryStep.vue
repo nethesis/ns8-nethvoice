@@ -147,6 +147,16 @@ const {
 
 const completionError = computed(() => withoutSetupCompletedError(completeSetupError.value))
 
+function retryTrunks() {
+  if (trunksState.value.error) {
+    refetchTrunks()
+  }
+
+  if (gatewaysState.value.error) {
+    refetchGateways()
+  }
+}
+
 function askToCompleteSetup() {
   if (!completing.value) {
     isFinishModalShown.value = true
@@ -243,45 +253,43 @@ function completeSetup() {
         </p>
       </SetupSummarySection>
       <SetupSummarySection
-        :title="`3. ${t('setup.summary.physical_trunks')}`"
-        :loading="gatewaysState.status === 'pending'"
-        :error="gatewaysState.error"
-        :has-data="gatewaysState.data !== undefined"
-        @retry="refetchGateways()"
-      >
-        <ul v-if="gateways.length">
-          <li v-for="gateway in gateways" :key="gateway.id" class="wrap-break-word">
-            <span class="text-primary-neutral font-medium">{{
-              getGatewayDisplayName(gateway)
-            }}</span
-            >{{ gateway.ipAddress ? ` ${gateway.ipAddress}` : ''
-            }}<span v-if="isGatewayDisabled(gateway)" class="text-tertiary-neutral">{{
-              ` (${t('common.disabled')})`
-            }}</span>
-          </li>
-        </ul>
-        <p v-else>{{ t('setup.summary.no_physical_trunks') }}</p>
-      </SetupSummarySection>
-      <SetupSummarySection
-        :title="`4. ${t('setup.voip_trunks.title')}`"
+        :title="`3. ${t('setup.trunks.title')}`"
         :loading="trunksState.status === 'pending' || gatewaysState.status === 'pending'"
         :error="trunksState.error ?? gatewaysState.error"
         :has-data="voipTrunks !== undefined"
-        @retry="trunksState.error ? refetchTrunks() : refetchGateways()"
+        @retry="retryTrunks"
       >
-        <ul v-if="voipTrunks?.length">
-          <li v-for="trunk in voipTrunks" :key="trunk.id" class="flex flex-wrap gap-x-2">
-            <span class="text-primary-neutral font-medium wrap-break-word">{{ trunk.name }}</span>
-            <span v-if="trunk.phoneNumber" class="wrap-break-word">{{ trunk.phoneNumber }}</span>
-            <span v-if="trunk.disabled" class="text-tertiary-neutral">
-              ({{ t('common.disabled') }})
-            </span>
-          </li>
-        </ul>
-        <p v-else>{{ t('setup.summary.no_voip_trunks') }}</p>
+        <div class="flex flex-col gap-1" data-testid="setup-summary-voip-trunks">
+          <h3 class="text-secondary-neutral font-medium">{{ t('trunks.tab_voip') }}</h3>
+          <ul v-if="voipTrunks?.length">
+            <li v-for="trunk in voipTrunks" :key="trunk.id" class="flex flex-wrap gap-x-2">
+              <span class="text-primary-neutral font-medium wrap-break-word">{{ trunk.name }}</span>
+              <span v-if="trunk.phoneNumber" class="wrap-break-word">{{ trunk.phoneNumber }}</span>
+              <span v-if="trunk.disabled" class="text-tertiary-neutral">
+                ({{ t('common.disabled') }})
+              </span>
+            </li>
+          </ul>
+          <p v-else>{{ t('setup.summary.no_voip_trunks') }}</p>
+        </div>
+        <div class="mt-2 flex flex-col gap-1" data-testid="setup-summary-physical-trunks">
+          <h3 class="text-secondary-neutral font-medium">{{ t('trunks.tab_physical') }}</h3>
+          <ul v-if="gateways.length">
+            <li v-for="gateway in gateways" :key="gateway.id" class="wrap-break-word">
+              <span class="text-primary-neutral font-medium">{{
+                getGatewayDisplayName(gateway)
+              }}</span
+              >{{ gateway.ipAddress ? ` ${gateway.ipAddress}` : ''
+              }}<span v-if="isGatewayDisabled(gateway)" class="text-tertiary-neutral">{{
+                ` (${t('common.disabled')})`
+              }}</span>
+            </li>
+          </ul>
+          <p v-else>{{ t('setup.summary.no_physical_trunks') }}</p>
+        </div>
       </SetupSummarySection>
       <SetupSummarySection
-        :title="`5. ${t('setup.inbound_routes.title')}`"
+        :title="`4. ${t('setup.inbound_routes.title')}`"
         :loading="inboundState.status === 'pending'"
         :error="inboundState.error"
         :has-data="inboundState.data !== undefined"
@@ -298,7 +306,7 @@ function completeSetup() {
         <p v-else>{{ t('setup.summary.no_inbound_routes') }}</p>
       </SetupSummarySection>
       <SetupSummarySection
-        :title="`6. ${t('setup.outbound_routes.title')}`"
+        :title="`5. ${t('setup.outbound_routes.title')}`"
         :loading="outboundState.status === 'pending'"
         :error="outboundState.error"
         :has-data="outboundState.data !== undefined"

@@ -714,7 +714,7 @@
       "description_line_1": "Configura i trunk fisici per collegare il centralino alle linee telefoniche tradizionali.",
       "description_line_2": "Usa un gateway supportato per comunicare con le reti analogiche o ISDN.",
       "no_trunks": "Nessun trunk fisico configurato",
-      "no_trunks_setup_description": "Crea un trunk fisico se il centralino è collegato a linee analogiche o digitali. Puoi saltare questo passo.",
+      "no_trunks_setup_description": "Crea un trunk fisico se il centralino è collegato a linee analogiche o digitali. Altrimenti puoi proseguire senza.",
       "add_physical_trunk": "Crea trunk fisico",
       "cannot_load_trunks": "Impossibile recuperare i trunk fisici",
       "cannot_load_models": "Impossibile recuperare i modelli di gateway",
@@ -2073,7 +2073,10 @@
     "cannot_check_setup": "Impossibile verificare lo stato della configurazione",
     "setup_already_completed": "Configurazione già completata",
     "setup_already_completed_description": "La configurazione è stata completata in un'altra sessione.",
-    "step_short": "Passo {step}/{total}"
+    "step_short": "Passo {step}/{total}",
+    "trunks": {
+      "title": "Trunk"
+    }
   },
   "ne_table": {
     "go_to_previous_page": "Vai alla pagina precedente",

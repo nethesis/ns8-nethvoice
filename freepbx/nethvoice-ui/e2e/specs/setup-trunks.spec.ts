@@ -25,38 +25,79 @@ test.describe('setup: trunks', () => {
     mockWizardState(mockApi, 3)
   })
 
-  test('manages the physical trunks in step 3 and can be skipped', async ({ page, mockApi }) => {
-    mockTrunksApi(mockApi, { gateways: [] })
-    await page.goto('./setup/physical-trunks')
+  test('manages the VoIP and the physical trunks in one step with two tabs', async ({
+    page,
+    mockApi,
+  }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./setup/trunks')
 
-    await expect(page.getByRole('heading', { name: 'Physical trunks', level: 1 })).toBeVisible()
-    await expect(page.getByText('Step 3/7')).toBeVisible()
-    await expect(page.getByText('No physical trunks configured')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
+    await expect(page.getByText('Step 3/6')).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute(
+      'aria-valuetext',
+      'Step 3 of 6: Trunks',
+    )
+    await expect(page).toHaveTitle('Trunks - NethVoice')
+    const voipTab = page.getByRole('link', { name: 'VoIP trunks', exact: true })
+    const physicalTab = page.getByRole('link', { name: 'Physical trunks', exact: true })
+    await expect(voipTab).toHaveAttribute('aria-current', 'page')
+    await expect(physicalTab).not.toHaveAttribute('aria-current')
+    await expect(
+      page.getByText('Configure VoIP trunks to enable inbound and outbound calls.'),
+    ).toBeVisible()
+    await expect(page.getByRole('row', { name: /main_trunk/ })).toContainText('TWT')
+    await expect(page.getByText('Patton_0b1cdd_isdn_0')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create VoIP trunk' })).toHaveCount(1)
+    await expect(page).toHaveURL(/\/setup\/trunks$/)
 
-    await page.getByRole('button', { name: 'Create physical trunk' }).click()
-    await expect(page.getByRole('heading', { name: 'Create physical trunk' })).toBeVisible()
-    await page.getByRole('button', { name: 'Cancel' }).click()
+    await physicalTab.click()
 
+    await expect(page).toHaveURL(/\/setup\/trunks\/physical$/)
+    await expect(physicalTab).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
+    await expect(page.getByText('Step 3/6')).toBeVisible()
+    await expect(
+      page.getByText(
+        'Configure physical trunks if your PBX connects to traditional telephone lines through a supported SIP gateway.',
+      ),
+    ).toBeVisible()
+    await expect(page.getByRole('row', { name: /TRINITY ISDN 2 Porte/ })).toContainText('Patton')
+    await expect(page.getByRole('row', { name: /main_trunk/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create physical trunk' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Create VoIP trunk' })).toHaveCount(0)
+
+    await voipTab.click()
+    await expect(page).toHaveURL(/\/setup\/trunks\/voip$/)
+    await expect(page.getByRole('row', { name: /main_trunk/ })).toBeVisible()
+    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+  })
+
+  test('can be skipped without opening the physical trunks', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi, { trunks: [], gateways: [] })
+    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    await page.goto('./setup/trunks')
+
+    await expect(
+      page.getByText('Create a VoIP trunk to enable inbound and outbound calls.'),
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page).toHaveURL(/\/setup\/voip-trunks$/)
+
+    await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
     expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
-      step: 3,
+      step: 4,
       status: 'true',
     })
   })
 
-  test('manages the VoIP trunks in step 4 and can be skipped', async ({ page, mockApi }) => {
-    mockTrunksApi(mockApi)
+  test('moves on from the physical trunks tab too', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi, { gateways: [] })
     mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks/physical')
 
-    await expect(page.getByRole('heading', { name: 'VoIP trunks', level: 1 })).toBeVisible()
-    await expect(page.getByText('Step 4/7')).toBeVisible()
-    await expect(page.getByRole('row', { name: /main_trunk/ })).toContainText('TWT')
-    await expect(page.getByText('Patton_0b1cdd_isdn_0')).toHaveCount(0)
-
-    await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
-    await expect(page.getByRole('heading', { name: 'Create VoIP trunk' })).toBeVisible()
+    await expect(page.getByText('No physical trunks configured')).toBeVisible()
+    await page.getByRole('button', { name: 'Create physical trunk' }).click()
+    await expect(page.getByRole('heading', { name: 'Create physical trunk' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
 
     await page.getByRole('button', { name: 'Next' }).click()
@@ -67,9 +108,67 @@ test.describe('setup: trunks', () => {
     })
   })
 
+  test('saves the trunks step on Next and moves the saved step back on Previous', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.allowUnmockedCalls()
+    mockWizardState(mockApi, 2)
+    mockTrunksApi(mockApi)
+    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    const saved = () =>
+      mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard').map((call) => call.body)
+
+    await page.goto('./setup/trunks')
+    await page.getByRole('link', { name: 'Physical trunks', exact: true }).click()
+    await expect(page).toHaveURL(/\/setup\/trunks\/physical$/)
+    await page.getByRole('button', { name: 'Next' }).click()
+
+    await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
+    await expect(page.getByText('Step 4/6')).toBeVisible()
+    expect(saved()).toEqual([{ step: 4, status: 'true' }])
+
+    await page.getByRole('button', { name: 'Previous' }).click()
+
+    await expect(page).toHaveURL(/\/setup\/trunks$/)
+    await expect(page.getByText('Step 3/6')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'VoIP trunks', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(saved()).toEqual([
+      { step: 4, status: 'true' },
+      { step: 2, status: 'true' },
+    ])
+
+    await page.goto('./setup/inbound-routes')
+    await expect(page).toHaveURL(/\/setup\/trunks$/)
+
+    await page.getByRole('button', { name: 'Previous' }).click()
+
+    await expect(page).toHaveURL(/\/setup\/users$/)
+    await expect(page.getByText('Step 2/6')).toBeVisible()
+    expect(saved().at(-1)).toEqual({ step: 1, status: 'true' })
+
+    await page.goto('./setup/trunks')
+    await expect(page).toHaveURL(/\/setup\/users$/)
+  })
+
+  test('reaches the tabs with the keyboard', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./setup/trunks')
+
+    const physicalTab = page.getByRole('link', { name: 'Physical trunks', exact: true })
+    await physicalTab.focus()
+    await expect(physicalTab).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/setup\/trunks\/physical$/)
+    await expect(page.getByRole('row', { name: /TRINITY ISDN 2 Porte/ })).toBeVisible()
+  })
+
   test('shows the physical trunk actions as in the setup design', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    await page.goto('./setup/physical-trunks')
+    await page.goto('./setup/trunks/physical')
 
     const filter = page.getByRole('textbox', { name: 'Filter physical trunks' })
     const create = page.getByRole('button', { name: 'Create physical trunk' })
@@ -98,11 +197,11 @@ test.describe('setup: trunks', () => {
 
   test('puts the create action in the empty state only', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi, { gateways: [] })
-    await page.goto('./setup/physical-trunks')
+    await page.goto('./setup/trunks/physical')
 
     await expect(
       page.getByText(
-        'Create a physical trunk if your PBX is connected to analog or digital lines. You can skip this step.',
+        'Create a physical trunk if your PBX is connected to analog or digital lines. Otherwise, you can go on without one.',
       ),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Create physical trunk' })).toHaveCount(1)
@@ -115,7 +214,7 @@ test.describe('setup: trunks', () => {
   }) => {
     mockTrunksApi(mockApi)
     mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks')
 
     const filter = page.getByRole('textbox', { name: 'Filter VoIP trunks' })
     const create = page.getByRole('button', { name: 'Create VoIP trunk' })
@@ -157,7 +256,7 @@ test.describe('setup: trunks', () => {
     mockTrunksApi(mockApi)
     mockApi.on('GET', LIVE_PATH, CTI_DOWN)
     await page.clock.install()
-    await page.goto('./setup/physical-trunks')
+    await page.goto('./setup/trunks/physical')
 
     await expect(page.getByRole('row', { name: /TRINITY ISDN 2 Porte/ })).toContainText('Patton')
     await expect(page.getByRole('columnheader', { name: 'Trunk' })).toBeVisible()
@@ -173,7 +272,7 @@ test.describe('setup: trunks', () => {
     mockTrunksApi(mockApi)
     mockApi.on('GET', LIVE_PATH, CTI_DOWN).on('POST', '/freepbx/rest/trunks', { status: 200 })
     await page.clock.install()
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks')
 
     await expect(page.getByRole('row', { name: /main_trunk/ })).toContainText('TWT')
     await expect(page.getByRole('columnheader', { name: 'Codecs' })).toBeVisible()
@@ -203,7 +302,7 @@ test.describe('setup: trunks', () => {
     mockApi.allowUnmockedCalls()
     mockTrunksApi(mockApi)
     mockApi.on('DELETE', '/freepbx/rest/trunks/:trunkid', { status: 200 })
-    await page.goto('./setup/voip-trunks')
+    await page.goto('./setup/trunks')
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()

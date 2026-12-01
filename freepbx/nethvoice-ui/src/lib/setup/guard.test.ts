@@ -14,6 +14,7 @@ import {
 const completed = { inProgress: false, legacyStep: 13 }
 const neverStarted = { inProgress: true, legacyStep: -1 }
 const atSystem = { inProgress: true, legacyStep: 0 }
+const atPhysicalTrunks = { inProgress: true, legacyStep: 2 }
 const atVoipTrunks = { inProgress: true, legacyStep: 3 }
 
 describe('isSetupRoute', () => {
@@ -37,7 +38,8 @@ describe('getCurrentSetupRoute', () => {
   })
 
   it('should open the saved step', () => {
-    expect(getCurrentSetupRoute(atVoipTrunks)).toEqual({ name: 'setup-voip-trunks' })
+    expect(getCurrentSetupRoute(atVoipTrunks)).toEqual({ name: 'setup-trunks' })
+    expect(getCurrentSetupRoute(atPhysicalTrunks)).toEqual({ name: 'setup-trunks' })
     expect(getCurrentSetupRoute({ inProgress: true, legacyStep: 12 })).toEqual({
       name: 'setup-summary',
     })
@@ -52,24 +54,34 @@ describe('getWizardRedirect', () => {
   })
 
   it('should send the app pages to the saved step while the wizard is in progress', () => {
-    expect(getWizardRedirect('dashboard', atVoipTrunks)).toEqual({ name: 'setup-voip-trunks' })
+    expect(getWizardRedirect('dashboard', atVoipTrunks)).toEqual({ name: 'setup-trunks' })
     expect(getWizardRedirect('account', neverStarted)).toEqual({ name: 'setup' })
-    expect(getWizardRedirect('not-found', atVoipTrunks)).toEqual({ name: 'setup-voip-trunks' })
+    expect(getWizardRedirect('not-found', atVoipTrunks)).toEqual({ name: 'setup-trunks' })
+  })
+
+  it('should allow the trunks step to an installation saved on either legacy trunks step', () => {
+    expect(getWizardRedirect('setup-trunks', atPhysicalTrunks)).toBeNull()
+    expect(getWizardRedirect('setup-inbound-routes', atPhysicalTrunks)).toEqual({
+      name: 'setup-trunks',
+    })
+    expect(getWizardRedirect('setup-inbound-routes', atVoipTrunks)).toEqual({
+      name: 'setup-trunks',
+    })
   })
 
   it('should allow the reached step and the previous ones', () => {
     expect(getWizardRedirect('setup', atVoipTrunks)).toBeNull()
     expect(getWizardRedirect('setup-system', atVoipTrunks)).toBeNull()
-    expect(getWizardRedirect('setup-voip-trunks', atVoipTrunks)).toBeNull()
+    expect(getWizardRedirect('setup-trunks', atVoipTrunks)).toBeNull()
     expect(getWizardRedirect('setup-system', neverStarted)).toBeNull()
   })
 
   it('should not skip ahead of the saved step', () => {
     expect(getWizardRedirect('setup-outbound-routes', atVoipTrunks)).toEqual({
-      name: 'setup-voip-trunks',
+      name: 'setup-trunks',
     })
     expect(getWizardRedirect('setup-summary', atVoipTrunks)).toEqual({
-      name: 'setup-voip-trunks',
+      name: 'setup-trunks',
     })
     expect(getWizardRedirect('setup-users', neverStarted)).toEqual({ name: 'setup' })
   })
@@ -78,6 +90,7 @@ describe('getWizardRedirect', () => {
 describe('getLegacyStepToSave', () => {
   it('should never move the saved step back', () => {
     expect(getLegacyStepToSave(1, atVoipTrunks)).toBe(3)
+    expect(getLegacyStepToSave(2, atVoipTrunks)).toBe(3)
     expect(getLegacyStepToSave(4, atVoipTrunks)).toBe(4)
   })
 
@@ -96,7 +109,8 @@ describe('getLegacyStepToSave', () => {
 describe('getPreviousLegacyStepToSave', () => {
   it('should save the step before the current one', () => {
     expect(getPreviousLegacyStepToSave('users')).toBe(0)
-    expect(getPreviousLegacyStepToSave('physical-trunks')).toBe(1)
+    expect(getPreviousLegacyStepToSave('trunks')).toBe(1)
+    expect(getPreviousLegacyStepToSave('inbound-routes')).toBe(2)
     expect(getPreviousLegacyStepToSave('outbound-routes')).toBe(4)
     expect(getPreviousLegacyStepToSave('summary')).toBe(5)
   })
