@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
-import { VISUAL_PLAN } from './visual-plan-data'
+import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
 
 const REST = '/freepbx/rest'
 
@@ -32,6 +32,16 @@ test.describe('visual plan', () => {
         .getByRole('navigation', { name: 'Breadcrumb' })
         .getByRole('link', { name: 'Routes', exact: true }),
     ).toHaveAttribute('href', /\/routes\/inbound$/)
+  })
+
+  test('opens with the whole flow in view on a laptop screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('./routes/visual-plan?route=0721405516%2F')
+
+    const canvas = page.locator('.vue-flow')
+    await expect(canvas.getByText('Alice Fox (201)')).toBeVisible()
+    await expect(canvas.locator('.vue-flow__node')).toHaveCount(9)
+    await expect.poll(() => nodesOutside(canvas)).toEqual([])
   })
 
   test('goes back to the list when saving without changes', async ({ page, mockApi }) => {

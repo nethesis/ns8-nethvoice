@@ -1147,7 +1147,7 @@ onBeforeUnmount(() => {
 
 const fitPending = ref(true)
 
-const MIN_READABLE_ZOOM = 0.7
+const MIN_ZOOM = 0.2
 
 const VIEW_MARGIN = 80
 const LARGE_FLOW_ZOOM = 0.8
@@ -1160,7 +1160,7 @@ const boundsOf = (boxes: Rect[]): Rect => {
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-// The whole flow when it fits at a readable zoom, otherwise its start on the left.
+// The whole flow when it fits at the minimum zoom, otherwise its start on the left.
 function viewOf(boxes: Rect[]): { x: number; y: number; zoom: number } | null {
   const rect = canvasRef.value?.getBoundingClientRect()
   if (!rect || !rect.width || !boxes.length) {
@@ -1171,7 +1171,7 @@ function viewOf(boxes: Rect[]): { x: number; y: number; zoom: number } | null {
     (rect.width - 2 * VIEW_MARGIN) / bounds.width,
     (rect.height - 2 * VIEW_MARGIN) / bounds.height,
   )
-  if (fit >= MIN_READABLE_ZOOM) {
+  if (fit >= MIN_ZOOM) {
     const zoom = Math.min(1, fit)
     return {
       x: rect.width / 2 - (bounds.x + bounds.width / 2) * zoom,
@@ -1503,7 +1503,7 @@ function goBack() {
         <VueFlow
           :nodes="flowNodes"
           :edges="flowEdges"
-          :min-zoom="0.2"
+          :min-zoom="MIN_ZOOM"
           :max-zoom="2"
           :delete-key-code="null"
           :nodes-connectable="!readOnly"
