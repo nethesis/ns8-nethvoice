@@ -45,3 +45,5 @@ CPU includes both emulators and the bridge. The measurements cover bridge
 throughput, event-loop lag and individual failures. Full PBX, ARI dispatch,
 transcription, MariaDB and provider-side behavior require the matching-image
 call tests.
+
+When a call fails with `media_backpressure`, the Satellite journal records the buffer or driver that reached its bound and its byte or frame count. Correlate that timestamp with the terminal Activity event and concurrent calls.

@@ -1,12 +1,17 @@
 """Private Asterisk PCMU media, bounded independently of provider JSON/events."""
 import asyncio
 import json
+import logging
 import re
 import time
+import uuid
+from pathlib import Path
 
 import aiohttp
 
 from .providers.realtime import ProviderError
+
+LOG = logging.getLogger(__name__)
 
 FRAME_BYTES = 160
 FRAME_SECONDS = .02
@@ -18,7 +23,8 @@ OUTPUT_BACKPRESSURE_TIMEOUT = 2
 
 
 class AudioBuffer:
-    def __init__(self):
+    def __init__(self, source='audio'):
+        self.source = source
         self._data = bytearray()
         self._available = asyncio.Event()
         self._closed = False
@@ -31,6 +37,8 @@ class AudioBuffer:
         if self._closed:
             return
         if not isinstance(data, bytes) or not data or len(self._data) + len(data) > MAX_AUDIO_BYTES:
+            LOG.warning('Live media backpressure source=%s pending_bytes=%d incoming_bytes=%d',
+                        self.source, len(self._data), len(data) if isinstance(data, bytes) else 0)
             raise ProviderError('media_backpressure')
         self._data.extend(data)
         self._available.set()
@@ -71,7 +79,7 @@ class AsteriskWebSocketMedia:
         if not re.fullmatch(r'[a-fA-F0-9-]{36}', connection_id):
             raise ProviderError('media_identity_invalid')
         self.channel_id, self.connection_id = channel_id, connection_id
-        self.input = AudioBuffer()
+        self.input = AudioBuffer('asterisk_input')
         self.ready, self.failed = asyncio.Event(), asyncio.Event()
         self.writable = asyncio.Event()
         self.writable.set()
@@ -82,6 +90,7 @@ class AsteriskWebSocketMedia:
         self._output_stalled_at = None
         self.queue_frames = 0
         self.input_bytes = self.output_bytes = 0
+        self.playback_mark = None
 
     async def connect(self, session, base_url):
         try:
@@ -136,6 +145,10 @@ class AsteriskWebSocketMedia:
                         self.writable.clear()
                     elif kind == 'MEDIA_XON':
                         self.writable.set()
+                    elif kind == 'MEDIA_MARK_PROCESSED' and self.playback_mark:
+                        mark_id, processed = self.playback_mark
+                        if event.get('channel_id') == self.channel_id and event.get('correlation_id') == mark_id:
+                            processed.set()
                     elif kind == 'STATUS':
                         frames = event.get('queue_length')
                         if type(frames) is not int or not 0 <= frames <= 1000:
@@ -149,10 +162,20 @@ class AsteriskWebSocketMedia:
         except Exception as error:
             self._fail(error.args[0] if isinstance(error, ProviderError) else 'media_transport_failed')
 
-    async def command(self, name):
+    async def command(self, name, **parameters):
         if self._ws is None or self._ws.closed:
             raise ProviderError('media_eof')
-        await asyncio.wait_for(self._ws.send_json({'command': name}), 2)
+        await asyncio.wait_for(self._ws.send_json({'command': name, **parameters}), 2)
+
+    async def wait_for_playback(self):
+        mark = uuid.uuid4().hex
+        processed = asyncio.Event()
+        self.playback_mark = (mark, processed)
+        try:
+            await self.command('MARK_MEDIA', correlation_id=mark)
+            await asyncio.wait_for(processed.wait(), OUTPUT_BACKPRESSURE_TIMEOUT)
+        finally:
+            self.playback_mark = None
 
     async def write(self, frame) -> bool:
         if len(frame) != FRAME_BYTES or not self.ready.is_set() or self.error:
@@ -160,6 +183,7 @@ class AsteriskWebSocketMedia:
         try:
             await asyncio.wait_for(self.writable.wait(), OUTPUT_BACKPRESSURE_TIMEOUT)
         except TimeoutError:
+            LOG.warning('Live media backpressure source=asterisk_xoff queue_frames=%d', self.queue_frames)
             raise ProviderError('media_backpressure') from None
         # Monitor the driver's queue as well as our application buffer. XOFF's
         # default threshold is many seconds, too late for conversational audio.
@@ -173,6 +197,7 @@ class AsteriskWebSocketMedia:
             if self._output_stalled_at is None:
                 self._output_stalled_at = now
             elif now - self._output_stalled_at >= OUTPUT_BACKPRESSURE_TIMEOUT:
+                LOG.warning('Live media backpressure source=asterisk_playback queue_frames=%d', self.queue_frames)
                 raise ProviderError('media_backpressure')
             # Skip this frame instead of queuing stale speech during a short stall.
             return False
@@ -206,6 +231,8 @@ class AudioBridge:
         self.input_real_frames = self.input_silence_frames = 0
         self.output_skipped_frames = 0
         self.max_input_gap_ms = self.max_real_input_gap_ms = 0
+        self.output_lock = asyncio.Lock()
+        self.playing_prompt = False
 
     def start(self):
         self.tasks = [asyncio.create_task(self._pump_input()), asyncio.create_task(self._pump_output())]
@@ -213,11 +240,9 @@ class AudioBridge:
     async def _pump_input(self):
         clock = asyncio.get_running_loop().time
         last_sent = last_real = clock()
+        deadline = last_sent + FRAME_SECONDS
         try:
             while not self.stopped:
-                # Pace from the last completed send so a stalled socket or
-                # event loop cannot release a burst of queued input.
-                deadline = last_sent + FRAME_SECONDS
                 await asyncio.sleep(max(0, deadline - clock()))
                 frame = await self.media.input.frame(deadline=deadline, max_frames=MAX_INPUT_BACKLOG_FRAMES)
                 if frame is None or self.stopped:
@@ -226,6 +251,12 @@ class AudioBridge:
                 now = clock()
                 self.max_input_gap_ms = max(self.max_input_gap_ms, round((now - last_sent) * 1000))
                 self.max_real_input_gap_ms = max(self.max_real_input_gap_ms, round((now - last_real) * 1000))
+                # Keep the 50 Hz clock across normal send/wakeup overhead. After a
+                # stall, restart the cadence so buffered frames cannot burst above 1.2x.
+                if (not self.input_real_frames and not self.input_silence_frames
+                        or deadline + FRAME_SECONDS - now < FRAME_SECONDS / 1.2):
+                    deadline = now
+                deadline += FRAME_SECONDS
                 last_sent = now
                 if frame:
                     last_real = now
@@ -248,11 +279,13 @@ class AudioBridge:
                 await asyncio.sleep(max(0, deadline - time.monotonic()))
                 if self.stopped:
                     return
-                sent = await self.media.write(frame)
-                if not sent:
-                    self.output_skipped_frames += 1
-                elif hasattr(self.provider, 'audio_played'):
-                    self.provider.audio_played(frame)
+                if not self.playing_prompt:
+                    async with self.output_lock:
+                        sent = await self.media.write(frame)
+                        if not sent:
+                            self.output_skipped_frames += 1
+                        elif hasattr(self.provider, 'audio_played'):
+                            self.provider.audio_played(frame)
                 deadline = max(deadline + FRAME_SECONDS, time.monotonic())
         except asyncio.CancelledError:
             raise
@@ -260,6 +293,27 @@ class AudioBridge:
             if not self.stopped:
                 overloaded = isinstance(error, ProviderError) and str(error) == 'media_backpressure'
                 self.failure('media_backpressure' if overloaded else 'media_transport_failed')
+
+    async def play_reason_question(self, language):
+        if language not in ('en', 'it'):
+            return False
+        path = Path(__file__).with_name('prompts') / (language + '-reason.ulaw')
+        audio = await asyncio.to_thread(path.read_bytes)
+        if self.stopped or self.playing_prompt or not audio or len(audio) % FRAME_BYTES:
+            return False
+        self.playing_prompt = True
+        try:
+            # Keep pumping incoming caller audio and consume provider output.
+            # Only these fixed question frames reach the mark on this channel.
+            async with self.output_lock:
+                for pos in range(0, len(audio), FRAME_BYTES):
+                    if self.stopped or not await self.media.write(audio[pos:pos + FRAME_BYTES]):
+                        return False
+                    await asyncio.sleep(FRAME_SECONDS)
+                await self.media.wait_for_playback()
+                return True
+        finally:
+            self.playing_prompt = False
 
     async def stop(self):
         if self.stopped:

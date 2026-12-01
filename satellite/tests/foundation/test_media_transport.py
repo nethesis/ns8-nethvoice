@@ -191,6 +191,74 @@ async def test_backpressure_does_not_block_caller_input_or_control_messages():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["en", "it"])
+async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monkeypatch, language):
+    from pathlib import Path
+    from voice_agent.providers.live_primary import OpenAILiveWebSocketSession
+    monkeypatch.setattr(media_module, 'FRAME_SECONDS', .001)
+    connection = '00000000-0000-4000-8000-000000000003'
+    marked, ack = asyncio.Event(), asyncio.Event()
+    received = bytearray()
+
+    async def pbx(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        await ws.send_json({'event': 'MEDIA_START', 'connection_id': connection, 'channel_id': 'caller-media',
+                            'format': 'ulaw', 'optimal_frame_size': 160})
+        async for message in ws:
+            if message.type == aiohttp.WSMsgType.BINARY:
+                received.extend(message.data)
+            elif message.type == aiohttp.WSMsgType.TEXT:
+                command = json.loads(message.data)
+                if command['command'] == 'MARK_MEDIA':
+                    await ws.send_json({'event': 'MEDIA_MARK_PROCESSED', 'channel_id': 'caller-media',
+                                        'correlation_id': 'previous-playback'})
+                    marked.set()
+                    await ack.wait()
+                    await ws.send_json({'event': 'MEDIA_MARK_PROCESSED', 'channel_id': 'caller-media',
+                                        'correlation_id': command['correlation_id']})
+        return ws
+
+    app = web.Application()
+    app.router.add_get('/media/' + connection, pbx)
+    async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        media = AsteriskWebSocketMedia('caller-media', connection)
+        provider = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+        bridge = AudioBridge(media, provider, lambda reason: pytest.fail(reason))
+        await media.connect(session, str(server.make_url('')).replace('http:', 'ws:').rstrip('/'))
+        task = asyncio.create_task(bridge.play_reason_question(language))
+        try:
+            await asyncio.wait_for(marked.wait(), 2)
+            asset = Path(media_module.__file__).with_name('prompts') / (language + '-reason.ulaw')
+            assert received == asset.read_bytes() and len(received) % 160 == 0
+            assert 8000 <= len(received) <= 32000
+            # Even a verbatim transcript, unrelated PBX speech and quiet, or
+            # an acknowledgment from an earlier playback cannot arm a reminder.
+            await provider._handle({'type': 'session.output_transcript.delta', 'delta': 'Qual è il motivo della chiamata?'})
+            provider.audio_played(b'\x80' * 160)
+            provider.audio_played(PCMU_SILENCE * 60)
+            await asyncio.sleep(.01)
+            assert not task.done()
+            ack.set()
+            assert await asyncio.wait_for(task, 1)
+        finally:
+            ack.set()
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await media.close()
+            await provider.close()
+
+
+@pytest.mark.asyncio
+async def test_skipped_question_frame_never_marks_playback():
+    media = SimpleNamespace(write=AsyncMock(side_effect=[True, False]), wait_for_playback=AsyncMock())
+    bridge = AudioBridge(media, None, None)
+    assert not await bridge.play_reason_question('it')
+    media.wait_for_playback.assert_not_awaited()
+    assert not bridge.playing_prompt
+
+
+@pytest.mark.asyncio
 async def test_output_skips_stale_frames_until_asterisk_recovers(monkeypatch):
     now = 10.0
     monkeypatch.setattr(media_module, 'time', SimpleNamespace(monotonic=lambda: now))
@@ -229,3 +297,29 @@ async def test_output_pump_only_counts_delivered_audio_and_reports_sustained_ove
     assert played == [frames[1]]
     assert bridge.output_skipped_frames == 1
     assert failed == ['media_backpressure']
+
+
+@pytest.mark.asyncio
+async def test_input_cadence_keeps_up_with_continuous_realtime_audio(monkeypatch):
+    # Deterministic 50 Hz source with 1 ms combined scheduler and send cost per frame.
+    now = 0.
+    sent = []
+    async def sleep(delay):
+        nonlocal now
+        now += delay + .0005
+
+    async def send(frame):
+        nonlocal now
+        sent.append(now)
+        now += .0005
+
+    async def frame(**kwargs):
+        return PCMU_SILENCE if len(sent) < 100 else None
+
+    monkeypatch.setattr(media_module, 'asyncio', SimpleNamespace(
+        sleep=sleep, get_running_loop=lambda: SimpleNamespace(time=lambda: now),
+        wait_for=asyncio.wait_for, CancelledError=asyncio.CancelledError, Lock=asyncio.Lock))
+    media = SimpleNamespace(input=SimpleNamespace(frame=frame))
+    await AudioBridge(media, SimpleNamespace(send_audio=send), pytest.fail)._pump_input()
+    assert abs(sent[-1] - sent[0] - 99 * FRAME_SECONDS) < .002
+    assert min(right-left for left, right in zip(sent, sent[1:])) >= FRAME_SECONDS / 1.2

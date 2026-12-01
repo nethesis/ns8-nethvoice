@@ -1,6 +1,7 @@
 """GPT-Live primary audio WebSocket; no provider SIP or webhook lifecycle."""
 import asyncio
 import base64
+import logging
 import re
 import time
 
@@ -9,6 +10,9 @@ import aiohttp
 from .live import LiveAcknowledgmentTimeout, OpenAILiveAdapter
 from .realtime import ProviderError
 from ..media import AudioBuffer, FRAME_BYTES, MAX_AUDIO_BYTES
+
+
+LOG = logging.getLogger(__name__)
 
 
 def _pcmu_power(value):
@@ -29,7 +33,7 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
 
     def __init__(self, binding, *, session=None):
         super().__init__(binding, session=session)
-        self.audio = AudioBuffer()
+        self.audio = AudioBuffer('provider_output')
         self._audio_enabled = True
         self._output_observed = False
         self._close_requested = False
@@ -79,6 +83,8 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
                 return
             encoded = raw.get('delta')
             if not isinstance(encoded, str) or not 0 < len(encoded) <= ((MAX_AUDIO_BYTES + 2) // 3) * 4:
+                LOG.warning('Live media backpressure source=provider_delta encoded_bytes=%d',
+                            len(encoded) if isinstance(encoded, str) else 0)
                 raise ProviderError('media_backpressure')
             try:
                 data = base64.b64decode(encoded, validate=True)
