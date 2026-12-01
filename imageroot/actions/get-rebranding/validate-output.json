@@ -101,6 +101,10 @@
         "rebranding_nethlink_company_url": {
             "description": "NethLink About company URL",
             "type": "string"
+        },
+        "rebranding_mobile_app": {
+            "description": "QR codes of the CTI open the rebranded mobile app, whose Acrobits Cloud ID is the brand name in upper case, instead of the NethVoice app",
+            "type": "boolean"
         }
     }
 }

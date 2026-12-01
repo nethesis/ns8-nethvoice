@@ -85,6 +85,7 @@ cat > /app/public/config/config.production.js<<EOF
 window.CONFIG = {
   BRAND_NAME: '$(js_quote "${BRAND_NAME:-NethVoice}")',
   PRODUCT_NAME: '$(js_quote "${PRODUCT_NAME:-NethVoice CTI}")',
+  MOBILE_APP_REBRANDING: '$(js_quote "${MOBILE_APP_REBRANDING:-false}")',
   COMPANY_NAME: '$(js_quote "${COMPANY_NAME:-Nethesis}")',
   COMPANY_SUBNAME: '$(js_quote "${COMPANY_SUBNAME:-CTI}")',
   COMPANY_URL: '$(js_quote "${COMPANY_URL:-https://www.nethesis.it/}")',
