@@ -550,7 +550,7 @@ usePolling(() => {
 
 <template>
   <div>
-    <div class="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+    <div class="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <h1 class="text-primary-neutral text-2xl font-medium">{{ $t('dashboard.title') }}</h1>
       <p v-if="updatedAt" class="text-tertiary-neutral" data-testid="updated-at">
         {{ $t('dashboard.updated_at', { time: updatedAt }) }}

@@ -6,12 +6,27 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NeButton, NeInlineNotification, NeListbox, NeSkeleton } from '@nethesis/vue-components'
+import {
+  NeButton,
+  NeInlineNotification,
+  NeListbox,
+  NeRadioSelection,
+  NeSkeleton,
+} from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCircleCheck, faCircleXmark, faKey } from '@fortawesome/free-solid-svg-icons'
+import {
+  faCircleCheck,
+  faCircleXmark,
+  faDesktop,
+  faKey,
+  faMoon,
+  faSun,
+} from '@fortawesome/free-solid-svg-icons'
 import ChangePasswordDrawer from '@/components/account/ChangePasswordDrawer.vue'
 import DisableTwoFactorModal from '@/components/account/DisableTwoFactorModal.vue'
 import EnableTwoFactorDrawer from '@/components/account/EnableTwoFactorDrawer.vue'
+import ProfilePanel from '@/components/account/ProfilePanel.vue'
+import FormLayout from '@/components/common/FormLayout.vue'
 import LoadError from '@/components/common/LoadError.vue'
 import { setLocale, SUPPORTED_LOCALES } from '@/i18n'
 import { getLanguageLabel } from '@/lib/settings/system'
@@ -19,10 +34,12 @@ import { useOwnPasswordStatus } from '@/queries/account/password'
 import { useTwoFactorStatus } from '@/queries/account/twoFactor'
 import { useLoginStore } from '@/stores/login'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import { isTheme, useThemeStore } from '@/stores/theme'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const loginStore = useLoginStore()
 const runtimeConfigStore = useRuntimeConfigStore()
+const themeStore = useThemeStore()
 const { state, refetch } = useTwoFactorStatus()
 const { state: passwordState } = useOwnPasswordStatus()
 
@@ -42,61 +59,69 @@ const uiLanguage = computed({
   get: () => locale.value,
   set: (value: string) => setLocale(value, loginStore.username),
 })
+
+const themeOptions = computed(() => [
+  { id: 'light', label: t('account.theme_light'), icon: faSun },
+  { id: 'dark', label: t('account.theme_dark'), icon: faMoon },
+  { id: 'system', label: t('account.theme_system'), icon: faDesktop },
+])
+
+const uiTheme = computed({
+  get: () => themeStore.theme,
+  set: (value: string) => {
+    if (isTheme(value) && value !== themeStore.theme) {
+      themeStore.setTheme(value)
+    }
+  },
+})
 </script>
 
 <template>
   <div>
-    <div class="flex max-w-186 flex-col gap-8">
-      <section aria-labelledby="ui-language-heading" class="flex flex-col gap-6 lg:flex-row">
-        <h4
-          id="ui-language-heading"
-          class="text-primary-neutral w-75 shrink-0 text-base font-medium"
-        >
-          {{ t('account.ui_language') }}
-        </h4>
-        <div class="w-full max-w-105 min-w-0">
-          <NeListbox
-            v-model="uiLanguage"
-            :label="t('account.language')"
-            :options="languageOptions"
-            :no-options-label="t('ne_combobox.no_options_label')"
-            :optional-label="t('common.optional')"
-          />
-        </div>
-      </section>
+    <div class="max-w-3xl space-y-8">
+      <FormLayout :title="t('account.ui_language')" small-heading>
+        <NeListbox
+          v-model="uiLanguage"
+          :label="t('account.language')"
+          :options="languageOptions"
+          :no-options-label="t('ne_combobox.no_options_label')"
+          :optional-label="t('common.optional')"
+        />
+      </FormLayout>
       <hr class="border-gray-200 dark:border-gray-700" />
-      <section aria-labelledby="change-password-heading" class="flex flex-col gap-6 lg:flex-row">
-        <h4
-          id="change-password-heading"
-          class="text-primary-neutral w-75 shrink-0 text-base font-medium"
-        >
+      <FormLayout :title="t('account.ui_theme')" small-heading>
+        <NeRadioSelection
+          v-model="uiTheme"
+          card
+          :label="t('account.theme')"
+          :options="themeOptions"
+          grid-style="grid-cols-1 gap-3 sm:grid-cols-3"
+          data-testid="theme-picker"
+        />
+      </FormLayout>
+      <hr class="border-gray-200 dark:border-gray-700" />
+      <FormLayout :title="t('account.profile')" small-heading>
+        <ProfilePanel />
+      </FormLayout>
+      <hr class="border-gray-200 dark:border-gray-700" />
+      <FormLayout :title="t('account.change_password')" small-heading>
+        <NeInlineNotification
+          v-if="passwordChangeDisabled"
+          kind="info"
+          :title="t('account.password_change_disabled')"
+          :description="t('account.password_change_disabled_external_description')"
+          data-testid="password-change-disabled"
+        />
+        <NeButton v-else kind="secondary" size="lg" @click="isShownChangePasswordDrawer = true">
+          <template #prefix>
+            <FontAwesomeIcon :icon="faKey" class="size-4" aria-hidden="true" />
+          </template>
           {{ t('account.change_password') }}
-        </h4>
-        <div class="min-w-0 flex-1">
-          <NeInlineNotification
-            v-if="passwordChangeDisabled"
-            kind="info"
-            :title="t('account.password_change_disabled')"
-            :description="t('account.password_change_disabled_external_description')"
-            data-testid="password-change-disabled"
-          />
-          <NeButton v-else kind="secondary" size="lg" @click="isShownChangePasswordDrawer = true">
-            <template #prefix>
-              <FontAwesomeIcon :icon="faKey" class="size-4" aria-hidden="true" />
-            </template>
-            {{ t('account.change_password') }}
-          </NeButton>
-        </div>
-      </section>
+        </NeButton>
+      </FormLayout>
       <hr class="border-gray-200 dark:border-gray-700" />
-      <section aria-labelledby="two-factor-heading" class="flex flex-col gap-6 pb-8 lg:flex-row">
-        <h4
-          id="two-factor-heading"
-          class="text-primary-neutral w-75 shrink-0 text-base font-medium"
-        >
-          {{ t('account.two_factor.title') }}
-        </h4>
-        <div class="flex min-w-0 flex-1 flex-col gap-4">
+      <FormLayout :title="t('account.two_factor.title')" small-heading>
+        <div class="flex flex-col gap-4">
           <NeSkeleton v-if="state.status === 'pending'" :lines="3" />
           <LoadError
             v-else-if="state.status === 'error' && state.data === undefined"
@@ -139,7 +164,7 @@ const uiLanguage = computed({
             </div>
           </template>
         </div>
-      </section>
+      </FormLayout>
     </div>
     <ChangePasswordDrawer
       :is-shown="isShownChangePasswordDrawer"

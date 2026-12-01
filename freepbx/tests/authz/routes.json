@@ -197,6 +197,27 @@
       "callers": ["ui:account"],
       "reason": "Self-service: the signed-in administrator changes their own password in the user domain after typing the current one, with the throttle of the sign-in."
     },
+    "GET /me/avatar": {
+      "intent": "lookup",
+      "domain_only": true,
+      "session_only": true,
+      "callers": ["ui:shell", "ui:account"],
+      "reason": "Self-service: returns only the profile picture of the signed-in administrator, as an image that cannot be sniffed or run."
+    },
+    "PUT /me/avatar": {
+      "intent": "lookup",
+      "domain_only": true,
+      "session_only": true,
+      "callers": ["ui:account"],
+      "reason": "Self-service: the signed-in administrator replaces only their own profile picture, a small PNG, JPEG or WebP image checked by its content."
+    },
+    "DELETE /me/avatar": {
+      "intent": "lookup",
+      "domain_only": true,
+      "session_only": true,
+      "callers": ["ui:account"],
+      "reason": "Self-service: the signed-in administrator removes only their own profile picture."
+    },
     "GET /contexts": {
       "intent": "superadmin",
       "callers": ["legacy"],

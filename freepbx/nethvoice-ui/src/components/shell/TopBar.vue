@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { NeAvatar, NeDropdown, NeTooltip } from '@nethesis/vue-components'
+import { NeDropdown, NeTooltip } from '@nethesis/vue-components'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useThemeStore } from '@/stores/theme'
@@ -17,6 +17,7 @@ import {
   faAward,
   faBars,
   faBell,
+  faChevronDown,
   faCircleQuestion,
   faClockRotateLeft,
   faMoon,
@@ -31,7 +32,8 @@ import { useNotificationsStore } from '@/stores/notifications'
 import { FREEPBX_ADMIN_URL, LEGACY_WIZARD_URL } from '@/lib/config'
 import { useDashboardSubscription } from '@/queries/dashboard/subscription'
 import { usePermissions } from '@/queries/permissions/me'
-import { SECTIONS } from '@/lib/permissions/permissions'
+import { useAccountRole } from '@/composables/useAccountRole'
+import AccountAvatar from '@/components/account/AccountAvatar.vue'
 
 const emit = defineEmits<{ openSidebar: [] }>()
 
@@ -54,26 +56,7 @@ const topBarButtonClasses =
   'flex rounded-full p-2.5 text-secondary-neutral hover:bg-elevation-2 hover:text-primary-neutral transition-colors duration-(--duration-small)'
 const shakeNotificationsIcon = ref(false)
 
-const roleLabel = computed(() => {
-  if (isSuperadmin.value) {
-    return t('shell.superadmin')
-  }
-  if (permissions.value.length === 0) {
-    return ''
-  }
-  return SECTIONS.every((section) => permissions.value.includes(section))
-    ? t('shell.administrator')
-    : t('shell.limited_access')
-})
-
-const initials = computed(() =>
-  loginStore.username
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join(''),
-)
+const roleLabel = useAccountRole()
 
 const accountMenuOptions = computed(() => [
   ...(permissions.value.length > 0
@@ -173,7 +156,7 @@ function openNotificationsDrawer() {
 
     <div class="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
       <div class="relative flex flex-1 items-center"></div>
-      <div class="flex items-center gap-x-4 self-stretch">
+      <div class="flex items-center gap-x-4">
         <NeTooltip
           v-if="isEnterprise"
           trigger-event="mouseenter focus"
@@ -193,7 +176,7 @@ function openNotificationsDrawer() {
           <template #content>{{ $t('shell.enterprise_instance') }}</template>
         </NeTooltip>
         <div
-          class="hidden w-px self-stretch bg-gray-200 lg:block dark:bg-gray-700"
+          class="hidden lg:block lg:h-6 lg:w-px lg:bg-gray-200 dark:lg:bg-gray-700"
           aria-hidden="true"
         />
 
@@ -230,7 +213,10 @@ function openNotificationsDrawer() {
                 <span class="sr-only">{{ $t('shell.show_notifications') }}</span>
                 <FontAwesomeIcon
                   :icon="faBell"
-                  :class="['h-6 w-6 shrink-0', { 'fa-shake': shakeNotificationsIcon }]"
+                  :class="[
+                    'h-6 w-6 shrink-0 [--fa-animation-duration:2s]',
+                    { 'fa-shake': shakeNotificationsIcon },
+                  ]"
                   aria-hidden="true"
                 />
               </button>
@@ -251,25 +237,37 @@ function openNotificationsDrawer() {
               >
                 <template #button>
                   <span
-                    class="in-focus-visible:ring-primary-500 dark:in-focus-visible:ring-primary-300 flex rounded-full p-1 in-focus-visible:ring-2"
+                    :class="[
+                      topBarButtonClasses,
+                      'in-focus-visible:ring-primary-500 dark:in-focus-visible:ring-primary-300 in-focus-visible:ring-2',
+                    ]"
                     data-testid="account-menu"
                     aria-hidden="true"
                   >
-                    <NeAvatar size="sm" :initials="initials" :alt="loginStore.username" />
+                    <span class="flex items-center gap-2">
+                      <AccountAvatar size="sm" />
+                      <FontAwesomeIcon
+                        :icon="faChevronDown"
+                        class="h-3 w-3 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </span>
                   </span>
                 </template>
                 <template #menuHeader>
-                  <div class="px-4 py-3">
-                    <p class="text-primary-neutral text-sm font-medium">
-                      {{ loginStore.username }}
-                    </p>
-                    <p
-                      v-if="roleLabel"
-                      class="text-secondary-neutral text-xs"
-                      data-testid="account-role"
-                    >
-                      {{ roleLabel }}
-                    </p>
+                  <div class="space-y-1 px-4 py-2 text-sm">
+                    <div class="flex flex-col gap-1">
+                      <div class="text-primary-neutral font-medium">
+                        {{ loginStore.username }}
+                      </div>
+                      <div
+                        v-if="roleLabel"
+                        class="mb-1 text-gray-500 dark:text-gray-400"
+                        data-testid="account-role"
+                      >
+                        {{ roleLabel }}
+                      </div>
+                    </div>
                   </div>
                   <hr class="my-1" />
                 </template>

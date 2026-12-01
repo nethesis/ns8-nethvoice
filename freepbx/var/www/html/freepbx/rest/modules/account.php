@@ -6,6 +6,7 @@
 #
 
 include_once('lib/libDomainAdmins.php');
+include_once('lib/libAdminAvatars.php');
 
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
@@ -20,4 +21,16 @@ $app->post('/me/change-password', function (Request $request, Response $response
         nethvoiceRequestBody($request),
         domainAdminsClientAddress($request)
     ));
+});
+
+$app->get('/me/avatar', function (Request $request, Response $response) {
+    return adminAvatarsResponse($response, adminAvatarsDefault()->get(domainAdminsCaller($request)));
+});
+
+$app->put('/me/avatar', function (Request $request, Response $response) {
+    return domainAdminsResponse($response, adminAvatarsDefault()->save(domainAdminsCaller($request), nethvoiceRequestBody($request)));
+});
+
+$app->delete('/me/avatar', function (Request $request, Response $response) {
+    return domainAdminsResponse($response, adminAvatarsDefault()->remove(domainAdminsCaller($request)));
 });

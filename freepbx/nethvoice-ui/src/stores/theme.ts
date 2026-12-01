@@ -7,14 +7,25 @@ import { useLoginStore } from './login'
 import { getPreference, savePreference } from '@nethesis/vue-components'
 import { useStorage } from '@vueuse/core'
 
-type Theme = 'light' | 'dark' | 'system'
+export type Theme = 'light' | 'dark' | 'system'
 
-const isTheme = (value: unknown): value is Theme =>
+const DARK_QUERY = '(prefers-color-scheme: dark)'
+
+const getDarkQuery = () =>
+  typeof window.matchMedia === 'function' ? window.matchMedia(DARK_QUERY) : null
+
+export const isTheme = (value: unknown): value is Theme =>
   value === 'light' || value === 'dark' || value === 'system'
 
 export const useThemeStore = defineStore('theme', () => {
   const loginStore = useLoginStore()
-  const theme = ref('system')
+  const theme = ref<Theme>('system')
+  const darkQuery = getDarkQuery()
+  const systemDark = ref(darkQuery?.matches ?? false)
+
+  darkQuery?.addEventListener?.('change', (event) => {
+    systemDark.value = event.matches
+  })
 
   const isLight = computed(() => {
     switch (theme.value) {
@@ -23,11 +34,7 @@ export const useThemeStore = defineStore('theme', () => {
       case 'dark':
         return false
       default:
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          return false
-        } else {
-          return true
-        }
+        return !systemDark.value
     }
   })
 
@@ -40,19 +47,15 @@ export const useThemeStore = defineStore('theme', () => {
       savePreference('theme', newTheme, username)
     }
 
-    switch (newTheme) {
-      case 'light':
-        removeDarkClassFromDocument()
-        break
-      case 'dark':
-        addDarkClassToDocument()
-        break
-      default:
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          addDarkClassToDocument()
-        } else {
-          removeDarkClassFromDocument()
-        }
+    systemDark.value = getDarkQuery()?.matches ?? false
+    applyTheme()
+  }
+
+  function applyTheme() {
+    if (isLight.value) {
+      removeDarkClassFromDocument()
+    } else {
+      addDarkClassToDocument()
     }
   }
 
@@ -65,11 +68,7 @@ export const useThemeStore = defineStore('theme', () => {
         setTheme('light')
         break
       default:
-        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          setTheme('light')
-        } else {
-          setTheme('dark')
-        }
+        setTheme(systemDark.value ? 'light' : 'dark')
     }
   }
 
@@ -93,6 +92,12 @@ export const useThemeStore = defineStore('theme', () => {
     }
     setTheme(isTheme(theme) ? theme : 'system')
   }
+
+  watch(systemDark, () => {
+    if (theme.value === 'system') {
+      applyTheme()
+    }
+  })
 
   watch(
     () => loginStore.username,
