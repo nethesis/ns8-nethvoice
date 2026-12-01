@@ -149,7 +149,8 @@ async def test_outage_spools_all_events_and_retry_is_serial(tmp_path):
     release.set()
     storage.event.side_effect=None
     await asyncio.wait_for(monitor.queue.join(),3)
-    assert monitor.retries>=1 and monitor.degraded
+    # Every event was written after the outage, so nothing is reported degraded any more.
+    assert monitor.retries>=1 and not monitor.degraded
     assert not list(tmp_path.glob('*.json'))
     await monitor.stop()
 

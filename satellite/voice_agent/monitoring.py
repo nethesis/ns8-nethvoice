@@ -205,6 +205,26 @@ class Monitoring:
     def mark_degraded(self):
         self.degraded = True
 
+    def mark_healthy(self):
+        """Clear a past failure once storage answers and no event waits for it.
+
+        Runs that lost events keep their own trace gap, so the global state only
+        reports what is still wrong. Returns whether the state changed."""
+        if not self.degraded or self.spool_disabled or self.pending:
+            return False
+        self.degraded = False
+        if self.directory and self._disk_executor:
+            try:
+                self._disk_executor.submit(self._clear_marker)
+            except RuntimeError:
+                pass
+        return True
+
+    def _clear_marker(self):
+        # A failure after the submit writes the marker again before stopping.
+        if not self.degraded:
+            (self.directory / 'monitoring-degraded').unlink(missing_ok=True)
+
     def _enqueue(self, event):
         ident = event['event_id']
         self.pending[ident] = event
@@ -280,6 +300,7 @@ class Monitoring:
             event = await self.queue.get()
             try:
                 await self.ready[event['event_id']].wait()
+                written = False
                 while True:
                     try:
                         await loop.run_in_executor(self._db_executor, self.storage.event, event)
@@ -307,6 +328,7 @@ class Monitoring:
                         await asyncio.sleep(1)
                         continue
                     else:
+                        written = True
                         self.last_write = datetime.now(timezone.utc).isoformat()
                         if self.directory:
                             try:
@@ -318,6 +340,8 @@ class Monitoring:
                     self.pending.pop(event['event_id'], None)
                     self.ready.pop(event['event_id'], None)
                     self.pending_bytes -= len(json.dumps(event).encode())
+                    if written:
+                        self.mark_healthy()
                     break
             finally:
                 self.queue.task_done()
@@ -335,10 +359,12 @@ class Monitoring:
                 await asyncio.wait_for(self.queue.join(), timeout=5)
             except TimeoutError:
                 self.mark_degraded()
-            if self.directory and self.degraded and self._disk_executor:
+            if self.directory and self._disk_executor:
+                # The marker on disk follows the state, so the next start reads it.
+                marker = self._persist_marker if self.degraded else self._clear_marker
                 try:
                     loop = asyncio.get_running_loop()
-                    await asyncio.wait_for(loop.run_in_executor(self._disk_executor, self._persist_marker), 1)
+                    await asyncio.wait_for(loop.run_in_executor(self._disk_executor, marker), 1)
                 except (TimeoutError, OSError):
                     pass
         finally:

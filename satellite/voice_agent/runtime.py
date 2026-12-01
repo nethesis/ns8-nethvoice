@@ -303,6 +303,10 @@ class Runtime:
                           invalid_webhook_signatures=self.invalid_webhook_signatures)
             try:
                 await asyncio.to_thread(self.storage.health, health)
+                # Storage answers again: a past outage must not stay reported for good.
+                if self.monitoring.mark_healthy():
+                    health.update(self.monitoring.health())
+                    await asyncio.to_thread(self.storage.health, health)
             except Exception:
                 self.monitoring.mark_degraded()
             await asyncio.sleep(15)

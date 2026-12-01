@@ -30,6 +30,42 @@ async def test_capacity_gap_survives_restart(tmp_path):
     assert Monitoring(MagicMock(),tmp_path).degraded
 
 
+@pytest.mark.asyncio
+async def test_degraded_marker_clears_once_storage_answers(tmp_path):
+    (tmp_path / 'monitoring-degraded').touch()
+    monitor = Monitoring(MagicMock(), tmp_path)
+    assert monitor.degraded
+    await monitor.start()
+    assert monitor.mark_healthy() and not monitor.degraded
+    await monitor.stop()
+    assert not (tmp_path / 'monitoring-degraded').exists()
+    assert not Monitoring(MagicMock(), tmp_path).degraded
+
+
+def test_degraded_state_stays_while_events_wait_or_the_spool_fails(tmp_path):
+    monitor = Monitoring(MagicMock(), tmp_path)
+    monitor.mark_degraded()
+    monitor.emit(str(uuid.uuid4()), 'admitted')
+    assert not monitor.mark_healthy() and monitor.degraded
+    monitor.pending.clear()
+    monitor.spool_disabled = True
+    assert not monitor.mark_healthy() and monitor.degraded
+
+
+@pytest.mark.asyncio
+async def test_written_event_after_an_outage_clears_degraded(tmp_path):
+    from mysql.connector.errors import InterfaceError
+    storage = MagicMock()
+    storage.event.side_effect = [InterfaceError(errno=2003, msg='refused'), None]
+    monitor = Monitoring(storage, tmp_path)
+    await monitor.start()
+    monitor.emit(str(uuid.uuid4()), 'completed', outcome='completed')
+    await asyncio.wait_for(monitor.queue.join(), 3)
+    assert monitor.retries == 1 and not monitor.degraded
+    await monitor.stop()
+    assert not (tmp_path / 'monitoring-degraded').exists()
+
+
 def test_existing_container_volume_becomes_private(tmp_path):
     tmp_path.chmod(0o755)
     Monitoring(MagicMock(),tmp_path)
