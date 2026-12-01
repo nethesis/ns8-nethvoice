@@ -2,8 +2,9 @@
 Description=Voice agent monitoring retention schedule
 
 [Timer]
-OnBootSec=15min
-OnUnitActiveSec=1h
+OnCalendar=hourly
+RandomizedDelaySec=15m
+FixedRandomDelay=true
 Persistent=true
 
 [Install]

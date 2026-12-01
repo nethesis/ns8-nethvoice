@@ -112,6 +112,14 @@ def test_effective_service_matrix(installation, agents, transcription):
     assert not any('stop' in c or 'enable' in c for c in s.calls)
 
 
+def test_retention_timer_uses_a_calendar_schedule():
+    # Monotonic triggers have no future elapse when apply re-enables the timer on a long-running user manager.
+    timer = dict(line.split('=', 1) for line in (ROOT / 'systemd/user/voice-agent-retention.timer').read_text().splitlines()
+                 if '=' in line)
+    assert timer['OnCalendar'] == 'hourly' and timer['Persistent'] == 'true'
+    assert not {'OnActiveSec', 'OnBootSec', 'OnStartupSec', 'OnUnitActiveSec', 'OnUnitInactiveSec'} & timer.keys()
+
+
 def test_drain_and_key_generation(installation):
     s = installation
     s.env['VOICE_AGENT_ENABLED'] = 'true'
