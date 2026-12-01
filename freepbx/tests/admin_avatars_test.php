@@ -74,6 +74,9 @@ $tests['the account routes of the picture are registered'] = function () use ($a
     foreach (['GET', 'PUT', 'DELETE'] as $method) {
         check((NETHVOICE_ROUTE_RULES["$method /me/avatar"] ?? null) === NETHVOICE_LOOKUP, "$method /me/avatar must be open to every administrator for their own account");
         check(nethvoiceIsDomainOnlyPath('/me/avatar'), 'the picture must belong to accounts of the user domain');
+        foreach (['/freepbx/rest/%6De/avatar', '/freepbx/rest/m%65/avatar', '/freepbx/rest/%61dmins'] as $encoded) {
+            check(nethvoiceIsDomainOnlyPath($encoded), "an encoded path must not skip the domain-only check: $encoded");
+        }
         check(!nethvoiceApiKeyAllows('write', $method, '/me/avatar'), 'an API key must not reach the picture');
     }
 };

@@ -159,6 +159,7 @@ function nethvoicePermissionsFor(array $user): array
 
 function nethvoiceIsDomainOnlyPath(string $path): bool
 {
+    $path = rawurldecode($path);
     $path = str_starts_with($path, '/freepbx/rest/') ? substr($path, strlen('/freepbx/rest')) : $path;
     foreach (NETHVOICE_DOMAIN_ONLY_PATHS as $prefix) {
         if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
