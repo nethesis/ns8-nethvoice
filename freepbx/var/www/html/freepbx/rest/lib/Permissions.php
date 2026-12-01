@@ -54,6 +54,7 @@ const NETHVOICE_ROUTE_RULES = [
     'GET /inboundroutes' => NETHVOICE_LOOKUP,
     'GET /inboundroutes/count' => NETHVOICE_LOOKUP,
     'GET /outboundroutes' => NETHVOICE_LOOKUP,
+    'GET /visualplan' => 'routes',
     'GET /outboundroutes/count' => NETHVOICE_LOOKUP,
     'GET /outboundroutes/supportedLocales' => NETHVOICE_LOOKUP,
     'GET /settings/languages' => NETHVOICE_LOOKUP,
