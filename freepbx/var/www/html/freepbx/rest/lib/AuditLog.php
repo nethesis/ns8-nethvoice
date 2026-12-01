@@ -134,7 +134,8 @@ class AuditLogMiddleware implements MiddlewareInterface
             return null;
         }
 
-        return is_array($body) ? $this->text($body['username'] ?? null) : null;
+        $username = is_array($body) ? ($body['username'] ?? null) : null;
+        return is_string($username) && preg_match('/^[A-Za-z0-9._@-]{1,64}$/D', $username) === 1 ? $username : null;
     }
 
     private function reason(?ResponseInterface $response): ?string
