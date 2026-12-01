@@ -17,6 +17,7 @@ function check($condition, $message) {
 
 class FakeProvider {
     public array $calls = [];
+    public array $batches = [];
     public int $logins = 0;
     public array $responses = [];
     public string $token = 'invented-token';
@@ -29,22 +30,22 @@ class FakeProvider {
         $this->responses['list-groups'] = groups([]);
     }
 
-    public function client(string $url = 'https://users-admin.example.org/api', ?UsersAdminTokenCache $cache = null): UsersAdminClient {
-        return new UsersAdminClient(
-            $url,
-            function () { $this->logins++; return $this->token; },
-            function (string $url, array $payload, string $token) {
-                $handler = substr($url, strrpos($url, '/') + 1);
-                $this->calls[] = [$handler, $payload, $token];
-                $response = $this->responses[$handler] ?? ['status' => 200, 'body' => json_encode(['status' => 'success', 'message' => 'ok'])];
-                if (is_array($response) && array_is_list($response) && is_array($response[0] ?? null)) {
-                    $response = count($response) > 1 ? array_shift($this->responses[$handler]) : $response[0];
-                }
-                if ($response instanceof Throwable) { throw $response; }
-                return $response;
-            },
-            $cache
-        );
+    public function client(string $url = 'https://users-admin.example.org/api', ?UsersAdminTokenCache $cache = null, bool $parallel = false): UsersAdminClient {
+        $send = function (string $url, array $payload, string $token) {
+            $handler = substr($url, strrpos($url, '/') + 1);
+            $this->calls[] = [$handler, $payload, $token];
+            $response = $this->responses[$handler] ?? ['status' => 200, 'body' => json_encode(['status' => 'success', 'message' => 'ok'])];
+            if (is_array($response) && array_is_list($response) && is_array($response[0] ?? null)) {
+                $response = count($response) > 1 ? array_shift($this->responses[$handler]) : $response[0];
+            }
+            if ($response instanceof Throwable) { throw $response; }
+            return $response;
+        };
+        $sendAll = function (array $urls, string $token) use ($send) {
+            $this->batches[] = array_keys($urls);
+            return array_map(fn($url) => $send($url, [], $token), $urls);
+        };
+        return new UsersAdminClient($url, function () { $this->logins++; return $this->token; }, $send, $cache, $parallel ? $sendAll : null);
     }
 
     public function writes(): array {
@@ -817,6 +818,64 @@ $tests['runs every NethVoice cleanup step and reloads once'] = function () {
 
     $events = [];
     check(usersAdminDeleteNethvoiceData('alice', [$step('pbx', true), $step('cti', false)], $reload) === false && end($events) === 'reload', 'a step that reports a failure must fail the cleanup');
+};
+
+$tests['reads the accounts and the groups with one parallel request'] = function () {
+    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
+    try {
+        $provider = new FakeProvider();
+        $provider->responses['list-groups'] = groups([['group' => 'domain admins', 'users' => ['Bob']], ['group' => 'nethvoice3-users', 'users' => ['alice']], ['group' => 'nethvoice3-members', 'users' => ['alice', 'carol']]]);
+        $sequential = usersAdminListAccounts($provider->client());
+        $provider->calls = [];
+        $parallel = usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true));
+        check($sequential[0] === 200 && $parallel === $sequential, 'the parallel list must match the sequential one: ' . json_encode($parallel));
+        check($provider->batches === [['list-users', 'list-groups']] && $provider->handlers() === ['list-users', 'list-groups'], 'unexpected requests: ' . json_encode([$provider->batches, $provider->handlers()]));
+
+        foreach ([reply(500, ''), ['status' => 0, 'body' => ''], reply(200, ['status' => 'failure'])] as $response) {
+            $provider->responses['list-users'] = $response;
+            check(usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true)) === usersAdminError(502, 'provider_error'), 'a bad parallel list must be a provider error: ' . json_encode($response));
+        }
+        $failing = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', fn() => reply(200, ''), null, function () { throw new RuntimeException('connection refused'); });
+        check(usersAdminListAccounts($failing) === usersAdminError(502, 'provider_error'), 'a failing transport must be a provider error');
+        $partial = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', fn() => reply(200, ''), null, fn() => ['list-users' => reply(200, ['status' => 'success', 'users' => [['user' => 'alice']]])]);
+        check(usersAdminListAccounts($partial)[1] === [['username' => 'alice', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => null, 'admin_access' => null, 'member' => null]], 'a missing groups answer must leave the roles unknown');
+
+        $provider = new FakeProvider();
+        $provider->token = '';
+        check(usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true))[0] === 503 && $provider->batches === [], 'nothing must be sent without a token');
+    } finally {
+        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
+    }
+};
+
+$tests['logs in again once when the provider refuses the reused token of a parallel request'] = function () {
+    $directory = tempDirectory();
+    $file = "$directory/users-admin-token.json";
+    $provider = new FakeProvider();
+    $cache = fn() => new UsersAdminTokenCache($file, 'key-a');
+    usersAdminListAccounts($provider->client('https://users-admin.example.org/api', $cache(), true));
+    $provider->calls = [];
+    $provider->batches = [];
+    $provider->token = 'renewed-token';
+    $provider->responses['list-users'] = [reply(401, ['code' => 401, 'message' => 'Token is expired']), $provider->responses['list-users']];
+    $provider->responses['list-groups'] = [reply(401, ['code' => 401, 'message' => 'Token is expired']), $provider->responses['list-groups']];
+    $result = usersAdminListAccounts($provider->client('https://users-admin.example.org/api', $cache(), true));
+    check($result[0] === 200 && count($result[1]) === 4, 'the list must succeed after a new login: ' . json_encode($result));
+    check($provider->logins === 2, 'one new login expected, got ' . $provider->logins);
+    check($provider->batches === [['list-users', 'list-groups'], ['list-users', 'list-groups']], 'unexpected batches: ' . json_encode($provider->batches));
+    check(array_column($provider->calls, 2) === ['invented-token', 'invented-token', 'renewed-token', 'renewed-token'], 'unexpected tokens');
+
+    $provider->calls = [];
+    $provider->batches = [];
+    $provider->responses['list-groups'] = [reply(403, ['code' => 403]), groups([])];
+    check(usersAdminListAccounts($provider->client('https://users-admin.example.org/api', $cache(), true))[0] === 200, 'the list must succeed');
+    check($provider->batches === [['list-users', 'list-groups'], ['list-groups']] && $provider->logins === 3, 'only the refused request must be sent again: ' . json_encode($provider->batches));
+
+    $provider->batches = [];
+    $provider->responses['list-groups'] = reply(401, ['code' => 401]);
+    usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true));
+    check($provider->batches === [['list-users', 'list-groups']] && $provider->logins === 4, 'a token that is not cached must not be renewed');
+    removeDirectory($directory);
 };
 
 $failures = 0;

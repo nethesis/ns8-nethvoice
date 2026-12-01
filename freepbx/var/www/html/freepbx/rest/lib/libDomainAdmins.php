@@ -324,8 +324,9 @@ class DomainAdmins
                 'locked' => is_bool($user['locked'] ?? null) ? $user['locked'] : null,
             ], $users)];
         }
-        $groups = usersAdminGroups($this->client);
-        $users = $groups === null ? null : $this->domainUsers();
+        $results = $this->client->callAll(['list-groups', 'list-users']);
+        $groups = usersAdminParseGroups($results['list-groups']);
+        $users = $groups === null ? null : $this->parseUsers($results['list-users']);
         return $users === null ? null : ['groups' => $groups, 'users' => $users];
     }
 
@@ -1007,7 +1008,11 @@ class DomainAdmins
 
     private function domainUsers(): ?array
     {
-        $result = $this->client->call('list-users');
+        return $this->parseUsers($this->client->call('list-users'));
+    }
+
+    private function parseUsers(array $result): ?array
+    {
         if (!usersAdminSucceeded($result) || !is_array($result['data']['users'] ?? null)) {
             return null;
         }

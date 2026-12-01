@@ -91,7 +91,7 @@ class UsersAdminClient
     private ?string $token = null;
     private bool $tokenFromCache = false;
 
-    public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null)
+    public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null, private $multiTransport = null)
     {
     }
 
@@ -132,6 +132,48 @@ class UsersAdminClient
         return $result;
     }
 
+    public function callAll(array $handlers): array
+    {
+        if ($this->multiTransport === null) {
+            $results = [];
+            foreach ($handlers as $handler) {
+                $results[$handler] = $this->call($handler);
+            }
+            return $results;
+        }
+        $results = $this->sendAll($handlers);
+        $rejected = array_keys(array_filter($results, fn($result) => in_array($result['status'], [401, 403], true)));
+        if ($this->tokenFromCache && $rejected) {
+            $this->tokenCache->drop();
+            $this->tokenFromCache = false;
+            $this->token = $this->login();
+            $results = array_replace($results, $this->sendAll($rejected));
+        }
+        return $results;
+    }
+
+    private function sendAll(array $handlers): array
+    {
+        $token = $this->token();
+        if ($token === '') {
+            return array_fill_keys($handlers, ['status' => 0, 'data' => null]);
+        }
+        $urls = [];
+        foreach ($handlers as $handler) {
+            $urls[$handler] = $this->url . '/' . $handler;
+        }
+        try {
+            $responses = ($this->multiTransport)($urls, $token);
+        } catch (\Throwable $e) {
+            $responses = [];
+        }
+        $results = [];
+        foreach ($handlers as $handler) {
+            $results[$handler] = $this->decode($handler, is_array($responses) ? ($responses[$handler] ?? null) : null);
+        }
+        return $results;
+    }
+
     private function send(string $handler, array $payload): array
     {
         $token = $this->token();
@@ -143,6 +185,11 @@ class UsersAdminClient
         } catch (\Throwable $e) {
             $result = null;
         }
+        return $this->decode($handler, $result);
+    }
+
+    private function decode(string $handler, $result): array
+    {
         $status = is_array($result) && is_int($result['status'] ?? null) ? $result['status'] : 0;
         $body = is_array($result) && is_string($result['body'] ?? null) ? $result['body'] : '';
         $data = json_decode($body, true);
@@ -164,11 +211,43 @@ function usersAdminCurlTransport(string $url, array $payload, string $token): ar
     return ['status' => $status, 'body' => is_string($body) ? $body : ''];
 }
 
+function usersAdminCurlMultiTransport(array $urls, string $token): array
+{
+    $multi = curl_multi_init();
+    $handles = [];
+    foreach ($urls as $key => $url) {
+        $ch = curl_init($url);
+        setUserPortalCurlDefaults($ch, ['Content-Type: application/json', 'Authorization: Bearer ' . $token]);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, '{}');
+        curl_multi_add_handle($multi, $ch);
+        $handles[$key] = $ch;
+    }
+    do {
+        $code = curl_multi_exec($multi, $running);
+        if ($running && curl_multi_select($multi, 1.0) === -1) {
+            usleep(1000);
+        }
+    } while ($running && $code === CURLM_OK);
+    $errors = [];
+    while (($info = curl_multi_info_read($multi)) !== false) {
+        $errors[spl_object_id($info['handle'])] = $info['result'];
+    }
+    $results = [];
+    foreach ($handles as $key => $ch) {
+        $failed = ($errors[spl_object_id($ch)] ?? -1) !== CURLE_OK;
+        $body = $failed ? '' : curl_multi_getcontent($ch);
+        $results[$key] = ['status' => $failed ? 0 : (int) curl_getinfo($ch, CURLINFO_HTTP_CODE), 'body' => is_string($body) ? $body : ''];
+        curl_multi_remove_handle($multi, $ch);
+    }
+    curl_multi_close($multi);
+    return $results;
+}
+
 function usersAdminDefaultClient(): UsersAdminClient
 {
     $url = getUserPortalUrl();
     $key = hash_hmac('sha256', $url . "\n" . (string) ($_ENV['REDIS_USER'] ?? ''), (string) ($_ENV['REDIS_PASSWORD'] ?? ''));
-    return new UsersAdminClient($url, 'getToken', 'usersAdminCurlTransport', new UsersAdminTokenCache(USERS_ADMIN_TOKEN_CACHE, $key));
+    return new UsersAdminClient($url, 'getToken', 'usersAdminCurlTransport', new UsersAdminTokenCache(USERS_ADMIN_TOKEN_CACHE, $key), 'usersAdminCurlMultiTransport');
 }
 
 function usersAdminRunSynchronization(): array
@@ -349,7 +428,11 @@ function usersAdminOwnGroups(?string $prefix): array
 
 function usersAdminGroups(UsersAdminClient $client): ?array
 {
-    $result = $client->call('list-groups');
+    return usersAdminParseGroups($client->call('list-groups'));
+}
+
+function usersAdminParseGroups(array $result): ?array
+{
     if (!usersAdminSucceeded($result) || !is_array($result['data']['groups'] ?? null)) {
         return null;
     }
@@ -413,11 +496,12 @@ function usersAdminListAccounts(UsersAdminClient $client): array
     if ($unavailable !== null) {
         return $unavailable;
     }
-    $result = $client->call('list-users');
+    $results = $client->callAll(['list-users', 'list-groups']);
+    $result = $results['list-users'];
     if (!usersAdminSucceeded($result) || !is_array($result['data']['users'] ?? null)) {
         return usersAdminError(502, 'provider_error');
     }
-    $groups = usersAdminGroups($client);
+    $groups = usersAdminParseGroups($results['list-groups']);
     $roles = $groups === null ? null : usersAdminRoles($groups, usersAdminGroupPrefix());
     $members = $groups === null ? null : usersAdminInstanceMembers($client, true, $groups);
     $accounts = [];

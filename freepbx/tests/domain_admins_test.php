@@ -32,6 +32,8 @@ function users(array $users): array {
 class Fixture {
     public PDO $db;
     public array $calls = [];
+    public array $batches = [];
+    public bool $parallel = false;
     public array $portalCalls = [];
     public array $responses = [];
     public array $accounts = [];
@@ -79,11 +81,16 @@ class Fixture {
     }
 
     public function admins(): DomainAdmins {
-        $client = new UsersAdminClient($this->url, fn() => $this->token, function (string $url, array $payload, string $token) {
+        $send = function (string $url, array $payload, string $token) {
             $handler = substr($url, strrpos($url, '/') + 1);
             $this->calls[] = [$handler, $payload];
             return $this->responses[$handler] ?? reply(200, ['status' => 'success', 'message' => 'ok']);
-        });
+        };
+        $sendAll = function (array $urls, string $token) use ($send) {
+            $this->batches[] = array_keys($urls);
+            return array_map(fn($url) => $send($url, [], $token), $urls);
+        };
+        $client = new UsersAdminClient($this->url, fn() => $this->token, $send, null, $this->parallel ? $sendAll : null);
         $portal = $this->url === '' ? null : function (string $handler, array $payload, string $token) {
             $this->portalCalls[] = [$handler, $payload, $token];
             if ($this->portalFailure !== null) {
@@ -432,6 +439,34 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     check($data['domain_groups'][1] === ['permission' => 'full_access', 'group' => 'nethvoice3-admins', 'exists' => null, 'members' => null], 'unreadable groups must be unknown');
     $f->url = '';
     check($f->admins()->overview('Bob')[1]['reason'] === 'external', 'no users-admin must mean external');
+    $f->cleanup();
+};
+
+$tests['Admin control reads the groups and the users of the domain with one parallel request'] = function () {
+    $f = new Fixture();
+    $f->responses['list-users'] = users(['alice', 'Bob', 'carol', 'dave', 'administrator', 'erin', ['user' => 'gina', 'locked' => true]]);
+    $f->responses['list-groups'] = groups([
+        ['group' => 'domain admins', 'description' => '', 'users' => ['Bob', 'administrator']],
+        ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['alice', 'dave', 'gina']],
+        ['group' => 'nethvoice3-admins', 'description' => '', 'users' => ['erin']],
+    ]);
+    $sequential = $f->admins()->overview('Bob');
+    $f->calls = [];
+    $f->parallel = true;
+    $parallel = $f->admins()->overview('Bob');
+    check($sequential[0] === 200 && $sequential[1]['manageable'] === true && $parallel === $sequential, 'the parallel overview must match the sequential one: ' . json_encode($parallel));
+    check($f->batches === [['list-groups', 'list-users']] && array_column($f->calls, 0) === ['list-groups', 'list-users'], 'unexpected requests: ' . json_encode([$f->batches, $f->calls]));
+
+    foreach (['list-groups', 'list-users'] as $failing) {
+        $saved = $f->responses[$failing];
+        $f->responses[$failing] = reply(500, ['code' => 500]);
+        $f->parallel = false;
+        $sequential = $f->admins()->overview('Bob');
+        $f->parallel = true;
+        $parallel = $f->admins()->overview('Bob');
+        check($parallel[1]['reason'] === 'unavailable' && $parallel === $sequential, "a failing $failing must make the overview unavailable as before: " . json_encode($parallel));
+        $f->responses[$failing] = $saved;
+    }
     $f->cleanup();
 };
 
