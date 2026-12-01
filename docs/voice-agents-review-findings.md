@@ -183,3 +183,44 @@ The [reviewer’s follow-up at `2db7eb81`](https://github.com/nethesis/ns8-nethv
 The remaining matching-image gates include clone and restore (I6/S2), browser checks (U6–U8/R7), SIP media and signing (I3/L4/L5/R12/R15/S5/A5), and sustained mixed-load and cleanup checks (I9/L11–L15/A18–A20). R4 requires evidence if the historical sideband disconnect recurs. R5 and R8 need repeated failure cases. A4 records socket sampling on two updates. K5 used one valid key.
 
 Disabled VisualPlan saves require native-output validation (R7). The cluster-admin link depends on a trusted origin from NS8 (A13), and both help URLs still depend on manual publication (U5). A21 tracks caller identity and dependency integrity. I14, I18 and K8 retain their agreed deferrals.
+
+## Makako matching-image retest
+
+The published `voice_agents` build for `05b47bf2` was installed on
+`makako/nethvoice70` on 2026-12-01. The 273-second update replaced the local
+FreePBX override with the published image, preserved 19 routes and all 190
+then-published agent versions, and left 17 running containers with zero
+restarts. The first call to the pre-published disposable agent reached
+Satellite before a manual reload. Chat and Monitoring passed. The rollback
+images and native database and configuration archives were verified.
+[CI image publication](https://github.com/nethesis/ns8-nethvoice/actions/runs/46669554012)
+
+| Findings | Caller-side results on `05b47bf2` |
+| --- | --- |
+| A22 | One of three callers heard a goodbye and disconnected with `ended_by_agent` and no colleague invite. The other two stayed connected. The provider recognized one of those two farewells without invoking the hangup tool. |
+| L14 | Asterisk acknowledged the initial fixed question and one reminder in all three farewell calls. The reminder acknowledgements arrived 9.76–10.24 seconds after the initial acknowledgements. Waveform and short-window speech evidence confirmed both questions on one caller recording. One of three split-turn calls delivered the reason privately without asking again. |
+| I9, L11 | At cap two, both overflow callers heard the busy prompt and recorded `capacity_exceeded`. Both admitted callers completed and answered, with one verified welcome. At temporary cap four, all 18 callers across three two-call and three four-call batches stayed connected and heard the requested reply. Sixteen of the 20 admitted calls across both tests matched the welcome. All four unmatched recordings contained audible speech and had both a provider startup signal and Asterisk writer acceptance. No tested call recorded a media-backpressure outcome. The welcome remains intermittent. |
+| L6, R13 | Sequential VAD and continuous-mode first audio was 2592, 2991, 2979 and 3251 ms. All four callers heard one welcome. The 3251 ms sample p95 missed the three-second gate, so the 40-call qualification run was deferred. |
+| A24, I3 | The read-only check of extension 204 found no eligible physical proxy/SRTP contact. No further real handset call was placed. SIP Realtime stayed lab-gated and disabled on Makako. |
+
+The follow-up build for `1e61d0ca` includes the explicit farewell guidance in
+the answer to the reason tool. The 256-second upgrade again preserved the 19
+routes and all 196 then-published versions. The matching FreePBX and Satellite
+images passed the first routed call before a manual reload, and the chat
+listeners and public XMPP WebSocket passed.
+[Follow-up CI image publication](https://github.com/nethesis/ns8-nethvoice/actions/runs/46680187043)
+
+- **A22 remains intermittent.** One of four callers heard a goodbye and
+  disconnected with `ended_by_agent` and zero colleague invites. The other
+  three remained connected through the 15-second deadline. The synthetic
+  transcript summary recognized the farewell only on the successful call.
+- **L14 remains partial.** Asterisk confirmed the initial question and one
+  reminder for all four calls, with 9.78–9.85 seconds between acknowledgements.
+  The caller waveform matched both packaged questions in two recordings.
+  The word-aligned control verified one question in its recording. None of the
+  three split-turn calls delivered the reason privately to the colleague.
+- **The welcome mismatch remains open.** In three two-caller control batches
+  with synthetic debug transcription enabled, all six provider opening
+  transcripts and caller recordings matched the configured welcome. All
+  callers stayed connected and completed. Five repeated the requested phrase.
+  The earlier welcome mismatch did not recur in this control.
