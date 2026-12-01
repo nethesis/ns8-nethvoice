@@ -220,18 +220,20 @@ class Storage:
         with database('monitor') as db:
             record_event(db, event)
 
-    def health(self, values):
+    def health(self, values) -> bool:
         with database('monitor') as db:
             with db.cursor() as cursor:
                 cursor.execute('INSERT INTO asteriskcdrdb.voice_agent_runtime_health '
-                    '(singleton,observed_at,ari_connected,active_calls,degraded,spool_writable,queue_depth,pending_bytes,oldest_pending_seconds,dropped,retries,invalid_webhook_signatures,last_write_at) '
-                    'VALUES (1,NOW(6),%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE '
+                    '(singleton,observed_at,ari_connected,active_calls,degraded,confirmed_delivery_gap,historical_delivery_warning,spool_writable,queue_depth,pending_bytes,oldest_pending_seconds,dropped,retries,invalid_webhook_signatures,last_write_at) '
+                    'VALUES (1,NOW(6),%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE '
                     'observed_at=VALUES(observed_at),ari_connected=VALUES(ari_connected),active_calls=VALUES(active_calls),'
-                    'degraded=VALUES(degraded),spool_writable=VALUES(spool_writable),queue_depth=VALUES(queue_depth),pending_bytes=VALUES(pending_bytes),'
-                    'oldest_pending_seconds=VALUES(oldest_pending_seconds),dropped=VALUES(dropped),retries=VALUES(retries),invalid_webhook_signatures=VALUES(invalid_webhook_signatures),last_write_at=VALUES(last_write_at)',
-                    (values['ari_connected'],values['active_calls'],values['degraded'],values['spool_writable'],values['queue_depth'],values['pending_bytes'],
+                    'confirmed_delivery_gap=(confirmed_delivery_gap OR VALUES(confirmed_delivery_gap)),'
+                    'degraded=VALUES(degraded),historical_delivery_warning=VALUES(historical_delivery_warning),spool_writable=VALUES(spool_writable),queue_depth=VALUES(queue_depth),pending_bytes=VALUES(pending_bytes),'
+                    'oldest_pending_seconds=VALUES(oldest_pending_seconds),dropped=VALUES(dropped),retries=VALUES(retries),invalid_webhook_signatures=VALUES(invalid_webhook_signatures),last_write_at=VALUES(last_write_at) RETURNING confirmed_delivery_gap',
+                    (values['ari_connected'],values['active_calls'],values['degraded'],values['confirmed_delivery_gap'],values['historical_delivery_warning'],values['spool_writable'],values['queue_depth'],values['pending_bytes'],
                      values['oldest_pending_seconds'],values['dropped'],values['retries'],values['invalid_webhook_signatures'],
                      datetime.fromisoformat(values['last_write_at']).replace(tzinfo=None) if values['last_write_at'] else None))
+                return bool(cursor.fetchone()[0])
 
     def transcript(self, turn):
         with database('monitor') as db:
@@ -255,10 +257,11 @@ class Storage:
                 with db.cursor() as cursor:
                     cursor.execute("UPDATE asteriskcdrdb.voice_agent_runs SET trace_status='partial' WHERE run_id IN (" + ','.join(['%s']*len(ids)) + ") AND monitoring_version=2", tuple(ids))
 
-    def recover(self):
+    def recover(self, cutoff=None):
         # A native handoff outcome may precede the final trace summary.
         # Preserve that outcome while making the interrupted trace explicit.
-        cutoff = datetime.now(timezone.utc).replace(tzinfo=None)
+        if cutoff is None:
+            cutoff = datetime.now(timezone.utc).replace(tzinfo=None)
         with database('monitor') as db:
             with db.cursor() as cursor:
                 cursor.execute("UPDATE asteriskcdrdb.voice_agent_runs SET trace_status='partial' WHERE trace_status='recording' AND monitoring_version=2 AND started_at<%s", (cutoff,))

@@ -66,6 +66,13 @@ final class Schema
                 self::seedTools($db);
                 $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=8 WHERE singleton=1');
             }
+            if ($version<9) {
+                $db->exec('ALTER TABLE asteriskcdrdb.voice_agent_runtime_health
+                    ADD COLUMN IF NOT EXISTS historical_delivery_warning TINYINT(1) NOT NULL DEFAULT 0,
+                    ADD COLUMN IF NOT EXISTS confirmed_delivery_gap TINYINT(1) NOT NULL DEFAULT 0');
+                $db->exec('UPDATE asteriskcdrdb.voice_agent_runtime_health SET confirmed_delivery_gap=1 WHERE dropped>0');
+                $db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=9 WHERE singleton=1');
+            }
             self::directoryViews($db);
             RecentCallerViews::install($db);
         } finally {
@@ -84,7 +91,7 @@ final class Schema
         }
         $version=$db->query("SELECT schema_version FROM $marker WHERE singleton=1")->fetchColumn();
         if ($version===false && count($objects)===1) return 0; // Interrupted immediately after CREATE.
-        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8'],true)) throw new \RuntimeException('unsupported_schema_version');
+        if ($version===false || !in_array((string)$version,['0','1','2','3','4','5','6','7','8','9'],true)) throw new \RuntimeException('unsupported_schema_version');
         return (int)$version;
     }
 

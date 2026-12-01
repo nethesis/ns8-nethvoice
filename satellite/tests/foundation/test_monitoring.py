@@ -36,20 +36,24 @@ async def test_degraded_marker_clears_once_storage_answers(tmp_path):
     monitor = Monitoring(MagicMock(), tmp_path)
     assert monitor.degraded
     await monitor.start()
-    assert monitor.mark_healthy() and not monitor.degraded
+    await monitor.archive_legacy_marker()
+    assert not monitor.degraded
     await monitor.stop()
     assert not (tmp_path / 'monitoring-degraded').exists()
     assert not Monitoring(MagicMock(), tmp_path).degraded
 
 
-def test_degraded_state_stays_while_events_wait_or_the_spool_fails(tmp_path):
+@pytest.mark.asyncio
+async def test_degraded_state_stays_while_events_wait_or_the_spool_fails(tmp_path):
+    (tmp_path / 'monitoring-degraded').touch()
     monitor = Monitoring(MagicMock(), tmp_path)
-    monitor.mark_degraded()
     monitor.emit(str(uuid.uuid4()), 'admitted')
-    assert not monitor.mark_healthy() and monitor.degraded
+    await monitor.archive_legacy_marker()
+    assert monitor.degraded
     monitor.pending.clear()
     monitor.spool_disabled = True
-    assert not monitor.mark_healthy() and monitor.degraded
+    await monitor.archive_legacy_marker()
+    assert monitor.degraded
 
 
 @pytest.mark.asyncio
@@ -183,3 +187,125 @@ async def test_slow_monitoring_database_leaves_spool_and_default_executor_availa
         await monitor.stop()
     assert [call.args[0]['event_type'] for call in storage.event.call_args_list] == ['admitted', 'completed']
     assert not list(tmp_path.glob('*.json'))
+
+
+@pytest.mark.asyncio
+async def test_idle_runtime_recovers_legacy_warning_and_later_outage(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    from voice_agent.runtime import Runtime
+
+    monkeypatch.setenv('VOICE_AGENT_EVENT_DIR', str(tmp_path))
+    (tmp_path / 'monitoring-degraded').touch()
+    sleep = asyncio.sleep
+
+    async def short_sleep(seconds):
+        await sleep(.01 if seconds in (10, 15) else seconds)
+
+    monkeypatch.setattr(asyncio, 'sleep', short_sleep)
+    available = threading.Event()
+    available_health = []
+    storage = MagicMock()
+
+    def check_database(*args):
+        if not available.is_set():
+            raise ConnectionRefusedError()
+
+    def publish_health(health):
+        check_database()
+        available_health.append(health['degraded'])
+
+    storage.health.side_effect = publish_health
+    storage.recover.side_effect = storage.expire_pending.side_effect = check_database
+    runtime = Runtime(storage, AsyncMock())
+    await runtime.start()
+    try:
+        async with asyncio.timeout(2):
+            while storage.recover.call_count < 2:
+                await sleep(.005)
+        assert runtime.monitoring.degraded
+        assert (tmp_path / 'monitoring-degraded').exists()
+        available.set()
+        async with asyncio.timeout(2):
+            while False not in available_health:
+                await sleep(.005)
+        assert (tmp_path / 'monitoring-degraded.history').exists()
+        assert runtime.monitoring.health()['historical_delivery_warning']
+        assert not (tmp_path / 'monitoring-degraded').exists()
+        assert storage.recover.call_count >= 2
+        assert len({call.args[0] for call in storage.recover.call_args_list}) == 1
+        available.clear()
+        async with asyncio.timeout(2):
+            while 'maintenance' not in runtime.monitoring.failed_checks:
+                await sleep(.005)
+        assert runtime.monitoring.health()['degraded']
+        available_health.clear()
+        available.set()
+        async with asyncio.timeout(2):
+            while False not in available_health:
+                await sleep(.005)
+        assert not runtime.monitoring.health()['degraded']
+    finally:
+        await runtime.stop()
+    restarted_health = Monitoring(storage, tmp_path).health()
+    assert restarted_health['historical_delivery_warning'] and not restarted_health['degraded']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('restart', [False, True])
+async def test_retryable_database_failure_recovers_after_spool_replay(tmp_path, restart):
+    from mysql.connector.errors import InterfaceError
+
+    store = MagicMock()
+    store.event.side_effect = InterfaceError(errno=2003, msg='connection refused')
+    monitor = Monitoring(store, tmp_path)
+    await monitor.start()
+    try:
+        assert monitor.emit(str(uuid.uuid4()), 'admitted')
+        async with asyncio.timeout(2):
+            while not monitor.retries:
+                await asyncio.sleep(.01)
+        assert monitor.health()['degraded']
+        assert len(list(tmp_path.glob('*.json'))) == 1
+        if restart:
+            await monitor.stop()
+            assert not (tmp_path / 'monitoring-gap').exists()
+            monitor = Monitoring(store, tmp_path)
+            await monitor.start()
+            assert monitor.health()['degraded']
+        store.event.side_effect = None
+        await asyncio.wait_for(monitor.queue.join(), 2)
+        assert not monitor.health()['degraded']
+        assert not list(tmp_path.glob('*.json'))
+    finally:
+        await monitor.stop()
+
+
+@pytest.mark.asyncio
+async def test_isolated_invalid_event_persists_delivery_gap_before_shutdown(tmp_path):
+    monitor = Monitoring(MagicMock(), tmp_path)
+    await monitor.start()
+    try:
+        assert not monitor.emit(str(uuid.uuid4()), 'invalid-event')
+        async with asyncio.timeout(1):
+            while not (tmp_path / 'monitoring-gap').exists():
+                await asyncio.sleep(.01)
+        assert Monitoring(MagicMock(), tmp_path).degraded
+    finally:
+        await monitor.stop()
+
+
+@pytest.mark.asyncio
+async def test_spool_failure_remains_visible_after_database_recovers(tmp_path, monkeypatch):
+    monitor = Monitoring(MagicMock(), tmp_path)
+    def full_disk(_event):
+        raise OSError('spool full')
+    monkeypatch.setattr(monitor, '_persist', full_disk)
+    await monitor.start()
+    try:
+        monitor.emit(str(uuid.uuid4()), 'admitted')
+        await asyncio.wait_for(monitor.queue.join(), 1)
+        health = monitor.health()
+        assert health['degraded'] and not health['spool_writable']
+        assert health['last_write_at'] is not None
+    finally:
+        await monitor.stop()

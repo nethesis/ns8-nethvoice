@@ -1,6 +1,7 @@
 """Bounded metadata outbox. Spooling and DB retries never block the audio loop."""
 import asyncio
 import json
+import logging
 import os
 import re
 import uuid
@@ -95,7 +96,10 @@ class Monitoring:
         self.storage = storage
         self.queue = asyncio.Queue(maxsize=MAX_PENDING)
         self.spool_queue = asyncio.Queue(maxsize=MAX_PENDING)
-        self.degraded = False
+        self.delivery_gap = False
+        self.failed_checks = set()
+        self.legacy_marker = False
+        self.historical_delivery_warning = False
         self.spool_disabled = False
         self.worker = self.spool_worker = self.retention_worker = None
         self._disk_executor = self._db_executor = None
@@ -103,7 +107,9 @@ class Monitoring:
         if self.directory:
             self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.directory.chmod(0o700)
-            self.degraded = (self.directory / 'monitoring-degraded').exists()
+            self.delivery_gap = (self.directory / 'monitoring-gap').exists()
+            self.legacy_marker = (self.directory / 'monitoring-degraded').exists()
+            self.historical_delivery_warning = (self.directory / 'monitoring-degraded.history').exists()
         self.pending, self.ready = {}, {}
         self.pending_bytes = 0
         self.dropped = self.retries = 0
@@ -124,7 +130,8 @@ class Monitoring:
                 path.unlink(missing_ok=True)
             else:
                 try:
-                    runs.add(str(uuid.UUID(path.read_text())))
+                    run = path.read_text()
+                    runs.add(str(uuid.UUID(run)) if run else '')
                 except (ValueError, UnicodeError):
                     pass
         return runs
@@ -181,7 +188,11 @@ class Monitoring:
                 self._disk_executor.shutdown(wait=False, cancel_futures=True)
                 self._disk_executor = None
                 raise
-            self.degraded |= bad or bool(gaps)
+            self.delivery_gap |= bad or bool(gaps)
+            if self.delivery_gap:
+                await asyncio.get_running_loop().run_in_executor(self._disk_executor, self._persist_marker)
+            if loaded:
+                self.failed_checks.add('replay')
             for event in sorted(loaded, key=lambda item: item['occurred_at']):
                 if event['event_id'] not in self.pending:
                     self._enqueue(event)
@@ -200,30 +211,34 @@ class Monitoring:
             try:
                 await loop.run_in_executor(self._disk_executor, self._prune_rejected)
             except OSError:
-                self.mark_degraded()
+                self.failed_checks.add('quarantine')
+            else:
+                self.failed_checks.discard('quarantine')
 
-    def mark_degraded(self):
-        self.degraded = True
+    @property
+    def degraded(self):
+        return self.delivery_gap or self.spool_disabled or self.legacy_marker or bool(self.failed_checks)
 
-    def mark_healthy(self):
-        """Clear a past failure once storage answers and no event waits for it.
+    def mark_gap(self):
+        if not self.delivery_gap:
+            self.delivery_gap = True
+            if self.directory and self._disk_executor:
+                self._disk_executor.submit(self._persist_marker)
 
-        Runs that lost events keep their own trace gap, so the global state only
-        reports what is still wrong. Returns whether the state changed."""
-        if not self.degraded or self.spool_disabled or self.pending:
-            return False
-        self.degraded = False
-        if self.directory and self._disk_executor:
+    async def archive_legacy_marker(self):
+        # Older releases used one empty marker for both outages and lost events.
+        # Keep the evidence, and retire the active warning after successful checks and replay.
+        if self.legacy_marker and not self.failed_checks and not self.pending and not self.spool_disabled:
+            marker = self.directory / 'monitoring-degraded'
             try:
-                self._disk_executor.submit(self._clear_marker)
-            except RuntimeError:
+                await asyncio.get_running_loop().run_in_executor(
+                    self._disk_executor, marker.replace, self.directory / 'monitoring-degraded.history')
+            except FileNotFoundError:
                 pass
-        return True
-
-    def _clear_marker(self):
-        # A failure after the submit writes the marker again before stopping.
-        if not self.degraded:
-            (self.directory / 'monitoring-degraded').unlink(missing_ok=True)
+            except OSError:
+                return
+            self.historical_delivery_warning = True
+            self.legacy_marker = False
 
     def _enqueue(self, event):
         ident = event['event_id']
@@ -248,14 +263,14 @@ class Monitoring:
             validate_event(event)
         except (ValueError, TypeError, KeyError, AttributeError):
             self.dropped += 1
-            self.mark_degraded()
+            self.mark_gap()
             return False
         terminal = outcome is not None or kind in ('trace_gap', 'usage_snapshot')
         disk_reserve = MAX_REJECTED if self.directory else 0
         if (len(self.pending) >= MAX_PENDING - disk_reserve - (0 if terminal else RESERVED)
                 or self.pending_bytes + len(json.dumps(event).encode()) + disk_reserve * 36 > MAX_BYTES or self.queue.full()):
             self.dropped += 1
-            self.mark_degraded()
+            self.mark_gap()
             return False
         self._enqueue(event)
         return True
@@ -263,10 +278,6 @@ class Monitoring:
     def _persist(self, event):
         if not self.directory or self.spool_disabled:
             return
-        if self.degraded:
-            marker = self.directory / 'monitoring-degraded'
-            descriptor = os.open(marker, os.O_WRONLY | os.O_CREAT, 0o600)
-            os.close(descriptor)
         path = self.directory / (event['event_id'] + '.json')
         if path.exists():
             return
@@ -289,7 +300,6 @@ class Monitoring:
                 await loop.run_in_executor(self._disk_executor, self._persist, event)
             except Exception:
                 self.spool_disabled = True
-                self.mark_degraded()
             finally:
                 self.ready[event['event_id']].set()
                 self.spool_queue.task_done()
@@ -300,7 +310,6 @@ class Monitoring:
             event = await self.queue.get()
             try:
                 await self.ready[event['event_id']].wait()
-                written = False
                 while True:
                     try:
                         await loop.run_in_executor(self._db_executor, self.storage.event, event)
@@ -309,11 +318,11 @@ class Monitoring:
                         if isinstance(error, DatabaseError) and error.errno not in (
                                 1048, 1264, 1265, 1292, 1366, 1406, 1452, 1644, 3819, 4025):
                             self.retries += 1
-                            self.mark_degraded()
+                            self.failed_checks.add('replay')
                             await asyncio.sleep(1)
                             continue
                         self.dropped += 1
-                        self.mark_degraded()
+                        self.mark_gap()
                         if self.directory:
                             try:
                                 await loop.run_in_executor(self._disk_executor, self._quarantine,
@@ -324,11 +333,10 @@ class Monitoring:
                             self.emit(event['run_id'], 'trace_gap')
                     except Exception:
                         self.retries += 1
-                        self.mark_degraded()
+                        self.failed_checks.add('replay')
                         await asyncio.sleep(1)
                         continue
                     else:
-                        written = True
                         self.last_write = datetime.now(timezone.utc).isoformat()
                         if self.directory:
                             try:
@@ -336,12 +344,11 @@ class Monitoring:
                                 await loop.run_in_executor(self._disk_executor, partial(path.unlink, missing_ok=True))
                             except OSError:
                                 self.spool_disabled = True
-                                self.mark_degraded()
                     self.pending.pop(event['event_id'], None)
                     self.ready.pop(event['event_id'], None)
+                    if not self.pending:
+                        self.failed_checks.discard('replay')
                     self.pending_bytes -= len(json.dumps(event).encode())
-                    if written:
-                        self.mark_healthy()
                     break
             finally:
                 self.queue.task_done()
@@ -349,7 +356,9 @@ class Monitoring:
     def health(self):
         now = datetime.now(timezone.utc)
         oldest = min((datetime.fromisoformat(e['occurred_at']) for e in self.pending.values()), default=now)
-        return {'degraded': self.degraded, 'spool_writable': not self.spool_disabled, 'queue_depth': len(self.pending), 'pending_bytes': self.pending_bytes,
+        return {'degraded': self.degraded, 'confirmed_delivery_gap': self.delivery_gap,
+                'historical_delivery_warning': self.historical_delivery_warning,
+                'spool_writable': not self.spool_disabled, 'queue_depth': len(self.pending), 'pending_bytes': self.pending_bytes,
                 'oldest_pending_seconds': max(0, int((now-oldest).total_seconds())),
                 'dropped': self.dropped, 'retries': self.retries, 'last_write_at': self.last_write}
 
@@ -358,13 +367,13 @@ class Monitoring:
             try:
                 await asyncio.wait_for(self.queue.join(), timeout=5)
             except TimeoutError:
-                self.mark_degraded()
-            if self.directory and self._disk_executor:
-                # The marker on disk follows the state, so the next start reads it.
-                marker = self._persist_marker if self.degraded else self._clear_marker
+                # Events already on disk will be replayed by the next runtime.
+                if not self.directory or self.spool_disabled or any(not item.is_set() for item in self.ready.values()):
+                    self.mark_gap()
+            if self.directory and self.delivery_gap and self._disk_executor:
                 try:
                     loop = asyncio.get_running_loop()
-                    await asyncio.wait_for(loop.run_in_executor(self._disk_executor, marker), 1)
+                    await asyncio.wait_for(loop.run_in_executor(self._disk_executor, self._persist_marker), 1)
                 except (TimeoutError, OSError):
                     pass
         finally:
@@ -380,5 +389,8 @@ class Monitoring:
                 self._disk_executor = self._db_executor = None
 
     def _persist_marker(self):
-        descriptor = os.open(self.directory / 'monitoring-degraded', os.O_WRONLY | os.O_CREAT, 0o600)
-        os.close(descriptor)
+        try:
+            descriptor = os.open(self.directory / 'monitoring-gap', os.O_WRONLY | os.O_CREAT, 0o600)
+            os.close(descriptor)
+        except OSError:
+            logging.getLogger(__name__).warning('Failed to persist monitoring delivery gap')

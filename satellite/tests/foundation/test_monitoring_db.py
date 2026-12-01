@@ -190,3 +190,69 @@ def test_pending_claim_retries_and_conflicts(monitor_database):
         storage.accept(first, provider_id)
     with pytest.raises(ClaimRejected):
         storage.accept(second, str(uuid.uuid4()))
+
+
+@pytest.mark.asyncio
+async def test_recovered_heartbeat_preserves_confirmed_loss_without_a_disk_marker(monitor_database, tmp_path, monkeypatch, caplog):
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    import voice_agent.monitoring as monitoring
+    from voice_agent.runtime import Runtime
+    from voice_agent.storage import Storage
+
+    monkeypatch.setenv('VOICE_AGENT_EVENT_DIR', str(tmp_path))
+    marker = tmp_path / 'monitoring-gap'
+    marker.symlink_to(tmp_path / 'unavailable-mount' / 'gap')
+    with monitor_database('monitor') as db, db.cursor() as cursor:
+        cursor.execute('DELETE FROM asteriskcdrdb.voice_agent_runtime_health WHERE singleton=1')
+
+    def stored_gap():
+        with monitor_database('monitor') as db, db.cursor() as cursor:
+            cursor.execute('SELECT confirmed_delivery_gap FROM asteriskcdrdb.voice_agent_runtime_health WHERE singleton=1')
+            return cursor.fetchone()[0]
+
+    async def tick(runtime):
+        sleep = asyncio.sleep
+
+        async def end_heartbeat(delay):
+            if delay == 15:
+                runtime.stopping = True
+            else:
+                await sleep(delay)
+
+        runtime.stopping = False
+        with patch.object(asyncio, 'sleep', end_heartbeat):
+            await runtime.heartbeat()
+
+    runtime = Runtime(Storage(), AsyncMock())
+    await runtime.monitoring.start()
+    try:
+        # A lost connection alone clears on recovery.
+        with patch.object(runtime.storage, 'health', side_effect=ConnectionRefusedError):
+            await tick(runtime)
+        assert runtime.monitoring.degraded
+        await tick(runtime)
+        assert stored_gap() == 0 and not runtime.monitoring.degraded
+
+        with patch.object(runtime.storage, 'health', side_effect=ConnectionRefusedError):
+            monkeypatch.setattr(monitoring, 'MAX_BYTES', 0)
+            assert not runtime.monitoring.emit(str(uuid.uuid4()), 'admitted')
+            await tick(runtime)
+        assert stored_gap() == 0
+        await tick(runtime)
+        assert stored_gap() == 1
+    finally:
+        await runtime.monitoring.stop()
+    assert not marker.exists() and 'Failed to persist monitoring delivery gap' in caplog.text
+
+    restarted = Runtime(Storage(), AsyncMock())
+    await restarted.monitoring.start()
+    try:
+        await tick(restarted)
+        assert restarted.monitoring.delivery_gap and restarted.monitoring.degraded
+        assert not restarted.monitoring.failed_checks and restarted.monitoring.dropped == 0
+        assert stored_gap() == 1
+    finally:
+        await restarted.monitoring.stop()
+        with monitor_database('monitor') as db, db.cursor() as cursor:
+            cursor.execute('DELETE FROM asteriskcdrdb.voice_agent_runtime_health WHERE singleton=1')

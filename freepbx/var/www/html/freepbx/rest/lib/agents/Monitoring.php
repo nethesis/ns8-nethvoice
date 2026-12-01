@@ -7,7 +7,7 @@ require_once __DIR__.'/Preview.php';
 final class Monitoring
 {
     private \PDO $db;
-    private ?bool $hasNumberColumns=null;
+    private ?int $schemaVersion=null;
     public const PHASES=['snapshot','binding','admission','origination','webhook_wait','routing_context','provider_accept','provider_sideband','provider_answer','media_bridge','media_prepare','provider_start','provider_audio','provider_stream','greeting','response','tool','transfer','fallback','cleanup'];
     public const OUTCOMES=['running','completed','fallback','failed','interrupted','transferred','ended_by_agent'];
     public const TOOLS=['pbx.find_destinations','pbx.find_recent_callers','pbx.transfer','telephony.hangup'];
@@ -108,14 +108,14 @@ final class Monitoring
         return [implode(' AND ',$parts),$args];
     }
     private const RUN_COLUMNS='r.run_id,r.parent_run_id,r.agent_id,a.name AS agent_name,r.workflow_version,r.started_at,r.ended_at,r.outcome,r.error_code,r.monitoring_version,r.provider,r.adapter,r.model,r.duration_ms,r.setup_duration_ms,r.first_output_ms,r.trace_status,r.usage_json,r.usage_complete,(r.outcome=\'running\' AND COALESCE(r.deadline_at,DATE_ADD(r.started_at,INTERVAL 3660 SECOND))<NOW()) AS incomplete';
-    private function hasNumberColumns(): bool
+    private function schemaVersion(): int
     {
         // FreePBX can start before the Satellite apply worker upgrades the schema.
-        return $this->hasNumberColumns ??= (int)$this->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema WHERE singleton=1')->fetchColumn()>=6;
+        return $this->schemaVersion ??= (int)$this->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema WHERE singleton=1')->fetchColumn();
     }
     private function runColumns(): string
     {
-        return self::RUN_COLUMNS.($this->hasNumberColumns()? ',r.caller_number,r.called_number' : ',NULL AS caller_number,NULL AS called_number');
+        return self::RUN_COLUMNS.($this->schemaVersion()>=6? ',r.caller_number,r.called_number' : ',NULL AS caller_number,NULL AS called_number');
     }
     public static function reason(?string $code): ?string
     {
@@ -137,7 +137,7 @@ final class Monitoring
     }
     public function runs(array $query,bool $searchNumbers=false): array
     {
-        $f=self::filters($query); [$where,$args]=self::where($f,searchNumbers:$searchNumbers && $this->hasNumberColumns());
+        $f=self::filters($query); [$where,$args]=self::where($f,searchNumbers:$searchNumbers && $this->schemaVersion()>=6);
         $pageSize=$f['page_size'];
         $offset=($f['page']-1)*$pageSize;
         $fromWhere=' FROM asteriskcdrdb.voice_agent_runs r LEFT JOIN asterisk.voice_agent_agents a ON a.agent_id=r.agent_id WHERE '.$where;
@@ -248,10 +248,13 @@ final class Monitoring
     }
     public function health(): array
     {
-        $row=$this->query('SELECT observed_at,ari_connected,active_calls,degraded,spool_writable,queue_depth,pending_bytes,oldest_pending_seconds,dropped,retries,invalid_webhook_signatures,last_write_at FROM asteriskcdrdb.voice_agent_runtime_health WHERE singleton=1')->fetch(\PDO::FETCH_ASSOC);
+        $delivery=$this->schemaVersion()>=9?'(degraded OR confirmed_delivery_gap) AS degraded,historical_delivery_warning':'degraded,0 AS historical_delivery_warning';
+        $sql='SELECT observed_at,ari_connected,active_calls,'.$delivery.',spool_writable,queue_depth,pending_bytes,'
+            .'oldest_pending_seconds,dropped,retries,invalid_webhook_signatures,last_write_at FROM asteriskcdrdb.voice_agent_runtime_health WHERE singleton=1';
+        $row=$this->query($sql)->fetch(\PDO::FETCH_ASSOC);
         if (!$row) return ['stale'=>true,'observed_at'=>null];
         foreach (['active_calls','queue_depth','pending_bytes','oldest_pending_seconds','dropped','retries','invalid_webhook_signatures'] as $key) $row[$key]=(int)$row[$key];
-        foreach (['ari_connected','degraded','spool_writable'] as $key) $row[$key]=(bool)$row[$key];
+        foreach (['ari_connected','degraded','historical_delivery_warning','spool_writable'] as $key) $row[$key]=(bool)$row[$key];
         $row['stale']=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->getTimestamp()-(new \DateTimeImmutable($row['observed_at'],new \DateTimeZone('UTC')))->getTimestamp()>60;
         return $row;
     }

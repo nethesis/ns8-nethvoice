@@ -302,13 +302,13 @@ class Runtime:
             health.update(ari_connected=bool(self.controller.connected), active_calls=len(self.calls),
                           invalid_webhook_signatures=self.invalid_webhook_signatures)
             try:
-                await asyncio.to_thread(self.storage.health, health)
-                # Storage answers again: a past outage must not stay reported for good.
-                if self.monitoring.mark_healthy():
-                    health.update(self.monitoring.health())
-                    await asyncio.to_thread(self.storage.health, health)
+                persisted_gap = await asyncio.to_thread(self.storage.health, health)
             except Exception:
-                self.monitoring.mark_degraded()
+                self.monitoring.failed_checks.add('heartbeat')
+            else:
+                self.monitoring.failed_checks.discard('heartbeat')
+                if persisted_gap:
+                    self.monitoring.mark_gap()
             await asyncio.sleep(15)
 
     def spawn(self, coroutine, call=None):
@@ -356,14 +356,17 @@ class Runtime:
             await asyncio.shield(asyncio.gather(*self._cleanup_tasks, return_exceptions=True))
 
     async def start(self):
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None)
         try:
-            await asyncio.wait_for(asyncio.to_thread(self.storage.recover), timeout=10)
+            await asyncio.wait_for(asyncio.to_thread(self.storage.recover, cutoff), timeout=10)
         except Exception:
-            self.monitoring.degraded = True
+            self.monitoring.failed_checks.add('maintenance')
+        else:
+            cutoff = None
         await self.monitoring.start()
         await self.transcripts.start()
         await self.controller.start()
-        self.spawn(self.expire_pending())
+        self.spawn(self.expire_pending(cutoff))
         self.spawn(self.heartbeat())
 
     async def stop(self):
@@ -599,7 +602,7 @@ class Runtime:
                 try:
                     await asyncio.wait_for(asyncio.to_thread(self.storage.admit, call, capacity_fallback=True), 3)
                 except Exception:
-                    self.monitoring.mark_degraded()
+                    self.monitoring.mark_gap()
                 # The dialplan resumes at its native fallback after Stasis.
                 call = None
                 await self.controller.continue_channel(channel['id'])
@@ -690,13 +693,19 @@ class Runtime:
             self.admitting.discard(channel['id'])
             self.admissions.pop(channel['id'],None)
 
-    async def expire_pending(self):
+    async def expire_pending(self, recovery_cutoff=None):
         while not self.stopping:
             await asyncio.sleep(10)
             try:
-                await asyncio.wait_for(asyncio.to_thread(self.storage.expire_pending),timeout=5)
+                if recovery_cutoff is not None:
+                    await asyncio.wait_for(asyncio.to_thread(self.storage.recover, recovery_cutoff), timeout=10)
+                    recovery_cutoff = None
+                await asyncio.wait_for(asyncio.to_thread(self.storage.expire_pending), timeout=5)
             except Exception:
-                self.monitoring.degraded=True
+                self.monitoring.failed_checks.add('maintenance')
+            else:
+                self.monitoring.failed_checks.discard('maintenance')
+                await self.monitoring.archive_legacy_marker()
 
     async def duration_notice(self, call, delay):
         await asyncio.sleep(delay)
@@ -813,7 +822,7 @@ class Runtime:
         try:
             await asyncio.wait_for(asyncio.to_thread(self.storage.verify_signing_secret, binding), 5)
         except Exception:
-            self.monitoring.mark_degraded()
+            LOG.warning('Failed to persist SIP signing verification')
 
     async def converse(self, call):
         stage='provider_accept'

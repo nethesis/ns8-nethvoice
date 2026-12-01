@@ -90,7 +90,7 @@ foreach ([1,2,4,9,15,20,27,33] as $boundary) {
     catch (RuntimeException $e) { assert($e->getMessage()==='simulated_interruption'); }
     unset($interrupted);
     Schema::install($db);Schema::install($db);
-    assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===8);
+    assert((int)$db->query('SELECT schema_version FROM asterisk.voice_agent_preview_schema')->fetchColumn()===9);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_agents')->fetchColumn()===2);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_drafts')->fetchColumn()===2);
     assert((int)$db->query('SELECT COUNT(*) FROM asterisk.voice_agent_versions')->fetchColumn()===0);
@@ -106,6 +106,24 @@ $fields['required']=array_map(fn($key)=>$key==='queue_allowlist'?'queue_denylist
 $fields['properties']['queue_denylist']=array_replace($fields['properties']['queue_allowlist'],['title'=>'Excluded queues']);
 unset($fields['properties']['queue_allowlist']);
 $legacy=json_encode($legacy,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+// Upgrade an existing health row from v8 and repeat after an interrupted DDL commit.
+$db->exec('ALTER TABLE asteriskcdrdb.voice_agent_runtime_health DROP COLUMN historical_delivery_warning, DROP COLUMN confirmed_delivery_gap');
+$db->exec('INSERT INTO asteriskcdrdb.voice_agent_runtime_health (singleton,observed_at,ari_connected,active_calls,degraded,queue_depth,pending_bytes,oldest_pending_seconds,dropped,retries) VALUES (1,NOW(),1,0,0,0,0,0,0,0)');
+$db->exec('UPDATE asterisk.voice_agent_preview_schema SET schema_version=8 WHERE singleton=1');
+require_once __DIR__.'/../../var/www/html/freepbx/rest/lib/agents/Monitoring.php';
+$oldHealth=(new \NethVoice\Agents\Monitoring($db))->health();
+assert(!$oldHealth['historical_delivery_warning'] && !$oldHealth['degraded']);
+$before=new StopBeforeMigration($dsn,'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$before->statementPrefix='UPDATE asterisk.voice_agent_preview_schema SET schema_version=9 ';
+try { Schema::install($before); assert(false); }
+catch (RuntimeException $error) { assert($error->getMessage()==='stopped_before_migration'); }
+Schema::install($db);
+$db->exec('UPDATE asteriskcdrdb.voice_agent_runtime_health SET historical_delivery_warning=1 WHERE singleton=1');
+$health=(new \NethVoice\Agents\Monitoring($db))->health();
+assert($health['historical_delivery_warning'] && !$health['degraded']);
+$db->exec('UPDATE asteriskcdrdb.voice_agent_runtime_health SET confirmed_delivery_gap=1,degraded=0 WHERE singleton=1');
+assert((new \NethVoice\Agents\Monitoring($db))->health()['degraded']);
+$db->exec('UPDATE asteriskcdrdb.voice_agent_runtime_health SET confirmed_delivery_gap=0 WHERE singleton=1');
 // Emulate a populated v7 database with a historical transfer manifest and a missing tool.
 $db->exec('DROP TRIGGER asterisk.voice_agent_tools_no_update');
 $db->exec('DROP TRIGGER asterisk.voice_agent_tools_no_delete');
