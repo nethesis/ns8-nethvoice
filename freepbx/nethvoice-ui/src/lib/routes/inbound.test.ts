@@ -279,6 +279,28 @@ describe('describeInboundDestination', () => {
       ),
     ).toBe('')
   })
+
+  it('should translate the way a call is terminated', () => {
+    const hangup = {
+      target: 'app-blackhole,hangup,1',
+      kind: 'terminate_call' as const,
+      category: 'Terminate Call',
+      description: 'Hangup',
+    }
+    const describeHangup = (variant: string) => (variant === 'hangup' ? 'Riaggancia' : null)
+
+    expect(describeInboundDestination(hangup, describeKind, describeHangup)).toBe(
+      'kind:terminate_call: Riaggancia',
+    )
+    expect(
+      describeInboundDestination(
+        { ...hangup, target: 'app-blackhole,unknown,1', description: 'Unknown' },
+        describeKind,
+        describeHangup,
+      ),
+    ).toBe('kind:terminate_call: Unknown')
+    expect(describeInboundDestination(hangup, describeKind)).toBe('kind:terminate_call: Hangup')
+  })
 })
 
 describe('deleteInboundRoute', () => {

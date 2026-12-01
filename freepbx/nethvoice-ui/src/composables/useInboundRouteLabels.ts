@@ -10,7 +10,7 @@ import {
 } from '@/lib/routes/inbound'
 
 export function useInboundRouteLabels() {
-  const { t } = useI18n()
+  const { t, te } = useI18n()
 
   const getRouteName = (route: Pick<InboundRoute, 'number' | 'cid'>): string => {
     if (route.number) {
@@ -24,10 +24,25 @@ export function useInboundRouteLabels() {
   const getDisplayName = (route: Pick<InboundRoute, 'number' | 'cid' | 'description'>): string =>
     route.description.trim() || getRouteName(route)
 
+  const describeHangup = (variant: string): string | null =>
+    te(`visual_plan.hangup_variants.${variant}`)
+      ? t(`visual_plan.hangup_variants.${variant}`)
+      : null
+
   const describeDestination = (destination: RouteDestination): string =>
     isInvalidDestination(destination)
       ? t('routes.invalid_destination')
-      : describeInboundDestination(destination, (kind) => t(`routes.destination_kind.${kind}`))
+      : describeInboundDestination(
+          destination,
+          (kind) => t(`routes.destination_kind.${kind}`),
+          describeHangup,
+        )
 
-  return { getRouteName, getDisplayName, describeDestination, isInvalidDestination }
+  return {
+    getRouteName,
+    getDisplayName,
+    describeDestination,
+    describeHangup,
+    isInvalidDestination,
+  }
 }
