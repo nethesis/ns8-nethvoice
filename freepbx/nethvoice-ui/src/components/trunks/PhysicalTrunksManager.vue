@@ -356,7 +356,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       />
       <NeTable
         v-if="isTableShown"
-        :aria-label="t('trunks.tab_physical')"
+        :aria-label="t('trunks.physical_trunks')"
         card-breakpoint="lg"
         :loading="isLoading"
         :skeleton-columns="showsLiveStatus ? 5 : 4"

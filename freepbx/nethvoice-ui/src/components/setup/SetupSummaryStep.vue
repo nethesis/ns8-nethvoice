@@ -260,7 +260,7 @@ function completeSetup() {
         @retry="retryTrunks"
       >
         <div class="flex flex-col gap-1" data-testid="setup-summary-voip-trunks">
-          <h3 class="text-secondary-neutral font-medium">{{ t('trunks.tab_voip') }}</h3>
+          <h3 class="text-secondary-neutral font-medium">{{ t('trunks.voip_trunks') }}</h3>
           <ul v-if="voipTrunks?.length">
             <li v-for="trunk in voipTrunks" :key="trunk.id" class="flex flex-wrap gap-x-2">
               <span class="text-primary-neutral font-medium wrap-break-word">{{ trunk.name }}</span>
@@ -273,7 +273,7 @@ function completeSetup() {
           <p v-else>{{ t('setup.summary.no_voip_trunks') }}</p>
         </div>
         <div class="mt-2 flex flex-col gap-1" data-testid="setup-summary-physical-trunks">
-          <h3 class="text-secondary-neutral font-medium">{{ t('trunks.tab_physical') }}</h3>
+          <h3 class="text-secondary-neutral font-medium">{{ t('trunks.physical_trunks') }}</h3>
           <ul v-if="gateways.length">
             <li v-for="gateway in gateways" :key="gateway.id" class="wrap-break-word">
               <span class="text-primary-neutral font-medium">{{

@@ -340,7 +340,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       </NeEmptyState>
       <NeTable
         v-if="isTableShown"
-        :aria-label="t('trunks.tab_voip')"
+        :aria-label="t('trunks.voip_trunks')"
         card-breakpoint="xl"
         :loading="isLoading"
         :skeleton-columns="showsLiveStatus ? 6 : 4"

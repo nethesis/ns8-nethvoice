@@ -804,7 +804,7 @@ test.describe('trunks: VoIP, special cases', () => {
     mockTrunksApi(mockApi)
     await page.goto('./trunks/voip')
 
-    const physicalTab = page.getByRole('link', { name: 'Physical trunks' })
+    const physicalTab = page.getByRole('link', { name: 'Physical', exact: true })
     await physicalTab.focus()
     await expect(physicalTab).toBeFocused()
     await page.keyboard.press('Enter')

@@ -625,8 +625,8 @@
   },
   "trunks": {
     "title": "Trunks",
-    "tab_voip": "VoIP trunks",
-    "tab_physical": "Physical trunks",
+    "tab_voip": "VoIP",
+    "tab_physical": "Physical",
     "trunk": "Trunk",
     "updating": "Updating…",
     "open_trunk_menu": "Open the menu of {name}",
@@ -807,7 +807,9 @@
       "cannot_call": "Cannot call",
       "administrator_phone": "Administrator phone",
       "not_allowed": "Only users with access to the Trunks section can call through a trunk"
-    }
+    },
+    "voip_trunks": "VoIP trunks",
+    "physical_trunks": "Physical trunks"
   },
   "routes": {
     "title": "Routes",
