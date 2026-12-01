@@ -31,7 +31,7 @@ const {
       </h2>
       <p
         v-if="description || $slots.description"
-        class="mb-8 text-sm font-normal text-gray-500 dark:text-gray-400"
+        class="text-tertiary-neutral mb-8 text-sm font-normal"
       >
         <slot name="description">
           {{ description }}
