@@ -1167,6 +1167,7 @@ class DomainAdmins
     {
         $this->execute('DELETE FROM ampusers WHERE username = ?', [$username]);
         $this->execute('DELETE FROM rest_domain_admins WHERE username = ?', [$username]);
+        $this->execute('DELETE FROM rest_admin_avatars WHERE username = ?', [$username]);
         $this->revoked = true;
     }
 
