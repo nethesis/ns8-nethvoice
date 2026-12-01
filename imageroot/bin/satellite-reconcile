@@ -268,7 +268,9 @@ def apply(*, transcription_only=False):
         if (not CHAT_REFRESH.exists() and (recipient_changed or previous.get('chat_port') != chat_port)
                 and enabled(env, 'CHAT_ENABLED')):
             ctl('try-restart', 'chat-gateway.service')
-        ctl('enable' if agents else 'disable', '--now', 'voice-agent-retention.timer')
+        # Stored runs and transcripts still expire after the preview is turned off.
+        if agents:
+            ctl('enable', '--now', 'voice-agent-retention.timer')
         instance = os.environ['MODULE_ID'] + '-voice-agent-webhooks'
         if route:
             agent.set_route({'instance': instance, 'host': route, 'path': '/satellite-webhooks',

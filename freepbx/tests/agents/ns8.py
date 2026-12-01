@@ -116,7 +116,7 @@ with tempfile.TemporaryDirectory() as temporary, patch.dict('sys.modules',{'agen
         state['passwords.env']['NETHCTI_SSO_TRUSTED_SECRET'] = 'synthetic-sso'
         runpy.run_path(str(root/'imageroot/actions/clone-module/30clean_env'))
         assert Path('default-target.clone-module').read_text().split() == ['freepbx.service', 'satellite-apply.path']
-        assert Path('timers-target.clone-module').read_text().split() == ['phonebook-update.timer']
+        assert Path('timers-target.clone-module').read_text().split() == ['phonebook-update.timer', 'voice-agent-retention.timer']
         assert not Path('satellite.env').exists() and 'NETHCTI_SSO_TRUSTED_SECRET' not in state['passwords.env']
         # Removal must delete the exact public route previously registered.
         removed=[]

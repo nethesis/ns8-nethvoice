@@ -37,7 +37,7 @@ for name in ('voice-preview/enabled', 'voice-preview/effective.env', 'voice-prev
 # The core enables the units that were enabled on the source. Without
 # satellite.env, Satellite would restart in a loop: configure enables them.
 RECONCILED_UNITS = {'satellite.service', 'satellite-mqtt.service', 'satellite-pgsql.service',
-                    'satellite-recordings-cleanup.timer', 'voice-agent-retention.timer'}
+                    'satellite-recordings-cleanup.timer'}
 for name in ('default-target.clone-module', 'timers-target.clone-module'):
     target = Path(name)
     if target.exists():

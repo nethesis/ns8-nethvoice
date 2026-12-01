@@ -112,6 +112,16 @@ def test_effective_service_matrix(installation, agents, transcription):
     assert not any('stop' in c or 'enable' in c for c in s.calls)
 
 
+def test_retention_continues_after_agents_are_turned_off(installation):
+    # Stored runs and transcripts must still expire with the preview off.
+    s = installation
+    s.env['VOICE_AGENT_ENABLED'] = 'true'
+    assert s.apply()
+    s.env['VOICE_AGENT_ENABLED'] = 'false'
+    assert s.apply()
+    assert 'voice-agent-retention.timer' in s.units and 'satellite.service' not in s.units
+
+
 def test_retention_timer_uses_a_calendar_schedule():
     # Monotonic triggers have no future elapse when apply re-enables the timer on a long-running user manager.
     timer = dict(line.split('=', 1) for line in (ROOT / 'systemd/user/voice-agent-retention.timer').read_text().splitlines()

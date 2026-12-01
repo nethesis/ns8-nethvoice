@@ -14,6 +14,10 @@ final class Retention
         $q->execute([$runId]);
         return $q->rowCount();
     }
+    public static function installed(\PDO $db): bool
+    {
+        return (bool)$db->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='asteriskcdrdb' AND table_name='voice_agent_runs'")->fetchColumn();
+    }
     public static function clean(\PDO $db, int $budgetSeconds = 30): int
     {
         $db->exec("SET time_zone='+00:00'");

@@ -6,6 +6,7 @@ $q=$db->prepare("INSERT INTO asteriskcdrdb.voice_agent_runs (run_id,agent_id,wor
 $q->execute([$id]);
 $q=$db->prepare("INSERT INTO asteriskcdrdb.voice_agent_run_events (event_id,run_id,event_type) VALUES (?,?,'completed')");
 $q->execute(['33333333-3333-4333-a333-333333333333',$id]);
+assert(\NethVoice\Agents\Retention::installed($db));
 assert(\NethVoice\Agents\Retention::clean($db)===1);
 assert((int)$db->query("SELECT COUNT(*) FROM asteriskcdrdb.voice_agent_run_events WHERE run_id='22222222-2222-4222-a222-222222222222'")->fetchColumn()===0);
 assert(\NethVoice\Agents\Retention::clean($db)===0);
