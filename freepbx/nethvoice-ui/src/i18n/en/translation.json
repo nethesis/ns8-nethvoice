@@ -52,7 +52,9 @@
     "go_to_physical_phones": "Go to @:{'phones.title'}",
     "loading": "Loading…",
     "import": "Import",
-    "back": "Back"
+    "back": "Back",
+    "select_all": "Select all",
+    "deselect_all": "Deselect all"
   },
   "shell": {
     "open_sidebar": "Open sidebar",

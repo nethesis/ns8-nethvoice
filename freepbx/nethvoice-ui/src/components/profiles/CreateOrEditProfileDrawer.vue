@@ -15,12 +15,12 @@ import {
   NeButton,
   NeInlineNotification,
   NeModal,
-  NeMultiselectCombobox,
   NeSideDrawer,
   NeTextInput,
   NeToggle,
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
+import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
 import ProfileFeatureToggle from '@/components/profiles/ProfileFeatureToggle.vue'
 import ProfileSection from '@/components/profiles/ProfileSection.vue'
 import { buildFeatureTree, CALL_FEATURES_MACRO, type FeatureGroupId } from '@/lib/profiles/features'
@@ -337,7 +337,7 @@ function discardChanges() {
           :disabled="saving"
           @blur="form.name = form.name.trim()"
         />
-        <NeMultiselectCombobox
+        <MultiselectWithSelectAll
           ref="usersRef"
           v-model="selectedUsers"
           :label="t('profiles.assign_users')"

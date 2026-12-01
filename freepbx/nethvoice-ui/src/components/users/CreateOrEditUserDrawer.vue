@@ -13,7 +13,6 @@ import {
   NeCombobox,
   NeFormItemLabel,
   NeInlineNotification,
-  NeMultiselectCombobox,
   NePasswordRequirements,
   NeSideDrawer,
   NeSkeleton,
@@ -23,6 +22,7 @@ import {
   usePasswordRequirements,
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
+import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import UserPhonesField from '@/components/users/UserPhonesField.vue'
 import { isApiError } from '@/lib/api/errors'
@@ -1058,7 +1058,7 @@ const extensionChangeWarning = computed(
           :user-input-label="t('ne_combobox.user_input_label')"
           :optional-label="t('common.optional')"
         />
-        <NeMultiselectCombobox
+        <MultiselectWithSelectAll
           v-model="groups"
           :label="t('users.groups')"
           :options="groupOptions"
@@ -1073,7 +1073,7 @@ const extensionChangeWarning = computed(
           :optional-label="t('common.optional')"
           :remove-label="t('common.remove')"
         />
-        <NeMultiselectCombobox
+        <MultiselectWithSelectAll
           v-model="devices"
           :label="t('users.devices')"
           :options="deviceOptions"
