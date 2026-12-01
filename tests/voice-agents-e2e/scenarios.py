@@ -158,6 +158,7 @@ class Call:
                                for ev in events if ev.get("error_code") or ev.get("status") == "failed"]})
                 if self.case in ("reason-farewell", "reason-split"):
                     facts["runs"][-1]["synthetic_transcription"] = self.lab.debug_summary(self.transport, row["run_id"])
+                    facts["runs"][-1]["reason_playback"] = self.lab.reason_playback(row["run_id"], self.reason_since)
         return facts
 
     def number(self, role):
@@ -252,9 +253,12 @@ class Call:
                 try:
                     chunk = self.caller.listen(cursor, 5)
                 except MediaError as exc:
-                    if "timed out waiting for" not in str(exc):
+                    if "timed out waiting for end of received turn" in str(exc):
+                        chunk = self.caller.received(cursor)
+                    elif "timed out waiting for received speech" in str(exc):
+                        continue
+                    else:
                         raise
-                    continue
                 cursor = self.audio_end(cursor, chunk)
                 observed = (observed + " " + self.speech.transcribe(chunk, self.language))[-300:]
                 if not signal.done():
@@ -768,10 +772,10 @@ class Call:
                     "Activity did not identify the profileless allowed extension")
             require(self.phones["alternate"].incoming == self.invites["alternate"], "Profileless extension rang")
         elif case in ("reason-farewell", "reason-split"):
+            self.reason_since = int(time.time()) - 2
             self.prepare_owned_recipient_clips()
             self.start(self.configure(attended=True, hangup=True, debug=True))
             mark = self.caller.mark()
-            since = int(time.time()) - 2
             self.play(self.caller, "name_owned_extension")
             if case == "reason-split":
                 # Submit the reason in a second utterance while lookup is in flight.
@@ -828,7 +832,7 @@ class Call:
                             for e in events), "Expected agent hangup tool completion")
                 require(not any(e['event_type'].startswith('consultation_') or e['event_type'] == 'transfer_committed'
                                 for e in events), "Unexpected consultation or transfer")
-                marks = self.lab.reason_playback(row["run_id"], since)
+                marks = self.lab.reason_playback(row["run_id"], self.reason_since)
                 self.evidence.append(f"Asterisk reason playback marks: {marks}")
                 confirmed = [(phase, stamp) for phase, status, stamp in marks if status == "confirmed"]
                 require(len(confirmed) == 2 and [phase for phase, _ in confirmed] == ["initial", "reminder"]

@@ -15,8 +15,11 @@ PROMPTS = Path(__file__).resolve().parents[2] / "satellite" / "voice_agent" / "p
 def initial_and_reminder(waveform, speech):
     if len(waveform) > 2 or len(speech) > 2:
         return False
-    return any(len(onsets) == 2 and 8 <= onsets[1] - onsets[0] <= 13
-               for onsets in (waveform, speech))
+    # Treat a waveform and an ASR window starting within a second as the same
+    # playback. Either method can be the only one to recognize a turn.
+    onsets = sorted(waveform + [onset for onset in speech
+                                if all(abs(onset - hit) > 1.0 for hit in waveform)])
+    return len(onsets) == 2 and 8 <= onsets[1] - onsets[0] <= 13
 
 
 def question_windows(audio, language):
@@ -62,5 +65,5 @@ def question_windows(audio, language):
             continue
         start = max(0, (region[0] - 3) * frame)
         end = min(len(caller), (region[-1] + 4) * frame)
-        windows.append((round(region[0] / 50, 3), wav_bytes(RATE, payload[start*2:end*2])))
+        windows.append((round(float(region[0]) / 50, 3), wav_bytes(RATE, payload[start*2:end*2])))
     return hits, peak, windows

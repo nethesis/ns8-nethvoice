@@ -1,5 +1,4 @@
 """Private SSH/FreePBX control plane for owned voice-agent test fixtures."""
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -186,12 +185,16 @@ class Lab:
         # Return only timing fields for the owned runs. The journal stays on the PBX.
         script = """
 import ast, json, re, subprocess, sys
-from datetime import datetime
-ids = set(sys.argv[2:])
-p = subprocess.run(['podman', 'logs', '--timestamps', '--since', sys.argv[1], 'satellite'],
+ids = set(sys.argv[3:])
+p = subprocess.run(['journalctl', '--no-pager', '-o', 'json', '--since', sys.argv[1],
+                    '_SYSTEMD_USER_UNIT=satellite.service', '_UID=' + sys.argv[2]],
                    text=True, capture_output=True, check=True, timeout=30)
 records = {}
-for line in (p.stdout + '\\n' + p.stderr).splitlines():
+for line in p.stdout.splitlines():
+    event = json.loads(line)
+    line = event.get('MESSAGE', '')
+    if not isinstance(line, str):
+        continue
     m = re.search(r'Live audio run=([a-f0-9-]+) startup_ms=(\\{[^}]*\\})', line)
     if m and m[1] in ids:
         timings = ast.literal_eval(m[2])
@@ -200,13 +203,16 @@ for line in (p.stdout + '\\n' + p.stderr).splitlines():
             if key in ('ready', 'packet', 'signal', 'playback') and type(value) is int}
     m = re.search(r'Consultation reason playback run=([a-f0-9-]+) phase=(initial|reminder) status=(confirmed|cancelled|skipped)', line)
     if m and m[1] in ids:
-        stamp = datetime.fromisoformat(line.split(maxsplit=1)[0].replace('Z', '+00:00')).timestamp()
+        stamp = int(event['__REALTIME_TIMESTAMP']) / 1000000
         records.setdefault(m[1], {}).setdefault('reason', []).append([m[2], m[3], stamp])
 print(json.dumps(records))
 """
         # The controller and PBX clocks need not agree to the second.
-        cutoff = datetime.fromtimestamp(since - 120, timezone.utc).isoformat()
-        return json.loads(self._ssh(["python3", "-c", script, cutoff, *run_ids]))
+        cutoff = f"@{int(since) - 120}"
+        uid = self._ssh(["id", "-u"]).strip()
+        if not uid.isdecimal() or int(uid) == 0:
+            raise LabError("expected the rootless module UID")
+        return json.loads(self._root(["python3", "-c", script, cutoff, uid, *run_ids]))
 
     def live_audio_markers(self, run_ids, since):
         return {run: record["startup"] for run, record in self._audio_log_records(run_ids, since).items()

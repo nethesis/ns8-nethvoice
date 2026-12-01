@@ -42,6 +42,8 @@ class HarnessTests(unittest.TestCase):
     def test_reminder_evidence_rejects_duplicate_and_untimely_questions(self):
         onsets = [1.2, 10.8]
         self.assertTrue(initial_and_reminder([], onsets))
+        self.assertTrue(initial_and_reminder([1.2], [10.8]))
+        self.assertTrue(initial_and_reminder([1.2], [1.1, 10.8]))
         self.assertFalse(initial_and_reminder(onsets + [21], onsets))
         self.assertFalse(initial_and_reminder(onsets, onsets + [21]))
         self.assertFalse(initial_and_reminder([1.2, 3.1], []))
