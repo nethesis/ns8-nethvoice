@@ -112,7 +112,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
 const YESTERDAY = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
 const TODAY_AT_11_59 = new Intl.DateTimeFormat('en-US', {
   month: 'short',
-  day: 'numeric',
+  day: '2-digit',
   year: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
