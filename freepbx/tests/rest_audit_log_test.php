@@ -72,6 +72,8 @@ function buildApp(callable $writer, ?string $moduleId = 'nethvoice3') {
     $app->map(['PUT', 'PATCH', 'DELETE'], '/trunks/{id}', fn($request, $response) => $response->withStatus(204));
     $app->post('/trunks/{id}/fail', function () { throw new RuntimeException('handler failure'); });
     $app->post('/cti/sources/test', fn($request, $response) => $json($response, ['reachable' => true], 200));
+    $app->post('/adminphone/session', fn($request, $response) => $json($response, ['extension' => '770000'], 200));
+    $app->delete('/adminphone', fn($request, $response) => $response->withStatus(204));
     $app->add(new PermissionMiddleware($app->getResponseFactory()));
     $app->add($audit->capture());
     $app->addRoutingMiddleware();
@@ -166,6 +168,9 @@ check($entry['event'] === 'logout' && $entry['user'] === 'alice' && $entry['auth
 
 check(run($app, $lines, request('GET', '/trunks', session('admin', 'aaaa')), 200) === null, 'read request recorded');
 check(run($app, $lines, request('POST', '/cti/sources/test', session('admin', 'aaaa'), ['url' => 'rtsp://192.0.2.30/live']), 200) === null, 'a connection test changes nothing and must not be recorded');
+check(run($app, $lines, request('POST', '/adminphone/session', session('admin', 'aaaa')), 200) === null, 'the automatic admin phone session must not be recorded');
+$entry = run($app, $lines, request('DELETE', '/adminphone', session('admin', 'aaaa')), 204);
+check($entry['event'] === 'request' && $entry['route'] === '/adminphone' && $entry['method'] === 'DELETE', 'disabling the admin phone must be recorded: ' . json_encode($entry));
 check(run($app, $lines, request('OPTIONS', '/trunks/7'), 204) === null, 'preflight recorded');
 
 $broken = buildApp(function (string $line) { throw new RuntimeException('writer down'); });
