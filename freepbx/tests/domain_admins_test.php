@@ -54,6 +54,7 @@ class Fixture {
         $this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, extension_low TEXT NOT NULL DEFAULT '', extension_high TEXT NOT NULL DEFAULT '', deptname TEXT NOT NULL DEFAULT '', sections BLOB NOT NULL, email TEXT DEFAULT '', extension TEXT DEFAULT '')");
         $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL)");
+        $this->db->exec("CREATE TABLE rest_admin_avatars (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, mime TEXT NOT NULL, image BLOB NOT NULL, updated_at TEXT NOT NULL)");
         $this->local('admin', 'Admin-Password-1', '*');
         $this->local('qa_trunks', 'Trunks-Password-1', 'nethvoice:trunks');
         $this->local('support-abc123', 'Support-Password-1', '*');
@@ -544,8 +545,10 @@ $tests['Admin control refuses invalid requests and protected accounts without wr
 $tests['Admin control removes the permissions and signs the administrator out'] = function () {
     $f = new Fixture();
     signIn($f, 'alice', PASSWORD);
+    $f->db->exec("INSERT INTO rest_admin_avatars (username, mime, image, updated_at) VALUES ('alice', 'image/png', 'x', '2026-12-01 10:00:00')");
     $f->calls = [];
     check($f->admins()->remove('alice', 'admin') === [204, null], 'the removal must succeed');
+    check((int) $f->db->query("SELECT COUNT(*) FROM rest_admin_avatars WHERE username = 'alice'")->fetchColumn() === 0, 'the picture must go with the administrator');
     check($f->writes() === [['alter-group', ['group' => 'nethvoice3-trunks', 'users' => ['dave']]], ['alter-group', ['group' => 'nethvoice3-phones', 'users' => []]]], 'unexpected writes: ' . json_encode($f->writes()));
     check($f->row('alice') === null && $f->managed() === [], 'the administrator must be signed out at once');
 
