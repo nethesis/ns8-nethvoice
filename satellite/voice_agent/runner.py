@@ -18,8 +18,10 @@ from .contract import validate_snapshot
 REJECTION_WINDOW = 10
 REJECTIONS_PER_SENDER = 10
 MAX_REJECTED_SENDERS = 1024
-MAX_IN_FLIGHT_PER_SENDER = 16
+MAX_IN_FLIGHT_PER_SENDER = 4
 MAX_WEBHOOKS_IN_FLIGHT = 32
+# Provider webhooks are a few KiB: slow bodies only hold their sender's slots.
+WEBHOOK_BODY_TIMEOUT = 2
 TRUSTED_FORWARDERS = '127.0.0.1,::1'
 
 
@@ -74,29 +76,34 @@ def create_app(token: str, runtime=None) -> FastAPI:
         # accepted from the local Traefik hop.
         sender = (provider, request.client.host if request.client else None)
         concurrent = in_flight.get(sender, 0)
-        if concurrent >= MAX_IN_FLIGHT_PER_SENDER or total_in_flight >= MAX_WEBHOOKS_IN_FLIGHT:
+        if concurrent >= MAX_IN_FLIGHT_PER_SENDER:
             raise HTTPException(status_code=429, detail='webhook_rate_limited',
                                 headers={'Retry-After': '1'})
         in_flight[sender] = concurrent + 1
-        total_in_flight += 1
         try:
             raw = bytearray()
             try:
-                async with asyncio.timeout(5):
+                async with asyncio.timeout(WEBHOOK_BODY_TIMEOUT):
                     async for chunk in request.stream():
                         if len(raw) + len(chunk) > 256 * 1024:
                             raise HTTPException(status_code=413, detail='body_too_large')
                         raw.extend(chunk)
             except TimeoutError:
                 raise HTTPException(status_code=408, detail='body_timeout') from None
+            # Count only complete requests, so slow senders cannot hold every slot.
+            if total_in_flight >= MAX_WEBHOOKS_IN_FLIGHT:
+                raise HTTPException(status_code=429, detail='webhook_rate_limited',
+                                    headers={'Retry-After': '1'})
+            total_in_flight += 1
             try:
                 return await runtime.webhook(provider, bytes(raw), request.headers)
             except ConnectionError:
                 raise HTTPException(status_code=503, detail='claim_storage_unavailable') from None
             except ValueError:
                 raise reject(sender) from None
+            finally:
+                total_in_flight -= 1
         finally:
-            total_in_flight -= 1
             in_flight[sender] -= 1
             if not in_flight[sender]:
                 del in_flight[sender]
