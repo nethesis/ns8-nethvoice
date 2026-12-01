@@ -231,6 +231,7 @@ async def test_provider_emulator_advertises_callback_flow_without_greeting_looku
     from voice_agent.providers import create_adapter
     from voice_agent.tools import DEFINITIONS
     runtime, storage, controller, _ = fixtures()
+    controller.get_variable.side_effect = lambda _channel, name: 'allowed' if name == 'CALLERID(num-pres)' else 'synthetic-linkedid'
     value = snapshot()
     value['provider'] = provider
     if provider == 'grok':

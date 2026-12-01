@@ -624,6 +624,10 @@ class Runtime:
             call = Call(str(uuid.uuid4()), str(uuid.uuid4()), new_channel_id(), channel['id'], copy.deepcopy(snapshot), copy.deepcopy(binding), linkedid)
             call.caller_number = normalize_number((channel.get('caller') or {}).get('number'))
             call.activity_caller_number, call.called_number = activity
+            if call.activity_caller_number is None:
+                # A withheld or unconfirmed number must not find recent calls
+                # or reach the colleague in a consultation.
+                call.caller_number = None
             if not self.capacity_available(binding['adapter']):
                 try:
                     await asyncio.wait_for(self.controller.set_variable(

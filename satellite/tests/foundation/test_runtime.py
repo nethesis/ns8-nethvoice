@@ -75,6 +75,8 @@ async def test_caller_stasis_admission_records_activity_numbers(presentation, di
     await runtime.admissions['caller']
     call = storage.admit.call_args.args[0]
     assert (call.activity_caller_number, call.called_number) == expected
+    # A withheld number is neither looked up nor shown to a colleague.
+    assert call.caller_number == expected[0]
     await runtime.finish(call, 'completed')
 
 
