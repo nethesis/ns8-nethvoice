@@ -148,6 +148,15 @@ describe('formatPeriod', () => {
     )
     expect(formatPeriod([at(18, 10), at(18, 22)], 'en')).toBe('Nov 18, 10:00\u2009–\u200922:00')
   })
+
+  it('should show the months as numbers when compact', () => {
+    expect(formatPeriod([at(18, 10), at(19, 22)], 'it', true)).toBe(
+      '18/11, 10:00\u2009–\u200919/11, 22:00',
+    )
+    expect(formatPeriod([at(18, 10), at(19, 22)], 'en', true)).toBe(
+      '11/18, 10:00\u2009–\u200911/19, 22:00',
+    )
+  })
 })
 
 describe('getVisiblePoints', () => {

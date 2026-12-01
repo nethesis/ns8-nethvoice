@@ -65,6 +65,7 @@ const AREA_OPACITY = 0.6
 const ZOOM_IN_FACTOR = 0.5
 const ZOOM_OUT_FACTOR = 2
 const PAN_RATIO = 0.25
+const COMPACT_PERIOD_WIDTH = 480
 
 const RANGE_LABELS: Record<CallsRange, string> = {
   '24h': 'dashboard.hourly_calls.range.last_24_hours',
@@ -177,6 +178,14 @@ const availableFrom = computed(() =>
 const chartElement = useTemplateRef<HTMLElement>('chart')
 const container = useTemplateRef<{ component?: XYContainer<CallsPoint> }>('container')
 const { width: chartWidth } = useElementSize(chartElement)
+
+const shownPeriod = computed(() =>
+  formatPeriod(
+    visibleDomain.value,
+    locale.value,
+    chartWidth.value > 0 && chartWidth.value < COMPACT_PERIOD_WIDTH,
+  ),
+)
 
 const xTicks = computed(() =>
   getTimeTicks(
@@ -344,7 +353,7 @@ const describePoint = (point: CallsPoint) => {
     <template #topRight>
       <div
         v-if="!loading && history && history.historyStart !== null"
-        class="w-44 [&_label]:sr-only"
+        class="w-44 [&_button]:text-sm [&_label]:sr-only"
         data-testid="hourly-calls-range"
         @keydown.capture="openRangesWithClick"
       >
@@ -374,14 +383,15 @@ const describePoint = (point: CallsPoint) => {
       />
       <div
         v-if="zoom && !loading && history && history.historyStart !== null"
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+        class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
       >
         <span class="text-secondary-neutral text-sm" data-testid="hourly-calls-period">
-          {{ period }}
+          {{ shownPeriod }}
         </span>
         <NeButton
           kind="tertiary"
           size="sm"
+          class="ml-auto"
           data-testid="hourly-calls-reset-zoom"
           @click="resetZoomFromButton"
         >
