@@ -48,14 +48,15 @@ export const DeviceMenu: React.FC<DeviceMenuProps> = ({
         <>
           <div
             className={classNames(
-              'relative text-left cursor-pointer px-5 py-2 text-sm flex items-center gap-3 w-full text-dropdownText dark:text-dropdownTextDark',
+              'relative text-left cursor-pointer px-4 py-2 text-sm flex items-center gap-2 w-full text-dropdownText dark:text-dropdownTextDark hover:text-gray-900 dark:hover:text-gray-50',
             )}
             onMouseEnter={() => setDeviceMenuOpen(true)}
             onMouseLeave={() => setDeviceMenuOpen(false)}
           >
             <FontAwesomeIcon
               icon={getDeviceIcon(mainDeviceType)}
-              className='ml-[calc(-0.2rem*var(--density))] h-4 w-4 flex justify-center'
+              className='h-5 w-5 shrink-0'
+              aria-hidden='true'
             />
             <span className='text-sm font-normal'>{t('TopBar.Main device')}</span>
             <FontAwesomeIcon icon={faAngleRight} className='ml-auto h-4 w-4 flex justify-center' />

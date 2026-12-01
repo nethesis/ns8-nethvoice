@@ -602,9 +602,8 @@
     "Customer card show type": "Modalità di visualizzazione della scheda cliente"
   },
   "TopBar": {
-    "Signed in as": "Accesso effettuato come",
-    "Switch to light theme": "Imposta tema chiaro",
-    "Switch to dark theme": "Imposta tema scuro",
+    "Switch to light theme": "Passa al tema chiaro",
+    "Switch to dark theme": "Passa al tema scuro",
     "Logout": "Disconnetti",
     "Make and receive phone calls": "Effettua e ricevi telefonate.",
     "Forward incoming calls to another phone number": "Inoltra le chiamate in entrata a un altro numero di telefono.",
@@ -623,6 +622,8 @@
     "Forward incoming calls to cellphone": "Inoltra le chiamate in entrata al cellulare",
     "Switch to compact view": "Passa alla vista compatta",
     "Switch to standard view": "Passa alla vista standard",
+    "Account": "Account",
+    "Account settings": "Impostazioni account",
     "Sign out": "Esci"
   },
   "OperatorDrawer": {

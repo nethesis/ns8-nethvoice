@@ -54,7 +54,7 @@ export const Theme = () => {
                     aria-describedby={`${themeOption?.id}-description`}
                     name='themeOption'
                     type='radio'
-                    defaultChecked={themeOption?.id === theme}
+                    checked={themeOption?.id === theme}
                     onChange={onChangeTheme}
                     className='h-4 w-4 border-gray-300 text-primary focus:ring-primary dark:border-gray-600 dark:text-primaryDark dark:focus:ring-primaryDark'
                   />
