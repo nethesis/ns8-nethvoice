@@ -11,12 +11,10 @@ import ApiKeysPanel from '@/components/account/apiKeys/ApiKeysPanel.vue'
 import GeneralPanel from '@/components/account/GeneralPanel.vue'
 import { useRouteTab } from '@/composables/useRouteTab'
 import { vKeyboardTabs } from '@/lib/keyboardTabs'
-import { useLoginStore } from '@/stores/login'
 
 const TAB_NAMES = ['general', 'api-keys'] as const
 
 const { t } = useI18n()
-const loginStore = useLoginStore()
 const { selectedTab } = useRouteTab(TAB_NAMES)
 
 const tabs = computed(() => [
@@ -35,23 +33,16 @@ function selectTab(tabName: string) {
 
 <template>
   <div>
-    <div class="mb-7 flex max-w-186 flex-col gap-2">
-      <h1 class="text-primary-neutral text-2xl font-medium">{{ t('account.title') }}</h1>
-      <p class="text-secondary-neutral">
-        {{ t('account.description', { name: loginStore.username }) }}
-      </p>
-    </div>
-    <div class="mb-8 overflow-x-auto">
-      <NeTabs
-        v-keyboard-tabs
-        :tabs="tabs"
-        :selected="selectedTab"
-        :sr-tabs-label="t('ne_tabs.tabs')"
-        :sr-select-tab-label="t('ne_tabs.select_a_tab')"
-        class="min-w-max"
-        @select-tab="selectTab"
-      />
-    </div>
+    <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ t('account.title') }}</h1>
+    <NeTabs
+      v-keyboard-tabs
+      :tabs="tabs"
+      :selected="selectedTab"
+      :sr-tabs-label="t('ne_tabs.tabs')"
+      :sr-select-tab-label="t('ne_tabs.select_a_tab')"
+      class="mb-8"
+      @select-tab="selectTab"
+    />
     <GeneralPanel v-if="selectedTab === 'general'" />
     <ApiKeysPanel v-else />
   </div>

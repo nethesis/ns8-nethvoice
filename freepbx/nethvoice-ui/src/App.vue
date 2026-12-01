@@ -136,7 +136,7 @@ onMounted(() => {
         <div
           class="h-16 border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-950"
         ></div>
-        <div class="flex flex-col gap-7 px-4 py-6 sm:px-6 lg:px-8">
+        <div class="flex flex-col gap-7 px-4 py-10 sm:px-6 lg:px-8">
           <NeSkeleton size="lg" class="max-w-xs" />
           <NeSkeleton :lines="8" />
         </div>

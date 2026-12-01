@@ -228,6 +228,34 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/me/avatar': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Return the profile picture of the signed-in administrator.
+     * @description The picture is served with the type read from its content, `nosniff` and a sandbox content security policy, and is never cached by shared caches. API keys cannot call it.
+     */
+    get: operations['get_me_avatar']
+    /**
+     * Replace the profile picture of the signed-in administrator.
+     * @description The picture is a PNG, JPEG or WebP image of at most 512 x 512 pixels and 200 KB, checked by its content, not by a declared type. The UI resizes it before sending it. API keys cannot call it.
+     */
+    put: operations['put_me_avatar']
+    post?: never
+    /**
+     * Remove the profile picture of the signed-in administrator.
+     * @description Removing a missing picture is not an error. API keys cannot call it.
+     */
+    delete: operations['delete_me_avatar']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/testauth': {
     parameters: {
       query?: never
@@ -3924,6 +3952,20 @@ export interface components {
       /** Format: password */
       new_password: string
     }
+    AvatarUpload: {
+      /**
+       * Format: byte
+       * @description The picture encoded in base64, without a data URL prefix
+       */
+      image: string
+    }
+    AvatarError: {
+      /** @enum {string} */
+      code: 'invalid_request' | 'image_invalid' | 'image_too_large'
+      message?: string
+      /** @enum {string} */
+      field?: 'image'
+    }
     ChangeOwnPasswordError: {
       /** @enum {string} */
       code:
@@ -5964,6 +6006,120 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ChangeOwnPasswordError']
+        }
+      }
+    }
+  }
+  get_me_avatar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The picture */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'image/png': string
+          'image/jpeg': string
+          'image/webp': string
+        }
+      }
+      /** @description The administrator has no picture */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+    }
+  }
+  put_me_avatar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AvatarUpload']
+      }
+    }
+    responses: {
+      /** @description Saved */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `invalid_request`, or `image_invalid` (field `image`): not a PNG, JPEG or WebP image */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AvatarError']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
+        }
+      }
+      /** @description `image_too_large` (field `image`): more than 200 KB or 512 pixels on a side */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AvatarError']
+        }
+      }
+    }
+  }
+  delete_me_avatar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Removed */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
         }
       }
     }

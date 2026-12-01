@@ -8,6 +8,9 @@ const REST = '/freepbx/rest'
 const readLocale = (user: string) =>
   JSON.parse(localStorage.getItem(`preferences-${user}`) ?? '{}').locale ?? null
 
+const readTheme = (user: string) =>
+  JSON.parse(localStorage.getItem(`preferences-${user}`) ?? '{}').theme ?? null
+
 test.describe('account, general', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
@@ -19,9 +22,11 @@ test.describe('account, general', () => {
   test('shows the interface language first and applies a new one at once', async ({ page }) => {
     await page.goto('./account')
 
-    const headings = page.getByRole('main').getByRole('heading', { level: 4 })
+    const headings = page.getByRole('main').getByRole('heading', { level: 2 })
     await expect(headings).toHaveText([
       'User interface language',
+      'User interface theme',
+      'Profile',
       'Change password',
       'Two-factor authentication',
     ])
@@ -57,6 +62,43 @@ test.describe('account, general', () => {
       page.getByRole('heading', { name: 'Impostazioni account', level: 1 }),
     ).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'it')
+  })
+
+  test('picks the theme from cards and keeps it in sync with the account menu', async ({
+    page,
+  }) => {
+    await page.goto('./account')
+    const html = page.locator('html')
+    const picker = page.getByRole('group', { name: 'Theme' })
+    const light = picker.getByRole('radio', { name: 'Light' })
+    const dark = picker.getByRole('radio', { name: 'Dark' })
+    const system = picker.getByRole('radio', { name: 'System' })
+
+    await expect(picker.getByRole('radio')).toHaveCount(3)
+    await expect(system).toBeChecked()
+    await expect(html).toHaveClass(/\bdark\b/)
+
+    await picker.getByText('Light', { exact: true }).click()
+    await expect(light).toBeChecked()
+    await expect(html).not.toHaveClass(/\bdark\b/)
+    expect(await page.evaluate(readTheme, E2E_CREDENTIALS.user)).toBe('light')
+
+    await page.reload()
+    await expect(light).toBeChecked()
+    await expect(html).not.toHaveClass(/\bdark\b/)
+
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Switch to dark theme' }).click()
+    await expect(dark).toBeChecked()
+    await expect(html).toHaveClass(/\bdark\b/)
+
+    await system.focus()
+    await page.keyboard.press('Space')
+    await expect(system).toBeChecked()
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(html).not.toHaveClass(/\bdark\b/)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expect(html).toHaveClass(/\bdark\b/)
   })
 
   test('offers the language to an administrator with one section', async ({ page, mockApi }) => {

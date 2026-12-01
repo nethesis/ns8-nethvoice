@@ -131,13 +131,11 @@ function showResetTwoFactorModal(admin: AdminAccount) {
 
 <template>
   <div>
-    <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
-      <div class="flex max-w-3xl flex-col gap-2">
-        <h1 class="text-primary-neutral text-2xl font-medium">{{ t('admin_control.title') }}</h1>
-        <p class="text-secondary-neutral">
-          {{ t('admin_control.description', { brand: runtimeConfigStore.config.brandName }) }}
-        </p>
-      </div>
+    <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ t('admin_control.title') }}</h1>
+    <div class="mb-8 flex flex-col items-start justify-between gap-6 xl:flex-row">
+      <p class="max-w-2xl text-gray-500 dark:text-gray-400">
+        {{ t('admin_control.description', { brand: runtimeConfigStore.config.brandName }) }}
+      </p>
       <NeButton
         v-if="!loadError || control"
         kind="primary"

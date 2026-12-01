@@ -152,6 +152,64 @@ test.describe('shell', () => {
     await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
   })
 
+  test('opens the account menu from the avatar and the chevron as in My Nethesis', async ({
+    page,
+  }) => {
+    await page.goto('./dashboard')
+    const accountButton = page.getByRole('button', { name: 'Open account menu' })
+    const trigger = page.getByTestId('account-menu')
+
+    await expect(trigger.getByTestId('account-avatar')).toHaveText('A')
+    await expect(trigger.locator('svg.fa-chevron-down')).toBeVisible()
+    expect(await trigger.evaluate((element) => getComputedStyle(element).padding)).toBe('10px')
+    const idle = await trigger.evaluate((element) => getComputedStyle(element).backgroundColor)
+    await trigger.hover()
+    await expect
+      .poll(() => trigger.evaluate((element) => getComputedStyle(element).backgroundColor))
+      .not.toBe(idle)
+
+    await accountButton.click()
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    await expect(menu.getByText('admin', { exact: true })).toBeVisible()
+    await expect(menu.getByTestId('account-role')).toHaveText('Superadmin')
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Account settings',
+      'Go to the previous interface',
+      'Advanced settings',
+      'Switch to compact view',
+      'Switch to light theme',
+      'Sign out',
+    ])
+    await expect(menu.locator('hr')).toHaveCount(2)
+
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(accountButton).toBeFocused()
+
+    await accountButton.click()
+    await expect(menu).toBeVisible()
+    await accountButton.click()
+    await expect(menu).toBeHidden()
+
+    await accountButton.click()
+    await expect(menu).toBeVisible()
+    await page.getByRole('main').click({ position: { x: 5, y: 5 } })
+    await expect(menu).toBeHidden()
+  })
+
+  test('lays out the top bar and the page as My Nethesis', async ({ page }) => {
+    await page.goto('./dashboard')
+
+    const separator = page.locator('div.lg\\:h-6.lg\\:w-px')
+    expect(await separator.boundingBox()).toMatchObject({ width: 1, height: 24 })
+    expect(
+      await page.getByRole('main').evaluate((element) => getComputedStyle(element).paddingTop),
+    ).toBe('40px')
+    const heading = page.getByRole('heading', { level: 1 })
+    expect(await heading.evaluate((element) => getComputedStyle(element).fontSize)).toBe('24px')
+  })
+
   for (const [permissions, role] of [
     [['superadmin'], 'Superadmin'],
     [

@@ -14,7 +14,7 @@ export type MockRequest = {
 export type MockResponse = {
   status?: number
   json?: unknown
-  body?: string
+  body?: string | Buffer
   contentType?: string
   headers?: Record<string, string>
 }
@@ -209,6 +209,7 @@ export const test = base.extend<Fixtures>({
         json: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
       })
       .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: {} })
+      .on('GET', '/freepbx/rest/me/avatar', { status: 204 })
     mockWizardState(mockApi, 13, false)
     mockPermissions(mockApi, ['superadmin'])
     mockSignIn(mockApi)

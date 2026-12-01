@@ -140,7 +140,7 @@ watch(
       <main v-if="route.meta.fullBleed" class="min-h-0 flex-1">
         <RouterView />
       </main>
-      <main v-else class="py-6">
+      <main v-else class="py-10">
         <div class="px-4 sm:px-6 lg:px-8">
           <RouterView />
         </div>
