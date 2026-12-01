@@ -226,10 +226,22 @@ async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monk
         provider = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
         bridge = AudioBridge(media, provider, lambda reason: pytest.fail(reason))
         await media.connect(session, str(server.make_url('')).replace('http:', 'ws:').rstrip('/'))
+        # Asterisk reports a full queue until the next status update. The
+        # complete asset must still arrive unchanged before its matching mark.
+        original_write = media.write
+        stalled = False
+        async def congested_write(frame):
+            nonlocal stalled
+            if len(received) >= 160 and not stalled:
+                stalled = True
+                return False
+            return await original_write(frame)
+        monkeypatch.setattr(media, 'write', congested_write)
         task = asyncio.create_task(bridge.play_reason_question(language))
         try:
             await asyncio.wait_for(marked.wait(), 2)
             asset = Path(media_module.__file__).with_name('prompts') / (language + '-reason.ulaw')
+            assert stalled
             assert received == asset.read_bytes() and len(received) % 160 == 0
             assert 8000 <= len(received) <= 32000
             # Even a verbatim transcript, unrelated PBX speech and quiet, or
@@ -250,10 +262,25 @@ async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monk
 
 
 @pytest.mark.asyncio
-async def test_skipped_question_frame_never_marks_playback():
-    media = SimpleNamespace(write=AsyncMock(side_effect=[True, False]), wait_for_playback=AsyncMock())
+@pytest.mark.parametrize('cancel', [True, False])
+async def test_congested_question_stops_without_a_playback_mark(monkeypatch, cancel):
+    monkeypatch.setattr(media_module, 'FRAME_SECONDS', .001)
+    monkeypatch.setattr(media_module, 'OUTPUT_BACKPRESSURE_TIMEOUT', .025)
+    congested = asyncio.Event()
+    async def write(frame):
+        congested.set()
+        return False
+    media = SimpleNamespace(write=AsyncMock(side_effect=write), wait_for_playback=AsyncMock())
     bridge = AudioBridge(media, None, None)
-    assert not await bridge.play_reason_question('it')
+    task = asyncio.create_task(bridge.play_reason_question('it'))
+    await asyncio.wait_for(congested.wait(), 1)
+    if cancel:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        assert not await asyncio.wait_for(task, .5)
+        assert media.write.await_count > 1
     media.wait_for_playback.assert_not_awaited()
     assert not bridge.playing_prompt
 

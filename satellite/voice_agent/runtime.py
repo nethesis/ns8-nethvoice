@@ -1148,16 +1148,24 @@ class Runtime:
             return not (call.caller_turn != turn or call.terminal or call.caller_left or call.ending_by_agent
                         or call.transfer_target or call.consultation or time.monotonic() >= call.deadline)
 
-        if not waiting() or not call.audio_bridge:
-            return
         language = call.snapshot['conversation']['language'].split('-')[0]
         try:
-            if await call.audio_bridge.play_reason_question(language):
-                await asyncio.sleep(CONSULTATION_REASON_WAIT)
-                if waiting():
-                    await call.audio_bridge.play_reason_question(language)
-        except (OSError, TimeoutError, ProviderError):
-            LOG.info('Voice agent consultation reason prompt could not be confirmed')
+            for phase in ('initial', 'reminder'):
+                if phase == 'reminder':
+                    await asyncio.sleep(CONSULTATION_REASON_WAIT)
+                if not waiting():
+                    LOG.info('Consultation reason playback run=%s phase=%s status=cancelled', call.run_id, phase)
+                    return
+                if not call.audio_bridge or not await call.audio_bridge.play_reason_question(language):
+                    LOG.warning('Consultation reason playback run=%s phase=%s status=skipped', call.run_id, phase)
+                    return
+                LOG.info('Consultation reason playback run=%s phase=%s status=confirmed', call.run_id, phase)
+        except asyncio.CancelledError:
+            LOG.info('Consultation reason playback run=%s phase=%s status=cancelled', call.run_id, phase)
+            raise
+        except (OSError, TimeoutError, ProviderError) as error:
+            LOG.warning('Consultation reason playback run=%s phase=%s status=skipped error_class=%s',
+                        call.run_id, phase, type(error).__name__)
 
     async def finish(self, call, outcome, error=None, fallback=False, *, join=False):
         async with call.lock:

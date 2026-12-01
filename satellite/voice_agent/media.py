@@ -305,13 +305,21 @@ class AudioBridge:
         try:
             # Keep pumping incoming caller audio and consume provider output.
             # Only these fixed question frames reach the mark on this channel.
-            async with self.output_lock:
-                for pos in range(0, len(audio), FRAME_BYTES):
-                    if self.stopped or not await self.media.write(audio[pos:pos + FRAME_BYTES]):
-                        return False
+            budget = len(audio) // FRAME_BYTES * FRAME_SECONDS + OUTPUT_BACKPRESSURE_TIMEOUT
+            async with asyncio.timeout(budget), self.output_lock:
+                pos = 0
+                while pos < len(audio) and not self.stopped:
+                    # A short full queue can skip live audio. Retry this exact
+                    # prompt frame before advancing, within one playback budget.
+                    if await self.media.write(audio[pos:pos + FRAME_BYTES]):
+                        pos += FRAME_BYTES
                     await asyncio.sleep(FRAME_SECONDS)
+                if self.stopped:
+                    return False
                 await self.media.wait_for_playback()
                 return True
+        except TimeoutError:
+            return False
         finally:
             self.playing_prompt = False
 

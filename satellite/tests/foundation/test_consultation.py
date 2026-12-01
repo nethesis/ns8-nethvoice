@@ -749,10 +749,11 @@ async def test_reason_tool_preceding_queued_caller_speech_cannot_prompt_for_newe
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('interruption', [None, 'speech', 'hangup', 'consultation', 'dropped_media'])
-async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch, interruption):
+async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch, caplog, interruption):
     from voice_agent.runtime import Transfer
     from voice_agent.tools import REASON_TOOL, ToolRegistry
     monkeypatch.setattr('voice_agent.runtime.CONSULTATION_REASON_WAIT', .01)
+    caplog.set_level('INFO', logger='voice_agent.runtime')
     runtime, storage, _, call, _ = await prepared()
     call.binding['adapter'] = 'live_ws'
     call.snapshot['conversation']['language'] = 'it'
@@ -786,6 +787,14 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
         await asyncio.wait_for(asyncio.gather(prompt, return_exceptions=True), 1)
         assert call.reason_prompt_task is None
         assert call.audio_bridge.play_reason_question.await_count == (1 if interruption else 2)
+        expected = {
+            None: ['initial status=confirmed', 'reminder status=confirmed'],
+            'speech': ['initial status=cancelled'], 'hangup': ['initial status=cancelled'],
+            'consultation': ['initial status=confirmed', 'reminder status=cancelled'],
+            'dropped_media': ['initial status=skipped'],
+        }[interruption]
+        for event in expected:
+            assert f'Consultation reason playback run={call.run_id} phase={event}' in caplog.text
         if interruption == 'speech':
             # A second recipient request in a later caller turn gets its own question.
             await runtime.handle_tool(call, {'name': REASON_TOOL['name'], 'invocation_id': 'next', 'arguments': {}})
