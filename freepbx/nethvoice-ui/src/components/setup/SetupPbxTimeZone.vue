@@ -4,18 +4,35 @@
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useNow } from '@vueuse/core'
 import { NeSkeleton } from '@nethesis/vue-components'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { formatPbxDateTime } from '@/lib/setup/timeZone'
 
 const { t, locale } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
-const now = useNow({ interval: 1000 })
+const MINUTE = 60_000
+
+const now = ref(new Date())
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function scheduleNextMinute() {
+  timer = setTimeout(
+    () => {
+      now.value = new Date()
+      scheduleNextMinute()
+    },
+    MINUTE - (Date.now() % MINUTE),
+  )
+}
+
+scheduleNextMinute()
+onBeforeUnmount(() => clearTimeout(timer))
 
 const timeZone = computed(() => runtimeConfigStore.config.timeZone)
+
+const timeZoneParts = computed(() => timeZone.value.split(/(?<=\/)/))
 
 const currentTime = computed(() => formatPbxDateTime(timeZone.value, now.value, locale.value))
 </script>
@@ -29,7 +46,12 @@ const currentTime = computed(() => formatPbxDateTime(timeZone.value, now.value, 
         </dt>
         <dd class="text-primary-neutral text-sm wrap-break-word">
           <NeSkeleton v-if="!runtimeConfigStore.loaded" :lines="1" />
-          <template v-else>{{ timeZone || t('setup.system.time_zone_unavailable') }}</template>
+          <template v-else-if="timeZone">
+            <template v-for="(part, index) in timeZoneParts" :key="index"
+              ><wbr v-if="index > 0" />{{ part }}</template
+            >
+          </template>
+          <template v-else>{{ t('setup.system.time_zone_unavailable') }}</template>
         </dd>
       </div>
       <div class="flex flex-col">
