@@ -86,127 +86,12 @@
               <h4 class="mb-4 section-title">
                 {{ $t("integrations.transcription_and_ai") }}
               </h4>
-              <NsToggle
-                :label="$t('integrations.voice_agent_preview')"
-                value="voiceAgentEnabled"
-                :disabled="loading.setIntegrations"
-                v-model="voiceAgentEnabled"
-              >
-                <template slot="text-left">{{
-                  $t("common.disabled")
-                }}</template>
-                <template slot="text-right">{{
-                  $t("common.enabled")
-                }}</template>
-              </NsToggle>
-              <NsTextInput
-                v-if="voiceAgentEnabled && voiceAgentLiveLimit !== null"
-                :label="$t('integrations.voice_agent_live_limit')"
-                v-model="voiceAgentLiveLimit"
-                type="number"
-                :helper-text="$t('integrations.voice_agent_live_limit_help')"
-                :invalid-message="error.voice_agent_live_ws_max_calls"
-                :disabled="loading.setIntegrations"
-                ref="voice_agent_live_ws_max_calls"
-              />
-              <NsInlineNotification
-                v-if="applyStatus !== 'applied'"
-                :kind="applyStatus === 'failed' ? 'error' : 'info'"
-                :title="$t('integrations.apply_' + applyStatus)"
-                :description="applyErrorDescription"
-                :showCloseButton="false"
-              />
-              <NsButton
-                v-if="applyStatus === 'pending'"
-                kind="ghost"
-                type="button"
-                :loading="loading.refreshApplyStatus"
-                :disabled="
-                  loading.refreshApplyStatus || loading.setIntegrations
-                "
-                @click="getIntegrations(true)"
-              >
-                {{ $t("integrations.refresh_apply_status") }}
-              </NsButton>
-              <h5 class="mb-4">{{ $t("integrations.deepgram_section") }}</h5>
-              <NsTextInput
-                :label="$t('integrations.deepgram_api_key')"
-                v-model.trim="deepgramApiKey"
-                :placeholder="
-                  $t('common.eg_value', {
-                    value: 'g8id86rxn5cns0umkvx6klo9rm0b0vjzrljg064k',
-                  })
-                "
-                :disabled="loading.setIntegrations"
-                :invalid-message="error.deepgram_api_key"
-                type="password"
-                :passwordHideLabel="core.$t('password.hide_password')"
-                :passwordShowLabel="core.$t('password.show_password')"
-                tooltipAlignment="end"
-                tooltipDirection="right"
-                ref="deepgram_api_key"
-              >
-                <template slot="tooltip">
-                  <i18n path="integrations.deepgram_api_key_tooltip" tag="span">
-                    <template #deepgramLink>
-                      <cv-link
-                        href="https://deepgram.com/"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        deepgram.com
-                      </cv-link>
-                    </template>
-                  </i18n>
-                </template>
-              </NsTextInput>
-              <NsToggle
-                :label="$t('integrations.call_transcription')"
-                value="isCallTranscriptionEnabled"
-                :disabled="!hasDeepgramApiKey || loading.setIntegrations"
-                v-model="isCallTranscriptionEnabled"
-              >
-                <template slot="text-left">
-                  {{ $t("common.disabled") }}
-                </template>
-                <template slot="text-right">
-                  {{ $t("common.enabled") }}
-                </template>
-              </NsToggle>
-              <NsInlineNotification
-                v-if="isCallTranscriptionEnabled"
-                kind="info"
-                class="call-transcription-notification"
-                :title="$t('integrations.call_transcription_warning_title')"
-                :description="
-                  $t('integrations.call_transcription_warning_description')
-                "
-                :showCloseButton="false"
-              />
-              <NsToggle
-                :label="$t('integrations.voicemail_transcription_enabled')"
-                value="isVoicemailTranscriptionEnabled"
-                :disabled="!hasDeepgramApiKey || loading.setIntegrations"
-                v-model="isVoicemailTranscriptionEnabled"
-              >
-                <template slot="text-left">
-                  {{ $t("common.disabled") }}
-                </template>
-                <template slot="text-right">
-                  {{ $t("common.enabled") }}
-                </template>
-              </NsToggle>
-              <h5 class="mb-4 subsection-title">
-                {{ $t("integrations.openai_section") }}
-              </h5>
+              <h5 class="mb-4">{{ $t("integrations.providers_section") }}</h5>
               <NsTextInput
                 :label="$t('integrations.openai_api_key')"
                 v-model.trim="openaiApiKey"
-                :placeholder="
-                  $t('common.eg_value', {
-                    value: 'sk-proj-1234567890abcdef',
-                  })
-                "
+                :placeholder="$t('integrations.api_key_placeholder')"
+                :helper-text="$t('integrations.openai_api_key_helper')"
                 :disabled="loading.setIntegrations"
                 :invalid-message="error.openai_api_key"
                 type="password"
@@ -245,23 +130,241 @@
                 "
                 :showCloseButton="false"
               />
-              <NsToggle
-                :label="$t('integrations.call_summary')"
-                value="isCallSummaryEnabled"
-                :disabled="
-                  !hasOpenaiApiKey ||
-                  !isCallTranscriptionEnabled ||
-                  loading.setIntegrations
-                "
-                v-model="isCallSummaryEnabled"
+              <NsTextInput
+                :label="$t('integrations.deepgram_api_key')"
+                v-model.trim="deepgramApiKey"
+                :placeholder="$t('integrations.api_key_placeholder')"
+                :helper-text="$t('integrations.deepgram_api_key_helper')"
+                :disabled="loading.setIntegrations"
+                :invalid-message="error.deepgram_api_key"
+                type="password"
+                :passwordHideLabel="core.$t('password.hide_password')"
+                :passwordShowLabel="core.$t('password.show_password')"
+                tooltipAlignment="end"
+                tooltipDirection="right"
+                ref="deepgram_api_key"
               >
-                <template slot="text-left">
-                  {{ $t("common.disabled") }}
+                <template slot="tooltip">
+                  <i18n path="integrations.deepgram_api_key_tooltip" tag="span">
+                    <template #deepgramLink>
+                      <cv-link
+                        href="https://deepgram.com/"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        deepgram.com
+                      </cv-link>
+                    </template>
+                  </i18n>
                 </template>
-                <template slot="text-right">
-                  {{ $t("common.enabled") }}
+              </NsTextInput>
+              <h5 class="mb-4 subsection-title">
+                {{ $t("integrations.features_section") }}
+              </h5>
+              <div class="feature">
+                <div class="feature-header">
+                  <div>
+                    <div class="feature-title">
+                      {{ $t("integrations.call_transcription") }}
+                    </div>
+                    <p class="feature-description">
+                      {{ $t("integrations.call_transcription_description") }}
+                    </p>
+                  </div>
+                  <div class="feature-toggle">
+                    <NsToggle
+                      :label="$t('integrations.call_transcription')"
+                      hideLabel
+                      :formItem="false"
+                      value="isCallTranscriptionEnabled"
+                      :disabled="!hasDeepgramApiKey || loading.setIntegrations"
+                      v-model="isCallTranscriptionEnabled"
+                    >
+                      <template slot="text-left">{{
+                        $t("common.disabled")
+                      }}</template>
+                      <template slot="text-right">{{
+                        $t("common.enabled")
+                      }}</template>
+                    </NsToggle>
+                  </div>
+                </div>
+                <NsInlineNotification
+                  v-if="deepgramReason"
+                  kind="warning"
+                  :title="deepgramReason"
+                  :showCloseButton="false"
+                />
+                <NsInlineNotification
+                  v-if="isCallTranscriptionEnabled"
+                  kind="info"
+                  :title="$t('integrations.call_transcription_warning_title')"
+                  :description="
+                    $t('integrations.call_transcription_warning_description')
+                  "
+                  :showCloseButton="false"
+                />
+              </div>
+              <div class="feature">
+                <div class="feature-header">
+                  <div>
+                    <div class="feature-title">
+                      {{ $t("integrations.voicemail_transcription_enabled") }}
+                    </div>
+                    <p class="feature-description">
+                      {{
+                        $t("integrations.voicemail_transcription_description")
+                      }}
+                    </p>
+                  </div>
+                  <div class="feature-toggle">
+                    <NsToggle
+                      :label="
+                        $t('integrations.voicemail_transcription_enabled')
+                      "
+                      hideLabel
+                      :formItem="false"
+                      value="isVoicemailTranscriptionEnabled"
+                      :disabled="!hasDeepgramApiKey || loading.setIntegrations"
+                      v-model="isVoicemailTranscriptionEnabled"
+                    >
+                      <template slot="text-left">{{
+                        $t("common.disabled")
+                      }}</template>
+                      <template slot="text-right">{{
+                        $t("common.enabled")
+                      }}</template>
+                    </NsToggle>
+                  </div>
+                </div>
+                <NsInlineNotification
+                  v-if="deepgramReason"
+                  kind="warning"
+                  :title="deepgramReason"
+                  :showCloseButton="false"
+                />
+              </div>
+              <div class="feature">
+                <div class="feature-header">
+                  <div>
+                    <div class="feature-title">
+                      {{ $t("integrations.call_summary") }}
+                    </div>
+                    <p class="feature-description">
+                      {{ $t("integrations.call_summary_description") }}
+                    </p>
+                  </div>
+                  <div class="feature-toggle">
+                    <NsToggle
+                      :label="$t('integrations.call_summary')"
+                      hideLabel
+                      :formItem="false"
+                      value="isCallSummaryEnabled"
+                      :disabled="
+                        !hasOpenaiApiKey ||
+                        !isCallTranscriptionEnabled ||
+                        loading.setIntegrations
+                      "
+                      v-model="isCallSummaryEnabled"
+                    >
+                      <template slot="text-left">{{
+                        $t("common.disabled")
+                      }}</template>
+                      <template slot="text-right">{{
+                        $t("common.enabled")
+                      }}</template>
+                    </NsToggle>
+                  </div>
+                </div>
+                <NsInlineNotification
+                  v-if="callSummaryReason"
+                  kind="warning"
+                  :title="callSummaryReason"
+                  :showCloseButton="false"
+                />
+              </div>
+              <div class="feature">
+                <div class="feature-header">
+                  <div>
+                    <div class="feature-title">
+                      {{ $t("integrations.voice_agents") }}
+                      <cv-tag
+                        kind="blue"
+                        size="sm"
+                        :label="$t('integrations.preview')"
+                      />
+                    </div>
+                    <p class="feature-description">
+                      {{ $t("integrations.voice_agents_description") }}
+                    </p>
+                  </div>
+                  <div class="feature-toggle">
+                    <NsToggle
+                      :label="$t('integrations.voice_agents')"
+                      hideLabel
+                      :formItem="false"
+                      value="voiceAgentEnabled"
+                      :disabled="loading.setIntegrations"
+                      v-model="voiceAgentEnabled"
+                    >
+                      <template slot="text-left">{{
+                        $t("common.disabled")
+                      }}</template>
+                      <template slot="text-right">{{
+                        $t("common.enabled")
+                      }}</template>
+                    </NsToggle>
+                  </div>
+                </div>
+                <template v-if="voiceAgentEnabled">
+                  <NsInlineNotification
+                    v-if="!hasOpenaiApiKey"
+                    kind="info"
+                    :title="$t('integrations.voice_agents_no_key')"
+                    :showCloseButton="false"
+                  />
+                  <NsTextInput
+                    v-if="voiceAgentLiveLimit !== null"
+                    class="feature-limit"
+                    :label="$t('integrations.voice_agent_live_limit')"
+                    v-model="voiceAgentLiveLimit"
+                    type="number"
+                    :helper-text="
+                      $t('integrations.voice_agent_live_limit_help')
+                    "
+                    :invalid-message="error.voice_agent_live_ws_max_calls"
+                    :disabled="loading.setIntegrations"
+                    ref="voice_agent_live_ws_max_calls"
+                  />
+                  <cv-link
+                    v-if="savedVoiceAgentEnabled && agentsUrl"
+                    :href="agentsUrl"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {{ $t("integrations.open_voice_agents") }}
+                  </cv-link>
                 </template>
-              </NsToggle>
+                <NsInlineNotification
+                  v-if="applyStatus !== 'applied'"
+                  :kind="applyStatus === 'failed' ? 'error' : 'info'"
+                  :title="$t('integrations.apply_' + applyStatus)"
+                  :description="applyErrorDescription"
+                  :showCloseButton="false"
+                />
+                <NsButton
+                  v-if="applyStatus === 'pending'"
+                  kind="ghost"
+                  type="button"
+                  :loading="loading.refreshApplyStatus"
+                  :disabled="
+                    loading.refreshApplyStatus || loading.setIntegrations
+                  "
+                  @click="getIntegrations(true)"
+                >
+                  {{ $t("integrations.refresh_apply_status") }}
+                </NsButton>
+              </div>
               <NsInlineNotification
                 v-if="error.setIntegrations"
                 kind="error"
@@ -395,6 +498,7 @@ export default {
   },
   computed: {
     ...mapState([
+      "configuration",
       "instanceName",
       "core",
       "appName",
@@ -406,6 +510,26 @@ export default {
     },
     hasOpenaiApiKey() {
       return !!this.openaiApiKey;
+    },
+    deepgramReason() {
+      return this.hasDeepgramApiKey
+        ? ""
+        : this.$t("integrations.requires_deepgram");
+    },
+    callSummaryReason() {
+      if (!this.hasOpenaiApiKey && !this.isCallTranscriptionEnabled) {
+        return this.$t("integrations.requires_openai_and_call_transcription");
+      }
+      if (!this.hasOpenaiApiKey) {
+        return this.$t("integrations.requires_openai");
+      }
+      return this.isCallTranscriptionEnabled
+        ? ""
+        : this.$t("integrations.requires_call_transcription");
+    },
+    agentsUrl() {
+      const host = this.configuration && this.configuration.nethvoice_host;
+      return host ? `https://${host}/freepbx/agents-ui/` : "";
     },
     applyErrorDescription() {
       if (this.applyStatus !== "failed") {
@@ -731,8 +855,44 @@ export default {
   margin-top: $spacing-07;
 }
 
-// align the notification width to the text inputs above/below it
-.call-transcription-notification {
-  max-width: 38rem;
+// one bordered block per feature, with its switch on the right
+.feature {
+  border: 1px solid $ui-03;
+  padding: $spacing-05;
+  margin-bottom: $spacing-05;
+  max-width: 48rem;
+}
+
+.feature-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: $spacing-05;
+}
+
+.feature-title {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+}
+
+.feature-description {
+  margin-top: $spacing-02;
+  color: $text-02;
+}
+
+.feature-toggle {
+  flex: 0 0 auto;
+  min-width: 8rem;
+}
+
+.feature .bx--inline-notification {
+  max-width: none;
+  margin-bottom: 0;
+}
+
+.feature-limit {
+  margin-top: $spacing-05;
 }
 </style>
