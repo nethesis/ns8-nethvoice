@@ -1155,25 +1155,37 @@ export const createLimitedQueue = (limit: number) => {
     if (running >= limit) {
       return
     }
-    const start = waiting.shift()
-
-    if (start) {
-      running += 1
-      start()
-    }
+    waiting.shift()?.()
   }
 
   return {
-    run<T>(task: () => Promise<T>): Promise<T> {
+    run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       return new Promise<T>((resolve, reject) => {
-        waiting.push(() => {
+        if (signal?.aborted) {
+          reject(signal.reason)
+          return
+        }
+        const drop = () => {
+          const index = waiting.indexOf(start)
+
+          if (index !== -1) {
+            waiting.splice(index, 1)
+            reject(signal?.reason)
+          }
+        }
+        const start = () => {
+          signal?.removeEventListener('abort', drop)
+          running += 1
           task()
             .then(resolve, reject)
             .finally(() => {
               running -= 1
               next()
             })
-        })
+        }
+
+        signal?.addEventListener('abort', drop, { once: true })
+        waiting.push(start)
         next()
       })
     },

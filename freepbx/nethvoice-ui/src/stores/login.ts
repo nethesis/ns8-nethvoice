@@ -79,9 +79,9 @@ export const useLoginStore = defineStore('login', () => {
   }
 
   const clearSession = () => {
-    storeCredentials(null)
     queryCache.cancelQueries()
-    queryCache.invalidateQueries()
+    storeCredentials(null)
+    queryCache.invalidateQueries(undefined, false).catch(() => undefined)
   }
 
   const login = async (user: string, password: string, rememberUsername: boolean, otp = '') => {
@@ -116,8 +116,10 @@ export const useLoginStore = defineStore('login', () => {
   }
 
   const logout = async () => {
-    await endServerSession(credentials.value)
+    const signedIn = credentials.value
+
     clearSession()
+    await endServerSession(signedIn)
   }
 
   const handleAuthenticationFailure = () => {

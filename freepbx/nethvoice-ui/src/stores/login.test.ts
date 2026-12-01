@@ -193,6 +193,30 @@ describe('useLoginStore session', () => {
     ])
   })
 
+  it('should cancel the running queries and drop the credentials before ending the session', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+    const queryCache = useQueryCache()
+    const cancel = vi.spyOn(queryCache, 'cancelQueries')
+    const invalidate = vi.spyOn(queryCache, 'invalidateQueries')
+    const signedInAtLogout: boolean[] = []
+    vi.mocked(api.GET)
+      .mockClear()
+      .mockImplementation(async () => {
+        signedInAtLogout.push(store.isAuthenticated)
+        return { data: {}, response: new Response() } as never
+      })
+
+    await store.logout()
+
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(invalidate).toHaveBeenCalledWith(undefined, false)
+    expect(signedInAtLogout).toEqual([false])
+    expect(logoutCalls()).toEqual([
+      ['/logout', { headers: { User: 'admin', Secretkey: 'a'.repeat(40) } }],
+    ])
+  })
+
   it('should end the FreePBX session once, even when more calls fail together', async () => {
     const store = createStore()
     await store.login('admin', 'Password,1', false)

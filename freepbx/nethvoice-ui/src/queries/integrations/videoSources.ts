@@ -116,6 +116,7 @@ export const videoSourceCheckKey = (name: string) => [VIDEO_SOURCE_CHECKS_KEY, n
 
 export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () => boolean) => {
   const queryCache = useQueryCache()
+  const loginStore = useLoginStore()
   const scope = getCurrentScope()
   const entries = shallowRef(new Map<string, UseQueryEntry<StoredCheck>>())
 
@@ -124,9 +125,10 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
       key: videoSourceCheckKey(source.name),
       staleTime: Infinity,
       gcTime: VIDEO_STATUS_CACHE_TIME,
+      enabled: () => loginStore.isAuthenticated,
       query: async ({ signal }) => ({
         signature: sourceSignature(source),
-        check: await statusQueue.run(() => checkStoredVideoSource(source, signal)),
+        check: await statusQueue.run(() => checkStoredVideoSource(source, signal), signal),
       }),
     })
 
@@ -135,7 +137,7 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
   }
 
   watch(
-    () => (enabled() ? sources() : []),
+    () => (enabled() && loginStore.isAuthenticated ? sources() : []),
     (list) => {
       const next = new Map<string, UseQueryEntry<StoredCheck>>()
 
