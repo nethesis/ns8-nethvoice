@@ -15,7 +15,7 @@ import { vKeyboardTabs } from '@/lib/keyboardTabs'
 const TAB_NAMES = ['general', 'api-keys'] as const
 
 const { t } = useI18n()
-const { selectedTab } = useRouteTab(TAB_NAMES)
+const { selectedTab } = useRouteTab(TAB_NAMES, 'accountTabs')
 
 const tabs = computed(() => [
   { name: 'general', label: t('account.general') },

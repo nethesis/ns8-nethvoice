@@ -27,6 +27,7 @@ import ImportContactsDrawer from './ImportContactsDrawer.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
 import PhonebookUpdating from './PhonebookUpdating.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, useViewState } from '@/composables/useViewState'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { PAGE_SIZES } from '@/lib/common'
 import { describeOwner, type PhonebookImport } from '@/lib/integrations/phonebookImports'
@@ -50,6 +51,12 @@ const imports = computed(() => state.value.data ?? [])
 const owners = computed(() => ownersState.value.data ?? [])
 
 const { pageNum, pageSize, page: importsPage } = useClientPagination(imports)
+
+useViewState(
+  'contactImportsTable',
+  paginationFields(pageNum, pageSize, () => imports.value.length),
+  { ready: () => state.value.data !== undefined },
+)
 
 const isEmpty = computed(() => state.value.status === 'success' && imports.value.length === 0)
 

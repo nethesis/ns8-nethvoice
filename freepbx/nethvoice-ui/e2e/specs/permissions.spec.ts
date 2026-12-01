@@ -159,7 +159,7 @@ test.describe('section permissions', () => {
 
       for (const path of ['./settings', './settings/general']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/nethvoice\/account$/)
+        await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
         await expect(
           page.getByRole('heading', { name: 'Account settings', level: 1 }),
         ).toBeVisible()

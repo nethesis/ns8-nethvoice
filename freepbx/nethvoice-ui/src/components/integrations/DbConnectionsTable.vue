@@ -37,6 +37,7 @@ import CreateOrEditDbConnectionDrawer from './CreateOrEditDbConnectionDrawer.vue
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, useViewState } from '@/composables/useViewState'
 import { PAGE_SIZES } from '@/lib/common'
 import { getCardsUsingConnection } from '@/lib/integrations/customerCards'
 import {
@@ -72,6 +73,12 @@ const isShownDeleteModal = ref(false)
 const connections = computed(() => state.value.data ?? [])
 
 const { pageNum, pageSize, page: connectionsPage } = useClientPagination(connections)
+
+useViewState(
+  'dbConnectionsTable',
+  paginationFields(pageNum, pageSize, () => connections.value.length),
+  { ready: () => state.value.data !== undefined },
+)
 
 const isTableShown = computed(
   () => state.value.status === 'pending' || connections.value.length > 0,

@@ -63,6 +63,8 @@ import {
   type RouteTrunk,
 } from '@/lib/routes/outbound'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
+import * as v from 'valibot'
+import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
 
 const DEFAULT_SORT_KEY: OutboundRouteSortKey = 'position'
 
@@ -152,6 +154,17 @@ const filteredRoutes = computed(() => {
 })
 
 const routesPage = computed(() => paginate(filteredRoutes.value, pageNum.value, pageSize.value))
+
+useViewState(
+  variant === 'admin' ? 'outboundRoutesTable' : undefined,
+  {
+    text: textField(textFilter),
+    sortKey: valueField(sortKey, v.picklist(OUTBOUND_ROUTE_SORT_KEYS)),
+    sortDescending: valueField(sortDescending, v.boolean()),
+    ...paginationFields(pageNum, pageSize, () => filteredRoutes.value.length),
+  },
+  { ready: () => state.value.data !== undefined },
+)
 
 const areDefaultFiltersApplied = computed(
   () => !textFilter.value.trim() && sortKey.value === DEFAULT_SORT_KEY && !sortDescending.value,

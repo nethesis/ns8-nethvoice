@@ -34,6 +34,7 @@ import {
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditProfileDrawer from '@/components/profiles/CreateOrEditProfileDrawer.vue'
 import DeleteProfileModal from '@/components/profiles/DeleteProfileModal.vue'
+import { textField, useViewState } from '@/composables/useViewState'
 import {
   DEFAULT_PROFILE_IDS,
   filterProfiles,
@@ -53,6 +54,7 @@ const { state: usersState, refetch: refetchUsers } = useUsers()
 const { state: subscriptionState } = useSubscriptionActive()
 
 const textFilter = ref('')
+useViewState('profilesTable', { text: textField(textFilter) })
 const drawerMode = ref<ProfileDrawerMode | undefined>()
 const isShownDrawer = ref(false)
 const profileToDelete = ref<Profile | undefined>()

@@ -61,6 +61,14 @@ import ReassignExtensionModal from '@/components/users/ReassignExtensionModal.vu
 import RemoveExtensionModal from '@/components/users/RemoveExtensionModal.vue'
 import UserDeviceIcons from '@/components/users/UserDeviceIcons.vue'
 import UsersActionsDropdown from '@/components/users/UsersActionsDropdown.vue'
+import * as v from 'valibot'
+import {
+  optionsField,
+  paginationFields,
+  textField,
+  useViewState,
+  valueField,
+} from '@/composables/useViewState'
 import { DEFAULT_PAGE_SIZE, paginate } from '@/lib/common'
 import { buildModelLabels, getPhoneModelLabel } from '@/lib/overview/overview'
 import { formatMac } from '@/lib/phones/mac'
@@ -78,6 +86,7 @@ import {
   sortUsers,
   type PhysicalPhonesFilter,
   type StatusFilter,
+  USER_SORT_KEYS,
   type UserFilters,
   type UserSortKey,
   type VoicemailFilter,
@@ -245,6 +254,23 @@ const filteredRows = computed(() =>
 )
 const pagedRows = computed(() => paginate(filteredRows.value, pageNum.value, pageSize.value))
 const defaultFilters = computed(() => areDefaultUserFilters(filters.value))
+
+useViewState(
+  'usersTable',
+  {
+    text: textField(textFilter),
+    status: optionsField(statusFilter, () => statusOptions.value),
+    voicemail: optionsField(voicemailFilter, () => voicemailOptions.value),
+    groups: optionsField(groupsFilter, () => groupOptions.value),
+    profiles: optionsField(profilesFilter, () => profileOptions.value),
+    devices: optionsField(devicesFilter, () => deviceOptions.value),
+    phones: optionsField(phonesFilter, () => phonesOptions.value),
+    sortKey: valueField(sortKey, v.picklist(USER_SORT_KEYS)),
+    sortDescending: valueField(sortDescending, v.boolean()),
+    ...paginationFields(pageNum, pageSize, () => filteredRows.value.length),
+  },
+  { ready: () => hasData.value },
+)
 
 watch([filters, pageSize], () => {
   pageNum.value = 1
@@ -818,7 +844,11 @@ const filterLabels = computed(() => ({
                         {{ describePhone(phone) }}
                       </li>
                     </ul>
-                    <RouterLink v-slot="{ href, navigate }" :to="{ name: 'phones' }" custom>
+                    <RouterLink
+                      v-slot="{ href, navigate }"
+                      :to="{ name: 'phones', params: { tab: 'phones' } }"
+                      custom
+                    >
                       <NeLink inverted-theme :href="href" @click="navigate">
                         {{ t('common.go_to_physical_phones') }}
                       </NeLink>

@@ -39,6 +39,8 @@ import LoadError from '@/components/common/LoadError.vue'
 import TablePaginator from '@/components/common/TablePaginator.vue'
 import CreateApiKeyDrawer from './CreateApiKeyDrawer.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import * as v from 'valibot'
+import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { PAGE_SIZES } from '@/lib/common'
 import {
@@ -101,6 +103,17 @@ const sortKeyModel = computed({
 watch([textFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
+
+useViewState(
+  'apiKeysTable',
+  {
+    text: textField(textFilter),
+    sortKey: valueField(sortKey, v.picklist(SORT_KEYS)),
+    sortDescending: valueField(sortDescending, v.boolean()),
+    ...paginationFields(pageNum, pageSize, () => sortedKeys.value.length),
+  },
+  { ready: () => state.value.data !== undefined },
+)
 
 const STATUS_ICONS: Record<ApiKeyStatus, { icon: typeof faCircleCheck; class: string }> = {
   active: { icon: faCircleCheck, class: 'text-icon-enabled' },

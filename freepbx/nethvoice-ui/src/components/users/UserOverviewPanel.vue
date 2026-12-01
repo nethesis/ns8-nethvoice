@@ -34,6 +34,8 @@ import OverviewCompactCard from '@/components/overview/OverviewCompactCard.vue'
 import OverviewUserCard from '@/components/overview/OverviewUserCard.vue'
 import OverviewUsersTable from '@/components/overview/OverviewUsersTable.vue'
 import { usePolling } from '@/composables/usePolling'
+import * as v from 'valibot'
+import { optionsField, textField, useViewState, valueField } from '@/composables/useViewState'
 import {
   buildModelLabels,
   buildOverviewUsers,
@@ -236,6 +238,19 @@ const groupedUsers = computed<UserSection[]>(() => {
 
 const sortOptions = computed(() =>
   OVERVIEW_SORT_KEYS.map((key) => ({ id: key, label: t(`user_overview.sort.${key}`) })),
+)
+
+useViewState(
+  'userOverview',
+  {
+    text: textField(textFilter),
+    statuses: optionsField(statusFilter, () => statusOptions.value),
+    groups: optionsField(groupFilter, () => groupOptions.value),
+    groupBy: optionsField(groupByFilter, () => groupByOptions.value),
+    sortKey: valueField(sortKey, v.picklist(OVERVIEW_SORT_KEYS)),
+    sortDescending: valueField(sortDescending, v.boolean()),
+  },
+  { ready: () => groupsState.value.data !== undefined },
 )
 
 const sortKeyModel = computed({

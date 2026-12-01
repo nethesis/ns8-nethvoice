@@ -15,7 +15,7 @@ import OutboundRoutesPanel from '@/components/routes/OutboundRoutesPanel.vue'
 const TAB_NAMES = ['inbound', 'outbound'] as const
 
 const { t } = useI18n()
-const { selectedTab } = useRouteTab(TAB_NAMES)
+const { selectedTab } = useRouteTab(TAB_NAMES, 'routesTabs')
 
 const tabs = computed(() => [
   { name: 'inbound', label: t('routes.tab_inbound') },

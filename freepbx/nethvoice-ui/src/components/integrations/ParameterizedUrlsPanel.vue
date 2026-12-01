@@ -37,6 +37,7 @@ import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
 import { describeError } from '@/stores/notifications'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { matchesText, PAGE_SIZES } from '@/lib/common'
 import {
   areAllProfilesBound,
@@ -104,6 +105,15 @@ const isTableShown = computed(
 watch(textFilter, () => {
   pageNum.value = 1
 })
+
+useViewState(
+  'parameterizedUrlsTable',
+  {
+    text: textField(textFilter),
+    ...paginationFields(pageNum, pageSize, () => filteredUrls.value.length),
+  },
+  { ready: () => !isLoading.value },
+)
 
 function describeCalls(item: ParameterizedUrl): string {
   return item.onlyQueues

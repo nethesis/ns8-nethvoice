@@ -36,6 +36,7 @@ import CreateOrEditCustomerCardDrawer from './CreateOrEditCustomerCardDrawer.vue
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, useViewState } from '@/composables/useViewState'
 import { PAGE_SIZES } from '@/lib/common'
 import {
   CUSTOMER_CARDS_KEY,
@@ -73,6 +74,12 @@ const cards = computed(() => state.value.data ?? [])
 const profiles = computed(() => profilesState.value.data ?? [])
 
 const { pageNum, pageSize, page: cardsPage } = useClientPagination(cards)
+
+useViewState(
+  'customerCardsTable',
+  paginationFields(pageNum, pageSize, () => cards.value.length),
+  { ready: () => state.value.data !== undefined },
+)
 
 const isEmpty = computed(() => state.value.status === 'success' && cards.value.length === 0)
 

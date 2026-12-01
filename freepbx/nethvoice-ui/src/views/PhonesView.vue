@@ -18,7 +18,7 @@ const TAB_NAMES = ['phones', 'models', 'settings'] as const
 
 const { t } = useI18n()
 const route = useRoute()
-const { selectedTab } = useRouteTab(TAB_NAMES)
+const { selectedTab } = useRouteTab(TAB_NAMES, 'phonesTabs')
 
 const isModelDetailShown = computed(
   () =>

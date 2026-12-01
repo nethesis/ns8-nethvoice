@@ -15,7 +15,7 @@ import PhysicalTrunksPanel from '@/components/trunks/PhysicalTrunksPanel.vue'
 const TAB_NAMES = ['voip', 'physical'] as const
 
 const { t } = useI18n()
-const { selectedTab } = useRouteTab(TAB_NAMES)
+const { selectedTab } = useRouteTab(TAB_NAMES, 'trunksTabs')
 
 const tabs = computed(() => [
   { name: 'voip', label: t('trunks.tab_voip') },
