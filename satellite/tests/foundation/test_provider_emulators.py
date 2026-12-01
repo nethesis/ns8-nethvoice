@@ -117,3 +117,42 @@ async def test_signed_admission_v3_tools_denial_and_provider_disconnect(provider
         if call and not call.terminal: await runtime.finish(call, 'completed')
         await asyncio.gather(*list(runtime.tasks), return_exceptions=True)
         await server.close()
+
+
+@pytest.mark.asyncio
+async def test_signed_call_with_rejected_api_key_records_401_and_falls_back(caplog):
+    runtime, storage, controller, _ = fixtures()
+    storage.binding.return_value['api_key'] = 'synthetic-rejected-api-key'
+    app = web.Application()
+
+    async def reject(request):
+        assert request.headers['Authorization'] == 'Bearer synthetic-rejected-api-key'
+        return web.json_response({'error': {'code':'invalid_api_key', 'message':'private provider detail'}}, status=401)
+
+    app.router.add_post('/v1/realtime/calls/{call_id}/accept', reject)
+    async with TestServer(app) as server:
+        def factory(binding):
+            adapter = create_adapter(binding)
+            adapter.http_base = str(server.make_url('/v1/realtime'))
+            adapter.ws_base = str(server.make_url('/v1/realtime')).replace('http:', 'ws:')
+            return adapter
+
+        runtime.adapter_factory = factory
+        call = await admit(runtime)
+        try:
+            body, headers = sign(call, {'call_id':'rejected-call', 'sip_headers': [
+                {'name':'X-OS-Session-ID', 'value':call.session_id},
+                {'name':'X-OS-Provider-Leg-ID', 'value':call.leg_id},
+                {'name':'X-OS-Agent-ID', 'value':call.snapshot['agent_id']}]})
+            assert await runtime.webhook('openai', body, headers) == {'status':'accepted'}
+            await eventually(lambda: call.finalizer is not None)
+            await call.finalizer
+            controller.continue_channel.assert_awaited_once()
+            assert controller.continue_channel.await_args.args[0] == call.caller_id
+            assert any(event['outcome'] == 'fallback' and event['error_code'] == 'provider_http_401'
+                       for event in runtime.monitoring.queue._queue)
+            assert 'provider_code=invalid_api_key' in caplog.text
+            assert 'private provider detail' not in caplog.text
+            storage.verify_signing_secret.assert_not_called()
+        finally:
+            await runtime.finish(call, 'completed')

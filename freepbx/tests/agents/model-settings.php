@@ -127,11 +127,17 @@ $markVerified($trunk['binding_id'],'synthetic-new-dedicated');
 $dedicated=$service->saveTrunk(null,array_replace($input,['name'=>'Other trunk','api_key'=>'synthetic-independent-key']),0,'synthetic-admin');
 $markVerified($dedicated['binding_id'],'synthetic-independent-key');
 $dedicatedBefore=$readProjection($dedicated['binding_id']);
+$dedicatedDraft=$edited['draft'];
+$dedicatedDraft['provider_binding_id']=$dedicated['binding_id'];
+$independent=$service->save(null,['name'=>'Dedicated unaffected','draft'=>$dedicatedDraft],0,'synthetic-admin');
+$independent=$service->publish($independent['agent_id'],$independent['revision'],'synthetic-admin');
 $input['credential_mode']='inherit';
 $trunk=$service->saveTrunk($trunk['binding_id'],$input,$trunk['revision'],'synthetic-admin');
 ensure($trunk['api_key_source']==='environment','explicit_switch_clears_dedicated_key');
 ensure($trunk['webhook_status']==='manual','switching_to_a_different_inherited_key_clears_verification');
-ensure(in_array('Model agent',$service->inheritedAgents(),true),'published_inherited_agent_listed');
+$affected=$service->inheritedAgents();
+ensure(in_array($edited['name'],$affected,true) && in_array($second['name'],$affected,true) &&
+    !in_array($independent['name'],$affected,true),'removal_warning_lists_both_inherited_agents_and_excludes_dedicated');
 $service->models(['provider'=>'openai','binding_id'=>$trunk['binding_id'],'credential_mode'=>'inherit','test'=>true]);
 ensure(end($keys)==='synthetic-environment-key','inheritance_effective');
 $markVerified($trunk['binding_id'],'synthetic-environment-key');
@@ -165,8 +171,19 @@ ensure($readProjection($legacy['binding_id'])['webhook_verified_at']===null,'leg
 $markVerified($legacy['binding_id'],'synthetic-legacy-key');
 ensure(array_column($service->trunks(),'webhook_status','binding_id')[$legacy['binding_id']]==='verified','legacy_binding_can_reverify');
 putenv('OPENAI_API_KEY');
+$service->reconcileWebhookKeys();
+foreach ([$edited,$second,$independent] as $agent) {
+    $persisted=$service->get($agent['agent_id']);
+    ensure($persisted['published']===$agent['published'] && $persisted['revision']===$agent['revision'],'key_removal_preserves_publication');
+}
+ensure($status()==='manual' && $readProjection($dedicated['binding_id'])===$dedicatedBefore,'key_removal_invalidates_only_inherited_proof');
+$service->models(['provider'=>'openai','binding_id'=>$dedicated['binding_id'],'test'=>true]);
+ensure(end($keys)==='synthetic-independent-key','dedicated_key_still_available_during_removal');
 rejected(fn()=>$service->publish($edited['agent_id'],$edited['revision'],'synthetic-admin'),'provider_credentials_unavailable');
 putenv('OPENAI_API_KEY=synthetic-environment-key');
+$service->reconcileWebhookKeys();
+ensure($service->models($testInput)['webhook_check']==='signed_call_required' && end($keys)==='synthetic-environment-key','restored_key_available_without_stale_proof');
+ensure($readProjection($dedicated['binding_id'])===$dedicatedBefore,'key_restoration_preserves_dedicated_proof');
 putenv('VOICE_AGENT_SIP_LAB_ENABLED=false');
 ensure(array_column($service->models(['provider'=>'openai','binding_id'=>$trunk['binding_id']])['items'],'id')===['gpt-live-1'],'preview_catalog_only_live');
 rejected(fn()=>$service->configureWebhook($trunk['binding_id'],$trunk['revision'],'test-admin'),'sip_lab_required');

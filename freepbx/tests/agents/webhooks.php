@@ -4,8 +4,11 @@ require_once __DIR__.'/../../var/www/html/freepbx/rest/lib/agents/Service.php';
 use NethVoice\Agents\{Service,OpenAiWebhook,SecretStore,ProviderCatalog};
 $db=new PDO(getenv('M0_TEST_DSN'),'root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 function check($ok,string $name): void { if (!$ok) throw new RuntimeException($name); }
-function denied(callable $call,string $code): void {
-    try { $call(); } catch (Throwable $error) { check($error->getMessage()===$code,'expected '.$code.', got '.$error->getMessage());return; }
+function denied(callable $call,string $code,?int $status=null): void {
+    try { $call(); } catch (Throwable $error) { check($error->getMessage()===$code,'expected '.$code.', got '.$error->getMessage());
+        if ($status!==null) check($error->getCode()===$status,'expected status '.$status.', got '.$error->getCode());
+        return;
+    }
     throw new LogicException('expected '.$code);
 }
 putenv('SATELLITE_AGENT_CONFIG_KEY=synthetic-disposable-key');
@@ -105,7 +108,13 @@ denied(fn()=>$setup($new),'webhook_secret_recovery_required');
 check(!isset($stored($new['binding_id'])['webhook_secret']),'legacy_secret_with_unknown_source_is_never_shared');
 // An existing matching endpoint without an associated local secret is never recreated.
 $remote=[['id'=>'we_existing','name'=>'Manually created','url'=>'https://pbx.example/satellite-webhooks/openai','event_types'=>['realtime.call.incoming']]];
-$missing=$make('Missing secret');denied(fn()=>$setup($missing),'webhook_secret_recovery_required');check($countPosts()===1,'missing_secret_no_create');
+$missing=$make('Missing secret');
+denied(fn()=>$setup($missing),'webhook_secret_recovery_required',409);
+$missing=array_column($service->trunks(),null,'binding_id')[$missing['binding_id']];
+check($missing['webhook_status']==='recovery_required','existing_endpoint_exposes_persisted_recovery');
+$missing=$edit($missing,['webhook_secret'=>$secret]);
+check($missing['webhook_status']==='manual' && $countPosts()===1,'manual_recovery_without_duplicate_endpoint');
+check($service->models(['provider'=>'openai','binding_id'=>$missing['binding_id'],'test'=>true])['webhook_check']==='signed_call_required','manual_recovery_requires_connected_call_proof');
 $remote[0]['event_types']=['batch.completed'];denied(fn()=>$setup($missing),'webhook_endpoint_conflict');
 $remote[0]['event_types']=['realtime.call.incoming'];$remote[]=$remote[0]+['id'=>'we_other'];denied(fn()=>$setup($missing),'webhook_provider_response_invalid');
 $remote[1]['id']='we_other';denied(fn()=>$setup($missing),'webhook_endpoint_conflict');
