@@ -15,6 +15,7 @@ import {
   NeSkeleton,
 } from '@nethesis/vue-components'
 import SetupStepLayout from './SetupStepLayout.vue'
+import SetupPbxTimeZone from './SetupPbxTimeZone.vue'
 import LoadError from '@/components/common/LoadError.vue'
 import { useSetupNavigation } from '@/composables/useSetupNavigation'
 import { usePbxCountries, usePbxLanguages } from '@/queries/settings/system'
@@ -181,12 +182,14 @@ function saveAndContinue() {
     <div v-if="loading" class="flex w-full max-w-105 flex-col gap-8">
       <NeSkeleton :lines="3" />
       <NeSkeleton :lines="3" />
+      <NeSkeleton :lines="3" />
     </div>
     <form
       v-else-if="hasData"
       class="flex w-full max-w-105 flex-col gap-8"
       @submit.prevent="saveAndContinue"
     >
+      <SetupPbxTimeZone />
       <NeCombobox
         ref="countryRef"
         @keydown.capture="keepEmptyCountryOnTab"

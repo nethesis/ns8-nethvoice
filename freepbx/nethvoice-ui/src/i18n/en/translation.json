@@ -2001,7 +2001,11 @@
       "pbx_language_helper": "Language of the system prompts and automated voice messages.",
       "country_required": "Choose a country",
       "language_required": "Choose a language",
-      "cannot_load_settings": "Cannot retrieve system settings"
+      "cannot_load_settings": "Cannot retrieve system settings",
+      "pbx_time_zone": "PBX time zone",
+      "current_time": "Current time",
+      "pbx_time_zone_helper": "To change the time zone, edit the settings of the {brand} application in NethServer 8.",
+      "time_zone_unavailable": "Not available"
     },
     "users": {
       "title": "Users and extensions",
