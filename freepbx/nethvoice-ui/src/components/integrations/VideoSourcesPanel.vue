@@ -43,6 +43,7 @@ import VideoSourceDoorPhonesModal from './VideoSourceDoorPhonesModal.vue'
 import VideoSourcePreviewModal from './VideoSourcePreviewModal.vue'
 import VideoSourceStatusLabel from './VideoSourceStatusLabel.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { optionsField, paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { matchesText, PAGE_SIZES } from '@/lib/common'
 import { getProfileNames } from '@/lib/integrations/lookups'
@@ -147,6 +148,17 @@ const statusFilterOptions = computed<NeDropdownFilterV2Option[]>(() =>
 
 const isLoading = computed(
   () => state.value.status === 'pending' || profilesState.value.status === 'pending',
+)
+
+useViewState(
+  'videoSourcesTable',
+  {
+    text: textField(textFilter),
+    profiles: optionsField(profileFilter, () => profileFilterOptions.value),
+    statuses: optionsField(statusFilter, () => statusFilterOptions.value),
+    ...paginationFields(pageNum, pageSize, () => filteredSources.value.length),
+  },
+  { ready: () => !isLoading.value },
 )
 
 const isUpdatingShown = useUpdatingIndicator(

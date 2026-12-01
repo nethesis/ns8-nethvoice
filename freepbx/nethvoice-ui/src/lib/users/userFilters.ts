@@ -11,7 +11,9 @@ export type VoicemailFilter = 'any' | 'enabled' | 'disabled'
 
 export type PhysicalPhonesFilter = 'any' | 'with' | 'without'
 
-export type UserSortKey = 'displayName' | 'username' | 'mainExtension'
+export const USER_SORT_KEYS = ['displayName', 'username', 'mainExtension'] as const
+
+export type UserSortKey = (typeof USER_SORT_KEYS)[number]
 
 export type UserFilters = {
   text: string

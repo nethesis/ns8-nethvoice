@@ -49,6 +49,7 @@ import EditPhoneDrawer from './EditPhoneDrawer.vue'
 import DeletePhoneModal from './DeletePhoneModal.vue'
 import PhonePasswordDrawer from './PhonePasswordDrawer.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { optionsField, paginationFields, textField, useViewState } from '@/composables/useViewState'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
 import { usePolling } from '@/composables/usePolling'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
@@ -159,6 +160,18 @@ const statusFilterOptions = computed<NeDropdownFilterV2Option[]>(() => [
   { id: 'registered', label: t('phones.inventory.registered') },
   { id: 'unregistered', label: t('phones.inventory.not_registered') },
 ])
+
+useViewState(
+  'phonesTable',
+  {
+    text: textField(textFilter),
+    models: optionsField(modelFilter, () => modelFilterOptions.value),
+    users: optionsField(userFilter, () => userFilterOptions.value),
+    statuses: optionsField(statusFilter, () => statusFilterOptions.value),
+    ...paginationFields(pageNum, pageSize, () => filteredPhones.value.length),
+  },
+  { ready: () => !loading.value },
+)
 
 const assignedPhones = computed(() => phones.value.filter((phone) => phone.extension !== ''))
 

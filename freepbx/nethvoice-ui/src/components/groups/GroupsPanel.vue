@@ -32,6 +32,7 @@ import {
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditGroupDrawer from '@/components/groups/CreateOrEditGroupDrawer.vue'
 import DeleteGroupModal from '@/components/groups/DeleteGroupModal.vue'
+import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
 import {
   filterGroups,
@@ -70,6 +71,15 @@ const users = computed(() => usersState.value.data ?? [])
 const filteredGroups = computed(() => filterGroups(groups.value, users.value, textFilter.value))
 
 const groupsPage = computed(() => paginate(filteredGroups.value, pageNum.value, pageSize.value))
+
+useViewState(
+  'groupsTable',
+  {
+    text: textField(textFilter),
+    ...paginationFields(pageNum, pageSize, () => filteredGroups.value.length),
+  },
+  { ready: () => hasData.value },
+)
 
 const isNoDataEmptyStateShown = computed(
   () => !loading.value && !loadError.value && groups.value.length === 0,

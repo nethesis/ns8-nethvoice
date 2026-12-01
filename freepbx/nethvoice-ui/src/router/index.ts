@@ -18,6 +18,7 @@ import {
   type Permission,
 } from '@/lib/permissions/permissions'
 import { loadPermissions } from '@/queries/permissions/me'
+import { forgetScrollPositions, rememberScrollPosition, scrollBehavior } from '@/lib/scrollRestore'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -151,6 +152,15 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(APP_BASE_PATH),
   routes,
+  scrollBehavior,
+})
+
+router.beforeEach((to, from) => {
+  if (to.name === 'login') {
+    forgetScrollPositions()
+    return
+  }
+  rememberScrollPosition(from)
 })
 
 let deniedSectionPending = false

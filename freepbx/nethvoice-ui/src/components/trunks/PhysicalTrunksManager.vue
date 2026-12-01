@@ -55,6 +55,7 @@ import { useGatewayModels, useGateways } from '@/queries/trunks/gateways'
 import { useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
 import { usePermissions } from '@/queries/permissions/me'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
 import { usePolling } from '@/composables/usePolling'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
@@ -158,6 +159,15 @@ const currentLabel = computed(() =>
 watch(textFilter, () => {
   pageNum.value = 1
 })
+
+useViewState(
+  variant === 'admin' ? 'physicalTrunksTable' : undefined,
+  {
+    text: textField(textFilter),
+    ...paginationFields(pageNum, pageSize, () => filteredGateways.value.length),
+  },
+  { ready: () => isLoaded.value },
+)
 
 function retry() {
   refetchGateways()

@@ -17,7 +17,7 @@ import CustomerCardsPanel from '@/components/integrations/CustomerCardsPanel.vue
 const TAB_NAMES = ['customer-cards', 'video-sources', 'phonebook', 'parameterized-urls'] as const
 
 const { t } = useI18n()
-const { selectedTab } = useRouteTab(TAB_NAMES)
+const { selectedTab } = useRouteTab(TAB_NAMES, 'integrationsTabs')
 
 const tabs = computed(() => [
   { name: 'customer-cards', label: t('integrations.tab_customer_cards') },

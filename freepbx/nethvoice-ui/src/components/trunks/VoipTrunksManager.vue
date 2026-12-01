@@ -58,6 +58,7 @@ import { useTrunkProviders, useTrunks, useTrunksLiveState } from '@/queries/trun
 import { useGateways } from '@/queries/trunks/gateways'
 import { usePermissions } from '@/queries/permissions/me'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { usePolling } from '@/composables/usePolling'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { describeError } from '@/stores/notifications'
@@ -150,6 +151,15 @@ const isUpdating = useUpdatingIndicator(
 watch(textFilter, () => {
   pageNum.value = 1
 })
+
+useViewState(
+  variant === 'admin' ? 'voipTrunksTable' : undefined,
+  {
+    text: textField(textFilter),
+    ...paginationFields(pageNum, pageSize, () => filteredTrunks.value.length),
+  },
+  { ready: () => isLoaded.value },
+)
 
 function getProviderLabel(trunk: Trunk): string {
   switch (getTrunkManagement(trunk)) {

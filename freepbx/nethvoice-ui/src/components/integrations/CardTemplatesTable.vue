@@ -34,6 +34,7 @@ import CreateOrEditCardTemplateDrawer from './CreateOrEditCardTemplateDrawer.vue
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, useViewState } from '@/composables/useViewState'
 import { PAGE_SIZES } from '@/lib/common'
 import {
   CARD_TEMPLATES_KEY,
@@ -60,6 +61,12 @@ const isShownDeleteModal = ref(false)
 const templates = computed(() => state.value.data ?? [])
 
 const { pageNum, pageSize, page: templatesPage } = useClientPagination(templates)
+
+useViewState(
+  'cardTemplatesTable',
+  paginationFields(pageNum, pageSize, () => templates.value.length),
+  { ready: () => state.value.data !== undefined },
+)
 
 const isTableShown = computed(() => state.value.status === 'pending' || templates.value.length > 0)
 

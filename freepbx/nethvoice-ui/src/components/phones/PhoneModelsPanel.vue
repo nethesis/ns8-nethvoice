@@ -45,6 +45,14 @@ import ImportTemplateDrawer from './ImportTemplateDrawer.vue'
 import ResetModelModal from './ResetModelModal.vue'
 import PhoneModelDetail from './PhoneModelDetail.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import * as v from 'valibot'
+import {
+  optionsField,
+  paginationFields,
+  textField,
+  useViewState,
+  valueField,
+} from '@/composables/useViewState'
 import { compareNatural, matchesText, PAGE_SIZES } from '@/lib/common'
 import {
   buildModelRows,
@@ -152,6 +160,19 @@ const { pageNum, pageSize, page } = useClientPagination(filteredRows)
 watch([textFilter, brandFilter, typeFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
+
+useViewState(
+  'phoneModelsTable',
+  {
+    text: textField(textFilter),
+    brands: optionsField(brandFilter, () => brandOptions.value),
+    types: optionsField(typeFilter, () => typeOptions.value),
+    sortKey: valueField(sortKey, v.picklist(SORT_KEYS)),
+    sortDescending: valueField(sortDescending, v.boolean()),
+    ...paginationFields(pageNum, pageSize, () => filteredRows.value.length),
+  },
+  { ready: () => hasData.value },
+)
 
 const areFiltersApplied = computed(
   () =>

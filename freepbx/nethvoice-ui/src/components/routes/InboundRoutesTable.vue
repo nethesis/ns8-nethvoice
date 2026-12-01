@@ -47,6 +47,8 @@ import {
   type InboundRoutesVariant,
 } from '@/lib/routes/inbound'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
+import * as v from 'valibot'
+import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
 
 const { variant = 'admin' } = defineProps<{ variant?: InboundRoutesVariant }>()
 
@@ -88,6 +90,17 @@ const filteredRoutes = computed(() => {
 })
 
 const routesPage = computed(() => paginate(filteredRoutes.value, pageNum.value, pageSize.value))
+
+useViewState(
+  variant === 'admin' ? 'inboundRoutesTable' : undefined,
+  {
+    text: textField(textFilter),
+    sortKey: valueField(sortKey, v.picklist(INBOUND_ROUTE_SORT_KEYS)),
+    sortDescending: valueField(sortDescending, v.boolean()),
+    ...paginationFields(pageNum, pageSize, () => filteredRoutes.value.length),
+  },
+  { ready: () => state.value.data !== undefined },
+)
 
 const isFiltered = computed(() => Boolean(textFilter.value.trim()))
 

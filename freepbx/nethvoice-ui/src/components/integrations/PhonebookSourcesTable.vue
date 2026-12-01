@@ -42,6 +42,7 @@ import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
 import PhonebookUpdating from './PhonebookUpdating.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { paginationFields, useViewState } from '@/composables/useViewState'
 import { usePhonebookServerMessage } from '@/composables/usePhonebookServerMessage'
 import { usePolling } from '@/composables/usePolling'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
@@ -91,6 +92,12 @@ const now = ref(new Date())
 const sources = computed(() => state.value.data ?? [])
 
 const { pageNum, pageSize, page: sourcesPage } = useClientPagination(sources)
+
+useViewState(
+  'phonebookSourcesTable',
+  paginationFields(pageNum, pageSize, () => sources.value.length),
+  { ready: () => state.value.data !== undefined },
+)
 
 const isEmpty = computed(() => state.value.status === 'success' && sources.value.length === 0)
 

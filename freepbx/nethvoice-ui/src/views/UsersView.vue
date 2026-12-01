@@ -17,7 +17,7 @@ import UserOverviewPanel from '@/components/users/UserOverviewPanel.vue'
 const TAB_NAMES = ['overview', 'users', 'groups', 'profiles'] as const
 
 const { t } = useI18n()
-const { selectedTab } = useRouteTab(TAB_NAMES)
+const { selectedTab } = useRouteTab(TAB_NAMES, 'usersTabs')
 
 const tabs = computed(() => [
   { name: 'overview', label: t('users.tab_overview') },
