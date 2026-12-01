@@ -93,10 +93,9 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const { username } = useSelector((state: RootState) => state.authentication)
 
   const isDarkTheme = () =>
-    theme === 'dark' ||
-    (theme === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches)
+    typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('dark')
+      : theme === 'dark'
 
   return (
     <Menu as='div' className='relative -mr-2.5'>
