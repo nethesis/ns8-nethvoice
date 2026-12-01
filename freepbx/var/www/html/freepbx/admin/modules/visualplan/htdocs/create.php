@@ -37,6 +37,10 @@ if ($handle = opendir(__DIR__. '/../..')) {
 $json = file_get_contents("php://input");
 $jsonArray = json_decode($json, true);
 
+// Any agent reference, including a raw voice-agent node, needs the wildcard grant.
+require_once dirname(__DIR__, 2) . '/satellite/lib/AgentDestinationGuard.php';
+\NethVoice\Agents\AgentDestinationGuard::check(is_array($jsonArray) ? $jsonArray : []);
+
 $widgetArray = array_filter(
     $jsonArray,
     function ($w) {

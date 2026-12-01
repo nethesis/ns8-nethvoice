@@ -529,6 +529,7 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/voicemail < /tmp/nethvoice-core-patches/freepbx-voicemail-primary-mailbox.patch && \
     for framework_root in /var/www/html/freepbx /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs; do \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-saved-agent-destination.patch || exit 1; \
+        patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-agent-destination-guard.patch || exit 1; \
     done && \
     rm -rf /tmp/nethvoice-core-patches
 

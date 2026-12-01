@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__,3).'/rest/lib/agents/Preview.php';
+require_once __DIR__.'/lib/AgentDestinationGuard.php';
 
 function satellite_get_config($engine) {
     // Intentionally left as a no-op. Configuration handling is done in satellite_get_config_late().
@@ -123,6 +124,7 @@ function satellite_selectable_agents() {
 }
 function satellite_destinations() {
     $result = [];
+    if (\NethVoice\Agents\AgentDestinationGuard::hidden()) return $result;
     foreach (satellite_selectable_agents() as $agent) {
         if ($agent['routable']) $result[] = ['destination'=>satellite_agent_destination_key($agent['agent_id']),
             'description'=>'Agent: '.htmlspecialchars($agent['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 'edit_url'=>'/freepbx/agents-ui/#/agents/'.rawurlencode($agent['agent_id'])];
