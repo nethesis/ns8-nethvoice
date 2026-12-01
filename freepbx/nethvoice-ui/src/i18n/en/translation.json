@@ -815,12 +815,9 @@
     "title": "Routes",
     "tab_inbound": "Inbound",
     "tab_outbound": "Outbound",
-    "inbound_description_line_1": "Define how incoming calls are routed to internal destinations.",
-    "inbound_description_line_2": "Control call flow based on numbers, time conditions, and routing logic.",
     "outbound_description_line_1": "Define how outgoing calls are routed through available trunks.",
     "outbound_description_line_2": "Configure routing rules and priority to manage call distribution.",
     "route": "Route",
-    "description": "Description",
     "destination": "Destination",
     "trunk_priority": "Trunk priority",
     "filter_routes": "Filter routes",
@@ -830,7 +827,6 @@
     "opens_in_new_tab": "(opens in a new tab)",
     "edit_route_in_visual_plan": "route {name} in the Visual Plan",
     "open_route_menu": "Open the menu of route {name}",
-    "delete_route": "Delete route",
     "delete_route_confirmation": "Inbound route {name} will be permanently deleted. Its calls will be handled by the other inbound routes. The items it uses, such as IVRs and queues, are not deleted.",
     "route_deleted": "Inbound route deleted",
     "cannot_delete_route": "Cannot delete route",
@@ -2028,18 +2024,14 @@
       "extension_required": "Assign at least one extension to continue"
     },
     "physical_trunks": {
-      "title": "Physical trunks",
       "description": "Configure physical trunks if your PBX connects to traditional telephone lines through a supported SIP gateway."
     },
     "voip_trunks": {
-      "title": "VoIP trunks",
       "description": "Configure VoIP trunks to enable inbound and outbound calls.",
       "description_details": "You can create, edit or delete trunks later from the administration interface."
     },
     "inbound_routes": {
-      "title": "Inbound routes",
-      "description_line_1": "Define how incoming calls are routed to internal destinations.",
-      "description_line_2": "Inbound routes are created and managed using the Visual Plan."
+      "title": "Inbound routes"
     },
     "outbound_routes": {
       "title": "Outbound routes",
@@ -2052,7 +2044,6 @@
       "description": "Review the settings configured during the setup. Return to a previous step to make changes.",
       "finish_setup": "Finish setup",
       "extensions": "Extensions",
-      "physical_trunks": "Physical trunks (optional)",
       "not_set": "Not set",
       "users_with_extension": "{configured} of {total} users have an extension.",
       "users_defaults": "All users start with the Base profile and Web phone enabled.",
@@ -2511,7 +2502,6 @@
   },
   "account": {
     "title": "Account settings",
-    "description": "Security settings of your account {name}.",
     "two_factor": {
       "title": "Two-factor authentication",
       "enabled_description": "Every sign-in asks for a code of your authenticator app. It applies to {cti} and NethLink too.",
