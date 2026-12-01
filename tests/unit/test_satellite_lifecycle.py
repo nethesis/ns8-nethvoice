@@ -72,6 +72,7 @@ def installation(tmp_path, monkeypatch):
             result.check_returncode()
         return result
 
+    state.host_run = subprocess.run
     monkeypatch.setattr(subprocess, 'run', command)
     state.apply = runpy.run_path(str(ROOT / 'bin/satellite-reconcile'))['apply']
     state.wait_for_agents = state.apply.__globals__['wait_for_agents']
@@ -349,6 +350,80 @@ def test_dialplan_written_while_the_runtime_was_hidden_is_regenerated(installati
     assert s.apply()
     assert reload in s.calls
     assert s.calls.index(reload) > s.calls.index(['ready', s.env['VOICE_AGENT_HTTP_PORT'], 'synthetic'])
+
+
+@pytest.mark.parametrize('replace_runtime', [False, True])
+def test_update_reloads_visible_agent_dialplan_and_retries(installation, monkeypatch, replace_runtime):
+    s = installation
+    s.env['VOICE_AGENT_ENABLED'] = 'true'
+    assert s.apply()
+    if replace_runtime:
+        s.env['VOICE_AGENT_LIVE_WS_MAX_CALLS'] = '3'
+
+    Path('voice-agent-dialplan-refresh.pending').touch()
+    marker = Path('voice-agent-dialplan-refresh.running')
+    commands = s.apply.__globals__
+    run = commands['run']
+    reloads = []
+    def observe(*args, **kwargs):
+        if args[-2:] == ('fwconsole', 'reload'):
+            assert Path('voice-preview/enabled').exists()
+            assert 'VOICE_AGENT_ENABLED=true' in Path('voice-preview/effective.env').read_text()
+            reloads.append(args)
+            if len(reloads) == 1:
+                raise subprocess.CalledProcessError(1, args)
+        return run(*args, **kwargs)
+    monkeypatch.setitem(commands, 'run', observe)
+    Path('satellite-apply.pending').touch()
+    with pytest.raises(subprocess.CalledProcessError):
+        commands['main']()
+    assert marker.exists()
+    Path('satellite-apply.pending').touch()
+    commands['main']()
+    assert not marker.exists()
+    assert s.apply() and len(reloads) == 2
+
+
+@pytest.mark.parametrize(('preview', 'refresh'), [('True', True), ('false', False)])
+def test_update_hook_requests_dialplan_refresh(tmp_path, preview, refresh):
+    runagent = tmp_path / 'runagent'
+    runagent.write_text('#!/bin/sh\ntouch satellite-apply.pending\n')
+    runagent.chmod(0o755)
+    subprocess.run([str(ROOT / 'update-module.d/81chat')], check=True, cwd=tmp_path,
+                   env=dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ['PATH'],
+                            AGENT_INSTALL_DIR=str(ROOT), CHAT_ENABLED='false', NETHVOICE_HOST='pbx.example',
+                            VOICE_AGENT_ENABLED=preview))
+    assert (tmp_path / 'satellite-apply.pending').exists()
+    assert (tmp_path / 'voice-agent-dialplan-refresh.pending').exists() == refresh
+
+
+@pytest.mark.skipif(not os.environ.get('VOICE_AGENT_EXTENSIONS_FILE'), reason='pinned FreePBX extensions class required')
+def test_update_replaces_generated_fallback_only_context(installation, tmp_path, monkeypatch):
+    s = installation
+    s.env['VOICE_AGENT_ENABLED'] = 'true'
+    assert s.apply()
+    def generate():
+        return json.loads(s.host_run(['php', str(ROOT.parent / 'freepbx/tests/agents/dialplan.php'),
+                                      '--receptionist-context', str(tmp_path)], check=True, capture_output=True,
+                                     env=dict(os.environ, VOICE_AGENT_SETTINGS_FILE=str(tmp_path / 'voice-preview/effective.env'))).stdout)
+
+    stasis = 'Stasis(voice-agent,caller,receptionist)'
+    assert stasis in generate()  # Also creates the existing route's native fallback cache.
+    commands = s.apply.__globals__
+    run = commands['run']
+    generated = []
+    def reload(*args, **kwargs):
+        if args[-2:] == ('fwconsole', 'reload'):
+            generated.append(generate())
+        return run(*args, **kwargs)
+    monkeypatch.setitem(commands, 'run', reload)
+    monkeypatch.setitem(commands, 'wait_for_agents', lambda *_: generated.append(generate()))
+    s.env['VOICE_AGENT_LIVE_WS_MAX_CALLS'] = '3'
+    Path('voice-agent-dialplan-refresh.pending').touch()
+    Path('satellite-apply.pending').touch()
+    commands['main']()
+    assert len(generated) == 2 and generated[0] == ['Goto(from-did-direct,203,1)']
+    assert stasis in generated[1]
 
 
 def test_update_refresh_restarts_chat_gateway_once_after_settings(installation):

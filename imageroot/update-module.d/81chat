@@ -13,5 +13,10 @@ if [ "${CHAT_ENABLED:-false}" = "true" ]; then
     CHAT_FORCE_RESTART=1 CHAT_DEFER_GATEWAY=1 python3 "${AGENT_INSTALL_DIR}/actions/configure-module/46chat" </dev/null || status=$?
     touch chat-gateway-refresh.pending || status=$?
 fi
+# FreePBX may regenerate fallback-only contexts while Satellite replaces its
+# preview settings. Rebuild them once the updated runtime is visible again.
+if [ -n "${NETHVOICE_HOST:-}" ] && [ "${VOICE_AGENT_ENABLED,,}" = "true" ]; then
+    touch voice-agent-dialplan-refresh.pending || exit $?
+fi
 runagent "${AGENT_INSTALL_DIR}/actions/configure-module/94voice_agents" || exit $?
 exit "$status"

@@ -23,6 +23,8 @@ PENDING = Path('satellite-apply.pending')
 RUNNING = Path('satellite-apply.running')
 FAILED = Path('satellite-apply.failed')
 CHAT_REFRESH = Path('chat-gateway-refresh.pending')
+DIALPLAN_PENDING = Path('voice-agent-dialplan-refresh.pending')
+DIALPLAN_REFRESH = Path('voice-agent-dialplan-refresh.running')
 PREVIEW = Path('voice-preview')
 EFFECTIVE = PREVIEW / 'effective.env'
 STATE = Path('satellite-applied.json')
@@ -41,6 +43,10 @@ def run(*args, **kwargs):
 
 def ctl(*args):
     run('systemctl', '--user', *args)
+
+
+def reload_dialplan():
+    run('podman', 'exec', 'freepbx', 'fwconsole', 'reload')
 
 
 def active(unit):
@@ -171,7 +177,12 @@ def apply(*, transcription_only=False):
                'recipient_port': recipient_port, 'chat_port': chat_port, 'inherited_key': inherited_key,
                'postgresql': postgresql, 'historical_postgresql': historical_postgresql}
     if (previous == desired and running == needed and not Path('transcription-refresh.pending').exists()
-            and (not agents or EFFECTIVE.exists())):
+            and (not agents or (EFFECTIVE.exists() and (PREVIEW / 'enabled').exists()))):
+        if agents and DIALPLAN_REFRESH.exists():
+            wait_for_agents(settings['VOICE_AGENT_HTTP_PORT'], settings['VOICE_AGENT_RUNTIME_TOKEN'])
+            reload_dialplan()
+        if not transcription_only:
+            DIALPLAN_REFRESH.unlink(missing_ok=True)
         return True
 
     # Recreate CTI and FreePBX only if their process-start transcription flags changed.
@@ -246,9 +257,9 @@ def apply(*, transcription_only=False):
             run('podman', 'exec', 'freepbx', '/usr/local/bin/configure-agent-recipient')
             run('podman', 'exec', 'freepbx', 'apache2ctl', '-k', 'graceful')
         regenerated = agents and dialplan_stamp() != stamp
-        if recipient_changed or regenerated or (agents and (previous.get('route') != route
-                                                            or previous.get('inherited_key') != inherited_key)):
-            run('podman', 'exec', 'freepbx', 'fwconsole', 'reload')
+        if recipient_changed or regenerated or (agents and (DIALPLAN_REFRESH.exists() or previous.get('route') != route
+                                            or previous.get('inherited_key') != inherited_key)):
+            reload_dialplan()
         if (not CHAT_REFRESH.exists() and (recipient_changed or previous.get('chat_port') != chat_port)
                 and enabled(env, 'CHAT_ENABLED')):
             ctl('try-restart', 'chat-gateway.service')
@@ -264,6 +275,8 @@ def apply(*, transcription_only=False):
             agent.assert_exp(response['exit_code'] == 0)
         Path('satellite-runtime.sha256').unlink(missing_ok=True)
         write(STATE, json.dumps(desired).encode())
+        if not transcription_only:
+            DIALPLAN_REFRESH.unlink(missing_ok=True)
         return True
     except Exception:
         if running and active('satellite.service'):
@@ -297,6 +310,9 @@ def main():
     elif not RUNNING.exists():
         return
     try:
+        # A newer update can queue another refresh while this apply drains.
+        if DIALPLAN_PENDING.exists():
+            DIALPLAN_PENDING.replace(DIALPLAN_REFRESH)
         apply_with_retry()
         if CHAT_REFRESH.exists():
             if enabled(agent.read_envfile('environment'), 'CHAT_ENABLED'):

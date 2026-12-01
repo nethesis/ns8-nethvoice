@@ -35,14 +35,16 @@ class FreePBX {
         ]; }
     }; }
 }
-$amp_conf=['ASTETCDIR'=>sys_get_temp_dir().'/agent-dialplan-'.bin2hex(random_bytes(8))];
-mkdir($amp_conf['ASTETCDIR'],0700);
+$contextProbe=($argv[1]??null)==='--receptionist-context';
+$amp_conf=['ASTETCDIR'=>$contextProbe?$argv[2]:sys_get_temp_dir().'/agent-dialplan-'.bin2hex(random_bytes(8))];
+if (!$contextProbe) mkdir($amp_conf['ASTETCDIR'],0700);
 $ext=new class {
     public array $lines=[];
     public function add($context,$extension,$label,$object) { $this->lines[$context][$extension][]=[$label,$object->output()]; }
 };
 satellite_get_config_late('asterisk'); // transcription is disabled; agents remain available.
 $render=fn($context,$extension='s')=>array_column($ext->lines[$context][$extension],1);
+if ($contextProbe) { echo json_encode($render('voice-agent-receptionist'), JSON_THROW_ON_ERROR); exit; }
 assert(in_array('Stasis(voice-agent,caller,receptionist)',$render('voice-agent-receptionist')));
 assert(array_slice($render('voice-agent-receptionist'),-5)===['Set(VOICE_AGENT_CAPACITY_EXCEEDED=0)',
     'Stasis(voice-agent,caller,receptionist)','ExecIf($["${VOICE_AGENT_CAPACITY_EXCEEDED}" = "1"]?Playback(all-circuits-busy-now))',
