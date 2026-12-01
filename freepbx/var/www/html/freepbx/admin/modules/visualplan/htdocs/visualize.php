@@ -320,7 +320,14 @@ foreach ($_GET as $key => $value) {
                 echo json_encode(['error' => 'visualplan_data_unavailable']);
                 break;
             }
-            print_r(/*nethvplan_json_pretty(*/json_encode($data[$name] ?? array(), JSON_INVALID_UTF8_SUBSTITUTE));
+            $rows = $data[$name] ?? array();
+            // Full agent definitions need the same ampusers wildcard grant as saving an agent route.
+            $user = $_SESSION['AMP_user'];
+            if ($name === 'satellite-agent-destination' && ($user->getMode() !== 'database' || !$user->checkSection('*')
+                    || !in_array('*', $user->getAmpUser($user->username)['sections'] ?? [], true))) {
+                $rows = array_map(fn($agent) => array_intersect_key($agent, array_flip(['agent_id','name','kind','revision','routable'])), $rows);
+            }
+            print_r(/*nethvplan_json_pretty(*/json_encode($rows, JSON_INVALID_UTF8_SUBSTITUTE));
         break;
 
         case "getAll":

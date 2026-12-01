@@ -1,5 +1,5 @@
 <?php
-if (($argv[1] ?? '') === '--save-endpoint') {
+if (in_array($argv[1] ?? '', ['--save-endpoint', '--read-endpoint'], true)) {
     // Minimal FreePBX bootstrap for the endpoint's own session and native writes.
     interface BMO {}
     class FreePBX_Helpers {}
@@ -22,7 +22,13 @@ if (($argv[1] ?? '') === '--save-endpoint') {
         public static function Satellite(): object
         {
             return new class {
-                public function agentDestinations(): array { return [['agent_id' => 'internal', 'routable' => true]]; }
+                public function agentDestinations(): array
+                {
+                    if ($GLOBALS['argv'][1] === '--save-endpoint') return [['agent_id' => 'internal', 'routable' => true]];
+                    return [['agent_id' => 'internal', 'name' => 'Internal', 'kind' => 'custom', 'revision' => 3, 'routable' => true,
+                        'provider_binding_id' => 'provider_test', 'draft' => ['conversation' => ['instructions' => 'private-instructions']],
+                        'published' => ['fallback_destination_id' => 'extension:203', 'recent_caller_denylist' => ['extension:204']]]];
+                }
                 public function agentTrunkReady(array $binding): bool { return true; }
             };
         }
@@ -83,6 +89,13 @@ if (($argv[1] ?? '') === '--save-endpoint') {
     register_shutdown_function(static function () use (&$agentLookups, &$nativeDestinations) {
         echo "\n", json_encode([http_response_code() ?: 200, $agentLookups, $nativeDestinations]);
     });
+    if ($mode === '--read-endpoint') {
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_GET = ['readData' => $csrf];
+        chdir(__DIR__ . '/../../var/www/html/freepbx/admin/modules/visualplan/htdocs');
+        require 'visualize.php';
+        exit;
+    }
     require __DIR__ . '/../../var/www/html/freepbx/admin/modules/visualplan/htdocs/create.php';
     exit;
 }
@@ -224,3 +237,27 @@ try {
     rmdir($temp);
 }
 echo "VisualPlan save authorization and native saves passed\n";
+
+// Only the ampusers wildcard grant reads full agent definitions; other VisualPlan users get what the canvas draws.
+$temp = sys_get_temp_dir() . '/visualplan-test-' . bin2hex(random_bytes(8));
+mkdir($temp, 0700);
+file_put_contents($temp . '/preview.env', "VOICE_AGENT_ENABLED=true\n");
+try {
+    $minimal = ['agent_id' => 'internal', 'name' => 'Internal', 'kind' => 'custom', 'revision' => 3, 'routable' => true];
+    foreach (['admin' => true, 'operator' => false, 'revoked' => false, 'userman-admin' => false] as $user => $full) {
+        $process = proc_open([PHP_BINARY, '-d', 'disable_functions=system', '-d', 'error_log=/dev/null', __FILE__, '--read-endpoint', $temp, $user, 'satellite-agent-destination'],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+        fclose($pipes[0]);
+        $output = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        assert(proc_close($process) === 0, $output);
+        $rows = json_decode(explode("\n", $output, 2)[0], true);
+        assert(is_array($rows['internal'] ?? null), $output);
+        assert($full ? $rows['internal']['draft']['conversation']['instructions'] === 'private-instructions' : $rows['internal'] === $minimal, $user . ': ' . $output);
+    }
+} finally {
+    foreach (glob($temp . '/*') as $file) unlink($file);
+    rmdir($temp);
+}
+echo "VisualPlan agent reads are reduced without the wildcard grant\n";
