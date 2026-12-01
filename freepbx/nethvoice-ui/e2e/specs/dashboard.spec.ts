@@ -204,6 +204,10 @@ const counterValue = (page: import('@playwright/test').Page, id: string) =>
 
 const FULL_PERIOD = 'Nov 3, 12:00\u2009–\u2009Nov 18, 11:00'
 
+const LAST_WEEK = 'Nov 11, 12:00\u2009–\u2009Nov 18, 11:00'
+
+const LAST_DAY = 'Nov 17, 12:00\u2009–\u2009Nov 18, 11:00'
+
 const period = (start: string, end: string) => `${start}\u2009–\u2009${end}`
 
 const startingWith = (text: string) => new RegExp(`^${text.replaceAll('\u2009', '\\s')}`)
@@ -317,7 +321,8 @@ test.describe('dashboard', () => {
     await expect(hourlyChart.locator('svg text', { hasText: /^\d\d:\d\d$/ })).toHaveCount(0)
     await expect(hourlyChart.locator('svg text', { hasText: /^4$/ })).toHaveCount(1)
     await expect(page.getByTestId('hourly-calls-available-from')).toHaveCount(0)
-    await expect(hourlyCard.getByRole('button')).toHaveCount(1)
+    await expect(hourlyCard.getByRole('button')).toHaveCount(2)
+    await expect(hourlyCard.getByRole('button', { name: /^Period/ })).toContainText('Last 15 days')
     await expect(hourlyCard.getByTestId('hourly-calls-period')).toHaveCount(0)
 
     const rows = page.getByTestId('call-row')
@@ -697,6 +702,7 @@ test.describe('dashboard', () => {
     await expect(card).toContainText('Cannot retrieve calls per hour')
     await expect(card).not.toContainText('Prometheus')
     await expect(card.getByTestId('hourly-calls-unavailable')).toHaveCount(0)
+    await expect(card.getByRole('button', { name: /^Period/ })).toHaveCount(0)
     await expect(page.getByTestId('dashboard-load-error')).toHaveCount(0)
     await expect(page.getByTestId('calls-summary-card')).toBeVisible()
 
@@ -704,6 +710,7 @@ test.describe('dashboard', () => {
     await card.getByRole('button', { name: 'Retry' }).click()
 
     await expect(card.getByTestId('hourly-chart')).toBeVisible()
+    await expect(card.getByRole('button', { name: /^Period/ })).toBeVisible()
     await expect(card).not.toContainText('Cannot retrieve')
   })
 
@@ -805,7 +812,7 @@ test.describe('dashboard', () => {
     await expect(page.getByTestId('hourly-chart')).toHaveCount(0)
   })
 
-  test('always requests the last 15 days and ignores a saved period', async ({ page, mockApi }) => {
+  test('always requests the last 15 days and shows the saved period', async ({ page, mockApi }) => {
     const ranges: string[] = []
     mockApi.on('GET', '/freepbx/rest/dashboard/calls', callsResponse(callsHistory, ranges))
     await page.addInitScript(() =>
@@ -815,10 +822,153 @@ test.describe('dashboard', () => {
     await page.goto('./dashboard')
 
     const card = page.getByTestId('hourly-calls-card')
-    await expect(card.getByRole('img', { name: startingWith(`${FULL_PERIOD}:`) })).toBeVisible()
+    await expect(
+      card.getByRole('img', {
+        name: `${LAST_DAY}: 7.5 calls, busiest hour Wed, Nov 18, 09:00 with 4`,
+      }),
+    ).toBeVisible()
     expect(ranges).toEqual(['15d'])
-    await expect(card.getByRole('button', { name: /Period/ })).toHaveCount(0)
-    await expect(card.getByRole('radio')).toHaveCount(0)
+    await expect(card.getByRole('button', { name: /^Period/ })).toContainText('Last 24 hours')
+  })
+
+  test('chooses the period with the keyboard and remembers it', async ({ page, mockApi }) => {
+    const ranges: string[] = []
+    mockApi.on('GET', '/freepbx/rest/dashboard/calls', callsResponse(callsHistory, ranges))
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    const chart = card.getByTestId('hourly-chart')
+    const periodButton = card.getByRole('button', { name: /^Period/ })
+    await expect(chart).toHaveAccessibleName(startingWith(`${FULL_PERIOD}:`))
+
+    await periodButton.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('listbox')).toBeFocused()
+    await expect(page.getByRole('option')).toHaveText([
+      'Last 24 hours',
+      'Last 7 days',
+      'Last 15 days',
+    ])
+    await expect(page.getByRole('option', { name: 'Last 15 days' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    const buttonBox = await periodButton.boundingBox()
+    const optionBox = await page.getByRole('option', { name: 'Last 24 hours' }).boundingBox()
+    expect(optionBox?.y).toBeGreaterThan(buttonBox?.y ?? Infinity)
+    expect(optionBox?.y).toBeLessThan((buttonBox?.y ?? 0) + 100)
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
+
+    await expect(
+      chart.and(
+        page.getByRole('img', {
+          name: `${LAST_WEEK}: 52.5 calls, busiest hour Thu, Nov 12, 09:00 with 4`,
+        }),
+      ),
+    ).toBeVisible()
+    await expect(periodButton).toContainText('Last 7 days')
+    await expect(chart.locator('svg text', { hasText: 'Nov 12' })).toHaveCount(1)
+    await expect(chart.locator('svg text', { hasText: 'Nov 10' })).toHaveCount(0)
+    await expect(card.getByTestId('hourly-chart-announcement')).toHaveText(
+      startingWith(`${LAST_WEEK}: 52.5 calls`),
+    )
+
+    await page.reload()
+
+    await expect(periodButton).toContainText('Last 7 days')
+    await expect(chart).toHaveAccessibleName(startingWith(`${LAST_WEEK}:`))
+    expect(ranges).toEqual(['15d', '15d'])
+  })
+
+  test('zooms inside the chosen period and goes back to it', async ({ page }) => {
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    const chart = card.getByTestId('hourly-chart')
+    const periodButton = card.getByRole('button', { name: /^Period/ })
+    const visiblePeriod = card.getByTestId('hourly-calls-period')
+    await expect(chart).toBeVisible()
+    await periodButton.click()
+    await page.getByRole('option', { name: 'Last 7 days' }).click()
+    await expect(chart).toHaveAccessibleName(startingWith(`${LAST_WEEK}:`))
+
+    await dragOnChart(page, chart, [utc(11, 12), utc(18, 11)], utc(13, 0), utc(5, 0))
+    await page.mouse.up()
+
+    await expect(visiblePeriod).toHaveText(period('Nov 11, 12:00', 'Nov 13, 00:00'))
+    await expect(periodButton).toContainText('Custom')
+
+    await periodButton.click()
+    await expect(page.getByRole('option', { name: 'Last 7 days' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    )
+    const custom = page.getByRole('option', { name: 'Custom' })
+    await expect(custom).toHaveAttribute('aria-selected', 'true')
+    await expect(custom).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+    await expect(custom).toBeHidden()
+
+    await chart.focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(visiblePeriod).toHaveText(period('Nov 11, 12:00', 'Nov 13, 00:00'))
+    await page.keyboard.press('-')
+    await page.keyboard.press('-')
+    await page.keyboard.press('-')
+    await expect(visiblePeriod).toHaveCount(0)
+    await expect(periodButton).toContainText('Last 7 days')
+    await expect(chart).toHaveAccessibleName(startingWith(`${LAST_WEEK}:`))
+
+    await page.keyboard.press('+')
+    await expect(periodButton).toContainText('Custom')
+    await card.getByRole('button', { name: 'Reset zoom' }).click()
+
+    await expect(visiblePeriod).toHaveCount(0)
+    await expect(periodButton).toContainText('Last 7 days')
+    await expect(chart).toHaveAccessibleName(startingWith(`${LAST_WEEK}:`))
+    await expect(chart).toBeFocused()
+
+    await page.keyboard.press('+')
+    await page.keyboard.press('Escape')
+    await expect(visiblePeriod).toHaveCount(0)
+    await expect(periodButton).toContainText('Last 7 days')
+  })
+
+  test('drops the zoom when a period is chosen', async ({ page }) => {
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    const chart = card.getByTestId('hourly-chart')
+    const periodButton = card.getByRole('button', { name: /^Period/ })
+    const visiblePeriod = card.getByTestId('hourly-calls-period')
+    await expect(chart).toBeVisible()
+
+    await dragOnChart(page, chart, [utc(3, 12), utc(18, 11)], utc(10, 0), utc(12, 0))
+    await page.mouse.up()
+    await expect(visiblePeriod).toHaveText(period('Nov 10, 00:00', 'Nov 12, 00:00'))
+    await expect(periodButton).toContainText('Custom')
+
+    await periodButton.click()
+    await page.getByRole('option', { name: 'Last 15 days' }).click()
+
+    await expect(visiblePeriod).toHaveCount(0)
+    await expect(periodButton).toContainText('Last 15 days')
+    await expect(chart).toHaveAccessibleName(startingWith(`${FULL_PERIOD}:`))
+
+    await dragOnChart(page, chart, [utc(3, 12), utc(18, 11)], utc(10, 0), utc(12, 0))
+    await page.mouse.up()
+    await expect(visiblePeriod).toHaveCount(1)
+    await periodButton.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('listbox')).toBeFocused()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Enter')
+
+    await expect(visiblePeriod).toHaveCount(0)
+    await expect(periodButton).toContainText('Last 24 hours')
+    await expect(chart).toHaveAccessibleName(startingWith(`${LAST_DAY}:`))
+    await expect(chart.locator('svg text', { hasText: '12:00' })).toHaveCount(1)
   })
 
   test('zooms into the dragged period and back', async ({ page }) => {

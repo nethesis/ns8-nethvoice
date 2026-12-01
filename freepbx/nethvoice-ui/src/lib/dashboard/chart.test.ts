@@ -12,6 +12,7 @@ import {
   getCenteredBarDomain,
   getIntegerTicks,
   getMaxTicks,
+  getPeriodDomain,
   getTimeTicks,
   getVisiblePoints,
   getZoomDomain,
@@ -171,6 +172,30 @@ describe('getVisiblePoints', () => {
       peak: { time: at(16, 3), calls: 3 },
       hasData: true,
     })
+  })
+})
+
+describe('getPeriodDomain', () => {
+  const data: [number, number] = [at(3, 12), at(18, 11)]
+
+  it('should keep the last hours of the data, the last one included', () => {
+    expect(getPeriodDomain(data, 24)).toEqual([at(17, 12), at(18, 11)])
+    expect(getPeriodDomain(data, 168)).toEqual([at(11, 12), at(18, 11)])
+    expect(getPeriodDomain(data, 360)).toEqual(data)
+  })
+
+  it('should not start before the data or end after it', () => {
+    expect(getPeriodDomain([at(18, 2), at(18, 11)], 24)).toEqual([at(18, 2), at(18, 11)])
+    expect(getPeriodDomain([at(18, 11), at(18, 11)], 24)).toEqual([at(18, 11), at(18, 11)])
+  })
+
+  it('should bound a zoom to the period', () => {
+    const period = getPeriodDomain(data, 24)
+
+    expect(getZoomDomain(at(10, 0), at(18, 0), period)).toEqual([at(17, 12), at(18, 0)])
+    expect(scaleZoom([at(17, 12), at(18, 11)], 0.5, period)).toEqual([at(17, 18), at(18, 5)])
+    expect(panZoom([at(18, 0), at(18, 6)], -1, period)).toEqual([at(17, 18), at(18, 0)])
+    expect(keepZoom([at(10, 0), at(10, 6)], period)).toBeNull()
   })
 })
 
