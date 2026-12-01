@@ -86,6 +86,30 @@ test.describe('routes: inbound', () => {
     release()
   })
 
+  test('names the tabs without repeating the page title and keeps the full table names', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi
+      .on('GET', '/freepbx/rest/outboundroutes', {
+        json: [{ route_id: 1, name: 'Emergency', seq: 0, trunks: [] }],
+      })
+      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: { en: [], it: [] } })
+      .on('GET', '/freepbx/rest/trunks', { json: [] })
+      .on('GET', '/freepbx/rest/providers', { json: [] })
+    await page.goto('./routes/inbound')
+
+    await expect(page.getByRole('heading', { name: 'Routes', level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Inbound', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Outbound', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Inbound routes', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('grid', { name: 'Inbound routes' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Outbound', exact: true }).click()
+    await expect(page).toHaveURL(/\/routes\/outbound$/)
+    await expect(page.getByRole('grid', { name: 'Outbound routes' })).toBeVisible()
+  })
+
   test('lists routes with their resolved destination', async ({ page }) => {
     await page.goto('./routes/inbound')
 

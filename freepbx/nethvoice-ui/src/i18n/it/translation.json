@@ -809,8 +809,8 @@
   },
   "routes": {
     "title": "Rotte",
-    "tab_inbound": "Rotte in ingresso",
-    "tab_outbound": "Rotte in uscita",
+    "tab_inbound": "In ingresso",
+    "tab_outbound": "In uscita",
     "inbound_description_line_1": "Definisci come le chiamate in arrivo vengono instradate verso le destinazioni interne.",
     "inbound_description_line_2": "Controlla il flusso delle chiamate in base a numeri, condizioni temporali e logiche di instradamento.",
     "outbound_description_line_1": "Definisci come le chiamate in uscita vengono instradate attraverso i trunk disponibili.",
@@ -924,7 +924,8 @@
     "inbound_description": "Definisci come le chiamate in arrivo raggiungono le destinazioni interne, in base al numero chiamato, al chiamante e all'orario.",
     "inbound_routes": "Rotte in ingresso",
     "name": "Nome",
-    "try_changing_filters": "Prova a cambiare i filtri di ricerca."
+    "try_changing_filters": "Prova a cambiare i filtri di ricerca.",
+    "outbound_routes": "Rotte in uscita"
   },
   "phones": {
     "title": "Telefoni fisici",

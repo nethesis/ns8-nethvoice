@@ -290,7 +290,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
     </NeEmptyState>
     <NeTable
       v-if="isTableShown"
-      :aria-label="t('routes.tab_outbound')"
+      :aria-label="t('routes.outbound_routes')"
       card-breakpoint="lg"
       :loading="loading"
       :skeleton-columns="3"
