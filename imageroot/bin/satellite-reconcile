@@ -47,6 +47,13 @@ def active(unit):
     return subprocess.run(['systemctl', '--user', 'is-active', '--quiet', unit]).returncode == 0
 
 
+def dialplan_stamp():
+    """When FreePBX last wrote its dialplan, or None if it cannot be read."""
+    result = subprocess.run(['podman', 'exec', 'freepbx', 'stat', '-c', '%y',
+                             '/etc/asterisk/extensions_additional.conf'], capture_output=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def enabled(env, name):
     return str(env.get(name, '')).lower() == 'true'
 
@@ -198,6 +205,9 @@ def apply(*, transcription_only=False):
                     apply(transcription_only=True)
                 raise
         write(STATE, json.dumps(dict(previous, applying=True)).encode())
+        # A dialplan written while the runtime is hidden, such as by a FreePBX
+        # restart during an image update, has no agent routes.
+        stamp = dialplan_stamp() if agents else None
         # Stop publishing the old PHP generation while the runtime is being replaced.
         visible = PREVIEW / 'enabled'
         visible.unlink(missing_ok=True)
@@ -235,8 +245,9 @@ def apply(*, transcription_only=False):
         if recipient_changed:
             run('podman', 'exec', 'freepbx', '/usr/local/bin/configure-agent-recipient')
             run('podman', 'exec', 'freepbx', 'apache2ctl', '-k', 'graceful')
-        if recipient_changed or (agents and (previous.get('route') != route
-                                            or previous.get('inherited_key') != inherited_key)):
+        regenerated = agents and dialplan_stamp() != stamp
+        if recipient_changed or regenerated or (agents and (previous.get('route') != route
+                                                            or previous.get('inherited_key') != inherited_key)):
             run('podman', 'exec', 'freepbx', 'fwconsole', 'reload')
         if (not CHAT_REFRESH.exists() and (recipient_changed or previous.get('chat_port') != chat_port)
                 and enabled(env, 'CHAT_ENABLED')):

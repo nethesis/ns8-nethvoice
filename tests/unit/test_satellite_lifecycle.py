@@ -331,6 +331,26 @@ def test_inherited_key_rotation_only_restarts_satellite(installation):
     assert ['podman', 'exec', 'freepbx', 'fwconsole', 'reload'] in s.calls
 
 
+def test_dialplan_written_while_the_runtime_was_hidden_is_regenerated(installation, monkeypatch):
+    s = installation
+    s.env.update(VOICE_AGENT_ENABLED='true')
+    assert s.apply()
+    reload = ['podman', 'exec', 'freepbx', 'fwconsole', 'reload']
+    # A runtime change alone keeps the dialplan as it is.
+    s.calls.clear()
+    s.env['VOICE_AGENT_LIVE_WS_MAX_CALLS'] = '3'
+    assert s.apply()
+    assert ['systemctl', '--user', 'stop', 'satellite.service'] in s.calls and reload not in s.calls
+    # FreePBX wrote its dialplan during the replacement, for example after an image update.
+    stamps = iter([b'before', b'after'])
+    monkeypatch.setitem(s.apply.__globals__, 'dialplan_stamp', lambda: next(stamps))
+    s.calls.clear()
+    s.env['VOICE_AGENT_LIVE_WS_MAX_CALLS'] = '4'
+    assert s.apply()
+    assert reload in s.calls
+    assert s.calls.index(reload) > s.calls.index(['ready', s.env['VOICE_AGENT_HTTP_PORT'], 'synthetic'])
+
+
 def test_update_refresh_restarts_chat_gateway_once_after_settings(installation):
     s = installation
     s.env.update(VOICE_AGENT_ENABLED='true', CHAT_ENABLED='true')
