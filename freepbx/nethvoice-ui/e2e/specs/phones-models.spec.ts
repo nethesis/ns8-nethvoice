@@ -399,11 +399,11 @@ test.describe('physical phones: models', () => {
     await page.goto('./phones/models?model=yealink-T46')
 
     await expect(page.getByRole('heading', { name: 'Yealink T46' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Physical phones' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Devices' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Models', exact: true })).toHaveCount(1)
     await page.getByRole('button', { name: 'Models', exact: true }).click()
     await expect(page.getByRole('row', { name: /Yealink T46/ })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Physical phones' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible()
     await expect(page).toHaveURL(/\/phones\/models$/)
   })
 

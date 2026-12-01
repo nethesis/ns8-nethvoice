@@ -61,9 +61,10 @@ test.describe('users', () => {
     await anna.getByTestId('phones-count-a.miller').hover()
     const phonesTooltip = page.getByTestId('phones-tooltip-a.miller')
     await expect(phonesTooltip).toContainText('Yealink T46 (00:15:65:AB:CD:01)')
-    await expect(
-      phonesTooltip.getByRole('link', { name: 'Go to Physical phones' }),
-    ).toHaveAttribute('href', /\/phones$/)
+    await expect(phonesTooltip.getByRole('link', { name: 'Go to Devices' })).toHaveAttribute(
+      'href',
+      /\/phones$/,
+    )
 
     const christopher = page.getByTestId('user-c.davis')
     await expect(christopher).toContainText('Backoffice, Sales')

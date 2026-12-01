@@ -10,7 +10,7 @@ const MENU_SECTIONS = [
   'Users and groups',
   'Trunks',
   'Routes',
-  'Physical phones',
+  'Devices',
   'Integrations',
 ]
 

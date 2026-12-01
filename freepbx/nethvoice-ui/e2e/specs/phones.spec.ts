@@ -107,6 +107,19 @@ test.describe('physical phones: inventory', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('00:15:65:AB:CD:01')
   })
 
+  test('names the section Devices and its first tab Phones', async ({ page, mockApi }) => {
+    mockPhonesApi(mockApi)
+    await page.goto('./phones/phones')
+
+    await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible()
+    await expect(page).toHaveTitle(/^Devices - /)
+    await expect(
+      page.getByRole('navigation').getByRole('link', { name: 'Devices', exact: true }).first(),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Phones', exact: true })).toBeVisible()
+    await expect(page.getByText('Physical phones', { exact: true })).toHaveCount(0)
+  })
+
   test('lists phones with model, user and encryption', async ({ page, mockApi }) => {
     mockPhonesApi(mockApi)
     await page.goto('./phones/phones')
