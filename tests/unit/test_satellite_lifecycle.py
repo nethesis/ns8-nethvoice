@@ -329,14 +329,14 @@ def test_inherited_key_rotation_only_restarts_satellite(installation):
                    or call[-1].endswith('configure-agent-recipient') for call in s.calls)
     s.secrets['OPENAI_API_KEY'] = ''
     assert s.apply()
-    assert ['podman', 'exec', 'freepbx', 'fwconsole', 'reload'] in s.calls
+    assert list(s.apply.__globals__['RELOAD_DIALPLAN']) in s.calls
 
 
 def test_dialplan_written_while_the_runtime_was_hidden_is_regenerated(installation, monkeypatch):
     s = installation
     s.env.update(VOICE_AGENT_ENABLED='true')
     assert s.apply()
-    reload = ['podman', 'exec', 'freepbx', 'fwconsole', 'reload']
+    reload = list(s.apply.__globals__['RELOAD_DIALPLAN'])
     # A runtime change alone keeps the dialplan as it is.
     s.calls.clear()
     s.env['VOICE_AGENT_LIVE_WS_MAX_CALLS'] = '3'
@@ -350,6 +350,15 @@ def test_dialplan_written_while_the_runtime_was_hidden_is_regenerated(installati
     assert s.apply()
     assert reload in s.calls
     assert s.calls.index(reload) > s.calls.index(['ready', s.env['VOICE_AGENT_HTTP_PORT'], 'synthetic'])
+
+
+def test_dialplan_reload_runs_as_asterisk(installation):
+    # Files written by a root reload stay unreadable for the GUI reload.
+    s = installation
+    s.env.update(VOICE_AGENT_ENABLED='true', CHAT_ENABLED='true')
+    assert s.apply()
+    reloads = [call for call in s.calls if call[-2:] == ['fwconsole', 'reload']]
+    assert reloads and all(call[:5] == ['podman', 'exec', '--user', 'asterisk', 'freepbx'] for call in reloads)
 
 
 @pytest.mark.parametrize('replace_runtime', [False, True])

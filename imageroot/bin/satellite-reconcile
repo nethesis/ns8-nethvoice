@@ -45,8 +45,13 @@ def ctl(*args):
     run('systemctl', '--user', *args)
 
 
+# As root, FreePBX would leave files that the GUI reload, running as asterisk,
+# cannot read, such as the saved agent fallbacks.
+RELOAD_DIALPLAN = ('podman', 'exec', '--user', 'asterisk', 'freepbx', 'fwconsole', 'reload')
+
+
 def reload_dialplan():
-    run('podman', 'exec', 'freepbx', 'fwconsole', 'reload')
+    run(*RELOAD_DIALPLAN)
 
 
 def active(unit):
