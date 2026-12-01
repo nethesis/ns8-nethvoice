@@ -608,7 +608,6 @@
     "Announcement details": "Announcement details"
   },
   "TopBar": {
-    "Signed in as": "Signed in as",
     "Switch to light theme": "Switch to light theme",
     "Switch to dark theme": "Switch to dark theme",
     "Logout": "Logout",
@@ -629,6 +628,8 @@
     "Forward incoming calls to cellphone": "Forward incoming calls to cellphone",
     "Switch to compact view": "Switch to compact view",
     "Switch to standard view": "Switch to standard view",
+    "Account": "Account",
+    "Account settings": "Account settings",
     "Sign out": "Sign out"
   },
   "OperatorDrawer": {

@@ -35,12 +35,14 @@ export const PresenceMenu: React.FC<PresenceMenuProps> = ({
         <>
           <div
             className={classNames(
-              'relative text-left cursor-pointer px-5 py-2 text-sm flex items-center gap-3 w-full text-dropdownText dark:text-dropdownTextDark',
+              'relative text-left cursor-pointer px-4 py-2 text-sm flex items-center gap-2 w-full text-dropdownText dark:text-dropdownTextDark hover:text-gray-900 dark:hover:text-gray-50',
             )}
             onMouseEnter={() => setPresenceMenuOpen(true)}
             onMouseLeave={() => setPresenceMenuOpen(false)}
           >
-            <StatusDot status={asStatusType(mainPresence)} className='flex mr-1' />
+            <div className='flex h-5 w-5 shrink-0 items-center justify-center'>
+              <StatusDot status={asStatusType(mainPresence)} />
+            </div>
             <span className='text-sm font-normal'>{t('TopBar.Presence')}</span>
             <FontAwesomeIcon icon={faAngleRight} className='ml-auto h-4 w-4 flex justify-center' />
           </div>
