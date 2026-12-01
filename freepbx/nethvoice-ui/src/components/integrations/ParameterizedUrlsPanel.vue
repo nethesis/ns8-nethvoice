@@ -209,7 +209,7 @@ function deleteCurrentUrl() {
           @blur="textFilter = textFilter.trim()"
         />
         <NeButton kind="tertiary" :disabled="!textFilter.trim()" @click="textFilter = ''">
-          {{ t('common.reset_filters') }}
+          {{ t('common.clear_filter') }}
         </NeButton>
       </div>
       <LoadError

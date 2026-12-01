@@ -95,6 +95,10 @@ test.describe('trunks: physical', () => {
     await page.getByRole('textbox', { name: 'Filter physical trunks' }).fill('02:2A')
     await expect(page.getByRole('row')).toHaveCount(2)
     await expect(page.getByRole('row', { name: /HT802/ })).toBeVisible()
+
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Clear filter' }).click()
+    await expect(page.getByRole('textbox', { name: 'Filter physical trunks' })).toHaveValue('')
   })
 
   test('shows the empty state', async ({ page, mockApi }) => {

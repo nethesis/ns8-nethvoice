@@ -340,7 +340,7 @@
     "password_rule_uppercase": "@:{'settings.password_requirements.uppercase'}",
     "password_rule_lowercase": "@:{'settings.password_requirements.lowercase'}",
     "password_rule_number": "@:{'settings.password_requirements.number'}",
-    "password_rule_special": "@:{'settings.password_requirements.special_character'}",
+    "password_rule_special": "@:{'account.password_requirements.special'}",
     "password_rule_met": "@:{'settings.password_requirements.requirement_met'}",
     "password_rule_unmet": "@:{'settings.password_requirements.requirement_not_met'}",
     "extension_invalid": "Use only digits",

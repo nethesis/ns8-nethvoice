@@ -124,6 +124,34 @@ test.describe('routes: inbound', () => {
     await expect(rows.nth(2)).toContainText('Queue: Customer service (400)')
   })
 
+  test('names the way a call is terminated as the Visual Plan does', async ({ page, mockApi }) => {
+    mockApi.on('GET', '/freepbx/rest/inboundroutes', {
+      json: {
+        destinations: {
+          'app-blackhole,hangup,1': {
+            destination: 'app-blackhole,hangup,1',
+            description: 'Hangup',
+            category: 'Terminate Call',
+          },
+        },
+        routes: [
+          {
+            extension: '0212345671',
+            cidnum: '',
+            description: 'Closed line',
+            destination: 'app-blackhole,hangup,1',
+          },
+        ],
+      },
+    })
+
+    await page.goto('./routes/inbound')
+
+    const row = page.getByRole('grid', { name: 'Inbound routes' }).getByRole('row').nth(1)
+    await expect(row).toContainText('Terminate call: Hang up')
+    await expect(row).not.toContainText('Hangup')
+  })
+
   test('names the routes without a DID and flags the missing destinations', async ({
     page,
     mockApi,
@@ -144,7 +172,7 @@ test.describe('routes: inbound', () => {
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('queues')
     await expect(page.getByText('No routes found')).toBeVisible()
     await expect(page.getByText('Try changing your search filters.')).toBeVisible()
-    await page.getByRole('button', { name: 'Clear filter' }).click()
+    await page.getByRole('button', { name: 'Clear filter' }).last().click()
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
 
     await page.getByRole('button', { name: 'Open the menu of route VIP' }).click()
@@ -168,7 +196,8 @@ test.describe('routes: inbound', () => {
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('nothing matches')
     await expect(page.getByText('No routes found')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Reset filters' }).first().click()
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Clear filter' }).first().click()
     await expect(rows).toHaveCount(3)
     await expect(rows.nth(2)).toContainText('123 from 345')
   })

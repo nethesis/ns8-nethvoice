@@ -216,6 +216,31 @@ test.describe('trunks: VoIP', () => {
     expect(call).toBeDefined()
   })
 
+  test('keeps each codec on one line', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi, {
+      trunks: [
+        VOIP_TRUNK,
+        {
+          ...BACKUP_TRUNK,
+          details: {
+            ...BACKUP_TRUNK.details,
+            sip_server: 'sip.long-provider-name.example.org',
+            codecs: 'ulaw,alaw,gsm,g726,g722,g729',
+          },
+        },
+      ],
+    })
+    await page.setViewportSize({ width: 1360, height: 900 })
+    await page.goto('./trunks/voip')
+
+    const codecs = page.getByRole('row', { name: /backup_trunk/ }).getByTestId('codecs')
+    await expect(codecs).toHaveText('G.711 μ-law, G.711 A-law, GSM, G.726, G.722, G.729')
+    const lines = await codecs
+      .locator('span')
+      .evaluateAll((items) => items.map((item) => item.getClientRects().length))
+    expect(lines).toEqual([1, 1, 1, 1, 1, 1])
+  })
+
   test('filters the trunks', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
     await page.goto('./trunks/voip')
@@ -227,6 +252,8 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('textbox', { name: 'Filter VoIP trunks' }).fill('nothing')
     await expect(page.getByText('No VoIP trunks found')).toBeVisible()
     await expect(page.getByText('Try different or fewer words.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(2)
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Clear filter' }).last().click()
     await expect(page.getByRole('row')).toHaveCount(3)
   })
