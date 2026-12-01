@@ -218,7 +218,7 @@ test.describe('integrations: video sources', () => {
     backend.sources = []
     await page.reload()
     await page.locator('[tabindex="0"]', { has: button }).focus()
-    await expect(page.getByText('No door phones in Physical phones')).toBeVisible()
+    await expect(page.getByText('No door phones in Devices')).toBeVisible()
   })
 
   test('reports a load error and retries', async ({ page, mockApi }) => {

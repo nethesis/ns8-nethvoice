@@ -232,7 +232,7 @@ test.describe('admin control', () => {
 
     await expect(row(page, 'a.miller')).toContainText('Anna Miller')
     await expect(row(page, 'a.miller')).toContainText('Users and groups')
-    await expect(row(page, 'a.miller')).toContainText('Physical phones')
+    await expect(row(page, 'a.miller')).toContainText('Devices')
     await expect(row(page, 'a.miller')).toContainText('Domain group')
     await expect(row(page, 'b.smith')).toContainText('Administrator')
     await expect(row(page, 'b.smith')).not.toContainText('Superadmin')
@@ -588,10 +588,10 @@ test.describe('admin control', () => {
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
     await expect(drawer.getByRole('combobox', { name: 'User' })).toBeDisabled()
     await expect(drawer.getByRole('checkbox', { name: /^Users and groups/ })).toBeChecked()
-    await expect(drawer.getByRole('checkbox', { name: /^Physical phones/ })).toBeChecked()
+    await expect(drawer.getByRole('checkbox', { name: /^Devices/ })).toBeChecked()
 
     await drawer.getByRole('checkbox', { name: /^Users and groups/ }).uncheck()
-    await drawer.getByRole('checkbox', { name: /^Physical phones/ }).uncheck()
+    await drawer.getByRole('checkbox', { name: /^Devices/ }).uncheck()
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText('Choose at least one section')).toBeVisible()
 
@@ -604,7 +604,7 @@ test.describe('admin control', () => {
       permissions: ['integrations'],
     })
     await expect(row(page, 'a.miller')).toContainText('Integrations')
-    await expect(row(page, 'a.miller')).not.toContainText('Physical phones')
+    await expect(row(page, 'a.miller')).not.toContainText('Devices')
   })
 
   test('gives full access to an administrator of some sections', async ({ page, mockApi }) => {

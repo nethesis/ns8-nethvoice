@@ -928,7 +928,7 @@
     "outbound_routes": "Outbound routes"
   },
   "phones": {
-    "title": "Physical phones",
+    "title": "Devices",
     "tab_phones": "Phones",
     "tab_models": "Models",
     "tab_settings": "Settings",
