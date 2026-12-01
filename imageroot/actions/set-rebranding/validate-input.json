@@ -24,7 +24,8 @@
             "rebranding_reports_favicon_url": "https://upload.example.org/images/reports-favicon.svg",
             "rebranding_reports_login_background_url": "https://upload.example.org/images/reports-background.svg",
             "rebranding_nethlink_company_name": "Nethesis",
-            "rebranding_nethlink_company_url": "https://www.nethesis.it/"
+            "rebranding_nethlink_company_url": "https://www.nethesis.it/",
+            "rebranding_mobile_app": false
         }
     ],
     "type": "object",
@@ -118,6 +119,10 @@
         "rebranding_nethlink_company_url": {
             "description": "NethLink About company URL",
             "type": "string"
+        },
+        "rebranding_mobile_app": {
+            "description": "QR codes of the CTI open the rebranded mobile app, whose Acrobits Cloud ID is the brand name in upper case, instead of the NethVoice app",
+            "type": "boolean"
         }
     }
 }
