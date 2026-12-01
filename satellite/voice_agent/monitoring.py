@@ -6,6 +6,7 @@ import os
 import re
 import uuid
 import threading
+from weakref import WeakValueDictionary
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -96,6 +97,7 @@ class Monitoring:
         self.storage = storage
         self.queue = asyncio.Queue(maxsize=MAX_PENDING)
         self.spool_queue = asyncio.Queue(maxsize=MAX_PENDING)
+        self.traces = WeakValueDictionary()
         self.delivery_gap = False
         self.failed_checks = set()
         self.legacy_marker = False
@@ -219,7 +221,10 @@ class Monitoring:
     def degraded(self):
         return self.delivery_gap or self.spool_disabled or self.legacy_marker or bool(self.failed_checks)
 
-    def mark_gap(self):
+    def mark_gap(self, run_id=None):
+        trace = self.traces.get(run_id)
+        if trace is not None:
+            trace.partial = True
         if not self.delivery_gap:
             self.delivery_gap = True
             if self.directory and self._disk_executor:
@@ -263,14 +268,14 @@ class Monitoring:
             validate_event(event)
         except (ValueError, TypeError, KeyError, AttributeError):
             self.dropped += 1
-            self.mark_gap()
+            self.mark_gap(run_id)
             return False
         terminal = outcome is not None or kind in ('trace_gap', 'usage_snapshot')
         disk_reserve = MAX_REJECTED if self.directory else 0
         if (len(self.pending) >= MAX_PENDING - disk_reserve - (0 if terminal else RESERVED)
                 or self.pending_bytes + len(json.dumps(event).encode()) + disk_reserve * 36 > MAX_BYTES or self.queue.full()):
             self.dropped += 1
-            self.mark_gap()
+            self.mark_gap(run_id)
             return False
         self._enqueue(event)
         return True
@@ -322,7 +327,7 @@ class Monitoring:
                             await asyncio.sleep(1)
                             continue
                         self.dropped += 1
-                        self.mark_gap()
+                        self.mark_gap(event['run_id'])
                         if self.directory:
                             try:
                                 await loop.run_in_executor(self._disk_executor, self._quarantine,

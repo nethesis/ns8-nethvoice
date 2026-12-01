@@ -11,6 +11,7 @@ import re
 import secrets
 import time
 import uuid
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -32,6 +33,7 @@ from .tools import ToolRegistry, WIRE_IDS, bounded_caller_name
 LOG=logging.getLogger(__name__)
 SIP_WEBHOOK_TIMEOUT = 10
 CONSULTATION_REASON_WAIT = 8
+TOOL_CALLER_TURN = ContextVar("tool_caller_turn")
 
 
 def activity_number(value):
@@ -1075,7 +1077,11 @@ class Runtime:
             span = trace.start('tool', key=str(event.get('invocation_id')), tool_id=tool_id, destination_id=destination, parent=trace.keys.get(('response',event.get('response_id'))))
             token = ACTIVE_SPAN.set(span)
             self.monitoring.emit(call.run_id,'tool_started',tool_id=tool_id,destination_id=destination,key='started:'+str(event.get('invocation_id')),elapsed_ms=self.trace(call).elapsed())
-            result=await call.tools.invoke(event.get('invocation_id'),event.get('name'),event.get('arguments'))
+            turn_token = TOOL_CALLER_TURN.set(caller_turn)
+            try:
+                result = await call.tools.invoke(event.get('invocation_id'), event.get('name'), event.get('arguments'))
+            finally:
+                TOOL_CALLER_TURN.reset(turn_token)
             if result.get('outcome') == 'reason_prompt_requested':
                 if caller_turn != call.caller_turn:
                     result = {'outcome': 'caller_continued', 'message': "Use the caller's latest words before asking for a reason."}

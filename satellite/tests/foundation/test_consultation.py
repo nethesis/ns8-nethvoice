@@ -671,8 +671,8 @@ async def test_caller_requested_goodbye_cancels_only_owned_consultation(stage):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('farewell', [True, False])
-async def test_caller_speaking_during_announcement_keeps_public_media_for_bounded_intent(monkeypatch, farewell):
+@pytest.mark.parametrize(('farewell', 'during_lookup'), [(True, False), (False, False), (True, True)])
+async def test_caller_speaking_before_hold_keeps_public_media_for_bounded_intent(monkeypatch, farewell, during_lookup):
     from voice_agent.runtime import Transfer
     monkeypatch.setattr('voice_agent.consultation.PRE_HOLD_INTENT_SECONDS', .06)
     runtime, _, controller, call, _ = await prepared()
@@ -680,8 +680,16 @@ async def test_caller_speaking_during_announcement_keeps_public_media_for_bounde
     announced = asyncio.Event()
     dialing = asyncio.Event()
 
+    if during_lookup:
+        find_recipient = runtime.consultations.client.recipient
+        async def lookup(number):
+            runtime.observe(call, {'type': 'input_speech'})
+            return await find_recipient(number)
+        runtime.consultations.client.recipient = lookup
+
     async def announcement(*args, **kwargs):
-        runtime.observe(call, {'type': 'input_speech'})
+        if not during_lookup:
+            runtime.observe(call, {'type': 'input_speech'})
         announced.set()
 
     async def phone(*args):

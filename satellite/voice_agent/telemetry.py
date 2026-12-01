@@ -82,6 +82,7 @@ def error_info(error):
 class CallTrace:
     def __init__(self, monitor, run_id, *, clock=time.monotonic, origin=None):
         self.monitor, self.run_id, self.clock = monitor, run_id, clock
+        monitor.traces[run_id] = self
         self.origin = clock() if origin is None else origin
         self.spans, self.keys, self.usage_seen = {}, {}, set()
         self.partial = False
@@ -245,5 +246,5 @@ class CallTrace:
             self.monitor.emit(self.run_id, 'usage_snapshot', key='usage-final',
                 usage_json=json.dumps(self.usage_totals, separators=(',', ':')),
                 usage_complete=self.usage_final and not self.partial and not self.usage_incomplete)
-        return {'run_duration_ms': self.elapsed(), 'trace_complete': not self.partial and not self.monitor.degraded,
+        return {'run_duration_ms': self.elapsed(), 'trace_complete': not self.partial,
                 'first_output_ms': self.first_output_ms}

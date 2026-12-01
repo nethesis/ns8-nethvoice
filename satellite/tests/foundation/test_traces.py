@@ -250,3 +250,15 @@ async def test_provider_stream_keeps_fixed_backend_error_category():
     call.provider_answered.set()
     await runtime.converse(call)
     assert any(e.get('phase')=='provider_stream' and e.get('error_code')=='provider_live_backend_failed' for e in runtime.monitoring.pending.values())
+
+
+def test_persisted_loss_does_not_make_new_traces_partial(tmp_path):
+    from voice_agent.telemetry import CallTrace
+    (tmp_path / 'monitoring-gap').touch()
+    monitor = Monitoring(MagicMock(), tmp_path)
+    healthy = CallTrace(monitor, str(uuid.uuid4()))
+    affected = CallTrace(monitor, str(uuid.uuid4()))
+    assert not monitor.emit(affected.run_id, 'invalid-event')
+    assert monitor.degraded
+    assert not affected.finish()['trace_complete']
+    assert healthy.finish()['trace_complete']

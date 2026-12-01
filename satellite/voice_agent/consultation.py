@@ -94,8 +94,9 @@ class Consultations:
                 and await Transfer(self.runtime, c.caller).authorized(c.destination, c.candidate))
 
     async def start(self, call, destination, reason, candidate=None):
-        from .runtime import Transfer
+        from .runtime import TOOL_CALLER_TURN, Transfer
         from .consultation_transport import RecipientNotFound
+        requested_turn = TOOL_CALLER_TURN.get(call.caller_turn)
         if (not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500
                 or any(ord(char)<32 for char in reason)):
             return {'error': 'invalid_arguments'}
@@ -120,7 +121,7 @@ class Consultations:
                     or recipient['recipient_id'] in self.recipients or recipient['recipient_id'] in call.consulted_recipients or len(self.runtime.calls)+len(self.runtime.admitting) >= 32):
                 return {'outcome': 'unavailable'}
             c = Consultation(call, destination, recipient, reason.strip(), candidate,
-                             recipient_name=recipient_name, requested_turn=call.caller_turn)
+                             recipient_name=recipient_name, requested_turn=requested_turn)
             call.voicemail_offer = None
             call.consultation = c
             self.recipients[recipient['recipient_id']] = c
