@@ -102,8 +102,16 @@ import QuickAddMenu from '@/components/visualplan/QuickAddMenu.vue'
 import SimulationPanel from '@/components/visualplan/SimulationPanel.vue'
 import SelectionPanel from '@/components/visualplan/SelectionPanel.vue'
 import IconButton from '@/components/visualplan/IconButton.vue'
+import { useSetupGuard } from '@/composables/useSetupGuard'
 
-const props = defineProps<{ readOnly: boolean; reloading?: boolean }>()
+export type Breadcrumb = { label: string; to: RouteLocationRaw }
+
+const props = defineProps<{
+  readOnly: boolean
+  reloading?: boolean
+  breadcrumbs: Breadcrumb[]
+  backTo: RouteLocationRaw
+}>()
 
 export type SaveOutcome = { created: boolean; name: string }
 
@@ -164,7 +172,9 @@ let pendingConnection: { source: string; output: string } | null = null
 let connectionMade = false
 const unsavedModalShown = ref(false)
 const pendingLocation = ref<RouteLocationRaw | null>(null)
+const saveBlocked = ref(false)
 let leaveConfirmed = false
+const { ensureSetupInProgress } = useSetupGuard({ beforeLeave: () => (leaveConfirmed = true) })
 
 const PaletteItemSchema = v.union([
   v.object({ kind: v.literal('new'), type: v.picklist(NODE_TYPES) }),
@@ -379,10 +389,10 @@ const {
   error: saveError,
   reset: resetSave,
 } = useMutation({
-  mutation: async (input: { changes: VisualPlanChange[]; routeKey: string | null }) => ({
-    refs: await saveVisualPlan(input.changes),
-    routeKey: input.routeKey,
-  }),
+  mutation: async (input: { changes: VisualPlanChange[]; routeKey: string | null }) => {
+    await ensureSetupInProgress()
+    return { refs: await saveVisualPlan(input.changes), routeKey: input.routeKey }
+  },
   onSuccess({ refs, routeKey }) {
     leaveConfirmed = true
     queryCache.invalidateQueries({ key: [INBOUND_ROUTES_KEY] })
@@ -401,6 +411,7 @@ const {
 
 const { mutate: saveLayout, isLoading: savingLayout } = useMutation({
   mutation: async (route: string) => {
+    await ensureSetupInProgress()
     const sent = cloneDeep(toRaw(store.positions))
     await saveVisualPlanLayout(route, sent)
     return sent
@@ -458,13 +469,11 @@ watch(
 )
 
 function requestSave() {
-  if (
-    saving.value ||
-    savingLayout.value ||
-    props.reloading ||
-    props.readOnly ||
-    unavailable.value.length
-  ) {
+  if (saving.value || savingLayout.value || props.reloading || props.readOnly) {
+    return
+  }
+  if (unavailable.value.length) {
+    saveBlocked.value = true
     return
   }
   // Nothing to save: back to the list, as after a save.
@@ -1319,12 +1328,12 @@ function closePanel() {
   }
 }
 
-const routesHref = computed(
-  () => router.resolve({ name: 'routes', params: { tab: 'inbound' } }).href,
+const breadcrumbLinks = computed(() =>
+  props.breadcrumbs.map((item) => ({ ...item, href: router.resolve(item.to).href })),
 )
 
 function goBack() {
-  router.push({ name: 'routes', params: { tab: 'inbound' } })
+  router.push(props.backTo)
 }
 </script>
 
@@ -1334,19 +1343,29 @@ function goBack() {
       class="shrink-0 border-b border-gray-200 px-4 pt-5 pb-4 sm:px-6 lg:px-8 dark:border-gray-700"
     >
       <nav :aria-label="t('visual_plan.breadcrumb')" class="mb-2">
-        <ol class="flex items-center gap-2 text-sm">
-          <li>
-            <NeLink :href="routesHref" @click.prevent="goBack">{{ t('routes.title') }}</NeLink>
-          </li>
-          <li class="flex items-center gap-2">
+        <ol class="flex min-w-0 items-center gap-2 text-sm">
+          <li
+            v-for="(item, index) in breadcrumbLinks"
+            :key="index"
+            class="flex shrink-0 items-center gap-2"
+          >
             <FontAwesomeIcon
+              v-if="index > 0"
               :icon="faChevronRight"
               class="size-3 text-gray-500 dark:text-gray-400"
               aria-hidden="true"
             />
-            <NeLink :href="routesHref" @click.prevent="goBack">
-              {{ t('routes.inbound_routes') }}
+            <NeLink :href="item.href" @click.prevent="router.push(item.to)">
+              {{ item.label }}
             </NeLink>
+          </li>
+          <li class="flex min-w-0 items-center gap-2">
+            <FontAwesomeIcon
+              :icon="faChevronRight"
+              class="size-3 shrink-0 text-gray-500 dark:text-gray-400"
+              aria-hidden="true"
+            />
+            <span aria-current="page" class="text-secondary-neutral truncate">{{ pageTitle }}</span>
           </li>
         </ol>
       </nav>
@@ -1412,6 +1431,12 @@ function goBack() {
         :description="t('visual_plan.partial_data_description', { items: unavailableLabels })"
         :primary-button-label="t('visual_plan.reload')"
         @primary-click="emit('reload')"
+      />
+      <NeInlineNotification
+        v-if="saveBlocked && unavailable.length"
+        kind="error"
+        :title="t('visual_plan.cannot_save')"
+        :description="t('visual_plan.save_unavailable_description')"
       />
       <NeInlineNotification
         v-if="saveError"
@@ -1658,21 +1683,13 @@ function goBack() {
           </span>
         </template>
       </NeDropdown>
-      <span
-        v-if="!isCreate && hasChanges"
-        role="status"
-        class="px-2 text-sm text-gray-600 dark:text-gray-400"
-      >
-        {{ t('common.unsaved_changes') }}
-      </span>
       <div class="ml-auto flex items-center gap-6">
         <NeButton kind="tertiary" size="lg" @click="goBack">{{ t('common.cancel') }}</NeButton>
         <NeButton
           v-if="!readOnly"
           kind="primary"
           size="lg"
-          :disabled="unavailable.length > 0 || saving || reloading"
-          :loading="saving || savingLayout"
+          :loading="saving || savingLayout || reloading"
           @click="requestSave"
         >
           {{ isCreate ? t('common.create') : t('common.save') }}

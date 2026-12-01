@@ -18,6 +18,23 @@ const SETUP_WELCOME_ROUTE = 'setup'
 
 const SETUP_STEP_ROUTE_PREFIX = 'setup-'
 
+export const SETUP_INBOUND_ROUTE_EDITOR_ROUTE = 'setup-inbound-routes-editor'
+
+const SETUP_CHILD_ROUTES = new Map<string, SetupStepId>([
+  [SETUP_INBOUND_ROUTE_EDITOR_ROUTE, 'inbound-routes'],
+])
+
+export const getSetupStepIdOfRoute = (routeName: unknown): SetupStepId | null => {
+  if (typeof routeName !== 'string') {
+    return null
+  }
+  return (
+    SETUP_CHILD_ROUTES.get(routeName) ??
+    SETUP_STEPS.find((step) => `${SETUP_STEP_ROUTE_PREFIX}${step.id}` === routeName)?.id ??
+    null
+  )
+}
+
 export const isSetupRoute = (routeName: unknown): boolean =>
   typeof routeName === 'string' &&
   (routeName === SETUP_WELCOME_ROUTE || routeName.startsWith(SETUP_STEP_ROUTE_PREFIX))
@@ -40,9 +57,8 @@ export const getWizardRedirect = (routeName: unknown, state: WizardState): Named
     return null
   }
   const reachedIndex = getStepIndex(getStepForLegacyStep(state.legacyStep).id)
-  const targetIndex = SETUP_STEPS.findIndex(
-    (step) => `${SETUP_STEP_ROUTE_PREFIX}${step.id}` === routeName,
-  )
+  const targetStepId = getSetupStepIdOfRoute(routeName)
+  const targetIndex = targetStepId ? getStepIndex(targetStepId) : -1
   return targetIndex > reachedIndex ? getCurrentSetupRoute(state) : null
 }
 

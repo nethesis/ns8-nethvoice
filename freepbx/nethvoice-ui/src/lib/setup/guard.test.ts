@@ -7,8 +7,10 @@ import {
   getInternalRedirect,
   getLegacyStepToSave,
   getPreviousLegacyStepToSave,
+  getSetupStepIdOfRoute,
   getWizardRedirect,
   isSetupRoute,
+  SETUP_INBOUND_ROUTE_EDITOR_ROUTE,
 } from './guard'
 
 const completed = { inProgress: false, legacyStep: 13 }
@@ -23,6 +25,22 @@ describe('isSetupRoute', () => {
     expect(isSetupRoute('setup-users')).toBe(true)
     expect(isSetupRoute('account')).toBe(false)
     expect(isSetupRoute(undefined)).toBe(false)
+  })
+})
+
+describe('getSetupStepIdOfRoute', () => {
+  it('should map the step routes and their child routes to the step', () => {
+    expect(getSetupStepIdOfRoute('setup-users')).toBe('users')
+    expect(getSetupStepIdOfRoute('setup-inbound-routes')).toBe('inbound-routes')
+    expect(getSetupStepIdOfRoute(SETUP_INBOUND_ROUTE_EDITOR_ROUTE)).toBe('inbound-routes')
+  })
+
+  it('should ignore the welcome page and the other pages', () => {
+    expect(getSetupStepIdOfRoute('setup')).toBeNull()
+    expect(getSetupStepIdOfRoute('setup-pending')).toBeNull()
+    expect(getSetupStepIdOfRoute('visual-plan')).toBeNull()
+    expect(getSetupStepIdOfRoute('constructor')).toBeNull()
+    expect(getSetupStepIdOfRoute(undefined)).toBeNull()
   })
 })
 
@@ -74,6 +92,21 @@ describe('getWizardRedirect', () => {
     expect(getWizardRedirect('setup-system', atVoipTrunks)).toBeNull()
     expect(getWizardRedirect('setup-trunks', atVoipTrunks)).toBeNull()
     expect(getWizardRedirect('setup-system', neverStarted)).toBeNull()
+  })
+
+  it('should keep the inbound route editor on the inbound routes step', () => {
+    const atInboundRoutes = { inProgress: true, legacyStep: 4 }
+
+    expect(getWizardRedirect(SETUP_INBOUND_ROUTE_EDITOR_ROUTE, atInboundRoutes)).toBeNull()
+    expect(
+      getWizardRedirect(SETUP_INBOUND_ROUTE_EDITOR_ROUTE, { inProgress: true, legacyStep: 5 }),
+    ).toBeNull()
+    expect(getWizardRedirect(SETUP_INBOUND_ROUTE_EDITOR_ROUTE, atVoipTrunks)).toEqual({
+      name: 'setup-trunks',
+    })
+    expect(getWizardRedirect(SETUP_INBOUND_ROUTE_EDITOR_ROUTE, completed)).toEqual({
+      name: 'dashboard',
+    })
   })
 
   it('should not skip ahead of the saved step', () => {

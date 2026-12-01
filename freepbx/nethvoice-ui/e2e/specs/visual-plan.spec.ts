@@ -24,6 +24,14 @@ test.describe('visual plan', () => {
     await expect(canvas.getByText('Alice Fox (201)')).toBeVisible()
     await expect(canvas.locator('.vue-flow__edge')).toHaveCount(8)
     await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await expect(
+      page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem'),
+    ).toHaveText(['Routes', 'Inbound routes', 'Main number'])
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Breadcrumb' })
+        .getByRole('link', { name: 'Routes', exact: true }),
+    ).toHaveAttribute('href', /\/routes\/inbound$/)
   })
 
   test('goes back to the list when saving without changes', async ({ page, mockApi }) => {
@@ -59,7 +67,7 @@ test.describe('visual plan', () => {
     await page.locator('.vue-flow').getByText('Main menu').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
     await inspector.getByLabel('Name', { exact: true }).fill('Reception menu')
-    await expect(page.getByText('Unsaved changes')).toBeVisible()
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Inbound route updated')).toBeVisible()
@@ -437,10 +445,12 @@ test.describe('visual plan', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Cannot save call flow')).toBeVisible()
-    await expect(page.getByText('Unsaved changes')).toBeVisible()
+    await expect(page.locator('.vue-flow').getByText('Broken')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0)
   })
 
-  test('does not allow saving when some data could not be loaded', async ({ page, mockApi }) => {
+  test('does not save when some data could not be loaded', async ({ page, mockApi }) => {
     mockApi.on('GET', `${REST}/visualplan`, { json: { ...VISUAL_PLAN, unavailable: ['queues'] } })
     await page.goto('./routes/visual-plan?route=0721405516%2F')
 
@@ -450,7 +460,14 @@ test.describe('visual plan', () => {
       .getByRole('complementary', { name: 'Properties' })
       .getByLabel('Name', { exact: true })
       .fill('X')
-    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(
+      page.getByText('Some data could not be loaded. Reload it, then save again.'),
+    ).toBeVisible()
+    await expect(page).toHaveURL(/visual-plan/)
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
   })
 
   test('reports a load error and retries', async ({ page, mockApi }) => {

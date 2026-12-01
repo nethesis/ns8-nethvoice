@@ -6,8 +6,8 @@ import i18n from '@/i18n'
 import { APP_BASE_PATH } from '@/lib/config'
 import { useLoginStore } from '@/stores/login'
 import { useNotificationsStore } from '@/stores/notifications'
-import { SETUP_STEPS } from '@/lib/setup/steps'
-import { getInternalRedirect } from '@/lib/setup/guard'
+import { SETUP_STEPS, type SetupStepId } from '@/lib/setup/steps'
+import { getInternalRedirect, SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
 import { loadWizardState } from '@/queries/setup/wizardState'
 import {
   getAccessRedirect,
@@ -29,11 +29,24 @@ declare module 'vue-router' {
   }
 }
 
+const setupStepChildRoutes: Partial<Record<SetupStepId, RouteRecordRaw[]>> = {
+  'inbound-routes': [
+    {
+      path: 'editor',
+      name: SETUP_INBOUND_ROUTE_EDITOR_ROUTE,
+      component: () => import('@/views/VisualPlanView.vue'),
+      props: { variant: 'setup' },
+      meta: { layout: 'blank', titleKey: 'visual_plan.title', section: SUPERADMIN },
+    },
+  ],
+}
+
 const setupStepRoutes: RouteRecordRaw[] = SETUP_STEPS.map((step) => ({
   path: step.path,
   name: `setup-${step.id}`,
   component: step.component,
   meta: { layout: 'blank', titleKey: `setup.${step.i18n}.title`, section: SUPERADMIN },
+  ...(setupStepChildRoutes[step.id] ? { children: setupStepChildRoutes[step.id] } : {}),
 }))
 
 const routes: RouteRecordRaw[] = [

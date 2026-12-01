@@ -44,8 +44,11 @@ import {
   sortInboundRoutes,
   type InboundRoute,
   type InboundRouteSortKey,
+  type InboundRoutesVariant,
 } from '@/lib/routes/inbound'
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
+
+const { variant = 'admin' } = defineProps<{ variant?: InboundRoutesVariant }>()
 
 const DEFAULT_SORT_KEY: InboundRouteSortKey = 'name'
 
@@ -127,7 +130,7 @@ function clearFilters() {
 }
 
 function editRoute(route: InboundRoute) {
-  router.push(getVisualPlanLocation(route))
+  router.push(getVisualPlanLocation(route, variant))
 }
 
 function showDeleteRouteModal(route: InboundRoute) {
@@ -173,7 +176,12 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
         :ascending-label="t('sort.ascending')"
         :descending-label="t('sort.descending')"
       />
-      <NeButton kind="tertiary" :disabled="!isFiltered" @click="clearFilters">
+      <NeButton
+        v-if="variant === 'admin'"
+        kind="tertiary"
+        :disabled="!isFiltered"
+        @click="clearFilters"
+      >
         {{ t('common.reset_filters') }}
       </NeButton>
       <TrunksUpdatingIndicator v-if="isUpdating" class="ml-auto" />
@@ -201,7 +209,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
       class="text-center"
     >
       <NeButton kind="tertiary" size="lg" @click="textFilter = ''">
-        {{ t('common.reset_filters') }}
+        {{ t('common.clear_filter') }}
       </NeButton>
     </NeEmptyState>
     <NeTable

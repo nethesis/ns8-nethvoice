@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockWizardState, test, type MockApi } from '../fixtures/mockApi'
+import { VISUAL_PLAN } from './visual-plan-data'
 
 const TWT = { trunkid: 2, name: 'TWT-0212345678' }
 const VODAFONE = { trunkid: 5, name: 'Vodafone-0698765432' }
@@ -77,7 +78,9 @@ test.describe('setup wizard: inbound routes', () => {
     await expect(page.getByRole('heading', { name: 'Inbound routes', level: 1 })).toBeVisible()
     await expect(page.getByText('Step 4/6')).toBeVisible()
     await expect(
-      page.getByText('Inbound routes are created and managed using the Visual Plan.'),
+      page.getByText(
+        'Define how incoming calls are routed to internal destinations, by number dialed, caller and time.',
+      ),
     ).toBeVisible()
     await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText(
       'Queue: Sales (400)',
@@ -104,7 +107,9 @@ test.describe('setup wizard: inbound routes', () => {
       .boundingBox()
     const button = await page.getByRole('button', { name: /Create route/ }).boundingBox()
     const description = await page
-      .getByText('Inbound routes are created and managed using the Visual Plan.')
+      .getByText(
+        'Define how incoming calls are routed to internal destinations, by number dialed, caller and time.',
+      )
       .boundingBox()
     expect(Math.abs(button!.x + button!.width - (heading!.x + heading!.width))).toBeLessThanOrEqual(
       1,
@@ -149,8 +154,265 @@ test.describe('setup wizard: inbound routes', () => {
 
     await page.goto('./setup/inbound-routes')
 
-    await expect(page.getByText('No inbound routes')).toBeVisible()
+    await expect(page.getByText('No inbound routes configured')).toBeVisible()
+    await expect(
+      page.getByText('Create inbound routes with the Visual Plan to handle incoming calls.'),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create route' })).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
+  })
+
+  test('shows the name first and filters the routes without a reset button', async ({ page }) => {
+    await page.goto('./setup/inbound-routes')
+
+    const table = page.getByRole('grid', { name: 'Inbound routes' })
+    await expect(table.getByRole('columnheader')).toHaveText([
+      'Name',
+      'Route',
+      'Destination',
+      'Actions',
+    ])
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
+
+    await page.getByRole('textbox', { name: 'Filter routes' }).fill('nothing like this')
+    await expect(page.getByText('No routes found')).toBeVisible()
+    await page.getByRole('button', { name: 'Clear filter' }).click()
+    await expect(table).toContainText('Sales department')
+  })
+})
+
+const REST = '/freepbx/rest'
+
+const MAIN_NUMBER = {
+  extension: '0721405516',
+  cidnum: '',
+  description: 'Main number',
+  destination: 'timeconditions,1,1',
+}
+
+const recordEditorTransition = (page: Page) =>
+  page.evaluate(() => {
+    const target = window as unknown as { editorTransition?: string }
+    new MutationObserver((records, observer) => {
+      for (const node of records.flatMap((record) => Array.from(record.addedNodes))) {
+        if (node instanceof HTMLElement && node.getAttribute('aria-label') === 'Visual Plan') {
+          const style = getComputedStyle(node)
+          target.editorTransition = `${style.transitionProperty} ${style.transitionDuration}`
+          observer.disconnect()
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+
+const editorTransition = (page: Page) =>
+  page.evaluate(() => (window as unknown as { editorTransition?: string }).editorTransition)
+
+const editNameOfMainMenu = async (page: Page, name: string) => {
+  const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+  await editor.locator('.vue-flow').getByText('Main menu').click()
+  await editor
+    .getByRole('complementary', { name: 'Properties' })
+    .getByLabel('Name', { exact: true })
+    .fill(name)
+}
+
+test.describe('setup wizard: inbound route editor', () => {
+  let inboundRoutes: unknown[]
+
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    inboundRoutes = [MAIN_NUMBER]
+    mockWizardState(mockApi, 4)
+    mockApi
+      .on('GET', `${REST}/inboundroutes`, () => ({
+        json: { destinations: {}, routes: inboundRoutes },
+      }))
+      .on('GET', `${REST}/visualplan`, { json: VISUAL_PLAN })
+      .on('POST', `${REST}/visualplan/layout`, { status: 204 })
+  })
+
+  test('creates a route full screen over the wizard and comes back to the updated list', async ({
+    page,
+    mockApi,
+  }) => {
+    inboundRoutes = []
+    mockApi.on('POST', `${REST}/visualplan`, () => {
+      inboundRoutes = [{ ...MAIN_NUMBER, extension: '0721999', description: 'Holiday line' }]
+      return { json: { refs: { 'new-1': '0721999/' } } }
+    })
+    await page.goto('./setup/inbound-routes')
+    await recordEditorTransition(page)
+
+    await page.getByRole('button', { name: 'Create route', exact: true }).click()
+
+    await expect(page.context().pages()).toHaveLength(1)
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes\/editor$/)
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await expect(editor.getByRole('heading', { name: 'Create inbound route' })).toBeVisible()
+    await expect(
+      editor.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem'),
+    ).toHaveText(['Setup wizard', 'Inbound routes', 'Create inbound route'])
+    await expect(editor.getByRole('button', { name: 'Create', exact: true })).toBeEnabled()
+    expect(
+      await page
+        .getByRole('button', { name: 'Next' })
+        .evaluate((button) => button.closest('[inert]') !== null),
+    ).toBe(true)
+    expect(await editorTransition(page)).toMatch(/opacity.* 0\.6s/)
+
+    const inspector = editor.getByRole('complementary', { name: 'Properties' })
+    await inspector.getByLabel('Name', { exact: true }).fill('Holiday line')
+    await inspector.getByLabel('DID number').fill('0721999')
+    await inspector.getByRole('combobox', { name: 'Destination', exact: true }).click()
+    await page.getByRole('option', { name: /Office hours/ }).click()
+    await editor.getByRole('button', { name: 'Create', exact: true }).click()
+
+    await expect(page.getByText('Inbound route created')).toBeVisible()
+    await expect(page.getByText('Inbound route Holiday line has been created.')).toBeVisible()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(editor).toHaveCount(0)
+    await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText('Holiday line')
+    await expect(page.getByText('Step 4/6')).toBeVisible()
+  })
+
+  test('saves the changes to a route and comes back to the updated list', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on('POST', `${REST}/visualplan`, () => {
+      inboundRoutes = [{ ...MAIN_NUMBER, description: 'Main line' }]
+      return { json: { refs: { '4': '4' } } }
+    })
+    await page.goto('./setup/inbound-routes')
+
+    await page.getByRole('button', { name: /Edit route Main number/ }).click()
+
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0721405516(%2F|\/)$/)
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await expect(
+      editor.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem'),
+    ).toHaveText(['Setup wizard', 'Inbound routes', 'Main number'])
+    await editNameOfMainMenu(page, 'Main menu 2')
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0)
+    const listCalls = mockApi.callsTo('GET', `${REST}/inboundroutes`).length
+    await editor.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Inbound route updated')).toBeVisible()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText('Main line')
+    expect(mockApi.callsTo('GET', `${REST}/inboundroutes`).length).toBeGreaterThan(listCalls)
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(1)
+  })
+
+  test('goes back to the step without changes when saving an unchanged route', async ({
+    page,
+    mockApi,
+  }) => {
+    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await expect(editor.locator('.vue-flow').getByText('Main menu')).toBeVisible()
+
+    await editor.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Inbound route updated')).toBeVisible()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('asks before discarding the changes when going back to the step', async ({
+    page,
+    mockApi,
+  }) => {
+    await page.goto('./setup/inbound-routes')
+    await page.getByRole('button', { name: /Edit route Main number/ }).click()
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await editNameOfMainMenu(page, 'Changed')
+
+    await editor.getByRole('link', { name: 'Setup wizard' }).click()
+    const modal = page.getByRole('dialog', { name: 'Discard changes' })
+    await expect(
+      modal.getByText('The changes to inbound route Main number will be lost.'),
+    ).toBeVisible()
+    await modal.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
+
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    await modal.getByRole('button', { name: 'Discard' }).click()
+
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(editor).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Edit route Main number/ })).toBeFocused()
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('keeps the editor on the inbound routes step after a reload', async ({ page }) => {
+    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await expect(editor.getByRole('heading', { name: 'Main number' })).toBeVisible()
+
+    await page.reload()
+
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0721405516%2F$/)
+    await expect(editor.getByRole('heading', { name: 'Main number' })).toBeVisible()
+    await expect(page.getByText('Step 4/6')).toBeAttached()
+
+    await editor.getByRole('link', { name: 'Inbound routes' }).click()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page.getByRole('heading', { name: 'Inbound routes', level: 1 })).toBeVisible()
+  })
+
+  test('does not open the editor before the inbound routes step is reached', async ({
+    page,
+    mockApi,
+  }) => {
+    mockWizardState(mockApi, 2)
+    mockApi
+      .on('GET', `${REST}/trunks`, { json: [] })
+      .on('GET', `${REST}/providers`, { json: [] })
+      .allowUnmockedCalls()
+
+    await page.goto('./setup/inbound-routes/editor')
+
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks/)
+    await expect(page.getByRole('dialog', { name: 'Visual Plan' })).toHaveCount(0)
+  })
+
+  test('does not save once the setup was completed in another session', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.allowUnmockedCalls()
+    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await editNameOfMainMenu(page, 'Too late')
+    mockApi.on('GET', '/freepbx/rest/configuration/wizard', {
+      json: [{ step: 13, status: 'false' }],
+    })
+
+    await page
+      .getByRole('dialog', { name: 'Visual Plan' })
+      .getByRole('button', { name: 'Save' })
+      .click()
+
+    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page.getByText('Setup already completed')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Discard changes' })).toHaveCount(0)
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('opens and closes the editor without animation when motion is reduced', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('./setup/inbound-routes')
+    await recordEditorTransition(page)
+
+    await page.getByRole('button', { name: /Edit route Main number/ }).click()
+
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await expect(editor.getByRole('heading', { name: 'Main number' })).toBeVisible()
+    expect(await editorTransition(page)).toMatch(/^none |^\S+ 0s$/)
+
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    await expect(editor).toHaveCount(0)
+    await expect(page.getByTestId('visual-plan-backdrop')).toHaveCount(0)
   })
 })
 

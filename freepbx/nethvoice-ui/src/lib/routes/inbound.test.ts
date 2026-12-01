@@ -10,6 +10,7 @@ import {
   filterInboundRoutes,
   getDestinationKind,
   getInboundRouteName,
+  getInboundRoutesLocation,
   getVisualPlanLocation,
   isInvalidDestination,
   parseInboundRoutes,
@@ -362,5 +363,22 @@ describe('getVisualPlanLocation', () => {
       name: 'visual-plan',
       query: { route: '+39021234/333' },
     })
+  })
+
+  it('should open the editor over the setup wizard from the setup', () => {
+    expect(getVisualPlanLocation(undefined, 'setup')).toEqual({
+      name: 'setup-inbound-routes-editor',
+    })
+    expect(getVisualPlanLocation({ number: '0212345670', cid: '' }, 'setup')).toEqual({
+      name: 'setup-inbound-routes-editor',
+      query: { route: '0212345670/' },
+    })
+  })
+})
+
+describe('getInboundRoutesLocation', () => {
+  it('should go back to the list the editor was opened from', () => {
+    expect(getInboundRoutesLocation()).toEqual({ name: 'routes', params: { tab: 'inbound' } })
+    expect(getInboundRoutesLocation('setup')).toEqual({ name: 'setup-inbound-routes' })
   })
 })

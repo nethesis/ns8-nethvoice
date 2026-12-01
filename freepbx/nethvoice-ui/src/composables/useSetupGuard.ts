@@ -3,7 +3,7 @@
 
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { SETUP_STEPS } from '@/lib/setup/steps'
+import { getSetupStepIdOfRoute } from '@/lib/setup/guard'
 import type { WizardState } from '@/lib/setup/wizard'
 import { fetchWizardState } from '@/queries/setup/wizardState'
 import { useNotificationsStore } from '@/stores/notifications'
@@ -21,7 +21,7 @@ export const isSetupCompletedError = (error: unknown): error is SetupCompletedEr
 export const withoutSetupCompletedError = (error: unknown): unknown =>
   isSetupCompletedError(error) ? null : error
 
-export function useSetupGuard() {
+export function useSetupGuard(options: { beforeLeave?: () => void } = {}) {
   const { t } = useI18n()
   const route = useRoute()
   const router = useRouter()
@@ -33,6 +33,7 @@ export function useSetupGuard() {
       title: t('setup.setup_already_completed'),
       description: t('setup.setup_already_completed_description'),
     })
+    options.beforeLeave?.()
     await router.replace({ name: 'dashboard' })
   }
 
@@ -47,7 +48,7 @@ export function useSetupGuard() {
   }
 
   const ensureSetupInProgress = async (): Promise<void> => {
-    if (SETUP_STEPS.some((step) => route.name === `setup-${step.id}`)) {
+    if (getSetupStepIdOfRoute(route.name)) {
       await readSetupInProgress()
     }
   }

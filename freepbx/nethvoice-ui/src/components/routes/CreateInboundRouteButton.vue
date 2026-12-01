@@ -8,19 +8,24 @@ import { NeButton } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useRouter } from 'vue-router'
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons'
-import { getVisualPlanLocation } from '@/lib/routes/inbound'
+import { getVisualPlanLocation, type InboundRoutesVariant } from '@/lib/routes/inbound'
 import { usePermissions } from '@/queries/permissions/me'
 
-const { kind = 'primary', size = 'md' } = defineProps<{
+const {
+  kind = 'primary',
+  size = 'md',
+  variant = 'admin',
+} = defineProps<{
   kind?: 'primary' | 'secondary'
   size?: 'md' | 'lg'
+  variant?: InboundRoutesVariant
 }>()
 
 const { isSuperadmin } = usePermissions()
 const router = useRouter()
 
 function createRoute() {
-  router.push(getVisualPlanLocation())
+  router.push(getVisualPlanLocation(undefined, variant))
 }
 </script>
 

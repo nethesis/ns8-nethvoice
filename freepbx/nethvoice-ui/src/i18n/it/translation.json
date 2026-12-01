@@ -835,7 +835,7 @@
     "cannot_load_inbound_routes": "Impossibile recuperare le rotte in ingresso",
     "cannot_load_outbound_routes": "Impossibile recuperare le rotte in uscita",
     "no_inbound_routes": "Nessuna rotta in ingresso configurata",
-    "no_inbound_routes_description": "Definisci come le chiamate in arrivo raggiungono le destinazioni interne, in base al numero chiamato, al chiamante e all'orario.",
+    "no_inbound_routes_description": "Crea le rotte in ingresso con il Visual Plan per gestire le chiamate in arrivo.",
     "no_routes_found": "Nessuna rotta trovata",
     "no_outbound_routes": "Nessuna rotta in uscita configurata",
     "no_outbound_routes_description": "Crea le rotte predefinite del tuo paese, poi scegli i trunk usati da ciascuna.",
@@ -2080,7 +2080,8 @@
     "step_short": "Passo {step}/{total}",
     "trunks": {
       "title": "Trunk"
-    }
+    },
+    "setup_wizard": "Configurazione guidata"
   },
   "ne_table": {
     "go_to_previous_page": "Vai alla pagina precedente",
@@ -2666,7 +2667,7 @@
     "cannot_save": "Impossibile salvare il flusso di chiamata",
     "save_validation_failed": "Alcuni elementi contengono errori. Correggili e salva di nuovo.",
     "partial_data_title": "Impossibile caricare alcuni dati",
-    "partial_data_description": "Il salvataggio è disabilitato per non sovrascrivere la configurazione. Mancano: {items}.",
+    "partial_data_description": "Per non sovrascrivere la configurazione, il flusso di chiamata non si può salvare finché non sono caricati tutti i dati. Mancano: {items}.",
     "route_not_found": "Rotta in ingresso non trovata",
     "route_not_found_description": "La rotta potrebbe essere stata eliminata.",
     "other_destination_title": "Destinazione gestita altrove",
@@ -3099,6 +3100,7 @@
     "no_mailbox_selected": "Nessuna casella vocale selezionata",
     "shared_with": "Usato anche dalla rotta in ingresso {routes}. Le modifiche valgono anche lì. | Usato anche dalle rotte in ingresso {routes}. Le modifiche valgono anche lì.",
     "show_errors": "Mostra errori",
-    "show_warnings": "Mostra avvisi"
+    "show_warnings": "Mostra avvisi",
+    "save_unavailable_description": "Alcuni dati non sono stati caricati. Ricaricali, poi salva di nuovo."
   }
 }

@@ -144,7 +144,7 @@ test.describe('routes: inbound', () => {
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('queues')
     await expect(page.getByText('No routes found')).toBeVisible()
     await expect(page.getByText('Try changing your search filters.')).toBeVisible()
-    await page.getByRole('button', { name: 'Reset filters' }).last().click()
+    await page.getByRole('button', { name: 'Clear filter' }).click()
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
 
     await page.getByRole('button', { name: 'Open the menu of route VIP' }).click()
@@ -180,9 +180,7 @@ test.describe('routes: inbound', () => {
 
     await expect(page.getByText('No inbound routes configured')).toBeVisible()
     await expect(
-      page.getByText(
-        'Define how incoming calls are routed to internal destinations, by number dialed, caller and time.',
-      ),
+      page.getByText('Create inbound routes with the Visual Plan to handle incoming calls.'),
     ).toBeVisible()
     await expect(page.getByRole('grid')).toHaveCount(0)
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveCount(0)
