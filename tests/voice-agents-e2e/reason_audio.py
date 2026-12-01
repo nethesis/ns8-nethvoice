@@ -1,7 +1,9 @@
 """Fingerprint the packaged consultation question on synthetic caller audio."""
 import io
 from pathlib import Path
+import re
 import subprocess
+import unicodedata
 import wave
 
 from media import wav_bytes
@@ -20,6 +22,18 @@ def initial_and_reminder(waveform, speech):
     onsets = sorted(waveform + [onset for onset in speech
                                 if all(abs(onset - hit) > 1.0 for hit in waveform)])
     return len(onsets) == 2 and 8 <= onsets[1] - onsets[0] <= 13
+
+
+def transcribed_questions(words, offset):
+    """Return each question's spoken onset, even inside a longer audio turn."""
+    for pos, (_, start) in enumerate(words):
+        for count in (5, 6):
+            text = " ".join(word for word, _ in words[pos:pos + count]).casefold()
+            normalized = "".join(c for c in unicodedata.normalize("NFKD", text)
+                                 if not unicodedata.combining(c))
+            if re.fullmatch(REASON_QUESTION, normalized.strip(" .,!?")):
+                yield round(offset + start, 3)
+                break
 
 
 def question_windows(audio, language):
@@ -65,5 +79,5 @@ def question_windows(audio, language):
             continue
         start = max(0, (region[0] - 3) * frame)
         end = min(len(caller), (region[-1] + 4) * frame)
-        windows.append((round(float(region[0]) / 50, 3), wav_bytes(RATE, payload[start*2:end*2])))
+        windows.append((float(start) / RATE, wav_bytes(RATE, payload[start*2:end*2])))
     return hits, peak, windows

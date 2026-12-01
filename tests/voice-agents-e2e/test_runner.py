@@ -11,7 +11,7 @@ import wave
 from latency import latency_summary, measure_greeting, score_greeting
 from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
-from reason_audio import PROMPTS, initial_and_reminder, question_windows
+from reason_audio import PROMPTS, initial_and_reminder, question_windows, transcribed_questions
 from run import claim_run, cleanup
 from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, GOODBYE, REFUSAL, Call, Phrase, matches, matrix
 from speech import prepare, valid_wav
@@ -53,6 +53,11 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(matches("Le rispondo al più presto.", GOODBYE))
         self.assertFalse(matches("Quale collega vuole salutare?", GOODBYE))
 
+    def test_reminder_onset_uses_question_words_inside_a_longer_turn(self):
+        words = [("prima", .1)] + [(word, 3.2 + pos*.1)
+                                   for pos, word in enumerate("qual è il motivo della chiamata".split())]
+        self.assertEqual(list(transcribed_questions(words, 20.0)), [23.2])
+
     def test_farewell_reports_heard_reminder_and_goodbye_if_sip_stays_connected(self):
         phones = {role: Mock() for role in ("caller", "colleague", "denied")}
         for phone in phones.values():
@@ -63,8 +68,8 @@ class HarnessTests(unittest.TestCase):
         caller.received.side_effect = [b"reminder", b"farewell"]
         phones["colleague"].status.return_value = {"incoming": 0}
         speech = Mock()
-        speech.transcribe.side_effect = ["Qual è il motivo della chiamata?",
-                                         "Qual è il motivo della chiamata?", "Arrivederci."]
+        speech.greeting_words.return_value = [[word, 0] for word in "qual è il motivo della chiamata".split()]
+        speech.transcribe.return_value = "Arrivederci."
         case = Call(Mock(), phones, {}, {"name_owned_extension": "name.wav", "farewell": "farewell.wav"},
                     speech, "live", "reason-farewell", [])
         with (patch.object(case, "start"), patch.object(case, "prepare_owned_recipient_clips"),

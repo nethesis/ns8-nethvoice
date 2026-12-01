@@ -14,7 +14,7 @@ import unicodedata
 import wave
 
 from media import MediaError
-from reason_audio import REASON_QUESTION, initial_and_reminder, question_windows
+from reason_audio import REASON_QUESTION, initial_and_reminder, question_windows, transcribed_questions
 from speech import prepare_clip
 
 
@@ -815,8 +815,8 @@ class Call:
                 except MediaError:
                     goodbye_audio = None
                 hits, peak, windows = question_windows(question_audio, self.language)
-                heard_questions = [onset for onset, audio in windows
-                                   if matches(self.speech.transcribe(audio, self.language), REASON_QUESTION)]
+                heard_questions = [onset for offset, audio in windows
+                                   for onset in transcribed_questions(self.speech.greeting_words(audio), offset)]
                 self.evidence.append(f"Fixed question waveform onsets: {hits}; peak correlation: {peak}")
                 self.evidence.append(f"Reason questions heard in separate windows: {heard_questions}")
                 goodbye = self.speech.transcribe(goodbye_audio, self.language) if goodbye_audio else ""
