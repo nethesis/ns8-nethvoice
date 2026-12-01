@@ -21,6 +21,12 @@ import { useIsWatched, useWhepPlayer } from '../../hooks/useWhepPlayer'
 import { WhepToken } from '../../lib/whepPlayer'
 import { capitalizeFirstLetter } from '../../utils/stringUtils'
 import { getISODateForFilename } from '../../lib/utils'
+import {
+  VideoSourceOverlayMessage,
+  getImageOverlay,
+  getStreamOverlay,
+  hasStreamFrame,
+} from '../../lib/videoSourceOverlay'
 import { VideoSourceActions } from './VideoSourceActions'
 
 interface VideoSourceViewProps {
@@ -94,6 +100,7 @@ export const VideoSourceView: React.FC<VideoSourceViewProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null)
   const watched = useIsWatched(containerRef)
   const [muted, setMuted] = useState(true)
+  const [loadedImageOf, setLoadedImageOf] = useState<string | null>(null)
   // the expanded media area follows the picture, without bands around it
   const [aspectRatio, setAspectRatio] = useState(DEFAULT_ASPECT_RATIO)
   const updateAspectRatio = useCallback((width: number, height: number) => {
@@ -127,10 +134,14 @@ export const VideoSourceView: React.FC<VideoSourceViewProps> = ({
   }, [isExpanded, updateAspectRatio])
 
   // the last picture stays visible while waiting for the next one or reconnecting
-  const hasVideoFrame =
-    player.status === 'playing' ||
-    player.status === 'reconnecting' ||
-    (player.status === 'waiting' && player.hasPicture)
+  const hasVideoFrame = hasStreamFrame(player)
+  const overlay = isRtsp
+    ? getStreamOverlay(player, active)
+    : getImageOverlay({
+        url: source.url,
+        hasFailedImage,
+        loaded: loadedImageOf === source.id,
+      })
   const canSnapshot = isRtsp ? hasVideoFrame : !!source.url && !hasFailedImage
 
   const handleSnapshot = useCallback(() => {
@@ -165,27 +176,66 @@ export const VideoSourceView: React.FC<VideoSourceViewProps> = ({
     </div>
   )
 
-  const loading = (
+  const loadingText = (message: VideoSourceOverlayMessage) => {
+    switch (message) {
+      case 'waiting':
+        return t('Streaming.Waiting for the picture')
+      case 'reconnecting':
+        return t('Streaming.Reconnecting')
+      default:
+        return t('Streaming.Loading video')
+    }
+  }
+
+  const loading = (message: VideoSourceOverlayMessage) => (
     <div className='absolute inset-0'>
-      <Skeleton width='100%' height='100%' variant='rectangular' />
+      <Skeleton
+        width='100%'
+        height='100%'
+        variant='rectangular'
+        className='motion-reduce:animate-none'
+      />
+      <div className='absolute inset-0 flex flex-col items-center justify-center gap-3 px-4 text-center font-medium text-secondaryNeutral dark:text-secondaryNeutralDark'>
+        <FontAwesomeIcon
+          icon={faCircleNotch}
+          className={classNames(
+            'motion-safe:animate-spin shrink-0',
+            isExpanded ? 'w-12 h-12' : 'w-8 h-8',
+          )}
+        />
+        <p
+          role='status'
+          className={classNames(
+            isExpanded ? 'text-base' : 'text-sm',
+            !message && 'sr-only motion-reduce:not-sr-only',
+          )}
+        >
+          {loadingText(message)}
+        </p>
+      </div>
     </div>
   )
 
   const renderImage = () => {
-    if (hasFailedImage) return unavailable()
-    if (!source.url) return loading
+    if (overlay.kind === 'unavailable') return unavailable()
+    if (!source.url) return loading(null)
     return (
-      <Image
-        src={source.url}
-        alt={sourceName}
-        fill
-        unoptimized
-        className={isExpanded ? 'object-contain' : 'object-cover'}
-        onLoad={(e) =>
-          updateAspectRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
-        }
-        onError={() => onImageError(source.id)}
-      />
+      <>
+        <Image
+          src={source.url}
+          alt={sourceName}
+          aria-busy={overlay.kind === 'loading'}
+          fill
+          unoptimized
+          className={isExpanded ? 'object-contain' : 'object-cover'}
+          onLoad={(e) => {
+            setLoadedImageOf(source.id)
+            updateAspectRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+          }}
+          onError={() => onImageError(source.id)}
+        />
+        {overlay.kind === 'loading' && loading(overlay.message)}
+      </>
     )
   }
 
@@ -217,6 +267,7 @@ export const VideoSourceView: React.FC<VideoSourceViewProps> = ({
       <video
         ref={videoRef}
         aria-label={sourceName}
+        aria-busy={overlay.kind === 'loading' || overlay.kind === 'buffering'}
         muted
         autoPlay
         playsInline
@@ -226,28 +277,21 @@ export const VideoSourceView: React.FC<VideoSourceViewProps> = ({
           !hasVideoFrame && 'invisible',
         )}
       />
-      {!active && paused}
-      {active && player.status === 'connecting' && loading}
-      {player.status === 'unavailable' && unavailable(unavailableMessage())}
-      {player.status === 'waiting' && !player.hasPicture && loading}
-      {(player.status === 'reconnecting' || player.status === 'waiting') && (
+      {overlay.kind === 'paused' && paused}
+      {overlay.kind === 'unavailable' && unavailable(unavailableMessage())}
+      {overlay.kind === 'loading' && loading(overlay.message)}
+      {overlay.kind === 'buffering' && (
         // over the picture the text is in a dark pill: readable on any picture
         <div className='absolute inset-0 flex items-center justify-center px-4 text-center'>
           <div
             role='status'
-            className={classNames(
-              'flex items-center gap-2 text-sm font-medium',
-              player.hasPicture
-                ? 'rounded-full bg-black/60 px-3 py-1 text-white'
-                : 'text-secondaryNeutral dark:text-secondaryNeutralDark',
-            )}
+            className='flex items-center gap-2 text-sm font-medium rounded-full bg-black/60 px-3 py-1 text-white'
           >
-            <FontAwesomeIcon icon={faCircleNotch} className='w-4 h-4 animate-spin shrink-0' />
-            <span>
-              {player.status === 'waiting'
-                ? t('Streaming.Waiting for the picture')
-                : t('Streaming.Reconnecting')}
-            </span>
+            <FontAwesomeIcon
+              icon={faCircleNotch}
+              className='w-4 h-4 motion-safe:animate-spin shrink-0'
+            />
+            <span>{loadingText(overlay.message)}</span>
           </div>
         </div>
       )}
