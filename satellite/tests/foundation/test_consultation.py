@@ -1232,3 +1232,22 @@ async def test_chat_decision_sends_supported_reasoning_effort(monkeypatch, provi
     payload = session.post.call_args.kwargs['json']
     assert payload.get('reasoning_effort') == ('none' if wants_effort else None)
     assert payload['store'] is False and payload['parallel_tool_calls'] is False
+
+
+@pytest.mark.asyncio
+async def test_closed_phone_without_message_attributes_nothing_to_the_colleague():
+    # A sample request in the instructions made the model invent one.
+    runtime,storage,controller,call,client=await prepared()
+    try:
+        await runtime.consultations.start(call,'extension:203','Open ticket')
+        c=call.consultation;c.state='phone';c.deadline=time.monotonic()+60
+        c.phone=Phone(runtime,runtime.consultations,c)
+        spoken=[]
+        async def say(instruction,data):
+            spoken.append((instruction,data))
+        call.adapter.consultation_say.side_effect=say
+        await runtime.consultations.resolve(c,'declined')
+        (instruction,data),=spoken
+        assert not data['message'] and 'left no message' in instruction
+        assert 'sending an email' not in instruction and 'relay its meaning' not in instruction
+    finally:await runtime.finish(call,'completed')
