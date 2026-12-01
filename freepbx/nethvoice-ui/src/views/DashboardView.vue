@@ -4,8 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import { computed, nextTick, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RouteLocationRaw } from 'vue-router'
 import { NeInlineNotification } from '@nethesis/vue-components'
@@ -28,6 +27,7 @@ import DashboardListCard from '@/components/dashboard/DashboardListCard.vue'
 import DashboardSystemCard from '@/components/dashboard/DashboardSystemCard.vue'
 import { PRESENCE_COLOR, PRESENCE_DOT } from '@/components/overview/presence'
 import TrunkStatusIndicator from '@/components/trunks/TrunkStatusIndicator.vue'
+import { useCardDrag } from '@/composables/useCardDrag'
 import { useInboundRouteLabels } from '@/composables/useInboundRouteLabels'
 import { usePolling } from '@/composables/usePolling'
 import { CALL_OUTCOMES, type CallOutcome } from '@/lib/dashboard/calls'
@@ -319,9 +319,10 @@ const CARD_SPANS: Record<DashboardCardId, string> = {
   inboundRoutes: '2xl:col-span-2',
 }
 
-const cardGrid = useTemplateRef<HTMLUListElement>('cardGrid')
+const cardGrid = useTemplateRef<ComponentPublicInstance>('cardGrid')
 
-const visibleCards = computed(() => dashboardLayoutStore.cardOrder)
+const gridElement = (): HTMLElement | null =>
+  cardGrid.value?.$el instanceof HTMLElement ? cardGrid.value.$el : null
 
 const getLiveError = (queries: typeof liveQueries) =>
   queries.find((query) => query.state.value.status === 'error')?.state.value.error ?? null
@@ -335,9 +336,6 @@ const presenceError = computed(() => getLiveError([liveUsersQuery]))
 const devicesError = computed(() => getLiveError([liveUsersQuery, liveExtensionsQuery]))
 const callsError = computed(() => getLiveError([liveExtensionsQuery, liveTrunksQuery]))
 
-const armedCard = ref<DashboardCardId | null>(null)
-const draggedCard = ref<DashboardCardId | null>(null)
-const dropTarget = ref<DashboardCardId | null>(null)
 const moveAnnouncement = ref('')
 
 const cardTitle = (card: DashboardCardId) => t(CARD_TITLES[card])
@@ -350,66 +348,33 @@ function announceMove(card: DashboardCardId) {
   })
 }
 
-function resetDrag() {
-  armedCard.value = null
-  draggedCard.value = null
-  dropTarget.value = null
+async function focusHandle(card: DashboardCardId) {
+  await nextTick()
+  gridElement()
+    ?.querySelector<HTMLElement>(`[data-card="${card}"] [data-testid="drag-handle"]`)
+    ?.focus({ preventScroll: true })
 }
 
-function onDragStart(event: DragEvent, card: DashboardCardId) {
-  if (armedCard.value !== card) {
-    event.preventDefault()
-    return
-  }
-  draggedCard.value = card
+const { draggedCard, previewOrder, floatingStyle, placeholderStyle, startDrag } = useCardDrag({
+  grid: gridElement,
+  order: () => dashboardLayoutStore.cardOrder,
+  onDrop: (order, card) => {
+    dashboardLayoutStore.setCardOrder(order)
+    announceMove(card)
+    void focusHandle(card)
+  },
+})
 
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', card)
-  }
-}
-
-function onDragOver(event: DragEvent, card: DashboardCardId) {
-  if (draggedCard.value === null) {
-    return
-  }
-  event.preventDefault()
-  dropTarget.value = card
-}
-
-function onDragLeave(event: DragEvent, card: DashboardCardId) {
-  const target = event.currentTarget
-  const related = event.relatedTarget
-
-  if (target instanceof HTMLElement && related instanceof Node && target.contains(related)) {
-    return
-  }
-  if (dropTarget.value === card) {
-    dropTarget.value = null
-  }
-}
-
-function onDrop(event: DragEvent, card: DashboardCardId) {
-  event.preventDefault()
-  const dragged = draggedCard.value
-
-  if (dragged !== null && dragged !== card) {
-    dashboardLayoutStore.setCardOrder(moveCardTo(dashboardLayoutStore.cardOrder, dragged, card))
-    announceMove(dragged)
-  }
-  resetDrag()
-}
+const visibleCards = computed(() => previewOrder.value ?? dashboardLayoutStore.cardOrder)
 
 function readCardRects(): CardRect[] {
   return visibleCards.value.flatMap((card) => {
-    const element = cardGrid.value?.querySelector<HTMLElement>(`[data-card="${card}"]`)
+    const element = gridElement()?.querySelector<HTMLElement>(`[data-card="${card}"]`)
 
     if (!element) {
       return []
     }
-    const { top, left, width } = element.getBoundingClientRect()
-
-    return [{ card, top, left, width }]
+    return [{ card, top: element.offsetTop, left: element.offsetLeft, width: element.offsetWidth }]
   })
 }
 
@@ -428,22 +393,13 @@ async function moveWithKeyboard(card: DashboardCardId, direction: CardMoveDirect
   const order = dashboardLayoutStore.cardOrder
   const next = getKeyboardMove(card, direction)
 
-  if (next === order) {
+  if (next === order || draggedCard.value !== null) {
     return
   }
   dashboardLayoutStore.setCardOrder(next)
   announceMove(card)
-  await nextTick()
-  cardGrid.value
-    ?.querySelector<HTMLElement>(`[data-card="${card}"] [data-testid="drag-handle"]`)
-    ?.focus()
+  await focusHandle(card)
 }
-
-useEventListener(window, 'pointerup', () => {
-  if (draggedCard.value === null) {
-    armedCard.value = null
-  }
-})
 
 const trunkRows = computed(() =>
   listTrunkStatuses(
@@ -608,220 +564,237 @@ usePolling(() => {
       <p v-if="isEnterprise" class="sr-only" aria-live="polite" data-testid="card-move-status">
         {{ moveAnnouncement }}
       </p>
-      <ul
+      <TransitionGroup
         v-if="isEnterprise"
         ref="cardGrid"
-        class="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-4"
+        tag="ul"
+        move-class="transition-transform duration-200 ease-out motion-reduce:transition-none"
+        class="relative grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-4"
         data-testid="dashboard-cards"
       >
         <li
           v-for="card in visibleCards"
           :key="card"
           :data-card="card"
-          :draggable="armedCard === card"
           :class="[
             'rounded-lg',
             CARD_SPANS[card],
-            dropTarget === card && draggedCard !== card
-              ? 'bg-primary-100 dark:bg-primary-700 [&>*]:invisible'
+            draggedCard === card
+              ? 'bg-primary-50 outline-primary-500 dark:bg-primary-950 dark:outline-primary-300 outline-2 -outline-offset-2 outline-dashed'
               : '',
-            draggedCard ? '[&_*]:pointer-events-none' : '',
           ]"
-          @dragstart="onDragStart($event, card)"
-          @dragover="onDragOver($event, card)"
-          @dragleave="onDragLeave($event, card)"
-          @drop="onDrop($event, card)"
-          @dragend="resetDrag"
+          :style="draggedCard === card ? placeholderStyle : undefined"
+          :data-testid="draggedCard === card ? 'card-placeholder' : undefined"
         >
-          <DashboardBreakdownCard
-            v-if="card === 'presence'"
-            class="h-full"
-            data-testid="presence-card"
-            :title="$t('dashboard.presence.title')"
-            :bars="presenceBars"
-            orientation="vertical"
-            outlined
-            :loading="presenceLoading"
-            :error="presenceError"
-            :error-title="$t('dashboard.cannot_load_live_data')"
-            :has-data="presence !== null"
-            @retry="refetchFailed([liveUsersQuery])"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-          </DashboardBreakdownCard>
-          <DashboardBreakdownCard
-            v-else-if="card === 'devices'"
-            class="h-full"
-            data-testid="devices-card"
-            :title="$t('dashboard.devices.title')"
-            :empty-text="$t('dashboard.devices.no_devices')"
-            :bars="deviceBars"
-            orientation="horizontal"
-            :loading="devicesLoading"
-            :error="devicesError"
-            :error-title="$t('dashboard.cannot_load_live_data')"
-            :has-data="devices !== null"
-            @retry="refetchFailed([liveUsersQuery, liveExtensionsQuery])"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-          </DashboardBreakdownCard>
-          <DashboardBreakdownCard
-            v-else-if="card === 'phoneStatus'"
-            class="h-full"
-            data-testid="phone-status-card"
-            :title="$t('dashboard.phone_status.title')"
-            :empty-text="$t('dashboard.phone_status.no_phones')"
-            :bars="phoneStatusBars"
-            orientation="vertical"
-            :loading="phonesState.status === 'pending'"
-            :error="phonesState.error"
-            :error-title="$t('dashboard.cannot_load_phones')"
-            :has-data="phonesState.data !== undefined"
-            @retry="refetchPhones()"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-          </DashboardBreakdownCard>
-          <DashboardBreakdownCard
-            v-else-if="card === 'callsSummary'"
-            class="h-full"
-            data-testid="calls-summary-card"
-            :title="$t('dashboard.calls_summary.title')"
-            :empty-text="$t('dashboard.calls_summary.no_calls')"
-            :bars="callOutcomeBars"
-            orientation="horizontal"
-            :loading="callsState.status === 'pending'"
-            :error="callsState.error"
-            :error-title="$t('dashboard.cannot_load_calls')"
-            :has-data="callsState.data !== undefined"
-            @retry="refetchCalls()"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-          </DashboardBreakdownCard>
-          <DashboardHourlyCard
-            v-else-if="card === 'hourlyCalls'"
-            class="h-full"
-            :history="callsHistoryState.data"
-            :loading="callsHistoryState.status === 'pending'"
-            :error="callsHistoryState.error"
-            @retry="refetchCallsHistory()"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-          </DashboardHourlyCard>
-          <DashboardCallsCard
-            v-else-if="card === 'calls'"
-            class="h-full"
-            :calls="liveCalls?.calls ?? []"
-            :fetched-at="liveCalls?.fetchedAt ?? 0"
-            :loading="callsLoading"
-            :error="callsError"
-            :has-data="liveCalls !== null"
-            @retry="refetchFailed([liveExtensionsQuery, liveTrunksQuery])"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-          </DashboardCallsCard>
-          <DashboardListCard
-            v-else-if="card === 'trunks'"
-            class="h-full"
-            data-testid="trunks-card"
-            :title="$t('dashboard.trunks.title')"
-            :items="trunkRows"
-            :label-header="$t('common.name')"
-            :value-header="$t('common.status')"
-            :empty-title="$t('dashboard.trunks.no_trunks')"
-            :empty-icon="faNetworkWired"
-            :loading="trunksState.status === 'pending'"
-            :error="trunksState.error"
-            :error-title="$t('dashboard.cannot_load_trunks')"
-            :has-data="trunksState.data !== undefined"
-            @retry="refetchTrunks()"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-            <template #value="{ item }">
-              <TrunkStatusIndicator class="whitespace-nowrap" :status="item.status" />
-            </template>
-          </DashboardListCard>
-          <DashboardListCard
-            v-else
-            class="h-full"
-            data-testid="inbound-routes-card"
-            :title="$t('dashboard.inbound_routes.title')"
-            :items="inboundRouteRows"
-            :label-header="$t('routes.route')"
-            :value-header="$t('routes.destination')"
-            :empty-title="$t('dashboard.inbound_routes.no_routes')"
-            :empty-icon="faRoute"
-            :loading="inboundRoutesState.status === 'pending'"
-            :error="inboundRoutesState.error"
-            :error-title="$t('dashboard.cannot_load_inbound_routes')"
-            :has-data="inboundRoutesState.data !== undefined"
-            @retry="refetchInboundRoutes()"
-          >
-            <template #handle>
-              <DashboardDragHandle
-                :card="cardTitle(card)"
-                @arm="armedCard = card"
-                @move="moveWithKeyboard(card, $event)"
-              />
-            </template>
-            <template #value="{ item }">
-              <span
-                v-if="item.invalidDestination"
-                class="inline-flex items-center gap-2 text-amber-700 dark:text-amber-500"
+          <Teleport to="body" :disabled="draggedCard !== card">
+            <div
+              :class="
+                draggedCard === card
+                  ? 'ring-primary-500 dark:ring-primary-300 fixed z-30 overflow-hidden rounded-lg shadow-2xl ring-2'
+                  : 'relative h-full'
+              "
+              :style="draggedCard === card ? floatingStyle : undefined"
+              :data-testid="draggedCard === card ? 'dragged-card' : undefined"
+            >
+              <DashboardBreakdownCard
+                v-if="card === 'presence'"
+                class="h-full"
+                data-testid="presence-card"
+                :title="$t('dashboard.presence.title')"
+                :bars="presenceBars"
+                orientation="vertical"
+                outlined
+                :loading="presenceLoading"
+                :error="presenceError"
+                :error-title="$t('dashboard.cannot_load_live_data')"
+                :has-data="presence !== null"
+                @retry="refetchFailed([liveUsersQuery])"
               >
-                <FontAwesomeIcon
-                  :icon="faTriangleExclamation"
-                  class="size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                {{ $t('dashboard.inbound_routes.invalid_destination') }}
-              </span>
-              <template v-else>{{ item.destination || '-' }}</template>
-            </template>
-          </DashboardListCard>
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+              </DashboardBreakdownCard>
+              <DashboardBreakdownCard
+                v-else-if="card === 'devices'"
+                class="h-full"
+                data-testid="devices-card"
+                :title="$t('dashboard.devices.title')"
+                :empty-text="$t('dashboard.devices.no_devices')"
+                :bars="deviceBars"
+                orientation="horizontal"
+                :loading="devicesLoading"
+                :error="devicesError"
+                :error-title="$t('dashboard.cannot_load_live_data')"
+                :has-data="devices !== null"
+                @retry="refetchFailed([liveUsersQuery, liveExtensionsQuery])"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+              </DashboardBreakdownCard>
+              <DashboardBreakdownCard
+                v-else-if="card === 'phoneStatus'"
+                class="h-full"
+                data-testid="phone-status-card"
+                :title="$t('dashboard.phone_status.title')"
+                :empty-text="$t('dashboard.phone_status.no_phones')"
+                :bars="phoneStatusBars"
+                orientation="vertical"
+                :loading="phonesState.status === 'pending'"
+                :error="phonesState.error"
+                :error-title="$t('dashboard.cannot_load_phones')"
+                :has-data="phonesState.data !== undefined"
+                @retry="refetchPhones()"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+              </DashboardBreakdownCard>
+              <DashboardBreakdownCard
+                v-else-if="card === 'callsSummary'"
+                class="h-full"
+                data-testid="calls-summary-card"
+                :title="$t('dashboard.calls_summary.title')"
+                :empty-text="$t('dashboard.calls_summary.no_calls')"
+                :bars="callOutcomeBars"
+                orientation="horizontal"
+                :loading="callsState.status === 'pending'"
+                :error="callsState.error"
+                :error-title="$t('dashboard.cannot_load_calls')"
+                :has-data="callsState.data !== undefined"
+                @retry="refetchCalls()"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+              </DashboardBreakdownCard>
+              <DashboardHourlyCard
+                v-else-if="card === 'hourlyCalls'"
+                class="h-full"
+                :history="callsHistoryState.data"
+                :loading="callsHistoryState.status === 'pending'"
+                :error="callsHistoryState.error"
+                @retry="refetchCallsHistory()"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+              </DashboardHourlyCard>
+              <DashboardCallsCard
+                v-else-if="card === 'calls'"
+                class="h-full"
+                :calls="liveCalls?.calls ?? []"
+                :fetched-at="liveCalls?.fetchedAt ?? 0"
+                :loading="callsLoading"
+                :error="callsError"
+                :has-data="liveCalls !== null"
+                @retry="refetchFailed([liveExtensionsQuery, liveTrunksQuery])"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+              </DashboardCallsCard>
+              <DashboardListCard
+                v-else-if="card === 'trunks'"
+                class="h-full"
+                data-testid="trunks-card"
+                :title="$t('dashboard.trunks.title')"
+                :items="trunkRows"
+                :label-header="$t('common.name')"
+                :value-header="$t('common.status')"
+                :empty-title="$t('dashboard.trunks.no_trunks')"
+                :empty-icon="faNetworkWired"
+                :loading="trunksState.status === 'pending'"
+                :error="trunksState.error"
+                :error-title="$t('dashboard.cannot_load_trunks')"
+                :has-data="trunksState.data !== undefined"
+                @retry="refetchTrunks()"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+                <template #value="{ item }">
+                  <TrunkStatusIndicator class="whitespace-nowrap" :status="item.status" />
+                </template>
+              </DashboardListCard>
+              <DashboardListCard
+                v-else
+                class="h-full"
+                data-testid="inbound-routes-card"
+                :title="$t('dashboard.inbound_routes.title')"
+                :items="inboundRouteRows"
+                :label-header="$t('routes.route')"
+                :value-header="$t('routes.destination')"
+                :empty-title="$t('dashboard.inbound_routes.no_routes')"
+                :empty-icon="faRoute"
+                :loading="inboundRoutesState.status === 'pending'"
+                :error="inboundRoutesState.error"
+                :error-title="$t('dashboard.cannot_load_inbound_routes')"
+                :has-data="inboundRoutesState.data !== undefined"
+                @retry="refetchInboundRoutes()"
+              >
+                <template #handle>
+                  <DashboardDragHandle
+                    :card="cardTitle(card)"
+                    :dragging="draggedCard === card"
+                    @grab="startDrag($event, card)"
+                    @move="moveWithKeyboard(card, $event)"
+                  />
+                </template>
+                <template #value="{ item }">
+                  <span
+                    v-if="item.invalidDestination"
+                    class="inline-flex items-center gap-2 text-amber-700 dark:text-amber-500"
+                  >
+                    <FontAwesomeIcon
+                      :icon="faTriangleExclamation"
+                      class="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    {{ $t('dashboard.inbound_routes.invalid_destination') }}
+                  </span>
+                  <template v-else>{{ item.destination || '-' }}</template>
+                </template>
+              </DashboardListCard>
+            </div>
+          </Teleport>
         </li>
-      </ul>
+      </TransitionGroup>
     </div>
   </div>
 </template>

@@ -4,10 +4,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   DASHBOARD_CARDS,
+  findCardAt,
   findCardInAdjacentRow,
+  getAutoScrollStep,
   moveCardBy,
   moveCardTo,
   normalizeCardOrder,
+  type CardBox,
   type CardRect,
 } from './layout'
 
@@ -129,5 +132,45 @@ describe('findCardInAdjacentRow', () => {
 
     expect(findCardInAdjacentRow(column, 'devices', 'down')).toBe('calls')
     expect(findCardInAdjacentRow(column, 'devices', 'up')).toBe('presence')
+  })
+})
+
+describe('findCardAt', () => {
+  const boxes: CardBox[] = [
+    { card: 'presence', left: 0, top: 0, width: 100, height: 200 },
+    { card: 'devices', left: 124, top: 0, width: 100, height: 200 },
+    { card: 'calls', left: 0, top: 224, width: 224, height: 300 },
+  ]
+
+  it('should find the card under the pointer', () => {
+    expect(findCardAt(boxes, 150, 10, 'presence')).toBe('devices')
+    expect(findCardAt(boxes, 223, 523, 'presence')).toBe('calls')
+  })
+
+  it('should ignore the dragged card, the gaps and the space outside the cards', () => {
+    expect(findCardAt(boxes, 50, 50, 'presence')).toBeNull()
+    expect(findCardAt(boxes, 110, 50, 'calls')).toBeNull()
+    expect(findCardAt(boxes, 224, 50, 'calls')).toBeNull()
+    expect(findCardAt(boxes, 50, 600, 'devices')).toBeNull()
+  })
+})
+
+describe('getAutoScrollStep', () => {
+  it('should not scroll away from the edges', () => {
+    expect(getAutoScrollStep(400, 64, 900)).toBe(0)
+    expect(getAutoScrollStep(112, 64, 900)).toBe(0)
+    expect(getAutoScrollStep(852, 64, 900)).toBe(0)
+  })
+
+  it('should scroll faster closer to an edge', () => {
+    expect(getAutoScrollStep(100, 64, 900)).toBe(-4)
+    expect(getAutoScrollStep(64, 64, 900)).toBe(-16)
+    expect(getAutoScrollStep(876, 64, 900)).toBe(8)
+    expect(getAutoScrollStep(900, 64, 900)).toBe(16)
+  })
+
+  it('should not exceed the maximum speed past an edge', () => {
+    expect(getAutoScrollStep(0, 64, 900)).toBe(-16)
+    expect(getAutoScrollStep(1000, 64, 900)).toBe(16)
   })
 })
