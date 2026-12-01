@@ -165,7 +165,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             <UserMenuAction
               icon={faCircleUser}
               label={t('TopBar.Account settings')}
-              onClick={() => router.push({ pathname: '/settings', query: { section: 'Devices' } })}
+              onClick={() => router.push({ pathname: '/settings', query: { section: 'Account' } })}
             />
 
             <UserMenuAction
