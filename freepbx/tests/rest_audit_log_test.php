@@ -155,7 +155,10 @@ $entry = run($app, $lines, request('POST', '/testauth', [], ['username' => 'admi
 check($entry['event'] === 'login' && $entry['result'] === 'success' && $entry['user'] === 'admin' && $entry['auth'] === 'session', 'legacy login not recorded: ' . json_encode($entry));
 
 $entry = run($app, $lines, request('POST', '/testauth', [], ['username' => str_repeat('x', 400) . "\nforged", 'password' => 'bad']), 401);
-check($entry['result'] === 'failure' && $entry['reason'] === null && strlen($entry['user']) === 256, 'failed legacy login not recorded or attempted user not capped: ' . json_encode($entry));
+check($entry['result'] === 'failure' && $entry['reason'] === null && $entry['user'] === null, 'failed legacy login not recorded or an invalid username logged: ' . json_encode($entry));
+
+$entry = run($app, $lines, request('POST', '/signin', [], ['username' => 'Secret,Pass 1!', 'password' => 'bad']), 401);
+check($entry['result'] === 'failure' && $entry['user'] === null, 'a password typed as username must not be logged: ' . json_encode($entry));
 
 $entry = run($app, $lines, request('GET', '/logout', session('alice', 'bbbb')), 200);
 check($entry['event'] === 'logout' && $entry['user'] === 'alice' && $entry['auth'] === 'domain_admin', 'logout not recorded: ' . json_encode($entry));
