@@ -167,16 +167,23 @@ export const isInvalidDestination = (destination: RouteDestination): boolean =>
   !destination.category &&
   destination.description === destination.target
 
+export const getHangupVariant = (target: string): string | null =>
+  /^app-blackhole,([^,]+),/.exec(target)?.[1] ?? null
+
 export const describeInboundDestination = (
   destination: RouteDestination,
   describeKind: (kind: DestinationKind) => string,
+  describeHangup: (variant: string) => string | null = () => null,
 ): string => {
   if (!destination.description) {
     return ''
   }
   const prefix = destination.kind ? describeKind(destination.kind) : destination.category
+  const variant =
+    destination.kind === 'terminate_call' ? getHangupVariant(destination.target) : null
+  const description = (variant && describeHangup(variant)) || destination.description
 
-  return prefix ? `${prefix}: ${destination.description}` : destination.description
+  return prefix ? `${prefix}: ${description}` : description
 }
 
 export const parseInboundRoutes = (raw: unknown): InboundRoute[] => {

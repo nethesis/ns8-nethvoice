@@ -35,6 +35,7 @@ export type DashboardInboundRoute = {
 
 export type InboundRouteTexts = {
   describeKind: (kind: DestinationKind) => string
+  describeHangup?: (variant: string) => string | null
   anyDid: string
 }
 
@@ -84,7 +85,7 @@ export const listInboundRouteDestinations = (
       label: getInboundRouteName(route, texts.anyDid),
       destination: invalidDestination
         ? ''
-        : describeInboundDestination(route.destination, texts.describeKind),
+        : describeInboundDestination(route.destination, texts.describeKind, texts.describeHangup),
       invalidDestination,
     }
   })

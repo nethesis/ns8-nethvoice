@@ -28,6 +28,7 @@ import DashboardListCard from '@/components/dashboard/DashboardListCard.vue'
 import DashboardSystemCard from '@/components/dashboard/DashboardSystemCard.vue'
 import { PRESENCE_COLOR, PRESENCE_DOT } from '@/components/overview/presence'
 import TrunkStatusIndicator from '@/components/trunks/TrunkStatusIndicator.vue'
+import { useInboundRouteLabels } from '@/composables/useInboundRouteLabels'
 import { usePolling } from '@/composables/usePolling'
 import { CALL_OUTCOMES, type CallOutcome } from '@/lib/dashboard/calls'
 import type { ChartBar } from '@/lib/dashboard/chart'
@@ -168,6 +169,7 @@ const CALL_OUTCOME_STYLES: Record<CallOutcome, { color: string; dotClass: string
 }
 
 const { t, locale } = useI18n()
+const { describeHangup } = useInboundRouteLabels()
 const loginStore = useLoginStore()
 const { can } = usePermissions()
 const {
@@ -453,6 +455,7 @@ const trunkRows = computed(() =>
 const inboundRouteRows = computed(() =>
   listInboundRouteDestinations(inboundRoutesState.value.data ?? [], {
     describeKind: (kind) => t(`routes.destination_kind.${kind}`),
+    describeHangup,
     anyDid: t('dashboard.inbound_routes.any_did'),
   }),
 )

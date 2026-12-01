@@ -123,6 +123,31 @@ describe('listInboundRouteDestinations', () => {
     ])
   })
 
+  it('should translate the way a call is terminated', () => {
+    const routes = parseInboundRoutes({
+      destinations: {
+        'app-blackhole,hangup,1': {
+          destination: 'app-blackhole,hangup,1',
+          description: 'Hangup',
+          category: 'Terminate Call',
+        },
+      },
+      routes: [
+        {
+          extension: '0612345678',
+          cidnum: '',
+          description: 'Closed',
+          destination: 'app-blackhole,hangup,1',
+        },
+      ],
+    })
+
+    expect(
+      listInboundRouteDestinations(routes, { ...TEXTS, describeHangup: () => 'Hang up' })[0]
+        ?.destination,
+    ).toBe('kind:terminate_call: Hang up')
+  })
+
   it('should name the routes without a DID and flag missing destinations', () => {
     const routes = parseInboundRoutes({
       destinations: [],
