@@ -102,3 +102,15 @@ and leaves it at the administrator's setting. Run `run.py load --transport live`
 for GPT-Live. On a SIP-enabled lab, `run.py load --transport realtime` also
 exercises pure SIP and mixed calls. Select a workload with `--case calls-4` or
 `--case mixed-4`. Record image IDs and host pressure when comparing runs.
+
+The `reason-farewell` and `reason-split` cases synthesize the disposable
+colleague's exact extension for each run. The farewell case needs NumPy on the
+controller and Satellite's content-free playback observations at INFO. Enable
+`SATELLITE_LOG_LEVEL=INFO` only for the test window and restore the previous
+setting afterward. The report compares caller audio against the packaged
+question, scores speech in separate windows, and checks both Asterisk playback
+acknowledgements. The load report uses the same INFO window to correlate
+provider audio, the first frame accepted by the Asterisk writer, and what the
+caller heard. These timestamps measure different points in the audio path.
+Set `NVAGENT_REQUIRE_AUDIO_MARKERS=1` on the controller to require every
+admitted GPT-Live caller to have those startup observations.

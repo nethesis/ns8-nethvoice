@@ -1,4 +1,5 @@
 """Private SSH/FreePBX control plane for owned voice-agent test fixtures."""
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -178,6 +179,41 @@ class Lab:
 
     def debug_summary(self, transport, run_id):
         return self._php("debug_summary", transport=transport, run_id=run_id)
+
+    def _audio_log_records(self, run_ids, since):
+        if not run_ids or any(not re.fullmatch(r"[a-f0-9-]{36}", run) for run in run_ids):
+            raise LabError("expected Activity run UUIDs")
+        # Return only timing fields for the owned runs. The journal stays on the PBX.
+        script = """
+import ast, json, re, subprocess, sys
+from datetime import datetime
+ids = set(sys.argv[2:])
+p = subprocess.run(['podman', 'logs', '--timestamps', '--since', sys.argv[1], 'satellite'],
+                   text=True, capture_output=True, check=True, timeout=30)
+records = {}
+for line in (p.stdout + '\\n' + p.stderr).splitlines():
+    m = re.search(r'Live audio run=([a-f0-9-]+) startup_ms=(\\{[^}]*\\})', line)
+    if m and m[1] in ids:
+        timings = ast.literal_eval(m[2])
+        records.setdefault(m[1], {})['startup'] = {
+            key: value for key, value in timings.items()
+            if key in ('ready', 'packet', 'signal', 'playback') and type(value) is int}
+    m = re.search(r'Consultation reason playback run=([a-f0-9-]+) phase=(initial|reminder) status=(confirmed|cancelled|skipped)', line)
+    if m and m[1] in ids:
+        stamp = datetime.fromisoformat(line.split(maxsplit=1)[0].replace('Z', '+00:00')).timestamp()
+        records.setdefault(m[1], {}).setdefault('reason', []).append([m[2], m[3], stamp])
+print(json.dumps(records))
+"""
+        # The controller and PBX clocks need not agree to the second.
+        cutoff = datetime.fromtimestamp(since - 120, timezone.utc).isoformat()
+        return json.loads(self._ssh(["python3", "-c", script, cutoff, *run_ids]))
+
+    def live_audio_markers(self, run_ids, since):
+        return {run: record["startup"] for run, record in self._audio_log_records(run_ids, since).items()
+                if "startup" in record}
+
+    def reason_playback(self, run_id, since):
+        return self._audio_log_records([run_id], since).get(run_id, {}).get("reason", [])
 
     def trace(self, run_id, transport):
         return self._php("trace", run_id=run_id, transport=transport)

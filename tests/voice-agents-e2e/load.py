@@ -1,9 +1,49 @@
 """Overlapping synthetic calls, with the caller clock and one Activity row per phone."""
 from concurrent.futures import ThreadPoolExecutor
+import io
+import os
 import time
+import wave
 
 from latency import score_greeting
+from media import MediaError, speech_edges
 from scenarios import REMEMBER_PHRASE, matches, require
+
+
+BUSY_PROMPT = r"\b(?:circuits?\b.{0,30}\bbusy|(?:linee|circuiti)\b.{0,30}\boccupat[ei])\b"
+MEDIA_PHASES = {'media_bridge', 'media_prepare', 'provider_start', 'provider_audio', 'greeting', 'pbx_audio'}
+
+
+def score_received_greeting(speech, capture):
+    if capture is None:
+        return {'greetings': 0, 'greeting_evidence': 'capture_unavailable'}
+    origin, audio = capture
+    with wave.open(io.BytesIO(audio), 'rb') as wav:
+        rate = wav.getframerate()
+        start, _ = speech_edges(rate, wav.readframes(wav.getnframes()))
+    if start is None:
+        return {'greetings': 0, 'greeting_evidence': 'below_audio_threshold'}
+    words = speech.greeting_words(audio)
+    result = score_greeting(words, origin)
+    result['first_audible_frame_ms'] = max(0, round(origin + 1000 * start / (2 * rate)))
+    if result['greetings'] == 1:
+        result['greeting_evidence'] = 'matched'
+    elif result['greetings'] > 1:
+        result['greeting_evidence'] = 'repeated'
+    else:
+        result['greeting_evidence'] = 'words_unmatched' if words else 'audio_unrecognized'
+    return result
+
+
+def heard_capacity_prompt(speech, audio):
+    return bool(audio and any(matches(speech.transcribe(audio, locale), BUSY_PROMPT) for locale in ('en', 'it')))
+
+
+def media_events(events):
+    fields = ('event_type', 'phase', 'status', 'elapsed_ms', 'duration_ms', 'error_code', 'provider_code')
+    return [{field: event[field] for field in fields if event.get(field) is not None}
+            for event in events if event['event_type'] == 'provider_output' or event.get('phase') in MEDIA_PHASES
+            or event.get('error_code') == 'media_backpressure' or event.get('provider_code') == 'media_output_degraded']
 
 
 def check_callers(callers, cap):
@@ -35,8 +75,9 @@ def measure_load(case, row):
 
     def capture(role):
         phone = case.phones[role]
+        start = phone.mark()
         phone.dial(routes[transports[role]])
-        greeting, reply = None, None
+        greeting, reply, fallback_audio = None, None, None
         try:
             greeting = phone.greeting_capture()
             if phone.status()['call'] == 'CONFIRMED':
@@ -45,9 +86,16 @@ def measure_load(case, row):
                 reply = phone.listen(mark, 18)
         except Exception as exc:
             row['callers'][role]['capture_error'] = str(exc)
-        return greeting, reply
+        if greeting is None:
+            # A fast capacity fallback may end before greeting_capture observes SIP answer.
+            try:
+                fallback_audio = phone.received(start)
+            except MediaError:
+                pass
+        return greeting, reply, fallback_audio
 
     case.dial_attempted = True
+    since = int(time.time()) - 2
     with ThreadPoolExecutor(max_workers=count) as pool:
         started = time.monotonic()
         try:
@@ -66,6 +114,9 @@ def measure_load(case, row):
             break
         require(time.monotonic() < deadline, 'Missing terminal Activity for one or more callers')
         time.sleep(.5)
+    live_numbers = {case.number(role) for role in roles if transports[role] == 'live'}
+    live_runs = [run['run_id'] for run in runs if run['caller_number'] in live_numbers]
+    live_started = case.lab.live_audio_markers(live_runs, since) if live_runs else {}
     for role, result in row['callers'].items():
         records = [r for r in runs if r['caller_number'] == case.number(role)]
         require(len(records) == 1, 'Expected one Activity record for each disposable phone')
@@ -73,10 +124,22 @@ def measure_load(case, row):
         result.update({k: run.get(k) for k in ('run_id', 'adapter', 'outcome', 'first_output_ms', 'error_code')})
         events = case.lab.trace(run['run_id'], transports[role])['events']
         result['warnings'] = [e.get('provider_code') for e in events if e['event_type'] == 'provider_warning']
-        greeting, reply = captures[role]
-        if greeting:
-            origin, audio = greeting
-            result.update(score_greeting(case.speech.greeting_words(audio), origin))
+        result['media_events'] = media_events(events)
+        if transports[role] == 'live':
+            result['live_startup_ms'] = live_started.get(run['run_id'])
+        greeting, reply, fallback_audio = captures[role]
+        if (result['outcome'], result['error_code']) == ('fallback', 'capacity_exceeded'):
+            result['capacity_prompt_heard'] = heard_capacity_prompt(
+                case.speech, fallback_audio or (greeting[1] if greeting else None))
+        else:
+            result.update(score_received_greeting(case.speech, greeting))
         result['reply_audio_present'] = bool(reply)
         result['heard_reply'] = bool(reply and matches(case.speech.transcribe(reply, 'it'), REMEMBER_PHRASE))
     check_callers(row['callers'].values(), cap)
+    require(all(result.get('capacity_prompt_heard', False) for result in row['callers'].values()
+                if result['error_code'] == 'capacity_exceeded'), 'An overflow caller missed the PBX busy announcement')
+    if os.getenv('NVAGENT_REQUIRE_AUDIO_MARKERS') == '1':
+        require(all({'ready', 'packet', 'signal', 'playback'} <= (result.get('live_startup_ms') or {}).keys()
+                    for result in row['callers'].values()
+                    if result['transport'] == 'live' and result['outcome'] == 'completed'),
+                'An admitted caller lacks provider or Asterisk startup markers')

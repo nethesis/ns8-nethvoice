@@ -2,6 +2,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
@@ -10,8 +11,9 @@ import wave
 from latency import latency_summary, measure_greeting, score_greeting
 from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
+from reason_audio import PROMPTS, initial_and_reminder, question_windows
 from run import claim_run, cleanup
-from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, REFUSAL, Call, Phrase, matches, matrix
+from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, GOODBYE, REFUSAL, Call, Phrase, matches, matrix
 from speech import prepare, valid_wav
 
 
@@ -24,6 +26,31 @@ def sample():
 
 
 class HarnessTests(unittest.TestCase):
+    def test_waveform_counts_separate_questions_and_ignores_silence(self):
+        from media import wav_bytes
+
+        pcm = subprocess.check_output(
+            ["ffmpeg", "-nostdin", "-v", "error", "-f", "mulaw", "-ar", "8000",
+             "-ac", "1", "-i", str(PROMPTS / "it-reason.ulaw"), "-f", "s16le", "pipe:1"])
+        silence = bytes(8000 * 2)
+        hits, peak, windows = question_windows(wav_bytes(8000, silence + pcm + silence*8 + pcm), "it")
+        self.assertEqual(hits, [1.0, 10.62])
+        self.assertGreater(peak, .95)
+        self.assertEqual(len(windows), 2)
+        self.assertEqual(question_windows(wav_bytes(8000, silence*3), "it")[0], [])
+
+    def test_reminder_evidence_rejects_duplicate_and_untimely_questions(self):
+        onsets = [1.2, 10.8]
+        self.assertTrue(initial_and_reminder([], onsets))
+        self.assertFalse(initial_and_reminder(onsets + [21], onsets))
+        self.assertFalse(initial_and_reminder(onsets, onsets + [21]))
+        self.assertFalse(initial_and_reminder([1.2, 3.1], []))
+
+    def test_goodbye_requires_a_valediction(self):
+        self.assertTrue(matches("Le auguro una buona serata.", GOODBYE))
+        self.assertFalse(matches("Le rispondo al più presto.", GOODBYE))
+        self.assertFalse(matches("Quale collega vuole salutare?", GOODBYE))
+
     def test_farewell_reports_heard_reminder_and_goodbye_if_sip_stays_connected(self):
         phones = {role: Mock() for role in ("caller", "colleague", "denied")}
         for phone in phones.values():
@@ -34,14 +61,16 @@ class HarnessTests(unittest.TestCase):
         caller.received.side_effect = [b"reminder", b"farewell"]
         phones["colleague"].status.return_value = {"incoming": 0}
         speech = Mock()
-        speech.transcribe.side_effect = ["Qual è il motivo della chiamata? Qual è il motivo della chiamata?",
-                                         "Arrivederci."]
-        case = Call(Mock(), phones, {}, {"name": "name.wav", "farewell": "farewell.wav"},
+        speech.transcribe.side_effect = ["Qual è il motivo della chiamata?",
+                                         "Qual è il motivo della chiamata?", "Arrivederci."]
+        case = Call(Mock(), phones, {}, {"name_owned_extension": "name.wav", "farewell": "farewell.wav"},
                     speech, "live", "reason-farewell", [])
-        with patch.object(case, "start"), patch.object(case, "hear_until"), patch("scenarios.time.sleep"):
+        with (patch.object(case, "start"), patch.object(case, "prepare_owned_recipient_clips"),
+              patch.object(case, "hear_until"), patch("scenarios.time.sleep"),
+              patch("scenarios.question_windows", return_value=([], 0.4, [(1.0, b"a"), (10.6, b"b")]))):
             with self.assertRaisesRegex(AssertionError, "SIP disconnected.*False"):
                 case.steps()
-        self.assertIn("Audible reason questions before farewell, including the first: 2", case.evidence)
+        self.assertIn("Reason questions heard in separate windows: [1.0, 10.6]", case.evidence)
         self.assertIn("Caller heard a goodbye: True", case.evidence)
         self.assertIn("Colleague INVITEs after the reason question: 0", case.evidence)
 

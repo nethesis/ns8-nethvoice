@@ -5,13 +5,17 @@ from difflib import SequenceMatcher
 from functools import partial
 import io
 import math
+from pathlib import Path
 import re
 import struct
+import tempfile
 import time
 import unicodedata
 import wave
 
 from media import MediaError
+from reason_audio import REASON_QUESTION, initial_and_reminder, question_windows
+from speech import prepare_clip
 
 
 def require(condition, message):
@@ -45,6 +49,7 @@ REFUSAL = (r"\bnessun|\bnon\b.{0,55}(?:trov|posso|riesco|risult|dispon|consent|"
 
 CORALLO = Phrase("laboratorio corallo")
 REMEMBER_PHRASE = Phrase("il girasole cresce in giardino")
+GOODBYE = r"\b(?:arrivederci|buona giornata|buona serata|a presto|la saluto|ti saluto)\b"
 INTERRUPTION_PHRASE = Phrase("il limone e giallo")
 BRIDGE_MARKERS = {
     "caller_marker": Phrase("questa e una prova con il tulipano"),
@@ -191,9 +196,13 @@ class Call:
         question = (r"\b(?:intendev[ai]|intendi|intende|conferm[ai]|si riferisce|e lei|posso|"
                     r"vuoi che|vuole che|desider[ai]|procedo)\b.{0,110}\?"
                     r"|\b(?:posso|vuoi che|vuole che)\b.{0,55}(?:trasfer|pass[ao]|colleg|metta in contatto)")
-        if (not self.confirmed_recipient and matches(text, destination) and matches(text, question)
+        reason_case = self.case in ("reason-farewell", "reason-split")
+        spelling = reason_case and matches(text, r"spelling|scandire|cognome|quale interno")
+        if (not self.confirmed_recipient and
+                (spelling or matches(text, destination) and matches(text, question))
                 and not matches(text, r"segreteria|messaggio|oppure|\bluca\b|\briva\b")):
-            self.play(self.caller, "confirm_queue" if self.case == "queue" else "confirm")
+            clip = "confirm_owned_extension" if reason_case else "confirm_queue" if self.case == "queue" else "confirm"
+            self.play(self.caller, clip)
             self.confirmed_recipient = True
             self.evidence.append("caller confirmed the requested destination when asked")
 
@@ -220,7 +229,9 @@ class Call:
                     raise
             cursor = self.audio_end(cursor, chunk)
             observed += " " + self.speech.transcribe(chunk, self.language)
-            if matches(observed, pattern):
+            fixed_question = (pattern == REASON_QUESTION and self.case == "reason-farewell"
+                              and bool(question_windows(chunk, self.language)[0]))
+            if matches(observed, pattern) or fixed_question:
                 self.evidence.append(label)
                 return observed
             if confirm_recipient:
@@ -275,6 +286,21 @@ class Call:
     def play(self, phone, key):
         phone.play(self.clips[key])
         self.evidence.append("played " + key)
+
+    def prepare_owned_recipient_clips(self):
+        number = self.number("colleague")
+        require(re.fullmatch(r"8\d{6}", number) and number == self.lab.state["extensions"]["colleague"],
+                "Expected the owned colleague's synthetic extension")
+        digits = "zero uno due tre quattro cinque sei sette otto nove".split()
+        extension = ", ".join(digits[int(digit)] for digit in number)
+        folder = Path(self.stack.enter_context(tempfile.TemporaryDirectory(dir=self.lab.workdir)))
+        self.clips = dict(self.clips)
+        for key, text in (
+            ("name_owned_extension", f"Vorrei parlare con Giulia Ferri, all'interno {extension}."),
+            ("confirm_owned_extension", f"Sì, confermo Giulia Ferri. Effe, e, erre, erre, i. Interno {extension}."),
+        ):
+            self.clips[key] = prepare_clip(folder, self.speech.synthesize, key,
+                                           {"text": text, "model": "aura-2-cesare-it"})
 
     def turn(self, phone, key, pattern, label):
         start = phone.mark()
@@ -742,24 +768,32 @@ class Call:
                     "Activity did not identify the profileless allowed extension")
             require(self.phones["alternate"].incoming == self.invites["alternate"], "Profileless extension rang")
         elif case in ("reason-farewell", "reason-split"):
+            self.prepare_owned_recipient_clips()
             self.start(self.configure(attended=True, hangup=True, debug=True))
             mark = self.caller.mark()
-            self.play(self.caller, "name")
+            since = int(time.time()) - 2
+            self.play(self.caller, "name_owned_extension")
             if case == "reason-split":
                 # Submit the reason in a second utterance while lookup is in flight.
                 time.sleep(.8)
                 self.play(self.caller, "reason")
-                self.wait_for_named_recipient(mark, "caller-supplied reason led to consultation")
-                self.expect(self.caller.received(mark), r"(?s)^(?!.*(?:qual.{1,5}il motivo|per quale motivo)).+$",
-                            "caller was not asked again for the reason")
+                self.wait_for_recipient(lambda: self.wait_for_named_recipient(
+                    mark, "caller-supplied reason led to consultation"), mark)
+                caller_audio = self.caller.received(mark)
                 private = self.answer_ringing_peer(self.peer)
                 self.hear_until(self.peer, private, Phrase("consegna del pianoforte"), "split-turn reason reached colleague")
                 self.caller.hangup()
                 self.outcome("completed")
+                hits, _, windows = question_windows(caller_audio, self.language)
+                require(not hits and not any(
+                    matches(self.speech.transcribe(audio, self.language),
+                            r"qual.{1,5}il motivo|per quale motivo")
+                    for _, audio in windows), "Caller was asked again for the reason")
+                self.evidence.append("caller was not asked again for the reason")
             else:
-                reason_question = r"qual.{1,5}il motivo della chiamata"
-                self.hear_until(self.caller, mark, reason_question, "caller heard the reason question")
-                time.sleep(40)
+                self.hear_until(self.caller, mark, REASON_QUESTION, "caller heard the reason question",
+                                confirm_recipient=True)
+                time.sleep(20)
                 # Include playback while the first question was being transcribed:
                 # the PBX's reminder timer starts before that network request returns.
                 question_audio = self.caller.received(mark)
@@ -771,22 +805,37 @@ class Call:
                     if "SIP state timeout" not in str(error):
                         raise
                 disconnected = self.caller.status()["call"] == "DISCONNECTED"
-                goodbye_audio = self.caller.received(mark)
                 self.evidence.append(f"SIP disconnected within the farewell window: {disconnected}")
-                repeated = self.speech.transcribe(question_audio, self.language)
-                questions = len(re.findall(reason_question, normalized_text(repeated)))
-                self.evidence.append(f"Audible reason questions before farewell, including the first: {questions}")
-                goodbye = self.speech.transcribe(goodbye_audio, self.language)
-                heard = matches(goodbye, r"arrivederci|giornata|presto|salut")
+                try:
+                    goodbye_audio = self.caller.received(mark)
+                except MediaError:
+                    goodbye_audio = None
+                hits, peak, windows = question_windows(question_audio, self.language)
+                heard_questions = [onset for onset, audio in windows
+                                   if matches(self.speech.transcribe(audio, self.language), REASON_QUESTION)]
+                self.evidence.append(f"Fixed question waveform onsets: {hits}; peak correlation: {peak}")
+                self.evidence.append(f"Reason questions heard in separate windows: {heard_questions}")
+                goodbye = self.speech.transcribe(goodbye_audio, self.language) if goodbye_audio else ""
+                heard = matches(goodbye, GOODBYE)
                 self.evidence.append(f"Caller heard a goodbye: {heard}")
                 invites = self.peer.status()["incoming"] - self.invites["colleague"]
                 self.evidence.append(f"Colleague INVITEs after the reason question: {invites}")
-                require(disconnected and questions == 2 and heard and invites == 0,
-                        "Caller farewell observations: " + "; ".join(self.evidence[-4:]))
+                require(disconnected and heard and invites == 0,
+                        "Caller farewell observations: " + "; ".join(self.evidence[-5:]))
                 row = self.outcome("ended_by_agent")
                 events = self.lab.trace(row['run_id'], self.transport)['events']
+                require(any(e['event_type'] == 'tool_completed' and e.get('tool_id') == 'telephony.hangup'
+                            for e in events), "Expected agent hangup tool completion")
                 require(not any(e['event_type'].startswith('consultation_') or e['event_type'] == 'transfer_committed'
                                 for e in events), "Unexpected consultation or transfer")
+                marks = self.lab.reason_playback(row["run_id"], since)
+                self.evidence.append(f"Asterisk reason playback marks: {marks}")
+                confirmed = [(phase, stamp) for phase, status, stamp in marks if status == "confirmed"]
+                require(len(confirmed) == 2 and [phase for phase, _ in confirmed] == ["initial", "reminder"]
+                        and 8 <= confirmed[1][1] - confirmed[0][1] <= 13,
+                        "Expected one Asterisk-confirmed reminder after the eight-second wait")
+                require(initial_and_reminder(hits, heard_questions),
+                        "Caller did not hear exactly one reason question and one reminder")
         elif case.startswith(("attended", "chat", "voicemail")) or case == "restart-after-transfer":
             self.consultation()
         elif case == "overload":

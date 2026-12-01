@@ -119,22 +119,24 @@ def valid_wav(path):
         return False
 
 
+def prepare_clip(directory, synthesize, name, phrase):
+    fingerprint = hashlib.sha256(json.dumps(
+        [phrase, "pcm_s16le/8000/1"], sort_keys=True).encode()).hexdigest()[:12]
+    path = directory / f"nvagent-e2e-{name}-{fingerprint}.wav"
+    if not valid_wav(path):
+        audio = synthesize(phrase)
+        with tempfile.TemporaryDirectory(dir=directory, prefix=".nvagent-e2e-") as staging:
+            tmp = Path(staging) / "clip.wav"
+            subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-ar", "8000",
+                 "-ac", "1", "-c:a", "pcm_s16le", "-f", "wav", "-y", str(tmp)],
+                input=audio, check=True, timeout=30)
+            if not valid_wav(str(tmp)):
+                raise ValueError(f"Deepgram returned unusable audio for {name}")
+            os.replace(tmp, path)
+    return path
+
+
 def prepare(directory, synthesize, manifest=PHRASES):
-    clips = {}
-    for name, phrase in json.loads(manifest.read_text()).items():
-        fingerprint = hashlib.sha256(json.dumps(
-            [phrase, "pcm_s16le/8000/1"], sort_keys=True).encode()).hexdigest()[:12]
-        path = directory / f"nvagent-e2e-{name}-{fingerprint}.wav"
-        if not valid_wav(path):
-            audio = synthesize(phrase)
-            with tempfile.TemporaryDirectory(dir=directory, prefix=".nvagent-e2e-") as staging:
-                tmp = Path(staging) / "clip.wav"
-                subprocess.run(
-                    ["ffmpeg", "-nostdin", "-v", "error", "-i", "pipe:0", "-ar", "8000",
-                     "-ac", "1", "-c:a", "pcm_s16le", "-f", "wav", "-y", str(tmp)],
-                    input=audio, check=True, timeout=30)
-                if not valid_wav(str(tmp)):
-                    raise ValueError(f"Deepgram returned unusable audio for {name}")
-                os.replace(tmp, path)
-        clips[name] = path
-    return clips
+    return {name: prepare_clip(directory, synthesize, name, phrase)
+            for name, phrase in json.loads(manifest.read_text()).items()}
