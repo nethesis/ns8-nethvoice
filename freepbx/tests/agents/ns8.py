@@ -24,6 +24,7 @@ def set_env(name,value):
     state['environment'][name]=value
 agent=SimpleNamespace(read_envfile=lambda name:dict(state[name]),write_envfile=write,set_env=set_env,
     mset_env=lambda values:state["environment"].update(values),
+    unset_env=lambda name:state["environment"].pop(name,None),
     allocate_ports=Mock(return_value=(30000,30000)),set_route=Mock())
 with tempfile.TemporaryDirectory() as temporary, patch.dict('sys.modules',{'agent':agent}), patch.dict(os.environ,{'MODULE_ID':'nethvoice_test'}):
     before=os.getcwd()
@@ -108,6 +109,15 @@ with tempfile.TemporaryDirectory() as temporary, patch.dict('sys.modules',{'agen
         assert all(state['passwords.env'][name] != source[name] for name in ('VOICE_AGENT_RUNTIME_TOKEN','VOICE_AGENT_CONFIG_PASSWORD','VOICE_AGENT_MONITOR_PASSWORD'))
         assert state['passwords.env']['MEDIAMTX_API_PASSWORD'] != source['MEDIAMTX_API_PASSWORD']
         assert state['environment']['VOICE_AGENT_ENABLED'] == state['environment']['VOICE_AGENT_SIP_LAB_ENABLED'] == 'false'
+        # The core enables the source units after the module steps.
+        Path('default-target.clone-module').write_text('freepbx.service\nsatellite-apply.path\nsatellite.service\nsatellite-mqtt.service\n')
+        Path('timers-target.clone-module').write_text('phonebook-update.timer\nvoice-agent-retention.timer\nsatellite-recordings-cleanup.timer\n')
+        Path('satellite.env').write_text('synthetic-file-only')
+        state['passwords.env']['NETHCTI_SSO_TRUSTED_SECRET'] = 'synthetic-sso'
+        runpy.run_path(str(root/'imageroot/actions/clone-module/30clean_env'))
+        assert Path('default-target.clone-module').read_text().split() == ['freepbx.service', 'satellite-apply.path']
+        assert Path('timers-target.clone-module').read_text().split() == ['phonebook-update.timer']
+        assert not Path('satellite.env').exists() and 'NETHCTI_SSO_TRUSTED_SECRET' not in state['passwords.env']
         # Removal must delete the exact public route previously registered.
         removed=[]
         agent.resolve_agent_id=lambda _: 'module/traefik_test'
