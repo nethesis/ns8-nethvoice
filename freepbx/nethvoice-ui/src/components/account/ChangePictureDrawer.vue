@@ -26,7 +26,7 @@ import {
   putAvatar,
   resizePicture,
 } from '@/lib/account/avatar'
-import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { describeError } from '@/stores/notifications'
 
 const { isShown = false } = defineProps<{ isShown?: boolean }>()
 
@@ -35,7 +35,6 @@ const emit = defineEmits<{ close: [] }>()
 useFocusReturn(() => isShown)
 
 const { t } = useI18n()
-const notificationsStore = useNotificationsStore()
 const queryCache = useQueryCache()
 
 const pictureFile = ref<File | null>(null)
@@ -52,13 +51,6 @@ const {
 } = useMutation({
   mutation: async (file: File) => putAvatar(await resizePicture(file)),
   onSuccess() {
-    setTimeout(() => {
-      notificationsStore.createNotification({
-        kind: 'success',
-        title: t('account.profile_picture_updated'),
-        description: t('account.profile_picture_updated_description'),
-      })
-    }, 500)
     emit('close')
   },
   onError(error) {

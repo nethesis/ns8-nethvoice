@@ -100,7 +100,6 @@ test.describe('account, profile picture', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer.getByRole('heading', { name: 'Change picture', exact: true })).toBeHidden()
-    await expect(page.getByText('Profile picture updated')).toBeVisible()
     const [upload] = mockApi.callsTo('PUT', `${REST}/me/avatar`)
     const sent = (upload.body as { image: string }).image
     expect(Object.keys(upload.body as object)).toEqual(['image'])
@@ -110,6 +109,8 @@ test.describe('account, profile picture', () => {
 
     await expect(page.getByTestId('account-menu').locator('img')).toBeVisible()
     await expect(profile.getByTestId('account-avatar').locator('img')).toBeVisible()
+    await page.waitForTimeout(700)
+    expect(await page.getByText('Profile picture updated').count()).toBe(0)
     await page.reload()
     await expect(page.getByTestId('account-menu').locator('img')).toBeVisible()
   })
@@ -151,7 +152,7 @@ test.describe('account, profile picture', () => {
     })
     await save.click()
     await expect(
-      drawer.getByText('This picture cannot be read. Choose another JPEG, PNG or WebP file'),
+      drawer.getByText('This picture cannot be read. Choose another JPEG, PNG or WebP file.'),
     ).toBeVisible()
     await expect(pictureInput(page)).toBeFocused()
     expect(mockApi.callsTo('PUT', `${REST}/me/avatar`)).toHaveLength(0)
@@ -176,7 +177,7 @@ test.describe('account, profile picture', () => {
 
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(
-      drawer.getByText('This picture cannot be read. Choose another JPEG, PNG or WebP file'),
+      drawer.getByText('This picture cannot be read. Choose another JPEG, PNG or WebP file.'),
     ).toBeVisible()
 
     answer = { status: 500, json: { code: 'x', field: 'image', message: 'Internal server error' } }
@@ -198,9 +199,10 @@ test.describe('account, profile picture', () => {
     await modal.getByRole('button', { name: 'Remove' }).click()
 
     await expect(modal.getByText('Your profile picture will be removed.')).toBeHidden()
-    await expect(page.getByText('Profile picture removed')).toBeVisible()
     expect(mockApi.callsTo('DELETE', `${REST}/me/avatar`)).toHaveLength(1)
     await expect(page.getByTestId('account-menu').locator('img')).toHaveCount(0)
     await expect(page.getByTestId('account-menu').getByTestId('account-avatar')).toHaveText('A')
+    await page.waitForTimeout(700)
+    expect(await page.getByText('Profile picture removed').count()).toBe(0)
   })
 })
