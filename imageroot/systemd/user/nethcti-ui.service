@@ -23,6 +23,7 @@ ExecStart=/usr/bin/podman run \
     --env-file=%E/state/passwords.env \
     --env=BRAND_NAME=${BRAND_NAME} \
     --env=PRODUCT_NAME=${NETHCTI_UI_PRODUCT_NAME} \
+    --env=MOBILE_APP_REBRANDING=${NETHCTI_UI_MOBILE_APP_REBRANDING} \
     --env=COMPANY_NAME=${NETHCTI_COMPANY_NAME} \
     --env=COMPANY_URL=${NETHCTI_COMPANY_URL} \
     --env=API_ENDPOINT=${NETHCTI_UI_HOST} \

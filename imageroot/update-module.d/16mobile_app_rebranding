@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Before the Mobile App rebranding toggle, the CTI QR code always ended
+# with the brand name: keep that on installations already rebranded,
+# whose users may scan with a dedicated app, and use the NethVoice app
+# elsewhere. Runs only once: afterwards the administrator owns the value.
+#
+
+import os
+
+import agent
+
+if os.getenv('NETHCTI_UI_MOBILE_APP_REBRANDING') is None:
+    brand_name = os.getenv('BRAND_NAME', '').strip()
+    rebranded = brand_name.upper() not in ('', 'NETHVOICE')
+    agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if rebranded else 'false')
