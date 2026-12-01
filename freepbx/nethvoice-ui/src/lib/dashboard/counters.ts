@@ -4,7 +4,6 @@
 import * as v from 'valibot'
 import { api } from '@/lib/api/client'
 import { parseGroups } from '@/lib/groups/groups'
-import { getDashboardPhones } from './phones'
 
 export const DASHBOARD_COUNTER_KEY = 'dashboardCounter'
 
@@ -27,10 +26,14 @@ const CountSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
 export const parseCount = (raw: unknown): number => v.parse(CountSchema, raw)
 
-const COUNTER_LOADERS: Record<DashboardCounterId, (signal?: AbortSignal) => Promise<number>> = {
+export type FetchedDashboardCounterId = Exclude<DashboardCounterId, 'physicalPhones'>
+
+const COUNTER_LOADERS: Record<
+  FetchedDashboardCounterId,
+  (signal?: AbortSignal) => Promise<number>
+> = {
   users: async (signal) => parseCount((await api.GET('/users/count', { signal })).data),
   groups: async (signal) => parseGroups((await api.GET('/cti/groups', { signal })).data).length,
-  physicalPhones: async (signal) => (await getDashboardPhones(signal)).total,
   trunks: async (signal) => parseCount((await api.GET('/trunks/count', { signal })).data),
   inboundRoutes: async (signal) =>
     parseCount((await api.GET('/inboundroutes/count', { signal })).data),
@@ -39,6 +42,6 @@ const COUNTER_LOADERS: Record<DashboardCounterId, (signal?: AbortSignal) => Prom
 }
 
 export const getDashboardCounter = (
-  id: DashboardCounterId,
+  id: FetchedDashboardCounterId,
   signal?: AbortSignal,
 ): Promise<number> => COUNTER_LOADERS[id](signal)
