@@ -9,45 +9,19 @@ import {
   initHourlyChartsDataPerQueues,
   groupDataByHour,
   groupDataByHourLineChart,
-  getRandomColor,
   groupDataByHourLineCallsChart,
 } from '../../../lib/queueManager'
-import LineChart from '../../chart/LineChart'
-import BarChart from '../../chart/BarChart'
+import { ChartSeries, buildHourlySeries, buildOutcomeValues } from '../../../lib/chart'
+import { HourlyChart } from '../../chart/HourlyChart'
 import { Button } from '../../common'
 
 import { faExpand } from '@fortawesome/free-solid-svg-icons'
-import { EMERALD_500, GRAY_500, RED_500, RED_700 } from '../../../lib/colors'
 
 export interface QueueManagerDashboardChartProps extends ComponentProps<'div'> {
   isLoadedQueuesHistory: any
   queuesHistory: any
   queuesList: any
   isLoadedQueues: any
-}
-
-const buildLineChart = (groupedLineChartInformation: any) => {
-  const labels = Object.keys(groupedLineChartInformation)
-
-  let hours: any
-
-  for (const label of labels) {
-    if (Object.keys(groupedLineChartInformation[label]).length > 0) {
-      hours = Object.keys(groupedLineChartInformation[label])
-      break
-    }
-  }
-
-  const datasets = labels.map((label, index) => ({
-    label: label,
-    data: hours.map((hour: any) => groupedLineChartInformation[label][hour]),
-    backgroundColor: getRandomColor(index),
-    borderRadius: 5,
-    tension: 0.4,
-    fill: true,
-  }))
-
-  return { hours, datasets }
 }
 
 interface ZoomableChartCardProps {
@@ -75,7 +49,7 @@ const ZoomableChartCard: FC<ZoomableChartCardProps> = ({
     <div
       className={`border-b rounded-md shadow-md bg-cardBackgroud dark:bg-cardBackgroudDark border-gray-200 dark:border-gray-700 px-4 py-5 sm:px-6 mt-1 relative w-full ${cardHeightClassName}`}
     >
-      <div className='flex space-x-3 h-96'>
+      <div className='flex space-x-3 min-h-96'>
         <div className={chartClassName}>{children}</div>
       </div>
       <div className='absolute top-2 right-2 pt-3 pr-3'>
@@ -104,16 +78,16 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
 }): JSX.Element => {
   const { t } = useTranslation()
 
-  const [datasetsOutcome, setDatasetsOutcome] = useState<any>([])
+  const [seriesOutcome, setSeriesOutcome] = useState<ChartSeries[]>([])
 
-  const [labelsCallsHour, setLabelsCallsHour] = useState<any>([])
-  const [datasetsCallsHour, setDatasetsCallsHour] = useState<any>([])
+  const [labelsCallsHour, setLabelsCallsHour] = useState<string[]>([])
+  const [seriesCallsHour, setSeriesCallsHour] = useState<ChartSeries[]>([])
 
-  const [labelsIncomingCallsHour, setLabelsIncomingCallsHour] = useState<any>([])
-  const [datasetsIncomingCallsHour, setDatasetsIncomingCallsHour] = useState<any>([])
+  const [labelsIncomingCallsHour, setLabelsIncomingCallsHour] = useState<string[]>([])
+  const [seriesIncomingCallsHour, setSeriesIncomingCallsHour] = useState<ChartSeries[]>([])
 
-  const [labelsFailedCallsHour, setLabelsFailedCallsHour] = useState<any>([])
-  const [datasetsFailedCallsHour, setDatasetsFailedCallsHour] = useState<any>([])
+  const [labelsFailedCallsHour, setLabelsFailedCallsHour] = useState<string[]>([])
+  const [seriesFailedCallsHour, setSeriesFailedCallsHour] = useState<ChartSeries[]>([])
 
   //zoom sections
   const [zoomedCardIndices, setZoomedCardIndices] = useState<number[]>([])
@@ -170,62 +144,53 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
         queuesList,
       )
 
-      creationBarChart(hourlydistribution?.stackedBarComparison)
+      const callsHour = buildHourlySeries(groupDataByHourLineChart(hourlydistribution?.lineTotal))
+      setLabelsCallsHour(callsHour.labels)
+      setSeriesCallsHour(callsHour.series)
 
-      const callsHour = buildLineChart(groupDataByHourLineChart(hourlydistribution?.lineTotal))
-      setLabelsCallsHour(callsHour.hours)
-      setDatasetsCallsHour(callsHour.datasets)
+      creationBarChart(hourlydistribution?.stackedBarComparison, callsHour.labels)
 
-      const incomingCallsHour = buildLineChart(
+      const incomingCallsHour = buildHourlySeries(
         groupDataByHourLineCallsChart(hourlydistribution?.stacked),
       )
-      setLabelsIncomingCallsHour(incomingCallsHour.hours)
-      setDatasetsIncomingCallsHour(incomingCallsHour.datasets)
+      setLabelsIncomingCallsHour(incomingCallsHour.labels)
+      setSeriesIncomingCallsHour(incomingCallsHour.series)
 
-      const failedCallsHour = buildLineChart(
+      const failedCallsHour = buildHourlySeries(
         groupDataByHourLineChart(hourlydistribution?.lineFailed),
       )
-      setLabelsFailedCallsHour(failedCallsHour.hours)
-      setDatasetsFailedCallsHour(failedCallsHour.datasets)
+      setLabelsFailedCallsHour(failedCallsHour.labels)
+      setSeriesFailedCallsHour(failedCallsHour.series)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dashboardData, isLoadedQueuesHistory, queuesHistory, queuesList])
 
-  const creationBarChart = (chartValue: any) => {
-    let groupedChartInformation = groupDataByHour(chartValue)
-    const labels = Object.keys(groupedChartInformation)
+  const creationBarChart = (chartValue: any, labels: string[]) => {
+    const outcomes = buildOutcomeValues(groupDataByHour(chartValue), labels)
 
-    const datasets = [
+    setSeriesOutcome([
       {
-        label: 'Answered',
-        data: [] as number[],
-        backgroundColor: EMERALD_500,
-        borderColor: RED_700,
-        borderRadius: 5,
+        key: 'answered',
+        label: t('QueueManager.Answered'),
+        color: 'var(--chart-answered)',
+        values: outcomes.answered,
       },
       {
-        label: 'Failed',
-        data: [] as number[],
-        backgroundColor: GRAY_500,
-        borderRadius: 5,
+        key: 'failed',
+        label: t('QueueManager.Failed'),
+        color: 'var(--chart-failed)',
+        values: outcomes.failed,
       },
       {
-        label: 'Invalid',
-        data: [] as number[],
-        backgroundColor: RED_500,
-        borderRadius: 5,
+        key: 'invalid',
+        label: t('QueueManager.Invalid'),
+        color: 'var(--chart-invalid)',
+        values: outcomes.invalid,
       },
-    ]
-
-    labels.forEach((label) => {
-      const data = groupedChartInformation[label]
-      datasets[0].data.push(data.answered)
-      datasets[1].data.push(data.failed)
-      datasets[2].data.push(data.invalid)
-    })
-
-    setDatasetsOutcome(datasets)
+    ])
   }
+
+  const isLoadingCharts = !isLoadedQueuesHistory
 
   return (
     <>
@@ -238,7 +203,13 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
           cardHeightClassName='min-h-full'
           chartClassName='min-w-0 flex-1 '
         >
-          <LineChart labels={labelsCallsHour} datasets={datasetsCallsHour} />
+          <HourlyChart
+            kind='line'
+            title={t('QueueManager.Hourly distribution of incoming calls')}
+            labels={labelsCallsHour}
+            series={seriesCallsHour}
+            loading={isLoadingCharts}
+          />
         </ZoomableChartCard>
 
         <ZoomableChartCard
@@ -249,7 +220,13 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
           cardHeightClassName='h-full'
           chartClassName='flex-1 w-full'
         >
-          <BarChart labels={labelsCallsHour} datasets={datasetsOutcome} />
+          <HourlyChart
+            kind='bar'
+            title={t('QueueManager.Hourly distribution of call results')}
+            labels={labelsCallsHour}
+            series={seriesOutcome}
+            loading={isLoadingCharts}
+          />
         </ZoomableChartCard>
 
         <ZoomableChartCard
@@ -260,7 +237,13 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
           cardHeightClassName='h-full'
           chartClassName='min-w-0 flex-1 '
         >
-          <LineChart labels={labelsIncomingCallsHour} datasets={datasetsIncomingCallsHour} />
+          <HourlyChart
+            kind='line'
+            title={t('QueueManager.Hourly distribution of calls answered')}
+            labels={labelsIncomingCallsHour}
+            series={seriesIncomingCallsHour}
+            loading={isLoadingCharts}
+          />
         </ZoomableChartCard>
 
         <ZoomableChartCard
@@ -271,7 +254,13 @@ export const QueueManagerDashboardChart: FC<QueueManagerDashboardChartProps> = (
           cardHeightClassName='h-full'
           chartClassName='min-w-0 flex-1 '
         >
-          <LineChart labels={labelsFailedCallsHour} datasets={datasetsFailedCallsHour} />
+          <HourlyChart
+            kind='line'
+            title={t('QueueManager.Hourly distribution of not answered calls')}
+            labels={labelsFailedCallsHour}
+            series={seriesFailedCallsHour}
+            loading={isLoadingCharts}
+          />
         </ZoomableChartCard>
       </div>
     </>

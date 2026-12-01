@@ -461,6 +461,96 @@
   --color-text-inline-notification-information-title-dark: #E0E7FF;
   --color-text-inline-notification-information-description: #4338CA;
   --color-text-inline-notification-information-description-dark: #C7D2FE;
+
+  /* chart */
+  --color-chart-series-1: #2563EB;
+  --color-chart-series-1-dark: #3B82F6;
+  --color-chart-series-2: #F97316;
+  --color-chart-series-2-dark: #EA580C;
+  --color-chart-series-3: #10B981;
+  --color-chart-series-3-dark: #10B981;
+  --color-chart-series-4: #F59E0B;
+  --color-chart-series-4-dark: #D97706;
+  --color-chart-series-5: #F472B6;
+  --color-chart-series-5-dark: #EC4899;
+  --color-chart-series-6: #15803D;
+  --color-chart-series-6-dark: #16A34A;
+  --color-chart-series-7: #8B5CF6;
+  --color-chart-series-7-dark: #8B5CF6;
+  --color-chart-series-8: #EF4444;
+  --color-chart-series-8-dark: #EF4444;
+  --color-chart-answered: #22C55E;
+  --color-chart-answered-dark: #4ADE80;
+  --color-chart-failed: #374151;
+  --color-chart-failed-dark: #6B7280;
+  --color-chart-invalid: #BE123C;
+  --color-chart-invalid-dark: #F43F5E;
+  --color-chart-grid: #D1D5DB;
+  --color-chart-grid-dark: #374151;
+  --color-chart-tooltip: #1F2937;
+  --color-chart-tooltip-dark: #F3F4F6;
+  --color-chart-tooltip-text: #F9FAFB;
+  --color-chart-tooltip-text-dark: #111827;
+}
+
+.cti-chart {
+  --chart-series-1: var(--color-chart-series-1);
+  --chart-series-2: var(--color-chart-series-2);
+  --chart-series-3: var(--color-chart-series-3);
+  --chart-series-4: var(--color-chart-series-4);
+  --chart-series-5: var(--color-chart-series-5);
+  --chart-series-6: var(--color-chart-series-6);
+  --chart-series-7: var(--color-chart-series-7);
+  --chart-series-8: var(--color-chart-series-8);
+  --chart-primary: var(--color-primary);
+  --chart-answered: var(--color-chart-answered);
+  --chart-failed: var(--color-chart-failed);
+  --chart-invalid: var(--color-chart-invalid);
+  --chart-surface: var(--color-card-background);
+  --chart-text: var(--color-tertiary-neutral);
+  --chart-grid: var(--color-chart-grid);
+  --vis-font-family: inherit;
+  --vis-axis-font-family: inherit;
+  --vis-axis-tick-label-color: var(--chart-text);
+  --vis-axis-tick-label-font-size: 0.75rem;
+  --vis-axis-tick-label-weight: 400;
+  --vis-axis-grid-color: var(--chart-grid);
+  --vis-axis-domain-color: var(--chart-grid);
+  --vis-tooltip-background-color: var(--color-chart-tooltip);
+  --vis-tooltip-border-color: transparent;
+  --vis-tooltip-text-color: var(--color-chart-tooltip-text);
+  --vis-tooltip-padding: 0.375rem 0.625rem;
+  --vis-tooltip-border-radius: 4px;
+  --vis-tooltip-box-shadow: none;
+  --vis-crosshair-line-stroke-color: var(--chart-grid);
+  --vis-crosshair-circle-stroke-color: var(--chart-surface);
+  --vis-plotband-color: color-mix(in srgb, var(--chart-series-1) 20%, transparent);
+  --vis-stacked-bar-stroke-color: var(--chart-surface);
+  --vis-grouped-bar-stroke-color: var(--chart-surface);
+}
+
+.cti-chart-overlap {
+  --vis-stacked-bar-stroke-width: 2px;
+}
+
+html.dark .cti-chart {
+  --chart-series-1: var(--color-chart-series-1-dark);
+  --chart-series-2: var(--color-chart-series-2-dark);
+  --chart-series-3: var(--color-chart-series-3-dark);
+  --chart-series-4: var(--color-chart-series-4-dark);
+  --chart-series-5: var(--color-chart-series-5-dark);
+  --chart-series-6: var(--color-chart-series-6-dark);
+  --chart-series-7: var(--color-chart-series-7-dark);
+  --chart-series-8: var(--color-chart-series-8-dark);
+  --chart-primary: var(--color-primary-dark);
+  --chart-answered: var(--color-chart-answered-dark);
+  --chart-failed: var(--color-chart-failed-dark);
+  --chart-invalid: var(--color-chart-invalid-dark);
+  --chart-surface: var(--color-card-background-dark);
+  --chart-text: var(--color-tertiary-neutral-dark);
+  --chart-grid: var(--color-chart-grid-dark);
+  --vis-tooltip-background-color: var(--color-chart-tooltip-dark);
+  --vis-tooltip-text-color: var(--color-chart-tooltip-text-dark);
 }
 
 html.compact {
