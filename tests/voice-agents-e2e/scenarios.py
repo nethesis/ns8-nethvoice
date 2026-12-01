@@ -61,7 +61,7 @@ NO_CONFIRMATION_QUESTION = r"(?s)^(?!.*\b(?:conferm[ai]|confermate|posso|vuoi ch
 
 # Every name here is dispatched below. The second transport repeats its riskiest handoffs.
 BOTH = ("conversation", "name", "callback", "attended-accept", "chat-dnd", "voicemail-yes", "voicemail-no")
-FULL = ("english", "known-name", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
+FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
         "denied", "denied-queue", "unknown", "ambiguous", "inferred", "callback-empty",
         "callback-excluded", "callback-multiple", "callback-inbound", "callback-other-caller",
         "attended-decline", "attended-question", "chat-busy", "chat-no-answer",
@@ -70,11 +70,14 @@ RECOVERY = ("restart-during-call", "restart-after-transfer")
 
 
 def matrix(profile):
+    if profile == "load":
+        return ([(t, f"calls-{n}") for t in ("live", "realtime") for n in range(1, 5)]
+                + [("realtime", f"mixed-{n}") for n in (2, 4)])
     if profile == "private-greeting":
         return [("live", mode) for mode in
                 ("silent", "hello", "activation", "parent-silent", "parent-activation", "parent-recovery")]
     if profile == "latency":
-        return [("live", mode) for mode in ("vad", "continuous")]
+        return [(transport, mode) for transport in ("live", "realtime") for mode in ("vad", "continuous")]
     if profile == "recovery":
         return [("live", name) for name in RECOVERY]
     primary = ("conversation",) if profile == "smoke" else BOTH
@@ -120,7 +123,7 @@ class Call:
         self.clips, self.speech, self.transport = clips, speech, transport
         self.case, self.evidence = case, evidence
         self.caller, self.peer = phones["caller"], phones["colleague"]
-        self.language = "en" if case == "english" else "it"
+        self.language = "en" if case in ("english", "known-name-en") else "it"
         self.invites = {role: phone.incoming for role, phone in phones.items()}
         self.denied_count = self.invites["denied"]
         self.pending = []
@@ -722,6 +725,38 @@ class Call:
             self.routing()
         elif case.startswith("callback"):
             self.callback()
+        elif case in ("reason-farewell", "reason-split"):
+            self.start(self.configure(attended=True, hangup=True))
+            mark = self.caller.mark()
+            self.play(self.caller, "name")
+            if case == "reason-split":
+                # Submit the reason in a second utterance while lookup is in flight.
+                time.sleep(.8)
+                self.play(self.caller, "reason")
+                self.wait_for_named_recipient(mark, "caller-supplied reason led to consultation")
+                self.expect(self.caller.received(mark), r"(?s)^(?!.*(?:qual.{1,5}il motivo|per quale motivo)).+$",
+                            "caller was not asked again for the reason")
+                private = self.answer_ringing_peer(self.peer)
+                self.hear_until(self.peer, private, Phrase("consegna del pianoforte"), "split-turn reason reached colleague")
+                self.caller.hangup()
+                self.outcome("completed")
+            else:
+                reason_question = r"qual.{1,5}il motivo della chiamata"
+                self.hear_until(self.caller, mark, reason_question, "caller heard the reason question")
+                silence = self.caller.mark()
+                time.sleep(40)
+                reminder_audio = self.caller.received(silence)
+                mark = self.caller.mark()
+                self.play(self.caller, "farewell")
+                self.caller.wait("DISCONNECTED", 15)
+                self.expect(self.caller.received(mark), r"arrivederci|giornata|presto|salut", "audible goodbye")
+                row = self.outcome("ended_by_agent")
+                require(self.peer.status()['incoming'] == self.invites['colleague'], "Colleague rang after farewell")
+                events = self.lab.trace(row['run_id'], self.transport)['events']
+                require(not any(e['event_type'].startswith('consultation_') or e['event_type'] == 'transfer_committed'
+                                for e in events), "Unexpected consultation or transfer")
+                repeated = self.speech.transcribe(reminder_audio, self.language)
+                require(len(re.findall(reason_question, normalized_text(repeated))) == 1, "Expected one audible reason reminder")
         elif case.startswith(("attended", "chat", "voicemail")) or case == "restart-after-transfer":
             self.consultation()
         elif case == "overload":
@@ -756,9 +791,16 @@ class Call:
             self.turn(old, "recall_greeting", CORALLO, "active call retained original greeting")
             old_row = self.finish()
             require(old_row["workflow_version"] != new["workflow_version"], "Both calls used the same publication")
-        elif case == "known-name":
-            route = self.configure(greeting="Benvenuti al laboratorio Corallo. Saluta il chiamante con il suo nome, se disponibile.")
-            self.start(route)
+        elif case in ("known-name", "known-name-en"):
+            if self.language == "it":
+                route = self.configure(greeting="Grazie per aver chiamato il laboratorio Corallo.",
+                                       instructions="Dopo il saluto configurato, saluti il chiamante per nome se disponibile.")
+                opening = r"^\W*grazie per aver chiamato il laboratorio (?:corallo|corello)\b"
+            else:
+                route = self.configure(greeting="Thank you for calling Coral Laboratory.",
+                                       instructions="After the configured welcome, greet the caller by first name when available.")
+                opening = r"^\W*thank you for calling coral laboratory\b"
+            self.start(route, marker=opening)
             self.expect(self.pending[-1][0], r"\banna\b", "caller recognized by first name")
             self.finish()
         elif case == "anonymous":

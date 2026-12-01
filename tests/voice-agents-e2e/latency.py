@@ -45,33 +45,36 @@ def measure_greeting(case, row):
     finally:
         phone.hangup()
         activity = case.terminal_activity()
-        row.update(run_id=activity["run_id"], outcome=activity["outcome"],
+        row.update(run_id=activity["run_id"], outcome=activity["outcome"], adapter=activity["adapter"],
                    error_code=activity.get("error_code"), first_output_ms=activity.get("first_output_ms"))
     events = case.lab.trace(row["run_id"], case.transport)["events"]
     row["phases"] = [{k: event[k] for k in ("event_type", "phase", "elapsed_ms", "duration_ms") if k in event}
                      for event in events if event.get("event_type") == "provider_output" or event.get("phase") in
-                     ("media_prepare", "provider_start", "provider_output", "provider_audio", "greeting", "pbx_audio")]
+                     ("origination", "webhook_wait", "provider_accept", "provider_sideband", "provider_answer",
+                      "media_prepare", "provider_start", "provider_output", "provider_audio", "greeting", "pbx_audio")]
     words = case.speech.greeting_words(wav)
     row.update(score_greeting(words, origin))
     if row["greetings"] != 1:
         row["heard"] = " ".join(word for word, _ in words)[:160]
-    require(activity["adapter"] == "live_ws", "Expected primary Live WebSocket adapter")
+    expected = "live_ws" if case.transport == "live" else "realtime"
+    require(activity["adapter"] == expected, f"Expected {expected} adapter, observed {activity['adapter']}")
     require(activity["outcome"] == "completed", f"Expected completed call, observed {activity['outcome']}")
     require(row["greetings"] == 1, f"Expected one configured greeting, observed {row['greetings']}")
 
 
-def latency_summary(rows):
+def latency_summary(rows, transport="live"):
     onsets = sorted(row["onset_ms"] for row in rows if row.get("greetings") == 1 and "onset_ms" in row)
     within = sum(ms <= 3000 for ms in onsets)
     fallback = sum(row.get("outcome") == "fallback" or any(run.get("outcome") == "fallback" for run in row.get("observed", {}).get("runs", []))
                    for row in rows)
     # An unobserved welcome has infinite latency in the percentile denominator.
     rank = math.ceil(.95 * len(rows))
-    return {"attempts": len(rows), "heard_once": len(onsets), "within_3000_ms": within,
+    return {"transport": transport, "required_p95_ms": 3000 if transport == "live" else None,
+            "attempts": len(rows), "heard_once": len(onsets), "within_3000_ms": within,
             "missing_or_unverified": sum(row.get("greetings", 0) == 0 for row in rows),
             "duplicated": sum(row.get("greetings", 0) > 1 for row in rows), "known_fallbacks": fallback,
             "median_heard_ms": median(onsets) if onsets else None,
             "p95_ms": onsets[rank-1] if 0 < rank <= len(onsets) else None,
             "worst_ms": max(onsets) if onsets and len(onsets) == len(rows) else None,
             "passed": bool(rows) and all(row["status"] == "passed" for row in rows)
-                      and len(onsets) == len(rows) and within >= rank}
+                      and len(onsets) == len(rows) and (transport == "realtime" or within >= rank)}

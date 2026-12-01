@@ -104,7 +104,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speech-backend", choices=("satellite", "deepgram"), default="satellite",
                         help="deepgram uses the runner-owned NVAGENT_LAB_DEEPGRAM_KEY")
-    parser.add_argument("profile", nargs="?", choices=["functional", "smoke", "recovery", "latency", "private-greeting", "audio", "preflight", "list", "cleanup"],
+    parser.add_argument("profile", nargs="?", choices=["functional", "smoke", "recovery", "latency", "load", "private-greeting", "audio", "preflight", "list", "cleanup"],
                         default="functional")
     parser.add_argument("--host", default="root@makako.sf.nethserver.net")
     parser.add_argument("--domain", default="voice2.makako.sf.nethserver.net")
@@ -120,9 +120,11 @@ def main(argv=None):
         parser.error("--calls-per-mode requires latency or private-greeting and a count between 1 and 20")
     launch = Path.cwd()
     if args.profile == "list":
-        for profile in ("smoke", "functional", "recovery", "latency", "private-greeting"):
+        for profile in ("smoke", "functional", "recovery", "latency", "load", "private-greeting"):
             print(profile, " ".join(f"{t}/{c}" for t, c in matrix(profile)))
         return 0
+    if args.profile in ("latency", "load") and args.transport is None:
+        args.transport = "live"
     eligible = matrix(args.profile)
     if args.profile == "latency" and args.cases:
         parser.error("latency measures both caller modes; select the batch size with --calls-per-mode")
@@ -206,6 +208,9 @@ def main(argv=None):
                 try:
                     if args.profile == "latency":
                         measure_greeting(case, row)
+                    elif args.profile == "load":
+                        from load import measure_load
+                        measure_load(case, row)
                     elif args.profile == "private-greeting":
                         from private_greeting import measure_private_greeting
                         measure_private_greeting(case, row)
@@ -248,9 +253,9 @@ def main(argv=None):
             failed = True
             report["cleanup"] = f"failed: {exc}"
         if args.profile == "latency":
-            report["greeting_latency"] = latency_summary(report["scenarios"])
+            report["greeting_latency"] = latency_summary(report["scenarios"], args.transport)
             report["greeting_latency"]["modes"] = {
-                mode: latency_summary([r for r in report["scenarios"] if r["case"] == mode])
+                mode: latency_summary([r for r in report["scenarios"] if r["case"] == mode], args.transport)
                 for mode in ("vad", "continuous")}
             failed |= not report["greeting_latency"]["passed"]
             print(json.dumps(report["greeting_latency"]), flush=True)

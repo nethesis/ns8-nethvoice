@@ -92,3 +92,13 @@ that provider session open briefly to test whether an activation prompt wakes it
 The report records provider readiness, input and output timing, and the synthetic
 phrase heard at the phone. The probe uses an isolated ARI application and skips
 Activity persistence for the synthetic parent and child.
+
+The `load` profile calls a disposable agent from one, two, three and four phones
+concurrently. Each admitted caller records the configured welcome, requests a
+spoken reply and stays connected through a 35-second observation window. The
+report correlates each phone with its terminal Activity row and distinguishes
+capacity fallback from media failures. The test reads the running GPT-Live limit
+and leaves it at the administrator's setting. Run `run.py load --transport live`
+for GPT-Live. On a SIP-enabled lab, `run.py load --transport realtime` also
+exercises pure SIP and mixed calls. Select a workload with `--case calls-4` or
+`--case mixed-4`. Record image IDs and host pressure when comparing runs.

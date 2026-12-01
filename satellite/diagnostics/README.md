@@ -29,3 +29,19 @@ verify final outcomes independently after monitoring delivery flushes.
 
 See [runtime operations](../docs/voice-agents.md) and
 [validation limits](../docs/voice-agents-validation.md).
+
+## Local bridge load comparison
+
+From the Satellite directory, run `python -m diagnostics.media_load --seconds 15`
+with the runtime Python dependencies installed. The probe opens two loopback
+WebSocket peers per call and streams synthetic bidirectional PCMU frames through
+the production Live session and Asterisk audio bridge at 20 ms intervals. It
+runs one, two, three and four concurrent sessions and prints one JSON record per
+workload. To compare host scheduling, repeat with the same CPU affinity on both
+hosts. Use `--calls 4 --stall-one` as a positive control for a sustained
+Asterisk playback queue on the first leg.
+
+CPU includes both emulators and the bridge. The measurements cover bridge
+throughput, event-loop lag and individual failures. Full PBX, ARI dispatch,
+transcription, MariaDB and provider-side behavior require the matching-image
+call tests.

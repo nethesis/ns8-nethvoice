@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import Mock, call, patch
 import wave
 
-from latency import latency_summary, score_greeting
+from latency import latency_summary, measure_greeting, score_greeting
+from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
 from run import claim_run, cleanup
 from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, REFUSAL, Call, Phrase, matches, matrix
@@ -23,6 +24,18 @@ def sample():
 
 
 class HarnessTests(unittest.TestCase):
+    def test_load_scores_each_transport_and_every_admitted_caller(self):
+        live = dict(transport='live', adapter='live_ws', outcome='completed', still_connected=True,
+                    greetings=1, heard_reply=True)
+        overflow = dict(transport='live', outcome='fallback', error_code='capacity_exceeded')
+        sip = dict(live, transport='realtime', adapter='realtime')
+        check_callers([live, overflow, sip], cap=1)
+        for rows in ([dict(live, heard_reply=False)], [dict(live, still_connected=False)],
+                     [live, dict(overflow, error_code='media_backpressure')],
+                     [live, dict(sip, adapter='live_ws')]):
+            with self.assertRaises(AssertionError):
+                check_callers(rows, cap=1)
+
     def test_word_timing_requires_the_configured_greeting(self):
         words = [("attendere", .2), ("buongiorno", 2.2), ("dal", 2.5),
                  ("laboratorio", 2.7), ("corello", 3.0)]
@@ -48,6 +61,32 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertEqual((result["p95_ms"], result["known_fallbacks"]), (3000, 2))
         self.assertIsNone(latency_summary(rows[:-1] + [missing] * 3)["p95_ms"])
+
+    def test_sip_greeting_uses_phone_clock_and_verifies_activity_adapter(self):
+        case = Mock(transport="realtime", case="vad")
+        case.lab.activity.return_value = []
+        case.history.latency_phone.return_value.greeting_capture.return_value = (500, b"wave")
+        case.speech.greeting_words.return_value = [("Benvenuti", 6), ("al", 6.2), ("laboratorio", 6.4), ("Corallo", 6.8)]
+        case.terminal_activity.return_value = {"run_id": "test-run", "outcome": "completed", "adapter": "realtime",
+                                               "first_output_ms": 2000}
+        case.lab.trace.return_value = {"events": [{"phase": "webhook_wait", "duration_ms": 300}]}
+        row = {}
+        measure_greeting(case, row)
+        self.assertEqual((row["onset_ms"], row["first_output_ms"], row["phases"][0]["phase"]),
+                         (6500, 2000, "webhook_wait"))
+        case.terminal_activity.return_value["adapter"] = "live_ws"
+        with self.assertRaisesRegex(AssertionError, "Expected realtime adapter"):
+            measure_greeting(case, {})
+
+    def test_sip_latency_requires_caller_evidence_and_has_no_release_threshold(self):
+        self.assertIn(("realtime", "vad"), matrix("latency"))
+        slow = dict(status="passed", greetings=1, onset_ms=6500)
+        sip = latency_summary([slow], "realtime")
+        self.assertTrue(sip["passed"])
+        self.assertIsNone(sip["required_p95_ms"])
+        self.assertEqual(sip["p95_ms"], 6500)
+        self.assertFalse(latency_summary([slow], "live")["passed"])
+        self.assertFalse(latency_summary([slow, dict(status="failed")], "realtime")["passed"])
 
     def test_cache_reuse_and_repair(self):
         calls = []

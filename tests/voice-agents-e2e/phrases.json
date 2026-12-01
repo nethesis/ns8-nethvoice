@@ -123,6 +123,10 @@
     "text": "Grazie, arrivederci. Può chiudere la chiamata.",
     "model": "aura-2-cesare-it"
   },
+  "farewell": {
+    "text": "Arrivederci.",
+    "model": "aura-2-cesare-it"
+  },
   "hello_en": {
     "text": "Please repeat this sentence: a sunflower grows in the garden.",
     "model": "aura-2-thalia-en"
