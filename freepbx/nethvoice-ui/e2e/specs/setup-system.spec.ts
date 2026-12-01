@@ -157,6 +157,48 @@ test.describe('setup wizard: welcome and system settings', () => {
     await expect(page).toHaveURL(/\/nethvoice\/setup$/)
   })
 
+  test('shows the PBX time zone and its current time above the country', async ({ page }) => {
+    await page.route('**/nethvoice/config.json', (route) =>
+      route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } }),
+    )
+    await page.clock.install({ time: new Date('2026-12-01T12:00:30Z') })
+
+    await page.goto('./setup/system')
+
+    const timeZone = page.getByTestId('setup-pbx-time-zone')
+    await expect(timeZone.getByRole('term')).toHaveText(['PBX time zone', 'Current time'])
+    await expect(timeZone.getByRole('definition')).toHaveText([
+      'Europe/Rome',
+      /^Dec 1, 2026, 1:00\sPM$/,
+    ])
+    await expect(
+      timeZone.getByText(
+        'To change the time zone, edit the settings of the NethVoice application in NethServer 8.',
+      ),
+    ).toBeVisible()
+    await expect(timeZone.getByRole('textbox')).toHaveCount(0)
+    await expect(timeZone.getByRole('combobox')).toHaveCount(0)
+
+    const country = await page.getByRole('combobox', { name: 'PBX country' }).boundingBox()
+    const zone = await timeZone.boundingBox()
+    expect(zone!.y + zone!.height).toBeLessThan(country!.y)
+
+    await page.clock.runFor(60_000)
+    await expect(timeZone.getByRole('definition').nth(1)).toHaveText(/^Dec 1, 2026, 1:01\sPM$/)
+  })
+
+  test('says when the PBX time zone is not known', async ({ page }) => {
+    await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: {} }))
+
+    await page.goto('./setup/system')
+
+    await expect(page.getByTestId('setup-pbx-time-zone').getByRole('definition')).toHaveText([
+      'Not available',
+      'Not available',
+    ])
+    await expect(page.getByRole('combobox', { name: 'PBX country' })).toHaveValue('United States')
+  })
+
   test('preselects the PBX language and the matching country', async ({ page }) => {
     await page.goto('./setup/system')
 

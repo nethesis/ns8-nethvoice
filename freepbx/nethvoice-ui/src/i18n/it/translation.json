@@ -2001,7 +2001,11 @@
       "pbx_language_helper": "Lingua dei messaggi di sistema e dei messaggi vocali automatici.",
       "country_required": "Scegli un paese",
       "language_required": "Scegli una lingua",
-      "cannot_load_settings": "Impossibile recuperare le impostazioni di sistema"
+      "cannot_load_settings": "Impossibile recuperare le impostazioni di sistema",
+      "pbx_time_zone": "Fuso orario del centralino",
+      "current_time": "Ora attuale",
+      "pbx_time_zone_helper": "Per cambiare il fuso orario, modifica le impostazioni dell'applicazione {brand} in NethServer 8.",
+      "time_zone_unavailable": "Non disponibile"
     },
     "users": {
       "title": "Utenti e interni",
