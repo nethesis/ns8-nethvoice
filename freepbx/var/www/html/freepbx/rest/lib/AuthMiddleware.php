@@ -29,6 +29,8 @@ use Psr\Http\Server\RequestHandlerInterface;
 require_once __DIR__ . '/Permissions.php';
 require_once __DIR__ . '/libApiKeys.php';
 
+const NETHVOICE_AUTH_KIND_ATTRIBUTE = 'nethvoice_auth_kind';
+
 class AuthMiddleware implements MiddlewareInterface
 {
     private $secret = NULL;
@@ -93,6 +95,7 @@ class AuthMiddleware implements MiddlewareInterface
             $request
                 ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $username)
                 ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions)
+                ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, ($user['nethvoice_managed'] ?? null) !== null ? 'domain_admin' : 'session')
         );
     }
 
@@ -116,6 +119,7 @@ class AuthMiddleware implements MiddlewareInterface
                 ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $result['username'])
                 ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $result['permissions'])
                 ->withAttribute(NETHVOICE_API_KEY_ATTRIBUTE, $result['key'])
+                ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, 'api_key')
         );
     }
 
