@@ -15,8 +15,7 @@ module.exports = function (grunt) {
   // Automatically load required Grunt tasks
   require('jit-grunt')(grunt, {
     useminPrepare: 'grunt-usemin',
-    ngtemplates: 'grunt-angular-templates',
-    uglify: 'grunt-contrib-uglify-es'
+    ngtemplates: 'grunt-angular-templates'
   });
 
   // Configurable paths for the application
