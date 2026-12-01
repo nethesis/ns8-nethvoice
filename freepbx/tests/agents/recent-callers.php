@@ -55,6 +55,11 @@ $bridge->execute(['Local/203@unverified-context-000000ab;1,private','unsafe-brid
 assert($db->query("SELECT lastdata FROM asterisk.voice_agent_recent_cdr WHERE uniqueid='native-bridge'")->fetchColumn()==='Local/203@voice-agent-consult-000000ab;1');
 assert($db->query("SELECT lastdata FROM asterisk.voice_agent_recent_cdr WHERE uniqueid='unsafe-bridge'")->fetchColumn()==='');
 assert($db->query("SELECT lastdata FROM asterisk.voice_agent_recent_cdr WHERE uniqueid='unsafe-dial'")->fetchColumn()==='');
+// The runtime account sees only the longest recent-caller lookback.
+foreach (['old-call'=>100,'lookback-edge'=>89] as $uniqueid=>$days) {
+    $db->exec("INSERT INTO asteriskcdrdb.cdr (calldate,src,dst,linkedid,uniqueid) VALUES (UTC_TIMESTAMP()-INTERVAL $days DAY,'+390212345681','203','$uniqueid','$uniqueid')");
+}
+assert($db->query("SELECT GROUP_CONCAT(uniqueid) FROM asterisk.voice_agent_recent_cdr WHERE src='+390212345681'")->fetchColumn()==='lookback-edge');
 $db->beginTransaction();
 for ($i=0;$i<1001;$i++) $insert->execute(['+390212340999','PJSIP/+390212340999@outbound-test,30','large-'.$i,'large-'.$i,$i+2]);
 for ($i=0;$i<1001;$i++) $incoming->execute(['+390212340998',30,'ANSWERED','incoming-large-'.$i,'incoming-large-'.$i,$i+2]);

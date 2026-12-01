@@ -47,6 +47,8 @@ final class RecentCallerViews
             OR (lastapp='Bridge' AND SUBSTRING_INDEX(lastdata,',',1) REGEXP '^Local/[0-9]{1,20}@voice-agent-consult-[a-fA-F0-9]+;1$')
             THEN SUBSTRING_INDEX(lastdata,',',1) ELSE '' END AS lastdata";
         $projection=array_map(fn($column)=>$column==='lastdata'?$safeDial:$column,array_keys($columns));
-        $view('voice_agent_recent_cdr',$cdr?'SELECT '.implode(',',$projection).' FROM asteriskcdrdb.cdr':"SELECT $empty WHERE 0");
+        // Recent callers look back at most 90 days. One more day covers the
+        // offset between the UTC session and the local CDR time.
+        $view('voice_agent_recent_cdr',$cdr?'SELECT '.implode(',',$projection).' FROM asteriskcdrdb.cdr WHERE calldate >= NOW() - INTERVAL 91 DAY':"SELECT $empty WHERE 0");
     }
 }

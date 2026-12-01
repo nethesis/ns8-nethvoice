@@ -162,7 +162,8 @@ final class Monitoring
         $row['call_record_url']=null;
         if (!empty($row['linkedid'])) {
             // The native CDR report enforces its own authorization and retention.
-            $call=$this->query("SELECT uniqueid,calldate FROM asterisk.voice_agent_recent_cdr WHERE linkedid=? AND calldate BETWEEN
+            // Runs can outlive the recent-caller view window.
+            $call=$this->query("SELECT uniqueid,calldate FROM asteriskcdrdb.cdr WHERE linkedid=? AND calldate BETWEEN
                 CONVERT_TZ(?, '+00:00', 'SYSTEM') - INTERVAL 1 HOUR AND CONVERT_TZ(?, '+00:00', 'SYSTEM') + INTERVAL 1 HOUR
                 ORDER BY calldate,sequence LIMIT 1",[$row['linkedid'],$row['started_at'],$row['started_at']])->fetch(\PDO::FETCH_ASSOC);
             if ($call && preg_match('/^[a-zA-Z0-9._:-]{1,128}$/D',$call['uniqueid'])) {
