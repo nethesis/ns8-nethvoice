@@ -935,6 +935,42 @@ test.describe('dashboard', () => {
     await expect(periodButton).toContainText('Last 7 days')
   })
 
+  test('keeps the period label for screen readers and fits the zoom controls on a phone', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    const chart = card.getByTestId('hourly-chart')
+    const periodButton = card.getByRole('button', { name: /^Period/ })
+    await expect(chart).toBeVisible()
+    const label = (await card.locator('label', { hasText: 'Period' }).boundingBox())!
+    expect(label.width * label.height).toBeLessThanOrEqual(1)
+
+    await dragOnChart(page, chart, [utc(3, 12), utc(18, 11)], utc(10, 0), utc(12, 0))
+    await page.mouse.up()
+    await expect(card.getByTestId('hourly-calls-period')).toBeVisible()
+
+    const cardBox = (await card.boundingBox())!
+    for (const item of [
+      card.getByTestId('hourly-calls-period'),
+      card.getByRole('button', { name: 'Reset zoom' }),
+      periodButton,
+    ]) {
+      const box = (await item.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(cardBox.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    }
+    const shown = (await card.getByTestId('hourly-calls-period').boundingBox())!
+    const reset = (await card.getByRole('button', { name: 'Reset zoom' }).boundingBox())!
+    const chartBox = (await chart.boundingBox())!
+    expect(Math.abs(shown.y + shown.height / 2 - (reset.y + reset.height / 2))).toBeLessThanOrEqual(
+      2,
+    )
+    expect(reset.y + reset.height).toBeLessThanOrEqual(chartBox.y)
+  })
+
   test('drops the zoom when a period is chosen', async ({ page }) => {
     await page.goto('./dashboard')
 
