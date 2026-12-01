@@ -397,6 +397,22 @@ def test_update_hook_requests_dialplan_refresh(tmp_path, preview, refresh):
     assert (tmp_path / 'voice-agent-dialplan-refresh.pending').exists() == refresh
 
 
+@pytest.mark.parametrize('present', [True, False])
+def test_update_restores_the_freepbx_group_of_the_preview_settings(tmp_path, present):
+    # The core update resets the module home ownership before 80restart starts FreePBX.
+    podman = tmp_path / 'podman'
+    podman.write_text('#!/bin/sh\necho "$@" >> podman.calls\n')
+    podman.chmod(0o755)
+    if present:
+        (tmp_path / 'voice-preview').mkdir()
+        (tmp_path / 'voice-preview/effective.env').write_text('VOICE_AGENT_ENABLED=true\n')
+    subprocess.run([str(ROOT / 'update-module.d/76voice_preview_group')], check=True, cwd=tmp_path,
+                   env=dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ['PATH']))
+    calls = (tmp_path / 'podman.calls').read_text().splitlines() if present else []
+    assert calls == (['unshare chgrp 991 voice-preview/effective.env'] if present else [])
+    assert (tmp_path / 'podman.calls').exists() == present
+
+
 @pytest.mark.skipif(not os.environ.get('VOICE_AGENT_EXTENSIONS_FILE'), reason='pinned FreePBX extensions class required')
 def test_update_replaces_generated_fallback_only_context(installation, tmp_path, monkeypatch):
     s = installation
