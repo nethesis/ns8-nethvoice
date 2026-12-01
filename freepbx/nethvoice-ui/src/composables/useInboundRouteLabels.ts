@@ -12,7 +12,6 @@ import {
 export function useInboundRouteLabels() {
   const { t } = useI18n()
 
-  // What the route answers, e.g. "0721405500 from 3351234567".
   const getRouteName = (route: Pick<InboundRoute, 'number' | 'cid'>): string => {
     if (route.number) {
       return route.cid
@@ -22,7 +21,6 @@ export function useInboundRouteLabels() {
     return route.cid ? t('routes.any_did_from', { cid: route.cid }) : t('routes.any_did')
   }
 
-  // The name of the route, or what it answers when it has none.
   const getDisplayName = (route: Pick<InboundRoute, 'number' | 'cid' | 'description'>): string =>
     route.description.trim() || getRouteName(route)
 

@@ -40,9 +40,62 @@ test.describe('visual plan', () => {
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
 
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByText('Inbound route updated')).toBeVisible()
     await expect(page).toHaveURL(/\/routes\/inbound$/)
+    await page.waitForTimeout(700)
+    expect(await page.getByText('Inbound route updated').count()).toBe(0)
     expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('keeps every action of the header reachable on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await expect(page.locator('.vue-flow').getByText('Main menu')).toBeAttached()
+
+    for (const name of ['Download image', 'Add to flow', 'Simulate call']) {
+      const box = (await page.getByRole('button', { name }).boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(390)
+    }
+    await page.getByRole('button', { name: 'Simulate call' }).click()
+    await expect(page.getByRole('heading', { name: 'Call simulation' })).toBeVisible()
+  })
+
+  test('stays on the page with Escape when nothing is selected', async ({ page }) => {
+    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
+
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL(/\/routes\/visual-plan/)
+  })
+
+  test('reports the layout as not saved when the saved route cannot be read again', async ({
+    page,
+    mockApi,
+  }) => {
+    let saved = false
+    mockApi.on('POST', `${REST}/visualplan`, () => {
+      saved = true
+      return { json: { refs: { 'new-1': '0721999/' } } }
+    })
+    mockApi.on('GET', `${REST}/visualplan`, () =>
+      saved ? { status: 500, json: { error: 'Internal server error' } } : { json: VISUAL_PLAN },
+    )
+    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    await page.goto('./routes/visual-plan')
+    const inspector = page.getByRole('complementary', { name: 'Properties' })
+    await inspector.getByLabel('Name', { exact: true }).fill('Holiday line')
+    await inspector.getByLabel('DID number').fill('0721999')
+    await inspector.getByRole('combobox', { name: 'Destination', exact: true }).click()
+    await page.getByRole('option', { name: /Office hours/ }).click()
+
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+
+    await expect(page).toHaveURL(/\/routes\/inbound$/)
+    await expect(page.getByText('Cannot save layout')).toBeVisible()
+    await expect(page.getByText('Inbound route created')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', `${REST}/visualplan/layout`)).toHaveLength(0)
   })
 
   test('lists the items of the flow in the Existing tab', async ({ page }) => {

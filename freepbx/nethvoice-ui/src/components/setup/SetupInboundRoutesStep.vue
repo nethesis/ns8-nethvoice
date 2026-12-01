@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch, type ComponentPublicInstance } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import SetupStepLayout from './SetupStepLayout.vue'
 import CreateInboundRouteButton from '@/components/routes/CreateInboundRouteButton.vue'
@@ -17,6 +17,8 @@ const route = useRoute()
 const { advancing, goToNextStep } = useSetupNavigation('inbound-routes')
 const { state } = useInboundRoutes()
 const editorDialog = useTemplateRef<HTMLElement>('editorDialog')
+const headerCreateButton = useTemplateRef<ComponentPublicInstance>('headerCreateButton')
+const stepLayout = useTemplateRef<InstanceType<typeof SetupStepLayout>>('stepLayout')
 
 const isEditorOpen = computed(() => route.name === SETUP_INBOUND_ROUTE_EDITOR_ROUTE)
 
@@ -39,8 +41,13 @@ function focusEditor() {
 }
 
 function restoreFocus() {
+  const createButton = headerCreateButton.value?.$el
   if (returnFocus?.isConnected) {
     returnFocus.focus()
+  } else if (createButton instanceof HTMLElement) {
+    createButton.focus()
+  } else {
+    stepLayout.value?.focusTitle()
   }
   returnFocus = null
 }
@@ -48,6 +55,7 @@ function restoreFocus() {
 
 <template>
   <SetupStepLayout
+    ref="stepLayout"
     step-id="inbound-routes"
     :title="$t('setup.inbound_routes.title')"
     :next-loading="advancing"
@@ -60,7 +68,7 @@ function restoreFocus() {
       </p>
     </template>
     <template v-if="hasRoutes" #actions>
-      <CreateInboundRouteButton variant="setup" kind="secondary" />
+      <CreateInboundRouteButton ref="headerCreateButton" variant="setup" kind="secondary" />
     </template>
     <InboundRoutesTable variant="setup">
       <template #empty-state-action>

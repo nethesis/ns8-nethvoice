@@ -273,6 +273,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(editor).toHaveCount(0)
     await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText('Holiday line')
     await expect(page.getByText('Step 4/6')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create route', exact: true })).toBeFocused()
   })
 
   test('saves the changes to a route and comes back to the updated list', async ({
@@ -314,9 +315,63 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await editor.getByRole('button', { name: 'Save' }).click()
 
-    await expect(page.getByText('Inbound route updated')).toBeVisible()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await page.waitForTimeout(700)
+    expect(await page.getByText('Inbound route updated').count()).toBe(0)
     expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('goes back to the step with Escape once nothing is selected', async ({ page }) => {
+    await page.goto('./setup/inbound-routes')
+    await page.getByRole('button', { name: /Edit route Main number/ }).click()
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await editor.locator('.vue-flow').getByText('Main menu').click()
+    const inspector = editor.getByRole('complementary', { name: 'Properties' })
+    await expect(inspector).toBeVisible()
+
+    await page.keyboard.press('Escape')
+    await expect(inspector).toHaveCount(0)
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
+
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(editor).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Edit route Main number/ })).toBeFocused()
+  })
+
+  test('asks before discarding the changes when leaving with Escape', async ({ page, mockApi }) => {
+    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await editNameOfMainMenu(page, 'Changed')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Discard changes' })).toHaveCount(0)
+
+    await editor.getByRole('button', { name: 'Fit to screen' }).click()
+    await page.keyboard.press('Escape')
+    await expect(editor.getByRole('complementary', { name: 'Properties' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    const modal = page.getByRole('dialog', { name: 'Discard changes' })
+    await expect(
+      modal.getByText('The changes to inbound route Main number will be lost.'),
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(modal).toHaveCount(0)
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
+    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+  })
+
+  test('keeps Simulate call reachable on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    const simulate = editor.getByRole('button', { name: 'Simulate call' })
+    await expect(simulate).toBeVisible()
+
+    const box = (await simulate.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    await simulate.click()
+    await expect(page.getByRole('heading', { name: 'Call simulation' })).toBeVisible()
   })
 
   test('asks before discarding the changes when going back to the step', async ({
