@@ -62,6 +62,32 @@ async def test_hangup_is_bounded_owned_and_never_falls_back():
 
 
 @pytest.mark.asyncio
+async def test_late_tool_result_unblocks_parallel_goodbye_without_running_it():
+    runtime, call, _ = await ready()
+    waiting, late_result = asyncio.Event(), asyncio.Event()
+
+    async def result(invocation, value):
+        if invocation == 'late':
+            assert value == {'error': 'call_ending'}
+            late_result.set()
+
+    async def closing(*args, **kwargs):
+        waiting.set()
+        await late_result.wait()
+
+    call.adapter.send_result.side_effect = result
+    call.adapter.respond.side_effect = closing
+    ending = asyncio.create_task(runtime.handle_tool(call, event()))
+    try:
+        await asyncio.wait_for(waiting.wait(), .5)
+        await runtime.handle_tool(call, {'name': 'pbx.find_destinations', 'invocation_id': 'late', 'arguments': {}})
+        await asyncio.wait_for(ending, 2)
+        assert late_result.is_set() and 'late' not in call.tools.invocations
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_stalled_goodbye_continuation_does_not_block_termination():
     runtime,call,controller=await ready()
     async def stalled(**kwargs): await asyncio.Event().wait()

@@ -117,22 +117,17 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                       + json.dumps(welcome, ensure_ascii=False) + '. ' if welcome else
                       'Introduce yourself briefly and ask how you can help. ')
                    + 'Then pause and listen. Do not use the backend for this greeting.')
-        if profile.get('_private_consultation'):
+        if profile.get('_opening_instructions'):
             opening = profile['_opening_instructions'] + ' Do not use the backend for this opening.'
         # The primary media bridge is ready before session.start. SIP acceptance
         # precedes attachment of the caller, so only SIP needs a media-ready gate.
         if not self.primary_audio:
             voice += (' The SIP session starts before caller media is attached. '
                       'Deliver the opening only after the application confirms caller media is connected.')
-        seed = []
         if self.primary_audio:
-            opening = ('Start speaking now. ' + (profile.get('_opening_instructions') or opening)
-                       + ' Deliver this opening once, then listen. Do not use the backend for the opening.')
-        elif profile.get('_opening_instructions'):
-            seed.append({'type': 'message', 'role': 'developer', 'content': [
-                {'type': 'input_text', 'text': profile['_opening_instructions']}]})
-        seed.append({'type': 'message', 'role': 'developer', 'content': [
-            {'type': 'input_text', 'text': opening}]})
+            opening = 'Start speaking now. ' + opening + ' Deliver this opening once, then listen.'
+        seed = [{'type': 'message', 'role': 'developer', 'content': [
+            {'type': 'input_text', 'text': opening}]}]
         activation = 'Caller media is connected. ' + opening
         # Startup input already carries the complete welcome and permissions.
         # Long greetings must not become several serial timeline appends.
@@ -312,6 +307,7 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                 raise ProviderError("provider_response_capacity_exceeded")
             self._response_id = response_id
             self._responses[response_id] = {"generation": self._generation, "delegation_id": delegation_id,
+                "started_at": time.monotonic(),
                 "pending": set(), "done": False, "continued": False, "has_tools": False,
                 "dispatched": False}
             return
@@ -343,6 +339,12 @@ class OpenAILiveAdapter(_RealtimeAdapter):
                 return
             if name is None or record["generation"] != self._generation:
                 await self.send_result(invocation, {"error": "stale_workflow_tool"})
+            elif (name == 'nv_consultation_request_reason_v1'
+                    and getattr(self, '_consultation_input_at', 0) > record['started_at']):
+                # The caller continued while the backend was deciding whether
+                # their reason was missing. Give it the newer turn first.
+                await self.send_result(invocation, {"outcome": "caller_continued",
+                    "message": "Listen to the caller's latest words and use any reason they supplied."})
             else:
                 record["dispatched"] = True
                 await self._emit({"type": "tool_call", "name": name, "arguments": arguments,

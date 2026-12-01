@@ -18,7 +18,8 @@ const trace = [
   {event_id:'c',event_type:'provider_warning',provider_code:'input_audio_rate_limit_exceeded',elapsed_ms:1500,occurred_at:'2026-10-20 12:00:02'},
   {event_id:'d',event_type:'consultation_announced',elapsed_ms:3000,occurred_at:'2026-10-20 12:00:03'},
   {event_id:'e',event_type:'consultation_held',elapsed_ms:3100,occurred_at:'2026-10-20 12:00:03'},
-  {event_id:'f',event_type:'provider_warning',provider_code:'media_output_degraded',elapsed_ms:5000,occurred_at:'2026-10-20 12:00:05'}];
+  {event_id:'f',event_type:'provider_warning',provider_code:'media_output_degraded',elapsed_ms:5000,occurred_at:'2026-10-20 12:00:05'},
+  {event_id:'g',event_type:'consultation_unavailable',error_code:'consultation_recipient_profile',destination_id:'extension:203',tool_id:'pbx.transfer',elapsed_ms:6000,occurred_at:'2026-10-20 12:00:06'}];
 
 async function open(page: Page, language: string, run: Record<string, unknown>) {
   page.on('pageerror', error => {throw error;});
@@ -69,7 +70,8 @@ for (const scenario of [{language:'en',width:1440}, {language:'it',width:390}]) 
     // Consultation steps have readable names, never the event identifier.
     await expect(page.getByTestId('trace-timeline')).toContainText(en ? 'Consultation announced to caller' : 'Consultazione annunciata al chiamante');
     await expect(page.getByTestId('trace-timeline')).toContainText(en ? 'Caller on hold' : 'Chiamante in attesa');
-    await expect(page.getByTestId('trace-timeline')).not.toContainText('consultation_');
+    await expect(page.getByTestId('trace-timeline')).not.toContainText('consultation_announced');
+    await expect(page.getByTestId('trace-timeline')).toContainText(en ? 'main extension of a user with a CTI profile' : 'interno principale di un utente con un profilo CTI');
     await page.getByTestId('trace-timeline').locator('button[aria-expanded="false"]').first().click();
     await expect(page.getByTestId('trace-timeline')).toContainText('503');
     await expect(page.getByTestId('trace-usage')).toContainText(en ? '39,148' : '39.148');

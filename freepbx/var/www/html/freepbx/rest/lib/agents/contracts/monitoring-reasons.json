@@ -24,6 +24,7 @@
   "consultation_provider_failed",
   "consultation_provider_timeout",
   "consultation_recipient_closed",
+  "consultation_recipient_profile",
   "consultation_recipient_unavailable",
   "consultation_recovery_failed",
   "consultation_update_failed",

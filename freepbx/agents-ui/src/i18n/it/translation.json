@@ -578,7 +578,9 @@
     "samples": "Campioni",
     "invocations": "Invocazioni",
     "delivery": "Consegna dati di monitoraggio",
+    "historicalWarningDetail": "Non è noto se la cronologia delle chiamate sia completa.",
     "healthKeys": {
+      "historicalWarning": "Avviso di monitoraggio precedente",
       "active_calls": "Chiamate attive",
       "spool_writable": "Archivio temporaneo del monitoraggio",
       "queue_depth": "Eventi in attesa",
@@ -679,6 +681,7 @@
       "consultation_no_answer": "Il collega non ha risposto",
       "consultation_busy": "Il collega era occupato",
       "consultation_recipient_closed": "Il collega ha chiuso la consultazione",
+      "consultation_recipient_profile": "Verifica che questo sia l’interno principale di un utente con un profilo CTI",
       "consultation_recipient_unavailable": "Il collega non era disponibile",
       "private_service_unavailable": "L'assistente interno non era disponibile",
       "private_service_invalid": "L'assistente interno non è configurato correttamente",

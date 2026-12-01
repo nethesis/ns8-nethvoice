@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from test_contract import CONTRACT
-from voice_agent.runtime import Runtime, Transfer
+from voice_agent.runtime import Runtime, Transfer, SIP_WEBHOOK_TIMEOUT
 from voice_agent.runner import create_app
 from voice_agent.tools import DEFINITIONS
 from fastapi.testclient import TestClient
@@ -38,10 +38,10 @@ async def admit(runtime):
     return next(iter(runtime.calls.values()))
 
 
-def sign(call, data, *, age=0, event_type="realtime.call.incoming"):
+def sign(call, data, *, age=0, event_type="realtime.call.incoming", secret=b"synthetic-signing-secret"):
     body = json.dumps({'id':'synthetic-event','type':event_type,'data':data}).encode()
     stamp = str(int(time.time()) - age)
-    signature = base64.b64encode(hmac.new(b'synthetic-signing-secret', b'wh_test.' + stamp.encode() + b'.' + body, hashlib.sha256).digest()).decode()
+    signature = base64.b64encode(hmac.new(secret, b'wh_test.' + stamp.encode() + b'.' + body, hashlib.sha256).digest()).decode()
     return body, {'webhook-id':'wh_test','webhook-timestamp':stamp,'webhook-signature':'v1,'+signature}
 
 
@@ -747,23 +747,32 @@ async def test_setup_deadline_requires_connected_media_not_allocated_bridge():
 @pytest.mark.asyncio
 @pytest.mark.parametrize('hangup', [False, True])
 async def test_sip_signature_rejection_reaches_fallback_with_safe_reason(hangup):
-    runtime, _, controller, _ = fixtures()
+    from httpx import ASGITransport, AsyncClient
+    runtime, storage, controller, _ = fixtures()
+    fallback = asyncio.Event()
+    controller.continue_channel.side_effect = lambda *args: fallback.set()
+    started = time.monotonic()
     call = await admit(runtime)
     data = {'call_id':'synthetic', 'sip_headers': [
         {'name':'X-OS-Session-ID', 'value':call.session_id},
         {'name':'X-OS-Provider-Leg-ID', 'value':call.leg_id},
         {'name':'X-OS-Agent-ID', 'value':'basic_voice'}]}
-    body, headers = sign(call, data)
-    with pytest.raises(ValueError, match='invalid_webhook'):
-        await runtime.webhook('openai', body+b' ', headers)
+    body, headers = sign(call, data, secret=b'synthetic-provider-secret-from-other-trunk')
+    async with AsyncClient(transport=ASGITransport(app=create_app('token', runtime)), base_url='http://local') as client:
+        response = await client.post('/satellite-webhooks/openai', content=body, headers=headers)
+    assert response.status_code == 403
+    assert runtime.invalid_webhook_signatures == 1
     assert not call.terminal
     if hangup:
         await runtime.event({'type':'ChannelDestroyed', 'channel':{'id':call.leg_id}, 'cause':127})
-        await asyncio.sleep(0)
-        await call.finalizer
-    else:
-        await runtime.deadline(call, 0, setup=True)
-    controller.continue_channel.assert_awaited()
+    await asyncio.wait_for(fallback.wait(), SIP_WEBHOOK_TIMEOUT + 2)
+    if not hangup:
+        assert SIP_WEBHOOK_TIMEOUT <= time.monotonic() - started < SIP_WEBHOOK_TIMEOUT + 2
+    await call.finalizer
+    controller.continue_channel.assert_awaited_once()
+    assert controller.continue_channel.await_args.args[0] == call.caller_id
+    storage.accept.assert_not_called()
+    storage.verify_signing_secret.assert_not_called()
     assert any(event['outcome'] == 'fallback' and event['error_code'] == 'provider_webhook_signature_rejected'
                for event in runtime.monitoring.queue._queue)
 

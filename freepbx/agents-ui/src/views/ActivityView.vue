@@ -544,6 +544,16 @@ const delivery = computed(() => {
           },
         ]
       : []),
+    ...(value.historical_delivery_warning
+      ? [
+          {
+            id: "historical-warning",
+            label: t("monitoring.healthKeys.historicalWarning"),
+            value: t("monitoring.historicalWarningDetail"),
+            status: "",
+          },
+        ]
+      : []),
     {
       id: "last",
       label: t("monitoring.healthKeys.last_write_at"),

@@ -31,6 +31,7 @@ from .tools import ToolRegistry, WIRE_IDS, bounded_caller_name
 
 LOG=logging.getLogger(__name__)
 SIP_WEBHOOK_TIMEOUT = 10
+CONSULTATION_REASON_WAIT = 8
 
 
 def activity_number(value):
@@ -93,11 +94,18 @@ class Call:
     assistant_snapshot: dict | None = field(default=None, repr=False)
     assistant_binding: dict | None = field(default=None, repr=False)
     consultation: object | None = field(default=None, repr=False)
+    caller_turn: int = 0
+    reason_requested_for_turn: int = -1
+    reason_prompt_task: asyncio.Task | None = field(default=None, repr=False)
     voicemail_offer: dict | None = field(default=None, repr=False)
     private_consultation: object | None = field(default=None, repr=False)
     parent_run_id: str | None = None
     consulted_recipients: set = field(default_factory=set, repr=False)
     text_only: bool = False
+
+    def clear_reason_task(self, finished):
+        if self.reason_prompt_task is finished:
+            self.reason_prompt_task = None
 
 
 class Transfer:
@@ -106,6 +114,20 @@ class Transfer:
 
     async def consultation_answer(self, answer):
         return await self.runtime.consultations.answer(self.call, answer)
+
+    @property
+    def supports_reason_prompt(self):
+        language = self.call.snapshot['conversation']['language'].split('-')[0]
+        return (self.call.binding.get('adapter') == 'live_ws' and self.call.assistant_snapshot is not None
+                and language in ('it', 'en'))
+
+    def request_consultation_reason(self):
+        call = self.call
+        if (not call.media_connected or call.terminal or call.caller_left
+                or call.ending_by_agent or call.transfer_target or call.consultation):
+            return {'error': 'tool_unavailable'}
+        return {'outcome': 'reason_prompt_requested',
+                'message': 'The PBX asks the caller for the reason. Wait for their answer.'}
 
     async def voicemail(self, reference):
         call = self.call
@@ -145,13 +167,17 @@ class Transfer:
         if reason not in ('caller_request', 'conversation_complete') or type(timeout) is not int or not 1 <= timeout <= 10:
             return {'error': 'invalid_arguments'}
         async with call.lock:
-            if (call.terminal or call.transfer_target or call.consultation or call.ending_by_agent or not call.media_connected
+            c = call.consultation
+            if (call.terminal or call.transfer_target or call.ending_by_agent or not call.media_connected
+                    or (c and (reason != 'caller_request' or c.held or c.releasing or c.transferred or c.uncertain))
                     or self.runtime.calls.get(call.session_id) is not call):
                 return {'error': 'hangup_unavailable'}
             call.ending_by_agent = True
             call.hangup_deadline = min(call.deadline, time.monotonic() + timeout)
             # Independent of provider acknowledgments, retries and tool cancellation.
             call.hangup_task = self.runtime.spawn(self.runtime.end_after_playback(call))
+        if c:
+            await self.runtime.consultations.cancel(call)
         return {'outcome': 'ending'}
 
     async def authorized(self, destination_id, candidate_ref=None):
@@ -923,8 +949,6 @@ class Runtime:
                 self.observe(call, event)
                 if call.terminal:
                     break
-                if event.get('type') == 'input_speech' and call.private_consultation:
-                    call.private_consultation.colleague_spoke = True
                 if event.get('type') == 'closed':
                     await self.finish(call, 'fallback', 'provider_disconnected', fallback=True)
                     break
@@ -938,9 +962,7 @@ class Runtime:
                     failure.provider_code = event.get('provider_code')
                     raise failure
                 if event.get('type') == 'tool_call':
-                    if len(call.tasks)>=32 or len(self.tasks)>=512:
-                        raise ValueError('tool_capacity_exceeded')
-                    self.spawn(self.handle_tool(call,event),call)
+                    self.dispatch_tool(call, event)
             trace.end(stream_span,'cancelled' if call.terminal else 'failed',error=None if call.terminal else 'provider_disconnected')
             if not call.terminal:
                 await self.finish(call,'fallback','provider_disconnected',fallback=True)
@@ -960,7 +982,13 @@ class Runtime:
     def observe(self, call, event):
         trace = self.trace(call)
         kind = event.get('type')
-        if kind == 'usage':
+        if kind == 'input_speech':
+            if call.private_consultation:
+                call.private_consultation.colleague_spoke = True
+            call.caller_turn += 1
+            if call.reason_prompt_task:
+                call.reason_prompt_task.cancel()
+        elif kind == 'usage':
             trace.usage(event.get('usage'), event.get('observation_key'))
         elif kind == 'provider_warning':
             self.monitoring.emit(call.run_id, 'provider_warning', provider_code=event.get('provider_code'),
@@ -1015,7 +1043,25 @@ class Runtime:
                 call.adapter.stop_audio()
             await call.media.flush()
 
+    def dispatch_tool(self, call, event):
+        if len(call.tasks) >= 32 or len(self.tasks) >= 512:
+            raise ValueError('tool_capacity_exceeded')
+        # Snapshot before yielding to the next provider event in converse().
+        return self.spawn(self.handle_tool(call, {**event, '_caller_turn': call.caller_turn}), call)
+
     async def handle_tool(self,call,event):
+        caller_turn = event.get('_caller_turn', call.caller_turn)
+        if call.terminal:
+            return
+        if call.ending_by_agent:
+            # The provider must receive every pending result to release its
+            # closing continuation. No new action may run during goodbye.
+            try:
+                async with asyncio.timeout(max(0, call.hangup_deadline-time.monotonic())):
+                    await call.adapter.send_result(event['invocation_id'], {'error': 'call_ending'})
+            except Exception:
+                pass
+            return
         trace = self.trace(call)
         span = None
         token = None
@@ -1030,6 +1076,13 @@ class Runtime:
             token = ACTIVE_SPAN.set(span)
             self.monitoring.emit(call.run_id,'tool_started',tool_id=tool_id,destination_id=destination,key='started:'+str(event.get('invocation_id')),elapsed_ms=self.trace(call).elapsed())
             result=await call.tools.invoke(event.get('invocation_id'),event.get('name'),event.get('arguments'))
+            if result.get('outcome') == 'reason_prompt_requested':
+                if caller_turn != call.caller_turn:
+                    result = {'outcome': 'caller_continued', 'message': "Use the caller's latest words before asking for a reason."}
+                elif call.reason_requested_for_turn == caller_turn:
+                    result = {'error': 'tool_unavailable'}
+                else:
+                    call.reason_requested_for_turn = caller_turn
             count=len(result['destinations']) if isinstance(result.get('destinations'),list) else None
             if isinstance(result.get('candidates'),list):
                 count=len(result['candidates'])
@@ -1046,8 +1099,9 @@ class Runtime:
                 if tool_id == 'telephony.hangup' and result.get('outcome') == 'ending':
                     try:
                         async with asyncio.timeout(max(0, call.hangup_deadline - time.monotonic())):
-                            await call.adapter.send_result(event['invocation_id'], result)
-                            await call.adapter.respond('Say only a brief goodbye in the configured language, then stop.',
+                            closing = 'Say one brief goodbye in the configured language only if you have not already said it. Then stop.'
+                            await call.adapter.send_result(event['invocation_id'], {**result, 'message': closing})
+                            await call.adapter.respond(closing,
                                                        response_id=event.get('response_id'))
                     except Exception:
                         # Speech is best effort; the runtime deadline still ends
@@ -1056,8 +1110,17 @@ class Runtime:
                     await asyncio.shield(call.hangup_task)
                 else:
                     await call.adapter.send_result(event['invocation_id'],result)
+                    if call.ending_by_agent:
+                        return
                     if result.get('outcome') == 'consulting':
+                        if call.reason_prompt_task:
+                            call.reason_prompt_task.cancel()
                         await self.consultations.begin(call, response_id=event.get('response_id'))
+                    elif result.get('outcome') == 'reason_prompt_requested':
+                        await call.adapter.respond(response_id=event.get('response_id'))
+                        if caller_turn == call.caller_turn and (call.reason_prompt_task is None or call.reason_prompt_task.done()):
+                            call.reason_prompt_task = self.spawn(self.prompt_reason(call, caller_turn), call)
+                            call.reason_prompt_task.add_done_callback(call.clear_reason_task)
                     else:
                         await call.adapter.respond(response_id=event.get('response_id'))
         except asyncio.CancelledError:
@@ -1073,6 +1136,22 @@ class Runtime:
     async def end_after_playback(self, call):
         await asyncio.sleep(max(0, call.hangup_deadline - time.monotonic()))
         await self.finish(call, 'ended_by_agent', fallback=False)
+
+    async def prompt_reason(self, call, turn):
+        def waiting():
+            return not (call.caller_turn != turn or call.terminal or call.caller_left or call.ending_by_agent
+                        or call.transfer_target or call.consultation or time.monotonic() >= call.deadline)
+
+        if not waiting() or not call.audio_bridge:
+            return
+        language = call.snapshot['conversation']['language'].split('-')[0]
+        try:
+            if await call.audio_bridge.play_reason_question(language):
+                await asyncio.sleep(CONSULTATION_REASON_WAIT)
+                if waiting():
+                    await call.audio_bridge.play_reason_question(language)
+        except (OSError, TimeoutError, ProviderError):
+            LOG.info('Voice agent consultation reason prompt could not be confirmed')
 
     async def finish(self, call, outcome, error=None, fallback=False, *, join=False):
         async with call.lock:

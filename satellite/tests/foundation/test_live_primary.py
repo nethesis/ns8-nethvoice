@@ -206,6 +206,26 @@ async def test_consultation_rejected_append_fails_without_waiting_for_speech():
 
 
 @pytest.mark.asyncio
+async def test_caller_continues_during_missing_reason_decision():
+    from unittest.mock import AsyncMock
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    session._send = AsyncMock()
+    session._wire_tools['wire'] = 'nv_consultation_request_reason_v1'
+    try:
+        await session._response_event({'type': 'response.created', 'response_id': 'r1'}, 'd1')
+        await session.send_audio(b'\x80' * 160)
+        await session._response_event({'type': 'response.output_item.done', 'response_id': 'r1',
+            'item': {'type': 'function_call', 'call_id': 'c1', 'arguments': '{}', 'name': 'wire'}}, 'd1')
+        output = session._send.await_args.args[0]['item']['output']
+        assert json.loads(output)['outcome'] == 'caller_continued'
+        assert not session._responses['r1']['dispatched']
+        await session._response_event({'type': 'response.completed', 'response_id': 'r1'}, 'd1')
+        assert session._send.await_args.args[0]['type'] == 'response.create'
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
 async def test_silent_or_buffered_output_does_not_confirm_greeting():
     session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
     session.greeting_timeout = .01

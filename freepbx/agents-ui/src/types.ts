@@ -259,6 +259,7 @@ export interface MonitoringSummary {
 export interface MonitoringHealth {
   active_calls?: number;
   spool_writable?: boolean;
+  historical_delivery_warning?: boolean;
   stale: boolean;
   observed_at: string | null;
   ari_connected?: boolean;

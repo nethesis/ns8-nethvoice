@@ -578,7 +578,9 @@
     "samples": "Samples",
     "invocations": "Invocations",
     "delivery": "Monitoring delivery",
+    "historicalWarningDetail": "The effect on call history is unknown.",
     "healthKeys": {
+      "historicalWarning": "Previous monitoring warning",
       "active_calls": "Active calls",
       "spool_writable": "Monitoring spool",
       "queue_depth": "Pending events",
@@ -679,6 +681,7 @@
       "consultation_no_answer": "The colleague did not answer",
       "consultation_busy": "The colleague was busy",
       "consultation_recipient_closed": "The colleague closed the consultation",
+      "consultation_recipient_profile": "Check that this extension is the main extension of a user with a CTI profile",
       "consultation_recipient_unavailable": "The colleague was not available",
       "private_service_unavailable": "The internal assistant was not available",
       "private_service_invalid": "The internal assistant is not configured correctly",

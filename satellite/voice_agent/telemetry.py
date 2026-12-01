@@ -35,7 +35,7 @@ ERRORS = frozenset(('other', 'timeout', 'cancelled', 'transport', 'provider_erro
 ERRORS = ERRORS | frozenset('consultation_' + stage + '_' + result
     for stage in ('announcement','moh','presence','origination','provider','chat') for result in ('failed','timeout')) | frozenset((
     'consultation_recovery_failed','consultation_update_failed','consultation_handoff_failed','consultation_no_answer',
-    'consultation_busy','consultation_recipient_closed','consultation_recipient_unavailable',
+    'consultation_busy','consultation_recipient_closed','consultation_recipient_profile','consultation_recipient_unavailable',
     'private_service_unavailable','private_service_invalid','chat_provider_unavailable',
     'chat_denied','chat_capacity','invalid_chat_reply','invalid_chat_decision','invalid_chat_opening')) | CHAT_CONFIGURATION_ERRORS
 TOOLS = frozenset(('pbx.find_destinations',

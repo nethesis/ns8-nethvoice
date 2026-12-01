@@ -24,6 +24,7 @@ async def consultation_step(stage):
 
 
 TERMINAL = frozenset(('transferred', 'replied', 'declined', 'unavailable', 'timed_out', 'cancelled', 'failed'))
+PRE_HOLD_INTENT_SECONDS = 8
 
 
 @dataclass
@@ -64,6 +65,7 @@ class Consultation:
     stage: str = 'announcement'
     failure_reason: str | None = None
     budget: object | None = None
+    requested_turn: int = 0
 
 
 class CapacityExceeded(Exception):
@@ -93,6 +95,7 @@ class Consultations:
 
     async def start(self, call, destination, reason, candidate=None):
         from .runtime import Transfer
+        from .consultation_transport import RecipientNotFound
         if (not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 500
                 or any(ord(char)<32 for char in reason)):
             return {'error': 'invalid_arguments'}
@@ -106,13 +109,18 @@ class Consultations:
             from .tools import bounded_caller_name
             inventory = await asyncio.wait_for(asyncio.to_thread(self.runtime.storage.routing_targets), 5)
             recipient_name = next((bounded_caller_name(row['name']) for row in inventory if row['id'] == destination), '')
-        except Exception:
+        except Exception as exc:
+            error = 'consultation_recipient_profile' if isinstance(exc, RecipientNotFound) else 'consultation_presence_failed'
+            self.runtime.monitoring.emit(call.run_id, 'consultation_unavailable', error=error,
+                destination_id=destination, tool_id='pbx.transfer', elapsed_ms=self.runtime.trace(call).elapsed(),
+                key='recipient-lookup:' + destination + ':' + error)
             return {'outcome': 'unavailable'}
         async with self.lock:
             if (call.terminal or call.consultation or call.transfer_target or call.ending_by_agent
                     or recipient['recipient_id'] in self.recipients or recipient['recipient_id'] in call.consulted_recipients or len(self.runtime.calls)+len(self.runtime.admitting) >= 32):
                 return {'outcome': 'unavailable'}
-            c = Consultation(call, destination, recipient, reason.strip(), candidate, recipient_name=recipient_name)
+            c = Consultation(call, destination, recipient, reason.strip(), candidate,
+                             recipient_name=recipient_name, requested_turn=call.caller_turn)
             call.voicemail_offer = None
             call.consultation = c
             self.recipients[recipient['recipient_id']] = c
@@ -123,7 +131,7 @@ class Consultations:
 
     async def begin(self, call, *, response_id=None):
         c = call.consultation
-        if not c or c.task:
+        if not c or c.task or call.ending_by_agent or call.terminal:
             return
         c.deadline = min(call.deadline, time.monotonic() + 60)
         c.response_id = response_id
@@ -148,7 +156,7 @@ class Consultations:
 
     async def notice(self, c, instruction, data=None, restore_hold=False):
         async with c.media_lock:
-            if c.releasing or c.caller.terminal:
+            if c.releasing or c.caller.terminal or c.caller.ending_by_agent:
                 return
             await self.hold(c, False)
             await c.caller.adapter.consultation_say(instruction, data)
@@ -162,6 +170,10 @@ class Consultations:
                 async with asyncio.timeout(15):
                     await c.caller.adapter.consultation_say('Briefly tell the caller that you will check with the requested colleague, then pause. Do not claim acceptance or connection.', response_id=c.response_id)
                 self.emit(c, 'announced')
+                if c.caller.caller_turn != c.requested_turn:
+                    # The caller spoke while still connected to the public
+                    # agent. Give a closing tool time to arrive before MOH.
+                    await asyncio.sleep(PRE_HOLD_INTENT_SECONDS)
                 c.stage = 'moh'
                 await self.hold(c, True)
                 self.emit(c, 'held')
@@ -484,7 +496,7 @@ class Consultations:
             if not c.responses.full():
                 c.responses.put_nowait({'decision': 'phone_closed'})
         self.emit(c, outcome, c.failure_reason)
-        if speak and not c.caller.terminal and not c.releasing:
+        if speak and not c.caller.terminal and not c.caller.ending_by_agent and not c.releasing:
             # The colleague's decision ends the consultation budget. Allow its
             # bounded report to finish, still inside the caller's call limit.
             recovery_deadline = min(c.caller.deadline, time.monotonic() + 20)

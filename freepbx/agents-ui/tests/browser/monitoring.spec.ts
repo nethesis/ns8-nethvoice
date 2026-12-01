@@ -158,6 +158,19 @@ test('daily outcomes fall back to UTC when the server cannot use the time zone',
   await expect(page.getByTestId('monitoring-request-error')).toHaveCount(0);
 });
 
+test('recovered delivery history stays in diagnostics', async ({page}) => {
+  await mock(page, 'en');
+  await page.route('**/monitoring/health', route=>route.fulfill({json:{
+    stale:false, degraded:false, ari_connected:true, spool_writable:true, historical_delivery_warning:true,
+  }}));
+  await page.goto('./#/activity');
+  await expect(page.getByTestId('monitoring-total')).toHaveText('180');
+  await expect(page.getByTestId('monitoring-health-warning')).toHaveCount(0);
+  await page.getByRole('button',{name:'Diagnostics',exact:true}).click();
+  await expect(page.getByTestId('diagnostics')).toContainText('Previous monitoring warning');
+  await expect(page.getByTestId('diagnostics')).toContainText('The effect on call history is unknown.');
+});
+
 test('unavailable metrics show errors rather than fabricated zero counts', async ({page}) => {
   await page.addInitScript(()=> {
     localStorage.setItem('secretkey',JSON.stringify({user:'administrator',hash:'synthetic'}));

@@ -38,6 +38,10 @@ class ConsultationHTTPError(ValueError):
         self.http_status = status
 
 
+class RecipientNotFound(ConsultationHTTPError):
+    """The private service resolved no eligible CTI user for this extension."""
+
+
 class ConsultationClient:
     async def request(self, service, method, path, body=None):
         base = private_url(os.getenv('VOICE_AGENT_' + service + '_URL', ''))
@@ -49,6 +53,10 @@ class ConsultationClient:
                     headers={'Authorization': 'Bearer '+token}, allow_redirects=False) as response:
                 if response.status == 204:
                     return None
+                if service == 'RECIPIENT' and response.status == 404:
+                    # A disabled preview or a missing HTTP route also returns 404.
+                    if await bounded_json(response) == {'error': 'recipient_not_found'}:
+                        raise RecipientNotFound('consultation_recipient_profile', 404)
                 if response.status != 200:
                     raise ConsultationHTTPError('private_service_unavailable', response.status)
                 return await bounded_json(response)

@@ -116,6 +116,34 @@ async def test_internal_admission_is_rejected_before_provider_usage():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(('status', 'body', 'expected'), [
+    (404, '{"error":"recipient_not_found"}', 'consultation_recipient_profile'),
+    (404, '', 'consultation_presence_failed'),
+    (503, '{"error":"recipient_unavailable"}', 'consultation_presence_failed'),
+])
+async def test_recipient_lookup_failure_reaches_activity_only(monkeypatch, status, body, expected):
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    runtime, _, controller, call, _ = await prepared()
+    async def lookup(request):
+        return web.Response(status=status, text=body)
+    app = web.Application()
+    app.router.add_get('/v1/recipients/203', lookup)
+    try:
+        async with TestServer(app) as service:
+            monkeypatch.setenv('VOICE_AGENT_RECIPIENT_URL', str(service.make_url('')).rstrip('/'))
+            monkeypatch.setenv('VOICE_AGENT_RECIPIENT_TOKEN', 't' * 32)
+            runtime.consultations.client = ConsultationClient()
+            assert await runtime.consultations.start(call, 'extension:203', 'reason') == {'outcome': 'unavailable'}
+        events = [e for e in runtime.monitoring.pending.values() if e['event_type'] == 'consultation_unavailable']
+        assert [(e['destination_id'], e['error_code']) for e in events] == [('extension:203', expected)]
+        controller.originate_consult.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_grants_recipient_overlap_and_no_automatic_same_person_retry():
     runtime,storage,controller,call,client=await prepared()
     coordinator=runtime.consultations
@@ -603,6 +631,161 @@ async def test_pending_consultation_blocks_competing_agent_hangup():
         assert await Transfer(runtime,call).hangup('conversation_complete')=={'error':'hangup_unavailable'}
         assert not call.ending_by_agent
     finally:await runtime.finish(call,'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage", ['pending', 'announcement', 'clarification', 'held', 'native'])
+async def test_caller_requested_goodbye_cancels_only_owned_consultation(stage):
+    from voice_agent.runtime import Transfer
+    runtime, _, controller, call, _ = await prepared()
+    call.snapshot['tool_bindings'][3]['enabled'] = True
+    coordinator = runtime.consultations
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        if stage == 'announcement':
+            announcing = asyncio.Event()
+            async def waiting(*args, **kwargs):
+                announcing.set()
+                await asyncio.Event().wait()
+            call.adapter.consultation_say.side_effect = waiting
+            await coordinator.begin(call)
+            await asyncio.wait_for(announcing.wait(), 1)
+        c.releasing = stage == 'native'
+        c.held = stage == 'held'
+        if stage == 'clarification':
+            c.state = 'clarification'
+        result = await Transfer(runtime, call).hangup('caller_request')
+        if stage in ('native', 'held'):
+            assert result == {'error': 'hangup_unavailable'}
+            assert not call.ending_by_agent and call.consultation is c
+            c.releasing = False
+        else:
+            assert result == {'outcome': 'ending'}
+            await coordinator.begin(call)
+            assert not coordinator.recipients and call.consultation is None
+            assert (await coordinator.start(call, 'extension:203', 'retry'))['outcome'] == 'unavailable'
+            controller.originate_consult.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('farewell', [True, False])
+async def test_caller_speaking_during_announcement_keeps_public_media_for_bounded_intent(monkeypatch, farewell):
+    from voice_agent.runtime import Transfer
+    monkeypatch.setattr('voice_agent.consultation.PRE_HOLD_INTENT_SECONDS', .06)
+    runtime, _, controller, call, _ = await prepared()
+    call.snapshot['tool_bindings'][3]['enabled'] = True
+    announced = asyncio.Event()
+    dialing = asyncio.Event()
+
+    async def announcement(*args, **kwargs):
+        runtime.observe(call, {'type': 'input_speech'})
+        announced.set()
+
+    async def phone(*args):
+        dialing.set()
+        await asyncio.Event().wait()
+
+    call.adapter.consultation_say.side_effect = announcement
+    runtime.consultations.phone = phone
+    try:
+        await runtime.consultations.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        await runtime.consultations.begin(call)
+        await asyncio.wait_for(announced.wait(), .5)
+        await asyncio.sleep(.01)
+        controller.remove_from_bridge.assert_not_awaited()
+        controller.moh.assert_not_awaited()
+        assert not dialing.is_set()
+        if farewell:
+            assert await Transfer(runtime, call).hangup('caller_request') == {'outcome': 'ending'}
+            assert call.consultation is None
+            controller.moh.assert_not_awaited()
+            assert not dialing.is_set()
+        else:
+            await asyncio.wait_for(dialing.wait(), .5)
+            assert c.held
+            assert await Transfer(runtime, call).hangup('caller_request') == {'error': 'hangup_unavailable'}
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_reason_tool_preceding_queued_caller_speech_cannot_prompt_for_newer_turn():
+    from voice_agent.runtime import Transfer
+    from voice_agent.tools import REASON_TOOL, ToolRegistry
+    runtime, storage, _, call, _ = await prepared()
+    call.binding['adapter'] = 'live_ws'
+    call.snapshot['conversation']['language'] = 'it'
+    call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
+    call.audio_bridge = SimpleNamespace(play_reason_question=AsyncMock(return_value=False), stop=AsyncMock())
+    call.adapter.send_result = AsyncMock()
+    call.adapter.respond = AsyncMock()
+    tool = {'name': REASON_TOOL['name'], 'invocation_id': 'before-speech', 'arguments': {}}
+    try:
+        old = runtime.dispatch_tool(call, tool)
+        # Both events were buffered, so the speech arrives before the handler's
+        # first opportunity to run. No sleeps or scheduler timing are needed.
+        runtime.observe(call, {'type': 'input_speech'})
+        await old
+        assert call.adapter.send_result.await_args.args[1]['outcome'] == 'caller_continued'
+        call.audio_bridge.play_reason_question.assert_not_awaited()
+        assert call.reason_prompt_task is None
+        await runtime.dispatch_tool(call, {**tool, 'invocation_id': 'new-turn'})
+        call.audio_bridge.play_reason_question.assert_awaited_once_with('it')
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('interruption', [None, 'speech', 'hangup', 'consultation', 'dropped_media'])
+async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch, interruption):
+    from voice_agent.runtime import Transfer
+    from voice_agent.tools import REASON_TOOL, ToolRegistry
+    monkeypatch.setattr('voice_agent.runtime.CONSULTATION_REASON_WAIT', .01)
+    runtime, storage, _, call, _ = await prepared()
+    call.binding['adapter'] = 'live_ws'
+    call.snapshot['conversation']['language'] = 'it'
+    call.audio_bridge = SimpleNamespace(stop=AsyncMock())
+    call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
+    call.adapter.respond = AsyncMock()
+    call.adapter.send_result = AsyncMock()
+    entered, played = asyncio.Event(), asyncio.Event()
+
+    async def question(language):
+        assert language == 'it'
+        entered.set()
+        await played.wait()
+        return interruption != 'dropped_media'
+
+    call.audio_bridge.play_reason_question = AsyncMock(side_effect=question)
+    assert REASON_TOOL['name'] in {tool['name'] for tool in call.tools.advertised()}
+    try:
+        await runtime.handle_tool(call, {'name': REASON_TOOL['name'], 'invocation_id': 'reason', 'arguments': {}})
+        prompt = call.reason_prompt_task
+        await asyncio.wait_for(entered.wait(), 1)
+        await asyncio.sleep(.025)
+        call.audio_bridge.play_reason_question.assert_awaited_once()
+        if interruption == 'speech':
+            runtime.observe(call, {'type': 'input_speech'})
+        elif interruption == 'hangup':
+            await runtime.finish(call, 'completed')
+        elif interruption == 'consultation':
+            call.consultation = object()
+        played.set()
+        await asyncio.wait_for(asyncio.gather(prompt, return_exceptions=True), 1)
+        assert call.reason_prompt_task is None
+        assert call.audio_bridge.play_reason_question.await_count == (1 if interruption else 2)
+        if interruption == 'speech':
+            # A second recipient request in a later caller turn gets its own question.
+            await runtime.handle_tool(call, {'name': REASON_TOOL['name'], 'invocation_id': 'next', 'arguments': {}})
+            await asyncio.wait_for(call.reason_prompt_task, 1)
+            assert call.audio_bridge.play_reason_question.await_count == 3
+    finally:
+        call.consultation = None
+        await runtime.finish(call, 'completed')
 
 
 
