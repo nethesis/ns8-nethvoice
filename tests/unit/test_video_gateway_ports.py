@@ -113,6 +113,10 @@ class VideoGatewayPortsTest(unittest.TestCase):
             "CHAT_HTTP_PORT": str(tcp[0] + 39), "CHAT_COMPONENT_PORT": str(tcp[0] + 40),
             "CHAT_GW_PORT": str(tcp[0] + 41),
         })
+        used = {int(value) for value in self.env.values() if value.isdigit()}
+        for port in range(tcp[0], tcp[1]):
+            if port not in used:
+                self.env[f"SERVICE_{port}_PORT"] = str(port)
         self.ports.calls.clear()
 
     def update(self):
@@ -164,7 +168,8 @@ class VideoGatewayPortsTest(unittest.TestCase):
         self.assertEqual({k: self.env[k] for k in rtp_before}, rtp_before)
         self.assertNotIn("PORTS_MIGRATION_REPORT", self.env)
         # Only single extra allocations, never a resize of an existing range
-        self.assertEqual(self.ports.calls, [(4, "tcp", True), (1, "udp", True)])
+        self.assertEqual(self.ports.calls, [(3, "tcp", True), (1, "udp", True)])
+        self.assertEqual(self.env[video_gateway.TCP_PORT_VARS[0]], self.env["TCP_PORTS_RANGE"].split("-")[1])
         # A second update allocates nothing
         self.ports.calls.clear()
         self.update()
@@ -192,9 +197,9 @@ class VideoGatewayPortsTest(unittest.TestCase):
         self.existing_18_instance()
         self.agent.allocate_ports.side_effect = RuntimeError("Ports range max exceeded!")
         self.run_script("update-module.d/20allocate_video_gateway_ports")
-        self.assertEqual(video_gateway.missing_port_vars(self.env), list(video_gateway.TCP_PORT_VARS) + [video_gateway.UDP_PORT_VAR])
+        self.assertEqual(video_gateway.missing_port_vars(self.env), list(video_gateway.TCP_PORT_VARS[1:]) + [video_gateway.UDP_PORT_VAR])
 
-    def test_reuses_unused_ports_of_the_instance_when_the_tcp_limit_is_reached(self):
+    def test_reuses_unused_ports_of_the_instance_before_using_the_tcp_quota(self):
         tcp = self.ports.allocate(44, "tcp")
         udp = self.ports.allocate(1000, "udp")
         self.env.update({f"SERVICE_{index}_PORT": str(port) for index, port in enumerate(range(tcp[0], tcp[1]))})
@@ -210,7 +215,7 @@ class VideoGatewayPortsTest(unittest.TestCase):
         self.run_script("update-module.d/20allocate_video_gateway_ports")
         self.assertEqual(video_gateway.missing_port_vars(self.env), [])
         self.assertEqual(self.env[video_gateway.TCP_PORT_VARS[0]], str(tcp[1]))
-        self.assertEqual([call.args[0] for call in self.agent.allocate_ports.call_args_list], [4, 3, 1])
+        self.assertEqual([call.args[0] for call in self.agent.allocate_ports.call_args_list], [3, 1])
         self.assertEqual(self.ports.calls, [(3, "tcp", True), (1, "udp", True)])
         tcp_ports = [int(self.env[name]) for name in video_gateway.TCP_PORT_VARS]
         self.assertEqual(len(set(tcp_ports)), 4)
