@@ -1372,6 +1372,7 @@
     "Too many open videos: close one to watch this": "Troppi video aperti: chiudine uno per vedere questo",
     "Reconnecting": "Riconnessione in corso…",
     "Waiting for the picture": "In attesa dell'immagine…",
+    "Loading video": "Caricamento del video…",
     "The video source is not reachable, retrying": "La sorgente video non è raggiungibile. Nuovo tentativo in corso…",
     "Your browser cannot play the video format of this source": "Il tuo browser non può riprodurre il formato video di questa sorgente.",
     "You don't have permission to watch this video source": "Non hai i permessi per vedere questa sorgente video.",

@@ -1377,6 +1377,7 @@
     "Too many open videos: close one to watch this": "Too many open videos: close one to watch this",
     "Reconnecting": "Reconnecting…",
     "Waiting for the picture": "Waiting for the picture…",
+    "Loading video": "Loading video…",
     "The video source is not reachable, retrying": "The video source is not reachable. Retrying…",
     "Your browser cannot play the video format of this source": "Your browser cannot play the video format of this source.",
     "You don't have permission to watch this video source": "You don't have permission to watch this video source.",
