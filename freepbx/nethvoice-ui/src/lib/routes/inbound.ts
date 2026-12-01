@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { api } from '@/lib/api/client'
 import { isApiError } from '@/lib/api/errors'
 import { compareNatural, matchesText } from '@/lib/common'
+import { SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
 
 export const INBOUND_ROUTES_KEY = 'inboundRoutes'
 
@@ -263,7 +264,20 @@ export const sortInboundRoutes = (
   return descending ? sorted.reverse() : sorted
 }
 
-export const getVisualPlanLocation = (route?: Pick<InboundRoute, 'number' | 'cid'>) =>
+export type InboundRoutesVariant = 'admin' | 'setup'
+
+export const getVisualPlanRouteName = (variant: InboundRoutesVariant = 'admin') =>
+  variant === 'setup' ? SETUP_INBOUND_ROUTE_EDITOR_ROUTE : 'visual-plan'
+
+export const getVisualPlanLocation = (
+  route?: Pick<InboundRoute, 'number' | 'cid'>,
+  variant: InboundRoutesVariant = 'admin',
+) =>
   route
-    ? { name: 'visual-plan', query: { route: `${route.number}/${route.cid}` } }
-    : { name: 'visual-plan' }
+    ? { name: getVisualPlanRouteName(variant), query: { route: `${route.number}/${route.cid}` } }
+    : { name: getVisualPlanRouteName(variant) }
+
+export const getInboundRoutesLocation = (variant: InboundRoutesVariant = 'admin') =>
+  variant === 'setup'
+    ? { name: 'setup-inbound-routes' }
+    : { name: 'routes', params: { tab: 'inbound' } }

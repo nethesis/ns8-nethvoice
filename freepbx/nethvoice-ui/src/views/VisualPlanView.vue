@@ -20,7 +20,17 @@ import { useVisualPlanData } from '@/queries/visualplan/visualPlan'
 import { usePermissions } from '@/queries/permissions/me'
 import { useVisualPlanStore } from '@/stores/visualPlan'
 import LoadError from '@/components/common/LoadError.vue'
-import VisualPlanEditor, { type SaveOutcome } from '@/components/visualplan/VisualPlanEditor.vue'
+import VisualPlanEditor, {
+  type Breadcrumb,
+  type SaveOutcome,
+} from '@/components/visualplan/VisualPlanEditor.vue'
+import {
+  getInboundRoutesLocation,
+  getVisualPlanRouteName,
+  type InboundRoutesVariant,
+} from '@/lib/routes/inbound'
+
+const { variant = 'admin' } = defineProps<{ variant?: InboundRoutesVariant }>()
 
 const { t } = useI18n()
 const route = useRoute()
@@ -34,6 +44,16 @@ const loadedKey = ref<string | undefined>(undefined)
 const fresh = ref(false)
 const reloading = ref(false)
 const pendingReload = ref<{ key: string; refs: Record<string, string> } | null>(null)
+
+const backLocation = getInboundRoutesLocation(variant)
+
+const breadcrumbs = computed<Breadcrumb[]>(() => [
+  {
+    label: variant === 'setup' ? t('setup.setup_wizard') : t('routes.title'),
+    to: backLocation,
+  },
+  { label: t('routes.inbound_routes'), to: backLocation },
+])
 
 const routeKey = computed(() => (typeof route.query.route === 'string' ? route.query.route : null))
 
@@ -111,7 +131,7 @@ async function onSaved(
   reloading.value = true
   if (savedKey !== routeKey.value) {
     loadedKey.value = savedKey
-    await router.replace({ name: 'visual-plan', query: { route: savedKey } })
+    await router.replace({ name: getVisualPlanRouteName(variant), query: { route: savedKey } })
   }
   await reload()
   finish(outcome)
@@ -119,7 +139,7 @@ async function onSaved(
 
 // Back to the inbound routes, once the call flow and its layout are saved.
 function finish(outcome: SaveOutcome) {
-  router.push({ name: 'routes', params: { tab: 'inbound' } })
+  router.push(backLocation)
   setTimeout(() => {
     notificationsStore.createNotification({
       kind: 'success',
@@ -132,7 +152,7 @@ function finish(outcome: SaveOutcome) {
 }
 
 function goBack() {
-  router.push({ name: 'routes', params: { tab: 'inbound' } })
+  router.push(backLocation)
 }
 </script>
 
@@ -177,6 +197,8 @@ function goBack() {
       v-else
       :read-only="!isSuperadmin"
       :reloading="reloading"
+      :breadcrumbs="breadcrumbs"
+      :back-to="backLocation"
       @saved="onSaved"
       @done="finish"
       @reload="reloadData"
