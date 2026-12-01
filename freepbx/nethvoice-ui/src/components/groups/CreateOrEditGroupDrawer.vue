@@ -13,11 +13,11 @@ import {
   NeButton,
   NeInlineNotification,
   NeModal,
-  NeMultiselectCombobox,
   NeSideDrawer,
   NeTextInput,
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
+import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
 import {
   buildGroupFormSchema,
   createGroup,
@@ -259,7 +259,7 @@ function discardChanges() {
           :title="t('groups.rename_group_title')"
           :description="t('groups.rename_group_description')"
         />
-        <NeMultiselectCombobox
+        <MultiselectWithSelectAll
           v-model="selectedUsers"
           :label="t('groups.users')"
           :options="userOptions"

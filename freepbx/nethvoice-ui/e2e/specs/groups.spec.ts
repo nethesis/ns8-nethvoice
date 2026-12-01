@@ -245,6 +245,73 @@ test.describe('groups', () => {
     expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/groups/:id')).toHaveLength(0)
   })
 
+  test('selects all the users of a new group from the keyboard and deselects them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockGroups(mockApi)
+      .on('POST', '/freepbx/rest/cti/groups', { json: '5' })
+      .on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+    await page.goto('./users/groups')
+
+    await page.getByRole('button', { name: 'Create group' }).click()
+    const drawer = page.getByRole('dialog')
+    await drawer.getByRole('textbox', { name: 'Name' }).fill('Marketing')
+    const toggle = drawer.getByRole('button', { name: /^(Select|Deselect) all Users$/ })
+    await expect(toggle).toHaveText('Select all Users')
+    await expect(toggle).toHaveAccessibleName('Select all Users')
+
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveText([
+      'Remove a.miller',
+      'Remove b.smith',
+      'Remove c.rossi',
+    ])
+    await expect(toggle).toHaveAccessibleName('Deselect all Users')
+    await expect(toggle).toBeFocused()
+
+    await page.keyboard.press('Space')
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await expect(toggle).toHaveAccessibleName('Select all Users')
+
+    await toggle.click()
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+
+    await expect(page.getByRole('heading', { name: 'Create group', exact: true })).toBeHidden()
+    const memberships = mockApi
+      .callsTo('POST', '/freepbx/rest/cti/groups/users/:id')
+      .map((call) => [call.path, call.body])
+    expect(memberships).toEqual([
+      ['/freepbx/rest/cti/groups/users/2', { groups: [2, 5] }],
+      ['/freepbx/rest/cti/groups/users/3', { groups: [2, 5] }],
+      ['/freepbx/rest/cti/groups/users/4', { groups: [1, 5] }],
+    ])
+  })
+
+  test('removes every member of a group with Deselect all', async ({ page, mockApi }) => {
+    mockGroups(mockApi).on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+    await page.goto('./users/groups')
+
+    await rows(page).nth(1).getByRole('button', { name: 'Edit' }).click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(2)
+    await drawer.getByRole('button', { name: 'Select all Users' }).click()
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(3)
+    await drawer.getByRole('button', { name: 'Deselect all Users' }).click()
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
+    const memberships = mockApi
+      .callsTo('POST', '/freepbx/rest/cti/groups/users/:id')
+      .map((call) => [call.path, call.body])
+    expect(memberships).toEqual([
+      ['/freepbx/rest/cti/groups/users/2', { groups: [] }],
+      ['/freepbx/rest/cti/groups/users/3', { groups: [] }],
+    ])
+  })
+
   test('renames a group and tells that the phonebook sharing follows', async ({
     page,
     mockApi,

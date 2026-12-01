@@ -13,13 +13,13 @@ import {
   NeFormItemLabel,
   NeInlineNotification,
   NeModal,
-  NeMultiselectCombobox,
   NeProgressBar,
   NeSideDrawer,
   NeToggle,
   focusElement,
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
+import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import {
   assignProfileToUsers,
@@ -306,7 +306,7 @@ function discardChanges() {
     @close="requestClose"
   >
     <form ref="formRef" class="flex flex-col gap-6" novalidate @submit.prevent="save">
-      <NeMultiselectCombobox
+      <MultiselectWithSelectAll
         ref="usersRef"
         v-model="selectedUsers"
         :label="t('users.users')"
@@ -346,7 +346,7 @@ function discardChanges() {
           :disabled="saving"
         />
       </div>
-      <NeMultiselectCombobox
+      <MultiselectWithSelectAll
         v-else
         v-model="devices"
         :label="t('users.devices')"

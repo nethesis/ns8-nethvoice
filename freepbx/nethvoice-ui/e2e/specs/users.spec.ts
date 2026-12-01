@@ -242,6 +242,44 @@ test.describe('users', () => {
     })
   })
 
+  test('chooses every group and device of a user with Select all', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Edit a.miller' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
+
+    await expect(drawer.getByRole('button', { name: 'Remove Sales' })).toBeVisible()
+    await drawer.getByRole('button', { name: 'Select all Groups' }).click()
+    await expect(drawer.getByRole('button', { name: 'Deselect all Groups' })).toBeVisible()
+    await drawer.getByRole('button', { name: 'Select all Devices' }).click()
+    await expect(drawer.getByRole('button', { name: 'Deselect all Devices' })).toBeVisible()
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('User updated')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/cti/groups/users/11`)[0].body).toEqual({
+      groups: [1, 3, 2],
+    })
+    expect(mockApi.callsTo('POST', `${REST}/nethlink`)[0].body).toEqual({ extension: '300' })
+    expect(mockApi.callsTo('POST', `${REST}/mobileapp`)[0].body).toEqual({ mainextension: '300' })
+  })
+
+  test('removes every group of a user with Deselect all', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Edit c.davis' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit user c.davis' })
+
+    await drawer.getByRole('button', { name: 'Deselect all Groups' }).click()
+    await expect(
+      drawer.getByRole('button', { name: /^Remove (Sales|Support|Backoffice)$/ }),
+    ).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: 'Select all Groups' })).toBeVisible()
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('User updated')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/cti/groups/users/12`)[0].body).toEqual({ groups: [] })
+  })
+
   test('validates the extension of an edited user', async ({ page, mockApi }) => {
     mockWrites(mockApi)
     await page.goto('./users/users')
@@ -885,6 +923,35 @@ test.describe('users', () => {
     })
   })
 
+  test('assigns a profile to every user with Select all', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Assign profile' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Assign profile' })
+
+    const toggle = drawer.getByRole('button', { name: /^(Select|Deselect) all Users$/ })
+    await toggle.click()
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(3)
+    await expect(toggle).toHaveAccessibleName('Deselect all Users')
+    await toggle.click()
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await drawer.getByRole('button', { name: 'Assign' }).click()
+    await expect(drawer.getByText('Choose at least one user')).toBeVisible()
+
+    await toggle.click()
+    await expect(drawer.getByText('Choose at least one user')).toBeHidden()
+    await drawer.getByRole('combobox', { name: 'Profile' }).click()
+    await drawer.getByRole('option', { name: 'Advanced' }).click()
+    await drawer.getByRole('button', { name: 'Assign' }).click()
+
+    await expect(page.getByText('Profile assigned')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`)[0].body).toEqual({ profile: 3 })
+    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/13`)[0].body).toEqual({
+      profile_id: 3,
+    })
+  })
+
   test('sets the voicemail of several users', async ({ page, mockApi }) => {
     mockWrites(mockApi)
     await page.goto('./users/users')
@@ -958,6 +1025,33 @@ test.describe('users', () => {
     ])
     expect(mockApi.callsTo('DELETE', `${REST}/nethlink/301`)).toHaveLength(1)
     expect(mockApi.callsTo('POST', `${REST}/webrtc`)).toHaveLength(0)
+  })
+
+  test('sets every device of every user with Select all', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Set devices' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Set devices' })
+
+    await drawer.getByRole('button', { name: 'Select all Users' }).click()
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveText([
+      'Remove a.miller',
+      'Remove c.davis',
+    ])
+    await drawer.getByRole('button', { name: 'Select all Devices' }).click()
+    await expect(drawer.getByRole('button', { name: 'Deselect all Devices' })).toBeVisible()
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Devices updated')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/nethlink`).map((call) => call.body)).toEqual([
+      { extension: '300' },
+    ])
+    expect(mockApi.callsTo('POST', `${REST}/mobileapp`).map((call) => call.body)).toEqual([
+      { mainextension: '300' },
+      { mainextension: '301' },
+    ])
+    expect(mockApi.calls.filter((call) => call.method === 'DELETE')).toHaveLength(0)
   })
 
   test('confirms before disabling all the devices of the chosen users', async ({
@@ -1058,6 +1152,44 @@ test.describe('users', () => {
       ringtime: '30',
       busydest: 'ext-queues,401,1',
     })
+  })
+
+  test('loads the advanced settings of every user chosen with Select all', async ({
+    page,
+    mockApi,
+  }) => {
+    mockWrites(mockApi)
+      .on('GET', `${REST}/bulk/:exts`, {
+        json: {
+          displayname: null,
+          profile: 2,
+          callwaiting: false,
+          ringtime: '0',
+          callgroup: '1',
+          pickupgroup: '1',
+          noanswerdest: '',
+          busydest: '',
+          notreachabledest: '',
+          outboundcid: '',
+        },
+      })
+      .on('GET', `${REST}/destinations`, { json: {} })
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Advanced bulk actions' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Advanced bulk actions' })
+
+    await drawer.getByRole('button', { name: 'Select all Users' }).click()
+    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveText([
+      'Remove a.miller',
+      'Remove c.davis',
+    ])
+    await expect(drawer.getByLabel('Ring time (seconds)')).toHaveValue('0')
+    await drawer.getByLabel('Ring time (seconds)').fill('30')
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Settings updated')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`)[0].body).toEqual({ ringtime: '30' })
   })
 
   test('shows only the errors and Close when no row can be imported', async ({ page, mockApi }) => {

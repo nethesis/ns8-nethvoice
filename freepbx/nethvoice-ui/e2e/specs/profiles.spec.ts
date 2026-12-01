@@ -169,6 +169,35 @@ test.describe('profiles', () => {
     ).toEqual([['/freepbx/rest/cti/profiles/users/3', { profile_id: 5 }]])
   })
 
+  test('assigns every user to a new profile with Select all', async ({ page, mockApi }) => {
+    mockProfiles(mockApi)
+      .on('POST', '/freepbx/rest/cti/profiles', { json: { id: '5' } })
+      .on('POST', '/freepbx/rest/cti/profiles/users/:id', { json: { status: true } })
+    await page.goto('./users/profiles')
+
+    await page.getByRole('button', { name: 'Create profile' }).click()
+    await page.getByRole('menuitem', { name: 'Standard' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Marketing')
+    const toggle = page.getByRole('button', { name: /^(Select|Deselect) all Assign users$/ })
+    await expect(toggle).toHaveAccessibleName('Select all Assign users')
+    await toggle.click()
+    await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(3)
+    await expect(toggle).toHaveAccessibleName('Deselect all Assign users')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+
+    await expect(drawerHeading(page, 'Create profile')).toBeHidden()
+    expect(
+      mockApi
+        .callsTo('POST', '/freepbx/rest/cti/profiles/users/:id')
+        .map((c) => [c.path, c.body])
+        .sort(),
+    ).toEqual([
+      ['/freepbx/rest/cti/profiles/users/2', { profile_id: 5 }],
+      ['/freepbx/rest/cti/profiles/users/3', { profile_id: 5 }],
+      ['/freepbx/rest/cti/profiles/users/4', { profile_id: 5 }],
+    ])
+  })
+
   test('closes the drawer and tells when a new profile cannot be assigned', async ({
     page,
     mockApi,
@@ -338,6 +367,21 @@ test.describe('profiles', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Every user needs a profile')).toBeVisible()
+    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')).toHaveLength(0)
+  })
+
+  test('keeps every user of the Base profile after Deselect all', async ({ page, mockApi }) => {
+    mockProfiles(mockApi)
+    await page.goto('./users/profiles')
+
+    await card(page, 1).getByRole('button', { name: 'Edit Base' }).click()
+    await page.getByRole('button', { name: 'Select all Assign users' }).click()
+    await page.getByRole('button', { name: 'Deselect all Assign users' }).click()
+    await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Every user needs a profile')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Assign users' })).toBeFocused()
     expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')).toHaveLength(0)
   })
 

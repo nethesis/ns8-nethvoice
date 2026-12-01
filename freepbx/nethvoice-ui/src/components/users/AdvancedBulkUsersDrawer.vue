@@ -11,7 +11,6 @@ import {
   NeButton,
   NeCombobox,
   NeInlineNotification,
-  NeMultiselectCombobox,
   NeSideDrawer,
   NeSkeleton,
   NeTextInput,
@@ -19,6 +18,7 @@ import {
   type NeComboboxOption,
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
+import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
 import LoadError from '@/components/common/LoadError.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import {
@@ -273,7 +273,7 @@ const comboboxLabels = computed(() => ({
   >
     <form ref="formRef" class="flex flex-col gap-6" novalidate @submit.prevent="save">
       <p class="text-secondary-neutral text-sm">{{ t('users.advanced_bulk_description') }}</p>
-      <NeMultiselectCombobox
+      <MultiselectWithSelectAll
         ref="usersRef"
         v-model="selectedUsers"
         :label="t('users.users')"
