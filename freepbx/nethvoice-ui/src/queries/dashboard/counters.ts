@@ -1,6 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
+import { computed } from 'vue'
 import { useQuery } from '@pinia/colada'
 import {
   DASHBOARD_COUNTER_KEY,
@@ -9,8 +10,18 @@ import {
   type DashboardCounterId,
 } from '@/lib/dashboard/counters'
 import { useLoginStore } from '@/stores/login'
+import { useDashboardPhones } from './phones'
 
 export const useDashboardCounter = (id: DashboardCounterId) => {
+  if (id === 'physicalPhones') {
+    const { state, ...rest } = useDashboardPhones(() => true)
+
+    return {
+      ...rest,
+      state: computed(() => ({ ...state.value, data: state.value.data?.total })),
+    }
+  }
+
   const loginStore = useLoginStore()
 
   const { state, asyncStatus, ...rest } = useQuery({

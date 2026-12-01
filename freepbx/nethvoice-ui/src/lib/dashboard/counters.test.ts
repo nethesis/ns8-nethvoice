@@ -21,13 +21,10 @@ describe('parseCount', () => {
 })
 
 describe('getDashboardCounter', () => {
-  it('should count the physical phones from the dashboard phone summary', async () => {
-    vi.mocked(api.GET).mockResolvedValue({
-      data: { provisioned: 1, pending: 0, unassigned: 2, failed: 0, unknown: 1, total: 4 },
-      response: new Response(),
-    })
+  it('should count the trunks', async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: 3, response: new Response() })
 
-    await expect(getDashboardCounter('physicalPhones')).resolves.toBe(4)
-    expect(api.GET).toHaveBeenCalledWith('/dashboard/phones', { signal: undefined })
+    await expect(getDashboardCounter('trunks')).resolves.toBe(3)
+    expect(api.GET).toHaveBeenCalledWith('/trunks/count', { signal: undefined })
   })
 })

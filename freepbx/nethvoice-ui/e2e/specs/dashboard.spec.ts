@@ -253,7 +253,7 @@ test.describe('dashboard', () => {
     mockDashboard(mockApi)
   })
 
-  test('shows counters, subscription and live data', async ({ page }) => {
+  test('shows counters, subscription and live data', async ({ page, mockApi }) => {
     await page.goto('./dashboard')
 
     await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
@@ -264,6 +264,10 @@ test.describe('dashboard', () => {
     await expect(counterValue(page, 'trunks')).toHaveText('1')
     await expect(counterValue(page, 'inboundRoutes')).toHaveText('6')
     await expect(counterValue(page, 'outboundRoutes')).toHaveText('7')
+    await expect(
+      page.getByTestId('phone-status-card').getByTestId('breakdown-provisioned'),
+    ).toHaveText('116')
+    expect(mockApi.callsTo('GET', '/freepbx/rest/dashboard/phones')).toHaveLength(1)
 
     await expect(page.getByTestId('subscription-plan')).toHaveText('Enterprise')
     await expect(page.getByTestId('extensions-usage')).toHaveCount(0)
@@ -734,7 +738,6 @@ test.describe('dashboard', () => {
 
     fail = false
     await card.getByRole('button', { name: 'Retry' }).click()
-    await page.getByTestId('dashboard-load-error').getByRole('button', { name: 'Retry' }).click()
 
     await expect(page.getByTestId('dashboard-load-error')).toHaveCount(0)
     await expect(
