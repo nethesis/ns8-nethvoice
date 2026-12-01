@@ -10,6 +10,7 @@ import { useMutation, useQueryCache } from '@pinia/colada'
 import DeleteObjectModal from '@/components/common/DeleteObjectModal.vue'
 import { useInboundRouteLabels } from '@/composables/useInboundRouteLabels'
 import { deleteInboundRoute, INBOUND_ROUTES_KEY, type InboundRoute } from '@/lib/routes/inbound'
+import { VISUAL_PLAN_KEY } from '@/lib/visualplan/api'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useSetupGuard } from '@/composables/useSetupGuard'
 
@@ -24,7 +25,7 @@ const { t } = useI18n()
 const queryCache = useQueryCache()
 const { ensureSetupInProgress } = useSetupGuard()
 const notificationsStore = useNotificationsStore()
-const { getRouteName } = useInboundRouteLabels()
+const { getDisplayName } = useInboundRouteLabels()
 
 const {
   mutate: deleteRouteMutate,
@@ -37,7 +38,7 @@ const {
     return deleteInboundRoute(routeToDelete)
   },
   onSuccess(result, routeToDelete) {
-    const name = getRouteName(routeToDelete)
+    const name = getDisplayName(routeToDelete)
 
     setTimeout(() => {
       notificationsStore.createNotification(
@@ -58,6 +59,7 @@ const {
   },
   onSettled: () => {
     queryCache.invalidateQueries({ key: [INBOUND_ROUTES_KEY] })
+    queryCache.invalidateQueries({ key: [VISUAL_PLAN_KEY] })
   },
 })
 
@@ -80,11 +82,11 @@ function deleteRoute() {
 <template>
   <DeleteObjectModal
     :visible="visible"
-    :title="t('routes.delete_route')"
+    :title="t('routes.delete_inbound_route')"
     :primary-label="t('common.delete')"
     :deleting="deleteRouteLoading"
     :confirmation-message="
-      t('routes.delete_route_confirmation', { name: route ? getRouteName(route) : '' })
+      t('routes.delete_route_confirmation', { name: route ? getDisplayName(route) : '' })
     "
     :error-title="deleteRouteError ? t('routes.cannot_delete_route') : ''"
     :error-description="describeError(deleteRouteError)"
