@@ -114,9 +114,7 @@
     "Options": "Options",
     "Page of": "Page {{current}} of {{total}}",
     "Optional": "Optional",
-    "Chat": "Chat",
-    "Reset zoom": "Reset zoom",
-    "Chart zoom hint": "Drag across the chart to zoom in, double-click to reset. With the keyboard, press + or - to zoom, the left and right arrows to move, Esc to reset."
+    "Chat": "Chat"
   },
   "Login": {
     "User": "Username",
@@ -1114,9 +1112,7 @@
     "No queue selected": "No queue selected",
     "No operators": "No operators",
     "No agents": "No agents",
-    "Answered": "Answered",
-    "Invalid": "Invalid",
-    "Hour": "Hour"
+    "Answered": "Answered"
   },
   "CustomerCards": {
     "Customer data": "Customer data",
