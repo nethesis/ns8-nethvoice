@@ -58,7 +58,7 @@ test.describe('integrations: video sources', () => {
     seedDemo(backend).install(mockApi)
   })
 
-  test('lists the sources and tests each of them, three at a time', async ({ page, mockApi }) => {
+  test('lists the sources and tests each of them, two at a time', async ({ page, mockApi }) => {
     backend.hold('test')
     await page.goto('./integrations/video-sources')
 
@@ -106,7 +106,7 @@ test.describe('integrations: video sources', () => {
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(3)
   })
 
-  test('runs at most three tests at once', async ({ page, mockApi }) => {
+  test('runs at most two tests at once', async ({ page, mockApi }) => {
     for (let index = 1; index <= 5; index += 1) {
       backend.addSource({ descr: `Camera ${index}`, url: `rtsp://192.0.2.${index}/live` })
     }
@@ -114,8 +114,8 @@ test.describe('integrations: video sources', () => {
     await page.goto('./integrations/video-sources')
 
     await expect(grid(page).getByText('Testing connection…')).toHaveCount(8)
-    await expect.poll(() => backend.waiting('test')).toBe(3)
-    expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(3)
+    await expect.poll(() => backend.waiting('test')).toBe(2)
+    expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(2)
 
     backend.release('test')
     await expect(grid(page).getByText('Testing connection…')).toHaveCount(0)

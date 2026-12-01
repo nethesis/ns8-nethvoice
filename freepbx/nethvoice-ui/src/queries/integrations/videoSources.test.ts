@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { PiniaColada } from '@pinia/colada'
 import {
   checkStoredVideoSource,
+  VIDEO_STATUS_CACHE_TIME,
   VIDEO_STATUS_CONCURRENCY,
   type VideoSource,
   type VideoSourceCheck,
@@ -53,10 +54,13 @@ const flush = async () => {
   await nextTick()
 }
 
-const setup = (initial: VideoSource[], enabled = true) => {
+const install = () => {
   const pinia = createPinia()
   createApp({}).use(pinia).use(PiniaColada)
   setActivePinia(pinia)
+}
+
+const mount = (initial: VideoSource[], enabled = true) => {
   const sources = ref(initial)
   const isEnabled = ref(enabled)
   const scope = effectScope()
@@ -69,8 +73,14 @@ const setup = (initial: VideoSource[], enabled = true) => {
   return { checks, sources, isEnabled, scope }
 }
 
+const setup = (initial: VideoSource[], enabled = true) => {
+  install()
+  return mount(initial, enabled)
+}
+
 describe('useVideoSourceChecks', () => {
   afterEach(async () => {
+    vi.useRealTimers()
     while (pending.length > 0) {
       pending.shift()?.(check(false))
       await flush()
@@ -104,6 +114,36 @@ describe('useVideoSourceChecks', () => {
     sources.value = [...sources.value]
     await flush()
     expect(checkStoredVideoSource).toHaveBeenCalledTimes(5)
+  })
+
+  it('runs two tests at a time', () => {
+    expect(VIDEO_STATUS_CONCURRENCY).toBe(2)
+  })
+
+  it('reuses the results when the page opens again, until they expire', async () => {
+    vi.useFakeTimers()
+    const sources = ['a', 'b', 'c'].map((name) => source(name))
+    const first = setup(sources)
+    await flush()
+    while (pending.length > 0) {
+      pending.shift()?.(check(true))
+      await flush()
+    }
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(3)
+    first.scope.stop()
+
+    vi.advanceTimersByTime(VIDEO_STATUS_CACHE_TIME - 1000)
+    const second = mount(sources)
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(3)
+    expect(second.checks.statusOf('a')).toBe('connected')
+    second.scope.stop()
+
+    vi.advanceTimersByTime(VIDEO_STATUS_CACHE_TIME + 1000)
+    const third = mount(sources)
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(3 + VIDEO_STATUS_CONCURRENCY)
+    expect(third.checks.statusOf('a')).toBe('testing')
   })
 
   it('waits until the sources are loaded', async () => {
