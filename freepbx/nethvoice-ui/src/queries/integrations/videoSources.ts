@@ -20,6 +20,7 @@ import {
   VIDEO_REACHABILITY_KEY,
   VIDEO_SOURCE_CHECKS_KEY,
   VIDEO_SOURCES_KEY,
+  VIDEO_STATUS_CACHE_TIME,
   VIDEO_STATUS_CONCURRENCY,
   type StoredCheck,
   type VideoSource,
@@ -122,6 +123,7 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
     queryCache.ensure<StoredCheck>({
       key: videoSourceCheckKey(source.name),
       staleTime: Infinity,
+      gcTime: VIDEO_STATUS_CACHE_TIME,
       query: async ({ signal }) => ({
         signature: sourceSignature(source),
         check: await statusQueue.run(() => checkStoredVideoSource(source, signal)),

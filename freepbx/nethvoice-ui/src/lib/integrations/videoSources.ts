@@ -24,7 +24,8 @@ export const VIDEO_GATE_URL_MAX_LENGTH = 2048
 export const VIDEO_DTMF_MAX_LENGTH = 30
 export const VIDEO_DOOR_DTMF_MAX_LENGTH = 16
 export const VIDEO_SOURCE_MAX_GATES = 10
-export const VIDEO_STATUS_CONCURRENCY = 3
+export const VIDEO_STATUS_CONCURRENCY = 2
+export const VIDEO_STATUS_CACHE_TIME = 10 * 60_000
 export const REACHABILITY_DELAY = 600
 
 const SOURCE_URL_PATTERN = /^(https?|rtsps?):\/\/[^\s/?#]+\S*$/i
