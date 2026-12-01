@@ -128,8 +128,11 @@ class Transfer:
         if (not call.media_connected or call.terminal or call.caller_left
                 or call.ending_by_agent or call.transfer_target or call.consultation):
             return {'error': 'tool_unavailable'}
-        return {'outcome': 'reason_prompt_requested',
-                'message': 'The PBX asks the caller for the reason. Wait for their answer.'}
+        message = 'The PBX asks the caller for the reason. Wait for the next caller turn.'
+        closing = call.tools.hangup_context('the available hangup tool')
+        if closing:
+            message += ' On the next caller turn, resolve an explicit farewell first. ' + closing
+        return {'outcome': 'reason_prompt_requested', 'message': message}
 
     async def voicemail(self, reference):
         call = self.call

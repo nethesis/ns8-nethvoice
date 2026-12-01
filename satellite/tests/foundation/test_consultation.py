@@ -748,6 +748,27 @@ async def test_reason_tool_preceding_queued_caller_speech_cannot_prompt_for_newe
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('hangup_enabled', [True, False])
+async def test_reason_tool_repeats_farewell_policy_only_when_hangup_is_enabled(hangup_enabled):
+    from voice_agent.runtime import Transfer
+    from voice_agent.tools import REASON_TOOL, ToolRegistry
+    runtime, storage, _, call, _ = await prepared()
+    call.binding['adapter'] = 'live_ws'
+    call.snapshot['conversation']['language'] = 'it'
+    binding = next(item for item in call.snapshot['tool_bindings'] if item['tool_id'] == 'telephony.hangup')
+    binding['enabled'] = hangup_enabled
+    call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
+    try:
+        result = await call.tools.invoke('reason-policy', REASON_TOOL['name'], {})
+        assert result['outcome'] == 'reason_prompt_requested'
+        assert ('caller_request' in result['message']) is hangup_enabled
+        assert ('quoted farewell' in result['message']) is hangup_enabled
+        assert 'nv_telephony_hangup_v1' not in result['message']
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('interruption', [None, 'speech', 'hangup', 'consultation', 'dropped_media'])
 async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch, caplog, interruption):
     from voice_agent.runtime import Transfer

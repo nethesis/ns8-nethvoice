@@ -190,12 +190,12 @@ class ToolRegistry:
         return policy + ('Keep the greeting brief, then ask one question and listen. Do not enumerate destinations, '
                          'numbers, technical IDs or queues in the opening. Do not use tools or attempt a transfer while greeting.')
 
-    def hangup_context(self):
+    def hangup_context(self, tool_name=None):
         binding = self.bindings.get('telephony.hangup')
         if not binding or not binding['enabled']:
             return ''
         return ('Call ending: an explicit farewell addressed to you, such as a final "Arrivederci" or "Goodbye", '
-                'withdraws any pending request. Immediately invoke ' + self.manifests['telephony.hangup']['name']
+                'withdraws any pending request. Immediately invoke ' + (tool_name or self.manifests['telephony.hangup']['name'])
                 + ' with reason caller_request, delegating to the backend when necessary. Do this even during '
                 'a consultation or after silence. A quoted farewell or a request to say goodbye to a colleague '
                 'does not end this call. Use conversation_complete only when there are no outstanding requests. '
