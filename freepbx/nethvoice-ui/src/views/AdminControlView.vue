@@ -19,6 +19,7 @@ import LoadError from '@/components/common/LoadError.vue'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import {
   FULL_ACCESS,
+  READ_ONLY,
   type AdminAccount,
   type DomainGroup,
   type LocalAdmin,
@@ -61,6 +62,9 @@ const disabledReason = computed(() => {
 const groupLabel = (permission: DomainGroup['permission']) => {
   if (permission === SUPERADMIN) {
     return t('admin_control.superadmin')
+  }
+  if (permission === READ_ONLY) {
+    return t('admin_control.read_only')
   }
   return permission === FULL_ACCESS ? t('admin_control.full_access') : t(`${permission}.title`)
 }

@@ -28,12 +28,13 @@ import {
   buildPermissions,
   convertLocalAdmin,
   createAdmin,
+  getAdminAccess,
   getAdminCandidates,
   getAdminErrorCode,
   getAdminSections,
   getNewAdminConflict,
   getNewAdminFieldIssue,
-  isFullAccess,
+  getReadOnlySections,
   NewAdminAccountSchema,
   setAdminPermissions,
   type AdminAccess,
@@ -59,7 +60,7 @@ import { describeError, useNotificationsStore } from '@/stores/notifications'
 type UserMode = 'existing' | 'new'
 
 type SaveRequest =
-  | { kind: 'existing'; name: string; granted: AdminGrant[] }
+  | { kind: 'existing'; name: string; granted: AdminGrant[]; readOnly: boolean }
   | { kind: 'new'; newAdmin: NewAdmin }
   | { kind: 'convert'; local: string; conversion: AdminConversion }
 
@@ -239,15 +240,22 @@ const accessOptions = computed(() => [
     label: t('admin_control.selected_sections'),
     description: t('admin_control.selected_sections_description'),
   },
+  {
+    id: 'read_only',
+    label: t('admin_control.read_only'),
+    description: t('admin_control.read_only_description'),
+  },
 ])
 
 const accessValue = computed({
   get: () => access.value,
   set: (value: string) => {
-    access.value = value === 'full' ? 'full' : 'sections'
+    access.value = value === 'full' || value === 'read_only' ? value : 'sections'
     sectionsIssue.value = ''
   },
 })
+
+const isReadOnly = computed(() => access.value === 'read_only')
 
 const sectionOptions = computed(() =>
   SECTIONS.map((section) => ({
@@ -276,6 +284,7 @@ const isDirty = computed(() => {
   }
   const initial = initialPermissions.value
   return (
+    isReadOnly.value !== currentAdmin?.readOnly ||
     permissions.value.length !== initial.length ||
     permissions.value.some((permission) => !initial.includes(permission))
   )
@@ -300,7 +309,7 @@ const { mutate, isLoading, error, reset } = useMutation({
     }
     return request.kind === 'new'
       ? createAdmin(request.newAdmin)
-      : setAdminPermissions(request.name, request.granted)
+      : setAdminPermissions(request.name, request.granted, request.readOnly)
   },
   onSuccess(_data, request) {
     const added = !isEdit.value
@@ -404,8 +413,12 @@ watch(
           (account) => account.username.toLowerCase() === localAdmin.username.toLowerCase(),
         )?.username ?? ''
     }
-    access.value = source && isFullAccess(source.permissions) ? 'full' : 'sections'
-    sections.value = source ? getAdminSections(source.permissions) : []
+    access.value = source ? getAdminAccess(source) : 'sections'
+    sections.value = source
+      ? source.readOnly
+        ? getReadOnlySections(source.permissions)
+        : getAdminSections(source.permissions)
+      : []
     initialState.value = formState()
     focusElement(currentAdmin ? accessRef : usernameRef)
   },
@@ -491,7 +504,7 @@ function validateNewAdmin(): NewAdmin | null {
     focusElement(sectionsRef)
     return null
   }
-  return buildNewAdmin(result.output, permissions.value)
+  return buildNewAdmin(result.output, permissions.value, isReadOnly.value)
 }
 
 function save() {
@@ -532,11 +545,20 @@ function save() {
     mutate({
       kind: 'convert',
       local: localAdmin.username,
-      conversion: { username: result.output.username, permissions: permissions.value },
+      conversion: {
+        username: result.output.username,
+        permissions: permissions.value,
+        ...(isReadOnly.value ? { read_only: true } : {}),
+      },
     })
     return
   }
-  mutate({ kind: 'existing', name: result.output.username, granted: permissions.value })
+  mutate({
+    kind: 'existing',
+    name: result.output.username,
+    granted: permissions.value,
+    readOnly: isReadOnly.value,
+  })
 }
 
 function requestClose() {
@@ -675,11 +697,12 @@ function discardChanges() {
           :label="t('admin_control.access')"
           :options="accessOptions"
           card
-          grid-style="grid-cols-1 gap-3 sm:grid-cols-2"
+          grid-style="grid-cols-1 gap-3"
           :disabled="isLoading"
+          data-testid="admin-access"
         />
         <NeCheckboxCards
-          v-if="access === 'sections'"
+          v-if="access !== 'full'"
           ref="sectionsRef"
           v-model="sections"
           :label="t('admin_control.sections')"

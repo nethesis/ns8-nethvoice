@@ -118,6 +118,7 @@ const {
   accountRestriction = null,
   accountsLoading = false,
   creationBlocked = '',
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   user?: UserRow
@@ -130,6 +131,7 @@ const {
   accountRestriction?: AccountRestriction | null
   accountsLoading?: boolean
   creationBlocked?: string
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -264,7 +266,11 @@ const otherDevicesCount = computed(
 )
 
 const title = computed(() =>
-  isEdit.value ? t('users.edit_user_name', { name: user?.username ?? '' }) : t('users.create_user'),
+  readOnly
+    ? t('common.details')
+    : isEdit.value
+      ? t('users.edit_user_name', { name: user?.username ?? '' })
+      : t('users.create_user'),
 )
 
 const toDeviceTypes = (options: NeMultiselectComboboxOption[]): SoftwareDeviceType[] =>
@@ -330,8 +336,9 @@ const formSnapshot = () =>
 
 const isDirty = computed(
   () =>
-    identitySnapshot() !== initialIdentitySnapshot.value ||
-    formSnapshot() !== initialSnapshot.value,
+    !readOnly &&
+    (identitySnapshot() !== initialIdentitySnapshot.value ||
+      formSnapshot() !== initialSnapshot.value),
 )
 
 const loadIdentity = (current: UserRow) => {
@@ -821,7 +828,7 @@ function validate(): boolean {
 }
 
 function save() {
-  if (isCreationBlocked.value) {
+  if (readOnly || isCreationBlocked.value) {
     return
   }
   reset()
@@ -867,259 +874,268 @@ const extensionChangeWarning = computed(
     @close="requestClose"
   >
     <form ref="formRef" class="flex flex-col gap-6" novalidate @submit.prevent="save">
-      <NeInlineNotification
-        v-if="isCreationBlocked"
-        kind="info"
-        :title="creationBlocked"
-        :description="t('users.users_created_externally', { action: t('users.sync_users') })"
-        data-testid="user-creation-blocked"
-      />
-      <NeSkeleton
-        v-if="accountsPending"
-        :lines="isEdit ? 10 : 4"
-        data-testid="user-account-skeleton"
-      />
-      <div v-else-if="accountEditable" class="flex flex-col">
-        <NeFormItemLabel>{{ t('common.status') }}</NeFormItemLabel>
-        <NeToggle
-          v-model="accountEnabled"
-          :label="accountEnabled ? t('common.enabled') : t('common.disabled')"
-          :disabled="saving || statusLocked || isCreationBlocked"
-          data-testid="user-status-toggle"
+      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+        <NeInlineNotification
+          v-if="isCreationBlocked"
+          kind="info"
+          :title="creationBlocked"
+          :description="t('users.users_created_externally', { action: t('users.sync_users') })"
+          data-testid="user-creation-blocked"
         />
-        <p class="text-secondary-neutral mt-2 text-sm" data-testid="user-status-helper">
-          {{
-            statusLocked
-              ? t(`users.${accountRestriction}_restricted`)
-              : t('users.account_status_helper', { brand: runtimeConfigStore.config.brandName })
-          }}
-        </p>
-      </div>
-      <template v-if="isEdit && showAccount && !accountsPending">
-        <NeTextInput
-          ref="nameRef"
-          v-model="name"
-          :label="t('users.name')"
-          :invalid-message="issue('name')"
-          :disabled="saving || identityLocked"
+        <NeSkeleton
+          v-if="accountsPending"
+          :lines="isEdit ? 10 : 4"
+          data-testid="user-account-skeleton"
         />
-        <NeTextInput
-          ref="surnameRef"
-          v-model="surname"
-          :label="t('users.surname')"
-          :invalid-message="issue('surname')"
-          :disabled="saving || identityLocked"
-          optional
-          :optional-label="t('common.optional')"
-        />
-        <NeTextInput
-          ref="emailRef"
-          v-model="email"
-          type="email"
-          :label="t('users.email')"
-          :placeholder="t('users.email_placeholder')"
-          :invalid-message="issue('email')"
-          optional
-          :optional-label="t('common.optional')"
-          :disabled="saving || identityLocked"
-          autocomplete="off"
-        />
-      </template>
-      <template v-if="!isEdit">
-        <NeTextInput
-          ref="usernameRef"
-          v-model.trim="username"
-          :label="t('users.username')"
-          :invalid-message="issue('username')"
-          :disabled="saving || isCreationBlocked"
-          autocomplete="off"
-        />
-        <NeTextInput
-          ref="nameRef"
-          v-model="name"
-          :label="t('users.name')"
-          :invalid-message="issue('name')"
-          :disabled="saving"
-        />
-        <NeTextInput
-          ref="surnameRef"
-          v-model="surname"
-          :label="t('users.surname')"
-          :invalid-message="issue('surname')"
-          :disabled="saving"
-        />
-        <div class="flex flex-col gap-2">
+        <div v-else-if="accountEditable" class="flex flex-col">
+          <NeFormItemLabel>{{ t('common.status') }}</NeFormItemLabel>
+          <NeToggle
+            v-model="accountEnabled"
+            :label="accountEnabled ? t('common.enabled') : t('common.disabled')"
+            :disabled="saving || statusLocked || isCreationBlocked"
+            data-testid="user-status-toggle"
+          />
+          <p class="text-secondary-neutral mt-2 text-sm" data-testid="user-status-helper">
+            {{
+              statusLocked
+                ? t(`users.${accountRestriction}_restricted`)
+                : t('users.account_status_helper', { brand: runtimeConfigStore.config.brandName })
+            }}
+          </p>
+        </div>
+        <template v-if="isEdit && showAccount && !accountsPending">
           <NeTextInput
-            ref="passwordRef"
-            v-model="password"
+            ref="nameRef"
+            v-model="name"
+            :label="t('users.name')"
+            :invalid-message="issue('name')"
+            :disabled="saving || identityLocked"
+          />
+          <NeTextInput
+            ref="surnameRef"
+            v-model="surname"
+            :label="t('users.surname')"
+            :invalid-message="issue('surname')"
+            :disabled="saving || identityLocked"
+            optional
+            :optional-label="t('common.optional')"
+          />
+          <NeTextInput
+            ref="emailRef"
+            v-model="email"
+            type="email"
+            :label="t('users.email')"
+            :placeholder="t('users.email_placeholder')"
+            :invalid-message="issue('email')"
+            optional
+            :optional-label="t('common.optional')"
+            :disabled="saving || identityLocked"
+            autocomplete="off"
+          />
+        </template>
+        <template v-if="!isEdit">
+          <NeTextInput
+            ref="usernameRef"
+            v-model.trim="username"
+            :label="t('users.username')"
+            :invalid-message="issue('username')"
+            :disabled="saving || isCreationBlocked"
+            autocomplete="off"
+          />
+          <NeTextInput
+            ref="nameRef"
+            v-model="name"
+            :label="t('users.name')"
+            :invalid-message="issue('name')"
+            :disabled="saving"
+          />
+          <NeTextInput
+            ref="surnameRef"
+            v-model="surname"
+            :label="t('users.surname')"
+            :invalid-message="issue('surname')"
+            :disabled="saving"
+          />
+          <div class="flex flex-col gap-2">
+            <NeTextInput
+              ref="passwordRef"
+              v-model="password"
+              is-password
+              :label="t('users.password')"
+              :invalid-message="issue('password')"
+              :disabled="saving"
+              :show-password-label="t('ne_text_input.show_password')"
+              :hide-password-label="t('ne_text_input.hide_password')"
+              autocomplete="new-password"
+            />
+            <NePasswordRequirements
+              :requirements="passwordRequirements"
+              :show-errors="showPasswordErrors"
+              :met-label="t('users.password_rule_met')"
+              :unmet-label="t('users.password_rule_unmet')"
+            />
+          </div>
+          <NeTextInput
+            ref="confirmPasswordRef"
+            v-model="confirmPassword"
             is-password
-            :label="t('users.password')"
-            :invalid-message="issue('password')"
+            :label="t('users.confirm_password')"
+            :invalid-message="issue('confirmPassword')"
             :disabled="saving"
             :show-password-label="t('ne_text_input.show_password')"
             :hide-password-label="t('ne_text_input.hide_password')"
             autocomplete="new-password"
           />
-          <NePasswordRequirements
-            :requirements="passwordRequirements"
-            :show-errors="showPasswordErrors"
-            :met-label="t('users.password_rule_met')"
-            :unmet-label="t('users.password_rule_unmet')"
+          <NeSkeleton v-if="accountsPending" :lines="2" />
+          <NeTextInput
+            v-else-if="accountEditable"
+            ref="emailRef"
+            v-model="email"
+            type="email"
+            :label="t('users.email')"
+            :placeholder="t('users.email_placeholder')"
+            :invalid-message="issue('email')"
+            optional
+            :optional-label="t('common.optional')"
+            :disabled="saving || isCreationBlocked"
+            autocomplete="off"
+          />
+        </template>
+        <div v-if="!(isEdit && isSetup)" class="flex flex-col gap-2">
+          <NeTextInput
+            ref="extensionRef"
+            v-model.trim="extension"
+            :label="t('users.extension')"
+            :placeholder="t('users.extension_placeholder')"
+            :helper-text="t('users.extension_helper')"
+            :invalid-message="issue('extension')"
+            :optional="isSetup || !isEdit"
+            :optional-label="t('common.optional')"
+            :disabled="saving"
+            inputmode="numeric"
+          />
+          <NeInlineNotification
+            v-if="extensionChangeWarning"
+            kind="warning"
+            :title="t('users.extension_change_warning_title')"
+            :description="t('users.extension_change_warning_description')"
           />
         </div>
         <NeTextInput
-          ref="confirmPasswordRef"
-          v-model="confirmPassword"
-          is-password
-          :label="t('users.confirm_password')"
-          :invalid-message="issue('confirmPassword')"
-          :disabled="saving"
-          :show-password-label="t('ne_text_input.show_password')"
-          :hide-password-label="t('ne_text_input.hide_password')"
-          autocomplete="new-password"
-        />
-        <NeSkeleton v-if="accountsPending" :lines="2" />
-        <NeTextInput
-          v-else-if="accountEditable"
-          ref="emailRef"
-          v-model="email"
-          type="email"
-          :label="t('users.email')"
-          :placeholder="t('users.email_placeholder')"
-          :invalid-message="issue('email')"
+          ref="mobileRef"
+          v-model="mobile"
+          :label="t('users.mobile_number')"
+          :invalid-message="issue('mobile')"
+          :helper-text="
+            mobileAvailable
+              ? t('users.mobile_number_helper', { brand: runtimeConfigStore.config.brandName })
+              : t('users.cannot_load_mobile')
+          "
           optional
           :optional-label="t('common.optional')"
-          :disabled="saving || isCreationBlocked"
-          autocomplete="off"
+          :disabled="saving || !mobileAvailable"
+          inputmode="tel"
         />
-      </template>
-      <div v-if="!(isEdit && isSetup)" class="flex flex-col gap-2">
-        <NeTextInput
-          ref="extensionRef"
-          v-model.trim="extension"
-          :label="t('users.extension')"
-          :placeholder="t('users.extension_placeholder')"
-          :helper-text="t('users.extension_helper')"
-          :invalid-message="issue('extension')"
-          :optional="isSetup || !isEdit"
-          :optional-label="t('common.optional')"
-          :disabled="saving"
-          inputmode="numeric"
-        />
-        <NeInlineNotification
-          v-if="extensionChangeWarning"
-          kind="warning"
-          :title="t('users.extension_change_warning_title')"
-          :description="t('users.extension_change_warning_description')"
-        />
-      </div>
-      <NeTextInput
-        ref="mobileRef"
-        v-model="mobile"
-        :label="t('users.mobile_number')"
-        :invalid-message="issue('mobile')"
-        :helper-text="
-          mobileAvailable
-            ? t('users.mobile_number_helper', { brand: runtimeConfigStore.config.brandName })
-            : t('users.cannot_load_mobile')
-        "
-        optional
-        :optional-label="t('common.optional')"
-        :disabled="saving || !mobileAvailable"
-        inputmode="tel"
-      />
-      <template v-if="!isSetup || isEdit">
-        <div class="flex flex-col">
-          <NeFormItemLabel>{{ t('users.voicemail') }}</NeFormItemLabel>
-          <NeToggle
-            v-model="voicemail"
-            :label="voicemail ? t('common.enabled') : t('common.disabled')"
-            :disabled="
-              saving || needsSavedExtension || effectiveExtension === '' || !voicemailAvailable
+        <template v-if="!isSetup || isEdit">
+          <div class="flex flex-col">
+            <NeFormItemLabel>{{ t('users.voicemail') }}</NeFormItemLabel>
+            <NeToggle
+              v-model="voicemail"
+              :label="voicemail ? t('common.enabled') : t('common.disabled')"
+              :disabled="
+                saving || needsSavedExtension || effectiveExtension === '' || !voicemailAvailable
+              "
+            />
+            <p v-if="!voicemailAvailable" class="text-secondary-neutral mt-2 text-sm">
+              {{ t('users.cannot_load_voicemail') }}
+            </p>
+          </div>
+          <NeCombobox
+            ref="profileRef"
+            v-model="profileId"
+            :label="t('users.profile')"
+            :options="profileOptions"
+            :placeholder="t('users.choose_profile')"
+            :helper-text="
+              profilesAvailable ? t('users.profile_helper') : t('users.cannot_load_profiles')
             "
+            :invalid-message="issue('profileId')"
+            :disabled="saving || !profilesAvailable"
+            :no-results-label="t('ne_combobox.no_results')"
+            :limited-options-label="t('ne_combobox.limited_options_label')"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :selected-label="t('ne_combobox.selected')"
+            :user-input-label="t('ne_combobox.user_input_label')"
+            :optional-label="t('common.optional')"
           />
-          <p v-if="!voicemailAvailable" class="text-secondary-neutral mt-2 text-sm">
-            {{ t('users.cannot_load_voicemail') }}
-          </p>
-        </div>
-        <NeCombobox
-          ref="profileRef"
-          v-model="profileId"
-          :label="t('users.profile')"
-          :options="profileOptions"
-          :placeholder="t('users.choose_profile')"
-          :helper-text="
-            profilesAvailable ? t('users.profile_helper') : t('users.cannot_load_profiles')
-          "
-          :invalid-message="issue('profileId')"
-          :disabled="saving || !profilesAvailable"
-          :no-results-label="t('ne_combobox.no_results')"
-          :limited-options-label="t('ne_combobox.limited_options_label')"
-          :no-options-label="t('ne_combobox.no_options_label')"
-          :selected-label="t('ne_combobox.selected')"
-          :user-input-label="t('ne_combobox.user_input_label')"
-          :optional-label="t('common.optional')"
-        />
-        <MultiselectWithSelectAll
-          v-model="groups"
-          :label="t('users.groups')"
-          :options="groupOptions"
-          :placeholder="t('users.choose_groups')"
-          :helper-text="groupsAvailable ? t('users.groups_helper') : t('users.cannot_load_groups')"
-          optional
-          :disabled="saving || !groupsAvailable"
-          :no-results-label="t('ne_combobox.no_results')"
-          :limited-options-label="t('ne_combobox.limited_options_label')"
-          :no-options-label="t('users.no_groups_available')"
-          :user-input-label="t('ne_combobox.user_input_label')"
-          :optional-label="t('common.optional')"
-          :remove-label="t('common.remove')"
-        />
-        <MultiselectWithSelectAll
-          v-model="devices"
-          :label="t('users.devices')"
-          :options="deviceOptions"
-          :placeholder="t('users.choose_devices')"
-          :helper-text="
-            needsSavedExtension || effectiveExtension === ''
-              ? t('users.devices_need_extension')
-              : t('users.devices_helper')
-          "
-          optional
-          :disabled="saving || needsSavedExtension || effectiveExtension === ''"
-          :no-results-label="t('ne_combobox.no_results')"
-          :limited-options-label="t('ne_combobox.limited_options_label')"
-          :no-options-label="t('ne_combobox.no_options_label')"
-          :user-input-label="t('ne_combobox.user_input_label')"
-          :optional-label="t('common.optional')"
-          :remove-label="t('common.remove')"
-        />
-        <UserPhonesField
-          v-if="isShown && showPhones"
-          ref="phonesField"
-          v-model="phoneMacs"
-          :username="user?.username ?? ''"
-          :max-phones="getMaxPhones(otherDevicesCount)"
-          :phones-without-mac="phonesWithoutMac"
-          :disabled="saving || effectiveExtension === ''"
-          :disabled-reason="effectiveExtension === '' ? t('users.phones_need_extension') : ''"
-        />
-      </template>
+          <MultiselectWithSelectAll
+            v-model="groups"
+            :label="t('users.groups')"
+            :options="groupOptions"
+            :placeholder="t('users.choose_groups')"
+            :helper-text="
+              groupsAvailable ? t('users.groups_helper') : t('users.cannot_load_groups')
+            "
+            optional
+            :disabled="saving || !groupsAvailable"
+            :no-results-label="t('ne_combobox.no_results')"
+            :limited-options-label="t('ne_combobox.limited_options_label')"
+            :no-options-label="t('users.no_groups_available')"
+            :user-input-label="t('ne_combobox.user_input_label')"
+            :optional-label="t('common.optional')"
+            :remove-label="t('common.remove')"
+          />
+          <MultiselectWithSelectAll
+            v-model="devices"
+            :label="t('users.devices')"
+            :options="deviceOptions"
+            :placeholder="t('users.choose_devices')"
+            :helper-text="
+              needsSavedExtension || effectiveExtension === ''
+                ? t('users.devices_need_extension')
+                : t('users.devices_helper')
+            "
+            optional
+            :disabled="saving || needsSavedExtension || effectiveExtension === ''"
+            :no-results-label="t('ne_combobox.no_results')"
+            :limited-options-label="t('ne_combobox.limited_options_label')"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :user-input-label="t('ne_combobox.user_input_label')"
+            :optional-label="t('common.optional')"
+            :remove-label="t('common.remove')"
+          />
+          <UserPhonesField
+            v-if="isShown && showPhones"
+            ref="phonesField"
+            v-model="phoneMacs"
+            :username="user?.username ?? ''"
+            :max-phones="getMaxPhones(otherDevicesCount)"
+            :phones-without-mac="phonesWithoutMac"
+            :disabled="saving || effectiveExtension === ''"
+            :disabled-reason="effectiveExtension === '' ? t('users.phones_need_extension') : ''"
+          />
+        </template>
+      </fieldset>
       <div v-if="saveError" ref="errorRef" tabindex="-1" data-testid="user-save-error">
         <NeInlineNotification kind="error" :title="errorTitle" :description="errorDescription" />
       </div>
       <div class="flex justify-end gap-4 border-t border-gray-200 pt-6 dark:border-gray-700">
-        <NeButton kind="tertiary" :disabled="saving" @click="requestClose">
-          {{ t('common.cancel') }}
+        <NeButton v-if="readOnly" kind="primary" @click="requestClose">
+          {{ t('common.close') }}
         </NeButton>
-        <NeButton
-          kind="primary"
-          type="submit"
-          :loading="saving"
-          :disabled="saving || isCreationBlocked"
-        >
-          {{ isEdit ? t('common.save') : t('users.create') }}
-        </NeButton>
+        <template v-else>
+          <NeButton kind="tertiary" :disabled="saving" @click="requestClose">
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton
+            kind="primary"
+            type="submit"
+            :loading="saving"
+            :disabled="saving || isCreationBlocked"
+          >
+            {{ isEdit ? t('common.save') : t('users.create') }}
+          </NeButton>
+        </template>
       </div>
     </form>
     <DiscardChangesModal

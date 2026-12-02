@@ -147,7 +147,11 @@ export const mockPermissions = (
   mockApi: MockApi,
   permissions: string[],
   username = E2E_CREDENTIALS.user,
-) => mockApi.on('GET', '/freepbx/rest/me', { json: { username, permissions } })
+  readOnly: string[] = [],
+) =>
+  mockApi.on('GET', '/freepbx/rest/me', {
+    json: { username, permissions, read_only: readOnly },
+  })
 
 export const mockSignIn = (
   mockApi: MockApi,

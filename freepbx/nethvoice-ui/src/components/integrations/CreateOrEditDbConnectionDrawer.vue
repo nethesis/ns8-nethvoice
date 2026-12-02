@@ -51,10 +51,12 @@ const {
   isShown = false,
   currentConnection = undefined,
   usedBy = [],
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   currentConnection: DbConnection | undefined
   usedBy?: string[]
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -109,7 +111,7 @@ const passwordHelper = computed(() => {
     : t('integrations.password_server_changed_helper')
 })
 
-const isDirty = computed(() => JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
 
 const typeOptions = computed(() =>
   (typesState.value.data ?? []).map((type) => ({ id: type.id, label: type.label })),
@@ -291,6 +293,9 @@ function discardChanges() {
 }
 
 async function save() {
+  if (readOnly) {
+    return
+  }
   saveReset()
 
   if (!validate()) {
@@ -310,15 +315,17 @@ async function save() {
   <NeSideDrawer
     :is-shown="isShown"
     :title="
-      currentConnection
-        ? t('integrations.cards.edit_connection')
-        : t('integrations.cards.create_connection')
+      readOnly
+        ? t('common.details')
+        : currentConnection
+          ? t('integrations.cards.edit_connection')
+          : t('integrations.cards.create_connection')
     "
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form novalidate @submit.prevent="save">
-      <div class="flex flex-col gap-6">
+      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
         <p v-if="currentConnection && usedBy.length" class="text-tertiary-neutral text-sm">
           {{ usedByText }}
         </p>
@@ -402,6 +409,7 @@ async function save() {
           @blur="form.user = form.user.trim()"
         />
         <NeTextInput
+          v-if="!readOnly"
           ref="passwordRef"
           v-model="form.password"
           :label="t('integrations.password')"
@@ -417,7 +425,7 @@ async function save() {
           "
           :disabled="busy"
         />
-        <div class="flex flex-col gap-4">
+        <div v-if="!readOnly" class="flex flex-col gap-4">
           <div class="flex flex-col items-start gap-2">
             <NeButton
               type="button"
@@ -466,15 +474,26 @@ async function save() {
           "
           :description="describeIntegrationError(saveError)"
         />
-      </div>
+      </fieldset>
       <hr class="my-8" />
       <div class="flex justify-end gap-3">
-        <NeButton type="button" kind="tertiary" size="lg" :disabled="saving" @click="requestClose">
-          {{ t('common.cancel') }}
+        <NeButton v-if="readOnly" type="button" kind="primary" size="lg" @click="requestClose">
+          {{ t('common.close') }}
         </NeButton>
-        <NeButton type="submit" kind="primary" size="lg" :disabled="busy" :loading="saving">
-          {{ currentConnection ? t('common.save') : t('common.add') }}
-        </NeButton>
+        <template v-else>
+          <NeButton
+            type="button"
+            kind="tertiary"
+            size="lg"
+            :disabled="saving"
+            @click="requestClose"
+          >
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton type="submit" kind="primary" size="lg" :disabled="busy" :loading="saving">
+            {{ currentConnection ? t('common.save') : t('common.add') }}
+          </NeButton>
+        </template>
       </div>
     </form>
   </NeSideDrawer>

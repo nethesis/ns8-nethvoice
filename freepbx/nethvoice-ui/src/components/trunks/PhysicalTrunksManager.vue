@@ -25,6 +25,7 @@ import {
   faCircleArrowDown,
   faCirclePlus,
   faEthernet,
+  faEye,
   faMagnifyingGlass,
   faPenToSquare,
   faPhone,
@@ -53,7 +54,7 @@ import { canCallThroughTrunks, getCallableLines, getGatewayCallLines } from '@/l
 import { PAGE_SIZES } from '@/lib/common'
 import { useGatewayModels, useGateways } from '@/queries/trunks/gateways'
 import { useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
@@ -98,6 +99,7 @@ const isLoaded = computed(() => !isLoading.value && gatewaysState.value.data !==
 const gateways = computed(() => gatewaysState.value.data ?? [])
 
 const { can, permissions } = usePermissions()
+const readOnly = useSectionReadOnly('trunks')
 
 usePolling(
   () => {
@@ -150,7 +152,7 @@ const isUpdating = useUpdatingIndicator(
     (gatewaysAsyncStatus.value === 'loading' || liveAsyncStatus.value === 'loading'),
 )
 
-const isCreateActionShown = computed(() => !isNoDataEmptyStateShown.value)
+const isCreateActionShown = computed(() => !isNoDataEmptyStateShown.value && !readOnly.value)
 
 const currentLabel = computed(() =>
   currentGateway.value ? getGatewayLabel(currentGateway.value, models.value) : '',
@@ -279,7 +281,13 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
         <p>{{ t('trunks.physical.description_line_1') }}</p>
         <p>{{ t('trunks.physical.description_line_2') }}</p>
       </div>
-      <NeButton kind="primary" size="lg" class="shrink-0" @click="showCreateDrawer">
+      <NeButton
+        v-if="!readOnly"
+        kind="primary"
+        size="lg"
+        class="shrink-0"
+        @click="showCreateDrawer"
+      >
         <template #prefix>
           <FontAwesomeIcon :icon="faCirclePlus" class="h-4 w-4" aria-hidden="true" />
         </template>
@@ -337,7 +345,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
           <p>{{ t('trunks.physical.empty_description_line_1') }}</p>
           <p>{{ t('trunks.physical.empty_description_line_2') }}</p>
         </div>
-        <div class="flex justify-center">
+        <div v-if="!readOnly" class="flex justify-center">
           <NeButton
             :kind="variant === 'admin' ? 'primary' : 'secondary'"
             :size="variant === 'admin' ? 'lg' : 'md'"
@@ -419,7 +427,15 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
                   {{ t('trunks.physical.download') }}
                   <span class="sr-only">{{ getGatewayLabel(item, models) }}</span>
                 </NeButton>
+                <NeButton v-if="readOnly" kind="tertiary" @click="showEditDrawer(item)">
+                  <template #prefix>
+                    <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
+                  </template>
+                  {{ t('common.details') }}
+                  <span class="sr-only">{{ getGatewayLabel(item, models) }}</span>
+                </NeButton>
                 <NeDropdown
+                  v-else
                   :items="getKebabMenuItems(item)"
                   :align-to-right="true"
                   :open-menu-aria-label="
@@ -452,6 +468,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       :is-shown="isShownDrawer"
       :gateway="currentGateway"
       :existing-mac-addresses="existingMacAddresses"
+      :read-only="readOnly"
       @close="isShownDrawer = false"
     />
     <DeleteGatewayModal

@@ -75,7 +75,8 @@
     "enterprise_instance": "Enterprise subscription",
     "superadmin": "Superadmin",
     "limited_access": "Limited access",
-    "advanced_settings": "Advanced settings"
+    "advanced_settings": "Advanced settings",
+    "read_only_access": "Read-only access"
   },
   "login": {
     "username": "Username",
@@ -2374,7 +2375,9 @@
     "setup_pending_description": "The administrator must complete the first configuration before you can use the PBX administration.",
     "check_again": "Check again",
     "section_denied_title": "Section not available",
-    "section_denied_description": "Your account cannot manage the section you tried to open. Ask the administrator to grant you access."
+    "section_denied_description": "Your account cannot manage the section you tried to open. Ask the administrator to grant you access.",
+    "read_only_title": "Read-only access",
+    "read_only_description": "You can view this section, but you cannot change it."
   },
   "system_alerts": {
     "trunk_down_title": "Trunk unreachable",
@@ -2507,7 +2510,10 @@
     "two_factor_reset_description": "Two-factor authentication of {name} has been disabled",
     "cannot_reset_two_factor": "Cannot reset two-factor authentication",
     "grant": "Grant",
-    "revoke": "Revoke"
+    "revoke": "Revoke",
+    "read_only": "Read-only access",
+    "read_only_description": "Only the sections chosen below, which can be viewed but not changed.",
+    "read_only_badge": "Read only"
   },
   "account": {
     "title": "Account settings",

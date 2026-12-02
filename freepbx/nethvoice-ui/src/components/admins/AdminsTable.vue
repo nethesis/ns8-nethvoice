@@ -171,6 +171,14 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
         </NeTableCell>
         <NeTableCell :data-label="t('admin_control.access')">
           <div class="flex flex-wrap gap-1">
+            <NeBadgeV2
+              v-if="admin.readOnly"
+              kind="amber"
+              size="xs"
+              :data-testid="`admin-read-only-badge-${admin.username}`"
+            >
+              {{ t('admin_control.read_only_badge') }}
+            </NeBadgeV2>
             <NeBadgeV2 v-if="isSuperadminAccess(admin.permissions)" kind="indigo" size="xs">
               {{ t('admin_control.superadmin') }}
             </NeBadgeV2>

@@ -16,6 +16,7 @@ import {
   type PhoneFileType,
 } from '@/lib/phones/files'
 import { usePhoneFiles } from '@/queries/phones/modelDetail'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError } from '@/stores/notifications'
 
 const {
@@ -39,6 +40,7 @@ const UPLOAD_LABELS: Record<PhoneFileType, string> = {
 
 const { t } = useI18n()
 const queryCache = useQueryCache()
+const readOnly = useSectionReadOnly('phones')
 const { state, refetch } = usePhoneFiles(fileType)
 const file = ref<File | null>(null)
 const fileIssue = ref('')
@@ -111,6 +113,7 @@ function onSelect(selected: File | File[] | null) {
       @retry="refetch()"
     />
     <NeFileInput
+      v-if="!readOnly"
       v-model="file"
       :label="$t(UPLOAD_LABELS[fileType])"
       :dropzone-label="$t('ne_file_input.drag_and_drop_or_click_to_upload')"

@@ -230,6 +230,26 @@ test.describe('section permissions', () => {
     })
   })
 
+  test('gives a read-only administrator the sections but never the setup nor the access control', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['routes', 'trunks'], 'viewer', ['routes', 'trunks'])
+    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: {} })
+    await page.goto('./trunks')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    const menu = page.getByRole('navigation')
+    await expect(menu.getByRole('link', { name: 'Trunks', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Routes', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Access control' })).toHaveCount(0)
+
+    for (const path of ['./setup', './setup/users', './admin-control']) {
+      await page.goto(path)
+      await expect(page).toHaveURL(/\/nethvoice\/trunks/)
+    }
+  })
+
   test('opens the first allowed section after sign in', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['routes', 'trunks'], 'operator')
     await page.goto('./')

@@ -838,3 +838,60 @@ test.describe('trunks: VoIP, special cases', () => {
     await expect(page).toHaveURL(/\/trunks\/physical$/)
   })
 })
+
+test.describe('trunks: VoIP, read-only access', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockPermissions(mockApi, ['trunks'], 'viewer', ['trunks'])
+  })
+
+  test('shows the trunks and their details without changing them', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/voip')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    const main = page.getByRole('row', { name: /main_trunk/ })
+    await expect(main).toContainText('Online')
+    await expect(page.getByRole('button', { name: 'Create VoIP trunk' })).toHaveCount(0)
+    await expect(main.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
+
+    await main.getByRole('button', { name: 'Details main_trunk' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Details' })
+    await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveValue('account_98765')
+    await expect(drawer.getByRole('textbox', { name: 'Phone number' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Username' })).toBeDisabled()
+    await expect(
+      drawer.getByRole('group', { name: 'Force codec' }).getByRole('checkbox'),
+    ).toBeDisabled()
+    await expect(drawer.getByLabel('Password', { exact: true })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(drawer).toBeHidden()
+    expect(mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')).toHaveLength(0)
+  })
+
+  test('shows the empty state without the create button', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi, { trunks: [], gateways: [], liveState: {} })
+    await page.goto('./trunks/voip')
+
+    await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create VoIP trunk' })).toHaveCount(0)
+  })
+
+  test('keeps the trunks editable for an administrator who can write them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['trunks'], 'operator')
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/voip')
+
+    await expect(page.getByTestId('read-only-notice')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create VoIP trunk' })).toBeVisible()
+    await expect(
+      page.getByRole('row', { name: /main_trunk/ }).getByRole('button', { name: /^Edit/ }),
+    ).toBeVisible()
+  })
+})

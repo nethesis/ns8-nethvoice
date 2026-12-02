@@ -38,6 +38,7 @@ import {
   type ProvisioningFrequency,
 } from '@/lib/phones/defaults'
 import { usePhoneDefaults } from '@/queries/phones/defaults'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
 type ConfigurationField = 'language' | 'toneZone'
@@ -46,6 +47,7 @@ const { t, locale } = useI18n()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
 const { state, refetch } = usePhoneDefaults()
+const readOnly = useSectionReadOnly('phones')
 
 const language = ref('')
 const toneZone = ref('')
@@ -211,7 +213,7 @@ const issueMessage = (field: ConfigurationField) => {
             :options="languageOptions"
             :placeholder="$t('ne_combobox.choose')"
             :invalid-message="issueMessage('language')"
-            :disabled="saving"
+            :disabled="saving || readOnly"
             v-bind="comboboxLabels"
           />
           <NeCombobox
@@ -221,14 +223,14 @@ const issueMessage = (field: ConfigurationField) => {
             :options="toneZoneOptions"
             :placeholder="$t('ne_combobox.choose')"
             :invalid-message="issueMessage('toneZone')"
-            :disabled="saving"
+            :disabled="saving || readOnly"
             v-bind="comboboxLabels"
           />
           <NeRadioSelection
             v-model="provisioningFrequency"
             :label="$t('phones.settings.provisioning_schedule')"
             :options="frequencyOptions"
-            :disabled="saving"
+            :disabled="saving || readOnly"
           >
             <template #tooltip>
               <NeTooltip trigger-event="mouseenter focus">
@@ -256,7 +258,7 @@ const issueMessage = (field: ConfigurationField) => {
             :title="$t('phones.settings.cannot_save_settings')"
             :description="describeError(saveError)"
           />
-          <div>
+          <div v-if="!readOnly">
             <NeButton
               type="submit"
               kind="primary"
@@ -273,7 +275,7 @@ const issueMessage = (field: ConfigurationField) => {
         </form>
       </section>
       <section
-        v-for="kind in ['admin', 'user'] as const"
+        v-for="kind in readOnly ? [] : (['admin', 'user'] as const)"
         :key="kind"
         class="flex flex-col gap-6 border-gray-200 py-8 lg:flex-row dark:border-gray-700"
         :class="kind === 'admin' ? 'border-b' : ''"

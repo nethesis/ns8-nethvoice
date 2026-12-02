@@ -87,6 +87,7 @@ const {
   defaultProfileIds = [],
   doorContext = null,
   storedCheck = null,
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   currentSource: VideoSource | undefined
@@ -95,6 +96,7 @@ const {
   defaultProfileIds?: string[]
   doorContext?: DoorContext | null
   storedCheck?: VideoSourceCheck | null
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -184,7 +186,7 @@ const currentCheck = computed(() =>
   lastCheck.value && lastCheck.value.signature === signature.value ? lastCheck.value.check : null,
 )
 const busy = computed(() => saving.value || testing.value)
-const isDirty = computed(() => JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
 const tlsOnUrl = computed(() => isTlsUrl(form.value.url))
 const tlsRelevant = computed(() => isTlsRelevant(form.value))
 const showQuality = computed(() => hasQualityChoice(form.value.url, streams.value))
@@ -619,7 +621,7 @@ async function save() {
 }
 
 function submit() {
-  if (busy.value) {
+  if (busy.value || readOnly) {
     return
   }
   if (!isEdit.value && step.value === 1) {
@@ -662,287 +664,303 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
 <template>
   <NeSideDrawer
     :is-shown="isShown"
-    :title="isEdit ? t('integrations.video.edit_source') : t('integrations.video.create_source')"
+    :title="
+      readOnly
+        ? t('common.details')
+        : isEdit
+          ? t('integrations.video.edit_source')
+          : t('integrations.video.create_source')
+    "
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form novalidate @submit.prevent="submit">
-      <NeStepper
-        v-if="!isEdit"
-        :total-steps="2"
-        :current-step="step"
-        :step-label="t('integrations.video.step')"
-        class="mb-8"
-      />
-      <div v-show="showStep1" class="flex flex-col gap-6">
-        <NeTextInput
-          ref="nameRef"
-          v-model="form.name"
-          :label="t('integrations.name')"
-          :placeholder="t('integrations.video.name_placeholder')"
-          :helper-text="t('integrations.video.name_helper', { cti })"
-          :invalid-message="issueText('name')"
-          :disabled="busy"
-          @blur="form.name = form.name.trim()"
+      <fieldset :disabled="readOnly" class="min-w-0">
+        <NeStepper
+          v-if="!isEdit"
+          :total-steps="2"
+          :current-step="step"
+          :step-label="t('integrations.video.step')"
+          class="mb-8"
         />
-        <NeInlineNotification
-          v-if="currentSource && form.name.trim() !== currentSource.name"
-          kind="warning"
-          :description="t('integrations.video.rename_warning')"
-        />
-        <NeCombobox
-          ref="extensionRef"
-          v-model="extensionModel"
-          :label="t('integrations.video.extension')"
-          :options="extensionOptions"
-          :placeholder="t('integrations.video.extension_placeholder')"
-          :helper-text="t('integrations.video.extension_helper')"
-          :invalid-message="issueText('extension')"
-          :disabled="busy || extensionsState.status === 'pending'"
-          :optional="!hasDtmfGate"
-          :no-results-label="t('ne_combobox.no_results')"
-          :limited-options-label="t('ne_combobox.limited_options_label')"
-          :no-options-label="t('ne_combobox.no_options_label')"
-          :selected-label="t('ne_combobox.selected')"
-          :user-input-label="t('ne_combobox.user_input_label')"
-          :optional-label="t('common.optional')"
-        />
-        <ProfilesMultiselect
-          ref="profilesRef"
-          v-model="form.profileIds"
-          :profiles="profiles"
-          :helper-text="t('integrations.video.profiles_helper', { cti })"
-          :invalid-message="issueText('profileIds')"
-          :disabled="busy"
-          :loading="profilesState.status === 'pending'"
-        />
-        <NeInlineNotification
-          v-if="profilesState.status === 'error'"
-          kind="error"
-          :title="t('integrations.cannot_load_profiles')"
-          :description="describeError(profilesState.error)"
-        />
-        <NeListbox
-          :model-value="form.deviceType"
-          :label="t('integrations.video.device_type')"
-          :options="deviceTypeOptions"
-          :disabled="busy"
-          :no-options-label="t('ne_combobox.no_options_label')"
-          :optional-label="t('common.optional')"
-          @update:model-value="setDeviceType($event as DeviceType)"
-        />
-        <NeListbox
-          v-if="showQuality"
-          :model-value="form.quality"
-          :label="t('integrations.video.video_quality')"
-          :options="qualityOptions"
-          :placeholder="t('integrations.video.custom_path')"
-          :disabled="busy"
-          :no-options-label="t('ne_combobox.no_options_label')"
-          :optional-label="t('common.optional')"
-          @update:model-value="setQuality($event as StreamQuality)"
-        />
-        <div class="flex flex-col gap-4">
+        <div v-show="showStep1" class="flex flex-col gap-6">
           <NeTextInput
-            ref="urlRef"
-            :model-value="form.url"
-            :label="t('integrations.url')"
-            :placeholder="t('integrations.video.example', { value: urlPlaceholder })"
-            :helper-text="t('integrations.video.url_helper')"
-            :invalid-message="issueText('url')"
+            ref="nameRef"
+            v-model="form.name"
+            :label="t('integrations.name')"
+            :placeholder="t('integrations.video.name_placeholder')"
+            :helper-text="t('integrations.video.name_helper', { cti })"
+            :invalid-message="issueText('name')"
             :disabled="busy"
-            @update:model-value="setUrl(String($event))"
-            @blur="setUrl(form.url.trim())"
-          >
-            <template #tooltip>
-              <NeTooltip trigger-event="mouseenter focus">
-                <template #trigger>
-                  <button
-                    type="button"
-                    class="focus:ring-primary-500 dark:focus:ring-primary-300 inline-flex rounded-sm focus:ring-2 focus:outline-hidden"
-                    :aria-label="t('integrations.video.url_info_label')"
-                  >
-                    <FontAwesomeIcon
-                      :icon="faCircleInfo"
-                      class="text-secondary size-4"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </template>
-                <template #content>{{ t('integrations.video.url_info') }}</template>
-              </NeTooltip>
-            </template>
-          </NeTextInput>
+            @blur="form.name = form.name.trim()"
+          />
           <NeInlineNotification
-            v-if="doorNotice && !doorNotice.registered && !form.url.trim()"
+            v-if="currentSource && form.name.trim() !== currentSource.name"
             kind="warning"
-            :description="t('integrations.video.door_phone_not_registered')"
+            :description="t('integrations.video.rename_warning')"
           />
-          <VideoSourceReachability
-            :url="form.url"
-            :door-phone="form.doorPhone"
-            :active="isShown && !issues.url"
+          <NeCombobox
+            ref="extensionRef"
+            v-model="extensionModel"
+            :label="t('integrations.video.extension')"
+            :options="extensionOptions"
+            :placeholder="t('integrations.video.extension_placeholder')"
+            :helper-text="t('integrations.video.extension_helper')"
+            :invalid-message="issueText('extension')"
+            :disabled="busy || extensionsState.status === 'pending'"
+            :optional="!hasDtmfGate"
+            :no-results-label="t('ne_combobox.no_results')"
+            :limited-options-label="t('ne_combobox.limited_options_label')"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :selected-label="t('ne_combobox.selected')"
+            :user-input-label="t('ne_combobox.user_input_label')"
+            :optional-label="t('common.optional')"
+          />
+          <ProfilesMultiselect
+            ref="profilesRef"
+            v-model="form.profileIds"
+            :profiles="profiles"
+            :helper-text="t('integrations.video.profiles_helper', { cti })"
+            :invalid-message="issueText('profileIds')"
             :disabled="busy"
-            @use-url="setUrl"
+            :loading="profilesState.status === 'pending'"
           />
           <NeInlineNotification
-            v-if="doorNotice?.credentialsGenerated"
-            kind="info"
-            :description="t('integrations.video.credentials_generated')"
+            v-if="profilesState.status === 'error'"
+            kind="error"
+            :title="t('integrations.cannot_load_profiles')"
+            :description="describeError(profilesState.error)"
           />
+          <NeListbox
+            :model-value="form.deviceType"
+            :label="t('integrations.video.device_type')"
+            :options="deviceTypeOptions"
+            :disabled="busy"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :optional-label="t('common.optional')"
+            @update:model-value="setDeviceType($event as DeviceType)"
+          />
+          <NeListbox
+            v-if="showQuality"
+            :model-value="form.quality"
+            :label="t('integrations.video.video_quality')"
+            :options="qualityOptions"
+            :placeholder="t('integrations.video.custom_path')"
+            :disabled="busy"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :optional-label="t('common.optional')"
+            @update:model-value="setQuality($event as StreamQuality)"
+          />
+          <div class="flex flex-col gap-4">
+            <NeTextInput
+              ref="urlRef"
+              :model-value="form.url"
+              :label="t('integrations.url')"
+              :placeholder="t('integrations.video.example', { value: urlPlaceholder })"
+              :helper-text="t('integrations.video.url_helper')"
+              :invalid-message="issueText('url')"
+              :disabled="busy"
+              @update:model-value="setUrl(String($event))"
+              @blur="setUrl(form.url.trim())"
+            >
+              <template #tooltip>
+                <NeTooltip trigger-event="mouseenter focus">
+                  <template #trigger>
+                    <button
+                      type="button"
+                      class="focus:ring-primary-500 dark:focus:ring-primary-300 inline-flex rounded-sm focus:ring-2 focus:outline-hidden"
+                      :aria-label="t('integrations.video.url_info_label')"
+                    >
+                      <FontAwesomeIcon
+                        :icon="faCircleInfo"
+                        class="text-secondary size-4"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </template>
+                  <template #content>{{ t('integrations.video.url_info') }}</template>
+                </NeTooltip>
+              </template>
+            </NeTextInput>
+            <NeInlineNotification
+              v-if="doorNotice && !doorNotice.registered && !form.url.trim()"
+              kind="warning"
+              :description="t('integrations.video.door_phone_not_registered')"
+            />
+            <VideoSourceReachability
+              :url="form.url"
+              :door-phone="form.doorPhone"
+              :active="isShown && !issues.url && !readOnly"
+              :disabled="busy"
+              @use-url="setUrl"
+            />
+            <NeInlineNotification
+              v-if="doorNotice?.credentialsGenerated"
+              kind="info"
+              :description="t('integrations.video.credentials_generated')"
+            />
+            <div
+              v-if="doorAddressToConfirm"
+              ref="doorConfirmRef"
+              tabindex="-1"
+              class="outline-hidden"
+            >
+              <NeInlineNotification
+                kind="warning"
+                :title="t('integrations.video.door_address_unknown')"
+                :description="
+                  t('integrations.video.door_address_confirm_description', {
+                    address: doorAddressToConfirm,
+                  })
+                "
+                :primary-button-label="
+                  t('integrations.video.door_address_confirm', { address: doorAddressToConfirm })
+                "
+                :secondary-button-label="t('integrations.video.door_address_enter_password')"
+                @primary-click="confirmDoorAddress"
+                @secondary-click="enterDoorPassword"
+              />
+            </div>
+            <p v-if="doorAddressConfirmed" role="status" class="flex items-center gap-2 text-sm">
+              <FontAwesomeIcon
+                :icon="faCircleCheck"
+                class="text-icon-enabled size-4"
+                aria-hidden="true"
+              />
+              {{
+                t('integrations.video.door_address_confirmed', { address: doorAddressConfirmed })
+              }}
+            </p>
+          </div>
+          <template v-if="showCredentials">
+            <NeTextInput
+              ref="userRef"
+              v-model="form.user"
+              :label="t('integrations.video.username')"
+              :placeholder="t('integrations.video.username_placeholder')"
+              :invalid-message="issueText('user')"
+              :disabled="busy"
+              optional
+              :optional-label="t('common.optional')"
+              autocomplete="off"
+            />
+            <NeTextInput
+              v-if="!readOnly"
+              ref="passwordRef"
+              v-model="form.password"
+              :label="t('integrations.password')"
+              :helper-text="passwordHelper"
+              :invalid-message="issueText('password')"
+              :disabled="busy"
+              is-password
+              :optional="!form.doorPhone"
+              :optional-label="t('common.optional')"
+              :show-password-label="t('ne_text_input.show_password')"
+              :hide-password-label="t('ne_text_input.hide_password')"
+              autocomplete="new-password"
+            />
+          </template>
+          <div v-if="tlsOnUrl || (isEdit && tlsRelevant)" class="flex flex-col gap-4">
+            <NeCheckbox
+              ref="tlsRef"
+              v-model="form.tlsSkipVerify"
+              :label="t('integrations.video.tls_skip_verify')"
+              :invalid-message="issueText('tlsSkipVerify')"
+              :disabled="busy"
+            >
+              <template #description>{{ t('integrations.video.tls_skip_verify_helper') }}</template>
+            </NeCheckbox>
+            <NeInlineNotification
+              v-if="currentSource?.tlsUnpinned && form.tlsSkipVerify"
+              kind="warning"
+              :description="t('integrations.video.tls_unpinned_description')"
+            />
+          </div>
+          <div v-if="isEdit && !readOnly">
+            <NeButton
+              type="button"
+              kind="secondary"
+              :disabled="busy || !form.url.trim()"
+              :loading="testOrigin === 'button'"
+              @click="testButton"
+            >
+              <template #prefix>
+                <FontAwesomeIcon :icon="faArrowRightArrowLeft" class="size-4" aria-hidden="true" />
+              </template>
+              {{
+                testOrigin === 'button'
+                  ? t('integrations.video.testing_connection')
+                  : t('integrations.video.test_connection')
+              }}
+            </NeButton>
+            <p class="text-tertiary-neutral mt-2 text-sm">
+              {{ t('integrations.video.test_needed') }}
+            </p>
+          </div>
+          <NeInlineNotification
+            v-if="unexpectedTestError"
+            kind="error"
+            :title="t('integrations.video.cannot_test_source')"
+            :description="testErrorText"
+          />
+          <div v-if="shownCheck && (isEdit || !shownCheck.success)" ref="resultRef">
+            <VideoSourceCheckResult
+              :check="shownCheck"
+              :name="form.name.trim()"
+              :tls-skip-verify="form.tlsSkipVerify"
+              :tls-relevant="tlsOnUrl"
+            />
+          </div>
+        </div>
+        <div v-show="showStep2" :class="['flex flex-col gap-6', isEdit ? 'mt-6' : '']">
           <div
-            v-if="doorAddressToConfirm"
-            ref="doorConfirmRef"
+            v-if="!isEdit && shownCheck?.success"
+            ref="step2Ref"
             tabindex="-1"
             class="outline-hidden"
           >
-            <NeInlineNotification
-              kind="warning"
-              :title="t('integrations.video.door_address_unknown')"
-              :description="
-                t('integrations.video.door_address_confirm_description', {
-                  address: doorAddressToConfirm,
-                })
-              "
-              :primary-button-label="
-                t('integrations.video.door_address_confirm', { address: doorAddressToConfirm })
-              "
-              :secondary-button-label="t('integrations.video.door_address_enter_password')"
-              @primary-click="confirmDoorAddress"
-              @secondary-click="enterDoorPassword"
-            />
+            <VideoSourceCheckResult :check="shownCheck" :name="form.name.trim()" show-verified />
           </div>
-          <p v-if="doorAddressConfirmed" role="status" class="flex items-center gap-2 text-sm">
-            <FontAwesomeIcon
-              :icon="faCircleCheck"
-              class="text-icon-enabled size-4"
-              aria-hidden="true"
-            />
-            {{ t('integrations.video.door_address_confirmed', { address: doorAddressConfirmed }) }}
-          </p>
-        </div>
-        <template v-if="showCredentials">
-          <NeTextInput
-            ref="userRef"
-            v-model="form.user"
-            :label="t('integrations.video.username')"
-            :placeholder="t('integrations.video.username_placeholder')"
-            :invalid-message="issueText('user')"
+          <VideoSourceGatesEditor
+            ref="gatesRef"
+            v-model="form.gates"
+            :issues="issues"
+            :relays="relays"
+            :limit="limit"
             :disabled="busy"
-            optional
-            :optional-label="t('common.optional')"
-            autocomplete="off"
+            :cti="cti"
+            @clear-issue="clearIssue"
           />
-          <NeTextInput
-            ref="passwordRef"
-            v-model="form.password"
-            :label="t('integrations.password')"
-            :helper-text="passwordHelper"
-            :invalid-message="issueText('password')"
-            :disabled="busy"
-            is-password
-            :optional="!form.doorPhone"
-            :optional-label="t('common.optional')"
-            :show-password-label="t('ne_text_input.show_password')"
-            :hide-password-label="t('ne_text_input.hide_password')"
-            autocomplete="new-password"
-          />
-        </template>
-        <div v-if="tlsOnUrl || (isEdit && tlsRelevant)" class="flex flex-col gap-4">
-          <NeCheckbox
-            ref="tlsRef"
-            v-model="form.tlsSkipVerify"
-            :label="t('integrations.video.tls_skip_verify')"
-            :invalid-message="issueText('tlsSkipVerify')"
-            :disabled="busy"
-          >
-            <template #description>{{ t('integrations.video.tls_skip_verify_helper') }}</template>
-          </NeCheckbox>
-          <NeInlineNotification
-            v-if="currentSource?.tlsUnpinned && form.tlsSkipVerify"
-            kind="warning"
-            :description="t('integrations.video.tls_unpinned_description')"
-          />
-        </div>
-        <div v-if="isEdit">
-          <NeButton
-            type="button"
-            kind="secondary"
-            :disabled="busy || !form.url.trim()"
-            :loading="testOrigin === 'button'"
-            @click="testButton"
-          >
-            <template #prefix>
-              <FontAwesomeIcon :icon="faArrowRightArrowLeft" class="size-4" aria-hidden="true" />
-            </template>
-            {{
-              testOrigin === 'button'
-                ? t('integrations.video.testing_connection')
-                : t('integrations.video.test_connection')
-            }}
-          </NeButton>
-          <p class="text-tertiary-neutral mt-2 text-sm">
-            {{ t('integrations.video.test_needed') }}
-          </p>
+          <div v-if="!isEdit && !tlsOnUrl && tlsRelevant">
+            <NeCheckbox
+              v-model="form.tlsSkipVerify"
+              :label="t('integrations.video.tls_skip_verify')"
+              :invalid-message="issueText('tlsSkipVerify')"
+              :disabled="busy"
+            >
+              <template #description>{{ t('integrations.video.tls_skip_verify_helper') }}</template>
+            </NeCheckbox>
+          </div>
         </div>
         <NeInlineNotification
-          v-if="unexpectedTestError"
+          v-if="saveFailed"
           kind="error"
-          :title="t('integrations.video.cannot_test_source')"
-          :description="testErrorText"
+          class="mt-6"
+          :title="
+            isEdit
+              ? t('integrations.video.cannot_save_source')
+              : t('integrations.video.cannot_create_source')
+          "
+          :description="saveMessage ? issueTextOf(saveMessage) : describeError(saveError)"
         />
-        <div v-if="shownCheck && (isEdit || !shownCheck.success)" ref="resultRef">
-          <VideoSourceCheckResult
-            :check="shownCheck"
-            :name="form.name.trim()"
-            :tls-skip-verify="form.tlsSkipVerify"
-            :tls-relevant="tlsOnUrl"
-          />
-        </div>
-      </div>
-      <div v-show="showStep2" :class="['flex flex-col gap-6', isEdit ? 'mt-6' : '']">
-        <div
-          v-if="!isEdit && shownCheck?.success"
-          ref="step2Ref"
-          tabindex="-1"
-          class="outline-hidden"
-        >
-          <VideoSourceCheckResult :check="shownCheck" :name="form.name.trim()" show-verified />
-        </div>
-        <VideoSourceGatesEditor
-          ref="gatesRef"
-          v-model="form.gates"
-          :issues="issues"
-          :relays="relays"
-          :limit="limit"
-          :disabled="busy"
-          :cti="cti"
-          @clear-issue="clearIssue"
-        />
-        <div v-if="!isEdit && !tlsOnUrl && tlsRelevant">
-          <NeCheckbox
-            v-model="form.tlsSkipVerify"
-            :label="t('integrations.video.tls_skip_verify')"
-            :invalid-message="issueText('tlsSkipVerify')"
-            :disabled="busy"
-          >
-            <template #description>{{ t('integrations.video.tls_skip_verify_helper') }}</template>
-          </NeCheckbox>
-        </div>
-      </div>
-      <NeInlineNotification
-        v-if="saveFailed"
-        kind="error"
-        class="mt-6"
-        :title="
-          isEdit
-            ? t('integrations.video.cannot_save_source')
-            : t('integrations.video.cannot_create_source')
-        "
-        :description="saveMessage ? issueTextOf(saveMessage) : describeError(saveError)"
-      />
+      </fieldset>
       <hr class="my-8" />
-      <div class="flex justify-end gap-3">
+      <div v-if="readOnly" class="flex justify-end">
+        <NeButton type="button" kind="primary" size="lg" @click="requestClose">
+          {{ t('common.close') }}
+        </NeButton>
+      </div>
+      <div v-else class="flex justify-end gap-3">
         <NeButton
           v-if="!isEdit && step === 2"
           type="button"

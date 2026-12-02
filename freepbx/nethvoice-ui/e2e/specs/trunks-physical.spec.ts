@@ -618,3 +618,34 @@ test.describe('trunks: physical', () => {
     await expect(page.getByRole('heading', { name: 'Create physical trunk' })).toBeHidden()
   })
 })
+
+test.describe('trunks: physical, read-only access', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockPermissions(mockApi, ['trunks'], 'viewer', ['trunks'])
+  })
+
+  test('shows the gateways and their details without changing them', async ({ page, mockApi }) => {
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/physical')
+
+    await expect(page.getByTestId('read-only-notice')).toBeVisible()
+    const patton = page.getByRole('row', { name: /TRINITY ISDN 2 Porte/ })
+    await expect(patton).toContainText('192.168.10.20')
+    await expect(page.getByRole('button', { name: 'Create physical trunk' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
+    await expect(patton.getByRole('button', { name: /^Download configuration/ })).toBeVisible()
+
+    await patton.getByRole('button', { name: /^Details/ }).click()
+    const drawer = page.getByRole('dialog', { name: 'Details' })
+    await expect(drawer.getByRole('textbox', { name: 'MAC address' })).toHaveValue(
+      '00:A0:BA:0B:1C:DD',
+    )
+    await expect(drawer.getByRole('textbox', { name: 'MAC address' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).toBeDisabled()
+    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(drawer).toBeHidden()
+    expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(0)
+  })
+})

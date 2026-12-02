@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
 import { GROUP_MEMBERS, GROUPS, PBX_USERS, USER_GROUPS } from './groups-data'
 
 const mockGroups = (mockApi: MockApi, groups = GROUPS) =>
@@ -79,6 +79,34 @@ test.describe('groups', () => {
     await expect(page.getByText('No groups configured')).toBeVisible()
     await page.getByRole('button', { name: 'Create group' }).click()
     await expect(page.getByRole('heading', { name: 'Create group', exact: true })).toBeVisible()
+  })
+
+  test('shows the groups to a read-only administrator without changing them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['users'], 'viewer', ['users'])
+    mockGroups(mockApi)
+    await page.goto('./users/groups')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(rows(page)).toHaveCount(3)
+    await expect(rows(page).nth(1)).toContainText('a.miller, b.smith')
+    await expect(page.getByRole('button', { name: 'Create group' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Sales actions' })).toHaveCount(0)
+  })
+
+  test('shows the empty state without the create button to a read-only administrator', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['users'], 'viewer', ['users'])
+    mockGroups(mockApi, [])
+    await page.goto('./users/groups')
+
+    await expect(page.getByText('No groups configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create group' })).toHaveCount(0)
   })
 
   test('shows a load error and retries', async ({ page, mockApi }) => {

@@ -2194,4 +2194,35 @@ test.describe('integrations: phonebook', () => {
     await expect(sourceRow(page, 'CRM contacts')).toContainText('Today at 10:00 AM')
     expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/syncnow/:id')).toHaveLength(2)
   })
+
+  test('shows the sources and the imports to a read-only administrator without write controls', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
+    await page.goto('./integrations/phonebook')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(sourcesGrid(page).getByRole('row')).toHaveCount(6)
+    await expect(importsGrid(page).getByRole('row')).toHaveCount(4)
+    await expect(cells(page, 'CRM contacts')).toContainText(['CRM contacts', 'MySQL', 'Everyone'])
+    await expect(page.getByRole('button', { name: 'Create phonebook source' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Import contacts' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Details CRM contacts' }).click()
+    const details = page.getByRole('dialog', { name: 'Details' })
+    await expect(field(page, 'Address')).toHaveValue('crm-db.example.com')
+    await expect(field(page, 'Address')).toBeDisabled()
+    await expect(field(page, 'Query')).toHaveValue('SELECT * FROM contacts')
+    await expect(field(page, 'Query')).toBeDisabled()
+    await expect(details.getByLabel('Password')).toHaveCount(0)
+    await expect(details.getByRole('checkbox', { name: 'Enabled' })).toBeDisabled()
+    await expect(details.getByRole('button', { name: 'Show preview' })).toHaveCount(0)
+    await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await details.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(details).toBeHidden()
+    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
+  })
 })

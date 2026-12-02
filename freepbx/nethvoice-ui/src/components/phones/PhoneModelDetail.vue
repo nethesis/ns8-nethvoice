@@ -35,6 +35,7 @@ import {
   faFloppyDisk,
 } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
+import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
 import { isApiError } from '@/lib/api/errors'
 import ModelFileField from './ModelFileField.vue'
 import ModelTemplateField from './ModelTemplateField.vue'
@@ -60,7 +61,7 @@ import {
 } from '@/lib/phones/modelSettings'
 import { usePhoneDefaults } from '@/queries/phones/defaults'
 import { usePhoneModel } from '@/queries/phones/modelDetail'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
 const { modelName } = defineProps<{ modelName: string }>()
@@ -74,6 +75,7 @@ const notificationsStore = useNotificationsStore()
 const { state: modelState, refetch: refetchModel } = usePhoneModel(() => modelName)
 const { state: defaultsState, refetch: refetchDefaults } = usePhoneDefaults()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('phones')
 
 const initialForm = ref<ModelVariables>({})
 const form = ref<ModelVariables>({})
@@ -293,6 +295,7 @@ function onReset() {
       </template>
       {{ $t('phones.tab_models') }}
     </NeButton>
+    <ReadOnlyNotice v-if="readOnly" class="mb-6" />
     <NeEmptyState
       v-if="isModelNotFound"
       :title="$t('phones.models.model_not_found')"
@@ -316,7 +319,11 @@ function onReset() {
     <template v-if="!isModelNotFound && !loading && isContentShown && model">
       <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <NeHeading tag="h3">{{ model.displayName }}</NeHeading>
-        <NeButton v-if="!model.custom" kind="tertiary" @click="isShownResetModal = true">
+        <NeButton
+          v-if="!model.custom && !readOnly"
+          kind="tertiary"
+          @click="isShownResetModal = true"
+        >
           <template #prefix>
             <FontAwesomeIcon :icon="faArrowRotateLeft" class="size-4" aria-hidden="true" />
           </template>
@@ -358,10 +365,11 @@ function onReset() {
               />
             </button>
           </h5>
-          <div
+          <fieldset
             v-if="openSections.includes(section.id)"
             :id="`model-section-${section.id}`"
-            class="px-6 pt-2 pb-6"
+            :disabled="readOnly"
+            class="min-w-0 px-6 pt-2 pb-6"
           >
             <div v-if="section.keys" class="flex flex-col gap-4">
               <div
@@ -440,7 +448,7 @@ function onReset() {
                 />
               </template>
             </div>
-          </div>
+          </fieldset>
         </section>
         <NeInlineNotification
           v-if="saveError"
@@ -448,7 +456,7 @@ function onReset() {
           :title="$t('phones.models.cannot_save_model')"
           :description="describeError(saveError)"
         />
-        <div class="flex flex-wrap gap-4">
+        <div v-if="!readOnly" class="flex flex-wrap gap-4">
           <NeButton type="submit" kind="primary" :loading="saving" :disabled="saving || !isDirty">
             <template #prefix>
               <FontAwesomeIcon :icon="faFloppyDisk" class="size-4" aria-hidden="true" />

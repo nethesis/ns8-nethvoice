@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
 import { PBX_USERS } from './groups-data'
 import { PROFILES, rawProfile } from './profiles-data'
 
@@ -46,6 +46,33 @@ test.describe('profiles', () => {
     await expect(card(page, 4)).toContainText('Sales team')
     await expect(card(page, 1).getByRole('button', { name: 'Duplicate Base' })).toBeVisible()
     await expect(card(page, 4).getByRole('button', { name: 'Sales team actions' })).toBeVisible()
+  })
+
+  test('shows the profiles to a read-only administrator without changing them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['users'], 'viewer', ['users'])
+    mockProfiles(mockApi)
+    await page.goto('./users/profiles')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(card(page, 4)).toContainText('Sales team')
+    await expect(page.getByRole('button', { name: 'Create profile' })).toHaveCount(0)
+    await expect(card(page, 1).getByRole('button', { name: 'Duplicate Base' })).toHaveCount(0)
+    await expect(card(page, 4).getByRole('button', { name: 'Sales team actions' })).toHaveCount(0)
+    await expect(card(page, 2).getByRole('button', { name: 'Edit Standard' })).toHaveCount(0)
+
+    await card(page, 2).getByRole('button', { name: 'Details Standard' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Details' })
+    await expect(drawer.getByRole('combobox', { name: 'Assign users' })).toBeDisabled()
+    await expect(drawer.getByRole('checkbox').first()).toBeVisible()
+    for (const toggle of await drawer.getByRole('checkbox').all()) {
+      await expect(toggle).toBeDisabled()
+    }
+    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await drawer.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await expect(drawer).toBeHidden()
   })
 
   test('opens the users of a profile from its counter', async ({ page, mockApi }) => {

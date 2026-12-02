@@ -41,9 +41,11 @@ import {
   type Group,
 } from '@/lib/groups/groups'
 import { useGroups } from '@/queries/groups/groups'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { useUsers } from '@/queries/users/users'
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('users')
 const { state: groupsState, refetch: refetchGroups } = useGroups()
 const { state: usersState, refetch: refetchUsers } = useUsers()
 
@@ -164,7 +166,7 @@ function reload() {
       :icon="faUsers"
       class="bg-elevation-2"
     >
-      <NeButton kind="primary" @click="showCreateGroupDrawer">
+      <NeButton v-if="!readOnly" kind="primary" @click="showCreateGroupDrawer">
         <template #prefix>
           <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
         </template>
@@ -177,6 +179,7 @@ function reload() {
           {{ t('groups.description_line_1') }}<br />{{ t('groups.description_line_2') }}
         </p>
         <NeButton
+          v-if="!readOnly"
           kind="primary"
           class="mt-2 justify-self-start sm:mt-0"
           :disabled="loading"
@@ -217,13 +220,13 @@ function reload() {
         :aria-label="t('users.tab_groups')"
         card-breakpoint="md"
         :loading="loading"
-        :skeleton-columns="3"
+        :skeleton-columns="readOnly ? 2 : 3"
         :skeleton-rows="7"
       >
         <NeTableHead>
           <NeTableHeadCell>{{ t('groups.group') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('groups.users') }}</NeTableHeadCell>
-          <NeTableHeadCell>
+          <NeTableHeadCell v-if="!readOnly">
             <span class="sr-only">{{ t('common.actions') }}</span>
           </NeTableHeadCell>
         </NeTableHead>
@@ -273,7 +276,7 @@ function reload() {
                 </NeTooltip>
               </div>
             </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
+            <NeTableCell v-if="!readOnly" :data-label="t('common.actions')">
               <div class="-ml-2.5 flex gap-1 md:ml-0 md:justify-end">
                 <NeButton kind="tertiary" @click="showEditGroupDrawer(group)">
                   <template #prefix>

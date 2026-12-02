@@ -8,7 +8,7 @@ import { usePermissions } from '@/queries/permissions/me'
 
 export const useAccountRole = () => {
   const { t } = useI18n()
-  const { isSuperadmin, permissions } = usePermissions()
+  const { isSuperadmin, isReadOnlyAdmin, permissions } = usePermissions()
 
   return computed(() => {
     if (isSuperadmin.value) {
@@ -16,6 +16,9 @@ export const useAccountRole = () => {
     }
     if (permissions.value.length === 0) {
       return ''
+    }
+    if (isReadOnlyAdmin.value) {
+      return t('shell.read_only_access')
     }
     return SECTIONS.every((section) => permissions.value.includes(section))
       ? t('shell.administrator')

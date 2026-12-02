@@ -25,6 +25,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faCirclePlus,
+  faEye,
   faLock,
   faMagnifyingGlass,
   faNetworkWired,
@@ -56,7 +57,7 @@ import {
 import { PAGE_SIZES } from '@/lib/common'
 import { useTrunkProviders, useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
 import { useGateways } from '@/queries/trunks/gateways'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { usePolling } from '@/composables/usePolling'
@@ -78,6 +79,7 @@ const {
 } = useTrunksLiveState()
 
 const { can, permissions } = usePermissions()
+const readOnly = useSectionReadOnly('trunks')
 
 const canCallTrunks = computed(() => canCallThroughTrunks(permissions.value))
 
@@ -140,7 +142,7 @@ const isTableShown = computed(
   () => isLoading.value || (isLoaded.value && filteredTrunks.value.length > 0),
 )
 
-const isCreateActionShown = computed(() => !isNoDataEmptyStateShown.value)
+const isCreateActionShown = computed(() => !isNoDataEmptyStateShown.value && !readOnly.value)
 
 const isUpdating = useUpdatingIndicator(
   () =>
@@ -262,7 +264,13 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
         <p>{{ t('trunks.voip.description_line_1') }}</p>
         <p>{{ t('trunks.voip.description_line_2') }}</p>
       </div>
-      <NeButton kind="primary" size="lg" class="shrink-0" @click="showCreateDrawer">
+      <NeButton
+        v-if="!readOnly"
+        kind="primary"
+        size="lg"
+        class="shrink-0"
+        @click="showCreateDrawer"
+      >
         <template #prefix>
           <FontAwesomeIcon :icon="faCirclePlus" class="h-4 w-4" aria-hidden="true" />
         </template>
@@ -326,7 +334,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
           <p>{{ t('trunks.voip.empty_description_line_1') }}</p>
           <p>{{ t('trunks.voip.empty_description_line_2') }}</p>
         </div>
-        <div class="flex justify-center">
+        <div v-if="!readOnly" class="flex justify-center">
           <NeButton
             :kind="variant === 'admin' ? 'primary' : 'secondary'"
             :size="variant === 'admin' ? 'lg' : 'md'"
@@ -428,6 +436,15 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
                   <template #content>{{ getReadOnlyReason(item) }}</template>
                 </NeTooltip>
               </div>
+              <div v-else-if="readOnly" class="-ml-2.5 flex 2xl:ml-0 2xl:justify-end">
+                <NeButton kind="tertiary" @click="showEditDrawer(item)">
+                  <template #prefix>
+                    <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
+                  </template>
+                  {{ t('common.details') }}
+                  <span class="sr-only">{{ item.name }}</span>
+                </NeButton>
+              </div>
               <div v-else class="-ml-2.5 flex gap-2 2xl:ml-0 2xl:justify-end">
                 <NeButton kind="tertiary" @click="showEditDrawer(item)">
                   <template #prefix>
@@ -467,6 +484,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       :is-shown="isShownDrawer"
       :trunk="currentTrunk"
       :existing-names="existingNames"
+      :read-only="readOnly"
       @close="isShownDrawer = false"
     />
     <DeleteVoipTrunkModal

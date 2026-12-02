@@ -49,11 +49,13 @@ import {
 } from '@/lib/integrations/parameterizedUrls'
 import { useProfileOptions } from '@/queries/integrations/lookups'
 import { useParameterizedUrls } from '@/queries/integrations/parameterizedUrls'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 type DrawerMode = 'create' | 'edit' | 'duplicate'
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('integrations')
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state, refetch } = useParameterizedUrls()
 const { state: profilesState } = useProfileOptions()
@@ -173,7 +175,7 @@ function deleteCurrentUrl() {
         }}
       </p>
       <NeTooltip
-        v-if="allProfilesBound && state.status === 'success'"
+        v-if="!readOnly && allProfilesBound && state.status === 'success'"
         trigger-event="mouseenter focus"
         placement="top"
         tabindex="0"
@@ -191,7 +193,7 @@ function deleteCurrentUrl() {
         <template #content>{{ t('integrations.param_urls.all_profiles_used') }}</template>
       </NeTooltip>
       <NeButton
-        v-else
+        v-else-if="!readOnly"
         kind="primary"
         size="lg"
         :disabled="state.status !== 'success'"
@@ -239,7 +241,7 @@ function deleteCurrentUrl() {
         :icon="faLink"
         class="elevation-0"
       >
-        <NeButton kind="primary" size="lg" @click="showDrawer('create')">
+        <NeButton v-if="!readOnly" kind="primary" size="lg" @click="showDrawer('create')">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -268,7 +270,7 @@ function deleteCurrentUrl() {
         :aria-label="t('integrations.tab_parameterized_urls')"
         card-breakpoint="xl"
         :loading="isLoading"
-        :skeleton-columns="5"
+        :skeleton-columns="readOnly ? 4 : 5"
         :skeleton-rows="5"
       >
         <NeTableHead>
@@ -276,7 +278,7 @@ function deleteCurrentUrl() {
           <NeTableHeadCell>{{ t('integrations.url') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.param_urls.profile') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.param_urls.calls') }}</NeTableHeadCell>
-          <NeTableHeadCell>
+          <NeTableHeadCell v-if="!readOnly">
             <span class="sr-only">{{ t('common.actions') }}</span>
           </NeTableHeadCell>
         </NeTableHead>
@@ -294,7 +296,7 @@ function deleteCurrentUrl() {
             <NeTableCell :data-label="t('integrations.param_urls.calls')">
               {{ describeCalls(item) }}
             </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
+            <NeTableCell v-if="!readOnly" :data-label="t('common.actions')">
               <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
                 <NeButton kind="tertiary" @click="showDrawer('edit', item)">
                   <template #prefix>

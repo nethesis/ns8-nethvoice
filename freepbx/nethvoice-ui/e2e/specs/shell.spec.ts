@@ -227,6 +227,22 @@ test.describe('shell', () => {
     })
   }
 
+  test('shows the read-only access in the account menu', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['dashboard', 'users'], 'viewer', ['dashboard', 'users'])
+    await page.goto('./dashboard')
+
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+    await expect(page.getByTestId('account-role')).toHaveText('Read-only access')
+  })
+
+  test('keeps limited access when only some sections are read-only', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['dashboard', 'users'], 'viewer', ['users'])
+    await page.goto('./dashboard')
+
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+    await expect(page.getByTestId('account-role')).toHaveText('Limited access')
+  })
+
   test('switches the theme from the account menu', async ({ page }) => {
     await page.goto('./dashboard')
     const html = page.locator('html')

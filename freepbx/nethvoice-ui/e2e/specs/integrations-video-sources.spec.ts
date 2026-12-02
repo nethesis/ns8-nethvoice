@@ -1250,4 +1250,42 @@ test.describe('integrations: video sources', () => {
       door_phone: '0C-38-3E-32-7C-01',
     })
   })
+
+  test('shows the sources to a read-only administrator without testing or changing them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
+    await page.goto('./integrations/video-sources')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(grid(page).getByRole('row')).toHaveCount(4)
+    await expect(row(page, 'Main entrance')).toContainText('Main gate, Pedestrian gate')
+    await expect(grid(page).getByRole('row').nth(0).getByRole('columnheader')).toHaveText([
+      'Name',
+      'Extension',
+      'Gates',
+      'Profiles',
+      'Actions',
+    ])
+    await expect(page.getByRole('button', { name: 'Create video source' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create from a door phone' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Status' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Details Warehouse' }).click()
+    const details = page.getByRole('dialog', { name: 'Details' })
+    await expect(details.getByRole('textbox', { name: 'URL' })).toHaveValue(WAREHOUSE_URL)
+    await expect(details.getByRole('textbox', { name: 'URL' })).toBeDisabled()
+    await expect(details.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled()
+    await expect(details.getByLabel('Password')).toHaveCount(0)
+    await expect(details.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
+    await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await details.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(details).toBeHidden()
+
+    expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/streaming/reachability')).toHaveLength(0)
+  })
 })

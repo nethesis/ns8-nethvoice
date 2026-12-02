@@ -587,4 +587,38 @@ test.describe('integrations: parameterized URLs', () => {
     await expect(nameField(page)).toHaveValue('CRM contact')
     await expect(urlField(page)).toHaveValue(CRM)
   })
+
+  test('shows the URLs to a read-only administrator without write controls', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
+    await page.goto('./integrations/parameterized-urls')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    const rows = grid(page).getByRole('row')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.nth(0).getByRole('columnheader')).toHaveText([
+      'Name',
+      'URL',
+      'Profile',
+      'Calls',
+    ])
+    await expect(rows.nth(1)).toContainText('CRM contact')
+    await expect(page.getByRole('button', { name: 'Create parameterized URL' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
+  })
+
+  test('shows the empty state without the create button to a read-only administrator', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
+    mockApi.on('GET', '/freepbx/rest/cti/paramurls', { json: [] })
+    await page.goto('./integrations/parameterized-urls')
+
+    await expect(page.getByText('No parameterized URLs configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create parameterized URL' })).toHaveCount(0)
+  })
 })

@@ -651,4 +651,41 @@ test.describe('physical phones: models', () => {
       ).toContainText(EDITED_LABEL)
     })
   })
+
+  test('shows the models and their settings to a read-only administrator without changing them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['phones'], 'viewer', ['phones'])
+    mockStoredModel(mockPhonesApi(mockApi), {
+      name: 'yealink-T46',
+      display_name: 'Yealink T46',
+      variables: MODEL_VARIABLES,
+    })
+    await page.goto('./phones/models')
+
+    await expect(page.getByTestId('read-only-notice')).toBeVisible()
+    await expect(page.getByRole('row', { name: /Reception desk/ })).toContainText('Custom')
+    await expect(page.getByRole('button', { name: 'Create model' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of model/ })).toHaveCount(0)
+
+    await page
+      .getByRole('row', { name: /Yealink T46/ })
+      .getByRole('button', { name: 'Details Yealink T46' })
+      .click()
+    await expect(page.getByRole('heading', { name: 'Yealink T46' })).toBeVisible()
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Discard changes' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Reset to original settings' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Display and ringtone' }).click()
+    await expect(page.getByRole('combobox', { name: 'Ringtone' })).toBeDisabled()
+    await expect(page.getByRole('combobox', { name: 'Ringtone' })).toHaveValue(/2/)
+    await page.getByRole('button', { name: 'Preferences' }).click()
+    await expect(page.getByRole('textbox', { name: 'NTP server address' })).toBeDisabled()
+    await expect(page.getByText('Upload firmware', { exact: true })).toHaveCount(0)
+    expect(mockApi.callsTo('PATCH', `${TANCREDI}/models/:id`)).toEqual([])
+  })
 })
