@@ -627,7 +627,7 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
     await expect(
       page.getByText(
-        'Outbound calls need at least one VoIP trunk. Create one in the VoIP trunks step.',
+        'Outbound calls need at least one VoIP trunk. Create one in the VoIP tab of the Trunks step.',
       ),
     ).toBeVisible()
     const row = page

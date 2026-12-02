@@ -2037,7 +2037,7 @@
       "title": "Outbound routes",
       "description_line_1": "Review the outbound routes created for your country and the available VoIP trunks.",
       "description_line_2": "Calls use the trunks of each route from top to bottom.",
-      "no_voip_trunks_description": "Outbound calls need at least one VoIP trunk. Create one in the VoIP trunks step."
+      "no_voip_trunks_description": "Outbound calls need at least one VoIP trunk. Create one in the VoIP tab of the Trunks step."
     },
     "summary": {
       "title": "Summary",
