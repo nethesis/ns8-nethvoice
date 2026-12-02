@@ -7,6 +7,7 @@ require $root.'/lib/JsonResponse.php';
 require $root.'/lib/AuthMiddleware.php';
 $db=new PDO(getenv('M0_TEST_DSN').';dbname=asterisk','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $db->exec('CREATE TABLE IF NOT EXISTS ampusers (username VARCHAR(100) PRIMARY KEY,password_sha1 VARCHAR(100),sections VARCHAR(100))');
+$db->exec('CREATE TABLE IF NOT EXISTS rest_domain_admins (username VARCHAR(190) PRIMARY KEY,domain VARCHAR(255) NOT NULL,created_at DATETIME NOT NULL,synced_at DATETIME NULL,key_issued_at DATETIME NULL)');
 $q=$db->prepare('INSERT INTO ampusers VALUES (?,?,?) ON DUPLICATE KEY UPDATE password_sha1=VALUES(password_sha1),sections=VALUES(sections)');
 $q->execute(['http-admin','synthetic-password-hash','*']);
 $q->execute(['http-viewer','synthetic-viewer-hash','devices']);
