@@ -1978,8 +1978,25 @@
       "cannot_copy": "Cannot copy API key",
       "cannot_copy_description": "The browser did not allow copying. Copy the key shown above, then close.",
       "key_created_warning_title": "You won't see this key again",
-      "key_created_warning_description": "For security, the full key is shown only once. If you lose it, revoke it and create a new one."
-    }
+      "key_created_warning_description": "For security, the full key is shown only once. If you lose it, revoke it and create a new one.",
+      "write_not_allowed": "Your access is read-only, so you can create only read-only keys"
+    },
+    "title": "Settings",
+    "description": "General settings of the PBX, which apply to the whole system.",
+    "advanced_settings": "Advanced settings",
+    "pbx_language": "PBX language",
+    "pbx_language_description": "Language of the system prompts and automated voice messages. It also sets the call tones, such as the ringback tone.",
+    "language": "Language",
+    "language_required": "Choose a language",
+    "language_saved": "PBX language saved",
+    "language_saved_description": "System prompts and voice messages are now in {language}",
+    "cannot_retrieve_language": "Cannot retrieve PBX language",
+    "pbx_country": "PBX country",
+    "pbx_country_description": "Country used to generate the default outbound routes. It is chosen when they are created and cannot be changed afterwards, so the existing routes stay as they are.",
+    "country": "Country",
+    "country_not_set": "Not set",
+    "country_not_set_description": "There are no default outbound routes yet. Choose the country when you create them in Routes.",
+    "cannot_retrieve_country": "Cannot retrieve PBX country"
   },
   "setup": {
     "progress": "Setup progress",

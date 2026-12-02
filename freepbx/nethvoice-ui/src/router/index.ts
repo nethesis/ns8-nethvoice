@@ -116,7 +116,13 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'integrations.title', section: 'integrations' },
   },
   { path: '/settings/api-keys', redirect: { name: 'account', params: { tab: 'api-keys' } } },
-  { path: '/settings/:pathMatch(.*)*', redirect: { name: 'account' } },
+  {
+    path: '/settings',
+    name: 'settings',
+    component: () => import('@/views/SettingsView.vue'),
+    meta: { titleKey: 'settings.title', section: SUPERADMIN },
+  },
+  { path: '/settings/:pathMatch(.*)+', redirect: { name: 'settings' } },
   {
     path: '/account/:tab(general|api-keys)?',
     name: 'account',

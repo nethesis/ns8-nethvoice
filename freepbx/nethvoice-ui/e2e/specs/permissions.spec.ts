@@ -20,14 +20,14 @@ test.describe('section permissions', () => {
     mockApi.allowUnmockedCalls()
   })
 
-  test('shows every section and the legacy links to superadmin', async ({ page }) => {
+  test('shows every section, the settings and the legacy links to superadmin', async ({ page }) => {
     await page.goto('./dashboard')
     const menu = page.getByRole('navigation')
 
     for (const section of MENU_SECTIONS) {
       await expect(menu.getByRole('link', { name: section, exact: true }).first()).toBeVisible()
     }
-    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
+    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Advanced settings' })).toBeVisible()
@@ -149,7 +149,10 @@ test.describe('section permissions', () => {
       await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
     })
 
-    test('opens the API keys of the account instead of the settings', async ({ page, mockApi }) => {
+    test('opens the API keys of the account and keeps the settings out of reach', async ({
+      page,
+      mockApi,
+    }) => {
       mockApi.on('GET', '/freepbx/rest/me/api-keys', { json: { api_keys: [] } })
       await page.goto('./settings/api-keys')
 
@@ -159,10 +162,7 @@ test.describe('section permissions', () => {
 
       for (const path of ['./settings', './settings/general']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
-        await expect(
-          page.getByRole('heading', { name: 'Account settings', level: 1 }),
-        ).toBeVisible()
+        await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
       }
       expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
     })

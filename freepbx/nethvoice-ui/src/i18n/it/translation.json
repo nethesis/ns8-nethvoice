@@ -1978,8 +1978,25 @@
       "cannot_copy": "Impossibile copiare l'API key",
       "cannot_copy_description": "Il browser non ha consentito la copia. Copia la key mostrata sopra, poi chiudi.",
       "key_created_warning_title": "Non vedrai più questa key",
-      "key_created_warning_description": "Per sicurezza, la key completa viene mostrata una sola volta. Se la perdi, revocala e creane una nuova."
-    }
+      "key_created_warning_description": "Per sicurezza, la key completa viene mostrata una sola volta. Se la perdi, revocala e creane una nuova.",
+      "write_not_allowed": "Il tuo accesso è in sola lettura, quindi puoi creare solo key in sola lettura"
+    },
+    "title": "Impostazioni",
+    "description": "Impostazioni generali del centralino, valide per tutto il sistema.",
+    "advanced_settings": "Impostazioni avanzate",
+    "pbx_language": "Lingua del centralino",
+    "pbx_language_description": "Lingua dei messaggi di sistema e dei messaggi vocali automatici. Imposta anche i toni di chiamata, come il tono di libero.",
+    "language": "Lingua",
+    "language_required": "Scegli una lingua",
+    "language_saved": "Lingua del centralino salvata",
+    "language_saved_description": "I messaggi di sistema e i messaggi vocali ora sono in {language}",
+    "cannot_retrieve_language": "Impossibile recuperare la lingua del centralino",
+    "pbx_country": "Paese del centralino",
+    "pbx_country_description": "Paese usato per generare le rotte in uscita predefinite. Si sceglie quando vengono create e non si può cambiare in seguito, così le rotte esistenti restano invariate.",
+    "country": "Paese",
+    "country_not_set": "Non impostato",
+    "country_not_set_description": "Non ci sono ancora rotte in uscita predefinite. Scegli il paese quando le crei in Rotte.",
+    "cannot_retrieve_country": "Impossibile recuperare il paese del centralino"
   },
   "setup": {
     "progress": "Avanzamento della configurazione",
