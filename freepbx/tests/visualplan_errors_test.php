@@ -10,7 +10,7 @@ $start = strpos($source, '// INITIALIZE DRAW2D OBJECT COMPONENTS');
 eval(substr($source, $start, strpos($source, '// START HANDLING REQUESTS') - $start));
 $start = strpos($source, '// START HANDLING REQUESTS');
 $handleRequests = substr($source, $start, strpos($source, 'function nethvplan_splitIncomingId(') - $start);
-$translation = substr(file_get_contents($directory . '/i18n/en.js'), 0, -1);
+$translation = rtrim(file_get_contents($directory . '/i18n/en.js'), "; \t\r\n");
 $langArray = json_decode(explode('=', $translation, 2)[1], true, 512, JSON_THROW_ON_ERROR);
 $log = tempnam(sys_get_temp_dir(), 'visualplan-errors-');
 ini_set('error_log', $log);

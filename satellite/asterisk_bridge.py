@@ -1,4 +1,5 @@
 import asyncio
+from voice_agent.drain import admit_work
 import logging
 import aiohttp
 import json
@@ -6,6 +7,7 @@ import os
 from deepgram_connector import DeepgramConnector
 
 logger = logging.getLogger("asterisk_bridge")
+ARI_CLEANUP_TIMEOUT = 3
 
 # Satellite names its helper channels and bridges <prefix><original channel ID>
 HELPER_CHANNEL_PREFIXES = ('snoop-in-', 'snoop-out-', 'ext-media-in-', 'ext-media-out-')
@@ -68,6 +70,9 @@ class AsteriskBridge:
         self.is_shutting_down = False
         self.max_reconnect_delay = 30  # Maximum seconds between reconnection attempts
         self.pending_transcription_requests = set()
+        self._event_task = None
+        self._connector_tasks = set()
+        self._closing_channels = {}
         # Original channel ID -> its continue still in flight or to retry.
         # Popped when the channel leaves or enters Stasis, so that the result
         # of an older attempt is ignored.
@@ -179,20 +184,39 @@ class AsteriskBridge:
         ws_url = f"{self.url.replace('http', 'ws')}/ari/events?app={self.app}&api_key={self.auth.login}:{self.auth.password}"
         self.ws = await self.session.ws_connect(ws_url)
         # Start event loop
-        asyncio.create_task(self._process_ari_events())
+        self._event_task = asyncio.create_task(self._process_ari_events())
 
     async def disconnect(self):
-        """Disconnect from Asterisk ARI"""
+        """Drain owned resources before the supervisor closes RTP and MQTT."""
+        task = asyncio.create_task(self._disconnect())
+        try:
+            await asyncio.shield(task)
+        finally:
+            await task
+
+    async def _disconnect(self):
         logger.debug(f"Disconnect from Asterisk ARI")
         self.is_shutting_down = True
-        if self.sweep_task:
-            self.sweep_task.cancel()
-        for channel_id in list(self.channels.keys()):
-            await self.close_channel(channel_id)
-        if self.ws:
-            await self.ws.close()
-        if self.session:
-            await self.session.close()
+        tasks = [task for task in (self._event_task, self.sweep_task, *self._connector_tasks) if task]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._event_task = None
+        self.sweep_task = None
+        await asyncio.gather(*((self._release_call(channel_id)
+                                if self.channels.get(channel_id, {}).get('waiting')
+                                else self.close_channel(channel_id))
+                               for channel_id in self.channels.keys() | self._closing_channels.keys()),
+                             return_exceptions=True)
+        await asyncio.gather(*(self._continue_channel(channel_id, attempt)
+                               for channel_id, attempt in self.pending_continues.items() if attempt.failed))
+        try:
+            if self.ws:
+                async with asyncio.timeout(ARI_CLEANUP_TIMEOUT):
+                    await self.ws.close()
+        finally:
+            if self.session:
+                await self.session.close()
 
     async def _process_ari_events(self):
         """Process events from Asterisk ARI WebSocket"""
@@ -252,6 +276,8 @@ class AsteriskBridge:
         """
         channel_id = event['channel']['id']
         original_channel_id = _original_channel_id(channel_id, HELPER_CHANNEL_PREFIXES)
+        if original_channel_id in self._closing_channels:
+            return
         if original_channel_id is not None and original_channel_id not in self.channels:
             logger.info(f"Channel {channel_id} has no active call, hanging it up")
             await self._hangup_channel(channel_id)
@@ -270,21 +296,37 @@ class AsteriskBridge:
         """
         call = self.channels.get(channel_id)
         waiting = call is None or call.get('waiting', False)
-        await self.close_channel(channel_id)
-        if waiting:
-            await self._continue_channel(channel_id)
+        if not waiting:
+            await self.close_channel(channel_id)
+            return
+        attempt = _ContinueAttempt()
+        self.pending_continues[channel_id] = attempt
+        try:
+            await self.close_channel(channel_id)
+        except asyncio.CancelledError:
+            attempt.failed = True
+            raise
+        await self._continue_channel(channel_id, attempt)
 
-    async def _continue_channel(self, channel_id):
+    async def _continue_channel(self, channel_id, attempt=None):
         """
         Return a channel to the dialplan. If the request gets no answer or a
         server error from Asterisk, the sweep retries it.
         """
         # Registered before the request, as events may arrive meanwhile
-        attempt = _ContinueAttempt()
-        self.pending_continues[channel_id] = attempt
+        if attempt is None:
+            attempt = _ContinueAttempt()
+            self.pending_continues[channel_id] = attempt
+        elif self.pending_continues.get(channel_id) is not attempt:
+            return
+        attempt.failed = False
         try:
-            await self._ari_request('POST', f"/channels/{channel_id}/continue", params={})
+            async with asyncio.timeout(ARI_CLEANUP_TIMEOUT):
+                await self._ari_request('POST', f"/channels/{channel_id}/continue", params={})
             logger.info(f"Channel {channel_id} returned to dialplan")
+        except asyncio.CancelledError:
+            attempt.failed = True
+            raise
         except Exception as e:
             # A client error means the channel is gone or no longer in Stasis
             if not isinstance(e, AriError) or e.status >= 500:
@@ -313,10 +355,17 @@ class AsteriskBridge:
             return
 
         if not channel_id.startswith("snoop-") and not channel_id.startswith("ext-media-"):
-            # Normal channel entered Stasis, so any earlier continue reached it
+            # Any earlier continue reached the channel if it entered Stasis again.
             self.pending_continues.pop(channel_id, None)
-            # waiting: the channel waits in Stasis until it is continued
-            self.channels[channel_id] = {'waiting': True}
+            if channel_id in self._closing_channels:
+                # The older cleanup still owns this channel's helper IDs.
+                await self._continue_channel(channel_id)
+                return
+            lease = admit_work()
+            if lease is None:
+                await self._continue_channel(channel_id)
+                return
+            self.channels[channel_id] = {'work_lease': lease, 'waiting': True}
             self.channels[channel_id]['language'] = channel.get('language', 'en')
             self.channels[channel_id]['caller_name'] = channel['caller'].get('name', 'caller')
             self.channels[channel_id]['caller_number'] = channel['caller'].get('number', 'unknown')
@@ -456,7 +505,7 @@ class AsteriskBridge:
 
                     # Start the connector only if a realtime transcription was requested.
                     if self.channels[original_channel_id].get('transcription_requested'):
-                        asyncio.create_task(self._start_connector(original_channel_id))
+                        self._schedule_connector(original_channel_id)
                 except Exception as e:
                     logger.error(f"Failed to start connector for channel {original_channel_id}: {e}")
                     await self._release_call(original_channel_id)
@@ -469,6 +518,13 @@ class AsteriskBridge:
                 )
                 call['waiting'] = False
                 logger.info(f"Channel {original_channel_id} returned to dialplan")
+
+    def _schedule_connector(self, channel_id):
+        if self.is_shutting_down:
+            return
+        task = asyncio.create_task(self._start_connector(channel_id))
+        self._connector_tasks.add(task)
+        task.add_done_callback(self._connector_tasks.discard)
 
     async def _start_connector(self, channel_id):
         """Start the Deepgram connector in background"""
@@ -507,6 +563,8 @@ class AsteriskBridge:
 
     async def start_transcription(self, call_id):
         """Enable realtime transcription for a specific active call."""
+        if self.is_shutting_down:
+            return
         self.pending_transcription_requests.add(call_id)
         channel_ids = self._find_channels_for_callid(call_id)
         if not channel_ids:
@@ -521,7 +579,7 @@ class AsteriskBridge:
             else:
                 self.channels[channel_id]['call_elapsed_at_start'] = None
             if not self.channels[channel_id].get('connector_started'):
-                asyncio.create_task(self._start_connector(channel_id))
+                self._schedule_connector(channel_id)
 
     async def stop_transcription(self, call_id):
         """Disable realtime transcription for a specific active call."""
@@ -536,14 +594,28 @@ class AsteriskBridge:
             if channel is None:
                 continue
             channel['transcription_requested'] = False
+            await self._stop_connector(channel_id, channel)
+
+    async def _stop_connector(self, channel_id, channel):
+        task = channel.get('closing_connector')
+        if task is None:
             connector = channel.pop('connector', None)
-            if connector is not None:
+            if connector is None:
+                return
+
+            async def close():
                 try:
                     await connector.close()
                 except Exception as e:
                     logger.debug(f"Failed to close connector for channel {channel_id}: {e}")
-                channel['connector_started'] = False
-                channel['connector_starting'] = False
+                finally:
+                    channel['connector_started'] = False
+                    channel['connector_starting'] = False
+                    channel.pop('closing_connector')
+
+            task = asyncio.create_task(close())
+            channel['closing_connector'] = task
+        await asyncio.shield(task)
 
     async def _handle_stasis_end(self, event):
         """Handle channel hangup event"""
@@ -552,6 +624,7 @@ class AsteriskBridge:
         # The channel left Stasis, so a continue still to retry is not needed
         self.pending_continues.pop(channel_id, None)
         if channel_id in self.channels:
+            self.channels[channel_id]['waiting'] = False
             logger.debug(f"Channel {channel_id} snooped and continue to dialplan")
             return
         original_channel_id = _original_channel_id(channel_id, HELPER_CHANNEL_PREFIXES)
@@ -582,46 +655,44 @@ class AsteriskBridge:
     async def close_channel(self, channel_id):
         """Close a channel"""
         logger.debug(f"close_channel(channel_id={channel_id})")
-        # Stop tracking the call first, so that it is not closed twice
-        channel = self.channels.pop(channel_id, None)
-        if channel is not None:
-            # Close the deepgram connector
-            connector = channel.pop('connector', None)
-            if connector is not None:
-                try:
-                    await connector.close()
-                except Exception as e:
-                    logger.debug(f"Failed to close connector for channel {channel_id}: {e}")
-            for direction in ['in', 'out']:
-                # Remove the bridge
-                if f'bridge_{direction}' in channel:
-                    try:
-                        await self._ari_request(
-                            'DELETE',
-                            f"/bridges/{channel[f'bridge_{direction}']}"
-                        )
-                    except Exception as e:
-                        logger.debug(f"Failed to delete bridge {channel[f'bridge_{direction}']}: {e}")
-                    del channel[f'bridge_{direction}']
-            for direction in ['in', 'out']:
-                # Remove the external media channel
-                if f'external_media_channel_{direction}' in channel:
-                    try:
-                        await self._ari_request(
-                            'DELETE',
-                            f"/channels/{channel[f'external_media_channel_{direction}']}"
-                        )
-                    except Exception as e:
-                        logger.debug(f"Failed to delete external media channel {channel[f'external_media_channel_{direction}']}: {e}")
-                    del channel[f'external_media_channel_{direction}']
-            for direction in ['in', 'out']:
-                # Remove the RTP stream
-                if f'rtp_source_port_{direction}' in channel:
-                    self.rtp_server.end_stream(channel[f'rtp_source_port_{direction}'])
-                    del channel[f'rtp_source_port_{direction}']
-                if f'rtp_stream_{direction}' in channel:
-                    del channel[f'rtp_stream_{direction}']
-        self.pending_transcription_requests.discard(channel_id)
+        task = self._closing_channels.get(channel_id)
+        if task is None:
+            self.pending_transcription_requests.discard(channel_id)
+            channel = self.channels.pop(channel_id, None)
+            if channel is None:
+                return
+            task = asyncio.create_task(self._close_channel_resources(channel_id, channel))
+            self._closing_channels[channel_id] = task
+            def released(_):
+                self._closing_channels.pop(channel_id)
+                if channel.get('work_lease') is not None:
+                    channel['work_lease'].close()
+            task.add_done_callback(released)
+        await asyncio.shield(task)
+
+    async def _close_channel_resources(self, channel_id, channel):
+        await self._stop_connector(channel_id, channel)
+        for resource, keys in (
+            ('bridges', ('bridge_in', 'bridge_out')),
+            ('channels', ('external_media_channel_in', 'external_media_channel_out',
+                          'snoop_channel_in', 'snoop_channel_out')),
+        ):
+            await asyncio.gather(*(self._delete_resource(f"/{resource}/{channel[key]}")
+                                   for key in keys if key in channel))
+        for direction in ['in', 'out']:
+            # Remove the RTP stream
+            if f'rtp_source_port_{direction}' in channel:
+                self.rtp_server.end_stream(channel[f'rtp_source_port_{direction}'])
+                del channel[f'rtp_source_port_{direction}']
+            if f'rtp_stream_{direction}' in channel:
+                del channel[f'rtp_stream_{direction}']
+
+    async def _delete_resource(self, path):
+        try:
+            async with asyncio.timeout(ARI_CLEANUP_TIMEOUT):
+                await self._ari_request('DELETE', path)
+        except Exception as e:
+            logger.warning("Failed to delete transcription resource %s: %s", path, e)
 
     async def _hangup_channel(self, channel_id):
         """Hang up a channel, ignoring the error if it is already gone"""
@@ -659,7 +730,7 @@ class AsteriskBridge:
             if attempt is None or not attempt.failed:
                 continue
             if channel_id in channel_ids:
-                await self._continue_channel(channel_id)
+                await self._continue_channel(channel_id, attempt)
             else:
                 del self.pending_continues[channel_id]
         for channel_id in tracked:
@@ -678,12 +749,14 @@ class AsteriskBridge:
         # After the passes above, so that the helpers of the calls they closed go too
         for channel_id in channel_ids:
             original_channel_id = _original_channel_id(channel_id, HELPER_CHANNEL_PREFIXES)
-            if original_channel_id is not None and original_channel_id not in self.channels:
+            if (original_channel_id is not None and original_channel_id not in self.channels
+                    and original_channel_id not in self._closing_channels):
                 logger.warning(f"Hanging up orphaned channel {channel_id}")
                 await self._hangup_channel(channel_id)
         for bridge in await self._ari_request('GET', "/bridges"):
             original_channel_id = _original_channel_id(bridge['id'], HELPER_BRIDGE_PREFIXES)
-            if original_channel_id is not None and original_channel_id not in self.channels:
+            if (original_channel_id is not None and original_channel_id not in self.channels
+                    and original_channel_id not in self._closing_channels):
                 logger.warning(f"Deleting orphaned bridge {bridge['id']}")
                 try:
                     await self._ari_request('DELETE', f"/bridges/{bridge['id']}")
@@ -694,6 +767,7 @@ class AsteriskBridge:
         """Handle channel hangup event"""
         channel = event['channel']
         channel_id = channel['id']
+        self.pending_continues.pop(channel_id, None)
         logger.debug(f"_handle_channel_hangup(channel_id={channel_id})")
         if channel_id in self.channels:
             logger.debug(f"Channel {channel_id} hangup: {event}")

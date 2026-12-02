@@ -30,6 +30,7 @@ class RTPStreamReader:
     def __init__(self):
         self._buffer = bytearray()  # Use bytearray instead of bytes for more efficient modifications
         self._max_buffer_size = 51200  # Maximum buffer size in bytes
+        self.data_available: asyncio.Event | None = None
 
     def feed_data(self, data):
         """Add received audio data to the buffer"""
@@ -41,6 +42,8 @@ class RTPStreamReader:
 
         # Append new data
         self._buffer.extend(data)
+        if self.data_available is not None:
+            self.data_available.set()
 
     def read(self, bytes_count=320):
         """Read specified bytes from buffer"""

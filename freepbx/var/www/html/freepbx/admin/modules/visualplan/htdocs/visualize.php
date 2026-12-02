@@ -42,6 +42,8 @@ if ($handle = opendir(__DIR__. '/../..')) {
     closedir($handle);
 }
 
+require_once dirname(__DIR__, 4) . '/rest/lib/agents/VisualPlan.php';
+
 // read i18n data
 $lang = $_COOKIE['lang'] ?? '';
 if (empty($lang)) {
@@ -50,8 +52,8 @@ if (empty($lang)) {
 $langParts = explode("_", (string)$lang);
 $langCode = (isset($langParts[0]) && preg_match('/^[a-z]{2}$/', $langParts[0])) ? $langParts[0] : 'en';
 $languages = file_get_contents("i18n/".$langCode.".js");
-$languages = substr($languages, 0, -1);
-$langParts = explode("=", $languages);
+$languages = rtrim($languages, "; \t\r\n");
+$langParts = explode("=", $languages, 2);
 $language = trim($langParts[1]);
 $langArray = json_decode($language, true);
 
@@ -240,6 +242,41 @@ if ($data['codeavailable'] === null) {
     $data['codeavailable'] = [];
 }
 
+// Saved agents, including built-ins, are projected from the PHP library.
+$agentData = nethvplan_attempt(function () use ($langArray, $data) {
+    $agents = ['satellite-agent-destination' => [], 'voice-agents' => []];
+    require_once dirname(__DIR__,4).'/rest/lib/agents/Preview.php';
+    $previewEnabled=\NethVoice\Agents\Preview::enabled();
+    $referenced=[];
+    if (!$previewEnabled) {
+        foreach (['incoming','app-announcement','app-daynight','timeconditions','ivr','cqr','ext-queues','ext-group'] as $type) {
+            foreach (array_keys($data[$type]) as $id) {
+                foreach (nethvplan_outputs($data,$type,$id) as $output) {
+                    if (preg_match('/^voice-agent-([a-z][a-z0-9_-]{0,47}),s,1$/D',$output['destination'],$match)) $referenced[$match[1]]=true;
+                }
+            }
+        }
+        if (!$referenced) return $agents;
+    }
+    foreach (FreePBX::Satellite()->agentDestinations() as $agent) {
+        $id=$agent['agent_id'];
+        if (!$previewEnabled) {
+            if (isset($referenced[$id])) {
+                $agents['satellite-agent-destination'][$id]=array_intersect_key($agent,array_flip(['agent_id','name','kind','revision','routable']));
+            }
+        } else {
+            $agents['satellite-agent-destination'][$id]=$agent;
+            $agents['voice-agents'][$id]=\NethVoice\Agents\VisualPlan::widget($agent,$langArray);
+        }
+    }
+    return $agents;
+}, null, 'voice-agents');
+if ($agentData === null) {
+    $loadErrors['satellite-agent-destination'] = $loadErrors['voice-agents'] = true;
+    $agentData = ['satellite-agent-destination' => [], 'voice-agents' => []];
+}
+$data += $agentData;
+
 // INITIALIZE DRAW2D OBJECT COMPONENTS
 $widgets = array(); // 
 $connections = array();
@@ -283,7 +320,14 @@ foreach ($_GET as $key => $value) {
                 echo json_encode(['error' => 'visualplan_data_unavailable']);
                 break;
             }
-            print_r(/*nethvplan_json_pretty(*/json_encode($data[$name] ?? array(), JSON_INVALID_UTF8_SUBSTITUTE));
+            $rows = $data[$name] ?? array();
+            // Full agent definitions need the same ampusers wildcard grant as saving an agent route.
+            $user = $_SESSION['AMP_user'] ?? null;
+            if ($name === 'satellite-agent-destination' && (!is_object($user) || $user->getMode() !== 'database' || !$user->checkSection('*')
+                    || !in_array('*', $user->getAmpUser($user->username)['sections'] ?? [], true))) {
+                $rows = array_map(fn($agent) => array_intersect_key($agent, array_flip(['agent_id','name','kind','revision','routable'])), $rows);
+            }
+            print_r(/*nethvplan_json_pretty(*/json_encode($rows, JSON_INVALID_UTF8_SUBSTITUTE));
         break;
 
         case "getAll":
@@ -464,6 +508,7 @@ function nethvplan_cmpTime($a, $b)
 function nethvplan_getDestination($destination)
 {
     if (!is_string($destination)) return array('', '');
+    if (preg_match('/^voice-agent-([a-z][a-z0-9_-]{0,47}),s,1$/D', $destination, $match)) return ['satellite-agent-destination', $match[1]];
     if (preg_match('/ivr-*/', $destination)) {
         $values = explode(",", $destination);
         $dests = explode("-", $values[0]);
@@ -523,7 +568,8 @@ function nethvplan_isKnownDestinationType($dest)
         "ivr",
         "cqr",
         "ext-queues",
-        "ext-group"
+        "ext-group",
+        "satellite-agent-destination"
     );
 
     return in_array($dest, $knownDestinations);
@@ -585,6 +631,9 @@ function nethvplan_renderData($data, $dest, $id)
     }
 
     switch ($dest) {
+        case 'satellite-agent-destination':
+            return \NethVoice\Agents\VisualPlan::widget($data[$dest][$id], $langArray, (int)$xPos, (int)$yPos, \NethVoice\Agents\Preview::enabled());
+
         case "incoming":
             $widget['type'] = "Base";
             $widget['id'] = "incoming%".$id;

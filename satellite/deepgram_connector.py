@@ -18,6 +18,7 @@ import metrics
 
 logger = logging.getLogger("deepgram_connector")
 logging.getLogger('websockets').setLevel(logging.INFO)
+CLOSE_IO_TIMEOUT = 3
 
 class DeepgramConnector:
     """
@@ -207,32 +208,32 @@ class DeepgramConnector:
         """
         Read audio from RTP stream
         """
+        reader_in = self.rtp_stream_in.reader
+        reader_out = self.rtp_stream_out.reader
+        data_available = asyncio.Event()
+        reader_in.data_available = reader_out.data_available = data_available
         try:
             # Keep chunks relatively small to reduce latency to first transcript.
             target_size = 1600
-            timeout = 0.10
             while self.connected:
-                # Read audio data from both streams till target size or timeout is reached
-                buffer_in = bytearray()
-                buffer_out = bytearray()
-                start_time = asyncio.get_event_loop().time()
-                while (len(buffer_in) < target_size and
-                       len(buffer_out) < target_size and
-                       (asyncio.get_event_loop().time() - start_time) < timeout):
-                    if len(buffer_in) < target_size:
-                        audio_data_in = self.rtp_stream_in.reader.read(320)
-                        if audio_data_in:
-                            buffer_in.extend(audio_data_in)
-                    if len(buffer_out) < target_size:
-                        audio_data_out = self.rtp_stream_out.reader.read(320)
-                        if audio_data_out:
-                            buffer_out.extend(audio_data_out)
-                    # Always yield control to ensure fair scheduling between multiple calls
-                    await asyncio.sleep(0)
-                # If we have no data in both buffers after timeout, wait and continue
-                if len(buffer_in) == 0 and len(buffer_out) == 0:
-                    await asyncio.sleep(0.01)
+                data_available.clear()
+                buffer_in = bytearray(reader_in.read(target_size))
+                buffer_out = bytearray(reader_out.read(target_size))
+                if not buffer_in and not buffer_out:
+                    await data_available.wait()
                     continue
+
+                try:
+                    async with asyncio.timeout(0.10):
+                        while len(buffer_in) < target_size and len(buffer_out) < target_size:
+                            await data_available.wait()
+                            data_available.clear()
+                            buffer_in.extend(reader_in.read(target_size - len(buffer_in)))
+                            buffer_out.extend(reader_out.read(target_size - len(buffer_out)))
+                except TimeoutError:
+                    # Send partial audio when the other leg falls silent or packets are lost.
+                    pass
+
                 # Convert buffers to numpy arrays
                 arr1 = np.frombuffer(buffer_in, dtype=np.int16)
                 arr2 = np.frombuffer(buffer_out, dtype=np.int16)
@@ -253,6 +254,8 @@ class DeepgramConnector:
             logger.error(f"Error reading audio from RTP stream: {e}")
             self.connected = False
             await self.close()
+        finally:
+            reader_in.data_available = reader_out.data_available = None
 
     async def send_audio_to_deepgram(self):
         """
@@ -260,14 +263,8 @@ class DeepgramConnector:
         """
         try:
             while self.connected:
-                try:
-                    # Use wait_for with short timeout instead of checking empty
-                    audio_data = await asyncio.wait_for(self.audio_queue.get(), timeout=0.01)
-                    if audio_data is not None:
-                        await self.dg_connection.send(audio_data)
-                except asyncio.TimeoutError:
-                    # No data in queue, just continue (wait_for already yielded control)
-                    pass
+                audio_data = await self.audio_queue.get()
+                await self.dg_connection.send(audio_data)
         except Exception as e:
             logger.error(f"Error sending audio to Deepgram: {e}")
             self.connected = False
@@ -286,60 +283,69 @@ class DeepgramConnector:
             self.connected = False
 
             # Cancel background tasks
-            if self.read_audio_from_rtp_task is not None:
-                self.read_audio_from_rtp_task.cancel()
-            if self.send_audio_to_deepgram_task is not None:
-                self.send_audio_to_deepgram_task.cancel()
+            tasks = [task for task in (self.read_audio_from_rtp_task, self.send_audio_to_deepgram_task)
+                     if task is not None and task is not asyncio.current_task()]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
             # Close Deepgram connection/socket
             if self.dg_connection is not None:
                 try:
-                    await self.dg_connection.finalize()
+                    async with asyncio.timeout(CLOSE_IO_TIMEOUT):
+                        await self.dg_connection.finalize()
                 except Exception as e:
-                    logger.debug(f"Deepgram finalize failed for {self.uniqueid}: {e}")
+                    logger.warning("Deepgram finalization failed for %s: %s", self.uniqueid, type(e).__name__)
 
                 # Best-effort close of the underlying socket if finalize doesn't do it
-                try:
-                    if self.dg_connection is not None:
-                        socket = getattr(self.dg_connection, "_socket", None)
-                        if socket is not None:
+                socket = getattr(self.dg_connection, "_socket", None)
+                if socket is not None:
+                    try:
+                        async with asyncio.timeout(CLOSE_IO_TIMEOUT):
                             await socket.close()
-                except Exception as e:
-                    logger.debug(f"Deepgram socket close failed for {self.uniqueid}: {e}")
+                    except Exception as e:
+                        logger.warning("Deepgram socket close failed for %s: %s", self.uniqueid, type(e).__name__)
+                        transport = getattr(socket, "transport", None)
+                        if transport is not None:
+                            transport.abort()
 
-        # Give the SDK a short window to emit final transcript callbacks after finalize().
-        await asyncio.sleep(0.5)
+            # Give the SDK a short window to emit final transcript callbacks after finalize().
+            await asyncio.sleep(0.5)
 
-        # publish full conversation to mqtt
-        messages = list(self.complete_call)
-        if not messages and self.latest_interim_by_channel:
-            messages = sorted(
-                self.latest_interim_by_channel.values(),
-                key=lambda item: item.get("timestamp", 0),
-            )
-            logger.info(
-                "Publishing fallback final transcript for %s using %d interim segment(s)",
-                self.uniqueid,
-                len(messages),
-            )
+            # publish full conversation to mqtt
+            messages = list(self.complete_call)
+            if not messages and self.latest_interim_by_channel:
+                messages = sorted(
+                    self.latest_interim_by_channel.values(),
+                    key=lambda item: item.get("timestamp", 0),
+                )
+                logger.info(
+                    "Publishing fallback final transcript for %s using %d interim segment(s)",
+                    self.uniqueid,
+                    len(messages),
+                )
 
-        text = ""
-        last_speaker = None
-        for message in messages:
-            if last_speaker != message["speaker_name"]:
-                text += f'\n{message["speaker_name"]}: '
-            text += f'{message["transcription"]}\n'
-            last_speaker = message["speaker_name"]
+            text = ""
+            last_speaker = None
+            for message in messages:
+                if last_speaker != message["speaker_name"]:
+                    text += f'\n{message["speaker_name"]}: '
+                text += f'{message["transcription"]}\n'
+                last_speaker = message["speaker_name"]
 
-        if not text.strip():
-            logger.warning("No transcript content available to publish for %s", self.uniqueid)
-            return
+            if not text.strip():
+                logger.warning("No transcript content available to publish for %s", self.uniqueid)
+                return
 
-        # publish the full conversation to mqtt
-        await self.mqtt_client.publish(
-            topic='final',
-            payload=json.dumps({
-                "uniqueid": self.uniqueid,
-                "raw_transcription": text
-            })
-        )
+            # publish the full conversation to mqtt
+            try:
+                async with asyncio.timeout(CLOSE_IO_TIMEOUT):
+                    await self.mqtt_client.publish(
+                        topic='final',
+                        payload=json.dumps({
+                            "uniqueid": self.uniqueid,
+                            "raw_transcription": text
+                        })
+                    )
+            except TimeoutError:
+                logger.warning("Final transcript publication timed out for %s", self.uniqueid)

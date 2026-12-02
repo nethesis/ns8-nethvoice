@@ -1,0 +1,16 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# The core update resets the ownership of the module home, including the
+# effective voice agent settings. FreePBX reads them as asterisk (group 991 in
+# the FreePBX image): without the group it sees the agents disabled and starts
+# with fallback-only agent routes. Restore it before the services restart.
+set -e
+settings=voice-preview/effective.env
+if [[ -f "${settings}" ]]; then
+    podman unshare chgrp 991 "${settings}"
+fi
