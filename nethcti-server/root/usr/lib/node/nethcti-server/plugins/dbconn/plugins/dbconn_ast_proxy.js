@@ -357,6 +357,50 @@ function getAllQueueRecallQueryTable(hours, queues, agents, nullCallPeriod) {
 }
 
 /**
+ * Recall queries still running, by search parameters. Each entry has the
+ * start time and the callbacks waiting for that query.
+ *
+ * @property pendingRecalls
+ * @type object
+ * @private
+ */
+var pendingRecalls = {};
+
+/**
+ * After this time a running recall query is no longer waited for: a request
+ * with the same search starts a new one.
+ *
+ * @property PENDING_RECALL_MAX_AGE
+ * @type number
+ * @private
+ */
+const PENDING_RECALL_MAX_AGE = 600000;
+
+/**
+ * Filters and pages the queue recall rows for one request.
+ *
+ * @method filterRecallResults
+ * @param {object} obj The request parameters of getRecall
+ * @param {array} results The rows of the recall query
+ * @return {object} The count and the rows of the requested page
+ * @private
+ */
+function filterRecallResults(obj, results) {
+  let rows = results;
+  if (obj.type === 'done') {
+    rows = results.filter(r => r.action === 'DONE');
+  } else if (obj.type === 'lost') {
+    rows = results.filter(r => r.action !== 'DONE');
+  } else if (obj.type !== 'all') {
+    return undefined;
+  }
+  if (obj.offset && obj.limit) {
+    return { count: rows.length, rows: rows.slice(parseInt(obj.offset), (parseInt(obj.offset) + parseInt(obj.limit))) };
+  }
+  return { count: rows.length, rows: rows };
+}
+
+/**
  * Gets the last calls from queue_log db table basing the search
  * with the last X hours of the current day.
  *
@@ -378,6 +422,31 @@ function getRecall(obj, cb) {
     if (obj.queues.length === 0) {
       return cb(null, []);
     }
+    const done = (err, results) => {
+      if (err) {
+        return cb(err);
+      }
+      try {
+        const res = filterRecallResults(obj, results);
+        if (res !== undefined) {
+          cb(null, res);
+        }
+      } catch (error) {
+        logger.log.error(IDLOG, error.stack);
+        cb(error);
+      }
+    };
+    // The query can last longer than the client timeout: a request with the
+    // same search waits for the running query instead of starting another one.
+    const key = JSON.stringify([obj.hours, obj.queues, obj.agents, obj.nullCallPeriod]);
+    const pending = pendingRecalls[key];
+    if (pending && Date.now() - pending.started < PENDING_RECALL_MAX_AGE) {
+      pending.callbacks.push(done);
+      logger.log.info(IDLOG, 'queues ' + obj.queues + ' recall query already running: waiting for it');
+      return;
+    }
+    const entry = { started: Date.now(), callbacks: [done] };
+    pendingRecalls[key] = entry;
     const query = `
 SELECT
   cid, name, company, action, MIN(UNIX_TIMESTAMP(time)) as time, direction, queuename,
@@ -385,53 +454,28 @@ SELECT
 FROM ${getAllQueueRecallQueryTable(obj.hours, obj.queues, obj.agents, obj.nullCallPeriod)}
 GROUP BY cid, queuename
 ORDER BY time ASC`;
-    compDbconnMain.dbConn['queue_log'].query(
-      query,
-      (err, results, fields) => {
-      try {
-        logger.log.info(IDLOG, 'get queues ' + obj.queues + ' recall of last ' + obj.hours +
-          ' hours has been successful: ' + results.length + ' results');
-        if (obj.type === 'all') {
-          if (obj.offset && obj.limit) {
-            cb(null, { count: results.length, rows: results.slice(parseInt(obj.offset), (parseInt(obj.offset) + parseInt(obj.limit))) });
-          } else {
-            cb(null, { count: results.length, rows: results });
-          }
-        }
-        else if (obj.type === 'done') {
-          let i;
-          let done = [];
-          for (i = 0; i < results.length; i++) {
-            if (results[i].action === 'DONE') {
-              done.push(results[i]);
-            }
-          }
-          if (obj.offset && obj.limit) {
-            cb(null, { count: done.length, rows: done.slice(parseInt(obj.offset), (parseInt(obj.offset) + parseInt(obj.limit))) });
-          } else {
-            cb(null, { count: done.length, rows: done });
-          }
-        }
-        else if (obj.type === 'lost') {
-          let i;
-          let lost = [];
-          for (i = 0; i < results.length; i++) {
-            if (results[i].action !== 'DONE') {
-              lost.push(results[i]);
-            }
-          }
-          if (obj.offset && obj.limit) {
-            cb(null, { count: lost.length, rows: lost.slice(parseInt(obj.offset), (parseInt(obj.offset) + parseInt(obj.limit))) });
-          } else {
-            cb(null, { count: lost.length, rows: lost });
-          }
-        }
-      } catch (error) {
-        logger.log.error(IDLOG, error.stack);
-        cb(error);
+    const finish = (err, results) => {
+      if (pendingRecalls[key] === entry) {
+        delete pendingRecalls[key];
       }
-    });
-    compDbconnMain.incNumExecQueries();
+      entry.callbacks.forEach(fn => fn(err, results));
+    };
+    try {
+      compDbconnMain.dbConn['queue_log'].query(
+        query,
+        (err, results, fields) => {
+          if (err) {
+            logger.log.error(IDLOG, 'get queues ' + obj.queues + ' recall: ' + err.message);
+          } else {
+            logger.log.info(IDLOG, 'get queues ' + obj.queues + ' recall of last ' + obj.hours +
+              ' hours has been successful: ' + results.length + ' results');
+          }
+          finish(err, results);
+        });
+      compDbconnMain.incNumExecQueries();
+    } catch (err) {
+      finish(err);
+    }
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
     cb(err);
