@@ -125,6 +125,18 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
     }
   }
 
+  // queue_recall can take longer than the refresh interval on a busy server:
+  // skip a refresh while a request is still running, so they don't pile up
+  const pendingFetchesRef = useRef(0)
+  const fetchCallsTracked = async (numHours: number) => {
+    pendingFetchesRef.current++
+    try {
+      await fetchCalls(numHours)
+    } finally {
+      pendingFetchesRef.current--
+    }
+  }
+
   // retrieve calls
   useEffect(() => {
     if (firstRender) {
@@ -139,7 +151,7 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
       const numHours = getQueuesCallsLoadPeriod(authStore.username || '')
 
       // fetch stats immediately
-      fetchCalls(numHours)
+      fetchCallsTracked(numHours)
 
       // clear previous interval (if exists)
       if (intervalIdRef.current) {
@@ -151,7 +163,9 @@ export const NotManagedCalls: FC<NotManagedCallsProps> = ({ className }): JSX.El
         DEFAULT_CALLS_REFRESH_INTERVAL
 
       intervalIdRef.current = setInterval(() => {
-        fetchCalls(numHours)
+        if (pendingFetchesRef.current === 0) {
+          fetchCallsTracked(numHours)
+        }
       }, refreshInterval * 1000)
     }
 

@@ -1,7 +1,7 @@
 // Copyright (C) 2024 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { FC, ComponentProps, useState, useEffect, useMemo } from 'react'
+import { FC, ComponentProps, useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InlineNotification, Button } from '../common'
 import { Pagination } from '../common/Pagination'
@@ -123,6 +123,18 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
     }
   }
 
+  // queue_recall can take longer than the refresh interval on a busy server:
+  // skip a refresh while a request is still running, so they don't pile up
+  const pendingFetchesRef = useRef(0)
+  const fetchCallsTracked = async (numHours: number) => {
+    pendingFetchesRef.current++
+    try {
+      await fetchCalls(numHours)
+    } finally {
+      pendingFetchesRef.current--
+    }
+  }
+
   // retrieve calls
   useEffect(() => {
     if (firstRender) {
@@ -139,7 +151,7 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
       const numHours = getQueuesCallsLoadPeriod(authStore?.username || '')
 
       // fetch stats immediately and set interval
-      fetchCalls(numHours)
+      fetchCallsTracked(numHours)
 
       // clear previous interval (if exists)
       if (intervalId) {
@@ -153,7 +165,9 @@ export const CallsView: FC<CallsViewProps> = ({ className }): JSX.Element => {
       setCallsRefreshInterval(refreshInterval)
 
       newIntervalId = setInterval(() => {
-        fetchCalls(numHours)
+        if (pendingFetchesRef.current === 0) {
+          fetchCallsTracked(numHours)
+        }
       }, refreshInterval * 1000)
 
       setIntervalId(newIntervalId)
