@@ -16,6 +16,15 @@ import main
 import transcription
 
 
+@pytest.fixture(autouse=True)
+def isolate_work_lock(tmp_path, monkeypatch):
+    from voice_agent import drain
+
+    # The application and its subprocesses must see the same private lock.
+    monkeypatch.setattr(drain, 'LOCK', tmp_path / drain.LOCK.name)
+    monkeypatch.setenv('TMPDIR', str(tmp_path))
+
+
 @pytest.fixture
 def resources(monkeypatch):
     monkeypatch.setenv('DEEPGRAM_API_KEY', 'synthetic-test')
