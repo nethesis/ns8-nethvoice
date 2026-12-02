@@ -217,10 +217,10 @@ function deleteCurrentUrl() {
           :placeholder="t('integrations.param_urls.filter_urls')"
           :aria-label="t('integrations.param_urls.filter_urls')"
           :clear-search-label="t('ne_text_input.clear_search')"
-          class="w-full max-w-xs"
+          class="max-w-48 sm:max-w-sm"
           @blur="textFilter = textFilter.trim()"
         />
-        <NeButton kind="tertiary" :disabled="!textFilter.trim()" @click="textFilter = ''">
+        <NeButton kind="tertiary" @click="textFilter = ''">
           {{ t('common.clear_filter') }}
         </NeButton>
       </div>

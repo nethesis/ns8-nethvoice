@@ -52,6 +52,12 @@ const selectedExtensions = computed(() =>
   selectedOrphans.value.map((orphan) => orphan.extension).join(', '),
 )
 
+const deleteConfirmationInput = computed(() =>
+  selectedOrphans.value.length === 1
+    ? selectedOrphans.value[0]!.extension
+    : String(selectedOrphans.value.length),
+)
+
 const dateFormat = computed(
   () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }),
 )
@@ -157,7 +163,7 @@ function requestClose() {
   <NeSideDrawer
     :is-shown="isShown"
     :title="t('users.orphan_extensions')"
-    :close-aria-label="t('common.close')"
+    :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <div class="flex flex-col gap-6">
@@ -186,42 +192,47 @@ function requestClose() {
           </NeCheckbox>
         </li>
       </ul>
-      <div class="flex justify-end gap-4 border-t border-gray-200 pt-6 dark:border-gray-700">
-        <NeButton kind="tertiary" :disabled="isLoading" @click="requestClose">
-          {{ t('common.cancel') }}
-        </NeButton>
-        <NeButton
-          kind="danger"
-          :disabled="selected.length === 0 || isLoading"
-          @click="showConfirmation"
-        >
-          <template #prefix>
-            <FontAwesomeIcon :icon="faTrash" class="size-4" aria-hidden="true" />
-          </template>
-          {{ t('users.delete_orphan_extensions') }}
-        </NeButton>
+      <div class="pt-2">
+        <hr class="mb-8" />
+        <div class="flex justify-end gap-3">
+          <NeButton kind="tertiary" size="lg" :disabled="isLoading" @click="requestClose">
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton
+            kind="danger"
+            size="lg"
+            :disabled="selected.length === 0 || isLoading"
+            @click="showConfirmation"
+          >
+            <template #prefix>
+              <FontAwesomeIcon :icon="faTrash" class="size-4" aria-hidden="true" />
+            </template>
+            {{ t('users.delete_orphan_extensions') }}
+          </NeButton>
+        </div>
       </div>
     </div>
+    <DeleteObjectModal
+      :visible="isShownConfirmation"
+      :title="t('users.delete_orphan_extensions')"
+      :primary-label="t('common.delete')"
+      :deleting="isLoading"
+      :error-title="error ? t('users.cannot_delete_orphan_extensions') : ''"
+      :error-description="describeError(error)"
+      :confirmation-input="deleteConfirmationInput"
+      @close="closeConfirmation"
+      @primary-click="mutate(selectedOrphans.map((orphan) => orphan.extension))"
+    >
+      <p>
+        {{
+          t(
+            'users.delete_orphan_extensions_confirmation',
+            { extensions: selectedExtensions },
+            selectedOrphans.length,
+          )
+        }}
+      </p>
+      <p class="mt-3">{{ t('users.delete_orphan_extensions_consequences') }}</p>
+    </DeleteObjectModal>
   </NeSideDrawer>
-  <DeleteObjectModal
-    :visible="isShownConfirmation"
-    :title="t('users.delete_orphan_extensions')"
-    :primary-label="t('common.delete')"
-    :deleting="isLoading"
-    :error-title="error ? t('users.cannot_delete_orphan_extensions') : ''"
-    :error-description="describeError(error)"
-    @close="closeConfirmation"
-    @primary-click="mutate(selectedOrphans.map((orphan) => orphan.extension))"
-  >
-    <p>
-      {{
-        t(
-          'users.delete_orphan_extensions_confirmation',
-          { extensions: selectedExtensions },
-          selectedOrphans.length,
-        )
-      }}
-    </p>
-    <p class="mt-3">{{ t('users.delete_orphan_extensions_consequences') }}</p>
-  </DeleteObjectModal>
 </template>

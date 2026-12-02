@@ -41,12 +41,10 @@ import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditPhonebookSourceDrawer from './CreateOrEditPhonebookSourceDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
-import PhonebookUpdating from './PhonebookUpdating.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
 import { usePhonebookServerMessage } from '@/composables/usePhonebookServerMessage'
 import { usePolling } from '@/composables/usePolling'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { isApiError } from '@/lib/api/errors'
 import { PAGE_SIZES } from '@/lib/common'
 import {
@@ -68,6 +66,7 @@ import {
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 type SyncTarget = { id: string; name: string }
 
@@ -123,7 +122,7 @@ usePolling(
   () => !isPolling.value,
 )
 
-const isUpdatingShown = useUpdatingIndicator(
+const isUpdating = computed(
   () =>
     (state.value.status === 'success' && asyncStatus.value === 'loading') ||
     (statusState.value.status !== 'pending' && statusAsyncStatus.value === 'loading'),
@@ -295,7 +294,6 @@ function deleteCurrentSource() {
       <NeHeading id="phonebook-sources-heading" tag="h5">
         {{ t('integrations.phonebook.sources') }}
       </NeHeading>
-      <PhonebookUpdating v-if="isUpdatingShown" />
     </div>
     <div v-if="!isEmpty" class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
@@ -350,131 +348,135 @@ function deleteCurrentSource() {
         :title="t('integrations.phonebook.cannot_load_sync_status')"
         :description="describeError(statusState.error)"
       />
-      <NeTable
-        v-if="isTableShown"
-        :aria-label="t('integrations.phonebook.sources')"
-        card-breakpoint="xl"
-        :loading="state.status === 'pending'"
-        :skeleton-columns="6"
-        :skeleton-rows="4"
-      >
-        <NeTableHead>
-          <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.type') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.visible_to') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.sync') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.last_sync') }}</NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="sr-only">{{ t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="source in sourcesPage" :key="source.id">
-            <NeTableCell :data-label="t('integrations.name')">
-              <span class="wrap-break-word">{{ source.name }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.type')">
-              {{ describeKind(source) }}
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.visible_to')">
-              <span class="wrap-break-word">{{ describeVisibility(source) }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.sync')">
-              {{ source.enabled ? t('integrations.phonebook.every_hour') : '-' }}
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.last_sync')">
-              <span
-                v-if="getLastSync(source).state === 'syncing'"
-                role="status"
-                class="flex items-center gap-2"
-              >
-                <NeSpinner size="4" />
-                {{ t('integrations.phonebook.syncing') }}
-              </span>
-              <span v-else-if="getLastSync(source).state === 'ok'" class="flex items-center gap-2">
-                <FontAwesomeIcon
-                  :icon="faCircleCheck"
-                  class="text-icon-enabled size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                {{ describeLastSync(getLastSync(source)) }}
-              </span>
-              <span
-                v-else-if="getLastSync(source).state === 'failed'"
-                class="flex items-center gap-2"
-              >
-                <FontAwesomeIcon
-                  :icon="faCircleXmark"
-                  class="text-danger size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                {{ describeLastSync(getLastSync(source)) }}
-                <NeTooltip v-if="getSyncError(source)" trigger-event="focusin">
-                  <template #trigger>
-                    <button
-                      type="button"
-                      @mousedown="($event.currentTarget as HTMLElement).focus()"
-                      class="focus:ring-primary-500 dark:focus:ring-primary-300 flex rounded-sm focus:ring-2 focus:outline-hidden"
-                      :aria-label="
-                        t('integrations.phonebook.show_sync_error', { name: source.name })
-                      "
-                    >
+      <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
+        <NeTable
+          :aria-label="t('integrations.phonebook.sources')"
+          card-breakpoint="xl"
+          :loading="state.status === 'pending'"
+          :skeleton-columns="6"
+          :skeleton-rows="4"
+        >
+          <NeTableHead>
+            <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.type') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.visible_to') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.sync') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.last_sync') }}</NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="source in sourcesPage" :key="source.id">
+              <NeTableCell :data-label="t('integrations.name')">
+                <span class="wrap-break-word">{{ source.name }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.type')">
+                {{ describeKind(source) }}
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.visible_to')">
+                <span class="wrap-break-word">{{ describeVisibility(source) }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.sync')">
+                {{ source.enabled ? t('integrations.phonebook.every_hour') : '-' }}
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.last_sync')">
+                <span
+                  v-if="getLastSync(source).state === 'syncing'"
+                  role="status"
+                  class="flex items-center gap-2"
+                >
+                  <NeSpinner size="4" />
+                  {{ t('integrations.phonebook.syncing') }}
+                </span>
+                <span
+                  v-else-if="getLastSync(source).state === 'ok'"
+                  class="flex items-center gap-2"
+                >
+                  <FontAwesomeIcon
+                    :icon="faCircleCheck"
+                    class="text-icon-enabled size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{ describeLastSync(getLastSync(source)) }}
+                </span>
+                <span
+                  v-else-if="getLastSync(source).state === 'failed'"
+                  class="flex items-center gap-2"
+                >
+                  <FontAwesomeIcon
+                    :icon="faCircleXmark"
+                    class="text-danger size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{ describeLastSync(getLastSync(source)) }}
+                  <NeTooltip v-if="getSyncError(source)" trigger-event="focusin">
+                    <template #trigger>
+                      <button
+                        type="button"
+                        @mousedown="($event.currentTarget as HTMLElement).focus()"
+                        class="focus:ring-primary-500 dark:focus:ring-primary-300 flex rounded-sm focus:ring-2 focus:outline-hidden"
+                        :aria-label="
+                          t('integrations.phonebook.show_sync_error', { name: source.name })
+                        "
+                      >
+                        <FontAwesomeIcon
+                          :icon="faCircleInfo"
+                          class="text-secondary size-4"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </template>
+                    <template #content>
+                      <p class="wrap-break-word">{{ getSyncError(source)?.message }}</p>
+                      <p
+                        v-if="getSyncError(source)?.details"
+                        class="mt-1 font-mono text-xs wrap-anywhere"
+                      >
+                        {{ getSyncError(source)?.details }}
+                      </p>
+                    </template>
+                  </NeTooltip>
+                </span>
+                <span v-else>-</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('common.actions')">
+                <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
+                  <NeButton
+                    v-if="!isReadOnly(source)"
+                    kind="tertiary"
+                    :disabled="source.kind === 'unknown'"
+                    @click="showEditDrawer(source)"
+                  >
+                    <template #prefix>
                       <FontAwesomeIcon
-                        :icon="faCircleInfo"
-                        class="text-secondary size-4"
+                        :icon="readOnly ? faEye : faPenToSquare"
+                        class="size-4"
                         aria-hidden="true"
                       />
-                    </button>
-                  </template>
-                  <template #content>
-                    <p class="wrap-break-word">{{ getSyncError(source)?.message }}</p>
-                    <p
-                      v-if="getSyncError(source)?.details"
-                      class="mt-1 font-mono text-xs wrap-anywhere"
-                    >
-                      {{ getSyncError(source)?.details }}
-                    </p>
-                  </template>
-                </NeTooltip>
-              </span>
-              <span v-else>-</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
-              <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
-                <NeButton
-                  v-if="!isReadOnly(source)"
-                  kind="tertiary"
-                  :disabled="source.kind === 'unknown'"
-                  @click="showEditDrawer(source)"
-                >
-                  <template #prefix>
-                    <FontAwesomeIcon
-                      :icon="readOnly ? faEye : faPenToSquare"
-                      class="size-4"
-                      aria-hidden="true"
-                    />
-                  </template>
-                  {{ readOnly ? t('common.details') : t('common.edit') }}
-                  <span class="sr-only">{{ source.name }}</span>
-                </NeButton>
-                <NeDropdown
-                  v-if="!readOnly"
-                  :items="getKebabMenuItems(source)"
-                  :align-to-right="true"
-                  :open-menu-aria-label="t('integrations.open_menu_of', { name: source.name })"
-                />
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="sources.length > PAGE_SIZES[0]" #paginator>
-          <IntegrationsPaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="sources.length"
-          />
-        </template>
-      </NeTable>
+                    </template>
+                    {{ readOnly ? t('common.details') : t('common.edit') }}
+                    <span class="sr-only">{{ source.name }}</span>
+                  </NeButton>
+                  <NeDropdown
+                    v-if="!readOnly"
+                    :items="getKebabMenuItems(source)"
+                    :align-to-right="true"
+                    :open-menu-aria-label="t('integrations.open_menu_of', { name: source.name })"
+                  />
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="sources.length > PAGE_SIZES[0]" #paginator>
+            <IntegrationsPaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="sources.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </div>
     <CreateOrEditPhonebookSourceDrawer
       :is-shown="isShownDrawer"

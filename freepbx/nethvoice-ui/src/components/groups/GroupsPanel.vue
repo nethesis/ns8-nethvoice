@@ -162,11 +162,11 @@ function reload() {
     <NeEmptyState
       v-if="isNoDataEmptyStateShown"
       :title="t('groups.no_groups_configured')"
-      :description="`${t('groups.description_line_1')} ${t('groups.description_line_2')}`"
+      :description="t('groups.description')"
       :icon="faUsers"
       class="bg-elevation-2"
     >
-      <NeButton v-if="!readOnly" kind="primary" @click="showCreateGroupDrawer">
+      <NeButton v-if="!readOnly" kind="primary" size="lg" @click="showCreateGroupDrawer">
         <template #prefix>
           <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
         </template>
@@ -176,11 +176,12 @@ function reload() {
     <template v-else-if="!loadError || hasData">
       <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
         <p class="text-tertiary-neutral max-w-2xl">
-          {{ t('groups.description_line_1') }}<br />{{ t('groups.description_line_2') }}
+          {{ t('groups.description') }}
         </p>
         <NeButton
           v-if="!readOnly"
           kind="primary"
+          size="lg"
           class="mt-2 justify-self-start sm:mt-0"
           :disabled="loading"
           @click="showCreateGroupDrawer"
@@ -198,9 +199,9 @@ function reload() {
           :placeholder="t('groups.filter_groups')"
           :aria-label="t('groups.filter_groups')"
           :clear-search-label="t('ne_text_input.clear_search')"
-          class="w-full max-w-xs"
+          class="max-w-48 sm:max-w-sm"
         />
-        <NeButton kind="tertiary" :disabled="textFilter === ''" @click="textFilter = ''">
+        <NeButton kind="tertiary" @click="textFilter = ''">
           {{ t('common.clear_filter') }}
         </NeButton>
       </div>

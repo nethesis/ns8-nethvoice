@@ -22,8 +22,7 @@ function openAdvancedSettings() {
   <div>
     <div class="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
       <p class="text-secondary-neutral max-w-2xl">
-        {{ $t('routes.outbound_description_line_1') }}<br />
-        {{ $t('routes.outbound_description_line_2') }}
+        {{ $t('routes.outbound_description') }}
       </p>
       <NeButton v-if="isSuperadmin" kind="tertiary" class="shrink-0" @click="openAdvancedSettings">
         <template #prefix>

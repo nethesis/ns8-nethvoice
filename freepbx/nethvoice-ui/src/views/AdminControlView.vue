@@ -8,7 +8,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons'
-import { NeButton, NeCard, NeInlineNotification, NeSpinner } from '@nethesis/vue-components'
+import { NeButton, NeCard, NeInlineNotification } from '@nethesis/vue-components'
 import AdminDrawer from '@/components/admins/AdminDrawer.vue'
 import AdminsTable from '@/components/admins/AdminsTable.vue'
 import LocalAdminsPanel from '@/components/admins/LocalAdminsPanel.vue'
@@ -16,7 +16,6 @@ import RemoveAdminModal from '@/components/admins/RemoveAdminModal.vue'
 import ResetTwoFactorModal from '@/components/admins/ResetTwoFactorModal.vue'
 import ClickToCopy from '@/components/common/ClickToCopy.vue'
 import LoadError from '@/components/common/LoadError.vue'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import {
   FULL_ACCESS,
   READ_ONLY,
@@ -27,6 +26,7 @@ import {
 import { SUPERADMIN } from '@/lib/permissions/permissions'
 import { useAdminControl } from '@/queries/admins/admins'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const { t } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
@@ -46,7 +46,7 @@ const isExternal = computed(() => control.value?.reason === 'external')
 const loading = computed(() => state.value.status === 'pending')
 const loadError = computed(() => (state.value.status === 'error' ? state.value.error : null))
 
-const isUpdatingShown = useUpdatingIndicator(
+const isUpdating = computed(
   () => state.value.status === 'success' && asyncStatus.value === 'loading',
 )
 
@@ -173,15 +173,7 @@ function showResetTwoFactorModal(admin: AdminAccount) {
         :description="disabledReason"
         data-testid="admin-control-not-manageable"
       />
-      <div class="flex flex-col gap-4">
-        <div
-          v-if="isUpdatingShown"
-          role="status"
-          class="text-tertiary-neutral flex items-center gap-2 text-sm"
-        >
-          <NeSpinner color="gray" size="4" />
-          <span>{{ t('admin_control.updating') }}</span>
-        </div>
+      <UpdatingTableContainer :updating="isUpdating">
         <AdminsTable
           :admins="admins"
           :loading="loading"
@@ -191,7 +183,7 @@ function showResetTwoFactorModal(admin: AdminAccount) {
           @remove="showRemoveModal"
           @reset-two-factor="showResetTwoFactorModal"
         />
-      </div>
+      </UpdatingTableContainer>
       <LocalAdminsPanel
         v-if="localAdmins.length > 0"
         :local-admins="localAdmins"

@@ -54,3 +54,19 @@ export const compareNatural = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 
 export const stripTrailingPeriod = (value: string) => value.trim().replace(/\.+$/, '')
+
+export const abbreviateNumber = (
+  value: number,
+  locale = navigator.language,
+  minValue = 10_000,
+  decimals = 1,
+): string => {
+  if (Math.abs(value) < minValue) {
+    return String(value)
+  }
+  return new Intl.NumberFormat(locale, {
+    notation: 'compact',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: decimals,
+  }).format(value)
+}

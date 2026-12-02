@@ -71,6 +71,7 @@ const { mutate, isLoading, error, reset } = useMutation({
     "
     :error-title="error ? t('users.cannot_remove_extension') : ''"
     :error-description="describeError(error)"
+    :confirmation-input="user?.mainExtension"
     @close="emit('close')"
     @primary-click="user && mutate(user)"
   />

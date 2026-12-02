@@ -176,15 +176,6 @@ useViewState(
   { ready: () => hasData.value },
 )
 
-const areFiltersApplied = computed(
-  () =>
-    textFilter.value.trim() !== '' ||
-    brandFilter.value.length > 0 ||
-    typeFilter.value.length > 0 ||
-    sortKey.value !== DEFAULT_SORT_KEY ||
-    sortDescending.value,
-)
-
 const isEmptyStateShown = computed(
   () => !loading.value && !loadError.value && rows.value.length === 0,
 )
@@ -301,7 +292,7 @@ function onModelCreated(model: PhoneModel) {
       :description="$t('phones.models.no_models_description')"
       :icon="faOfficePhone"
     >
-      <NeButton kind="primary" @click="goToPhones">
+      <NeButton kind="primary" size="lg" @click="goToPhones">
         <template #prefix>
           <FontAwesomeIcon :icon="faArrowRight" class="size-4" aria-hidden="true" />
         </template>
@@ -371,7 +362,7 @@ function onModelCreated(model: PhoneModel) {
           :ascending-label="$t('sort.ascending')"
           :descending-label="$t('sort.descending')"
         />
-        <NeButton kind="tertiary" :disabled="!areFiltersApplied" @click="resetFilters">
+        <NeButton kind="tertiary" @click="resetFilters">
           {{ $t('common.reset_filters') }}
         </NeButton>
       </div>

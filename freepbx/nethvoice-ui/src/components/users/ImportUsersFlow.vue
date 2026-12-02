@@ -340,7 +340,7 @@ const formatDevices = (row: ImportRow) => {
   <NeSideDrawer
     :is-shown="isShown && visiblePanel === 'file'"
     :title="t('users.import_users')"
-    :close-aria-label="t('common.close')"
+    :close-aria-label="t('shell.close_side_drawer')"
     @close="close"
   >
     <form class="flex flex-col gap-6" @submit.prevent="readFile">
@@ -364,9 +364,12 @@ const formatDevices = (row: ImportRow) => {
           {{ t('users.download_template_suffix') }}
         </p>
       </div>
-      <div class="flex justify-end gap-4 border-t border-gray-200 pt-6 dark:border-gray-700">
-        <NeButton kind="tertiary" @click="close">{{ t('common.cancel') }}</NeButton>
-        <NeButton kind="primary" type="submit">{{ t('common.import') }}</NeButton>
+      <div class="pt-2">
+        <hr class="mb-8" />
+        <div class="flex justify-end gap-3">
+          <NeButton kind="tertiary" size="lg" @click="close">{{ t('common.cancel') }}</NeButton>
+          <NeButton kind="primary" size="lg" type="submit">{{ t('common.import') }}</NeButton>
+        </div>
       </div>
     </form>
   </NeSideDrawer>

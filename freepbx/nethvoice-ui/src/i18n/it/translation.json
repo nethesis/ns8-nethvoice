@@ -55,7 +55,8 @@
     "back": "Indietro",
     "select_all": "Seleziona tutto",
     "deselect_all": "Deseleziona tutto",
-    "details_of": "Dettagli di {name}"
+    "details_of": "Dettagli di {name}",
+    "updating": "Aggiornamento…"
   },
   "shell": {
     "open_sidebar": "Apri barra laterale",
@@ -77,7 +78,10 @@
     "superadmin": "Superamministratore",
     "limited_access": "Accesso limitato",
     "advanced_settings": "Impostazioni avanzate",
-    "read_only_access": "Accesso in sola lettura"
+    "read_only_access": "Accesso in sola lettura",
+    "telephony": "Telefonia",
+    "administration": "Amministrazione",
+    "open_advanced_settings": "Apri impostazioni avanzate"
   },
   "login": {
     "username": "Nome utente",
@@ -329,12 +333,12 @@
     "extension_error_user_not_found": "L'utente non è ancora sincronizzato con il PBX. Riprova tra qualche secondo.",
     "extension_change_warning_title": "I dispositivi verranno ricreati",
     "extension_change_warning_description": "Cambiare l'interno elimina e ricrea tutti i dispositivi dell'utente: app e telefoni fisici ricevono nuove credenziali e vanno riconfigurati. Le appartenenze ai gruppi e le altre impostazioni dell'utente restano invariate.",
-    "username_required": "Inserisci il nome utente",
+    "username_required": "Inserisci un nome utente",
     "username_invalid": "Usa lettere minuscole, numeri, punto, trattino e trattino basso, iniziando con una lettera",
     "username_already_exists": "Questo nome utente esiste già",
-    "name_required": "Inserisci il nome",
-    "surname_required": "Inserisci il cognome",
-    "password_required": "Inserisci la password",
+    "name_required": "Inserisci un nome",
+    "surname_required": "Inserisci un cognome",
+    "password_required": "Inserisci una password",
     "password_invalid": "La password non soddisfa i requisiti",
     "confirm_password_required": "Conferma la password",
     "passwords_do_not_match": "Le password non coincidono",
@@ -632,7 +636,8 @@
     "group_users_already_selected": "L'utente di {group} è già selezionato. | Gli utenti di {group} sono già selezionati.",
     "group_no_users_added": "Nessun utente di {group} è stato aggiunto.",
     "group_users_not_listed": "{count} utente non è elencato. | {count} utenti non sono elencati.",
-    "group_users_removed": "{count} utente di {group} è stato rimosso. | {count} utenti di {group} sono stati rimossi."
+    "group_users_removed": "{count} utente di {group} è stato rimosso. | {count} utenti di {group} sono stati rimossi.",
+    "description": "Elenco degli utenti del PBX, con i loro interni, gruppi, profili e dispositivi."
   },
   "trunks": {
     "title": "Trunk",
@@ -936,7 +941,8 @@
     "inbound_routes": "Rotte in ingresso",
     "name": "Nome",
     "try_changing_filters": "Prova a cambiare i filtri di ricerca.",
-    "outbound_routes": "Rotte in uscita"
+    "outbound_routes": "Rotte in uscita",
+    "outbound_description": "Elenco delle rotte in uscita, che instradano le chiamate in uscita attraverso i trunk in ordine di priorità."
   },
   "phones": {
     "title": "Telefoni fisici",
@@ -2193,7 +2199,8 @@
     "rename_group_title": "Rinomina del gruppo",
     "rename_group_description": "Le sorgenti e i contatti della rubrica condivisi con questo gruppo e il pannello presenze operatore dei profili useranno il nuovo nome.",
     "name_makes_sharing_too_long": "Con questo nome, l'elenco dei gruppi con cui sono condivisi alcuni contatti o sorgenti della rubrica sarebbe troppo lungo. Scegli un nome più corto",
-    "delete_group_sharing": "Le sorgenti e i contatti della rubrica condivisi con questo gruppo non saranno più condivisi con esso, anche se in seguito crei un gruppo con lo stesso nome."
+    "delete_group_sharing": "Le sorgenti e i contatti della rubrica condivisi con questo gruppo non saranno più condivisi con esso, anche se in seguito crei un gruppo con lo stesso nome.",
+    "description": "Elenco dei gruppi di utenti, che semplificano la gestione di permessi e visibilità."
   },
   "profiles": {
     "description_line_1": "Configura i profili di permessi e le impostazioni di comunicazione predefinite assegnate agli utenti.",
@@ -2311,7 +2318,8 @@
     "profile_deleted_description": "Il profilo {name} è stato eliminato.",
     "cannot_assign_profile_users": "Impossibile assegnare il profilo agli utenti",
     "profile_created_without_users_description": "Il profilo {name} è stato creato, ma non è stato assegnato a tutti gli utenti scelti. Modifica il profilo per assegnarlo. {error}",
-    "cannot_retrieve_profiles": "Impossibile recuperare i profili"
+    "cannot_retrieve_profiles": "Impossibile recuperare i profili",
+    "description": "Elenco dei profili di permessi, che definiscono le funzionalità disponibili agli utenti nel centralino e in {brand} CTI."
   },
   "user_overview": {
     "filter_users": "Filtra utenti",
@@ -3125,5 +3133,9 @@
     "show_errors": "Mostra errori",
     "show_warnings": "Mostra avvisi",
     "save_unavailable_description": "Alcuni dati non sono stati caricati. Ricaricali, poi salva di nuovo."
+  },
+  "delete_object_modal": {
+    "type_to_confirm": "Digita '{confirmationText}' per confermare",
+    "confirmation_text_does_not_match": "Inserisci '{confirmationText}' per confermare"
   }
 }

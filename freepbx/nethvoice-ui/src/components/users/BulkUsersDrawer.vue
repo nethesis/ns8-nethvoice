@@ -305,7 +305,7 @@ function discardChanges() {
   <NeSideDrawer
     :is-shown="isShown"
     :title="t(texts.title)"
-    :close-aria-label="t('common.close')"
+    :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form ref="formRef" class="flex flex-col gap-6" novalidate @submit.prevent="save">
@@ -377,13 +377,16 @@ function discardChanges() {
         :title="t(texts.failure)"
         :description="errorDescription"
       />
-      <div class="flex justify-end gap-4 border-t border-gray-200 pt-6 dark:border-gray-700">
-        <NeButton kind="tertiary" :disabled="saving" @click="requestClose">
-          {{ t('common.cancel') }}
-        </NeButton>
-        <NeButton kind="primary" type="submit" :loading="saving" :disabled="saving">
-          {{ action === 'profile' ? t('users.assign') : t('common.save') }}
-        </NeButton>
+      <div class="pt-2">
+        <hr class="mb-8" />
+        <div class="flex justify-end gap-3">
+          <NeButton kind="tertiary" size="lg" :disabled="saving" @click="requestClose">
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton kind="primary" size="lg" type="submit" :loading="saving" :disabled="saving">
+            {{ action === 'profile' ? t('users.assign') : t('common.save') }}
+          </NeButton>
+        </div>
       </div>
     </form>
     <DiscardChangesModal

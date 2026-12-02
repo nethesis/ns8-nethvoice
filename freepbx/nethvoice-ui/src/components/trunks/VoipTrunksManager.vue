@@ -7,7 +7,6 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  NeBadgeV2,
   NeButton,
   NeDropdown,
   NeEmptyState,
@@ -39,7 +38,6 @@ import CallThroughTrunkModal from './CallThroughTrunkModal.vue'
 import CreateOrEditVoipTrunkDrawer from './CreateOrEditVoipTrunkDrawer.vue'
 import DeleteVoipTrunkModal from './DeleteVoipTrunkModal.vue'
 import TrunkStatusIndicator from './TrunkStatusIndicator.vue'
-import TrunksUpdatingIndicator from './TrunksUpdatingIndicator.vue'
 import {
   filterVoipTrunks,
   getTrunkManagement,
@@ -61,8 +59,9 @@ import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { usePolling } from '@/composables/usePolling'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { describeError } from '@/stores/notifications'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
+import EnabledStatus from '@/components/common/EnabledStatus.vue'
 
 const { variant = 'admin' } = defineProps<{ variant?: 'admin' | 'setup' }>()
 
@@ -144,7 +143,7 @@ const isTableShown = computed(
 
 const isCreateActionShown = computed(() => !isNoDataEmptyStateShown.value && !readOnly.value)
 
-const isUpdating = useUpdatingIndicator(
+const isUpdating = computed(
   () =>
     isLoaded.value &&
     (trunksAsyncStatus.value === 'loading' || liveAsyncStatus.value === 'loading'),
@@ -289,19 +288,13 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             :placeholder="t('trunks.voip.filter_trunks')"
             :aria-label="t('trunks.voip.filter_trunks')"
             :clear-search-label="t('ne_text_input.clear_search')"
-            class="w-full max-w-xs"
+            class="max-w-48 sm:max-w-sm"
             @blur="textFilter = textFilter.trim()"
           />
-          <NeButton
-            v-if="variant === 'admin'"
-            kind="tertiary"
-            :disabled="!textFilter"
-            @click="textFilter = ''"
-          >
+          <NeButton v-if="variant === 'admin'" kind="tertiary" @click="textFilter = ''">
             {{ t('common.clear_filter') }}
           </NeButton>
         </div>
-        <TrunksUpdatingIndicator v-if="variant === 'admin' && isUpdating" />
       </div>
       <LoadError
         v-if="loadError"
@@ -358,127 +351,128 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
           {{ t('common.clear_filter') }}
         </NeButton>
       </NeEmptyState>
-      <NeTable
-        v-if="isTableShown"
-        :aria-label="t('trunks.voip_trunks')"
-        card-breakpoint="xl"
-        :loading="isLoading"
-        :skeleton-columns="showsLiveStatus ? 6 : 4"
-        :skeleton-rows="3"
-      >
-        <NeTableHead>
-          <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('trunks.voip.provider') }}</NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="whitespace-nowrap">{{ t('trunks.voip.phone_number') }}</span>
-          </NeTableHeadCell>
-          <NeTableHeadCell>{{ t('trunks.voip.codecs') }}</NeTableHeadCell>
-          <template v-if="showsLiveStatus">
-            <NeTableHeadCell>{{ t('trunks.voip.provider_status') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('trunks.voip.sip_registration') }}</NeTableHeadCell>
-          </template>
-          <NeTableHeadCell>
-            <span class="sr-only">{{ t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="item in page" :key="item.id">
-            <NeTableCell :data-label="t('trunks.trunk')">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="min-w-28 wrap-anywhere">{{ item.name }}</span>
-                <NeBadgeV2 v-if="item.disabled" kind="gray" size="xs">
-                  {{ t('common.disabled') }}
-                </NeBadgeV2>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('trunks.voip.provider')">
-              <span class="break-words">{{ getProviderLabel(item) || '-' }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('trunks.voip.phone_number')">
-              <span class="break-words">{{ item.phoneNumber || '-' }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('trunks.voip.codecs')">
-              <span v-if="item.codecs.length" data-testid="codecs">
-                <template v-for="(label, index) in getCodecLabels(item)" :key="index">
-                  <span class="whitespace-nowrap">{{ label }}</span
-                  >{{ ' ' }}
-                </template>
-              </span>
-              <template v-else>-</template>
-            </NeTableCell>
+      <UpdatingTableContainer v-if="isTableShown" :updating="variant === 'admin' && isUpdating">
+        <NeTable
+          :aria-label="t('trunks.voip_trunks')"
+          card-breakpoint="xl"
+          :loading="isLoading"
+          :skeleton-columns="showsLiveStatus ? 6 : 4"
+          :skeleton-rows="3"
+        >
+          <NeTableHead>
+            <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('trunks.voip.provider') }}</NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="whitespace-nowrap">{{ t('trunks.voip.phone_number') }}</span>
+            </NeTableHeadCell>
+            <NeTableHeadCell>{{ t('trunks.voip.codecs') }}</NeTableHeadCell>
             <template v-if="showsLiveStatus">
-              <NeTableCell :data-label="t('trunks.voip.provider_status')">
-                <TrunkStatusIndicator
-                  :status="item.disabled ? 'disabled' : getTrunkProviderStatus(item.name, liveData)"
-                />
-              </NeTableCell>
-              <NeTableCell :data-label="t('trunks.voip.sip_registration')">
-                <TrunkStatusIndicator
-                  :status="
-                    item.disabled ? 'disabled' : getTrunkRegistrationStatus(item.name, liveData)
-                  "
-                />
-              </NeTableCell>
+              <NeTableHeadCell>{{ t('trunks.voip.provider_status') }}</NeTableHeadCell>
+              <NeTableHeadCell>{{ t('trunks.voip.sip_registration') }}</NeTableHeadCell>
             </template>
-            <NeTableCell :data-label="t('common.actions')">
-              <div v-if="getTrunkManagement(item) !== 'editable'" class="flex 2xl:justify-end">
-                <NeTooltip>
-                  <template #trigger>
-                    <span
-                      tabindex="0"
-                      class="text-secondary-neutral flex items-center gap-2 rounded-sm"
-                    >
-                      <FontAwesomeIcon :icon="faLock" class="size-4" aria-hidden="true" />
-                      {{ t('trunks.voip.read_only') }}
-                      <span class="sr-only">{{ getReadOnlyReason(item) }}</span>
-                    </span>
+            <NeTableHeadCell>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="item in page" :key="item.id">
+              <NeTableCell :data-label="t('trunks.trunk')">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="min-w-28 wrap-anywhere">{{ item.name }}</span>
+                  <EnabledStatus v-if="item.disabled" :enabled="false" />
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('trunks.voip.provider')">
+                <span class="break-words">{{ getProviderLabel(item) || '-' }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('trunks.voip.phone_number')">
+                <span class="break-words">{{ item.phoneNumber || '-' }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('trunks.voip.codecs')">
+                <span v-if="item.codecs.length" data-testid="codecs">
+                  <template v-for="(label, index) in getCodecLabels(item)" :key="index">
+                    <span class="whitespace-nowrap">{{ label }}</span
+                    >{{ ' ' }}
                   </template>
-                  <template #content>{{ getReadOnlyReason(item) }}</template>
-                </NeTooltip>
-              </div>
-              <div v-else-if="readOnly" class="-ml-2.5 flex 2xl:ml-0 2xl:justify-end">
-                <NeButton kind="tertiary" @click="showEditDrawer(item)">
-                  <template #prefix>
-                    <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
-                  </template>
-                  {{ t('common.details') }}
-                  <span class="sr-only">{{ item.name }}</span>
-                </NeButton>
-              </div>
-              <div v-else class="-ml-2.5 flex gap-2 2xl:ml-0 2xl:justify-end">
-                <NeButton kind="tertiary" @click="showEditDrawer(item)">
-                  <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="h-4 w-4" aria-hidden="true" />
-                  </template>
-                  {{ t('common.edit') }}
-                  <span class="sr-only">{{ item.name }}</span>
-                </NeButton>
-                <NeDropdown
-                  :items="getKebabMenuItems(item)"
-                  :align-to-right="true"
-                  :open-menu-aria-label="t('trunks.open_trunk_menu', { name: item.name })"
-                >
-                  <template v-if="getCallUnavailableReason(item)" #menuHeader>
-                    <p
-                      class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
-                      :data-testid="`trunk-call-disabled-${item.id}`"
-                    >
-                      {{ getCallUnavailableReason(item) }}
-                    </p>
-                  </template>
-                </NeDropdown>
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="filteredTrunks.length > PAGE_SIZES[0]" #paginator>
-          <TablePaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="filteredTrunks.length"
-          />
-        </template>
-      </NeTable>
+                </span>
+                <template v-else>-</template>
+              </NeTableCell>
+              <template v-if="showsLiveStatus">
+                <NeTableCell :data-label="t('trunks.voip.provider_status')">
+                  <TrunkStatusIndicator
+                    :status="
+                      item.disabled ? 'disabled' : getTrunkProviderStatus(item.name, liveData)
+                    "
+                  />
+                </NeTableCell>
+                <NeTableCell :data-label="t('trunks.voip.sip_registration')">
+                  <TrunkStatusIndicator
+                    :status="
+                      item.disabled ? 'disabled' : getTrunkRegistrationStatus(item.name, liveData)
+                    "
+                  />
+                </NeTableCell>
+              </template>
+              <NeTableCell :data-label="t('common.actions')">
+                <div v-if="getTrunkManagement(item) !== 'editable'" class="flex 2xl:justify-end">
+                  <NeTooltip>
+                    <template #trigger>
+                      <span
+                        tabindex="0"
+                        class="text-secondary-neutral flex items-center gap-2 rounded-sm"
+                      >
+                        <FontAwesomeIcon :icon="faLock" class="size-4" aria-hidden="true" />
+                        {{ t('trunks.voip.read_only') }}
+                        <span class="sr-only">{{ getReadOnlyReason(item) }}</span>
+                      </span>
+                    </template>
+                    <template #content>{{ getReadOnlyReason(item) }}</template>
+                  </NeTooltip>
+                </div>
+                <div v-else-if="readOnly" class="-ml-2.5 flex 2xl:ml-0 2xl:justify-end">
+                  <NeButton kind="tertiary" @click="showEditDrawer(item)">
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
+                    </template>
+                    {{ t('common.details') }}
+                    <span class="sr-only">{{ item.name }}</span>
+                  </NeButton>
+                </div>
+                <div v-else class="-ml-2.5 flex gap-2 2xl:ml-0 2xl:justify-end">
+                  <NeButton kind="tertiary" @click="showEditDrawer(item)">
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faPenToSquare" class="h-4 w-4" aria-hidden="true" />
+                    </template>
+                    {{ t('common.edit') }}
+                    <span class="sr-only">{{ item.name }}</span>
+                  </NeButton>
+                  <NeDropdown
+                    :items="getKebabMenuItems(item)"
+                    :align-to-right="true"
+                    :open-menu-aria-label="t('trunks.open_trunk_menu', { name: item.name })"
+                  >
+                    <template v-if="getCallUnavailableReason(item)" #menuHeader>
+                      <p
+                        class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
+                        :data-testid="`trunk-call-disabled-${item.id}`"
+                      >
+                        {{ getCallUnavailableReason(item) }}
+                      </p>
+                    </template>
+                  </NeDropdown>
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="filteredTrunks.length > PAGE_SIZES[0]" #paginator>
+            <TablePaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="filteredTrunks.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </div>
     <CreateOrEditVoipTrunkDrawer
       :is-shown="isShownDrawer"

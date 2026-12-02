@@ -34,6 +34,7 @@ import { usePermissions } from '@/queries/permissions/me'
 
 type MenuItem = {
   name: string
+  section?: 'telephony' | 'administration'
   to: string
   permission: Permission
   solidIcon: IconDefinition
@@ -55,6 +56,7 @@ const navigation: MenuItem[] = [
   {
     name: 'users.title',
     to: 'users',
+    section: 'telephony',
     permission: 'users',
     solidIcon: fasUserGroup,
     lightIcon: falUserGroup,
@@ -62,6 +64,7 @@ const navigation: MenuItem[] = [
   {
     name: 'trunks.title',
     to: 'trunks',
+    section: 'telephony',
     permission: 'trunks',
     solidIcon: fasNetworkWired,
     lightIcon: falNetworkWired,
@@ -69,6 +72,7 @@ const navigation: MenuItem[] = [
   {
     name: 'routes.title',
     to: 'routes',
+    section: 'telephony',
     permission: 'routes',
     solidIcon: fasRoute,
     lightIcon: falRoute,
@@ -76,6 +80,7 @@ const navigation: MenuItem[] = [
   {
     name: 'phones.title',
     to: 'phones',
+    section: 'telephony',
     permission: 'phones',
     solidIcon: fasOfficePhone,
     lightIcon: falOfficePhone,
@@ -83,6 +88,7 @@ const navigation: MenuItem[] = [
   {
     name: 'integrations.title',
     to: 'integrations',
+    section: 'telephony',
     permission: 'integrations',
     solidIcon: fasCubes,
     lightIcon: falCubes,
@@ -90,6 +96,7 @@ const navigation: MenuItem[] = [
   {
     name: 'settings.title',
     to: 'settings',
+    section: 'administration',
     permission: SUPERADMIN,
     solidIcon: fasGear,
     lightIcon: falGear,
@@ -97,30 +104,49 @@ const navigation: MenuItem[] = [
   {
     name: 'admin_control.title',
     to: 'admin-control',
+    section: 'administration',
     permission: SUPERADMIN,
     solidIcon: fasShieldHalved,
     lightIcon: falShieldHalved,
   },
 ]
 
+const SECTIONS = [
+  { id: 'telephony', label: 'shell.telephony' },
+  { id: 'administration', label: 'shell.administration' },
+] as const
+
 const allowedNavigation = computed(() => navigation.filter((item) => can(item.permission)))
+
+const topItems = computed(() => allowedNavigation.value.filter((item) => !item.section))
+
+const menuSections = computed(() =>
+  SECTIONS.map((section) => ({
+    ...section,
+    items: allowedNavigation.value.filter((item) => item.section === section.id),
+  })).filter((section) => section.items.length > 0),
+)
 
 function isCurrentRoute(itemPath: string) {
   return route.path === `/${itemPath}` || route.path.startsWith(`/${itemPath}/`)
 }
+
+function linkClasses(itemPath: string) {
+  return [
+    isCurrentRoute(itemPath)
+      ? 'border-primary-700 dark:border-primary-500 bg-elevation-2 text-primary-neutral'
+      : 'text-tertiary-neutral hover:text-primary-neutral border-transparent',
+    'group hover:bg-elevation-2 flex cursor-pointer items-center gap-x-3 rounded-md border-l-4 px-3 py-2 text-sm leading-6 font-medium transition-colors duration-(--duration-small)',
+  ]
+}
 </script>
 
 <template>
-  <li v-for="item in allowedNavigation" :key="item.to">
+  <li v-for="item in topItems" :key="item.to">
     <router-link
       :to="`/${item.to}`"
       :aria-current="isCurrentRoute(item.to) ? 'page' : undefined"
-      :class="[
-        isCurrentRoute(item.to)
-          ? 'border-primary-700 dark:border-primary-500 bg-elevation-2 text-primary-neutral'
-          : 'text-tertiary-neutral hover:text-primary-neutral border-transparent',
-        'group hover:bg-elevation-2 flex cursor-pointer items-center gap-x-3 rounded-md border-l-4 px-3 py-2 text-sm leading-6 font-medium transition-colors duration-(--duration-small)',
-      ]"
+      :class="linkClasses(item.to)"
     >
       <FontAwesomeIcon
         :icon="isCurrentRoute(item.to) ? item.solidIcon : item.lightIcon"
@@ -129,5 +155,31 @@ function isCurrentRoute(itemPath: string) {
       />
       {{ t(item.name) }}
     </router-link>
+  </li>
+  <li
+    v-for="section in menuSections"
+    :key="section.id"
+    class="mt-1"
+    :data-testid="`side-menu-section-${section.id}`"
+  >
+    <p class="text-tertiary-neutral px-3 pt-5 pb-1 text-sm leading-4 font-normal uppercase">
+      {{ t(section.label) }}
+    </p>
+    <ul role="list" class="mt-0.5 space-y-1" :aria-label="t(section.label)">
+      <li v-for="item in section.items" :key="item.to">
+        <router-link
+          :to="`/${item.to}`"
+          :aria-current="isCurrentRoute(item.to) ? 'page' : undefined"
+          :class="linkClasses(item.to)"
+        >
+          <FontAwesomeIcon
+            :icon="isCurrentRoute(item.to) ? item.solidIcon : item.lightIcon"
+            class="h-6 w-8 shrink-0"
+            aria-hidden="true"
+          />
+          {{ t(item.name) }}
+        </router-link>
+      </li>
+    </ul>
   </li>
 </template>

@@ -15,7 +15,6 @@ import {
   NeDropdownFilterV2,
   NeEmptyState,
   NeInlineNotification,
-  NeSpinner,
   NeTable,
   NeTableBody,
   NeTableCell,
@@ -52,7 +51,6 @@ import { useClientPagination } from '@/composables/useClientPagination'
 import { optionsField, paginationFields, textField, useViewState } from '@/composables/useViewState'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
 import { usePolling } from '@/composables/usePolling'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { PAGE_SIZES } from '@/lib/common'
 import { formatMac } from '@/lib/phones/mac'
 import { getPhoneWebPassword, isDefaultAdminPassword } from '@/lib/phones/defaults'
@@ -71,13 +69,13 @@ import { usePhoneDefaults } from '@/queries/phones/defaults'
 import { usePhoneRegistrations } from '@/queries/phones/registration'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useNotificationsStore } from '@/stores/notifications'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const COPIED_FEEDBACK_MS = 2000
 
 const { t } = useI18n()
 const notificationsStore = useNotificationsStore()
 const { phones, models, users, loading, updating, error, refetch } = usePhones()
-const isUpdatingShown = useUpdatingIndicator(() => updating.value)
 const { state: defaultsState, refetch: refetchDefaults } = usePhoneDefaults()
 const { state: macVendorsState } = useMacVendors()
 const { state: registrationsState, refetch: refetchRegistrations } = usePhoneRegistrations()
@@ -189,14 +187,6 @@ const isDefaultAdminPasswordInUse = computed(
     !readOnly.value &&
     defaultsState.value.status === 'success' &&
     isDefaultAdminPassword(webPassword.value),
-)
-
-const areFiltersApplied = computed(
-  () =>
-    textFilter.value.trim() !== '' ||
-    modelFilter.value.length > 0 ||
-    userFilter.value.length > 0 ||
-    statusFilter.value.length > 0,
 )
 
 const isEmptyStateShown = computed(
@@ -405,7 +395,12 @@ function showDeletePhoneModal(phone: Phone) {
       :icon="faOfficePhone"
     >
       <div v-if="!readOnly" class="flex flex-col items-center gap-4">
-        <NeButton kind="primary" :disabled="!defaultsReady" @click="isShownAddPhonesModal = true">
+        <NeButton
+          kind="primary"
+          size="lg"
+          :disabled="!defaultsReady"
+          @click="isShownAddPhonesModal = true"
+        >
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -414,6 +409,7 @@ function showDeletePhoneModal(phone: Phone) {
         <NeButton
           v-if="isDefaultAdminPasswordInUse"
           kind="secondary"
+          size="lg"
           @click="isShownAdminPasswordDrawer = true"
         >
           <template #prefix>
@@ -495,18 +491,9 @@ function showDeletePhoneModal(phone: Phone) {
           :options="statusFilterOptions"
           v-bind="filterLabels"
         />
-        <NeButton kind="tertiary" :disabled="!areFiltersApplied" @click="resetFilters">
+        <NeButton kind="tertiary" @click="resetFilters">
           {{ $t('common.reset_filters') }}
         </NeButton>
-        <div
-          v-if="isUpdatingShown"
-          class="text-tertiary-neutral ml-auto flex items-center gap-2 text-sm"
-          role="status"
-          data-testid="phones-updating"
-        >
-          <NeSpinner color="gray" size="4" />
-          <span>{{ $t('phones.updating') }}</span>
-        </div>
       </div>
       <NeEmptyState
         v-if="isNoMatchShown"
@@ -518,142 +505,149 @@ function showDeletePhoneModal(phone: Phone) {
           {{ $t('common.reset_filters') }}
         </NeButton>
       </NeEmptyState>
-      <NeTable
-        v-else
-        :aria-label="$t('phones.inventory.phones_table')"
-        card-breakpoint="xl"
-        :loading="loading"
-        :skeleton-columns="readOnly ? 5 : 6"
-        :skeleton-rows="6"
-      >
-        <NeTableHead>
-          <NeTableHeadCell>{{ $t('phones.mac_address') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.model') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.user') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.inventory.status') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.inventory.encryption') }}</NeTableHeadCell>
-          <NeTableHeadCell v-if="!readOnly">
-            <span class="sr-only">{{ $t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="phone in page" :key="phone.mac">
-            <NeTableCell :data-label="$t('phones.mac_address')">
-              <div class="flex items-center gap-1">
-                <span class="whitespace-nowrap">{{ formatMac(phone.mac) }}</span>
-                <NeTooltip trigger-event="mouseenter focus" placement="top" :hide-on-click="false">
-                  <template #trigger>
-                    <NeButton kind="tertiary" size="sm" @click="copyMac(phone)">
-                      <FontAwesomeIcon :icon="faCopy" class="size-4" aria-hidden="true" />
-                      <span class="sr-only">
-                        {{
-                          $t('phones.inventory.copy_mac_address_of', { mac: formatMac(phone.mac) })
-                        }}
-                      </span>
-                    </NeButton>
-                  </template>
-                  <template #content>
-                    {{
-                      copiedMac === phone.mac
-                        ? $t('common.copied')
-                        : $t('phones.inventory.copy_mac_address')
-                    }}
-                  </template>
-                </NeTooltip>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="$t('phones.model')">
-              <span class="wrap-anywhere">{{ phone.modelLabel || '-' }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="$t('phones.user')">
-              <div v-if="phone.user" class="flex items-center gap-2">
-                <NeAvatar size="sm" class="shrink-0" aria-hidden="true" />
-                <div class="flex min-w-0 flex-col wrap-anywhere">
-                  <span>{{ phone.user.displayName }}</span>
-                  <span v-if="userDetails(phone)" class="text-tertiary-neutral">
-                    {{ userDetails(phone) }}
+      <UpdatingTableContainer v-else :updating="updating">
+        <NeTable
+          :aria-label="$t('phones.inventory.phones_table')"
+          card-breakpoint="xl"
+          :loading="loading"
+          :skeleton-columns="readOnly ? 5 : 6"
+          :skeleton-rows="6"
+        >
+          <NeTableHead>
+            <NeTableHeadCell>{{ $t('phones.mac_address') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ $t('phones.model') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ $t('phones.user') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ $t('phones.inventory.status') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ $t('phones.inventory.encryption') }}</NeTableHeadCell>
+            <NeTableHeadCell v-if="!readOnly">
+              <span class="sr-only">{{ $t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="phone in page" :key="phone.mac">
+              <NeTableCell :data-label="$t('phones.mac_address')">
+                <div class="flex items-center gap-1">
+                  <span class="whitespace-nowrap">{{ formatMac(phone.mac) }}</span>
+                  <NeTooltip
+                    trigger-event="mouseenter focus"
+                    placement="top"
+                    :hide-on-click="false"
+                  >
+                    <template #trigger>
+                      <NeButton kind="tertiary" size="sm" @click="copyMac(phone)">
+                        <FontAwesomeIcon :icon="faCopy" class="size-4" aria-hidden="true" />
+                        <span class="sr-only">
+                          {{
+                            $t('phones.inventory.copy_mac_address_of', {
+                              mac: formatMac(phone.mac),
+                            })
+                          }}
+                        </span>
+                      </NeButton>
+                    </template>
+                    <template #content>
+                      {{
+                        copiedMac === phone.mac
+                          ? $t('common.copied')
+                          : $t('phones.inventory.copy_mac_address')
+                      }}
+                    </template>
+                  </NeTooltip>
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="$t('phones.model')">
+                <span class="wrap-anywhere">{{ phone.modelLabel || '-' }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="$t('phones.user')">
+                <div v-if="phone.user" class="flex items-center gap-2">
+                  <NeAvatar size="sm" class="shrink-0" aria-hidden="true" />
+                  <div class="flex min-w-0 flex-col wrap-anywhere">
+                    <span>{{ phone.user.displayName }}</span>
+                    <span v-if="userDetails(phone)" class="text-tertiary-neutral">
+                      {{ userDetails(phone) }}
+                    </span>
+                  </div>
+                </div>
+                <NeBadgeV2 v-else kind="amber" size="xs">
+                  {{ $t('phones.inventory.unassigned') }}
+                </NeBadgeV2>
+              </NeTableCell>
+              <NeTableCell :data-label="$t('phones.inventory.status')">
+                <span
+                  v-if="!phone.extension || phoneStatus(phone) === 'unknown'"
+                  class="text-tertiary-neutral"
+                  >-</span
+                >
+                <div v-else-if="phoneStatus(phone) === 'registered'" class="flex flex-col">
+                  <span class="flex items-center gap-2">
+                    <FontAwesomeIcon
+                      :icon="faCircleCheck"
+                      class="text-icon-enabled size-4"
+                      aria-hidden="true"
+                    />
+                    {{ $t('phones.inventory.registered') }}
+                  </span>
+                  <span v-if="registrationDetails(phone)" class="text-tertiary-neutral break-all">
+                    {{ registrationDetails(phone) }}
                   </span>
                 </div>
-              </div>
-              <NeBadgeV2 v-else kind="amber" size="xs">
-                {{ $t('phones.inventory.unassigned') }}
-              </NeBadgeV2>
-            </NeTableCell>
-            <NeTableCell :data-label="$t('phones.inventory.status')">
-              <span
-                v-if="!phone.extension || phoneStatus(phone) === 'unknown'"
-                class="text-tertiary-neutral"
-                >-</span
-              >
-              <div v-else-if="phoneStatus(phone) === 'registered'" class="flex flex-col">
-                <span class="flex items-center gap-2">
+                <span v-else class="flex items-center gap-2">
+                  <FontAwesomeIcon
+                    :icon="faCircleMinus"
+                    class="text-tertiary-neutral size-4"
+                    aria-hidden="true"
+                  />
+                  {{ $t('phones.inventory.not_registered') }}
+                </span>
+              </NeTableCell>
+              <NeTableCell :data-label="$t('phones.inventory.encryption')">
+                <span v-if="!phone.user" class="text-tertiary-neutral">-</span>
+                <div v-else-if="phone.encrypted" class="flex items-center gap-2">
                   <FontAwesomeIcon
                     :icon="faCircleCheck"
                     class="text-icon-enabled size-4"
                     aria-hidden="true"
                   />
-                  {{ $t('phones.inventory.registered') }}
-                </span>
-                <span v-if="registrationDetails(phone)" class="text-tertiary-neutral break-all">
-                  {{ registrationDetails(phone) }}
-                </span>
-              </div>
-              <span v-else class="flex items-center gap-2">
-                <FontAwesomeIcon
-                  :icon="faCircleMinus"
-                  class="text-tertiary-neutral size-4"
-                  aria-hidden="true"
-                />
-                {{ $t('phones.inventory.not_registered') }}
-              </span>
-            </NeTableCell>
-            <NeTableCell :data-label="$t('phones.inventory.encryption')">
-              <span v-if="!phone.user" class="text-tertiary-neutral">-</span>
-              <div v-else-if="phone.encrypted" class="flex items-center gap-2">
-                <FontAwesomeIcon
-                  :icon="faCircleCheck"
-                  class="text-icon-enabled size-4"
-                  aria-hidden="true"
-                />
-                {{ $t('phones.inventory.encrypted') }}
-              </div>
-              <NeBadgeV2 v-else kind="amber" size="xs">
-                <FontAwesomeIcon :icon="faLockOpen" class="size-3" aria-hidden="true" />
-                {{ $t('phones.inventory.not_encrypted') }}
-              </NeBadgeV2>
-            </NeTableCell>
-            <NeTableCell v-if="!readOnly" :data-label="$t('common.actions')">
-              <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
-                <NeButton
-                  kind="tertiary"
-                  :disabled="!defaultsReady"
-                  @click="showEditPhoneDrawer(phone)"
-                >
-                  <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
-                  </template>
-                  {{ $t('common.edit') }}
-                  <span class="sr-only">{{ formatMac(phone.mac) }}</span>
-                </NeButton>
-                <NeDropdown
-                  :items="getRowMenuItems(phone)"
-                  align-to-right
-                  :open-menu-aria-label="
-                    $t('phones.inventory.open_phone_menu', { mac: formatMac(phone.mac) })
-                  "
-                />
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="filteredPhones.length > PAGE_SIZES[0]" #paginator>
-          <TablePaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="filteredPhones.length"
-          />
-        </template>
-      </NeTable>
+                  {{ $t('phones.inventory.encrypted') }}
+                </div>
+                <NeBadgeV2 v-else kind="amber" size="xs">
+                  <FontAwesomeIcon :icon="faLockOpen" class="size-3" aria-hidden="true" />
+                  {{ $t('phones.inventory.not_encrypted') }}
+                </NeBadgeV2>
+              </NeTableCell>
+              <NeTableCell v-if="!readOnly" :data-label="$t('common.actions')">
+                <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
+                  <NeButton
+                    kind="tertiary"
+                    :disabled="!defaultsReady"
+                    @click="showEditPhoneDrawer(phone)"
+                  >
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    </template>
+                    {{ $t('common.edit') }}
+                    <span class="sr-only">{{ formatMac(phone.mac) }}</span>
+                  </NeButton>
+                  <NeDropdown
+                    :items="getRowMenuItems(phone)"
+                    align-to-right
+                    :open-menu-aria-label="
+                      $t('phones.inventory.open_phone_menu', { mac: formatMac(phone.mac) })
+                    "
+                  />
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="filteredPhones.length > PAGE_SIZES[0]" #paginator>
+            <TablePaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="filteredPhones.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </template>
     <span class="sr-only" aria-live="polite">{{ copiedMac ? $t('common.copied') : '' }}</span>
     <AddPhonesModal

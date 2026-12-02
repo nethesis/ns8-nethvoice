@@ -55,7 +55,8 @@
     "back": "Back",
     "select_all": "Select all",
     "deselect_all": "Deselect all",
-    "details_of": "Details of {name}"
+    "details_of": "Details of {name}",
+    "updating": "Updating…"
   },
   "shell": {
     "open_sidebar": "Open sidebar",
@@ -77,7 +78,10 @@
     "superadmin": "Superadmin",
     "limited_access": "Limited access",
     "advanced_settings": "Advanced settings",
-    "read_only_access": "Read-only access"
+    "read_only_access": "Read-only access",
+    "telephony": "Telephony",
+    "administration": "Administration",
+    "open_advanced_settings": "Open advanced settings"
   },
   "login": {
     "username": "Username",
@@ -329,12 +333,12 @@
     "extension_error_user_not_found": "The user is not synchronized with the PBX yet. Try again in a few seconds.",
     "extension_change_warning_title": "The devices will be recreated",
     "extension_change_warning_description": "Changing the extension deletes and recreates all the devices of the user: apps and physical phones get new credentials and must be configured again. Group memberships and the other settings of the user are kept.",
-    "username_required": "Enter the username",
+    "username_required": "Enter a username",
     "username_invalid": "Use lowercase letters, numbers, dot, dash and underscore, starting with a letter",
     "username_already_exists": "This username already exists",
-    "name_required": "Enter the first name",
-    "surname_required": "Enter the last name",
-    "password_required": "Enter the password",
+    "name_required": "Enter a first name",
+    "surname_required": "Enter a last name",
+    "password_required": "Enter a password",
     "password_invalid": "The password does not meet the requirements",
     "confirm_password_required": "Confirm the password",
     "passwords_do_not_match": "The passwords do not match",
@@ -632,7 +636,8 @@
     "group_users_already_selected": "The user of {group} is already selected. | The users of {group} are already selected.",
     "group_no_users_added": "No user of {group} has been added.",
     "group_users_not_listed": "{count} user isn't listed. | {count} users aren't listed.",
-    "group_users_removed": "{count} user of {group} has been removed. | {count} users of {group} have been removed."
+    "group_users_removed": "{count} user of {group} has been removed. | {count} users of {group} have been removed.",
+    "description": "List of the PBX users, including their extensions, groups, profiles and devices."
   },
   "trunks": {
     "title": "Trunks",
@@ -936,7 +941,8 @@
     "inbound_routes": "Inbound routes",
     "name": "Name",
     "try_changing_filters": "Try changing your search filters.",
-    "outbound_routes": "Outbound routes"
+    "outbound_routes": "Outbound routes",
+    "outbound_description": "List of outbound routes, which send outgoing calls through the trunks in order of priority."
   },
   "phones": {
     "title": "Devices",
@@ -2193,7 +2199,8 @@
     "rename_group_title": "Renaming the group",
     "rename_group_description": "Phonebook sources and contacts shared with this group and the operator presence panel of the profiles will use the new name.",
     "name_makes_sharing_too_long": "With this name, the list of groups that share some phonebook contacts or sources would be too long. Choose a shorter name",
-    "delete_group_sharing": "Phonebook sources and contacts shared with this group will no longer be shared with it, also if you create a group with the same name later."
+    "delete_group_sharing": "Phonebook sources and contacts shared with this group will no longer be shared with it, also if you create a group with the same name later.",
+    "description": "List of user groups, which make it simpler to manage permissions and visibility."
   },
   "profiles": {
     "description_line_1": "Configure permission profiles and default communication settings assigned to users.",
@@ -2311,7 +2318,8 @@
     "profile_deleted_description": "Profile {name} has been deleted.",
     "cannot_assign_profile_users": "Cannot assign the profile to the users",
     "profile_created_without_users_description": "Profile {name} has been created, but it has not been assigned to all the chosen users. Edit the profile to assign it. {error}",
-    "cannot_retrieve_profiles": "Cannot retrieve profiles"
+    "cannot_retrieve_profiles": "Cannot retrieve profiles",
+    "description": "List of permission profiles, which define the features available to users in the PBX and in {brand} CTI."
   },
   "user_overview": {
     "filter_users": "Filter users",
@@ -3125,5 +3133,9 @@
     "show_errors": "Show errors",
     "show_warnings": "Show warnings",
     "save_unavailable_description": "Some data could not be loaded. Reload it, then save again."
+  },
+  "delete_object_modal": {
+    "type_to_confirm": "Type '{confirmationText}' to confirm",
+    "confirmation_text_does_not_match": "Enter '{confirmationText}' to confirm"
   }
 }

@@ -168,8 +168,8 @@ function save() {
           :description="describeError(importError)"
         />
       </div>
-      <hr class="my-8 border-gray-200 dark:border-gray-700" />
-      <div class="flex justify-end gap-6">
+      <hr class="my-8" />
+      <div class="flex justify-end gap-3">
         <NeButton kind="tertiary" size="lg" :disabled="importing" @click.prevent="emit('close')">
           {{ $t('common.cancel') }}
         </NeButton>

@@ -30,7 +30,7 @@ test.describe('section permissions', () => {
     await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Advanced settings' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
   })
@@ -144,7 +144,7 @@ test.describe('section permissions', () => {
       await expect(
         page.getByRole('menuitem', { name: 'Go to the previous interface' }),
       ).toHaveCount(0)
-      await expect(page.getByRole('menuitem', { name: 'Advanced settings' })).toHaveCount(0)
+      await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
     })
@@ -338,5 +338,35 @@ test.describe('section permissions', () => {
     available = true
     await page.getByRole('button', { name: 'Retry' }).click()
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+  })
+})
+
+test.describe('side menu sections of a limited administrator', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockApi.allowUnmockedCalls()
+  })
+
+  test('shows only the sections that hold its pages', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['routes', 'trunks'], 'operator')
+    await page.goto('./trunks')
+
+    const menu = page.getByRole('navigation')
+    await expect(menu.getByRole('list', { name: 'Telephony' }).getByRole('link')).toHaveText([
+      'Trunks',
+      'Routes',
+    ])
+    await expect(menu.getByRole('list', { name: 'Administration' })).toHaveCount(0)
+    await expect(menu.getByText('Administration', { exact: true })).toHaveCount(0)
+  })
+
+  test('shows no section to an administrator of the dashboard only', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['dashboard'], 'viewer')
+    await page.goto('./dashboard')
+
+    const menu = page.getByRole('navigation')
+    await expect(menu.getByRole('link')).toHaveText(['Dashboard'])
+    await expect(menu.getByRole('list', { name: 'Telephony' })).toHaveCount(0)
+    await expect(menu.getByRole('list', { name: 'Administration' })).toHaveCount(0)
   })
 })

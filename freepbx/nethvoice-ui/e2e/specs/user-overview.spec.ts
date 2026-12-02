@@ -166,7 +166,7 @@ test.describe('user overview', () => {
     })
     await page.goto('./users/overview')
 
-    await expect(page.getByRole('button', { name: 'Reset filters' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toBeEnabled()
     await expect(userCard(page, 'c.rossi').getByTestId('overview-card-presence')).toHaveText(
       'Call forward',
     )

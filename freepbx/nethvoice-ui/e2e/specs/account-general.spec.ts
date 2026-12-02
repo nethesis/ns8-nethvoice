@@ -124,7 +124,7 @@ test.describe('account menu, advanced settings', () => {
     await page.getByRole('button', { name: 'Open account menu' }).click()
 
     const popupPromise = page.waitForEvent('popup')
-    await page.getByRole('menuitem', { name: 'Advanced settings' }).click()
+    await page.getByRole('menuitem', { name: 'Open advanced settings' }).click()
     const popup = await popupPromise
 
     expect(new URL(popup.url()).pathname).toBe('/freepbx/admin/')
@@ -140,6 +140,6 @@ test.describe('account menu, advanced settings', () => {
     await page.getByRole('button', { name: 'Open account menu' }).click()
 
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Advanced settings' })).toHaveCount(0)
+    await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toHaveCount(0)
   })
 })

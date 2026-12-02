@@ -506,13 +506,13 @@ function provisionAndContinue() {
         >
           <div class="flex flex-col items-center gap-4">
             <NeSpinner v-if="syncing" />
-            <NeButton kind="primary" @click="showCreateUser">
+            <NeButton kind="primary" size="lg" @click="showCreateUser">
               <template #prefix>
                 <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
               </template>
               {{ t('users.create_user') }}
             </NeButton>
-            <NeButton kind="tertiary" @click="isShownImport = true">
+            <NeButton kind="tertiary" size="lg" @click="isShownImport = true">
               <template #prefix>
                 <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
               </template>
@@ -535,7 +535,7 @@ function provisionAndContinue() {
               :placeholder="t('users.filter_users')"
               :clear-search-label="t('ne_text_input.clear_search')"
               :aria-label="t('users.filter_users')"
-              class="w-full max-w-xs"
+              class="max-w-48 sm:max-w-sm"
             />
             <NeSortDropdown
               :sort-key="sortKey"

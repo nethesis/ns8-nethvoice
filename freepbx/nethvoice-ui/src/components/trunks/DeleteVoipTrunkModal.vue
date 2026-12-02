@@ -89,6 +89,7 @@ function confirmDelete() {
     :deleting="deleting"
     :error-title="error ? t('trunks.cannot_delete_trunk') : ''"
     :error-description="describeError(error)"
+    :confirmation-input="trunk?.name"
     @close="requestClose"
     @primary-click="confirmDelete"
   >

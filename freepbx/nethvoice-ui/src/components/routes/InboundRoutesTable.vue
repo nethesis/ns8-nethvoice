@@ -32,8 +32,6 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
 import TablePaginator from '@/components/common/TablePaginator.vue'
-import TrunksUpdatingIndicator from '@/components/trunks/TrunksUpdatingIndicator.vue'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import DeleteInboundRouteModal from './DeleteInboundRouteModal.vue'
 import { useInboundRouteLabels } from '@/composables/useInboundRouteLabels'
 import { useInboundRoutes } from '@/queries/routes/inbound'
@@ -50,6 +48,7 @@ import {
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
 import * as v from 'valibot'
 import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const { variant = 'admin' } = defineProps<{ variant?: InboundRoutesVariant }>()
 
@@ -104,8 +103,6 @@ useViewState(
   { ready: () => state.value.data !== undefined },
 )
 
-const isFiltered = computed(() => Boolean(textFilter.value.trim()))
-
 const isNoDataEmptyStateShown = computed(
   () => state.value.status === 'success' && routes.value.length === 0,
 )
@@ -117,7 +114,7 @@ const isNoMatchEmptyStateShown = computed(
     filteredRoutes.value.length === 0,
 )
 
-const isUpdating = useUpdatingIndicator(
+const isUpdating = computed(
   () => state.value.status === 'success' && asyncStatus.value === 'loading',
 )
 
@@ -175,7 +172,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
         :placeholder="t('routes.filter_routes')"
         :aria-label="t('routes.filter_routes')"
         :clear-search-label="t('ne_text_input.clear_search')"
-        class="w-full sm:w-80"
+        class="max-w-48 sm:max-w-sm"
         :disabled="state.status === 'pending'"
         @blur="textFilter = textFilter.trim()"
       />
@@ -191,15 +188,9 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
         :ascending-label="t('sort.ascending')"
         :descending-label="t('sort.descending')"
       />
-      <NeButton
-        v-if="variant === 'admin'"
-        kind="tertiary"
-        :disabled="!isFiltered"
-        @click="clearFilters"
-      >
+      <NeButton v-if="variant === 'admin'" kind="tertiary" @click="clearFilters">
         {{ t('common.clear_filter') }}
       </NeButton>
-      <TrunksUpdatingIndicator v-if="isUpdating" class="ml-auto" />
     </div>
     <LoadError
       v-if="state.status === 'error'"
@@ -227,84 +218,87 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
         {{ t('common.clear_filter') }}
       </NeButton>
     </NeEmptyState>
-    <NeTable
-      v-if="isTableShown"
-      :aria-label="t('routes.inbound_routes')"
-      card-breakpoint="lg"
-      :loading="state.status === 'pending'"
-      :skeleton-columns="4"
-      :skeleton-rows="3"
-    >
-      <NeTableHead>
-        <NeTableHeadCell>{{ t('routes.name') }}</NeTableHeadCell>
-        <NeTableHeadCell>{{ t('routes.route') }}</NeTableHeadCell>
-        <NeTableHeadCell>{{ t('routes.destination') }}</NeTableHeadCell>
-        <NeTableHeadCell>
-          <span class="sr-only">{{ t('common.actions') }}</span>
-        </NeTableHeadCell>
-      </NeTableHead>
-      <NeTableBody>
-        <NeTableRow v-for="item in routesPage" :key="item.id">
-          <NeTableCell :data-label="t('routes.name')">
-            <span class="wrap-break-word">{{ item.description || '-' }}</span>
-          </NeTableCell>
-          <NeTableCell :data-label="t('routes.route')">
-            <span class="wrap-break-word">{{ getRouteName(item) }}</span>
-          </NeTableCell>
-          <NeTableCell :data-label="t('routes.destination')">
-            <span
-              v-if="isInvalidDestination(item.destination)"
-              class="inline-flex items-center gap-2 text-amber-700 dark:text-amber-500"
-            >
-              <FontAwesomeIcon
-                :icon="faTriangleExclamation"
-                class="size-4 shrink-0"
-                aria-hidden="true"
-              />
-              {{ t('routes.invalid_destination') }}
-            </span>
-            <span v-else class="wrap-break-word">{{
-              describeDestination(item.destination) || '-'
-            }}</span>
-          </NeTableCell>
-          <NeTableCell :data-label="t('common.actions')">
-            <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
-              <NeButton v-if="isSuperadmin" kind="tertiary" @click="editRoute(item)">
-                <template #prefix>
-                  <FontAwesomeIcon :icon="faPenToSquare" class="h-4 w-4" aria-hidden="true" />
-                </template>
-                {{ t('common.edit') }}
-                <span class="sr-only">
-                  {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
-                </span>
-              </NeButton>
-              <NeButton v-else-if="readOnly" kind="tertiary" @click="editRoute(item)">
-                <template #prefix>
-                  <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
-                </template>
-                {{ t('common.details') }}
-                <span class="sr-only">
-                  {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
-                </span>
-              </NeButton>
-              <NeDropdown
-                v-if="!readOnly"
-                :items="getKebabMenuItems(item)"
-                :align-to-right="true"
-                :open-menu-aria-label="t('routes.open_route_menu', { name: getDisplayName(item) })"
-              />
-            </div>
-          </NeTableCell>
-        </NeTableRow>
-      </NeTableBody>
-      <template v-if="filteredRoutes.length > PAGE_SIZES[0]" #paginator>
-        <TablePaginator
-          v-model:page-num="pageNum"
-          v-model:page-size="pageSize"
-          :total-rows="filteredRoutes.length"
-        />
-      </template>
-    </NeTable>
+    <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
+      <NeTable
+        :aria-label="t('routes.inbound_routes')"
+        card-breakpoint="lg"
+        :loading="state.status === 'pending'"
+        :skeleton-columns="4"
+        :skeleton-rows="3"
+      >
+        <NeTableHead>
+          <NeTableHeadCell>{{ t('routes.name') }}</NeTableHeadCell>
+          <NeTableHeadCell>{{ t('routes.route') }}</NeTableHeadCell>
+          <NeTableHeadCell>{{ t('routes.destination') }}</NeTableHeadCell>
+          <NeTableHeadCell>
+            <span class="sr-only">{{ t('common.actions') }}</span>
+          </NeTableHeadCell>
+        </NeTableHead>
+        <NeTableBody>
+          <NeTableRow v-for="item in routesPage" :key="item.id">
+            <NeTableCell :data-label="t('routes.name')">
+              <span class="wrap-break-word">{{ item.description || '-' }}</span>
+            </NeTableCell>
+            <NeTableCell :data-label="t('routes.route')">
+              <span class="wrap-break-word">{{ getRouteName(item) }}</span>
+            </NeTableCell>
+            <NeTableCell :data-label="t('routes.destination')">
+              <span
+                v-if="isInvalidDestination(item.destination)"
+                class="inline-flex items-center gap-2 text-amber-700 dark:text-amber-500"
+              >
+                <FontAwesomeIcon
+                  :icon="faTriangleExclamation"
+                  class="size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                {{ t('routes.invalid_destination') }}
+              </span>
+              <span v-else class="wrap-break-word">{{
+                describeDestination(item.destination) || '-'
+              }}</span>
+            </NeTableCell>
+            <NeTableCell :data-label="t('common.actions')">
+              <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
+                <NeButton v-if="isSuperadmin" kind="tertiary" @click="editRoute(item)">
+                  <template #prefix>
+                    <FontAwesomeIcon :icon="faPenToSquare" class="h-4 w-4" aria-hidden="true" />
+                  </template>
+                  {{ t('common.edit') }}
+                  <span class="sr-only">
+                    {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
+                  </span>
+                </NeButton>
+                <NeButton v-else kind="tertiary" @click="editRoute(item)">
+                  <template #prefix>
+                    <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
+                  </template>
+                  {{ t('common.details') }}
+                  <span class="sr-only">
+                    {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
+                  </span>
+                </NeButton>
+                <NeDropdown
+                  v-if="!readOnly"
+                  :items="getKebabMenuItems(item)"
+                  :align-to-right="true"
+                  :open-menu-aria-label="
+                    t('routes.open_route_menu', { name: getDisplayName(item) })
+                  "
+                />
+              </div>
+            </NeTableCell>
+          </NeTableRow>
+        </NeTableBody>
+        <template v-if="filteredRoutes.length > PAGE_SIZES[0]" #paginator>
+          <TablePaginator
+            v-model:page-num="pageNum"
+            v-model:page-size="pageSize"
+            :total-rows="filteredRoutes.length"
+          />
+        </template>
+      </NeTable>
+    </UpdatingTableContainer>
     <DeleteInboundRouteModal
       :visible="isShownDeleteRouteModal"
       :route="currentRoute"

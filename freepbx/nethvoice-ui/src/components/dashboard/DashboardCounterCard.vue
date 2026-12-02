@@ -7,9 +7,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
-import { NeCard, NeSkeleton } from '@nethesis/vue-components'
+import { NeCard, NeHeading, NeSkeleton, NeTooltip } from '@nethesis/vue-components'
 import { type IconDefinition } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { abbreviateNumber } from '@/lib/common'
 
 const {
   counterId,
@@ -29,11 +30,20 @@ const {
 
 const { locale } = useI18n()
 
+const ABBREVIATION_THRESHOLD = 10_000
+
 const formattedCounter = computed(() =>
   counter === undefined ? '' : new Intl.NumberFormat(locale.value).format(counter),
 )
 
+const isAbbreviated = computed(() => counter !== undefined && counter >= ABBREVIATION_THRESHOLD)
+
+const abbreviatedCounter = computed(() =>
+  counter === undefined ? '' : abbreviateNumber(counter, locale.value, ABBREVIATION_THRESHOLD),
+)
+
 const linkTag = computed(() => (to ? RouterLink : 'span'))
+const titleTag = computed(() => (to ? RouterLink : 'div'))
 const linkAttrs = computed(() => (to ? { to } : {}))
 const titleLinkAttrs = computed(() => (to ? { to, tabindex: -1, 'aria-hidden': 'true' } : {}))
 </script>
@@ -48,38 +58,46 @@ const titleLinkAttrs = computed(() => (to ? { to, tabindex: -1, 'aria-hidden': '
           aria-hidden="true"
         />
         <component
-          :is="linkTag"
+          :is="titleTag"
           v-bind="titleLinkAttrs"
           :class="['text-secondary-neutral min-w-0', to && 'hover:underline']"
           data-testid="counter-title"
         >
-          <span class="text-sm font-normal uppercase">{{ title }}</span>
+          <NeHeading tag="h6" class="inline text-inherit uppercase">{{ title }}</NeHeading>
         </component>
       </div>
     </template>
     <template #topRight>
-      <NeSkeleton v-if="loading" :lines="1" size="lg" class="w-14" />
-      <span
-        v-else-if="counter === undefined"
-        class="text-tertiary-neutral text-5xl leading-none font-medium"
-      >
-        <span aria-hidden="true">-</span>
-        <span class="sr-only">{{ $t('dashboard.not_available') }}</span>
-      </span>
-      <component
-        :is="linkTag"
-        v-else
-        v-bind="linkAttrs"
-        :aria-label="to ? `${title}: ${formattedCounter}` : undefined"
-        :class="[
-          'text-secondary text-5xl leading-none font-medium tabular-nums',
-          to &&
-            'focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 rounded-sm focus:outline-hidden focus-visible:ring-2',
-        ]"
-        data-testid="counter-value"
-      >
-        {{ formattedCounter }}
-      </component>
+      <template v-if="!loading">
+        <span v-if="counter === undefined" class="text-tertiary-neutral text-4xl font-medium">
+          <span aria-hidden="true">-</span>
+          <span class="sr-only">{{ $t('dashboard.not_available') }}</span>
+        </span>
+        <component
+          :is="linkTag"
+          v-else
+          v-bind="linkAttrs"
+          :aria-label="to ? `${title}: ${formattedCounter}` : undefined"
+          :class="[
+            'text-secondary text-4xl font-medium tabular-nums',
+            to &&
+              'focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 rounded-sm focus:outline-hidden focus-visible:ring-2',
+          ]"
+          data-testid="counter-value"
+        >
+          <NeTooltip v-if="isAbbreviated" trigger-event="mouseenter focus" placement="auto">
+            <template #trigger>
+              <span aria-hidden="true" data-testid="counter-abbreviated">{{
+                abbreviatedCounter
+              }}</span>
+              <span class="sr-only">{{ formattedCounter }}</span>
+            </template>
+            <template #content>{{ formattedCounter }}</template>
+          </NeTooltip>
+          <template v-else>{{ formattedCounter }}</template>
+        </component>
+      </template>
     </template>
+    <NeSkeleton v-if="loading" :lines="2" class="w-full" />
   </NeCard>
 </template>

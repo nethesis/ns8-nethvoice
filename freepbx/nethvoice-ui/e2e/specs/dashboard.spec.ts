@@ -438,6 +438,24 @@ test.describe('dashboard', () => {
     await expect(page).toHaveURL(/\/nethvoice\/routes\/inbound$/)
   })
 
+  test('abbreviates a large counter and shows the full number in a tooltip', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on('GET', '/freepbx/rest/users/count', { json: 12345 })
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('counter-users')
+    await expect(card.getByTestId('counter-abbreviated')).toHaveText('12.3K')
+    await expect(card.getByRole('link', { name: 'Users: 12,345' })).toBeVisible()
+    await card.getByTestId('counter-abbreviated').hover()
+    await expect(page.getByRole('tooltip')).toHaveText('12,345')
+    await expect(counterValue(page, 'groups')).toHaveText('2')
+    await expect(page.getByTestId('counter-groups').getByTestId('counter-abbreviated')).toHaveCount(
+      0,
+    )
+  })
+
   test('shows the system host name, the trunks and the inbound routes', async ({ page }) => {
     await page.route('**/nethvoice/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org' } }),

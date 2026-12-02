@@ -156,15 +156,9 @@ function requestClose() {
           :description="errorDescription"
         />
       </div>
-      <hr class="my-8 border-gray-200 dark:border-gray-700" />
-      <div class="flex justify-end">
-        <NeButton
-          kind="tertiary"
-          size="lg"
-          class="mr-3"
-          :disabled="uploading"
-          @click.prevent="requestClose"
-        >
+      <hr class="my-8" />
+      <div class="flex justify-end gap-3">
+        <NeButton kind="tertiary" size="lg" :disabled="uploading" @click.prevent="requestClose">
           {{ $t('common.cancel') }}
         </NeButton>
         <NeButton type="submit" kind="primary" size="lg" :disabled="uploading" :loading="uploading">

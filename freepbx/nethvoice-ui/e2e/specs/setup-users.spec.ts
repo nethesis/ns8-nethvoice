@@ -312,6 +312,7 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('menuitem', { name: 'Remove extension' }).click()
     const modal = page.getByRole('dialog', { name: 'Remove extension' })
     await expect(modal).toContainText('The extension 301 of Christopher Davis will be removed')
+    await modal.getByTestId('delete-confirmation-input').fill('301')
     await modal.getByRole('button', { name: 'Remove extension' }).click()
 
     await expect(modal).toBeHidden()
@@ -353,6 +354,7 @@ test.describe('setup: users and extensions', () => {
     await expect(modal.getByTestId('delete-user-confirmation')).toContainText(
       'User Daniel Jones (d.jones) will be permanently deleted.',
     )
+    await modal.getByTestId('delete-confirmation-input').fill('d.jones')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByTestId('toast-notifications').getByText('User deleted')).toBeVisible()

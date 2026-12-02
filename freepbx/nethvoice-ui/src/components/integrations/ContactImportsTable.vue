@@ -25,16 +25,15 @@ import { faCircleArrowUp, faCircleInfo, faClockRotateLeft } from '@fortawesome/f
 import LoadError from '@/components/common/LoadError.vue'
 import ImportContactsDrawer from './ImportContactsDrawer.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
-import PhonebookUpdating from './PhonebookUpdating.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { PAGE_SIZES } from '@/lib/common'
 import { describeOwner, type PhonebookImport } from '@/lib/integrations/phonebookImports'
 import { useImportOwners, usePhonebookImports } from '@/queries/integrations/phonebookSources'
 import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const { t, locale } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
@@ -44,7 +43,7 @@ const { state: ownersState } = useImportOwners()
 
 const isShownDrawer = ref(false)
 
-const isUpdatingShown = useUpdatingIndicator(
+const isUpdating = computed(
   () => state.value.status === 'success' && asyncStatus.value === 'loading',
 )
 
@@ -80,7 +79,6 @@ function describeVisibility(item: PhonebookImport): string {
       <NeHeading id="contact-imports-heading" tag="h5">
         {{ t('integrations.phonebook.import_contacts') }}
       </NeHeading>
-      <PhonebookUpdating v-if="isUpdatingShown" />
     </div>
     <div v-if="!isEmpty" class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
@@ -135,83 +133,88 @@ function describeVisibility(item: PhonebookImport): string {
         :title="t('integrations.phonebook.cannot_load_owners')"
         :description="describeError(ownersState.error)"
       />
-      <NeTable
-        v-if="isTableShown"
-        :aria-label="t('integrations.phonebook.imported_contacts')"
-        card-breakpoint="xl"
-        :loading="state.status === 'pending'"
-        :skeleton-columns="5"
-        :skeleton-rows="3"
-      >
-        <NeTableHead>
-          <NeTableHeadCell>{{ t('integrations.phonebook.date') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.owner') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.file') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.contacts') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.phonebook.visible_to') }}</NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="item in importsPage" :key="item.id">
-            <NeTableCell :data-label="t('integrations.phonebook.date')">
-              {{ formatDateTimeNoSeconds(item.createdAt, locale) }}
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.owner')">
-              <span class="wrap-break-word">{{ describeOwner(item.owner, owners) }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.file')">
-              <span class="flex items-center gap-2">
-                <span class="wrap-anywhere">{{ item.filename || '-' }}</span>
-                <NeTooltip v-if="item.notImported > 0" trigger-event="focusin">
-                  <template #trigger>
-                    <button
-                      type="button"
-                      @mousedown="($event.currentTarget as HTMLElement).focus()"
-                      class="focus:ring-primary-500 dark:focus:ring-primary-300 flex rounded-sm focus:ring-2 focus:outline-hidden"
-                      :aria-label="
+      <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
+        <NeTable
+          :aria-label="t('integrations.phonebook.imported_contacts')"
+          card-breakpoint="xl"
+          :loading="state.status === 'pending'"
+          :skeleton-columns="5"
+          :skeleton-rows="3"
+        >
+          <NeTableHead>
+            <NeTableHeadCell>{{ t('integrations.phonebook.date') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.owner') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.file') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.contacts') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.phonebook.visible_to') }}</NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="item in importsPage" :key="item.id">
+              <NeTableCell :data-label="t('integrations.phonebook.date')">
+                {{ formatDateTimeNoSeconds(item.createdAt, locale) }}
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.owner')">
+                <span class="wrap-break-word">{{ describeOwner(item.owner, owners) }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.file')">
+                <span class="flex items-center gap-2">
+                  <span class="wrap-anywhere">{{ item.filename || '-' }}</span>
+                  <NeTooltip v-if="item.notImported > 0" trigger-event="focusin">
+                    <template #trigger>
+                      <button
+                        type="button"
+                        @mousedown="($event.currentTarget as HTMLElement).focus()"
+                        class="focus:ring-primary-500 dark:focus:ring-primary-300 flex rounded-sm focus:ring-2 focus:outline-hidden"
+                        :aria-label="
+                          t(
+                            'integrations.phonebook.rows_skipped',
+                            { count: item.notImported },
+                            item.notImported,
+                          )
+                        "
+                      >
+                        <FontAwesomeIcon
+                          :icon="faCircleInfo"
+                          class="text-secondary size-4"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </template>
+                    <template #content>
+                      {{
                         t(
-                          'integrations.phonebook.rows_skipped',
+                          'integrations.phonebook.rows_skipped_description',
                           { count: item.notImported },
                           item.notImported,
                         )
-                      "
-                    >
-                      <FontAwesomeIcon
-                        :icon="faCircleInfo"
-                        class="text-secondary size-4"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </template>
-                  <template #content>
-                    {{
-                      t(
-                        'integrations.phonebook.rows_skipped_description',
-                        { count: item.notImported },
-                        item.notImported,
-                      )
-                    }}
-                  </template>
-                </NeTooltip>
-              </span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.contacts')">
-              {{
-                t('integrations.phonebook.imported_count', { count: item.imported }, item.imported)
-              }}
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.phonebook.visible_to')">
-              <span class="wrap-break-word">{{ describeVisibility(item) }}</span>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="imports.length > PAGE_SIZES[0]" #paginator>
-          <IntegrationsPaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="imports.length"
-          />
-        </template>
-      </NeTable>
+                      }}
+                    </template>
+                  </NeTooltip>
+                </span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.contacts')">
+                {{
+                  t(
+                    'integrations.phonebook.imported_count',
+                    { count: item.imported },
+                    item.imported,
+                  )
+                }}
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.phonebook.visible_to')">
+                <span class="wrap-break-word">{{ describeVisibility(item) }}</span>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="imports.length > PAGE_SIZES[0]" #paginator>
+            <IntegrationsPaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="imports.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </div>
     <ImportContactsDrawer
       v-if="!readOnly"

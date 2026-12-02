@@ -14,7 +14,6 @@ import {
   NeEmptyState,
   NeHeading,
   NeSortDropdown,
-  NeSpinner,
   NeTable,
   NeTableBody,
   NeTableCell,
@@ -41,7 +40,6 @@ import CreateApiKeyDrawer from './CreateApiKeyDrawer.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import * as v from 'valibot'
 import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { PAGE_SIZES } from '@/lib/common'
 import {
   API_KEYS_KEY,
@@ -56,6 +54,7 @@ import {
 } from '@/lib/account/apiKeys'
 import { useApiKeys } from '@/queries/account/apiKeys'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const SORT_KEYS: ApiKeySortKey[] = ['name', 'mode', 'last_used_at', 'expires_at', 'status']
 
@@ -81,7 +80,7 @@ const isLoading = computed(() => state.value.status === 'pending')
 const hasNoKeys = computed(() => state.value.status === 'success' && apiKeys.value.length === 0)
 const hasNoMatch = computed(() => apiKeys.value.length > 0 && filteredKeys.value.length === 0)
 const isTableShown = computed(() => isLoading.value || filteredKeys.value.length > 0)
-const isUpdatingShown = useUpdatingIndicator(
+const isUpdating = computed(
   () => state.value.status === 'success' && asyncStatus.value === 'loading',
 )
 
@@ -204,7 +203,7 @@ function confirmRevoke() {
           :placeholder="t('settings.api_keys.filter_api_keys')"
           :aria-label="t('settings.api_keys.filter_api_keys')"
           :clear-search-label="t('ne_text_input.clear_search')"
-          class="w-full max-w-xs"
+          class="max-w-48 sm:max-w-sm"
           @blur="textFilter = textFilter.trim()"
         />
         <NeSortDropdown
@@ -218,17 +217,9 @@ function confirmRevoke() {
           :ascending-label="t('sort.ascending')"
           :descending-label="t('sort.descending')"
         />
-        <NeButton kind="tertiary" :disabled="!textFilter.trim()" @click="resetFilters">
+        <NeButton kind="tertiary" @click="resetFilters">
           {{ t('common.reset_filters') }}
         </NeButton>
-        <div
-          v-if="isUpdatingShown"
-          role="status"
-          class="text-tertiary-neutral ml-auto flex items-center gap-2 text-sm"
-        >
-          <NeSpinner color="gray" size="4" />
-          <span>{{ t('settings.api_keys.updating') }}</span>
-        </div>
       </div>
       <NeEmptyState
         v-if="hasNoKeys"
@@ -246,99 +237,100 @@ function confirmRevoke() {
       >
         <NeButton kind="tertiary" @click="resetFilters">{{ t('common.reset_filters') }}</NeButton>
       </NeEmptyState>
-      <NeTable
-        v-if="isTableShown"
-        :sort-key="sortKey"
-        :sort-descending="sortDescending"
-        :aria-label="t('settings.api_keys.api_keys')"
-        card-breakpoint="xl"
-        :loading="isLoading"
-        :skeleton-columns="6"
-        :skeleton-rows="5"
-      >
-        <NeTableHead>
-          <NeTableHeadCell sortable column-key="name" @sort="onSort">
-            {{ t('settings.api_keys.name') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell sortable column-key="mode" @sort="onSort">
-            {{ t('settings.api_keys.mode') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell sortable column-key="last_used_at" @sort="onSort">
-            {{ t('settings.api_keys.last_used') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell sortable column-key="expires_at" @sort="onSort">
-            {{ t('settings.api_keys.expires') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell sortable column-key="status" @sort="onSort">
-            {{ t('settings.api_keys.status') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="sr-only">{{ t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="key in keysPage" :key="key.id" data-testid="api-key-row">
-            <NeTableCell :data-label="t('settings.api_keys.name')">
-              <div class="flex flex-col">
-                <span class="wrap-anywhere">{{ key.name }}</span>
-                <span class="text-tertiary-neutral font-mono">{{ maskApiKey(key) }}</span>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('settings.api_keys.mode')">
-              {{
-                key.mode === 'write'
-                  ? t('settings.api_keys.mode_write')
-                  : t('settings.api_keys.mode_read')
-              }}
-            </NeTableCell>
-            <NeTableCell :data-label="t('settings.api_keys.last_used')">
-              <div v-if="key.last_used_at" class="flex flex-col">
-                <span>{{ formatRelative(key.last_used_at) }}</span>
-                <span class="text-tertiary-neutral">{{ formatDate(key.last_used_at) }}</span>
-              </div>
-              <span v-else>{{ t('settings.api_keys.never_used') }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('settings.api_keys.expires')">
-              <div class="flex flex-col">
-                <span>{{ formatRelative(key.expires_at) }}</span>
-                <span class="text-tertiary-neutral">{{ formatDate(key.expires_at) }}</span>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('settings.api_keys.status')">
-              <div class="flex items-center gap-2">
-                <FontAwesomeIcon
-                  :icon="STATUS_ICONS[getApiKeyStatus(key)].icon"
-                  :class="['size-4 shrink-0', STATUS_ICONS[getApiKeyStatus(key)].class]"
-                  aria-hidden="true"
-                />
-                {{ t(`settings.api_keys.status_${getApiKeyStatus(key)}`) }}
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
-              <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
-                <NeButton
-                  v-if="getApiKeyStatus(key) === 'active'"
-                  kind="tertiary"
-                  @click="askRevoke(key)"
-                >
-                  <template #prefix>
-                    <FontAwesomeIcon :icon="faBan" class="size-4" aria-hidden="true" />
-                  </template>
-                  {{ t('settings.api_keys.revoke') }}
-                  <span class="sr-only">{{ key.name }}</span>
-                </NeButton>
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="filteredKeys.length > PAGE_SIZES[0]" #paginator>
-          <TablePaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="filteredKeys.length"
-          />
-        </template>
-      </NeTable>
+      <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
+        <NeTable
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :aria-label="t('settings.api_keys.api_keys')"
+          card-breakpoint="xl"
+          :loading="isLoading"
+          :skeleton-columns="6"
+          :skeleton-rows="5"
+        >
+          <NeTableHead>
+            <NeTableHeadCell sortable column-key="name" @sort="onSort">
+              {{ t('settings.api_keys.name') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="mode" @sort="onSort">
+              {{ t('settings.api_keys.mode') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="last_used_at" @sort="onSort">
+              {{ t('settings.api_keys.last_used') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="expires_at" @sort="onSort">
+              {{ t('settings.api_keys.expires') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="status" @sort="onSort">
+              {{ t('settings.api_keys.status') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="key in keysPage" :key="key.id" data-testid="api-key-row">
+              <NeTableCell :data-label="t('settings.api_keys.name')">
+                <div class="flex flex-col">
+                  <span class="wrap-anywhere">{{ key.name }}</span>
+                  <span class="text-tertiary-neutral font-mono">{{ maskApiKey(key) }}</span>
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('settings.api_keys.mode')">
+                {{
+                  key.mode === 'write'
+                    ? t('settings.api_keys.mode_write')
+                    : t('settings.api_keys.mode_read')
+                }}
+              </NeTableCell>
+              <NeTableCell :data-label="t('settings.api_keys.last_used')">
+                <div v-if="key.last_used_at" class="flex flex-col">
+                  <span>{{ formatRelative(key.last_used_at) }}</span>
+                  <span class="text-tertiary-neutral">{{ formatDate(key.last_used_at) }}</span>
+                </div>
+                <span v-else>{{ t('settings.api_keys.never_used') }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('settings.api_keys.expires')">
+                <div class="flex flex-col">
+                  <span>{{ formatRelative(key.expires_at) }}</span>
+                  <span class="text-tertiary-neutral">{{ formatDate(key.expires_at) }}</span>
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('settings.api_keys.status')">
+                <div class="flex items-center gap-2">
+                  <FontAwesomeIcon
+                    :icon="STATUS_ICONS[getApiKeyStatus(key)].icon"
+                    :class="['size-4 shrink-0', STATUS_ICONS[getApiKeyStatus(key)].class]"
+                    aria-hidden="true"
+                  />
+                  {{ t(`settings.api_keys.status_${getApiKeyStatus(key)}`) }}
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('common.actions')">
+                <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
+                  <NeButton
+                    v-if="getApiKeyStatus(key) === 'active'"
+                    kind="tertiary"
+                    @click="askRevoke(key)"
+                  >
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faBan" class="size-4" aria-hidden="true" />
+                    </template>
+                    {{ t('settings.api_keys.revoke') }}
+                    <span class="sr-only">{{ key.name }}</span>
+                  </NeButton>
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="filteredKeys.length > PAGE_SIZES[0]" #paginator>
+            <TablePaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="filteredKeys.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </div>
     <CreateApiKeyDrawer :is-shown="isShownCreateDrawer" @close="isShownCreateDrawer = false" />
     <DeleteObjectModal
