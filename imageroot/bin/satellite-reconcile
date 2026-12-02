@@ -50,8 +50,24 @@ def ctl(*args):
 RELOAD_DIALPLAN = ('podman', 'exec', '--user', 'asterisk', 'freepbx', 'fwconsole', 'reload')
 
 
+# A FreePBX start or a GUI save can be reloading already: wait for it, then reload.
+RELOAD_ATTEMPTS = 20
+RELOAD_WAIT = 6
+
+
 def reload_dialplan():
-    run(*RELOAD_DIALPLAN)
+    for attempt in range(RELOAD_ATTEMPTS):
+        try:
+            result = run(*RELOAD_DIALPLAN, capture_output=True)
+        except subprocess.CalledProcessError as error:
+            output = (error.output or b'') + (error.stderr or b'')
+            sys.stderr.buffer.write(output)
+            if b'already running' not in output or attempt == RELOAD_ATTEMPTS - 1:
+                raise
+            time.sleep(RELOAD_WAIT)
+        else:
+            sys.stdout.buffer.write(result.stdout or b'')
+            return
 
 
 def active(unit):

@@ -379,6 +379,25 @@ def test_dialplan_reload_runs_as_asterisk(installation):
     assert reloads and all(call[:5] == ['podman', 'exec', '--user', 'asterisk', 'freepbx'] for call in reloads)
 
 
+def test_dialplan_reload_waits_for_a_running_reload(installation, monkeypatch):
+    # FreePBX can be reloading after a container restart when the apply wants its own reload.
+    s = installation
+    s.env.update(VOICE_AGENT_ENABLED='true')
+    commands = s.apply.__globals__
+    run = commands['run']
+    reloads = []
+    def busy(*args, **kwargs):
+        if args[-2:] == ('fwconsole', 'reload'):
+            reloads.append(args)
+            if len(reloads) < 3:
+                raise subprocess.CalledProcessError(255, args, output=b'{"error":"Process is already running."}')
+        return run(*args, **kwargs)
+    monkeypatch.setitem(commands, 'run', busy)
+    monkeypatch.setitem(commands, 'RELOAD_WAIT', 0)
+    assert s.apply()
+    assert len(reloads) == 3
+
+
 @pytest.mark.parametrize('replace_runtime', [False, True])
 def test_update_reloads_visible_agent_dialplan_and_retries(installation, monkeypatch, replace_runtime):
     s = installation
