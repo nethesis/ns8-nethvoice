@@ -901,6 +901,11 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 			known = true
 		}
 	}
+	// An operator whose profile has no chat would never read it: the app shows the message as not sent.
+	if known && s.withoutChat(to) {
+		fail(w, 403, "the recipient has no chat")
+		return
+	}
 	dest, group := to+"@"+s.Host, false
 	if !known {
 		if dest = s.groupByName(ctx, ses, address.Name(in.SmsTo)); dest == "" {

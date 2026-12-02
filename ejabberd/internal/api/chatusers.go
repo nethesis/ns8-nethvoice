@@ -34,3 +34,16 @@ func (s *Server) chatUsers(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(out)
 	writeJSON(w, 200, map[string]any{"users": out})
 }
+
+// withoutChat: an operator in the CTI whose profile has no chat. False when the CTI
+// configuration cannot be read, so a message is never refused on a guess.
+func (s *Server) withoutChat(user string) bool {
+	if s.CTIConfig == "" {
+		return false
+	}
+	allowed, err := cti.ChatUsers(s.CTIConfig)
+	if err != nil || len(allowed) == 0 {
+		return false
+	}
+	return !allowed[user]
+}

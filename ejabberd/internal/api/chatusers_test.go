@@ -40,3 +40,18 @@ func TestChatUsers(t *testing.T) {
 		t.Errorf("CTI configuration missing: %d, want 503", code)
 	}
 }
+
+func TestWithoutChat(t *testing.T) {
+	cfg := ctiConfig(t, map[string]string{"mario": "3", "luigi": "1"})
+	s := &Server{CTIConfig: cfg}
+	if s.withoutChat("mario") {
+		t.Error("mario has the chat")
+	}
+	if !s.withoutChat("luigi") {
+		t.Error("luigi has no chat: his messages must be refused")
+	}
+	// Unknown: never refuse on a guess.
+	if (&Server{}).withoutChat("luigi") || (&Server{CTIConfig: t.TempDir()}).withoutChat("luigi") {
+		t.Error("refused without a readable CTI configuration")
+	}
+}
