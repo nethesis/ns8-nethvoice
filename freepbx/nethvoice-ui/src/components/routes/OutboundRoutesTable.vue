@@ -45,7 +45,7 @@ import TrunksUpdatingIndicator from '@/components/trunks/TrunksUpdatingIndicator
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { useOutboundRouteLabels } from '@/composables/useOutboundRouteLabels'
 import { useOutboundRoutes } from '@/queries/routes/outbound'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useTrunks } from '@/queries/trunks/trunks'
 import { getTrunkLabelById } from '@/lib/trunks/providers'
 import { getTrunkManagement } from '@/lib/trunks/trunks'
@@ -88,6 +88,7 @@ const {
 const { t } = useI18n()
 const { state, asyncStatus, refetch } = useOutboundRoutes()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('routes')
 const { getRouteTitleAmong, getRouteDescription } = useOutboundRouteLabels()
 const { state: trunksState } = useTrunks()
 
@@ -276,6 +277,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
       class="bg-elevation-0"
     >
       <NeButton
+        v-if="!readOnly"
         :kind="variant === 'admin' ? 'primary' : 'secondary'"
         :size="variant === 'admin' ? 'lg' : 'md'"
         @click="isShownCreateDefaultRoutesModal = true"
@@ -302,13 +304,13 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
       :aria-label="t('routes.outbound_routes')"
       card-breakpoint="lg"
       :loading="loading"
-      :skeleton-columns="3"
+      :skeleton-columns="readOnly ? 2 : 3"
       :skeleton-rows="4"
     >
       <NeTableHead>
         <NeTableHeadCell>{{ t('routes.route') }}</NeTableHeadCell>
         <NeTableHeadCell>{{ t('routes.trunk_priority') }}</NeTableHeadCell>
-        <NeTableHeadCell>
+        <NeTableHeadCell v-if="!readOnly">
           <span class="sr-only">{{ t('common.actions') }}</span>
         </NeTableHeadCell>
       </NeTableHead>
@@ -359,7 +361,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
               </span>
             </div>
           </NeTableCell>
-          <NeTableCell :data-label="t('common.actions')">
+          <NeTableCell v-if="!readOnly" :data-label="t('common.actions')">
             <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
               <NeButton
                 kind="tertiary"

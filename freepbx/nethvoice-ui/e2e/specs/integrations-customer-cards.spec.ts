@@ -1702,4 +1702,68 @@ test.describe('integrations: customer cards', () => {
     await expect(query).not.toHaveAttribute('readonly')
     await expect(drawer(page).getByRole('button', { name: 'Show preview' })).toBeEnabled()
   })
+
+  test.describe('read-only administrator', () => {
+    test.beforeEach(({ mockApi }) => {
+      mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
+    })
+
+    test('shows the cards, the templates and the databases without write controls', async ({
+      page,
+      mockApi,
+    }) => {
+      await page.goto('./integrations/customer-cards')
+
+      await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+      await expect(cardsGrid(page).getByRole('row')).toHaveCount(3)
+      await expect(databasesGrid(page).getByRole('row')).toHaveCount(4)
+      await expect(
+        databasesGrid(page).getByRole('row').nth(0).getByRole('columnheader'),
+      ).toHaveText(['Name', 'Type', 'Address', 'Used by', 'Actions'])
+      await expect(page.getByRole('button', { name: 'Create customer card' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Add database' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Create template' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Details Open invoices' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Details crm' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Show table' })).toBeVisible()
+      expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(0)
+    })
+
+    test('opens a customer card in a drawer that cannot change it', async ({ page, mockApi }) => {
+      await page.goto('./integrations/customer-cards')
+      await page.getByRole('button', { name: 'Details Open invoices' }).click()
+
+      const details = page.getByRole('dialog', { name: 'Details' })
+      await expect(details.getByRole('textbox', { name: 'Name' })).toHaveValue('Open invoices')
+      await expect(details.getByRole('textbox', { name: 'Name' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: /^Query/ })).toHaveValue(
+        'SELECT * FROM invoices',
+      )
+      await expect(details.getByRole('textbox', { name: /^Query/ })).toBeDisabled()
+      await expect(details.getByRole('combobox', { name: 'Database' })).toBeDisabled()
+      await expect(details.getByRole('button', { name: 'Show preview' })).toHaveCount(0)
+      await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
+      await expect(details.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+      await details.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(details).toBeHidden()
+      expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/:id')).toHaveLength(0)
+    })
+
+    test('opens a database in a drawer without its password and the connection test', async ({
+      page,
+    }) => {
+      await page.goto('./integrations/customer-cards')
+      await page.getByRole('button', { name: 'Details crm' }).click()
+
+      const details = page.getByRole('dialog', { name: 'Details' })
+      await expect(details.getByRole('textbox', { name: 'Address' })).toHaveValue('crm.example.com')
+      await expect(details.getByRole('textbox', { name: 'Address' })).toBeDisabled()
+      await expect(details.getByLabel('Password')).toHaveCount(0)
+      await expect(details.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
+      await details.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(details).toBeHidden()
+    })
+  })
 })

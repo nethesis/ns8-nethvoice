@@ -75,7 +75,8 @@
     "enterprise_instance": "Subscription Enterprise",
     "superadmin": "Superamministratore",
     "limited_access": "Accesso limitato",
-    "advanced_settings": "Impostazioni avanzate"
+    "advanced_settings": "Impostazioni avanzate",
+    "read_only_access": "Accesso in sola lettura"
   },
   "login": {
     "username": "Nome utente",
@@ -2374,7 +2375,9 @@
     "setup_pending_description": "L'amministratore deve completare la prima configurazione prima che tu possa usare l'amministrazione del centralino.",
     "check_again": "Verifica di nuovo",
     "section_denied_title": "Sezione non disponibile",
-    "section_denied_description": "Il tuo account non può gestire la sezione che hai provato ad aprire. Chiedi all'amministratore di concederti l'accesso."
+    "section_denied_description": "Il tuo account non può gestire la sezione che hai provato ad aprire. Chiedi all'amministratore di concederti l'accesso.",
+    "read_only_title": "Accesso in sola lettura",
+    "read_only_description": "Puoi consultare questa sezione, ma non puoi modificarla."
   },
   "system_alerts": {
     "trunk_down_title": "Trunk non raggiungibile",
@@ -2507,7 +2510,10 @@
     "two_factor_reset_description": "L'autenticazione a due fattori di {name} è stata disabilitata",
     "cannot_reset_two_factor": "Impossibile reimpostare l'autenticazione a due fattori",
     "grant": "Concedi",
-    "revoke": "Revoca"
+    "revoke": "Revoca",
+    "read_only": "Accesso in sola lettura",
+    "read_only_description": "Solo le sezioni scelte qui sotto, che si possono consultare ma non modificare.",
+    "read_only_badge": "Sola lettura"
   },
   "account": {
     "title": "Impostazioni account",

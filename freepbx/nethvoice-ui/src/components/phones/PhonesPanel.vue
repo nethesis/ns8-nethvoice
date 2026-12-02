@@ -69,7 +69,7 @@ import { PHONE_REGISTRATIONS_REFRESH_INTERVAL } from '@/lib/phones/registration'
 import { useMacVendors, usePhones } from '@/queries/phones/phones'
 import { usePhoneDefaults } from '@/queries/phones/defaults'
 import { usePhoneRegistrations } from '@/queries/phones/registration'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useNotificationsStore } from '@/stores/notifications'
 
 const COPIED_FEEDBACK_MS = 2000
@@ -83,6 +83,7 @@ const { state: macVendorsState } = useMacVendors()
 const { state: registrationsState, refetch: refetchRegistrations } = usePhoneRegistrations()
 
 const { can, isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('phones')
 
 usePolling(() => {
   if (can('phones')) {
@@ -180,11 +181,14 @@ const defaultEncrypted = computed(() => defaultsState.value.data?.encryptionByDe
 const defaultsReady = computed(() => webPassword.value !== '')
 
 const isAdminPasswordMissing = computed(
-  () => defaultsState.value.status === 'success' && webPassword.value === '',
+  () => !readOnly.value && defaultsState.value.status === 'success' && webPassword.value === '',
 )
 
 const isDefaultAdminPasswordInUse = computed(
-  () => defaultsState.value.status === 'success' && isDefaultAdminPassword(webPassword.value),
+  () =>
+    !readOnly.value &&
+    defaultsState.value.status === 'success' &&
+    isDefaultAdminPassword(webPassword.value),
 )
 
 const areFiltersApplied = computed(
@@ -398,7 +402,7 @@ function showDeletePhoneModal(phone: Phone) {
       "
       :icon="faOfficePhone"
     >
-      <div class="flex flex-col items-center gap-4">
+      <div v-if="!readOnly" class="flex flex-col items-center gap-4">
         <NeButton kind="primary" :disabled="!defaultsReady" @click="isShownAddPhonesModal = true">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
@@ -422,7 +426,10 @@ function showDeletePhoneModal(phone: Phone) {
         <p class="text-secondary-neutral max-w-2xl">
           {{ $t('phones.inventory.description') }}
         </p>
-        <div class="mt-2 flex flex-wrap items-center gap-4 justify-self-start sm:mt-0">
+        <div
+          v-if="!readOnly"
+          class="mt-2 flex flex-wrap items-center gap-4 justify-self-start sm:mt-0"
+        >
           <NeDropdown
             :items="actionsItems"
             align-to-right
@@ -510,7 +517,7 @@ function showDeletePhoneModal(phone: Phone) {
         :aria-label="$t('phones.inventory.phones_table')"
         card-breakpoint="xl"
         :loading="loading"
-        :skeleton-columns="6"
+        :skeleton-columns="readOnly ? 5 : 6"
         :skeleton-rows="6"
       >
         <NeTableHead>
@@ -519,7 +526,7 @@ function showDeletePhoneModal(phone: Phone) {
           <NeTableHeadCell>{{ $t('phones.user') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ $t('phones.inventory.status') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ $t('phones.inventory.encryption') }}</NeTableHeadCell>
-          <NeTableHeadCell>
+          <NeTableHeadCell v-if="!readOnly">
             <span class="sr-only">{{ $t('common.actions') }}</span>
           </NeTableHeadCell>
         </NeTableHead>
@@ -609,7 +616,7 @@ function showDeletePhoneModal(phone: Phone) {
                 {{ $t('phones.inventory.not_encrypted') }}
               </NeBadgeV2>
             </NeTableCell>
-            <NeTableCell :data-label="$t('common.actions')">
+            <NeTableCell v-if="!readOnly" :data-label="$t('common.actions')">
               <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
                 <NeButton
                   kind="tertiary"

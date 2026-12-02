@@ -5,10 +5,13 @@ import { computed } from 'vue'
 import { defineQuery, useQuery } from '@pinia/colada'
 import {
   canAccess,
+  canWrite,
   getMe,
+  isReadOnlyAdmin,
   isSuperadmin,
   ME_KEY,
   type Permission,
+  type Section,
 } from '@/lib/permissions/permissions'
 import { useLoginStore } from '@/stores/login'
 
@@ -31,12 +34,25 @@ export const useMe = defineQuery(() => {
 export const usePermissions = () => {
   const { state } = useMe()
   const permissions = computed<Permission[]>(() => state.value.data?.permissions ?? [])
+  const readOnly = computed<Section[]>(() => state.value.data?.readOnly ?? [])
 
   return {
     permissions,
+    readOnly,
     isSuperadmin: computed(() => isSuperadmin(permissions.value)),
+    isReadOnlyAdmin: computed(() => isReadOnlyAdmin(permissions.value, readOnly.value)),
     can: (permission: Permission) => canAccess(permissions.value, permission),
+    canWrite: (section: Section) => canWrite(permissions.value, readOnly.value, section),
   }
+}
+
+export const useSectionReadOnly = (section: Section) => {
+  const { state } = useMe()
+
+  return computed(() => {
+    const me = state.value.data
+    return me !== undefined && !canWrite(me.permissions, me.readOnly, section)
+  })
 }
 
 export const loadPermissions = async (): Promise<Permission[] | undefined> => {

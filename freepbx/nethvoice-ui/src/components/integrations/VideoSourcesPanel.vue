@@ -66,12 +66,14 @@ import {
   useVideoSourceChecks,
   useVideoSources,
 } from '@/queries/integrations/videoSources'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 const STATUS_FILTER_IDS: VideoSourceStatus[] = ['connected', 'notConnected']
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('integrations')
 const notificationsStore = useNotificationsStore()
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state, asyncStatus, refetch } = useVideoSources()
@@ -98,7 +100,7 @@ const doorPhones = computed(() => doorPhonesState.value.data ?? [])
 
 const checks = useVideoSourceChecks(
   () => sources.value,
-  () => state.value.data !== undefined,
+  () => state.value.data !== undefined && !readOnly.value,
 )
 
 const filtersApplied = computed(
@@ -122,7 +124,7 @@ const filteredSources = computed(() => {
         ...getProfileNames(source.profileIds, profiles.value),
       ) &&
       (profileIds.length === 0 || source.profileIds.some((id) => profileIds.includes(id))) &&
-      (statuses.length === 0 || statuses.includes(checks.statusOf(source.name))),
+      (readOnly.value || statuses.length === 0 || statuses.includes(checks.statusOf(source.name))),
   )
 })
 
@@ -343,7 +345,7 @@ async function deleteCurrentSource() {
       <p class="text-tertiary-neutral max-w-2xl">
         {{ t('integrations.video.description', { cti }) }}
       </p>
-      <div class="mt-2 flex flex-wrap gap-4 sm:mt-0">
+      <div v-if="!readOnly" class="mt-2 flex flex-wrap gap-4 sm:mt-0">
         <NeTooltip
           v-if="doorPhonesUnavailable"
           trigger-event="mouseenter focus"
@@ -405,6 +407,7 @@ async function deleteCurrentSource() {
             :clear-search-label="t('ne_dropdown_filter.clear_search')"
           />
           <NeDropdownFilterV2
+            v-if="!readOnly"
             v-model="statusFilter"
             kind="checkbox"
             :label="t('common.status')"
@@ -443,7 +446,7 @@ async function deleteCurrentSource() {
         :icon="faVideo"
         class="elevation-0"
       >
-        <div class="flex flex-col items-center gap-2">
+        <div v-if="!readOnly" class="flex flex-col items-center gap-2">
           <NeButton kind="primary" size="lg" @click="showCreateDrawer">
             <template #prefix>
               <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
@@ -497,7 +500,7 @@ async function deleteCurrentSource() {
         :aria-label="t('integrations.tab_video_sources')"
         card-breakpoint="xl"
         :loading="isLoading"
-        :skeleton-columns="6"
+        :skeleton-columns="readOnly ? 5 : 6"
         :skeleton-rows="5"
       >
         <NeTableHead>
@@ -505,7 +508,7 @@ async function deleteCurrentSource() {
           <NeTableHeadCell>{{ t('integrations.video.extension') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.video.gates') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.profiles') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('common.status') }}</NeTableHeadCell>
+          <NeTableHeadCell v-if="!readOnly">{{ t('common.status') }}</NeTableHeadCell>
           <NeTableHeadCell>
             <span class="sr-only">{{ t('common.actions') }}</span>
           </NeTableHeadCell>
@@ -559,19 +562,24 @@ async function deleteCurrentSource() {
                 {{ getProfileNames(source.profileIds, profiles).join(', ') || '-' }}
               </span>
             </NeTableCell>
-            <NeTableCell :data-label="t('common.status')">
+            <NeTableCell v-if="!readOnly" :data-label="t('common.status')">
               <VideoSourceStatusLabel :status="checks.statusOf(source.name)" />
             </NeTableCell>
             <NeTableCell :data-label="t('common.actions')">
               <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
                 <NeButton v-if="!source.pbxServer" kind="tertiary" @click="showEditDrawer(source)">
                   <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    <FontAwesomeIcon
+                      :icon="readOnly ? faEye : faPenToSquare"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
                   </template>
-                  {{ t('common.edit') }}
+                  {{ readOnly ? t('common.details') : t('common.edit') }}
                   <span class="sr-only">{{ source.name }}</span>
                 </NeButton>
                 <NeDropdown
+                  v-if="!readOnly"
                   :items="getKebabMenuItems(source)"
                   :align-to-right="true"
                   :open-menu-aria-label="t('integrations.open_menu_of', { name: source.name })"
@@ -597,6 +605,7 @@ async function deleteCurrentSource() {
       :default-profile-ids="drawerProfileIds"
       :door-context="doorContext"
       :stored-check="currentSource ? checks.checkOf(currentSource.name) : null"
+      :read-only="readOnly"
       @saved="onSaved"
       @close="isShownDrawer = false"
     />

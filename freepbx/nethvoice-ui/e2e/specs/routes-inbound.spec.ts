@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, test } from '../fixtures/mockApi'
 import { EMPTY_VISUAL_PLAN } from './visual-plan-data'
 
 const INBOUND_ROUTES = {
@@ -362,5 +362,38 @@ test.describe('routes: inbound', () => {
       extension: '0212345670',
       cid: '',
     })
+  })
+})
+
+test.describe('routes: inbound, read-only access', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
+    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+  })
+
+  test('shows the routes and opens the Visual Plan without changing them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on('GET', '/freepbx/rest/visualplan', { json: EMPTY_VISUAL_PLAN })
+    await page.goto('./routes/inbound')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(page.getByRole('grid', { name: 'Inbound routes' }).getByRole('row')).toHaveCount(3)
+    await expect(page.getByRole('button', { name: /Create route/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of route/ })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Details route Test in the Visual Plan' }).click()
+    await expect(page).toHaveURL(/\/routes\/visual-plan\?route=123(%2F|\/)345$/)
+  })
+
+  test('shows the empty state without the create button', async ({ page, mockApi }) => {
+    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: [], routes: [] } })
+    await page.goto('./routes/inbound')
+
+    await expect(page.getByText('No inbound routes configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Create route/ })).toHaveCount(0)
   })
 })

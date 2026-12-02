@@ -969,4 +969,44 @@ test.describe('physical phones: inventory', () => {
     await expect(page.getByRole('menuitem', { name: 'Copy provisioning URL' })).toHaveCount(0)
     expect(mockApi.callsTo('GET', `${TANCREDI}/phones/:mac`)).toEqual([])
   })
+
+  test('shows the phones to a read-only administrator without changing them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['phones'], 'viewer', ['phones'])
+    mockPhonesApi(mockApi)
+    mockApi.on('GET', `${TANCREDI}/defaults`, {
+      json: { ...DEFAULTS, adminpw: undefined, userpw: undefined },
+    })
+    await page.goto('./phones/phones')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    const assigned = page.getByRole('row', { name: /00:15:65:AB:CD:01/ })
+    await expect(assigned).toContainText('Yealink T46')
+    await expect(assigned).toContainText('Anna Miller')
+    await expect(assigned).toContainText('Registered')
+    await expect(page.getByText('Admin password of the phones not available')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add phones' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Actions', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of phone/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Copy MAC address/ }).first()).toBeVisible()
+  })
+
+  test('shows the empty state without actions to a read-only administrator', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['phones'], 'viewer', ['phones'])
+    mockPhonesApi(mockApi, { phones: [] })
+    mockApi.on('GET', `${TANCREDI}/defaults`, {
+      json: { ...DEFAULTS, adminpw: 'admin', userpw: undefined },
+    })
+    await page.goto('./phones/phones')
+
+    await expect(page.getByText('No phones configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add phones' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Change admin password' })).toHaveCount(0)
+  })
 })

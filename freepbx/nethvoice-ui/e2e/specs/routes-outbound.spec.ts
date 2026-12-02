@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, test } from '../fixtures/mockApi'
 
 const TWT = { trunkid: 2, name: 'TWT-0212345678' }
 const VODAFONE = { trunkid: 5, name: 'Vodafone-0698765432' }
@@ -486,5 +486,49 @@ test.describe('routes: outbound', () => {
       drawer.getByText('The server could not complete the request (error 500). Try again later.'),
     ).toBeVisible()
     await expect(drawer.getByText('An error occurred')).toHaveCount(0)
+  })
+})
+
+test.describe('routes: outbound, read-only access', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
+    mockApi
+      .on('GET', '/freepbx/rest/outboundroutes', { json: ROUTES })
+      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: DEFAULTS })
+      .on('GET', '/freepbx/rest/trunks', { json: TRUNKS })
+      .on('GET', '/freepbx/rest/providers', { json: [] })
+  })
+
+  test('shows the routes and their trunks without changing them', async ({ page }) => {
+    await page.goto('./routes/outbound')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(routeRow(page, 'National').getByRole('listitem')).toHaveText([
+      'TWT-0212345678',
+      'Vodafone-0698765432',
+      'TIM-0114455667',
+    ])
+    await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Open the menu of route/ })).toHaveCount(0)
+  })
+
+  test('shows the empty state without the create button', async ({ page, mockApi }) => {
+    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+    await page.goto('./routes/outbound')
+
+    await expect(page.getByText('No outbound routes configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create default routes' })).toHaveCount(0)
+  })
+
+  test('keeps the routes editable for an administrator who can write them', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['routes'], 'operator')
+    await page.goto('./routes/outbound')
+
+    await expect(page.getByTestId('read-only-notice')).toHaveCount(0)
+    await expect(routeRow(page, 'National').getByRole('button', { name: /^Edit/ })).toBeVisible()
   })
 })

@@ -30,6 +30,7 @@ import {
   faCircleMinus,
   faCircleXmark,
   faDatabase,
+  faEye,
   faPenToSquare,
 } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
@@ -52,7 +53,7 @@ import {
   useDbConnectionStatuses,
   useDbConnectionTypes,
 } from '@/queries/integrations/customerCards'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 const { t } = useI18n()
@@ -61,6 +62,7 @@ const { state: typesState } = useDbConnectionTypes()
 const { state: cardsState } = useCustomerCards()
 const { getStatus, retest } = useDbConnectionStatuses()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('integrations')
 const runtimeConfigStore = useRuntimeConfigStore()
 
 const isReadOnly = (connection: DbConnection) =>
@@ -141,6 +143,7 @@ function deleteCurrentConnection() {
         {{ t('integrations.cards.connections_description') }}
       </p>
       <NeButton
+        v-if="!readOnly"
         kind="secondary"
         size="lg"
         :disabled="state.status !== 'success'"
@@ -171,7 +174,7 @@ function deleteCurrentConnection() {
         :aria-label="t('integrations.cards.connections')"
         card-breakpoint="xl"
         :loading="state.status === 'pending'"
-        :skeleton-columns="6"
+        :skeleton-columns="readOnly ? 5 : 6"
         :skeleton-rows="3"
       >
         <NeTableHead>
@@ -179,7 +182,7 @@ function deleteCurrentConnection() {
           <NeTableHeadCell>{{ t('integrations.cards.database_type') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.cards.database_address') }}</NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.cards.used_by') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('common.status') }}</NeTableHeadCell>
+          <NeTableHeadCell v-if="!readOnly">{{ t('common.status') }}</NeTableHeadCell>
           <NeTableHeadCell>
             <span class="sr-only">{{ t('common.actions') }}</span>
           </NeTableHeadCell>
@@ -209,7 +212,7 @@ function deleteCurrentConnection() {
                 }}
               </span>
             </NeTableCell>
-            <NeTableCell :data-label="t('common.status')">
+            <NeTableCell v-if="!readOnly" :data-label="t('common.status')">
               <div
                 v-if="getStatus(connection.id) === 'testing'"
                 role="status"
@@ -259,12 +262,17 @@ function deleteCurrentConnection() {
               <div v-if="!isReadOnly(connection)" class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
                 <NeButton kind="tertiary" @click="showDrawer(connection)">
                   <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    <FontAwesomeIcon
+                      :icon="readOnly ? faEye : faPenToSquare"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
                   </template>
-                  {{ t('common.edit') }}
+                  {{ readOnly ? t('common.details') : t('common.edit') }}
                   <span class="sr-only">{{ connection.name }}</span>
                 </NeButton>
                 <NeDropdown
+                  v-if="!readOnly"
                   :items="getKebabMenuItems(connection)"
                   :align-to-right="true"
                   :open-menu-aria-label="t('integrations.open_menu_of', { name: connection.name })"
@@ -286,6 +294,7 @@ function deleteCurrentConnection() {
       :is-shown="isShownDrawer"
       :current-connection="currentConnection"
       :used-by="currentConnection ? getUsers(currentConnection) : []"
+      :read-only="readOnly"
       @close="isShownDrawer = false"
     />
     <DeleteIntegrationObjectModal

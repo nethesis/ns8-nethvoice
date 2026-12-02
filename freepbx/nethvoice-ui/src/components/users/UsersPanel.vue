@@ -38,6 +38,7 @@ import {
   faHeadset,
   faKey,
   faEllipsisVertical,
+  faEye,
   faMagnifyingGlass,
   faPenToSquare,
   faRightLeft,
@@ -97,7 +98,7 @@ import {
   type SoftwareDeviceType,
   type UserDevice,
 } from '@/lib/users/users'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { usePhoneModels } from '@/queries/phones/models'
 import { useUserAccounts, useUsersDomain } from '@/queries/users/accounts'
 import { useOrphanExtensions } from '@/queries/users/orphanExtensions'
@@ -130,6 +131,7 @@ const users = computed(() => usersQuery.state.value.data ?? [])
 const directory = computed(() => directoryQuery.state.value.data ?? EMPTY_USERS_DIRECTORY)
 const loginStore = useLoginStore()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('users')
 const domainQuery = useUsersDomain()
 const accountsQuery = useUserAccounts()
 const domain = computed(() => domainQuery.state.value.data)
@@ -381,20 +383,22 @@ async function exportUsers() {
   }
 }
 
-const actionItems = computed<NeDropdownItem[]>(() => [
+const exportItem = computed<NeDropdownItem>(() => ({
+  id: 'export',
+  label: t('users.export_users_to_csv'),
+  icon: faFileCsv,
+  disabled: exporting.value || users.value.length === 0,
+  action: exportUsers,
+}))
+
+const writeActionItems = computed<NeDropdownItem[]>(() => [
   {
     id: 'import',
     label: t('users.import_users_from_csv'),
     icon: faCircleArrowUp,
     action: () => (isShownImport.value = true),
   },
-  {
-    id: 'export',
-    label: t('users.export_users_to_csv'),
-    icon: faFileCsv,
-    disabled: exporting.value || users.value.length === 0,
-    action: exportUsers,
-  },
+  exportItem.value,
   {
     id: 'sync',
     label: syncing.value ? t('users.synchronizing_users') : t('users.sync_users'),
@@ -433,6 +437,10 @@ const actionItems = computed<NeDropdownItem[]>(() => [
     action: () => (isShownAdvancedBulk.value = true),
   },
 ])
+
+const actionItems = computed<NeDropdownItem[]>(() =>
+  readOnly.value ? [exportItem.value] : writeActionItems.value,
+)
 
 const openFromMenu = (open: () => void) => {
   const buttonId = document.activeElement?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
@@ -526,7 +534,7 @@ const filterLabels = computed(() => ({
       </p>
       <div class="mt-2 flex items-center gap-4 justify-self-start sm:mt-0">
         <UsersActionsDropdown :items="actionItems" />
-        <NeButton v-if="!isEmptyStateShown" kind="primary" @click="showCreateUser">
+        <NeButton v-if="!isEmptyStateShown && !readOnly" kind="primary" @click="showCreateUser">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -554,7 +562,7 @@ const filterLabels = computed(() => ({
       class="mb-6"
       :title="t('users.orphan_extensions_found', { count: orphans.length }, orphans.length)"
       :description="t('users.orphan_extensions_found_description')"
-      :primary-button-label="t('users.show_orphan_extensions')"
+      :primary-button-label="readOnly ? '' : t('users.show_orphan_extensions')"
       data-testid="orphan-extensions-warning"
       @primary-click="isShownOrphans = true"
     />
@@ -676,7 +684,7 @@ const filterLabels = computed(() => ({
         :description="t('users.no_users_description')"
         :icon="faUserGroup"
       >
-        <div class="flex flex-wrap justify-center gap-4">
+        <div v-if="!readOnly" class="flex flex-wrap justify-center gap-4">
           <NeButton kind="secondary" @click="isShownImport = true">
             <template #prefix>
               <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
@@ -861,12 +869,17 @@ const filterLabels = computed(() => ({
               <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
                 <NeButton kind="tertiary" @click="showEditUser(row)">
                   <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    <FontAwesomeIcon
+                      :icon="readOnly ? faEye : faPenToSquare"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
                   </template>
-                  {{ t('common.edit') }}
+                  {{ readOnly ? t('common.details') : t('common.edit') }}
                   <span class="sr-only">{{ row.username }}</span>
                 </NeButton>
                 <NeDropdown
+                  v-if="!readOnly"
                   :items="rowMenuItems(row)"
                   :align-to-right="true"
                   :open-menu-aria-label="t('users.user_actions', { name: row.username })"
@@ -915,6 +928,7 @@ const filterLabels = computed(() => ({
         currentUser ? accountsLoading : domainQuery.state.value.status === 'pending'
       "
       :creation-blocked="creationBlocked"
+      :read-only="readOnly"
       @close="isShownUserDrawer = false"
     />
     <ChangePasswordDrawer

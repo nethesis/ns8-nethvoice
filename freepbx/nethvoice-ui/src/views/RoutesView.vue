@@ -9,12 +9,15 @@ import { useI18n } from 'vue-i18n'
 import { NeTabs } from '@nethesis/vue-components'
 import { vKeyboardTabs } from '@/lib/keyboardTabs'
 import { useRouteTab } from '@/composables/useRouteTab'
+import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import InboundRoutesPanel from '@/components/routes/InboundRoutesPanel.vue'
 import OutboundRoutesPanel from '@/components/routes/OutboundRoutesPanel.vue'
 
 const TAB_NAMES = ['inbound', 'outbound'] as const
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('routes')
 const { selectedTab } = useRouteTab(TAB_NAMES, 'routesTabs')
 
 const tabs = computed(() => [
@@ -34,6 +37,7 @@ function selectTab(tabName: string) {
 <template>
   <div>
     <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ $t('routes.title') }}</h1>
+    <ReadOnlyNotice v-if="readOnly" class="mb-8" />
     <NeTabs
       v-keyboard-tabs
       :tabs="tabs"

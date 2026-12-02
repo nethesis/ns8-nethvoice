@@ -21,6 +21,7 @@ type Admin = {
   display_name: string | null
   source: 'domain' | 'domain_admin'
   permissions: string[]
+  read_only?: boolean
   groups: string[]
   locked: boolean | null
   editable: boolean
@@ -148,9 +149,14 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
     })
     .on('PUT', `${REST}/admins/:username`, (request) => {
       const username = decodeURIComponent(request.path.split('/').at(-1) ?? '')
-      const { permissions } = request.body as { permissions: string[] }
+      const { permissions, read_only } = request.body as {
+        permissions: string[]
+        read_only?: boolean
+      }
       const account = ACCOUNTS.find((candidate) => candidate.username === username)
-      const updated = domainAdmin(username, account?.display_name ?? '', permissions)
+      const updated = domainAdmin(username, account?.display_name ?? '', permissions, {
+        read_only: read_only === true,
+      })
 
       admins = admins.some((admin) => admin.username === username)
         ? admins.map((admin) => (admin.username === username ? updated : admin))
@@ -158,12 +164,15 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
       return { json: updated }
     })
     .on('POST', `${REST}/admins`, (request) => {
-      const { username, display_name, permissions } = request.body as {
+      const { username, display_name, permissions, read_only } = request.body as {
         username: string
         display_name: string
         permissions: string[]
+        read_only?: boolean
       }
-      const created = domainAdmin(username, display_name, permissions)
+      const created = domainAdmin(username, display_name, permissions, {
+        read_only: read_only === true,
+      })
       admins = [...admins, created]
       return { status: 201, json: created }
     })
@@ -621,6 +630,89 @@ test.describe('admin control', () => {
       permissions: ['full_access'],
     })
     await expect(row(page, 'a.miller')).toContainText('Administrator')
+  })
+
+  test('adds a read-only administrator of some sections', async ({ page, mockApi }) => {
+    await page.goto('./admin-control')
+    await page.getByRole('button', { name: 'Grant access' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Grant access' })
+    await pickUser(page, 'c.davis')
+    await drawer.getByText('Read-only access', { exact: true }).click()
+    await expect(drawer.getByRole('radio', { name: /^Read-only access/ })).toBeChecked()
+    await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
+    await expect(drawer.getByText('Choose at least one section')).toBeVisible()
+
+    await drawer.getByRole('checkbox', { name: /^Users and groups/ }).check()
+    await drawer.getByRole('checkbox', { name: /^Devices/ }).check()
+    await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
+
+    await expect(toasts(page).getByText('Access granted')).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+      permissions: ['users', 'phones'],
+      read_only: true,
+    })
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read only')
+    await expect(row(page, 'c.davis')).toContainText('Users and groups')
+    await expect(row(page, 'c.davis')).toContainText('Devices')
+  })
+
+  test('creates a user with read-only access', async ({ page, mockApi }) => {
+    const drawer = await openNewUser(page)
+    await fillNewUser(drawer)
+    await drawer.getByText('Read-only access', { exact: true }).click()
+    await drawer.getByRole('checkbox', { name: /^Trunks/ }).check()
+    await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
+
+    await expect(toasts(page).getByText('Access granted')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/admins`)[0].body).toEqual({
+      username: 'z.hart',
+      display_name: 'Zoe Hart',
+      password: NEW_PASSWORD,
+      permissions: ['trunks'],
+      read_only: true,
+    })
+    await expect(page.getByTestId('admin-read-only-badge-z.hart')).toBeVisible()
+  })
+
+  test('gives writing back to a read-only administrator', async ({ page, mockApi }) => {
+    mockAdminsApi(mockApi, {
+      admins: [
+        ...ADMINS,
+        domainAdmin('c.davis', 'Christopher Davis', ['routes'], {
+          read_only: true,
+          groups: ['nethvoice3-routes', 'nethvoice3-readonly'],
+        }),
+      ],
+      domainGroups: [
+        ...DOMAIN_GROUPS,
+        {
+          permission: 'read_only',
+          group: 'nethvoice3-readonly',
+          exists: true,
+          members: ['c.davis'],
+        },
+      ],
+      groups: { ...GROUPS, read_only: 'nethvoice3-readonly' },
+    })
+    await page.goto('./admin-control')
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read only')
+    await expect(page.getByTestId('admin-read-only-badge-a.miller')).toHaveCount(0)
+    await expect(groupRow(page, 'read_only')).toContainText('Read-only access')
+    await expect(groupRow(page, 'read_only')).toContainText('1 member: c.davis')
+
+    await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit access' })
+    await expect(drawer.getByRole('radio', { name: /^Read-only access/ })).toBeChecked()
+    await expect(drawer.getByRole('checkbox', { name: /^Routes/ })).toBeChecked()
+    await drawer.getByText('Limited access', { exact: true }).click()
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(toasts(page).getByText('Access updated')).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+      permissions: ['routes'],
+    })
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
   })
 
   test('shows why the server refused a change in the drawer', async ({ page, mockApi }) => {

@@ -12,6 +12,7 @@ import {
   faChevronDown,
   faCirclePlus,
   faClone,
+  faEye,
   faGauge,
   faGaugeHigh,
   faGaugeSimple,
@@ -43,11 +44,13 @@ import {
   type Profile,
   type ProfileDrawerMode,
 } from '@/lib/profiles/profiles'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { useProfiles, useSubscriptionActive } from '@/queries/profiles/profiles'
 import { useUsers } from '@/queries/users/users'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('users')
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state: profilesState, refetch: refetchProfiles } = useProfiles()
 const { state: usersState, refetch: refetchUsers } = useUsers()
@@ -159,7 +162,7 @@ function reload() {
           }}
         </p>
         <NeButton
-          v-if="loading"
+          v-if="!readOnly && loading"
           kind="primary"
           disabled
           class="mt-2 justify-self-start sm:mt-0"
@@ -174,7 +177,7 @@ function reload() {
           </template>
         </NeButton>
         <NeDropdown
-          v-else
+          v-else-if="!readOnly"
           :items="createFromItems"
           :align-to-right="isSmallScreenUp"
           :open-menu-aria-label="t('profiles.create_profile')"
@@ -264,13 +267,17 @@ function reload() {
             <div class="flex shrink-0 items-center gap-1">
               <NeButton kind="tertiary" size="sm" @click="showEditDrawer(profile)">
                 <template #prefix>
-                  <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                  <FontAwesomeIcon
+                    :icon="readOnly ? faEye : faPenToSquare"
+                    class="size-4"
+                    aria-hidden="true"
+                  />
                 </template>
-                {{ t('common.edit') }}
+                {{ readOnly ? t('common.details') : t('common.edit') }}
                 <span class="sr-only">{{ profile.name }}</span>
               </NeButton>
               <NeTooltip
-                v-if="isDefaultProfile(profile)"
+                v-if="!readOnly && isDefaultProfile(profile)"
                 trigger-event="mouseenter focus"
                 placement="top"
               >
@@ -287,7 +294,7 @@ function reload() {
                 }}</template>
               </NeTooltip>
               <NeDropdown
-                v-else
+                v-else-if="!readOnly"
                 :items="getKebabMenuItems(profile)"
                 :align-to-right="true"
                 :open-menu-aria-label="t('profiles.profile_actions', { name: profile.name })"
@@ -313,6 +320,7 @@ function reload() {
       :profiles="profiles"
       :users="users"
       :subscription-active="subscriptionState.data === true"
+      :read-only="readOnly"
       @close="isShownDrawer = false"
     />
     <DeleteProfileModal

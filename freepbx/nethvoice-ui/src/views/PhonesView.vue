@@ -10,6 +10,8 @@ import { useRoute } from 'vue-router'
 import { NeTabs } from '@nethesis/vue-components'
 import { vKeyboardTabs } from '@/lib/keyboardTabs'
 import { useRouteTab } from '@/composables/useRouteTab'
+import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import PhonesPanel from '@/components/phones/PhonesPanel.vue'
 import PhoneModelsPanel from '@/components/phones/PhoneModelsPanel.vue'
 import PhoneSettingsPanel from '@/components/phones/PhoneSettingsPanel.vue'
@@ -17,6 +19,7 @@ import PhoneSettingsPanel from '@/components/phones/PhoneSettingsPanel.vue'
 const TAB_NAMES = ['phones', 'models', 'settings'] as const
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('phones')
 const route = useRoute()
 const { selectedTab } = useRouteTab(TAB_NAMES, 'phonesTabs')
 
@@ -44,6 +47,7 @@ function selectTab(tabName: string) {
   <div>
     <template v-if="!isModelDetailShown">
       <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ $t('phones.title') }}</h1>
+      <ReadOnlyNotice v-if="readOnly" class="mb-8" />
       <NeTabs
         v-keyboard-tabs
         :tabs="tabs"

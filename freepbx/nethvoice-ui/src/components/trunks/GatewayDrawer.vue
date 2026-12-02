@@ -54,10 +54,12 @@ const {
   isShown = false,
   gateway = undefined,
   existingMacAddresses = [],
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   gateway?: Gateway
   existingMacAddresses?: string[]
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -104,7 +106,16 @@ const formRef = useTemplateRef<HTMLFormElement>('formRef')
 
 const isEditing = computed(() => gateway !== undefined)
 
-const isDirty = computed(() => JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
+
+const title = computed(() => {
+  if (readOnly) {
+    return t('common.details')
+  }
+  return isEditing.value
+    ? t('trunks.physical.edit_physical_trunk')
+    : t('trunks.physical.add_physical_trunk')
+})
 
 const otherMacAddresses = computed(() =>
   gateway
@@ -244,6 +255,9 @@ watch(
     resetSave()
     validationIssues.value = {}
     initForm()
+    if (readOnly) {
+      return
+    }
     setTimeout(
       () =>
         focusUnlessFocusedWithin(
@@ -371,6 +385,9 @@ function focusFirstInvalidField() {
 }
 
 function save() {
+  if (readOnly) {
+    return
+  }
   resetSave()
   const model = selectedModel.value
   validationIssues.value = validateGatewayForm(form.value, {
@@ -406,14 +423,12 @@ function discardChanges() {
 <template>
   <NeSideDrawer
     :is-shown="isShown"
-    :title="
-      isEditing ? t('trunks.physical.edit_physical_trunk') : t('trunks.physical.add_physical_trunk')
-    "
+    :title="title"
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form ref="formRef" novalidate @submit.prevent="save">
-      <div class="flex flex-col gap-6">
+      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
         <NeInlineNotification
           v-if="modelsState.status === 'error'"
           kind="error"
@@ -565,15 +580,20 @@ function discardChanges() {
           :title="saveErrorTitle"
           :description="describeGatewayError(saveError) || describeError(saveError)"
         />
-      </div>
+      </fieldset>
       <hr class="my-8" />
       <div class="flex justify-end gap-3">
-        <NeButton kind="tertiary" size="lg" :disabled="saving" @click.prevent="requestClose">
-          {{ t('common.cancel') }}
+        <NeButton v-if="readOnly" kind="primary" size="lg" @click.prevent="requestClose">
+          {{ t('common.close') }}
         </NeButton>
-        <NeButton type="submit" kind="primary" size="lg" :disabled="saving" :loading="saving">
-          {{ isEditing ? t('common.save') : t('common.create') }}
-        </NeButton>
+        <template v-else>
+          <NeButton kind="tertiary" size="lg" :disabled="saving" @click.prevent="requestClose">
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton type="submit" kind="primary" size="lg" :disabled="saving" :loading="saving">
+            {{ isEditing ? t('common.save') : t('common.create') }}
+          </NeButton>
+        </template>
       </div>
     </form>
   </NeSideDrawer>

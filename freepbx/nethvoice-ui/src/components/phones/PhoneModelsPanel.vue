@@ -32,6 +32,7 @@ import {
   faCircleArrowUp,
   faCirclePlus,
   faClone,
+  faEye,
   faMagnifyingGlass,
   faPenToSquare,
   faTrash,
@@ -61,7 +62,7 @@ import {
   type PhoneModelRow,
 } from '@/lib/phones/models'
 import { usePhoneModels } from '@/queries/phones/models'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useTancrediPhones } from '@/queries/phones/phones'
 
 const SORT_KEYS = ['displayName', 'brand', 'phones', 'lastUpdate'] as const
@@ -76,6 +77,7 @@ const router = useRouter()
 const { state: modelsState, refetch: refetchModels } = usePhoneModels()
 const { state: phonesState, refetch: refetchPhones } = useTancrediPhones()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('phones')
 
 const textFilter = ref('')
 const brandFilter = ref<NeDropdownFilterV2Option[]>([])
@@ -321,7 +323,13 @@ function onModelCreated(model: PhoneModel) {
             </template>
             {{ $t('phones.templates.import_template') }}
           </NeButton>
-          <NeButton kind="primary" size="lg" :disabled="loading" @click="showCreateDrawer()">
+          <NeButton
+            v-if="!readOnly"
+            kind="primary"
+            size="lg"
+            :disabled="loading"
+            @click="showCreateDrawer()"
+          >
             <template #prefix>
               <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
             </template>
@@ -429,12 +437,17 @@ function onModelCreated(model: PhoneModel) {
               <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
                 <NeButton kind="tertiary" @click="openModel(row.name)">
                   <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    <FontAwesomeIcon
+                      :icon="readOnly ? faEye : faPenToSquare"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
                   </template>
-                  {{ $t('common.edit') }}
+                  {{ readOnly ? $t('common.details') : $t('common.edit') }}
                   <span class="sr-only">{{ row.displayName }}</span>
                 </NeButton>
                 <NeDropdown
+                  v-if="!readOnly"
                   :items="getRowMenuItems(row)"
                   align-to-right
                   :open-menu-aria-label="

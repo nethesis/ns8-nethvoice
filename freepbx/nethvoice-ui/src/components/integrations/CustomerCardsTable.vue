@@ -27,6 +27,7 @@ import {
   faCirclePlus,
   faCircleXmark,
   faClone,
+  faEye,
   faPenToSquare,
   faTrash,
   faTriangleExclamation,
@@ -52,12 +53,14 @@ import {
   useDbConnections,
   useDbConnectionStatuses,
 } from '@/queries/integrations/customerCards'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 type DrawerMode = 'create' | 'edit' | 'duplicate'
 
 const { t } = useI18n()
+const readOnly = useSectionReadOnly('integrations')
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state, refetch } = useCustomerCards()
 const { state: connectionsState } = useDbConnections()
@@ -147,6 +150,7 @@ function deleteCurrentCard() {
         }}
       </p>
       <NeButton
+        v-if="!readOnly"
         kind="primary"
         size="lg"
         :disabled="state.status !== 'success'"
@@ -177,7 +181,7 @@ function deleteCurrentCard() {
         :icon="faAddressCard"
         class="elevation-0"
       >
-        <NeButton kind="primary" size="lg" @click="showDrawer('create')">
+        <NeButton v-if="!readOnly" kind="primary" size="lg" @click="showDrawer('create')">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -282,12 +286,17 @@ function deleteCurrentCard() {
               <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
                 <NeButton kind="tertiary" @click="showDrawer('edit', card)">
                   <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    <FontAwesomeIcon
+                      :icon="readOnly ? faEye : faPenToSquare"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
                   </template>
-                  {{ t('common.edit') }}
+                  {{ readOnly ? t('common.details') : t('common.edit') }}
                   <span class="sr-only">{{ card.name }}</span>
                 </NeButton>
                 <NeDropdown
+                  v-if="!readOnly"
                   :items="getKebabMenuItems(card)"
                   :align-to-right="true"
                   :open-menu-aria-label="t('integrations.open_menu_of', { name: card.name })"
@@ -309,6 +318,7 @@ function deleteCurrentCard() {
       :is-shown="isShownDrawer"
       :mode="drawerMode"
       :current-card="currentCard"
+      :read-only="readOnly"
       @close="isShownDrawer = false"
     />
     <DeleteIntegrationObjectModal

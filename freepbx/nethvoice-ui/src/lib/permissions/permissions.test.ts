@@ -4,10 +4,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   canAccess,
+  canWrite,
   getAccessRedirect,
   getAllowedSections,
   getFirstAllowedRoute,
   isDeniedSectionRedirect,
+  isReadOnlyAdmin,
   isSuperadmin,
   parseMe,
   type Permission,
@@ -25,19 +27,54 @@ describe('parseMe', () => {
   it('should keep the known permissions only', () => {
     expect(
       parseMe({ username: 'alice', permissions: ['dashboard', 'reports', 'superadmin'] }),
-    ).toEqual({ username: 'alice', permissions: ['dashboard', 'superadmin'] })
+    ).toEqual({ username: 'alice', permissions: ['dashboard', 'superadmin'], readOnly: [] })
   })
 
   it('should ignore the settings section, which no longer exists', () => {
     expect(parseMe({ username: 'alice', permissions: ['settings', 'users'] })).toEqual({
       username: 'alice',
       permissions: ['users'],
+      readOnly: [],
     })
+  })
+
+  it('should keep the read-only sections that are granted', () => {
+    expect(
+      parseMe({
+        username: 'alice',
+        permissions: ['users', 'phones'],
+        read_only: ['phones', 'trunks', 'superadmin', 'reports'],
+      }),
+    ).toEqual({ username: 'alice', permissions: ['users', 'phones'], readOnly: ['phones'] })
+  })
+
+  it('should never make superadmin read-only', () => {
+    expect(
+      parseMe({ username: 'alice', permissions: ['superadmin'], read_only: ['users'] }).readOnly,
+    ).toEqual([])
   })
 
   it('should reject a malformed answer', () => {
     expect(() => parseMe({ username: 'alice' })).toThrow()
     expect(() => parseMe(null)).toThrow()
+  })
+})
+
+describe('canWrite', () => {
+  it('should refuse writing to a read-only section', () => {
+    expect(canWrite(['users', 'phones'], ['phones'], 'users')).toBe(true)
+    expect(canWrite(['users', 'phones'], ['phones'], 'phones')).toBe(false)
+    expect(canWrite(['users'], [], 'trunks')).toBe(false)
+    expect(canWrite(['superadmin'], [], 'trunks')).toBe(true)
+  })
+})
+
+describe('isReadOnlyAdmin', () => {
+  it('should be true only when every granted section is read-only', () => {
+    expect(isReadOnlyAdmin(['users', 'phones'], ['users', 'phones'])).toBe(true)
+    expect(isReadOnlyAdmin(['users', 'phones'], ['phones'])).toBe(false)
+    expect(isReadOnlyAdmin(['superadmin'], [])).toBe(false)
+    expect(isReadOnlyAdmin([], [])).toBe(false)
   })
 })
 

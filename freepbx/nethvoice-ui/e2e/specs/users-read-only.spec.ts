@@ -1,0 +1,59 @@
+//  Copyright (C) 2026 Nethesis S.r.l.
+//  SPDX-License-Identifier: GPL-3.0-or-later
+
+import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { mockUserPhonesApi, mockUsersApi } from './users-data'
+
+test.describe('users for a read-only administrator', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockPermissions(mockApi, ['users'], 'viewer', ['users'])
+    mockUserPhonesApi(mockApi)
+  })
+
+  test('lists the users without the controls that change them', async ({ page, mockApi }) => {
+    mockUsersApi(mockApi, {
+      orphans: [{ username: 'g.old', extension: '399', devices: [] }],
+    })
+    await page.goto('./users/users')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(page.getByTestId('user-a.miller')).toContainText('Anna Miller')
+    await expect(page.getByRole('button', { name: 'Create user' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Actions for a.miller' })).toHaveCount(0)
+    await expect(page.getByTestId('orphan-extensions-warning')).toBeVisible()
+    await expect(page.getByTestId('orphan-extensions-warning').getByRole('button')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await expect(page.getByRole('menuitem')).toHaveCount(1)
+    await expect(page.getByRole('menuitem', { name: 'Export users to CSV' })).toBeVisible()
+  })
+
+  test('opens the details of a user with every field disabled', async ({ page, mockApi }) => {
+    mockUsersApi(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Details a.miller' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Details' })
+    await expect(drawer.getByRole('textbox', { name: 'Extension' })).toHaveValue('300')
+    await expect(drawer.getByRole('textbox', { name: 'Extension' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Mobile number' })).toBeDisabled()
+    await expect(drawer.getByRole('combobox', { name: 'Profile' })).toBeDisabled()
+    await expect(drawer.getByTestId('user-status-toggle').getByRole('checkbox')).toBeDisabled()
+    await expect(drawer.getByRole('checkbox', { name: 'Enabled' }).last()).toBeDisabled()
+    await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+    await drawer.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await expect(drawer).toBeHidden()
+  })
+
+  test('shows the empty state without the create and import buttons', async ({ page, mockApi }) => {
+    mockUsersApi(mockApi, { users: [] })
+    await page.goto('./users/users')
+
+    await expect(page.getByText('No users configured', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create user' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Import users from CSV' })).toHaveCount(0)
+  })
+})

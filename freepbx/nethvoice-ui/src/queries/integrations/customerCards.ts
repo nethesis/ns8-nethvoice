@@ -25,7 +25,7 @@ import {
   getDbConnectionTypes,
 } from '@/lib/integrations/dbConnections'
 import { LOOKUP_STALE_TIME } from '@/lib/integrations/lookups'
-import { useMe, usePermissions } from '@/queries/permissions/me'
+import { useMe, usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
 
 export const useCustomerCards = defineQuery(() => {
@@ -104,6 +104,7 @@ export const useDbConnectionStatuses = defineQuery(() => {
   const { state: connectionsState } = useDbConnections()
   const { state: meState } = useMe()
   const { isSuperadmin } = usePermissions()
+  const readOnly = useSectionReadOnly('integrations')
   const connections = computed(() => connectionsState.value.data ?? [])
   const testingIds = ref<string[]>([])
   const retested = ref<Record<string, DbConnectionStatus>>({})
@@ -113,6 +114,7 @@ export const useDbConnectionStatuses = defineQuery(() => {
       DB_CONNECTION_STATUSES_KEY,
       ...connections.value.map(getDbConnectionSignature),
       isSuperadmin.value,
+      readOnly.value,
     ],
     enabled: () =>
       loginStore.isAuthenticated &&
@@ -121,9 +123,11 @@ export const useDbConnectionStatuses = defineQuery(() => {
     staleTime: DB_CONNECTION_STATUS_STALE_TIME,
     refetchOnWindowFocus: false,
     query: async () => {
-      const skipped = isSuperadmin.value
-        ? []
-        : connections.value.filter((connection) => connection.pbxServer)
+      const skipped = readOnly.value
+        ? connections.value
+        : isSuperadmin.value
+          ? []
+          : connections.value.filter((connection) => connection.pbxServer)
 
       return {
         ...Object.fromEntries(

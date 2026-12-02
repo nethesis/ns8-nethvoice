@@ -65,10 +65,12 @@ const {
   isShown = false,
   mode = 'create',
   currentCard = undefined,
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   mode?: 'create' | 'edit' | 'duplicate'
   currentCard: CustomerCard | undefined
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -116,7 +118,7 @@ const editing = computed(() => (mode === 'edit' ? currentCard : undefined))
 
 const profiles = computed(() => profilesState.value.data ?? [])
 
-const isDirty = computed(() => JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
 
 const usesCallerNumber = computed(() => form.value.query.includes(CALLER_NUMBER_PLACEHOLDER))
 
@@ -351,6 +353,9 @@ function discardChanges() {
 }
 
 function save() {
+  if (readOnly) {
+    return
+  }
   saveReset()
   validationIssues.value = validateCustomerCardForm(
     form.value,
@@ -366,12 +371,18 @@ function save() {
 <template>
   <NeSideDrawer
     :is-shown="isShown"
-    :title="editing ? t('integrations.cards.edit_card') : t('integrations.cards.create_card')"
+    :title="
+      readOnly
+        ? t('common.details')
+        : editing
+          ? t('integrations.cards.edit_card')
+          : t('integrations.cards.create_card')
+    "
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form novalidate @submit.prevent="save">
-      <div class="flex flex-col gap-6">
+      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
         <NeTextInput
           ref="nameRef"
           v-model="form.name"
@@ -462,7 +473,7 @@ function save() {
           :readonly="queryLocked"
         />
         <NeTextInput
-          v-if="usesCallerNumber"
+          v-if="usesCallerNumber && !readOnly"
           ref="testNumberRef"
           v-model="testNumber"
           :label="t('integrations.cards.test_number')"
@@ -476,7 +487,11 @@ function save() {
           :optional-label="t('common.optional')"
           @blur="testNumber = testNumber.trim()"
         />
-        <section class="flex flex-col gap-4" :aria-label="t('integrations.cards.preview')">
+        <section
+          v-if="!readOnly"
+          class="flex flex-col gap-4"
+          :aria-label="t('integrations.cards.preview')"
+        >
           <div>
             <NeButton
               type="button"
@@ -554,15 +569,26 @@ function save() {
           "
           :description="describeIntegrationError(saveError)"
         />
-      </div>
+      </fieldset>
       <hr class="my-8" />
       <div class="flex justify-end gap-3">
-        <NeButton type="button" kind="tertiary" size="lg" :disabled="saving" @click="requestClose">
-          {{ t('common.cancel') }}
+        <NeButton v-if="readOnly" type="button" kind="primary" size="lg" @click="requestClose">
+          {{ t('common.close') }}
         </NeButton>
-        <NeButton type="submit" kind="primary" size="lg" :disabled="busy" :loading="saving">
-          {{ editing ? t('common.save') : t('common.create') }}
-        </NeButton>
+        <template v-else>
+          <NeButton
+            type="button"
+            kind="tertiary"
+            size="lg"
+            :disabled="saving"
+            @click="requestClose"
+          >
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton type="submit" kind="primary" size="lg" :disabled="busy" :loading="saving">
+            {{ editing ? t('common.save') : t('common.create') }}
+          </NeButton>
+        </template>
       </div>
     </form>
   </NeSideDrawer>

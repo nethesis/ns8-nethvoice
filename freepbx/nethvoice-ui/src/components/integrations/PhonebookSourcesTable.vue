@@ -33,6 +33,7 @@ import {
   faCircleInfo,
   faCirclePlus,
   faCircleXmark,
+  faEye,
   faPenToSquare,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons'
@@ -64,7 +65,7 @@ import {
   usePhonebookSources,
   usePhonebookSyncStatuses,
 } from '@/queries/integrations/phonebookSources'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
@@ -75,6 +76,7 @@ const runtimeConfigStore = useRuntimeConfigStore()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('integrations')
 const { translate, describeStatus } = usePhonebookServerMessage()
 const { state, asyncStatus, refetch } = usePhonebookSources()
 const {
@@ -304,6 +306,7 @@ function deleteCurrentSource() {
         }}
       </p>
       <NeButton
+        v-if="!readOnly"
         kind="primary"
         size="lg"
         :disabled="state.status !== 'success'"
@@ -334,7 +337,7 @@ function deleteCurrentSource() {
         :icon="faAddressBook"
         class="elevation-0"
       >
-        <NeButton kind="primary" size="lg" @click="showCreateDrawer">
+        <NeButton v-if="!readOnly" kind="primary" size="lg" @click="showCreateDrawer">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -445,12 +448,17 @@ function deleteCurrentSource() {
                   @click="showEditDrawer(source)"
                 >
                   <template #prefix>
-                    <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                    <FontAwesomeIcon
+                      :icon="readOnly ? faEye : faPenToSquare"
+                      class="size-4"
+                      aria-hidden="true"
+                    />
                   </template>
-                  {{ t('common.edit') }}
+                  {{ readOnly ? t('common.details') : t('common.edit') }}
                   <span class="sr-only">{{ source.name }}</span>
                 </NeButton>
                 <NeDropdown
+                  v-if="!readOnly"
                   :items="getKebabMenuItems(source)"
                   :align-to-right="true"
                   :open-menu-aria-label="t('integrations.open_menu_of', { name: source.name })"
@@ -472,6 +480,7 @@ function deleteCurrentSource() {
       :is-shown="isShownDrawer"
       :current-source="currentSource"
       :sources="sources"
+      :read-only="readOnly"
       @close="isShownDrawer = false"
       @saved="syncSavedSource"
     />

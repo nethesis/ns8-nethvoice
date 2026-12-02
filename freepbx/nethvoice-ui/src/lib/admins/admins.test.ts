@@ -13,21 +13,25 @@ import {
   canResetTwoFactor,
   convertLocalAdmin,
   createAdmin,
+  getAdminAccess,
   getAdminCandidates,
   getAdminErrorCode,
   getNewAdminConflict,
   getNewAdminFieldIssue,
+  getReadOnlySections,
   NewAdminAccountSchema,
   getAdminSections,
   isFullAccess,
   isReservedUsername,
   isSuperadminAccess,
   parseAdminControl,
+  setAdminPermissions,
   sortPermissions,
+  type AdminAccess,
   type AdminAccount,
 } from './admins'
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn() } }))
+vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), PUT: vi.fn() } }))
 
 const GROUPS = {
   full_access: 'nethvoice3-admins',
@@ -68,6 +72,7 @@ const admin = (username: string): AdminAccount => ({
   displayName: '',
   source: 'domain',
   permissions: ['users'],
+  readOnly: false,
   groups: [],
   locked: false,
   editable: true,
@@ -121,7 +126,7 @@ describe('parseAdminControl', () => {
         { permission: 'bogus', group: 'nethvoice3-bogus', exists: true, members: [] },
       ],
       local_admins: [
-        { username: 'qa_users', permissions: ['users', 'superadmin', 'unknown'] },
+        { username: 'qa_users', permissions: ['users', 'superadmin', 'unknown'], read_only: true },
         { username: 'qa_boss', permissions: ['full_access'] },
       ],
     })
@@ -140,8 +145,8 @@ describe('parseAdminControl', () => {
       { permission: 'trunks', group: 'nethvoice3-trunks', exists: null, members: null },
     ])
     expect(control.localAdmins).toEqual([
-      { username: 'qa_boss', permissions: ['full_access'] },
-      { username: 'qa_users', permissions: ['users'] },
+      { username: 'qa_boss', permissions: ['full_access'], readOnly: false },
+      { username: 'qa_users', permissions: ['users'], readOnly: true },
     ])
     expect(control.admins).toEqual([
       {
@@ -149,6 +154,7 @@ describe('parseAdminControl', () => {
         displayName: '',
         source: 'domain_admin',
         permissions: ['superadmin'],
+        readOnly: false,
         groups: [],
         locked: null,
         editable: false,
@@ -161,6 +167,7 @@ describe('parseAdminControl', () => {
         displayName: 'Anna Miller',
         source: 'domain',
         permissions: ['dashboard', 'phones'],
+        readOnly: false,
         groups: ['nethvoice3-users'],
         locked: false,
         editable: true,
@@ -237,11 +244,65 @@ describe('permissions', () => {
       'users',
       'integrations',
     ])
+    expect(buildPermissions('read_only', ['phones', 'users'])).toEqual(['users', 'phones'])
+  })
+
+  it('reads the access of an administrator for the form', () => {
+    expect(getAdminAccess({ permissions: ['full_access'], readOnly: false })).toBe('full')
+    expect(getAdminAccess({ permissions: ['users'], readOnly: false })).toBe('sections')
+    expect(getAdminAccess({ permissions: ['users'], readOnly: true })).toBe('read_only')
+    expect(getAdminAccess({ permissions: ['full_access'], readOnly: true })).toBe('read_only')
+    expect(getReadOnlySections(['full_access'])).toEqual([
+      'dashboard',
+      'users',
+      'trunks',
+      'routes',
+      'phones',
+      'integrations',
+    ])
+    expect(getReadOnlySections(['phones', 'users'])).toEqual(['phones', 'users'])
+  })
+
+  it('reads the read-only administrators and never a read-only superadmin', () => {
+    const control = parseAdminControl({
+      prefix: 'nethvoice3',
+      groups: { ...GROUPS, read_only: 'nethvoice3-readonly' },
+      manageable: true,
+      reason: null,
+      admins: [
+        rawAdmin({ username: 'reader', permissions: ['users'], read_only: true }),
+        rawAdmin({ username: 'boss', permissions: ['superadmin'], read_only: true }),
+      ],
+      domain_groups: [
+        { permission: 'read_only', group: 'nethvoice3-readonly', exists: true, members: [] },
+      ],
+    })
+
+    expect(control.groups.read_only).toBe('nethvoice3-readonly')
+    expect(control.admins.map((entry) => [entry.username, entry.readOnly])).toEqual([
+      ['boss', false],
+      ['reader', true],
+    ])
+    expect(control.domainGroups.map((group) => group.permission)).toEqual(['read_only'])
+  })
+
+  it('sends read_only only for a read-only administrator', async () => {
+    vi.mocked(api.PUT).mockResolvedValue({ data: undefined } as never)
+    await setAdminPermissions('reader', ['users'], true)
+    expect(api.PUT).toHaveBeenLastCalledWith('/admins/{username}', {
+      params: { path: { username: 'reader' } },
+      body: { permissions: ['users'], read_only: true },
+    })
+    await setAdminPermissions('writer', ['users'])
+    expect(api.PUT).toHaveBeenLastCalledWith('/admins/{username}', {
+      params: { path: { username: 'writer' } },
+      body: { permissions: ['users'] },
+    })
   })
 })
 
 describe('AdminFormSchema', () => {
-  const parse = (input: { username: string; access: 'full' | 'sections'; sections: string[] }) =>
+  const parse = (input: { username: string; access: AdminAccess; sections: string[] }) =>
     v.safeParse(AdminFormSchema, input)
 
   it('requires a user', () => {
@@ -260,6 +321,15 @@ describe('AdminFormSchema', () => {
     expect(result.success).toBe(false)
     expect(result.issues?.[0]?.message).toBe('admin_control.sections_required')
     expect(result.issues?.[0]?.path?.[0]?.key).toBe('sections')
+  })
+
+  it('requires at least one section for a read-only access', () => {
+    expect(parse({ username: 'a.miller', access: 'read_only', sections: ['users'] }).success).toBe(
+      true,
+    )
+    const result = parse({ username: 'a.miller', access: 'read_only', sections: [] })
+    expect(result.success).toBe(false)
+    expect(result.issues?.[0]?.message).toBe('admin_control.sections_required')
   })
 })
 
@@ -396,6 +466,13 @@ describe('new administrator', () => {
       mail: 'zoe@example.org',
       permissions: ['full_access'],
     })
+    expect(buildNewAdmin(account, ['users'], true)).toEqual({
+      username: 'z.hart',
+      display_name: 'Zoe Hart',
+      password: 'Invented-Secret-42!',
+      permissions: ['users'],
+      read_only: true,
+    })
   })
 
   it('posts the new administrator', async () => {
@@ -423,7 +500,7 @@ describe('new administrator', () => {
   it('finds the usernames that cannot be created', () => {
     const accounts = [account('C.Davis')]
     const admins = [admin('a.miller')]
-    const locals = [{ username: 'Operator', permissions: ['dashboard' as const] }]
+    const locals = [{ username: 'Operator', permissions: ['dashboard' as const], readOnly: false }]
 
     expect(getNewAdminConflict('c.davis', accounts, admins)).toBe('users.username_already_exists')
     expect(getNewAdminConflict('operator', accounts, admins, locals)).toBe(

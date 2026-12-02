@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, test } from '../fixtures/mockApi'
 import { DEFAULTS, mockStoredDefaults, REST, TANCREDI } from './phones-data'
 
 test.describe('physical phones: settings', () => {
@@ -163,5 +163,27 @@ test.describe('physical phones: settings', () => {
     await page.goto('./phones/settings')
 
     await expect(page).toHaveURL(/\/nethvoice\/login/)
+  })
+
+  test('shows the default configuration to a read-only administrator without changing it', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['phones'], 'viewer', ['phones'])
+    mockApi.on('GET', `${TANCREDI}/defaults`, {
+      json: { ...DEFAULTS, adminpw: undefined, userpw: undefined },
+    })
+    await page.goto('./phones/settings')
+
+    await expect(page.getByTestId('read-only-notice')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Phone language' })).toHaveValue('Italiano')
+    await expect(page.getByRole('combobox', { name: 'Phone language' })).toBeDisabled()
+    await expect(page.getByRole('combobox', { name: 'Tone region' })).toBeDisabled()
+    await expect(page.getByRole('radio', { name: 'Every day' })).toBeChecked()
+    await expect(page.getByRole('radio', { name: 'Every day' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Change admin password' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Change user password' })).toHaveCount(0)
+    await expect(page.getByText('Current admin password')).toHaveCount(0)
   })
 })

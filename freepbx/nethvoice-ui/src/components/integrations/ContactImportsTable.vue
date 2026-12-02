@@ -32,11 +32,13 @@ import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { PAGE_SIZES } from '@/lib/common'
 import { describeOwner, type PhonebookImport } from '@/lib/integrations/phonebookImports'
 import { useImportOwners, usePhonebookImports } from '@/queries/integrations/phonebookSources'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 const { t, locale } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
+const readOnly = useSectionReadOnly('integrations')
 const { state, asyncStatus, refetch } = usePhonebookImports()
 const { state: ownersState } = useImportOwners()
 
@@ -89,6 +91,7 @@ function describeVisibility(item: PhonebookImport): string {
         }}
       </p>
       <NeButton
+        v-if="!readOnly"
         kind="secondary"
         size="lg"
         :disabled="state.status !== 'success'"
@@ -119,7 +122,7 @@ function describeVisibility(item: PhonebookImport): string {
         :icon="faClockRotateLeft"
         class="elevation-0"
       >
-        <NeButton kind="secondary" size="lg" @click="isShownDrawer = true">
+        <NeButton v-if="!readOnly" kind="secondary" size="lg" @click="isShownDrawer = true">
           <template #prefix>
             <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
           </template>
@@ -210,6 +213,10 @@ function describeVisibility(item: PhonebookImport): string {
         </template>
       </NeTable>
     </div>
-    <ImportContactsDrawer :is-shown="isShownDrawer" @close="isShownDrawer = false" />
+    <ImportContactsDrawer
+      v-if="!readOnly"
+      :is-shown="isShownDrawer"
+      @close="isShownDrawer = false"
+    />
   </section>
 </template>

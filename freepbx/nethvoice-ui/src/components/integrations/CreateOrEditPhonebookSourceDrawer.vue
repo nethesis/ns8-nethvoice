@@ -97,10 +97,12 @@ const {
   isShown = false,
   currentSource = undefined,
   sources = [],
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   currentSource: PhonebookSource | undefined
   sources?: PhonebookSource[]
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: []; saved: [id: string, name: string] }>()
@@ -376,13 +378,16 @@ const readError = computed<ReadError | undefined>(() => {
 
 const snapshot = () => getFormSnapshot(form.value, fileKey.value)
 
-const isDirty = computed(() => snapshot() !== initialSnapshot.value)
+const isDirty = computed(() => !readOnly && snapshot() !== initialSnapshot.value)
 
-const title = computed(() =>
-  isEdit.value
+const title = computed(() => {
+  if (readOnly) {
+    return t('common.details')
+  }
+  return isEdit.value
     ? t('integrations.phonebook.edit_source')
-    : t('integrations.phonebook.create_source'),
-)
+    : t('integrations.phonebook.create_source')
+})
 
 watch(
   () => isShown,
@@ -792,6 +797,9 @@ function save() {
 }
 
 function submit() {
+  if (readOnly) {
+    return
+  }
   if (isEdit.value) {
     void saveEdit()
   } else {
@@ -830,7 +838,7 @@ function discardChanges() {
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
-    <div ref="topRef" class="flex flex-col gap-6">
+    <fieldset ref="topRef" :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
       <NeStepper
         v-if="!isEdit"
         :current-step="step"
@@ -966,7 +974,7 @@ function discardChanges() {
           />
         </template>
         <NeTextInput
-          v-if="form.kind !== 'csv'"
+          v-if="form.kind !== 'csv' && !readOnly"
           ref="passwordRef"
           v-model="form.password"
           :label="t('integrations.password')"
@@ -989,7 +997,7 @@ function discardChanges() {
           :invalid-message="issues.query ? t(issues.query) : ''"
           :disabled="busy"
         />
-        <template v-if="isEdit">
+        <template v-if="isEdit && !readOnly">
           <div>
             <NeButton
               type="button"
@@ -1104,9 +1112,14 @@ function discardChanges() {
         "
         :description="describeStatus(saveError) || describeError(saveError)"
       />
-    </div>
+    </fieldset>
     <hr class="my-8" />
-    <div class="flex flex-wrap justify-end gap-3">
+    <div v-if="readOnly" class="flex justify-end">
+      <NeButton type="button" kind="primary" size="lg" @click="requestClose">
+        {{ t('common.close') }}
+      </NeButton>
+    </div>
+    <div v-else class="flex flex-wrap justify-end gap-3">
       <NeButton type="button" kind="tertiary" size="lg" :disabled="busy" @click="requestClose">
         {{ t('common.cancel') }}
       </NeButton>

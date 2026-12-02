@@ -23,6 +23,7 @@ import {
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
+  faEye,
   faMagnifyingGlass,
   faPenToSquare,
   faRoute,
@@ -36,7 +37,7 @@ import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import DeleteInboundRouteModal from './DeleteInboundRouteModal.vue'
 import { useInboundRouteLabels } from '@/composables/useInboundRouteLabels'
 import { useInboundRoutes } from '@/queries/routes/inbound'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import {
   filterInboundRoutes,
   getVisualPlanLocation,
@@ -58,6 +59,7 @@ const { t } = useI18n()
 const router = useRouter()
 const { state, asyncStatus, refetch } = useInboundRoutes()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('routes')
 const { getRouteName, getDisplayName, describeDestination, isInvalidDestination } =
   useInboundRouteLabels()
 
@@ -276,7 +278,17 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
                   {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
                 </span>
               </NeButton>
+              <NeButton v-else-if="readOnly" kind="tertiary" @click="editRoute(item)">
+                <template #prefix>
+                  <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
+                </template>
+                {{ t('common.details') }}
+                <span class="sr-only">
+                  {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
+                </span>
+              </NeButton>
               <NeDropdown
+                v-if="!readOnly"
                 :items="getKebabMenuItems(item)"
                 :align-to-right="true"
                 :open-menu-aria-label="t('routes.open_route_menu', { name: getDisplayName(item) })"

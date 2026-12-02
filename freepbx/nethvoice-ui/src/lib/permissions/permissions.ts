@@ -28,7 +28,7 @@ export type Section = (typeof SECTIONS)[number]
 
 export type Permission = Section | typeof SUPERADMIN
 
-export type Me = { username: string; permissions: Permission[] }
+export type Me = { username: string; permissions: Permission[]; readOnly: Section[] }
 
 export const NO_ACCESS_ROUTE = 'no-access'
 
@@ -42,15 +42,26 @@ const PERMISSIONS: readonly string[] = [SUPERADMIN, ...SECTIONS]
 
 const isPermission = (value: string): value is Permission => PERMISSIONS.includes(value)
 
+const isSection = (value: string): value is Section =>
+  (SECTIONS as readonly string[]).includes(value)
+
 const MeSchema = v.object({
   username: v.string(),
   permissions: v.array(v.string()),
+  read_only: v.optional(v.array(v.string()), []),
 })
 
 export const parseMe = (raw: unknown): Me => {
   const me = v.parse(MeSchema, raw)
+  const permissions = me.permissions.filter(isPermission)
 
-  return { username: me.username, permissions: me.permissions.filter(isPermission) }
+  return {
+    username: me.username,
+    permissions,
+    readOnly: isSuperadmin(permissions)
+      ? []
+      : me.read_only.filter(isSection).filter((section) => permissions.includes(section)),
+  }
 }
 
 export const getMe = async (signal?: AbortSignal): Promise<Me> => {
@@ -63,6 +74,20 @@ export const isSuperadmin = (permissions: readonly Permission[]): boolean =>
 
 export const canAccess = (permissions: readonly Permission[], permission: Permission): boolean =>
   isSuperadmin(permissions) || permissions.includes(permission)
+
+export const canWrite = (
+  permissions: readonly Permission[],
+  readOnly: readonly Section[],
+  section: Section,
+): boolean => canAccess(permissions, section) && !readOnly.includes(section)
+
+export const isReadOnlyAdmin = (
+  permissions: readonly Permission[],
+  readOnly: readonly Section[],
+): boolean => {
+  const sections = getAllowedSections(permissions)
+  return sections.length > 0 && sections.every((section) => readOnly.includes(section))
+}
 
 export const getAllowedSections = (permissions: readonly Permission[]): Section[] =>
   SECTIONS.filter((section) => canAccess(permissions, section))

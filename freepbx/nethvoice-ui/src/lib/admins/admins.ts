@@ -15,6 +15,8 @@ export const ADMINS_KEY = 'admins'
 
 export const FULL_ACCESS = 'full_access'
 
+export const READ_ONLY = 'read_only'
+
 export const ADMIN_SOURCES = ['domain', 'domain_admin'] as const
 
 export const ADMIN_REASONS = [
@@ -48,7 +50,7 @@ export type AdminErrorCode = (typeof ADMIN_ERROR_CODES)[number]
 
 export type AdminControlReason = 'external' | 'unavailable'
 
-export type AdminAccess = 'full' | 'sections'
+export type AdminAccess = 'full' | 'sections' | 'read_only'
 
 export type AdminGrant = Section | typeof FULL_ACCESS
 
@@ -59,6 +61,7 @@ export type AdminAccount = {
   displayName: string
   source: AdminSource
   permissions: AdminPermission[]
+  readOnly: boolean
   groups: string[]
   locked: boolean | null
   editable: boolean
@@ -68,7 +71,7 @@ export type AdminAccount = {
 }
 
 export type DomainGroup = {
-  permission: AdminPermission
+  permission: AdminPermission | typeof READ_ONLY
   group: string
   exists: boolean | null
   members: string[] | null
@@ -77,11 +80,12 @@ export type DomainGroup = {
 export type LocalAdmin = {
   username: string
   permissions: AdminGrant[]
+  readOnly: boolean
 }
 
 export type AdminControl = {
   prefix: string
-  groups: Record<AdminGrant, string>
+  groups: Record<AdminGrant, string> & { read_only: string }
   manageable: boolean
   reason: AdminControlReason | null
   admins: AdminAccount[]
@@ -101,6 +105,9 @@ const PERMISSIONS: readonly string[] = [SUPERADMIN, FULL_ACCESS, ...SECTIONS]
 
 const isPermission = (value: string): value is AdminPermission => PERMISSIONS.includes(value)
 
+const isGroupPermission = (value: string): value is DomainGroup['permission'] =>
+  value === READ_ONLY || isPermission(value)
+
 const isGrant = (value: string): value is AdminGrant =>
   value !== SUPERADMIN && PERMISSIONS.includes(value)
 
@@ -115,6 +122,7 @@ const GroupsSchema = v.object({
   routes: v.string(),
   phones: v.string(),
   integrations: v.string(),
+  read_only: v.optional(v.string(), ''),
 })
 
 const AdminAccountSchema = v.object({
@@ -122,6 +130,7 @@ const AdminAccountSchema = v.object({
   display_name: v.optional(v.nullable(v.string()), null),
   source: v.picklist(ADMIN_SOURCES),
   permissions: v.array(v.string()),
+  read_only: v.optional(v.boolean(), false),
   groups: v.optional(v.array(v.string()), []),
   locked: v.optional(v.nullable(v.boolean()), null),
   editable: v.boolean(),
@@ -140,6 +149,7 @@ const DomainGroupSchema = v.object({
 const LocalAdminSchema = v.object({
   username: v.pipe(v.string(), v.nonEmpty()),
   permissions: v.array(v.string()),
+  read_only: v.optional(v.boolean(), false),
 })
 
 const AdminControlSchema = v.object({
@@ -175,6 +185,7 @@ const parseAdminAccount = (raw: v.InferOutput<typeof AdminAccountSchema>): Admin
   displayName: raw.display_name ?? '',
   source: raw.source,
   permissions: sortPermissions(raw.permissions.filter(isPermission)),
+  readOnly: raw.read_only && !raw.permissions.includes(SUPERADMIN),
   groups: raw.groups,
   locked: raw.locked,
   editable: raw.editable,
@@ -195,12 +206,13 @@ export const parseAdminControl = (raw: unknown): AdminControl => {
       .map(parseAdminAccount)
       .sort((first, second) => compareNatural(first.username, second.username)),
     domainGroups: control.domain_groups.flatMap((group) =>
-      isPermission(group.permission) ? [{ ...group, permission: group.permission }] : [],
+      isGroupPermission(group.permission) ? [{ ...group, permission: group.permission }] : [],
     ),
     localAdmins: control.local_admins
       .map((admin) => ({
         username: admin.username,
         permissions: sortPermissions(admin.permissions.filter(isGrant)),
+        readOnly: admin.read_only,
       }))
       .sort((first, second) => compareNatural(first.username, second.username)),
   }
@@ -221,10 +233,11 @@ export const getAdminControl = async (): Promise<AdminControl> => {
 export const setAdminPermissions = async (
   username: string,
   permissions: AdminGrant[],
+  readOnly = false,
 ): Promise<void> => {
   await api.PUT('/admins/{username}', {
     params: { path: { username } },
-    body: { permissions },
+    body: { permissions, ...(readOnly ? { read_only: true } : {}) },
   })
 }
 
@@ -274,10 +287,23 @@ export const getAdminSections = (permissions: readonly AdminPermission[]): Secti
 export const buildPermissions = (access: AdminAccess, sections: readonly string[]): AdminGrant[] =>
   access === 'full' ? [FULL_ACCESS] : SECTIONS.filter((section) => sections.includes(section))
 
+export const getAdminAccess = (admin: {
+  permissions: readonly AdminPermission[]
+  readOnly: boolean
+}): AdminAccess => {
+  if (admin.readOnly) {
+    return 'read_only'
+  }
+  return isFullAccess(admin.permissions) ? 'full' : 'sections'
+}
+
+export const getReadOnlySections = (permissions: readonly AdminPermission[]): Section[] =>
+  isFullAccess(permissions) ? [...SECTIONS] : getAdminSections(permissions)
+
 export const AdminFormSchema = v.pipe(
   v.object({
     username: v.pipe(v.string(), v.trim(), v.nonEmpty('admin_control.user_required')),
-    access: v.picklist(['full', 'sections']),
+    access: v.picklist(['full', 'sections', 'read_only']),
     sections: v.array(v.string()),
   }),
   v.forward(
@@ -352,12 +378,17 @@ export type NewAdminAccount = v.InferOutput<typeof NewAdminAccountSchema>
 
 export type NewAdminField = keyof NewAdminAccount
 
-export const buildNewAdmin = (account: NewAdminAccount, permissions: AdminGrant[]): NewAdmin => ({
+export const buildNewAdmin = (
+  account: NewAdminAccount,
+  permissions: AdminGrant[],
+  readOnly = false,
+): NewAdmin => ({
   username: account.username,
   display_name: getFullName(account),
   password: account.password,
   ...(account.email ? { mail: account.email } : {}),
   permissions,
+  ...(readOnly ? { read_only: true } : {}),
 })
 
 export const getNewAdminConflict = (

@@ -59,12 +59,14 @@ const {
   profiles,
   users,
   subscriptionActive = false,
+  readOnly = false,
 } = defineProps<{
   isShown: boolean
   mode: ProfileDrawerMode | undefined
   profiles: Profile[]
   users: User[]
   subscriptionActive?: boolean
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -111,9 +113,10 @@ const isNameEditable = computed(() => !editedProfile.value || canRenameProfile(e
 
 const isDirty = computed(
   () =>
-    JSON.stringify(form) !== JSON.stringify(initialForm.value) ||
-    removedUserIds.value.length > 0 ||
-    selectedUserIds.value.some((userId) => !initialUserIds.value.includes(userId)),
+    !readOnly &&
+    (JSON.stringify(form) !== JSON.stringify(initialForm.value) ||
+      removedUserIds.value.length > 0 ||
+      selectedUserIds.value.some((userId) => !initialUserIds.value.includes(userId))),
 )
 
 const featureTree = computed(() => buildFeatureTree(form))
@@ -123,13 +126,15 @@ const privacyPermissions = computed(() =>
 )
 
 const title = computed(() =>
-  editedProfile.value
-    ? t('profiles.edit_profile_name', {
-        name: isDefaultProfile(editedProfile.value)
-          ? t('profiles.default_profile_name', { name: editedProfile.value.name })
-          : editedProfile.value.name,
-      })
-    : t('profiles.create_profile'),
+  readOnly
+    ? t('common.details')
+    : editedProfile.value
+      ? t('profiles.edit_profile_name', {
+          name: isDefaultProfile(editedProfile.value)
+            ? t('profiles.default_profile_name', { name: editedProfile.value.name })
+            : editedProfile.value.name,
+        })
+      : t('profiles.create_profile'),
 )
 
 const userOptions = computed<NeMultiselectComboboxOption[]>(() =>
@@ -264,6 +269,9 @@ function setMacroValue(macro: string, value: boolean) {
 }
 
 function saveProfile() {
+  if (readOnly) {
+    return
+  }
   saveProfileReset()
   nameIssue.value = ''
   usersIssue.value = ''
@@ -334,7 +342,7 @@ function discardChanges() {
                 ? t(saveErrorNameIssue)
                 : ''
           "
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="form.name = form.name.trim()"
         />
         <MultiselectWithSelectAll
@@ -344,7 +352,7 @@ function discardChanges() {
           :options="userOptions"
           :placeholder="t('profiles.choose_users')"
           :invalid-message="usersIssue ? t(usersIssue) : ''"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           optional
           :optional-label="t('common.optional')"
           :no-results-label="t('ne_combobox.no_results')"
@@ -367,7 +375,7 @@ function discardChanges() {
           :description="
             t('profiles.call_features_description', { brand: runtimeConfigStore.config.brandName })
           "
-          :disabled="saving"
+          :disabled="saving || readOnly"
           initially-expanded
           @update:model-value="setMacroValue(CALL_FEATURES_MACRO, $event)"
         >
@@ -378,7 +386,7 @@ function discardChanges() {
               :node="node"
               :form="form"
               :parent-enabled="macroValue(CALL_FEATURES_MACRO)"
-              :disabled="saving"
+              :disabled="saving || readOnly"
             />
           </div>
         </ProfileSection>
@@ -387,7 +395,7 @@ function discardChanges() {
           section-id="outbound_calling"
           :title="t('profiles.outbound_calling')"
           :description="t('profiles.outbound_calling_description')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
         >
           <p v-if="form.outboundRoutes.length === 0" class="text-tertiary-neutral">
             {{ t('profiles.no_outbound_routes') }}
@@ -402,7 +410,7 @@ function discardChanges() {
                 v-model="route.allowed"
                 :top-label="getRouteLabel(route)"
                 :label="route.allowed ? t('common.enabled') : t('common.disabled')"
-                :disabled="saving || !form.outboundEnabled"
+                :disabled="saving || readOnly || !form.outboundEnabled"
               />
             </div>
           </div>
@@ -415,7 +423,7 @@ function discardChanges() {
           :description="
             t('profiles.cti_features_description', { brand: runtimeConfigStore.config.brandName })
           "
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @update:model-value="setMacroValue(CTI_MACRO, $event)"
         >
           <div class="space-y-8 pt-4">
@@ -440,7 +448,7 @@ function discardChanges() {
                   :node="node"
                   :form="form"
                   :parent-enabled="macroValue(CTI_MACRO)"
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                   :subscription-active="subscriptionActive"
                 />
               </div>
@@ -468,12 +476,17 @@ function discardChanges() {
       </div>
       <hr class="my-8" />
       <div class="flex justify-end gap-3">
-        <NeButton kind="tertiary" size="lg" :disabled="saving" @click.prevent="emit('close')">
-          {{ t('common.cancel') }}
+        <NeButton v-if="readOnly" kind="primary" size="lg" @click.prevent="emit('close')">
+          {{ t('common.close') }}
         </NeButton>
-        <NeButton type="submit" kind="primary" size="lg" :disabled="saving" :loading="saving">
-          {{ editedProfile ? t('common.save') : t('profiles.create') }}
-        </NeButton>
+        <template v-else>
+          <NeButton kind="tertiary" size="lg" :disabled="saving" @click.prevent="emit('close')">
+            {{ t('common.cancel') }}
+          </NeButton>
+          <NeButton type="submit" kind="primary" size="lg" :disabled="saving" :loading="saving">
+            {{ editedProfile ? t('common.save') : t('profiles.create') }}
+          </NeButton>
+        </template>
       </div>
     </form>
     <NeModal
