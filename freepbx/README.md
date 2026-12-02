@@ -37,6 +37,9 @@ its source archive is tagged `2.11.0.4`.
 
 ## PM2 dependencies
 
+The FreePBX runtime and wizard build use Node.js and npm from the pinned
+`NODE_IMAGE` in the Containerfile.
+
 The image installs the PM2 module's Node dependencies during construction using
 `pm2/package-lock.json`. The checksum-verified module's `node/package.json`
 remains authoritative; do not copy or maintain a separate manifest here.
