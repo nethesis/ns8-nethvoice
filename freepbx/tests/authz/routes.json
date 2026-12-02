@@ -849,8 +849,8 @@
     },
     "GET /outboundroutes": {
       "intent": "lookup",
-      "callers": ["ui:routes", "ui:trunks", "ui:setup", "legacy"],
-      "reason": "Outbound routes are read by the routes and trunks screens."
+      "callers": ["ui:routes", "ui:trunks", "ui:setup", "ui:settings", "legacy"],
+      "reason": "Outbound routes are read by the routes and trunks screens, and by the settings for the country of the default routes."
     },
     "GET /outboundroutes/defaults": {
       "intent": "routes",
@@ -1129,13 +1129,13 @@
     },
     "POST /settings/defaultlanguage": {
       "intent": "superadmin",
-      "callers": ["ui:setup", "legacy"],
-      "reason": "Changes the PBX language and tone zone, global PBX state; the new UI sets it only in the setup wizard."
+      "callers": ["ui:settings", "ui:setup", "legacy"],
+      "reason": "Changes the PBX language and tone zone, global PBX state; the new UI sets it in the setup wizard and in the settings, both reserved to the superadmin."
     },
     "GET /settings/languages": {
       "intent": "lookup",
-      "callers": ["ui:phones", "ui:routes", "ui:setup", "legacy"],
-      "reason": "Installed languages read by the phones, routes and setup screens."
+      "callers": ["ui:phones", "ui:routes", "ui:setup", "ui:settings", "legacy"],
+      "reason": "Installed languages read by the phones, routes, setup and settings screens."
     },
     "GET /settings/conferenceurl": {
       "intent": "superadmin",
