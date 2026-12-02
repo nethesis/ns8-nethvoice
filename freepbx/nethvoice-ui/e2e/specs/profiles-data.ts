@@ -53,7 +53,7 @@ export const rawProfile = (id: number, name: string) => ({
       value: true,
       displayname: 'NethVoice CTI',
       description: 'Enables access to NethVoice CTI application',
-      permissions: [permission(9, 'privacy')],
+      permissions: [permission(9, 'privacy'), permission(5001, 'text_to_speech')],
     },
   },
   outbound_routes_permissions: [
