@@ -1124,7 +1124,7 @@ class DomainAdmins
         if ($permission === DOMAIN_ADMINS_READ_ONLY) {
             return "$name: read-only access";
         }
-        return $permission === DOMAIN_ADMINS_FULL_ACCESS ? "$name: full access" : $name . ': ' . ucfirst($permission) . ' section';
+        return $permission === DOMAIN_ADMINS_FULL_ACCESS ? "$name: full access" : $name . ': ' . ($permission === 'agents' ? 'Voice agents' : ucfirst($permission)) . ' section';
     }
 
     private function ampuser(string $username): ?array

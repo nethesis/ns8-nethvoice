@@ -21,8 +21,11 @@ export const SECTIONS = [
   'trunks',
   'routes',
   'phones',
+  'agents',
   'integrations',
 ] as const
+
+export const AGENTS_SECTION = 'agents'
 
 export type Section = (typeof SECTIONS)[number]
 
@@ -92,8 +95,17 @@ export const isReadOnlyAdmin = (
 export const getAllowedSections = (permissions: readonly Permission[]): Section[] =>
   SECTIONS.filter((section) => canAccess(permissions, section))
 
-export const getFirstAllowedRoute = (permissions: readonly Permission[]): NamedRoute => {
-  const [section] = getAllowedSections(permissions)
+export const getFirstAllowedRoute = (
+  permissions: readonly Permission[],
+  unavailable: readonly Section[] = [],
+): NamedRoute => {
+  const sections = getAllowedSections(permissions).filter(
+    (section) => !unavailable.includes(section),
+  )
+  const [section] = [
+    ...sections.filter((section) => section !== AGENTS_SECTION),
+    ...sections.filter((section) => section === AGENTS_SECTION),
+  ]
   return { name: section ?? NO_ACCESS_ROUTE }
 }
 
@@ -113,6 +125,7 @@ export const getAccessRedirect = (
   permission: Permission | undefined,
   permissions: readonly Permission[] | undefined,
   wizardState?: WizardState,
+  unavailable: readonly Section[] = [],
 ): NamedRoute | null => {
   if (!permissions) {
     return routeName === NO_ACCESS_ROUTE ? null : { name: NO_ACCESS_ROUTE }
@@ -125,7 +138,7 @@ export const getAccessRedirect = (
   if (!wizardState || wizardState.inProgress) {
     return routeName === SETUP_PENDING_ROUTE ? null : { name: SETUP_PENDING_ROUTE }
   }
-  const firstAllowedRoute = getFirstAllowedRoute(permissions)
+  const firstAllowedRoute = getFirstAllowedRoute(permissions, unavailable)
 
   if (routeName === SETUP_PENDING_ROUTE) {
     return firstAllowedRoute

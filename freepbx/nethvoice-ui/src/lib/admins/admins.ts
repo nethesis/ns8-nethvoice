@@ -121,6 +121,7 @@ const GroupsSchema = v.object({
   trunks: v.string(),
   routes: v.string(),
   phones: v.string(),
+  agents: v.string(),
   integrations: v.string(),
   read_only: v.optional(v.string(), ''),
 })

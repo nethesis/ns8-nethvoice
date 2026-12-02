@@ -9,12 +9,15 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NeCheckbox, NeInlineNotification, NeRadioSelection } from '@nethesis/vue-components'
 import FieldCombobox from '@/components/agents/FieldCombobox.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
+import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import type { AgentForm } from '@/composables/agents/useAgentForm'
 import type { Agent, Catalog } from '@/lib/agents/types'
 const props = defineProps<{
   form: AgentForm
   catalog?: Catalog
   agents?: Agent[]
+  readOnly?: boolean
 }>()
 const { t } = useI18n()
 const router = useRouter()
@@ -81,6 +84,15 @@ const assistantOptions = computed(() => [
       ]
     : []),
 ])
+const assistantName = computed(
+  () =>
+    assistantOptions.value.find((item) => item.id === selected.value)?.label ||
+    t('agents.not_selected'),
+)
+const channels = computed(() => [
+  ...(consultation.value?.phone ? [t('agents.agent_editor.consultation.phone')] : []),
+  ...(consultation.value?.chat ? [t('agents.agent_editor.consultation.chat')] : []),
+])
 function openAssistant() {
   void router.push(
     unpublished.value
@@ -94,7 +106,24 @@ function openAssistant() {
 }
 </script>
 <template>
-  <div class="flex flex-col gap-6" data-field="consultation">
+  <div v-if="readOnly" class="flex flex-col gap-6" data-field="consultation">
+    <ReadOnlyField
+      :value="
+        mode === 'attended'
+          ? t('agents.agent_editor.consultation.attended')
+          : t('agents.direct_transfer')
+      "
+      :label="t('agents.people_transfer_mode')"
+    />
+    <template v-if="mode === 'attended' && consultation">
+      <ReadOnlyField :value="assistantName" :label="t('agents.internal_assistant')" />
+      <ReadOnlyListField
+        :values="channels"
+        :label="t('agents.agent_editor.consultation.channels')"
+      />
+    </template>
+  </div>
+  <div v-else class="flex flex-col gap-6" data-field="consultation">
     <NeRadioSelection
       :model-value="mode"
       name="transferMode"

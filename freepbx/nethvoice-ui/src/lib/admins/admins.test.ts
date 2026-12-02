@@ -43,6 +43,7 @@ const GROUPS = {
   trunks: 'nethvoice3-trunks',
   routes: 'nethvoice3-routes',
   phones: 'nethvoice3-phones',
+  agents: 'nethvoice3-agents',
   integrations: 'nethvoice3-integrations',
 }
 
@@ -252,6 +253,7 @@ describe('permissions', () => {
     expect(
       buildPermissions('read_only', [
         'integrations',
+        'agents',
         'phones',
         'routes',
         'trunks',
@@ -260,15 +262,30 @@ describe('permissions', () => {
       ]),
     ).toEqual(['full_access'])
     expect(
+      buildPermissions('read_only', [
+        'integrations',
+        'phones',
+        'routes',
+        'trunks',
+        'users',
+        'dashboard',
+      ]),
+    ).toEqual(['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'])
+    expect(
       buildPermissions('sections', [
         'dashboard',
         'users',
         'trunks',
         'routes',
         'phones',
+        'agents',
         'integrations',
       ]),
-    ).toHaveLength(6)
+    ).toHaveLength(7)
+    expect(buildPermissions('sections', ['integrations', 'agents'])).toEqual([
+      'agents',
+      'integrations',
+    ])
   })
 
   it('compares the access of an administrator by what it grants', () => {
@@ -311,6 +328,7 @@ describe('permissions', () => {
       'trunks',
       'routes',
       'phones',
+      'agents',
       'integrations',
     ])
     expect(getReadOnlySections(['phones', 'users'])).toEqual(['phones', 'users'])

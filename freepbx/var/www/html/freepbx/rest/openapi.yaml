@@ -40,7 +40,8 @@ info:
     headers are ignored. A key acts with the current sections of its owner (a superadmin
     owner gives every section, never the endpoints reserved to the superadmin), a
     `read` key reaches only `GET`, a `write` key everything but `DELETE`. `/me*`,
-    `/login`, `/logout`, `/admins*` and `/adminphone*` refuse every key with 403. A
+    `/login`, `/logout`, `/admins*`, `/adminphone*` and `/agents*` (the voice agents,
+    whose changes need the CSRF token of a session) refuse every key with 403. A
     key that is unknown, malformed, revoked, expired, or whose owner is no longer
     an administrator or is locked gets 401 `{ "error": "Unauthorized: invalid api key" }`, whatever
     the reason. Each key gets 10 requests per second with bursts of 20, then 429
@@ -107,7 +108,10 @@ paths:
         endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their
         sections read-only (`read_only`): only the GET requests of those sections and
         the self-service endpoints are accepted, except the downloads that return
-        secrets, such as the gateway configuration. Requests to a section the administrator
+        secrets, such as the gateway configuration; the voice agents activity search
+        (`POST /agents/runs/search`) counts as a read. The `agents` section covers
+        the voice agents (`/agents*`), which answer only while the Agents preview
+        is enabled. Requests to a section the administrator
         cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission"
         }`. Local accounts are refused with 403 `Forbidden: invalid user`.'
       tags:
@@ -7863,6 +7867,7 @@ components:
       - trunks
       - routes
       - phones
+      - agents
       - integrations
       - read_only
       properties:
@@ -7881,6 +7886,8 @@ components:
           type: string
         phones:
           type: string
+        agents:
+          type: string
         integrations:
           type: string
     AdminPermission:
@@ -7896,6 +7903,7 @@ components:
       - trunks
       - routes
       - phones
+      - agents
       - integrations
     AdminGrant:
       type: string
@@ -7907,6 +7915,7 @@ components:
       - trunks
       - routes
       - phones
+      - agents
       - integrations
     AdminDomainGroup:
       type: object
@@ -7928,6 +7937,7 @@ components:
           - trunks
           - routes
           - phones
+          - agents
           - integrations
           - read_only
         group:
@@ -8184,6 +8194,7 @@ components:
       - trunks
       - routes
       - phones
+      - agents
       - integrations
     CurrentAdmin:
       type: object

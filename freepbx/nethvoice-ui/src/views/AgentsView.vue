@@ -12,11 +12,15 @@ import { useRouteTab } from '@/composables/useRouteTab'
 import AgentsPanel from '@/components/agents/AgentsPanel.vue'
 import AgentTrunksPanel from '@/components/agents/AgentTrunksPanel.vue'
 import AgentActivityPanel from '@/components/agents/AgentActivityPanel.vue'
+import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
+import { AGENTS_SECTION } from '@/lib/permissions/permissions'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 
 const TAB_NAMES = ['agents', 'trunks', 'activity'] as const
 
 const { t } = useI18n()
 const { selectedTab } = useRouteTab(TAB_NAMES, 'agentsTabs')
+const readOnly = useSectionReadOnly(AGENTS_SECTION)
 
 const tabs = computed(() => [
   { name: 'agents', label: t('agents.tab_agents') },
@@ -36,6 +40,7 @@ function selectTab(tabName: string) {
 <template>
   <div>
     <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ t('agents.title') }}</h1>
+    <ReadOnlyNotice v-if="readOnly" class="mb-8" />
     <div class="mb-8 overflow-x-auto">
       <NeTabs
         v-keyboard-tabs
@@ -47,8 +52,8 @@ function selectTab(tabName: string) {
         @select-tab="selectTab"
       />
     </div>
-    <AgentsPanel v-if="selectedTab === 'agents'" />
-    <AgentTrunksPanel v-else-if="selectedTab === 'trunks'" />
+    <AgentsPanel v-if="selectedTab === 'agents'" :read-only="readOnly" />
+    <AgentTrunksPanel v-else-if="selectedTab === 'trunks'" :read-only="readOnly" />
     <AgentActivityPanel v-else-if="selectedTab === 'activity'" />
   </div>
 </template>

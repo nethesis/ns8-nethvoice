@@ -4,6 +4,7 @@
 import { defineQuery, useQuery } from '@pinia/colada'
 import { AGENTS_KEY, getAgentsAvailability, request } from '@/lib/agents/api'
 import type { Agent, Catalog, Trunk } from '@/lib/agents/types'
+import { AGENTS_SECTION } from '@/lib/permissions/permissions'
 import { usePermissions } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
 
@@ -20,11 +21,11 @@ export const AGENTS_STALE_TIME = 10_000
 
 export const useAgentsAvailability = defineQuery(() => {
   const loginStore = useLoginStore()
-  const { isSuperadmin } = usePermissions()
+  const { can } = usePermissions()
 
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [...AGENTS_ACCESS_KEY, loginStore.username],
-    enabled: () => loginStore.isAuthenticated && isSuperadmin.value,
+    enabled: () => loginStore.isAuthenticated && can(AGENTS_SECTION),
     query: ({ signal }) => getAgentsAvailability(signal),
     staleTime: 60_000,
     refetchOnWindowFocus: false,

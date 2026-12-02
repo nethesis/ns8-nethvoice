@@ -24,6 +24,7 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowsRotate,
   faCirclePlus,
+  faEye,
   faNetworkWired,
   faPenToSquare,
   faTrash,
@@ -57,6 +58,8 @@ const WEBHOOK_STATUSES: Record<string, string> = {
 const CONFIGURABLE_WEBHOOK_STATES = ['not_configured', 'needs_setup']
 
 type WebhookCell = { label: string; status?: string; help?: string }
+
+const { readOnly = false } = defineProps<{ readOnly?: boolean }>()
 
 const { t, te } = useI18n()
 const loadError = useLoadError()
@@ -255,7 +258,7 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
     <PageHeader
       :description="lab ? t('agents.trunks_help') : t('agents.trunks_page.description_open_ai')"
     >
-      <NeButton v-if="!isEmpty" kind="primary" size="lg" @click="open()">
+      <NeButton v-if="!isEmpty && !readOnly" kind="primary" size="lg" @click="open()">
         <template #prefix>
           <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
         </template>
@@ -287,10 +290,12 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
       <AppEmptyState
         v-if="isEmpty"
         :title="t('agents.no_trunks')"
-        :description="lab ? t('agents.no_trunks_help') : t('agents.trunks_page.empty_open_ai')"
+        :description="
+          readOnly ? '' : lab ? t('agents.no_trunks_help') : t('agents.trunks_page.empty_open_ai')
+        "
         :icon="faNetworkWired"
       >
-        <NeButton kind="primary" size="lg" @click="open()">
+        <NeButton v-if="!readOnly" kind="primary" size="lg" @click="open()">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -333,7 +338,7 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
                 <div class="flex flex-col items-start gap-1">
                   <StatusBadge :status="trunk.sync_status" />
                   <NeButton
-                    v-if="trunk.sync_status !== 'synced'"
+                    v-if="trunk.sync_status !== 'synced' && !readOnly"
                     kind="tertiary"
                     size="sm"
                     class="-ml-2.5 text-left"
@@ -371,7 +376,7 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
                     {{ webhookCell(trunk).help }}
                   </span>
                   <NeButton
-                    v-if="webhookCell(trunk).status && canConfigureWebhook(trunk)"
+                    v-if="webhookCell(trunk).status && canConfigureWebhook(trunk) && !readOnly"
                     kind="tertiary"
                     size="sm"
                     class="-ml-2.5 whitespace-nowrap"
@@ -387,7 +392,16 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
                 {{ users(trunk).length }}
               </NeTableCell>
               <NeTableCell :data-label="t('common.actions')">
-                <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
+                <div v-if="readOnly" class="-ml-2.5 flex xl:ml-0 xl:justify-end">
+                  <NeButton kind="tertiary" @click="open(trunk)">
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faEye" class="size-4" aria-hidden="true" />
+                    </template>
+                    {{ t('common.details') }}
+                    <span class="sr-only">{{ trunk.name }}</span>
+                  </NeButton>
+                </div>
+                <div v-else class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
                   <NeButton kind="tertiary" @click="open(trunk)">
                     <template #prefix>
                       <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
@@ -407,7 +421,12 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
         </NeTable>
       </UpdatingTableContainer>
     </div>
-    <TrunkDrawer :is-shown="isShownDrawer" :trunk="editing" @close="isShownDrawer = false" />
+    <TrunkDrawer
+      :is-shown="isShownDrawer"
+      :trunk="editing"
+      :read-only="readOnly"
+      @close="isShownDrawer = false"
+    />
     <NeModal
       :visible="isShownDeleteModal"
       kind="warning"

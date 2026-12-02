@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { NeInlineNotification, NeTextInput } from '@nethesis/vue-components'
 import { PROVIDER_NAMES } from '@/lib/agents/trunks'
 import FieldCombobox from '@/components/agents/FieldCombobox.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import type { AgentForm } from '@/composables/agents/useAgentForm'
 import type { Catalog, Trunk } from '@/lib/agents/types'
 const props = defineProps<{
@@ -17,6 +18,7 @@ const props = defineProps<{
   trunks: Trunk[] | undefined
   catalog?: Catalog
   types?: string[]
+  readOnly?: boolean
 }>()
 const emit = defineEmits<{ type: [value: string]; createTrunk: [] }>()
 const { t } = useI18n()
@@ -51,6 +53,18 @@ const languageOptions = computed(() => {
     ? options
     : [...options, { id: selected, label: selected }]
 })
+const trunkName = computed(
+  () =>
+    compatible.value.find(
+      (item) => item.binding_id === form.configuration.value.provider_binding_id,
+    )?.name ||
+    form.configuration.value.provider_binding_id ||
+    t('agents.not_selected'),
+)
+const languageName = computed(() => {
+  const selected = form.draft.value.conversation.language
+  return languageOptions.value.find((item) => item.id === selected)?.label || selected
+})
 function chooseTrunk(value: string) {
   const id = value || null
   if (id === form.configuration.value.provider_binding_id) return
@@ -72,7 +86,22 @@ function setDuration(value: string) {
 }
 </script>
 <template>
-  <div class="flex flex-col gap-6">
+  <div v-if="readOnly" class="flex flex-col gap-6">
+    <ReadOnlyField
+      :value="t('agents.agent_types.' + form.agentType.value)"
+      :label="t('agents.agent_type')"
+    />
+    <ReadOnlyField :value="form.name.value" :label="t('common.name')" />
+    <ReadOnlyField :value="trunkName" :label="t('agents.trunk')" />
+    <template v-if="!form.isExternal.value">
+      <ReadOnlyField :value="languageName" :label="t('agents.default_language')" />
+      <ReadOnlyField
+        :value="String(form.draft.value.max_call_duration_seconds)"
+        :label="t('agents.max_duration')"
+      />
+    </template>
+  </div>
+  <div v-else class="flex flex-col gap-6">
     <FieldCombobox
       v-if="mode === 'create'"
       :model-value="form.agentType.value"

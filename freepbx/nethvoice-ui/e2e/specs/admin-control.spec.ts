@@ -13,6 +13,7 @@ const GROUPS = {
   trunks: 'nethvoice3-trunks',
   routes: 'nethvoice3-routes',
   phones: 'nethvoice3-phones',
+  agents: 'nethvoice3-agents',
   integrations: 'nethvoice3-integrations',
 }
 
@@ -83,6 +84,7 @@ const DOMAIN_GROUPS: DomainGroup[] = [
   { permission: 'trunks', group: GROUPS.trunks, exists: true, members: [] },
   { permission: 'routes', group: GROUPS.routes, exists: false, members: [] },
   { permission: 'phones', group: GROUPS.phones, exists: true, members: ['a.miller'] },
+  { permission: 'agents', group: GROUPS.agents, exists: false, members: [] },
   { permission: 'integrations', group: GROUPS.integrations, exists: false, members: [] },
 ]
 
@@ -408,6 +410,65 @@ test.describe('admin control', () => {
     })
     await expect(row(page, 'c.davis')).toContainText('Trunks')
     await expect(row(page, 'c.davis')).toContainText('Routes')
+  })
+
+  test('grants the voice agents like the other sections', async ({ page, mockApi }) => {
+    await page.goto('./admin-control')
+    await expect(groupRow(page, 'agents')).toContainText('Voice agents')
+    await expect(groupRow(page, 'agents')).toContainText('nethvoice3-agents')
+    await page.getByRole('button', { name: 'Grant access' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Grant access' })
+    await pickUser(page, 'c.davis')
+    const checkboxes = drawer.getByRole('checkbox')
+    await expect(checkboxes).toHaveCount(7)
+    await expect(checkboxes.nth(5)).toHaveAccessibleName(/^Voice agents/)
+    await expect(
+      drawer.getByText('Voice agents, their provider trunks and their call activity.'),
+    ).toBeVisible()
+    await drawer.getByRole('checkbox', { name: /^Voice agents/ }).check()
+    await drawer.getByText('Read-only access', { exact: true }).click()
+    await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
+
+    await expect(toasts(page).getByText('Access granted')).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+      permissions: ['agents'],
+      read_only: true,
+    })
+    await expect(row(page, 'c.davis')).toContainText('Voice agents')
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toBeVisible()
+  })
+
+  test('counts the voice agents in a read-only access to every section', async ({
+    page,
+    mockApi,
+  }) => {
+    await page.goto('./admin-control')
+    await page.getByRole('button', { name: 'Grant access' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Grant access' })
+    await pickUser(page, 'c.davis')
+    await drawer.getByText('Read-only access', { exact: true }).click()
+    for (const section of ['Dashboard', 'Users and groups', 'Trunks', 'Routes', 'Devices']) {
+      await drawer.getByRole('checkbox', { name: new RegExp(`^${section}`) }).check()
+    }
+    await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
+    await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
+    await expect(toasts(page).getByText('Access granted')).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+      permissions: ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'],
+      read_only: true,
+    })
+
+    await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
+    const edit = page.getByRole('dialog', { name: 'Edit access' })
+    await edit.getByRole('checkbox', { name: /^Voice agents/ }).check()
+    await edit.getByRole('button', { name: 'Save' }).click()
+    await expect(toasts(page).getByText('Access updated')).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[1].body).toEqual({
+      permissions: ['full_access'],
+      read_only: true,
+    })
   })
 
   test('adds an administrator with full access', async ({ page, mockApi }) => {
@@ -803,7 +864,14 @@ test.describe('admin control', () => {
     await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
     await drawer.getByText('Limited access', { exact: true }).click()
-    for (const section of ['Dashboard', 'Users and groups', 'Trunks', 'Routes', 'Devices']) {
+    for (const section of [
+      'Dashboard',
+      'Users and groups',
+      'Trunks',
+      'Routes',
+      'Devices',
+      'Voice agents',
+    ]) {
       await drawer
         .getByRole('checkbox', { name: new RegExp(`^${section}`) })
         .setChecked(section === 'Users and groups' || section === 'Routes')

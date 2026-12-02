@@ -889,6 +889,216 @@
       "path": "/trunks",
       "expect": 401,
       "json_equals": { "error": "Unauthorized: invalid api key" }
+    },
+    {
+      "name": "a voice agents administrator opens the voice agents pages",
+      "as": "agenter",
+      "method": "GET",
+      "path": "/agents/access",
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator creates an agent",
+      "as": "agenter",
+      "method": "POST",
+      "path": "/agents/profiles",
+      "body": { "profile": { "name": "Front desk" }, "expected_revision": 0 },
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator publishes an agent",
+      "as": "agenter",
+      "method": "POST",
+      "path": "/agents/profiles/front_desk/publish",
+      "body": { "expected_revision": 1 },
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator removes a provider trunk",
+      "as": "agenter",
+      "method": "DELETE",
+      "path": "/agents/trunks/openai",
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator tests the credentials of a provider",
+      "as": "agenter",
+      "method": "POST",
+      "path": "/agents/trunks/models",
+      "body": { "provider": "openai", "api_key": "sk-test" },
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator reads the agents",
+      "as": "readagenter",
+      "method": "GET",
+      "path": "/agents/profiles",
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator reads an agent",
+      "as": "readagenter",
+      "method": "GET",
+      "path": "/agents/profiles/front_desk",
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator reads the provider trunks",
+      "as": "readagenter",
+      "method": "GET",
+      "path": "/agents/trunks",
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator reads the activity",
+      "as": "readagenter",
+      "method": "GET",
+      "path": "/agents/runs",
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator searches the activity",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/agents/runs/search",
+      "body": { "query": "200" },
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator cannot create an agent",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/agents/profiles",
+      "body": { "profile": { "name": "Front desk" }, "expected_revision": 0 },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot change an agent",
+      "as": "readagenter",
+      "method": "PUT",
+      "path": "/agents/profiles/front_desk",
+      "body": { "profile": { "name": "Front desk" }, "expected_revision": 1 },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot publish an agent",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/agents/profiles/front_desk/publish",
+      "body": { "expected_revision": 1 },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot delete an agent",
+      "as": "readagenter",
+      "method": "DELETE",
+      "path": "/agents/profiles/front_desk",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot test the credentials of a provider",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/agents/trunks/models",
+      "body": { "provider": "openai", "api_key": "sk-test" },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot configure the webhook of a provider",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/agents/trunks/openai/configure-webhook",
+      "body": { "expected_revision": 1 },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot synchronize the agents",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/agents/synchronize",
+      "body": {},
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "writing the trunks does not write the voice agents read-only",
+      "as": "trunksreadagents",
+      "method": "POST",
+      "path": "/agents/trunks",
+      "body": { "trunk": { "provider": "openai" }, "expected_revision": 0 },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "an administrator without the voice agents section cannot open them",
+      "as": "allbutagents",
+      "method": "GET",
+      "path": "/agents/access",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "an administrator without the voice agents section cannot read the agents",
+      "as": "userer",
+      "method": "GET",
+      "path": "/agents/profiles",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "an administrator with full access changes the agents",
+      "as": "allsections",
+      "method": "PUT",
+      "path": "/agents/profiles/front_desk",
+      "body": { "profile": { "name": "Front desk" }, "expected_revision": 1 },
+      "expect": 200
+    },
+    {
+      "name": "a read-only administrator with every section reads the agents and cannot change them",
+      "as": "readall",
+      "method": "DELETE",
+      "path": "/agents/profiles/front_desk",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a superadmin synchronizes the agents",
+      "as": "boss",
+      "method": "POST",
+      "path": "/agents/synchronize",
+      "body": {},
+      "expect": 200
+    },
+    {
+      "name": "a write API key of a voice agents administrator cannot read the agents",
+      "as": "agenterwritekey",
+      "method": "GET",
+      "path": "/agents/profiles",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a write API key of a voice agents administrator cannot open the voice agents pages",
+      "as": "agenterwritekey",
+      "method": "GET",
+      "path": "/agents/access",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a write API key of a superadmin cannot change the agents",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/agents/profiles",
+      "body": { "profile": { "name": "Front desk" }, "expected_revision": 0 },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
     }
   ],
   "tancredi": [

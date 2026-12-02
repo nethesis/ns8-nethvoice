@@ -133,7 +133,7 @@ test.describe('account menu, advanced settings', () => {
   test('is not offered to an administrator with every section', async ({ page, mockApi }) => {
     mockPermissions(
       mockApi,
-      ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'],
+      ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'],
       'operator',
     )
     await page.goto('./dashboard')

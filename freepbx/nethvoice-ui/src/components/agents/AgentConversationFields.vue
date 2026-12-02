@@ -8,12 +8,14 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NeTextArea, NeTextInput } from '@nethesis/vue-components'
 import ConversationSettings from '@/components/agents/ConversationSettings.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import type { AgentForm } from '@/composables/agents/useAgentForm'
 import type { Trunk } from '@/lib/agents/types'
 const props = defineProps<{
   form: AgentForm
   trunks: Trunk[] | undefined
   sipLab: boolean
+  readOnly?: boolean
 }>()
 const { t } = useI18n()
 const form = props.form
@@ -27,7 +29,33 @@ function setChatModel(value: string) {
 }
 </script>
 <template>
-  <div class="flex flex-col gap-6">
+  <div v-if="readOnly" class="flex flex-col gap-6">
+    <ConversationSettings
+      :model-value="form.draft.value.conversation"
+      :advanced-open="false"
+      :binding="binding"
+      :sip-lab="sipLab"
+      read-only
+    />
+    <NeTextArea
+      :model-value="form.draft.value.conversation.greeting"
+      :label="t('agents.greeting')"
+      :rows="3"
+      readonly
+    />
+    <NeTextArea
+      :model-value="form.draft.value.conversation.instructions"
+      :label="t('agents.instructions')"
+      :rows="8"
+      readonly
+    />
+    <ReadOnlyField
+      v-if="form.agentType.value === 'consultation'"
+      :value="form.draft.value.chat_model || ''"
+      :label="t('agents.agent_editor.chat_model')"
+    />
+  </div>
+  <div v-else class="flex flex-col gap-6">
     <ConversationSettings
       v-model="form.draft.value.conversation"
       v-model:advanced-open="form.advancedOpen.value"

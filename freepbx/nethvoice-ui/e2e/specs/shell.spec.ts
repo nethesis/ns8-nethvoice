@@ -248,7 +248,7 @@ test.describe('shell', () => {
   for (const [permissions, role] of [
     [['superadmin'], 'Superadmin'],
     [
-      ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'settings'],
+      ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations', 'settings'],
       'Administrator',
     ],
     [['dashboard', 'users'], 'Limited access'],
@@ -261,6 +261,14 @@ test.describe('shell', () => {
       await expect(page.getByTestId('account-role')).toHaveText(role)
     })
   }
+
+  test('shows limited access without the voice agents section', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'])
+    await page.goto('./dashboard')
+
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+    await expect(page.getByTestId('account-role')).toHaveText('Limited access')
+  })
 
   test('shows the read-only access in the account menu', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['dashboard', 'users'], 'viewer', ['dashboard', 'users'])

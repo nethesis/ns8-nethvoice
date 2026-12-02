@@ -19,6 +19,8 @@ const superadmin: Permission[] = ['superadmin']
 const dashboardOnly: Permission[] = ['dashboard']
 const trunksAndRoutes: Permission[] = ['routes', 'trunks']
 const nothing: Permission[] = []
+const agentsOnly: Permission[] = ['agents']
+const agentsAndIntegrations: Permission[] = ['integrations', 'agents']
 
 const completed = { inProgress: false, legacyStep: 13 }
 const atVoipTrunks = { inProgress: true, legacyStep: 3 }
@@ -89,6 +91,7 @@ describe('canAccess', () => {
       'trunks',
       'routes',
       'phones',
+      'agents',
       'integrations',
     ])
   })
@@ -104,6 +107,16 @@ describe('canAccess', () => {
     expect(getAllowedSections(trunksAndRoutes)).toEqual(['trunks', 'routes'])
     expect(getFirstAllowedRoute(trunksAndRoutes)).toEqual({ name: 'trunks' })
     expect(getFirstAllowedRoute(nothing)).toEqual({ name: 'no-access' })
+  })
+
+  it('should open the voice agents last, and never when they are unavailable', () => {
+    expect(getAllowedSections(agentsAndIntegrations)).toEqual(['agents', 'integrations'])
+    expect(getFirstAllowedRoute(agentsAndIntegrations)).toEqual({ name: 'integrations' })
+    expect(getFirstAllowedRoute(agentsOnly)).toEqual({ name: 'agents' })
+    expect(getFirstAllowedRoute(agentsOnly, ['agents'])).toEqual({ name: 'no-access' })
+    expect(getFirstAllowedRoute(agentsAndIntegrations, ['agents'])).toEqual({
+      name: 'integrations',
+    })
   })
 })
 
@@ -193,6 +206,17 @@ describe('getAccessRedirect', () => {
     expect(getAccessRedirect('no-access', undefined, dashboardOnly, completed)).toEqual({
       name: 'dashboard',
     })
+  })
+
+  it('should not send an administrator back to the unavailable voice agents', () => {
+    expect(getAccessRedirect('dashboard', 'dashboard', agentsOnly, completed)).toEqual({
+      name: 'agents',
+    })
+    expect(getAccessRedirect('dashboard', 'dashboard', agentsOnly, completed, ['agents'])).toEqual({
+      name: 'no-access',
+    })
+    expect(getAccessRedirect('no-access', undefined, agentsOnly, completed, ['agents'])).toBeNull()
+    expect(getAccessRedirect('agents', 'agents', agentsOnly, completed, ['agents'])).toBeNull()
   })
 
   it('should fail closed when the permissions cannot be loaded', () => {

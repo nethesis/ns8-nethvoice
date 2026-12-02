@@ -17,7 +17,7 @@ require_once __DIR__ . '/libSecurity.php';
 
 const NETHVOICE_SUPERADMIN = 'superadmin';
 const NETHVOICE_LOOKUP = 'lookup';
-const NETHVOICE_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
+const NETHVOICE_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
 const NETHVOICE_SECTION_PREFIX = 'nethvoice:';
 const NETHVOICE_READ_SUFFIX = ':read';
 const NETHVOICE_READ_ONLY_ATTRIBUTE = 'nethvoice_read_only';
@@ -26,7 +26,7 @@ const NETHVOICE_PERMISSIONS_ATTRIBUTE = 'nethvoice_permissions';
 const NETHVOICE_ADMIN_KEY_LIFETIME = 43200;
 const NETHVOICE_DOMAIN_ONLY_PATHS = ['/me', '/admins'];
 const NETHVOICE_API_KEY_ATTRIBUTE = 'nethvoice_api_key';
-const NETHVOICE_API_KEY_SESSION_ONLY_PATHS = ['/me', '/logout', '/login', '/admins', '/adminphone'];
+const NETHVOICE_API_KEY_SESSION_ONLY_PATHS = ['/me', '/logout', '/login', '/admins', '/adminphone', '/agents'];
 
 const NETHVOICE_ROUTE_RULES = [
     'GET /me' => NETHVOICE_LOOKUP,
@@ -88,6 +88,10 @@ const NETHVOICE_WRITE_ACCESS_ROUTES = [
     'GET /devices/gateways/download/{name}[/{mac}]',
 ];
 
+const NETHVOICE_READ_ACCESS_ROUTES = [
+    'POST /agents/runs/search',
+];
+
 const NETHVOICE_CUSTOMER_CARD_FILTERS = ['id', 'name', 'dbconn_id', 'template'];
 const NETHVOICE_CUSTOMER_CARD_FIELDS = ['name', 'query', 'template', 'dbconn_id'];
 const NETHVOICE_CSV_PASSWORD_COLUMN = 3;
@@ -131,6 +135,7 @@ const NETHVOICE_PREFIX_RULES = [
     '/cti/paramurls' => 'integrations',
     '/cti/dbconn' => 'integrations',
     '/cti/customer_card' => 'integrations',
+    '/agents' => 'agents',
     '/admins' => NETHVOICE_SUPERADMIN,
 ];
 
@@ -228,7 +233,9 @@ function nethvoiceNeedsWriteAccess(string $method, string $pattern): bool
 {
     $method = nethvoiceRuleMethod($method);
 
-    return $method !== 'GET' || in_array($method . ' ' . $pattern, NETHVOICE_WRITE_ACCESS_ROUTES, true);
+    $route = $method . ' ' . $pattern;
+
+    return ($method !== 'GET' && !in_array($route, NETHVOICE_READ_ACCESS_ROUTES, true)) || in_array($route, NETHVOICE_WRITE_ACCESS_ROUTES, true);
 }
 
 function nethvoiceNormalizeAccess($rule): array

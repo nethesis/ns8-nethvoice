@@ -53,7 +53,7 @@ export interface paths {
     }
     /**
      * Return the authenticated administrator and the sections he can manage.
-     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their sections read-only (`read_only`): only the GET requests of those sections and the self-service endpoints are accepted, except the downloads that return secrets, such as the gateway configuration. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
+     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their sections read-only (`read_only`): only the GET requests of those sections and the self-service endpoints are accepted, except the downloads that return secrets, such as the gateway configuration; the voice agents activity search (`POST /agents/runs/search`) counts as a read. The `agents` section covers the voice agents (`/agents*`), which answer only while the Agents preview is enabled. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
      */
     get: operations['get_me']
     put?: never
@@ -4050,6 +4050,7 @@ export interface components {
       trunks: string
       routes: string
       phones: string
+      agents: string
       integrations: string
     }
     /**
@@ -4064,13 +4065,21 @@ export interface components {
       | 'trunks'
       | 'routes'
       | 'phones'
+      | 'agents'
       | 'integrations'
     /**
      * @description `full_access` alone, or one or more sections.
      * @enum {string}
      */
     AdminGrant:
-      'full_access' | 'dashboard' | 'users' | 'trunks' | 'routes' | 'phones' | 'integrations'
+      | 'full_access'
+      | 'dashboard'
+      | 'users'
+      | 'trunks'
+      | 'routes'
+      | 'phones'
+      | 'agents'
+      | 'integrations'
     AdminDomainGroup: {
       /**
        * @description An `AdminPermission`, or `read_only` for the `<prefix>-readonly` group.
@@ -4084,6 +4093,7 @@ export interface components {
         | 'trunks'
         | 'routes'
         | 'phones'
+        | 'agents'
         | 'integrations'
         | 'read_only'
       /** @description The name as the user domain spells it when the group exists. */
@@ -4187,7 +4197,14 @@ export interface components {
     }
     /** @enum {string} */
     AdminSection:
-      'superadmin' | 'dashboard' | 'users' | 'trunks' | 'routes' | 'phones' | 'integrations'
+      | 'superadmin'
+      | 'dashboard'
+      | 'users'
+      | 'trunks'
+      | 'routes'
+      | 'phones'
+      | 'agents'
+      | 'integrations'
     CurrentAdmin: {
       username: string
       permissions: components['schemas']['AdminSection'][]
