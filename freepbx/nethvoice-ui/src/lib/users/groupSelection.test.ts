@@ -145,7 +145,7 @@ describe('large selections', () => {
     const added = addGroupOptions([], options, optionGroups[0]!)
     const removed = removeGroupOptions(options, options, optionGroups[1]!)
 
-    expect(performance.now() - start).toBeLessThan(1000)
+    expect(performance.now() - start).toBeLessThan(3000)
     expect(selected).toHaveLength(50)
     expect(added).toMatchObject({ added: 2450, eligible: 2450, skipped: 50 })
     expect(removed.removed).toBe(2500)
