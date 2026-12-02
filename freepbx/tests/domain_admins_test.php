@@ -719,15 +719,17 @@ $tests['the re-read job revokes and updates the domain administrators'] = functi
     check($f->admins()->sync() === false, 'an unreadable domain must fail');
     check(array_keys($f->managed()) === ['alice', 'Bob', 'dave', 'frank', 'gina'] && $f->row('dave') !== null && $f->row('olddomain') === null, 'only the rows of another domain or without an account may go when the domain cannot be read: ' . json_encode($f->managed()));
     $f->responses['list-groups'] = $saved;
+    $gina = $f->row('gina')['password_sha1'];
     check($f->admins()->sync() === true, 'the re-read must succeed');
-    check($f->managed() === ['alice' => DOMAIN, 'Bob' => DOMAIN], 'unexpected rows: ' . json_encode($f->managed()));
+    check($f->managed() === ['alice' => DOMAIN, 'Bob' => DOMAIN, 'gina' => DOMAIN], 'unexpected rows: ' . json_encode($f->managed()));
     check($f->row('alice')['sections'] === 'nethvoice:routes' && $f->row('Bob')['sections'] === 'nethvoice:superadmin', 'the sections must follow the groups');
-    foreach (['dave', 'frank', 'gina', 'olddomain', 'orphan'] as $user) {
+    check($f->row('gina')['sections'] === '' && $f->row('gina')['password_sha1'] !== $gina, 'a locked administrator must be suspended and signed out');
+    foreach (['dave', 'frank', 'olddomain', 'orphan'] as $user) {
         check($f->row($user) === null, "$user must be signed out");
     }
     check($f->row('admin') !== null && $f->row('qa_trunks') !== null && $f->row('support-abc123') !== null, 'local rows must never be touched');
     $f->url = '';
-    check($f->admins()->sync() === true && count($f->managed()) === 2, 'an external domain must change nothing');
+    check($f->admins()->sync() === true && count($f->managed()) === 3, 'an external domain must change nothing');
     $f->cleanup();
 };
 
@@ -756,7 +758,7 @@ $tests['Admin control grants read-only access through the readonly group of the 
     check($listed['erin']['permissions'] === ['full_access'] && $listed['erin']['read_only'] === true, 'full access can be read-only: ' . json_encode($listed['erin']));
     check($listed['Bob']['permissions'] === ['superadmin'] && $listed['Bob']['read_only'] === false, 'a domain administrator is never read-only');
     check($listed['dave']['read_only'] === false, 'the other administrators must keep writing');
-    check($listed['carol']['permissions'] === [] && $listed['carol']['read_only'] === false && $listed['carol']['groups'] === ['nethvoice3-readonly'], 'the readonly group alone gives no section: ' . json_encode($listed['carol']));
+    check(!isset($listed['carol']), 'the readonly group alone gives no section and must not list the user: ' . json_encode($listed['carol'] ?? null));
     $groups = array_column($data['domain_groups'], null, 'permission');
     check($groups['read_only']['group'] === 'nethvoice3-readonly' && $groups['read_only']['exists'] === true, 'the readonly group must be shown');
 
@@ -810,7 +812,7 @@ $tests['Admin control creates and converts read-only administrators'] = function
     $f->cleanup();
 };
 
-$tests['removing or locking an administrator revokes their API keys, a stale one keeps them'] = function () {
+$tests['removing an administrator revokes their API keys, locking or a stale domain only suspends them'] = function () {
     $f = new Fixture();
     $key = function (string $id, string $username) use ($f) {
         $f->db->prepare("INSERT INTO rest_api_keys (id, username, name, key_public, key_secret_sha256, mode, expires_at, created_at) VALUES (?, ?, ?, ?, 'hash', 'write', '2999-01-01 00:00:00', '2026-01-01 00:00:00')")
@@ -820,21 +822,74 @@ $tests['removing or locking an administrator revokes their API keys, a stale one
     signIn($f, 'alice', PASSWORD);
     signIn($f, 'bob', PASSWORD);
     $key('k1', 'alice');
-    $key('k2', 'Bob');
     $key('k4', 'alice');
     $f->db->exec("UPDATE rest_api_keys SET revoked_at = '2026-06-01 00:00:00' WHERE id = 'k4'");
-    check($f->admins()->sync() === true && $revoked('k1') === null && $revoked('k2') === null, 'a re-read that keeps everyone must keep the keys');
+    $keys = new ApiKeys($f->db, $f->directory . '/api-keys.lock', new ApiKeyRateLimiter($f->directory . '/rate.json', fn() => (float) $f->now), fn() => $f->now);
+    $token = $keys->create('Bob', ['name' => 'Bob key', 'mode' => 'write', 'password' => PASSWORD], fn() => null)[1]['token'];
+    $bobKey = $f->db->query("SELECT id FROM rest_api_keys WHERE username = 'Bob'")->fetchColumn();
+    $bobSince = $f->db->query("SELECT created_at FROM rest_domain_admins WHERE username = 'Bob'")->fetchColumn();
+    check($keys->authenticate($token, '192.0.2.50', 'GET', '/x')['status'] === 200, 'the key of an active administrator must work');
+    check($f->admins()->sync() === true && $revoked('k1') === null && $revoked($bobKey) === null, 'a re-read that keeps everyone must keep the keys');
     check($f->admins()->remove('alice', 'admin') === [204, null], 'the removal must succeed');
-    check($revoked('k1') === gmdate('Y-m-d H:i:s', $f->now) && $revoked('k4') === '2026-06-01 00:00:00' && $revoked('k2') === null, 'the removal must revoke only the active keys of the administrator');
-    $audit = $f->db->query('SELECT api_key_id, username, event, reason, key_name, key_mode FROM rest_api_key_audit')->fetchAll(PDO::FETCH_ASSOC);
+    check($revoked('k1') === gmdate('Y-m-d H:i:s', $f->now) && $revoked('k4') === '2026-06-01 00:00:00' && $revoked($bobKey) === null, 'the removal must revoke only the active keys of the administrator');
+    $audit = $f->db->query("SELECT api_key_id, username, event, reason, key_name, key_mode FROM rest_api_key_audit WHERE event = 'revoked'")->fetchAll(PDO::FETCH_ASSOC);
     check($audit === [['api_key_id' => 'k1', 'username' => 'alice', 'event' => 'revoked', 'reason' => 'access_removed', 'key_name' => 'Key k1', 'key_mode' => 'write']], 'the revocation must be audited: ' . json_encode($audit));
     signIn($f, 'alice', PASSWORD);
     $key('k3', 'alice');
+    $session = $f->row('Bob')['password_sha1'];
     $f->responses['list-users'] = users(['alice', ['user' => 'Bob', 'locked' => true], 'administrator']);
-    check($f->admins()->sync() === true && $f->row('Bob') === null && $revoked('k2') !== null && $revoked('k3') === null, 'locking an administrator must revoke only their keys');
+    check($f->admins()->sync() === true && $f->row('Bob')['sections'] === '' && $f->row('Bob')['password_sha1'] !== $session, 'locking an administrator must suspend the access and end the session');
+    check($revoked($bobKey) === null && $revoked('k3') === null, 'locking an administrator must not revoke the keys');
+    check($keys->authenticate($token, '192.0.2.50', 'GET', '/x') === ['status' => 401], 'the keys of a locked administrator must be refused');
+    check($f->admins()->sync() === true && $f->row('Bob')['sections'] === '' && $revoked($bobKey) === null, 'a re-read of a locked administrator must keep the keys suspended');
+    $f->responses['list-users'] = users(['alice', 'Bob', 'administrator']);
+    check($f->admins()->sync() === true && $f->row('Bob')['sections'] === 'nethvoice:superadmin', 'unlocking an administrator must restore the access');
+    check($f->db->query("SELECT created_at FROM rest_domain_admins WHERE username = 'Bob'")->fetchColumn() === $bobSince, 'unlocking must keep the same administrator row');
+    check($keys->authenticate($token, '192.0.2.50', 'GET', '/x')['status'] === 200 && $revoked($bobKey) === null, 'the keys of an unlocked administrator must work again');
+    $f->responses['list-users'] = users(['alice', ['user' => 'Bob', 'locked' => true], 'administrator']);
+    $f->responses['list-groups'] = groups([['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['alice']], ['group' => 'nethvoice3-phones', 'description' => '', 'users' => ['alice']]]);
+    check($f->admins()->sync() === true && $f->row('Bob') === null && $revoked($bobKey) !== null, 'a locked administrator who loses the access must lose the keys');
+    $reasons = $f->db->query("SELECT reason FROM rest_api_key_audit WHERE event = 'revoked' AND username = 'Bob'")->fetchAll(PDO::FETCH_COLUMN);
+    check($reasons === ['access_removed'], 'unexpected revocation reasons: ' . json_encode($reasons));
     $f->responses['list-groups'] = reply(500, ['code' => 500]);
     $f->now += 3600;
     check($f->admins()->sync() === false && $f->row('alice')['sections'] === '' && $revoked('k3') === null, 'an administrator withdrawn because the domain cannot be read must keep the keys');
+    $f->cleanup();
+};
+
+$tests['deleting a user revokes the keys as user deleted'] = function () {
+    $f = new Fixture();
+    $key = function (string $id, string $username) use ($f) {
+        $f->db->prepare("INSERT INTO rest_api_keys (id, username, name, key_public, key_secret_sha256, mode, expires_at, created_at) VALUES (?, ?, ?, ?, 'hash', 'read', '2999-01-01 00:00:00', '2026-01-01 00:00:00')")
+            ->execute([$id, $username, "Key $id", "public-$id"]);
+    };
+    signIn($f, 'alice', PASSWORD);
+    $key('k1', 'alice');
+    $key('k2', 'Bob');
+    $key('k3', 'qa_former');
+    $f->responses['list-users'] = users(['Bob', 'carol', 'dave', 'administrator']);
+    check($f->admins()->userDeleted('alice') === true && $f->row('alice') === null && $f->managed() === [], 'the deleted administrator must be forgotten');
+    check($f->admins()->userDeleted('qa_former') === true, 'a deleted user who is not an administrator must be accepted');
+    $audit = $f->db->query("SELECT api_key_id, username, reason FROM rest_api_key_audit WHERE event = 'revoked' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    check($audit === [['api_key_id' => 'k1', 'username' => 'alice', 'reason' => 'user_deleted'], ['api_key_id' => 'k3', 'username' => 'qa_former', 'reason' => 'user_deleted']], 'the keys must be revoked once as user deleted: ' . json_encode($audit));
+    check($f->db->query("SELECT revoked_at FROM rest_api_keys WHERE id = 'k2'")->fetchColumn() === null, 'the keys of other users must stay');
+    $f->cleanup();
+};
+
+$tests['Admin control does not list a member of the readonly group without sections'] = function () {
+    $f = new Fixture();
+    $f->responses['list-users'] = users(['alice', 'Bob', 'administrator', 'rita', 'sam']);
+    $f->responses['list-groups'] = groups([
+        ['group' => 'domain admins', 'description' => '', 'users' => ['Bob', 'administrator', 'sam']],
+        ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['alice']],
+        ['group' => 'nethvoice3-readonly', 'description' => '', 'users' => ['alice', 'rita', 'sam']],
+    ]);
+    [$status, $data] = $f->admins()->overview('Bob');
+    $admins = array_column($data['admins'], null, 'username');
+    check($status === 200 && array_keys($admins) === ['administrator', 'alice', 'Bob', 'sam'], 'a member of the readonly group only must not be listed: ' . json_encode(array_keys($admins)));
+    check($admins['alice']['permissions'] === ['trunks'] && $admins['alice']['read_only'] === true && $admins['sam']['permissions'] === ['superadmin'], 'unexpected entries: ' . json_encode($admins));
+    $readOnly = array_column($data['domain_groups'], null, 'permission')['read_only'];
+    check($readOnly['members'] === ['alice', 'rita', 'sam'], 'the readonly group must still list its members: ' . json_encode($readOnly));
     $f->cleanup();
 };
 
@@ -853,7 +908,7 @@ $tests['removing, locking or withdrawing an administrator rotates the administra
 
     signIn($f, 'alice', PASSWORD);
     $f->responses['list-users'] = users(['alice', ['user' => 'Bob', 'locked' => true], 'administrator']);
-    check($admins()->sync() === true && $f->row('Bob') === null && $revoked === 3, 'locking an administrator must rotate once');
+    check($admins()->sync() === true && $f->row('Bob')['sections'] === '' && $revoked === 3, 'locking an administrator must rotate once');
     check($admins()->sync() === true && $revoked === 3, 'a re-read without changes must not rotate again');
 
     $f->responses['list-groups'] = reply(500, ['code' => 500]);

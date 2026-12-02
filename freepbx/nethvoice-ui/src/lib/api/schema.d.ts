@@ -79,7 +79,7 @@ export interface paths {
     put?: never
     /**
      * Create an API key for the signed-in administrator.
-     * @description The password of the administrator is checked again by the user domain, with the limits of `/signin`. At most 5 active keys (not revoked and not expired) per administrator. The `token` is returned only here: only a salted hash of its secret is stored. API keys cannot call it. The keys of an administrator are revoked when the administrator is removed from Access control, locked or deleted: adding the same user again does not bring them back.
+     * @description The password of the administrator is checked again by the user domain, with the limits of `/signin`. At most 5 active keys (not revoked and not expired) per administrator. The `token` is returned only here: only a salted hash of its secret is stored. API keys cannot call it. The keys of an administrator are revoked when the administrator is removed from Access control, deleted or leaves the user domain: adding the same user again does not bring them back. While the account is locked its keys are refused with 401, and they work again after the unlock.
      */
     post: operations['post_me_api_keys']
     delete?: never
@@ -3291,7 +3291,7 @@ export interface paths {
     }
     /**
      * List the users. `true`: all users, forcing a sync with the account provider in background. `false`: only users with a main extension. Any other value (`all`): all users without forcing a sync.
-     * @description The password of the users and the secret, web_user and web_password of their devices are returned only to superadmin. The value true starts a user synchronization and requires the users section.
+     * @description The password of the users and the secret, web_user and web_password of their devices are returned only to superadmin. The value true starts a user synchronization and requires the users section and a session or a `write` API key (403 with a `read` key).
      */
     get: operations['get_users_all']
     put?: never
@@ -6295,7 +6295,7 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description Successful response. `admins` holds only accounts of the user domain. When the user domain is external (`reason` `external`), the administrators and the groups are read from it and every entry is read-only; when it cannot be read (`unavailable`), `admins` holds only what NethVoice knows locally. `local_admins` lists the local administrators created by earlier builds of the new UI, which can no longer sign in. */
+      /** @description Successful response. `admins` holds only accounts of the user domain that have at least one section (a member of the readonly group only is not listed). When the user domain is external (`reason` `external`), the administrators and the groups are read from it and every entry is read-only; when it cannot be read (`unavailable`), `admins` holds only what NethVoice knows locally. `local_admins` lists the local administrators created by earlier builds of the new UI, which can no longer sign in. */
       200: {
         headers: {
           [name: string]: unknown

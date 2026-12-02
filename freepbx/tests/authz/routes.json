@@ -1199,7 +1199,7 @@
     "GET /users/{all}": {
       "intent": "lookup",
       "callers": ["ui:users", "ui:phones", "ui:trunks", "ui:setup", "legacy"],
-      "reason": "User directory read by several screens; secrets are removed for limited administrators and forcing a synchronization (all = true) needs the users section, checked by the handler."
+      "reason": "User directory read by several screens; secrets are removed for limited administrators and forcing a synchronization (all = true) needs the users section and a session or a write API key, checked by the handler."
     },
     "POST /users": {
       "intent": "superadmin",
