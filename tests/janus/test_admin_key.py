@@ -56,7 +56,7 @@ def wait_for_janus(container):
         except OSError:
             time.sleep(0.2)
             continue
-        assert info["version_string"] == "1.4.4", info["version_string"]
+        assert info["version_string"] == "1.4.5", info["version_string"]
         return url
     raise AssertionError("Janus HTTP API did not start")
 

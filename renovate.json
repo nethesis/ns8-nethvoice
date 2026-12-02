@@ -233,8 +233,8 @@
       "enabled": false
     },
     {
-      "description": "NethVoice CTI: Node.js majors of the Next.js image wait for approval in the Dependency Dashboard and need a CTI check",
-      "matchFileNames": ["nethvoice-cti/**"],
+      "description": "FreePBX and NethVoice CTI Node.js majors need compatibility checks and wait for approval in the Dependency Dashboard",
+      "matchFileNames": ["freepbx/Containerfile", "nethvoice-cti/**"],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/library/node"],
       "matchUpdateTypes": ["major"],

@@ -890,6 +890,68 @@
                     </div>
                   </div>
                 </cv-tab>
+                <cv-tab :label="$t('rebranding.mobile_app_tab_label')">
+                  <div class="rebranding-tab-content">
+                    <div class="rebranding-tab-grid">
+                      <div class="rebranding-tab-fields">
+                        <h3 class="section-title">
+                          {{ $t("rebranding.mobile_app_title") }}
+                        </h3>
+                        <p class="section-description">
+                          {{ $t("rebranding.mobile_app_description") }}
+                        </p>
+                        <NsToggle
+                          :label="$t('rebranding.mobile_app_toggle_label')"
+                          value="mobileApp"
+                          :form-item="true"
+                          v-model="rebranding_mobile_app"
+                          :disabled="loading.setRebranding"
+                        >
+                          <template slot="text-left">{{
+                            $t("common.disabled")
+                          }}</template>
+                          <template slot="text-right">{{
+                            $t("common.enabled")
+                          }}</template>
+                        </NsToggle>
+                        <NsInlineNotification
+                          v-if="rebranding_mobile_app"
+                          kind="warning"
+                          :title="
+                            $t('rebranding.mobile_app_enabled_title', {
+                              appId: mobileAppId,
+                            })
+                          "
+                          :description="
+                            $t('rebranding.mobile_app_enabled_description', {
+                              appId: mobileAppId,
+                            })
+                          "
+                          :showCloseButton="false"
+                        />
+                        <NsInlineNotification
+                          v-else
+                          kind="info"
+                          :title="$t('rebranding.mobile_app_disabled_title')"
+                          :description="
+                            $t('rebranding.mobile_app_disabled_description')
+                          "
+                          :showCloseButton="false"
+                        />
+                        <div class="rebranding-save-actions">
+                          <NsButton
+                            kind="ghost"
+                            :icon="Reset20"
+                            :disabled="loading.setRebranding"
+                            @click.prevent="resetTab('mobile_app')"
+                          >
+                            {{ $t("rebranding.reset") }}
+                          </NsButton>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </cv-tab>
               </cv-tabs>
               <div class="rebranding-shared-save section-separator">
                 <div class="rebranding-shared-save-content">
@@ -990,6 +1052,7 @@ export default {
       rebranding_freepbx_admin_favicon_url: "",
       rebranding_nethlink_company_name: "",
       rebranding_nethlink_company_url: "",
+      rebranding_mobile_app: false,
       lastSubmittedRebrandingPayloads: {
         setBrandName: null,
         setRebranding: null,
@@ -1136,6 +1199,14 @@ export default {
     nethlinkCompanyUrlPreviewHref() {
       return this.normalizeExternalUrl(this.nethlinkCompanyUrlPreview);
     },
+    mobileAppId() {
+      // Acrobits Cloud ID that the CTI writes in the QR code: the saved
+      // product name, which the Mobile App tab submits, not the one being typed.
+      // Acrobits Cloud IDs cannot contain spaces.
+      const savedBrandName =
+        this.savedRebrandingConfig.rebranding_brand_name?.replace(/\s+/g, "");
+      return (savedBrandName || "NethVoice").toUpperCase();
+    },
     nethlinkDockIconUrl() {
       return require("../assets/nethlink_dock_icon.svg");
     },
@@ -1250,6 +1321,7 @@ export default {
         config.rebranding_nethlink_company_name;
       this.rebranding_nethlink_company_url =
         config.rebranding_nethlink_company_url;
+      this.rebranding_mobile_app = !!config.rebranding_mobile_app;
       this.savedRebrandingConfig = this.getPayloadDefaults({
         rebranding_login_people: config.rebranding_login_people,
         rebranding_brand_name: sharedBrandName,
@@ -1278,6 +1350,7 @@ export default {
         rebranding_nethlink_company_name:
           config.rebranding_nethlink_company_name,
         rebranding_nethlink_company_url: config.rebranding_nethlink_company_url,
+        rebranding_mobile_app: !!config.rebranding_mobile_app,
       });
       this.loading.getRebranding = false;
     },
@@ -1327,6 +1400,7 @@ export default {
         rebranding_freepbx_admin_favicon_url: "",
         rebranding_nethlink_company_name: "Nethesis",
         rebranding_nethlink_company_url: "https://www.nethesis.it/",
+        rebranding_mobile_app: false,
         ...overrides,
       };
     },
@@ -1400,6 +1474,10 @@ export default {
             "rebranding_nethlink_company_name",
             "rebranding_nethlink_company_url",
           ]);
+          break;
+        case "mobile_app":
+          this.rebranding_mobile_app = false;
+          this.clearTabErrors([]);
           break;
       }
     },
@@ -1503,6 +1581,7 @@ export default {
           rebranding_nethlink_company_name:
             this.rebranding_nethlink_company_name,
           rebranding_nethlink_company_url: this.rebranding_nethlink_company_url,
+          rebranding_mobile_app: this.rebranding_mobile_app,
         },
         "setRebranding"
       );

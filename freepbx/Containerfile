@@ -1,11 +1,14 @@
+ARG NODE_IMAGE=docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+
 # Build the standalone Agents UI; the final image receives compiled assets only.
-FROM docker.io/library/node:24.15.0-slim AS agents-ui-builder
+FROM ${NODE_IMAGE} AS agents-ui-builder
 WORKDIR /build/agents-ui
 COPY agents-ui/package.json agents-ui/package-lock.json ./
 RUN npm ci
 COPY agents-ui/index.html agents-ui/tsconfig.json agents-ui/vite.config.ts ./
 COPY agents-ui/src ./src
 RUN npm run build
+
 
 # Stage 1: Build Asterisk
 FROM docker.io/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 as builder
@@ -258,7 +261,9 @@ RUN apt-get update && \
 	make install && \
 	strip /usr/local/bin/ffmpeg /usr/local/bin/ffprobe
 
-FROM docker.io/library/php:8.3.36-apache-trixie@sha256:a800bbd2c0aa322702259ed475556b2cbc311076a8d3c4bba9bfe96838745472
+FROM ${NODE_IMAGE} AS node_runtime
+
+FROM docker.io/library/php:8.3.37-apache-trixie@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8529e1e58fcd
 WORKDIR /var/lib/asterisk
 ARG DEBIAN_FRONTEND=noninteractive
 RUN groupadd -g 991 -r asterisk && \
@@ -267,6 +272,7 @@ RUN groupadd -g 991 -r asterisk && \
 	apt-get -y upgrade && \
 	apt-get install -y --no-install-recommends \
         ca-certificates \
+        libatomic1 \
         libcrypt1 \
         libcurl4t64 \
         libedit2 \
@@ -297,8 +303,6 @@ RUN groupadd -g 991 -r asterisk && \
 		logrotate \
 		mpg123 \
 		mycli \
-		nodejs \
-		npm \
 		patch \
 		python3-pip \
 		python3-pycurl \
@@ -331,8 +335,14 @@ RUN groupadd -g 991 -r asterisk && \
 		locales \
 		libicu-dev
 
-# User crontabs use /usr/bin:/bin, and legacy scripts also invoke PHP directly.
-RUN ln -s /usr/local/bin/php /usr/bin/php
+# Keep npm's global prefix at /usr/local and support user crontabs and legacy scripts.
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node_runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s /usr/local/bin/node /usr/bin/node && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/bin/npx && \
+    ln -s node /usr/bin/nodejs && \
+    ln -s /usr/local/bin/php /usr/bin/php
 
 # Enable languages for FreePBX UI (all languages from the dropdown menu)
 RUN sed -i 's/^# *bg_BG.UTF-8 UTF-8/bg_BG.UTF-8 UTF-8/' /etc/locale.gen && \
@@ -509,7 +519,7 @@ RUN cd /var/www/html/freepbx/admin/modules/pm2/node && \
 	find . -type f ! -perm /111 -exec chmod 0644 {} + && \
 	rm -rf "${npm_cache}"
 
-# Apply NethVoice compatibility fixes to pinned FreePBX modules.
+# Apply NethVoice compatibility fixes to pinned FreePBX modules and PM2.
 COPY patches /tmp/nethvoice-core-patches
 RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
         patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < "$core_patch" || exit 1; \
@@ -523,6 +533,7 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/ivr < /tmp/nethvoice-core-patches/freepbx-ivr-blank-destination.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/queues < /tmp/nethvoice-core-patches/freepbx-queues-join-announcement.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/paging < /tmp/nethvoice-core-patches/freepbx-paging-transfers.patch && \
+    patch --batch --forward --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/pm2/node/node_modules/pm2 < /tmp/nethvoice-core-patches/freepbx-pm2-array-isarray.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/recordings < /tmp/nethvoice-core-patches/freepbx-recordings-italian-placeholders.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/userman < /tmp/nethvoice-core-patches/freepbx-userman-sync-status.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/cdr < /tmp/nethvoice-core-patches/freepbx-cdr-record-link.patch && \

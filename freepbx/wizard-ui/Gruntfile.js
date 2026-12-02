@@ -15,8 +15,7 @@ module.exports = function (grunt) {
   // Automatically load required Grunt tasks
   require('jit-grunt')(grunt, {
     useminPrepare: 'grunt-usemin',
-    ngtemplates: 'grunt-angular-templates',
-    uglify: 'grunt-contrib-uglify-es'
+    ngtemplates: 'grunt-angular-templates'
   });
 
   // Configurable paths for the application
@@ -255,6 +254,15 @@ module.exports = function (grunt) {
             [/(images\/[^''""]*\.(png|jpg|jpeg|gif|webp|svg))/g, 'Replacing references to images']
           ]
         }
+      }
+    },
+
+    uglify: {
+      options: {
+        // grunt-contrib-uglify forwards module mode only through these options.
+        parse: { module: false },
+        compress: { module: false },
+        output: { module: false }
       }
     },
 

@@ -80,6 +80,7 @@ restore_envs = [
     'NETHCTI_UI_COMPANY_URL',
     'NETHCTI_UI_HOST',
     'NETHCTI_UI_PRODUCT_NAME',
+    'NETHCTI_UI_MOBILE_APP_REBRANDING',
     'NETHCTI_UNAUTHE_CALL',
     'NETHCTI_UNAUTHE_CALL_IP',
     'NETHVOICE_HOST',
@@ -144,3 +145,10 @@ restore_envs = [
 for env in restore_envs:
     if env in old_envs:
         agent.set_env(env, old_envs[env])
+
+# Backups taken before the Mobile App rebranding toggle: QR codes kept the
+# brand name on rebranded installations, as update-module.d does
+if 'NETHCTI_UI_MOBILE_APP_REBRANDING' not in old_envs:
+    brand_name = old_envs.get('BRAND_NAME', '').strip()
+    rebranded = brand_name.upper() not in ('', 'NETHVOICE')
+    agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if rebranded else 'false')
