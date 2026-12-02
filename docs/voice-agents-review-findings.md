@@ -198,7 +198,7 @@ restore on a disposable instance remains a separate lifecycle check.
 | --- | --- | --- |
 | S1, S6, S7, S9, A28, A29 | Verified on `pr-1071.2274-1.0556ea2` on December 2. On build 2279 the controlled A29 test also verified audio in both directions after over two seconds of delayed startup. | A valid signed SIP webhook delivery through the deployed proxy was not repeated in this round. |
 | A22, L14, I12 | On 2279 two of three genuine farewells ended the call. Both split-turn controls passed. Direct, attended and denied transfers matched caller-heard handoff speech. | One caller heard a goodbye and stayed connected. Verify repeatability of hangup and both audible reason questions. |
-| I9, L6, L11, R13 | Both admitted callers and both overflow callers passed at the default cap. All four sequential callers heard one welcome, with p95 4,036 ms. The caller heard the substantive directory refusal after 4,464 ms. | The 40-call qualification requires p95 at or below 3,000 ms on the short sample. Earlier batches also had intermittent welcome mismatches. |
+| I9, L6, L11, R13 | Both admitted callers and both overflow callers passed at the default cap. Four sequential callers heard one welcome, with p95 4,036 ms. The substantive directory refusal arrived after 4,464 ms. The [16-call comparison](#gpt-live-greeting-comparison) found 1.10–2.90 seconds from the first provider packet to the first audio signal. | The 40-call qualification requires p95 at or below 3,000 ms on the short sample. GPT-Live startup and intermittent welcome mismatches remain open. |
 | I3, L4, L9 | SIP lab only, not blocking the preview (round closed on December 2; L5 verified). | Before SIP leaves the lab, revisit first-audio and reply latency and the silence before the credential fallback. |
 | I10, A24 | Open. | Distinguish an interruption from a failure in Activity, and verify native and attended two-way media on a physical proxy/SRTP handset. |
 | L7, A18–A20, R4 | All 29 measured Makako calls completed. Two admitted calls completed during native transcription. A20 passed in a local saturated-queue test with an independent media call. | Track thread counts across further batches, verify unrelated calls during a deployed ARI backlog, and measure per-account database churn under mixed load. Collect sanitized close details if the historical sideband drop recurs. |
@@ -437,3 +437,51 @@ At 10:52 UTC the installed module, FreePBX and Satellite still matched
 passed its authenticated readiness check at cap two, with the original
 WARNING log level and SIP lab disabled. The PBX had zero active calls or
 channels and no remaining test phone containers or ownership manifests.
+### GPT-Live greeting comparison
+
+On December 2, Makako ran the branch image published from `b0e07f5a`.
+The runtime and harness match the instrumentation commit `08628463`.
+The 284-second staged update preserved 19 routes and 218 existing
+publications. All 17 containers ran with zero restarts.
+[Candidate publication](https://github.com/nethesis/ns8-nethvoice/actions/runs/46871837456)
+
+All 16 calls completed on their expected publication and produced complete
+startup timings. The caller-side scorer verified one welcome in six of eight
+configured calls and eight of eight default calls. The two other configured
+calls had recognized speech, but the scorer could not verify the required
+welcome. Six pairs qualified for comparison.
+
+| Caller mode | Qualified pairs | Configured minus default first word | Median |
+| --- | ---: | --- | ---: |
+| VAD | 3 / 4 | −428, −1,003, −35 ms | −428 ms |
+| Continuous | 3 / 4 | −205, +34, +586 ms | +34 ms |
+
+Across all 16 calls, the first recognized word took a median 3,262.5 ms.
+Six callers heard a first word within 3,000 ms. The default greeting did
+not consistently improve the paired result. Two configured welcomes
+remain unverified, and the 40-call qualification remains deferred.
+
+| Satellite measurement | Median (ms) | Range (ms) |
+| --- | ---: | ---: |
+| WebSocket connect | 464.5 | 442–1,005 |
+| Start of session send to provider acknowledgement | 448 | 344–857 |
+| Database acceptance | 57 | 41–90 |
+| First provider packet to first detectable signal | 1,574 | 1,099–2,900 |
+| Below-threshold audio received before the signal | 1,600 | 1,140–2,940 |
+| Largest gap between incoming packets before the signal | 110.5 | 103–136 |
+| Leading below-threshold audio still queued at the signal | 40 | 0–80 |
+| First signal to Asterisk writer acceptance | 36 | 2–108 |
+
+The bridge started at least 1,082 ms before the first detectable signal
+in every call. The below-threshold audio arrived over many packets and its
+duration was close to the elapsed time. Trimming the provider FIFO could
+remove at most 80 ms of that initial quiet in this sample. The local
+database and bridge were already ready when the first signal arrived.
+The best-measured local opportunity is to break down WebSocket connection
+setup, whose longest sample was 1,005 ms. The dominant delay requires
+investigating why the provider takes this long to deliver audible speech.
+
+At 12:11 UTC Makako was ready at cap two with WARNING restored and SIP
+lab disabled. All 17 containers were running with zero restarts. The PBX
+had zero active calls or channels. Cleanup removed the test phones and
+fixtures. All 19 routes and four chat listeners passed their final checks.
