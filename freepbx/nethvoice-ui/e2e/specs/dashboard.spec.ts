@@ -1395,6 +1395,80 @@ test.describe('dashboard', () => {
     expect((await cardOrder(page)).slice(4, 6)).toEqual(['hourlyCalls', 'calls'])
   })
 
+  test('keeps the grab point under the pointer when a sliding card is grabbed', async ({
+    page,
+  }) => {
+    await page.goto('./dashboard')
+    await expect(page.getByTestId('hourly-chart')).toBeVisible()
+    const session = await page.context().newCDPSession(page)
+    await session.send('Animation.enable')
+    await session.send('Animation.setPlaybackRate', { playbackRate: 0.05 })
+    await page.evaluate(() => {
+      window.addEventListener(
+        'pointerdown',
+        (event) => {
+          const item = (event.target as Element).closest<HTMLElement>('[data-card]')!
+          const { x, y } = item.getBoundingClientRect()
+
+          Object.assign(window, {
+            grab: {
+              card: item.dataset.card,
+              sliding: item.getAnimations().length > 0,
+              offset: { x: event.clientX - x, y: event.clientY - y },
+            },
+          })
+        },
+        { capture: true },
+      )
+    })
+
+    await grabCard(page, 'devices')
+    await moveOver(page, 'phoneStatus')
+    await page.mouse.up()
+
+    const sliding = (await cardItem(page, 'phoneStatus').boundingBox())!
+    const point = {
+      x: Math.round(sliding.x + sliding.width * 0.4),
+      y: Math.round(sliding.y + 20),
+    }
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.waitForTimeout(300)
+    const pointer = { x: point.x + 30, y: point.y + 20 }
+    await page.mouse.move(pointer.x, pointer.y, { steps: 3 })
+
+    const dragged = page.getByTestId('dragged-card')
+    await expect(dragged).toBeVisible()
+    const grab = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            grab: {
+              card: string
+              sliding: boolean
+              offset: { x: number; y: number }
+            }
+          }
+        ).grab,
+    )
+    expect(['phoneStatus', 'devices']).toContain(grab.card)
+    expect(grab.sliding).toBe(true)
+    await expect(page.getByTestId('card-placeholder')).toHaveAttribute('data-card', grab.card)
+    const draggedBox = await dragged.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+
+      return { x, y, width, height }
+    })
+    expect(pointer.x - draggedBox.x).toBeCloseTo(grab.offset.x, 1)
+    expect(pointer.y - draggedBox.y).toBeCloseTo(grab.offset.y, 1)
+
+    await session.send('Animation.setPlaybackRate', { playbackRate: 1 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    const settled = await settledBox(page, grab.card)
+    expect([draggedBox.width, draggedBox.height]).toEqual([settled.width, settled.height])
+  })
+
   test('cancels a drag with Escape and ignores a click on the header', async ({ page }) => {
     await page.goto('./dashboard')
     await expect(page.getByTestId('hourly-chart')).toBeVisible()
