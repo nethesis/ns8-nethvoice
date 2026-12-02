@@ -20,6 +20,8 @@ import { useLoadError } from '@/composables/agents/useLoadError'
 import { useDestinations } from '@/composables/agents/useDestinations'
 import AppToggle from '@/components/agents/AppToggle.vue'
 import TransferToPeople from '@/components/agents/TransferToPeople.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
+import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import DestinationsDrawer, {
   type DestinationSelection,
 } from '@/components/agents/DestinationsDrawer.vue'
@@ -36,6 +38,7 @@ const props = defineProps<{
   mode: 'create' | 'edit'
   catalog?: Catalog
   agents?: Agent[]
+  readOnly?: boolean
 }>()
 const { t } = useI18n()
 const loadError = useLoadError()
@@ -206,6 +209,14 @@ const multiselectLabels = computed(() => ({
   limitedOptionsLabel: t('ne_combobox.limited_options_label'),
 }))
 
+const enabledText = (value: boolean) => t(value ? 'common.enabled' : 'common.disabled')
+const queueNames = computed(() =>
+  permittedQueues.value.map((id) => label(id, queues.data.value || [])),
+)
+const extensionNames = computed(() =>
+  permittedExtensions.value.map((id) => label(id, extensions.data.value || [])),
+)
+
 function toggleRecent(value: boolean) {
   form.clearError('lookback')
   configure('pbx.transfer', { recent_callers_enabled: value })
@@ -217,7 +228,42 @@ function toggleHangup(value: boolean) {
 }
 </script>
 <template>
-  <div class="flex flex-col gap-8">
+  <div v-if="readOnly" class="flex flex-col gap-6">
+    <template v-if="transfer">
+      <ReadOnlyField
+        :value="enabledText(transfer.enabled)"
+        :label="t('agents.agent_tools.transfer')"
+      />
+      <template v-if="transfer.enabled">
+        <ReadOnlyListField :values="queueNames" :label="t('agents.destinations.queues')" />
+        <ReadOnlyListField :values="extensionNames" :label="t('agents.destinations.extensions')" />
+        <TransferToPeople :form="form" :catalog="catalog" :agents="agents" read-only />
+      </template>
+      <ReadOnlyField :value="enabledText(recentOn)" :label="t('agents.agent_tools.recent')" />
+      <template v-if="recentOn">
+        <ReadOnlyField
+          :value="String(config.recent_caller_lookback_days ?? '')"
+          :label="t('agents.agent_tools.lookback')"
+        />
+        <ReadOnlyListField
+          :values="excludedOptions.map((item) => item.label)"
+          :label="t('agents.destination_picker.recent_caller_denylist')"
+        />
+      </template>
+    </template>
+    <template v-if="hangup">
+      <ReadOnlyField
+        :value="enabledText(hangup.enabled)"
+        :label="t('agents.agent_tools.end_call')"
+      />
+      <ReadOnlyField
+        v-if="hangup.enabled"
+        :value="String(hangup.config.playback_timeout_seconds ?? '')"
+        :label="t('agents.agent_tools.goodbye')"
+      />
+    </template>
+  </div>
+  <div v-else class="flex flex-col gap-8">
     <div v-if="transfer" data-tool="transfer" data-field="destinations" class="flex flex-col gap-6">
       <AppToggle
         :model-value="transfer.enabled"
@@ -381,7 +427,7 @@ function toggleHangup(value: boolean) {
     </div>
   </div>
   <DestinationsDrawer
-    v-if="mode === 'edit'"
+    v-if="mode === 'edit' && !readOnly"
     :is-shown="drawer"
     :selection="selection"
     :extensions="extensions.data.value || []"

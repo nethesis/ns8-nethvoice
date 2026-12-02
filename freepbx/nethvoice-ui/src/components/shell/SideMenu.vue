@@ -32,7 +32,7 @@ import {
   faOfficePhone as falOfficePhone,
   faShieldHalved as falShieldHalved,
 } from '@nethesis/nethesis-light-svg-icons'
-import { SUPERADMIN, type Permission } from '@/lib/permissions/permissions'
+import { AGENTS_SECTION, SUPERADMIN, type Permission } from '@/lib/permissions/permissions'
 import { faAiSparkLight as falAiSpark } from '@/lib/agents/icons'
 import { usePermissions } from '@/queries/permissions/me'
 import { useAgentsAvailability } from '@/queries/agents/agents'
@@ -96,7 +96,7 @@ const navigation: MenuItem[] = [
     name: 'agents.title',
     to: 'agents',
     section: 'telephony',
-    permission: SUPERADMIN,
+    permission: AGENTS_SECTION,
     solidIcon: fasAiSpark,
     lightIcon: falAiSpark,
     available: () => agentsAvailability.value.data === true,

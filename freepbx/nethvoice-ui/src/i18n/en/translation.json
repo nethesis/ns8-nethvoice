@@ -1939,7 +1939,7 @@
     },
     "api_keys": {
       "api_keys": "API keys",
-      "description": "API keys let external applications (CRM, ERP, …) authenticate to the PBX API on your behalf without an interactive sign-in. A key can never do more than your permissions allow. Treat them like passwords.",
+      "description": "API keys let external applications (CRM, ERP, …) authenticate to the PBX API on your behalf without an interactive sign-in. A key can never do more than your permissions allow, and it cannot manage the voice agents, which need a signed-in session. Treat them like passwords.",
       "create_api_key": "Create API key",
       "name": "Name",
       "name_helper": "A label to recognize where this key is used.",
@@ -2545,7 +2545,8 @@
     "revoke": "Revoke",
     "read_only": "Read-only access",
     "read_only_description": "Only the sections chosen below, which can be viewed but not changed.",
-    "read_only_badge": "Read-only access"
+    "read_only_badge": "Read-only access",
+    "section_description_agents": "Voice agents, their provider trunks and their call activity."
   },
   "account": {
     "title": "Account settings",

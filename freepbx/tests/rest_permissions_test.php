@@ -83,6 +83,25 @@ $download = '/devices/gateways/download/{name}[/{mac}]';
 check(!nethvoiceIsAllowed(['trunks'], 'GET', $download, ['trunks']) && !nethvoiceIsAllowed(['trunks'], 'HEAD', $download, ['trunks']), 'a read-only trunks section must not download a gateway configuration with its passwords');
 check(nethvoiceIsAllowed(['trunks'], 'GET', $download) && nethvoiceIsAllowed(['users', 'trunks'], 'GET', $download, ['users']) && nethvoiceIsAllowed(['superadmin'], 'GET', $download), 'a writable trunks section must keep downloading the gateway configuration');
 check(nethvoiceIsAllowed(['trunks'], 'GET', '/devices/gateways/list/{id}', ['trunks']), 'a read-only trunks section must keep reading the gateways');
+check(NETHVOICE_SECTIONS === ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'], 'the voice agents section must follow the menu order');
+check(nethvoiceParseSections('nethvoice:integrations;nethvoice:agents;nethvoice:phones') === ['phones', 'agents', 'integrations'], 'the voice agents section must be granted in the menu order');
+check(nethvoiceReadOnlySections('nethvoice:agents:read') === ['agents'] && nethvoiceWritableSections('nethvoice:agents') === ['agents'], 'the voice agents section must have both levels');
+foreach (['/agents/access', '/agents/profiles', '/agents/profiles/{id}', '/agents/trunks', '/agents/trunks/{id}/voices', '/agents/runs', '/agents/runs/{id}', '/agents/runs/{id}/trace', '/agents/monitoring/summary'] as $pattern) {
+    check(nethvoiceIsAllowed(['agents'], 'GET', $pattern, ['agents']) && nethvoiceIsAllowed(['agents'], 'GET', $pattern), "the voice agents section must read $pattern");
+    check(!nethvoiceIsAllowed(['users', 'trunks', 'integrations'], 'GET', $pattern), "other sections must not read $pattern");
+}
+check(nethvoiceIsAllowed(['agents'], 'POST', '/agents/runs/search', ['agents']), 'searching the voice agents activity is a read');
+foreach ([['POST', '/agents/profiles'], ['PUT', '/agents/profiles/{id}'], ['POST', '/agents/profiles/{id}/publish'], ['DELETE', '/agents/profiles/{id}'], ['POST', '/agents/trunks'], ['PUT', '/agents/trunks/{id}'], ['DELETE', '/agents/trunks/{id}'], ['POST', '/agents/trunks/{id}/configure-webhook'], ['POST', '/agents/trunks/models'], ['POST', '/agents/synchronize']] as [$method, $pattern]) {
+    check(nethvoiceIsAllowed(['agents'], $method, $pattern), "a writable voice agents section must reach $method $pattern");
+    check(!nethvoiceIsAllowed(['agents'], $method, $pattern, ['agents']), "a read-only voice agents section must not reach $method $pattern");
+    check(!nethvoiceIsAllowed(['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'], $method, $pattern), "the other sections must not reach $method $pattern");
+}
+check(in_array('agents', nethvoiceApiKeyPermissions(['superadmin']), true), 'the keys of a superadmin must carry every section');
+foreach (['read', 'write'] as $mode) {
+    foreach ([['GET', '/agents/access'], ['GET', '/agents/profiles'], ['POST', '/agents/runs/search'], ['POST', '/agents/profiles']] as [$method, $pattern]) {
+        check(!nethvoiceApiKeyAllows($mode, $method, $pattern), "a $mode API key must not reach $method $pattern");
+    }
+}
 
 $expected = [
     'GET /me' => 'lookup',
@@ -193,6 +212,13 @@ $expected = [
     'GET /dashboard/live/trunks' => 'dashboard|trunks',
     'GET /dashboard/live/users' => 'dashboard|users',
     'GET /trunksx' => 'superadmin',
+    'GET /agents/access' => 'agents',
+    'GET /agents/profiles' => 'agents',
+    'POST /agents/profiles' => 'agents',
+    'POST /agents/runs/search' => 'agents',
+    'POST /agents/trunks/models' => 'agents',
+    'POST /agents/synchronize' => 'agents',
+    'GET /agentsx' => 'superadmin',
 ];
 foreach ($expected as $route => $want) {
     [$method, $pattern] = explode(' ', $route, 2);
@@ -216,7 +242,6 @@ $expectedSuperadminOnly = [
     'DELETE /cti/customer_card/template/{name}',
     'DELETE /outboundroutes/{route_id}/trunks/{id}',
     'GET /admins',
-    'GET /agents/access',
     'GET /configuration/allowexternalsips',
     'GET /configuration/externalip',
     'GET /configuration/localnetworks',

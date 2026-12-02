@@ -10,12 +10,16 @@ import { SETUP_STEPS, type SetupStepId } from '@/lib/setup/steps'
 import { getInternalRedirect, SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
 import { loadWizardState } from '@/queries/setup/wizardState'
 import {
+  AGENTS_SECTION,
+  canAccess,
   getAccessRedirect,
   isDeniedSectionRedirect,
+  isSuperadmin,
   NO_ACCESS_ROUTE,
   SETUP_PENDING_ROUTE,
   SUPERADMIN,
   type Permission,
+  type Section,
 } from '@/lib/permissions/permissions'
 import { loadPermissions } from '@/queries/permissions/me'
 import { loadAgentsAvailability } from '@/queries/agents/agents'
@@ -62,6 +66,14 @@ const requireAgents = async () => {
   agentsUnavailablePending = true
   return { name: 'dashboard' }
 }
+
+const getUnavailableSections = async (permissions: Permission[] | undefined): Promise<Section[]> =>
+  permissions &&
+  !isSuperadmin(permissions) &&
+  canAccess(permissions, AGENTS_SECTION) &&
+  !(await loadAgentsAvailability())
+    ? [AGENTS_SECTION]
+    : []
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: { name: 'dashboard' } },
@@ -132,21 +144,21 @@ const routes: RouteRecordRaw[] = [
     path: '/agents/:tab(agents|trunks|activity)?',
     name: 'agents',
     component: () => import('@/views/AgentsView.vue'),
-    meta: { titleKey: 'agents.title', section: SUPERADMIN },
+    meta: { titleKey: 'agents.title', section: AGENTS_SECTION },
     beforeEnter: requireAgents,
   },
   {
     path: '/agents/agents/:id',
     name: 'agent',
     component: () => import('@/views/AgentView.vue'),
-    meta: { titleKey: 'agents.title', section: SUPERADMIN },
+    meta: { titleKey: 'agents.title', section: AGENTS_SECTION },
     beforeEnter: requireAgents,
   },
   {
     path: '/agents/activity/:id',
     name: 'agent-run',
     component: () => import('@/views/AgentRunView.vue'),
-    meta: { titleKey: 'agents.title', section: SUPERADMIN },
+    meta: { titleKey: 'agents.title', section: AGENTS_SECTION },
     beforeEnter: requireAgents,
   },
   { path: '/settings/api-keys', redirect: { name: 'account', params: { tab: 'api-keys' } } },
@@ -224,7 +236,14 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: requested ? { redirect: requested } : {} }
   }
 
-  const redirect = getAccessRedirect(to.name, to.meta.section, permissions, wizardState)
+  const unavailable = await getUnavailableSections(permissions)
+  const redirect = getAccessRedirect(
+    to.name,
+    to.meta.section,
+    permissions,
+    wizardState,
+    unavailable,
+  )
 
   if (redirect && isDeniedSectionRedirect(to.name, to.meta.section, permissions, wizardState)) {
     deniedSectionPending = true

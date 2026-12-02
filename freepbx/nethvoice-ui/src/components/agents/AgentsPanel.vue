@@ -26,6 +26,7 @@ import {
   faArrowRight,
   faChartLine,
   faCirclePlus,
+  faEye,
   faPenToSquare,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons'
@@ -48,6 +49,7 @@ import AppEmptyState from '@/components/agents/AppEmptyState.vue'
 import CreateAgentDrawer from '@/components/agents/CreateAgentDrawer.vue'
 import StatusBadge from '@/components/agents/StatusBadge.vue'
 import DeleteObjectModal from '@/components/common/DeleteObjectModal.vue'
+import { usePermissions } from '@/queries/permissions/me'
 
 const AGENT_TYPES = ['basic_voice', 'cleverai', 'consultation']
 const STATUSES = ['published', 'modified', 'draft', 'pending', 'ready', 'error']
@@ -56,7 +58,10 @@ const WEBHOOK_READY = ['configured', 'manual', 'verified']
 const INBOUND_ROUTES: RouteLocationRaw = { name: 'routes', params: { tab: 'inbound' } }
 const TRUNKS_TAB: RouteLocationRaw = { name: 'agents', params: { tab: 'trunks' } }
 
+const { readOnly = false } = defineProps<{ readOnly?: boolean }>()
+
 const { t, te } = useI18n()
+const { can } = usePermissions()
 const loadError = useLoadError()
 const notify = useAgentsNotify()
 const route = useRoute()
@@ -138,7 +143,7 @@ const setupSteps = computed<SetupStep[]>(() => {
   const items = agents.value
   const bindings = trunks.value
 
-  if (!items || !bindings || !catalog.value) {
+  if (readOnly || !items || !bindings || !catalog.value) {
     return []
   }
 
@@ -181,7 +186,7 @@ const setupSteps = computed<SetupStep[]>(() => {
     })
   }
 
-  if (routesKnown) {
+  if (routesKnown && can('routes')) {
     steps.push({
       id: 'route',
       label: t('agents.agents_list.setup.route'),
@@ -213,7 +218,7 @@ function menu(row: JsonObject): NeDropdownItem[] {
     })
   }
 
-  if (agent.kind === 'custom') {
+  if (agent.kind === 'custom' && !readOnly) {
     if (items.length) {
       items.push({ id: 'divider-1' })
     }
@@ -259,7 +264,7 @@ function closeDeleteModal() {
   }
 }
 
-const creating = computed(() => typeof route.query.create === 'string')
+const creating = computed(() => !readOnly && typeof route.query.create === 'string')
 const initialType = computed(() =>
   typeof route.query.create === 'string' ? route.query.create : undefined,
 )
@@ -294,13 +299,18 @@ const deleteErrorText = computed(() =>
 <template>
   <div>
     <PageHeader :description="t('agents.agents_help')">
-      <NeButton kind="secondary" size="lg" @click="router.push(INBOUND_ROUTES)">
+      <NeButton
+        v-if="can('routes')"
+        kind="secondary"
+        size="lg"
+        @click="router.push(INBOUND_ROUTES)"
+      >
         <template #prefix>
           <FontAwesomeIcon :icon="faArrowRight" class="size-4" aria-hidden="true" />
         </template>
         {{ t('agents.go_to_inbound_routes') }}
       </NeButton>
-      <NeButton v-if="!isEmpty" kind="primary" size="lg" @click="openCreate">
+      <NeButton v-if="!isEmpty && !readOnly" kind="primary" size="lg" @click="openCreate">
         <template #prefix>
           <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
         </template>
@@ -349,10 +359,10 @@ const deleteErrorText = computed(() =>
           <AppEmptyState
             v-if="agentsState.status !== 'error'"
             :title="t('agents.no_agents')"
-            :description="t('agents.no_agents_help')"
+            :description="readOnly ? '' : t('agents.no_agents_help')"
             :icon="faAiSpark"
           >
-            <NeButton kind="primary" size="lg" @click="openCreate">
+            <NeButton v-if="!readOnly" kind="primary" size="lg" @click="openCreate">
               <template #prefix>
                 <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
               </template>
@@ -385,9 +395,13 @@ const deleteErrorText = computed(() =>
               @click="router.push({ name: 'agent', params: { id: String(row.agent_id) } })"
             >
               <template #prefix>
-                <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
+                <FontAwesomeIcon
+                  :icon="readOnly ? faEye : faPenToSquare"
+                  class="size-4"
+                  aria-hidden="true"
+                />
               </template>
-              {{ t('common.edit') }}
+              {{ readOnly ? t('common.details') : t('common.edit') }}
               <span class="sr-only">{{ row.name }}</span>
             </NeButton>
             <NeDropdown

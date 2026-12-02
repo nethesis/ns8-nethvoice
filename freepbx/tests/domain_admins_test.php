@@ -417,7 +417,7 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     signIn($f, 'alice', PASSWORD);
     [$status, $data] = $f->admins()->overview('Bob');
     check($status === 200 && $data['prefix'] === 'nethvoice3' && $data['manageable'] === true && $data['reason'] === null, 'unexpected status: ' . json_encode($data));
-    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations', 'read_only' => 'nethvoice3-readonly'], 'unexpected groups');
+    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'agents' => 'nethvoice3-agents', 'integrations' => 'nethvoice3-integrations', 'read_only' => 'nethvoice3-readonly'], 'unexpected groups');
     $admins = array_column($data['admins'], null, 'username');
     check(array_keys($admins) === ['administrator', 'alice', 'Bob', 'dave', 'erin'], 'local accounts must never be listed as administrators: ' . json_encode(array_keys($admins)));
     check($admins['Bob']['source'] === 'domain_admin' && $admins['Bob']['permissions'] === ['superadmin'] && $admins['Bob']['reason'] === 'own_account' && !$admins['Bob']['editable'], 'unexpected own entry');
@@ -429,7 +429,7 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     check($f->admins()->overview('alice')[1]['admins'][1]['reason'] === 'own_account', 'the caller must not edit the own entry');
 
     $byPermission = array_column($data['domain_groups'], null, 'permission');
-    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'read_only'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
+    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations', 'read_only'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
     check($byPermission['superadmin'] === ['permission' => 'superadmin', 'group' => 'domain admins', 'exists' => true, 'members' => ['Bob', 'administrator']], 'unexpected domain admins group: ' . json_encode($byPermission['superadmin']));
     check($byPermission['trunks'] === ['permission' => 'trunks', 'group' => 'nethvoice3-trunks', 'exists' => true, 'members' => ['alice', 'dave']], 'unexpected trunks group');
     check($byPermission['users'] === ['permission' => 'users', 'group' => 'nethvoice3-users', 'exists' => false, 'members' => []], 'a missing group must be told: ' . json_encode($byPermission['users']));
@@ -508,6 +508,25 @@ $tests['Admin control sets exactly the groups of the permissions'] = function ()
     $f->calls = [];
     check($f->admins()->setPermissions('carol', ['permissions' => ['phones']], 'admin')[0] === 200, 'an administrator of another instance can get permissions here');
     check($f->writes() === [['alter-group', ['group' => 'nethvoice3-phones', 'users' => ['alice', 'carol']]]], 'only the own group may change: ' . json_encode($f->writes()));
+    $f->cleanup();
+};
+
+$tests['Admin control grants the voice agents section with its own group'] = function () {
+    $f = new Fixture();
+    check($f->admins()->accessOf(['nethvoice3-agents']) === ['agents'], 'the voice agents group must grant the section');
+    check($f->admins()->accessOf(['nethvoice3-agents', 'nethvoice3-readonly']) === ['agents', 'read_only'], 'the voice agents group must follow the readonly group');
+    check($f->admins()->permissionsOf(['nethvoice3-admins']) === NETHVOICE_SECTIONS && in_array('agents', NETHVOICE_SECTIONS, true), 'full access must include the voice agents section');
+    check(domainAdminsSections(['full_access', 'read_only']) === 'nethvoice:dashboard:read;nethvoice:users:read;nethvoice:trunks:read;nethvoice:routes:read;nethvoice:phones:read;nethvoice:agents:read;nethvoice:integrations:read', 'read-only full access must read the voice agents');
+    signIn($f, 'alice', PASSWORD);
+    $f->calls = [];
+    [$status, $data] = $f->admins()->setPermissions('dave', ['permissions' => ['integrations', 'agents'], 'read_only' => true], 'admin');
+    check($status === 200 && $data['permissions'] === ['agents', 'integrations'] && $data['read_only'] === true, 'unexpected answer: ' . json_encode($data));
+    check($f->writes() === [
+        ['alter-group', ['group' => 'nethvoice3-trunks', 'users' => ['alice']]],
+        ['add-group', ['group' => 'nethvoice3-agents', 'description' => 'NethVoice voice.example.org: Voice agents section', 'users' => ['dave']]],
+        ['add-group', ['group' => 'nethvoice3-integrations', 'description' => 'NethVoice voice.example.org: Integrations section', 'users' => ['dave']]],
+        ['add-group', ['group' => 'nethvoice3-readonly', 'description' => 'NethVoice voice.example.org: read-only access', 'users' => ['dave']]],
+    ], 'unexpected writes: ' . json_encode($f->writes()));
     $f->cleanup();
 };
 

@@ -1939,7 +1939,7 @@
     },
     "api_keys": {
       "api_keys": "API key",
-      "description": "Le API key permettono ad applicazioni esterne (CRM, gestionali, …) di autenticarsi alle API del centralino per tuo conto senza accesso interattivo. Una key non può mai fare più di quanto permettono i tuoi permessi. Trattale come password.",
+      "description": "Le API key permettono ad applicazioni esterne (CRM, gestionali, …) di autenticarsi alle API del centralino per tuo conto senza accesso interattivo. Una key non può mai fare più di quanto permettono i tuoi permessi e non può gestire gli agenti vocali, che richiedono un accesso interattivo. Trattale come password.",
       "create_api_key": "Crea API key",
       "name": "Nome",
       "name_helper": "Un'etichetta per riconoscere dove viene usata questa key.",
@@ -2545,7 +2545,8 @@
     "revoke": "Revoca",
     "read_only": "Accesso in sola lettura",
     "read_only_description": "Solo le sezioni scelte qui sotto, che si possono consultare ma non modificare.",
-    "read_only_badge": "Accesso in sola lettura"
+    "read_only_badge": "Accesso in sola lettura",
+    "section_description_agents": "Agenti vocali, i trunk dei loro provider e l'attività delle loro chiamate."
   },
   "account": {
     "title": "Impostazioni account",

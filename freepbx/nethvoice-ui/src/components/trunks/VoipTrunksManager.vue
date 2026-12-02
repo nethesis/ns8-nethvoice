@@ -58,6 +58,7 @@ import { PAGE_SIZES } from '@/lib/common'
 import { useTrunkProviders, useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
 import { useGateways } from '@/queries/trunks/gateways'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
+import { AGENTS_SECTION } from '@/lib/permissions/permissions'
 import { useAgentsAvailability } from '@/queries/agents/agents'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
@@ -85,7 +86,7 @@ const { state: agentsAvailability } = useAgentsAvailability()
 const router = useRouter()
 
 const agentsAvailable = computed(
-  () => variant === 'admin' && agentsAvailability.value.data === true,
+  () => variant === 'admin' && can(AGENTS_SECTION) && agentsAvailability.value.data === true,
 )
 
 function goToAgentTrunks() {

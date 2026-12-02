@@ -46,9 +46,14 @@ import TrunkDrawer from '@/components/agents/TrunkDrawer.vue'
 import StatusBadge from '@/components/agents/StatusBadge.vue'
 import UnsavedChangesModal from '@/components/agents/UnsavedChangesModal.vue'
 import ConflictModal from '@/components/agents/ConflictModal.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
+import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
+import { AGENTS_SECTION } from '@/lib/permissions/permissions'
+import { useSectionReadOnly } from '@/queries/permissions/me'
 import type { Agent, CleverAiConfiguration, Draft, Trunk } from '@/lib/agents/types'
 const AGENTS_LIST = { name: 'agents', params: { tab: 'agents' } }
 const { t } = useI18n()
+const readOnly = useSectionReadOnly(AGENTS_SECTION)
 const loadError = useLoadError()
 const notify = useAgentsNotify()
 const route = useRoute(),
@@ -113,6 +118,7 @@ const recovery = useSessionRecovery({
   }),
 })
 function recoverDraft() {
+  if (readOnly.value) return
   const saved = recovery.recover()
   if (!saved) return
   form.name.value = String(saved.name ?? '')
@@ -261,7 +267,7 @@ async function refreshLists() {
 }
 async function save(): Promise<boolean> {
   let theirs: Agent | undefined
-  if (saving.value) return false
+  if (saving.value || readOnly.value) return false
   failure.value = undefined
   if (!form.validate(false)) {
     await showFieldErrors()
@@ -286,7 +292,7 @@ async function save(): Promise<boolean> {
   return theirs ? mergeAndRetry(theirs) : false
 }
 async function publish() {
-  if (saving.value || !canPublish.value) return
+  if (saving.value || readOnly.value || !canPublish.value) return
   failure.value = undefined
   if (!form.validate(true)) {
     await showFieldErrors()
@@ -447,6 +453,7 @@ function setRetention(value: string) {
       class="mb-6"
       @primary-click="refetchAgent()"
     />
+    <ReadOnlyNotice v-if="readOnly && record" class="mb-8 max-w-2xl" />
     <form v-if="record" class="flex max-w-2xl flex-col gap-10" novalidate @submit.prevent="save">
       <NeInlineNotification
         v-if="failure"
@@ -458,7 +465,7 @@ function setRetention(value: string) {
         v-if="record.sync_status !== 'synced' && (record.workflow_version || external)"
         :kind="record.sync_status === 'error' ? 'error' : 'warning'"
         :title="t('agents.sync.' + record.sync_status)"
-        :primary-button-label="t('agents.retry_sync')"
+        :primary-button-label="readOnly ? undefined : t('agents.retry_sync')"
         @primary-click="synchronize"
       />
       <NeInlineNotification
@@ -496,6 +503,7 @@ function setRetention(value: string) {
           mode="edit"
           :trunks="trunkItems"
           :catalog="catalogData"
+          :read-only="readOnly"
           @create-trunk="trunkDrawer = true"
         />
       </SettingsSection>
@@ -511,7 +519,12 @@ function setRetention(value: string) {
           )
         "
       >
-        <AgentConversationFields :form="form" :trunks="trunkItems" :sip-lab="sipLab" />
+        <AgentConversationFields
+          :form="form"
+          :trunks="trunkItems"
+          :sip-lab="sipLab"
+          :read-only="readOnly"
+        />
       </SettingsSection>
       <SettingsSection
         v-if="form.agentType.value === 'basic_voice'"
@@ -524,6 +537,7 @@ function setRetention(value: string) {
           mode="edit"
           :catalog="catalogData"
           :agents="agentsState.data?.items"
+          :read-only="readOnly"
         />
       </SettingsSection>
       <section
@@ -534,12 +548,28 @@ function setRetention(value: string) {
         <AppExpandable v-model="troubleshooting" :label="t('agents.agent_editor.troubleshooting')">
           <div class="flex flex-col gap-6 pt-2">
             <p class="text-tertiary-neutral">{{ t('agents.agent_editor.troubleshooting_help') }}</p>
+            <template v-if="readOnly">
+              <ReadOnlyField
+                :value="t(debug.transcription_enabled ? 'common.enabled' : 'common.disabled')"
+                :label="t('agents.debug_transcription')"
+              />
+              <ReadOnlyField
+                v-if="debug.transcription_enabled"
+                :value="String(debug.retention_hours)"
+                :label="t('agents.transcript_retention')"
+              />
+            </template>
             <AppToggle
+              v-else
               v-model="debug.transcription_enabled"
               :label="t('agents.debug_transcription')"
               :tip="t('agents.agent_editor.transcription_tip')"
             />
-            <div v-if="debug.transcription_enabled" data-field="retention" class="max-w-xs">
+            <div
+              v-if="debug.transcription_enabled && !readOnly"
+              data-field="retention"
+              class="max-w-xs"
+            >
               <NeTextInput
                 :model-value="String(debug.retention_hours)"
                 :label="t('agents.transcript_retention')"
@@ -560,7 +590,10 @@ function setRetention(value: string) {
       >
         <div class="flex max-w-2xl flex-wrap items-center justify-between gap-4">
           <span class="text-tertiary-neutral" data-testid="agent-footer">{{ footer }}</span>
-          <div class="flex flex-wrap gap-3">
+          <div v-if="readOnly" class="flex flex-wrap gap-3">
+            <NeButton kind="primary" size="lg" @click="goBack">{{ t('common.close') }}</NeButton>
+          </div>
+          <div v-else class="flex flex-wrap gap-3">
             <NeButton kind="tertiary" :disabled="!!saving" size="lg" @click="goBack">{{
               t('common.cancel')
             }}</NeButton>
@@ -590,7 +623,12 @@ function setRetention(value: string) {
         </div>
       </div>
     </form>
-    <TrunkDrawer :is-shown="trunkDrawer" @close="trunkDrawer = false" @saved="trunkCreated" />
+    <TrunkDrawer
+      v-if="!readOnly"
+      :is-shown="trunkDrawer"
+      @close="trunkDrawer = false"
+      @saved="trunkCreated"
+    />
     <UnsavedChangesModal
       :visible="leaving"
       :description="t('agents.unsaved_dialog.page_help')"

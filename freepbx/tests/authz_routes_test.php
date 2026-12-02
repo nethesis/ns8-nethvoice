@@ -18,7 +18,7 @@ use Tancredi\Entity\NethVoiceAuth;
 
 const SECRET = 'server-secret';
 const TANCREDI_SECRET = 'tancredi-secret';
-const INTENTS = ['public', 'superadmin', 'lookup', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
+const INTENTS = ['public', 'superadmin', 'lookup', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
 const VERBS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'any', 'map', 'group', 'redirect'];
 
 function check($condition, $message) {
@@ -157,7 +157,7 @@ function managedColumns(string $username): array {
 
 function expectedAllowed(array $entry, array $persona, string $method): bool {
     $intent = (array) $entry['intent'];
-    $write = $method !== 'GET' || !empty($entry['write_access']);
+    $write = ($method !== 'GET' && empty($entry['read_access'])) || !empty($entry['write_access']);
     if ($intent === ['public']) {
         return true;
     }
@@ -311,6 +311,7 @@ foreach ($spec['routes'] as $key => $entry) {
     check(!array_key_exists('domain_only', $entry) || $entry['domain_only'] === true, "$key: domain_only can only be true");
     check(!array_key_exists('session_only', $entry) || $entry['session_only'] === true, "$key: session_only can only be true");
     check(!array_key_exists('write_access', $entry) || ($entry['write_access'] === true && str_starts_with($key, 'GET ')), "$key: write_access can only be true, on a GET route");
+    check(!array_key_exists('read_access', $entry) || ($entry['read_access'] === true && str_starts_with($key, 'POST ')), "$key: read_access can only be true, on a POST route");
 }
 
 $noJson = [];

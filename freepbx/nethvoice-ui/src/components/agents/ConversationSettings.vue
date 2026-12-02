@@ -18,6 +18,7 @@ import {
 import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons'
 import FieldCombobox from '@/components/agents/FieldCombobox.vue'
 import AppExpandable from '@/components/agents/AppExpandable.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import { AGENTS_KEY, request } from '@/lib/agents/api'
 import type { ConversationModel, Draft, ModelCatalog, Trunk } from '@/lib/agents/types'
 const props = defineProps<{
@@ -26,6 +27,7 @@ const props = defineProps<{
   errors?: Record<string, string>
   sipLab: boolean
   advancedOpen: boolean
+  readOnly?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: Draft['conversation']]
@@ -40,7 +42,7 @@ const {
   refetch: refetchModels,
 } = useQuery({
   key: () => [AGENTS_KEY, 'models', props.binding?.binding_id ?? '', props.binding?.revision ?? 0],
-  enabled: () => !!props.binding,
+  enabled: () => !!props.binding && !props.readOnly,
   query: ({ signal }) =>
     request<ModelCatalog>(
       'POST',
@@ -61,7 +63,8 @@ const items = computed(() => (modelsData.value?.items || []).filter(usable))
 const selected = computed(() => items.value.find((item) => item.id === props.modelValue.model))
 const { state: voicesState, refetch: refetchVoices } = useQuery({
   key: () => [AGENTS_KEY, 'voices', props.binding?.binding_id ?? '', props.modelValue.model ?? ''],
-  enabled: () => !!props.binding && selected.value?.voice_source === 'provider_api',
+  enabled: () =>
+    !!props.binding && !props.readOnly && selected.value?.voice_source === 'provider_api',
   query: ({ signal }) =>
     request<{ items: { id: string; label: string }[] }>(
       'GET',
@@ -198,10 +201,54 @@ const listKeys = computed(() =>
   ['reasoning_effort', 'verbosity', 'service_tier'].filter((key) => schema.value[key]?.enum),
 )
 const option = (key: string) => String(props.modelValue.options?.[key] ?? '')
+const READ_ONLY_OPTIONS = [
+  'backend_model',
+  'reasoning_effort',
+  'verbosity',
+  'service_tier',
+  'max_output_tokens',
+]
+const savedOptions = computed(() =>
+  READ_ONLY_OPTIONS.filter((key) => {
+    const value = props.modelValue.options?.[key]
+    return value !== undefined && value !== null && value !== ''
+  }),
+)
+const optionValue = (key: string) => {
+  const value = option(key)
+  return te(`agents.agent_editor.live_options.${key}.${value}`)
+    ? t(`agents.agent_editor.live_options.${key}.${value}`)
+    : value
+}
+const modelName = computed(() =>
+  props.modelValue.model === 'provider-default'
+    ? t('agents.provider_managed_model')
+    : props.modelValue.model || t('agents.not_selected'),
+)
 </script>
 <template>
+  <div v-if="readOnly" class="flex flex-col gap-6">
+    <ReadOnlyField :value="modelName" :label="t('agents.voice_model')" />
+    <ReadOnlyField
+      v-for="key in savedOptions"
+      :key="key"
+      :value="optionValue(key)"
+      :label="t('agents.agent_editor.live.' + key)"
+    />
+    <NeTextArea
+      v-if="option('backend_instructions')"
+      :model-value="option('backend_instructions')"
+      :label="t('agents.agent_editor.live.backend_instructions')"
+      :rows="5"
+      readonly
+    />
+    <ReadOnlyField
+      :value="modelValue.voice || t('agents.not_selected')"
+      :label="t('agents.voice_name')"
+    />
+  </div>
   <NeInlineNotification
-    v-if="!binding"
+    v-else-if="!binding"
     kind="info"
     :title="t('agents.agent_editor.select_trunk_title')"
     :description="t('agents.agent_editor.select_trunk_help')"

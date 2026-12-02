@@ -20,13 +20,15 @@ import { faCopy } from '@fortawesome/free-solid-svg-icons'
 import { useI18n } from 'vue-i18n'
 import FieldCombobox from '@/components/agents/FieldCombobox.vue'
 import StatusBadge from '@/components/agents/StatusBadge.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import { errorCode, errorDetails, request } from '@/lib/agents/api'
 import { PROVIDER_NAMES } from '@/lib/agents/trunks'
 import { useTask } from '@/composables/agents/useTask'
 import { useAgentsNotify } from '@/composables/agents/useNotify'
 import { AGENT_TRUNKS_KEY, useAgentsCatalog } from '@/queries/agents/agents'
 import type { Trunk } from '@/lib/agents/types'
-const props = defineProps<{ isShown: boolean; trunk?: Trunk }>()
+const props = defineProps<{ isShown: boolean; trunk?: Trunk; readOnly?: boolean }>()
 const emit = defineEmits<{ close: []; saved: [trunk: Trunk] }>()
 const { t, te } = useI18n(),
   task = useTask(),
@@ -65,6 +67,16 @@ watch(
   },
 )
 const editing = computed(() => !!props.trunk)
+const readOnly = useOpenedReadOnly(
+  () => props.isShown,
+  () => props.readOnly === true,
+)
+const title = computed(() =>
+  readOnly.value
+    ? t('common.details_of', { name: props.trunk?.name ?? '' })
+    : t(editing.value ? 'agents.edit_trunk' : 'agents.new_trunk'),
+)
+const providerName = computed(() => PROVIDER_NAMES[form.value.provider] || form.value.provider)
 watch(
   () => props.isShown,
   (shown) => {
@@ -250,7 +262,7 @@ async function testCredential() {
   }
 }
 async function save() {
-  if (!validate()) return
+  if (readOnly.value || !validate()) return
   const f = form.value
   const name = f.name.trim()
   const credentials = {
@@ -325,11 +337,47 @@ function close() {
 <template>
   <NeSideDrawer
     :is-shown="isShown"
-    :title="t(editing ? 'agents.edit_trunk' : 'agents.new_trunk')"
+    :title="title"
     :close-aria-label="t('shell.close_side_drawer')"
     @close="close"
   >
-    <form class="flex flex-col gap-6" novalidate @submit.prevent="save">
+    <div v-if="readOnly" class="flex flex-col gap-6" data-testid="trunk-details">
+      <ReadOnlyField :value="providerName" :label="t('agents.provider')" />
+      <ReadOnlyField :value="form.name" :label="t('common.name')" />
+      <ReadOnlyField
+        v-if="showProject && form.openai_project_id"
+        :value="form.openai_project_id"
+        :label="t('agents.openai_project')"
+      />
+      <template v-if="form.provider === 'grok'">
+        <ReadOnlyField :value="form.grok_phone_number" :label="t('agents.grok_number')" />
+        <ReadOnlyField
+          :value="form.sip_auth_mode === 'digest' ? 'Digest' : t('agents.sip_allowed_addresses')"
+          :label="t('agents.sip_authentication')"
+        />
+        <ReadOnlyField
+          v-if="form.sip_auth_mode === 'digest'"
+          :value="form.sip_auth_username"
+          :label="t('agents.sip_username')"
+        />
+      </template>
+      <template v-if="form.provider !== 'cleverai'">
+        <ReadOnlyField
+          :value="
+            form.credential_mode === 'dedicated'
+              ? t('agents.dedicated_key')
+              : t('agents.integration_key')
+          "
+          :label="t('agents.api_key_source')"
+        />
+        <ReadOnlyField v-if="showWebhook" :value="endpoint" :label="t('agents.webhook_endpoint')" />
+      </template>
+      <hr class="my-2" />
+      <div class="flex justify-end">
+        <NeButton kind="primary" size="lg" @click.prevent="close">{{ t('common.close') }}</NeButton>
+      </div>
+    </div>
+    <form v-else class="flex flex-col gap-6" novalidate @submit.prevent="save">
       <FieldCombobox
         :model-value="provider"
         :label="t('agents.provider')"
