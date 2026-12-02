@@ -24,6 +24,7 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons'
 import { useFocusReturn } from '@/composables/useFocusReturn'
 import { isApiError } from '@/lib/api/errors'
+import { usePermissions } from '@/queries/permissions/me'
 import type { Focusable } from '@/lib/common'
 import {
   API_KEYS_KEY,
@@ -45,6 +46,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
+const { isReadOnlyAdmin } = usePermissions()
 
 const form = ref<ApiKeyForm>(emptyApiKeyForm())
 const validationIssues = ref<Partial<Record<ApiKeyFormField, string>>>({})
@@ -74,11 +76,15 @@ const modeOptions = computed<RadioOption[]>(() => [
     label: t('settings.api_keys.mode_read'),
     description: t('settings.api_keys.mode_read_description'),
   },
-  {
-    id: 'write',
-    label: t('settings.api_keys.mode_write'),
-    description: t('settings.api_keys.mode_write_description'),
-  },
+  ...(isReadOnlyAdmin.value
+    ? []
+    : [
+        {
+          id: 'write',
+          label: t('settings.api_keys.mode_write'),
+          description: t('settings.api_keys.mode_write_description'),
+        },
+      ]),
 ])
 
 const {

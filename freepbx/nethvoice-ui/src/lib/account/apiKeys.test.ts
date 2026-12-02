@@ -131,6 +131,9 @@ describe('the create form', () => {
       limit: null,
     })
     expect(
+      getApiKeyCreateFailure(apiError(400, { code: 'write_not_allowed', field: 'mode' })),
+    ).toEqual({ fields: { mode: 'settings.api_keys.write_not_allowed' }, limit: null })
+    expect(
       getApiKeyCreateFailure(
         apiError(409, { code: 'max_keys_reached', field: 'limit', value: '5' }),
       ),

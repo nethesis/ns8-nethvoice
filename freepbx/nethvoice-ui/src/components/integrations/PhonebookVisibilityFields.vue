@@ -14,12 +14,18 @@ import {
 } from '@nethesis/vue-components'
 import type { Focusable } from '@/lib/common'
 import { useGroupNames } from '@/queries/integrations/lookups'
+import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import { describeError } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
-const { invalidMessage = '', disabled = false } = defineProps<{
+const {
+  invalidMessage = '',
+  disabled = false,
+  readOnly = false,
+} = defineProps<{
   invalidMessage?: string
   disabled?: boolean
+  readOnly?: boolean
 }>()
 
 const sharing = defineModel<'public' | 'groups'>('sharing', { required: true })
@@ -68,10 +74,21 @@ defineExpose({
       v-model="sharingValue"
       :label="t('integrations.phonebook.visible_to')"
       :options="sharingOptions"
-      :disabled="disabled"
+      :disabled="disabled || readOnly"
     />
     <template v-if="sharing === 'groups'">
+      <ReadOnlyListField
+        v-if="readOnly"
+        :values="groups"
+        :label="t('integrations.phonebook.groups')"
+        :helper-text="
+          t('integrations.phonebook.groups_helper', {
+            cti: runtimeConfigStore.config.ctiProductName,
+          })
+        "
+      />
       <NeMultiselectCombobox
+        v-else
         ref="groupsRef"
         v-model="selectedGroups"
         :label="t('integrations.phonebook.groups')"

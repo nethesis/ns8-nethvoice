@@ -373,7 +373,7 @@ function save() {
     :is-shown="isShown"
     :title="
       readOnly
-        ? t('common.details')
+        ? t('common.details_of', { name: form.name })
         : editing
           ? t('integrations.cards.edit_card')
           : t('integrations.cards.create_card')
@@ -398,7 +398,7 @@ function save() {
               ? t(validationIssues.name, { max: CUSTOMER_CARD_NAME_MAX_LENGTH })
               : ''
           "
-          :disabled="busy"
+          :disabled="busy || readOnly"
           @blur="form.name = form.name.trim()"
         />
         <NeCombobox
@@ -410,7 +410,7 @@ function save() {
           :invalid-message="
             validationIssues.dbConnectionId ? t(validationIssues.dbConnectionId) : ''
           "
-          :disabled="busy || connectionsState.status !== 'success'"
+          :disabled="busy || readOnly || connectionsState.status !== 'success'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('integrations.cards.no_databases')"
@@ -425,7 +425,7 @@ function save() {
           :options="templateOptions"
           :placeholder="t('integrations.cards.choose_template')"
           :invalid-message="validationIssues.templateId ? t(validationIssues.templateId) : ''"
-          :disabled="busy || templatesState.status !== 'success'"
+          :disabled="busy || readOnly || templatesState.status !== 'success'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('integrations.cards.no_templates')"
@@ -444,6 +444,7 @@ function save() {
           "
           :invalid-message="validationIssues.profileIds ? t(validationIssues.profileIds) : ''"
           :disabled="busy"
+          :read-only="readOnly"
           :loading="profilesState.status === 'pending'"
         />
         <NeInlineNotification
@@ -464,12 +465,12 @@ function save() {
             })
           "
           :helper-text="
-            queryLocked
+            queryLocked && !readOnly
               ? t('integrations.cards.query_built_in_helper')
               : t('integrations.cards.query_helper', { placeholder: CALLER_NUMBER_PLACEHOLDER })
           "
           :invalid-message="validationIssues.query ? t(validationIssues.query) : ''"
-          :disabled="busy"
+          :disabled="busy || readOnly"
           :readonly="queryLocked"
         />
         <NeTextInput

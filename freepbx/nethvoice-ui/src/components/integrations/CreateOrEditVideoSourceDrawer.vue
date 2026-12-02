@@ -666,7 +666,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
     :is-shown="isShown"
     :title="
       readOnly
-        ? t('common.details')
+        ? t('common.details_of', { name: form.name })
         : isEdit
           ? t('integrations.video.edit_source')
           : t('integrations.video.create_source')
@@ -691,7 +691,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :placeholder="t('integrations.video.name_placeholder')"
             :helper-text="t('integrations.video.name_helper', { cti })"
             :invalid-message="issueText('name')"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.name = form.name.trim()"
           />
           <NeInlineNotification
@@ -707,7 +707,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :placeholder="t('integrations.video.extension_placeholder')"
             :helper-text="t('integrations.video.extension_helper')"
             :invalid-message="issueText('extension')"
-            :disabled="busy || extensionsState.status === 'pending'"
+            :disabled="busy || readOnly || extensionsState.status === 'pending'"
             :optional="!hasDtmfGate"
             :no-results-label="t('ne_combobox.no_results')"
             :limited-options-label="t('ne_combobox.limited_options_label')"
@@ -723,6 +723,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :helper-text="t('integrations.video.profiles_helper', { cti })"
             :invalid-message="issueText('profileIds')"
             :disabled="busy"
+            :read-only="readOnly"
             :loading="profilesState.status === 'pending'"
           />
           <NeInlineNotification
@@ -735,7 +736,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :model-value="form.deviceType"
             :label="t('integrations.video.device_type')"
             :options="deviceTypeOptions"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             :no-options-label="t('ne_combobox.no_options_label')"
             :optional-label="t('common.optional')"
             @update:model-value="setDeviceType($event as DeviceType)"
@@ -746,7 +747,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :label="t('integrations.video.video_quality')"
             :options="qualityOptions"
             :placeholder="t('integrations.video.custom_path')"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             :no-options-label="t('ne_combobox.no_options_label')"
             :optional-label="t('common.optional')"
             @update:model-value="setQuality($event as StreamQuality)"
@@ -759,7 +760,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               :placeholder="t('integrations.video.example', { value: urlPlaceholder })"
               :helper-text="t('integrations.video.url_helper')"
               :invalid-message="issueText('url')"
-              :disabled="busy"
+              :disabled="busy || readOnly"
               @update:model-value="setUrl(String($event))"
               @blur="setUrl(form.url.trim())"
             >
@@ -839,7 +840,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               :label="t('integrations.video.username')"
               :placeholder="t('integrations.video.username_placeholder')"
               :invalid-message="issueText('user')"
-              :disabled="busy"
+              :disabled="busy || readOnly"
               optional
               :optional-label="t('common.optional')"
               autocomplete="off"
@@ -866,7 +867,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               v-model="form.tlsSkipVerify"
               :label="t('integrations.video.tls_skip_verify')"
               :invalid-message="issueText('tlsSkipVerify')"
-              :disabled="busy"
+              :disabled="busy || readOnly"
             >
               <template #description>{{ t('integrations.video.tls_skip_verify_helper') }}</template>
             </NeCheckbox>
@@ -927,7 +928,8 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :issues="issues"
             :relays="relays"
             :limit="limit"
-            :disabled="busy"
+            :disabled="busy || readOnly"
+            :read-only="readOnly"
             :cti="cti"
             @clear-issue="clearIssue"
           />

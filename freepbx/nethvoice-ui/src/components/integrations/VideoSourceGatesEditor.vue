@@ -43,12 +43,14 @@ const {
   relays = [],
   limit,
   disabled = false,
+  readOnly = false,
   cti,
 } = defineProps<{
   issues: FieldIssues
   relays?: DoorRelay[]
   limit: number
   disabled?: boolean
+  readOnly?: boolean
   cti: string
 }>()
 
@@ -240,7 +242,11 @@ defineExpose({ expand, focusField })
         class="border-secondary bg-elevation-2 rounded-md border px-4 py-3"
       >
         <div class="flex items-center justify-between gap-2">
+          <p v-if="readOnly" class="min-w-0 flex-1 truncate text-sm font-medium">
+            {{ gateTitle(gate, index) }}
+          </p>
           <button
+            v-else
             :id="`gate-toggle-${gate.uid}`"
             type="button"
             class="focus:ring-primary-500 dark:focus:ring-primary-300 min-w-0 flex-1 truncate rounded-sm text-left text-sm font-medium focus:ring-2 focus:outline-hidden"
@@ -250,7 +256,7 @@ defineExpose({ expand, focusField })
           >
             {{ gateTitle(gate, index) }}
           </button>
-          <div class="flex shrink-0 items-center">
+          <div v-if="!readOnly" class="flex shrink-0 items-center">
             <NeTooltip trigger-event="mouseenter focus">
               <template #trigger>
                 <NeButton
@@ -315,7 +321,11 @@ defineExpose({ expand, focusField })
             </NeTooltip>
           </div>
         </div>
-        <div v-show="isExpanded(gate.uid)" :id="`gate-body-${gate.uid}`" class="space-y-6 pt-3">
+        <div
+          v-show="readOnly || isExpanded(gate.uid)"
+          :id="`gate-body-${gate.uid}`"
+          class="space-y-6 pt-3"
+        >
           <NeTextInput
             :id="`gate-name-${gate.uid}`"
             :ref="(element) => setFieldRef(gate.uid, 'name', element)"
@@ -384,6 +394,7 @@ defineExpose({ expand, focusField })
               @update:model-value="update(index, { username: String($event) })"
             />
             <NeTextInput
+              v-if="!readOnly"
               :ref="(element) => setFieldRef(gate.uid, 'password', element)"
               :model-value="gate.password"
               :label="t('integrations.password')"
@@ -399,7 +410,13 @@ defineExpose({ expand, focusField })
               @update:model-value="update(index, { password: String($event) })"
             />
           </template>
-          <NeButton kind="tertiary" class="-ml-2.5" :disabled="disabled" @click="removeGate(index)">
+          <NeButton
+            v-if="!readOnly"
+            kind="tertiary"
+            class="-ml-2.5"
+            :disabled="disabled"
+            @click="removeGate(index)"
+          >
             <template #prefix>
               <FontAwesomeIcon :icon="faTrash" class="size-4" aria-hidden="true" />
             </template>
@@ -410,27 +427,32 @@ defineExpose({ expand, focusField })
       </div>
     </div>
     <p v-if="issues.gates" class="text-danger mb-4 text-sm">{{ issueText('gates') }}</p>
-    <NeTooltip v-if="atLimit" trigger-event="mouseenter focus">
-      <template #trigger>
-        <span
-          tabindex="0"
-          class="focus:ring-primary-500 dark:focus:ring-primary-300 inline-block rounded-md focus:ring-2 focus:outline-hidden"
-        >
-          <NeButton kind="secondary" disabled>
-            <template #prefix>
-              <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
-            </template>
-            {{ t('integrations.video.add_gate') }}
-          </NeButton>
-        </span>
-      </template>
-      <template #content>{{ t('integrations.video.gate_limit', { max: limit }) }}</template>
-    </NeTooltip>
-    <NeButton v-else id="gate-add" kind="secondary" :disabled="disabled" @click="addGate">
-      <template #prefix>
-        <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
-      </template>
-      {{ t('integrations.video.add_gate') }}
-    </NeButton>
+    <p v-if="readOnly && gates.length === 0" class="text-secondary-neutral text-sm">
+      {{ t('common.none') }}
+    </p>
+    <template v-if="!readOnly">
+      <NeTooltip v-if="atLimit" trigger-event="mouseenter focus">
+        <template #trigger>
+          <span
+            tabindex="0"
+            class="focus:ring-primary-500 dark:focus:ring-primary-300 inline-block rounded-md focus:ring-2 focus:outline-hidden"
+          >
+            <NeButton kind="secondary" disabled>
+              <template #prefix>
+                <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
+              </template>
+              {{ t('integrations.video.add_gate') }}
+            </NeButton>
+          </span>
+        </template>
+        <template #content>{{ t('integrations.video.gate_limit', { max: limit }) }}</template>
+      </NeTooltip>
+      <NeButton v-else id="gate-add" kind="secondary" :disabled="disabled" @click="addGate">
+        <template #prefix>
+          <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
+        </template>
+        {{ t('integrations.video.add_gate') }}
+      </NeButton>
+    </template>
   </section>
 </template>

@@ -21,6 +21,7 @@ import {
   removeGroupOptions,
   type OptionGroup,
 } from '@/lib/users/groupSelection'
+import ReadOnlyListField from './ReadOnlyListField.vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -28,6 +29,7 @@ const {
   options,
   label,
   disabled = false,
+  readOnly = false,
   noResultsLabel,
   noOptionsLabel,
   userInputLabel,
@@ -38,6 +40,7 @@ const {
   options: NeMultiselectComboboxOption[]
   label: string
   disabled?: boolean
+  readOnly?: boolean
   noResultsLabel: string
   noOptionsLabel: string
   userInputLabel: string
@@ -161,7 +164,8 @@ defineExpose({ focus: () => comboboxRef.value?.focus() })
 </script>
 
 <template>
-  <div class="flex flex-col items-start gap-2">
+  <ReadOnlyListField v-if="readOnly" :values="model.map((option) => option.label)" :label="label" />
+  <div v-else class="flex flex-col items-start gap-2">
     <NeMultiselectCombobox
       ref="comboboxRef"
       v-bind="$attrs"

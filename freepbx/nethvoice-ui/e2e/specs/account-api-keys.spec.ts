@@ -94,6 +94,60 @@ test.describe('account, API keys', () => {
     await expect(page.getByText('No API keys configured')).toBeVisible()
   })
 
+  test('offers only read-only keys to a read-only administrator', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['users', 'phones'], 'viewer', ['users', 'phones'])
+    mockKeys(mockApi)
+    await page.goto('./account/api-keys')
+    await page.getByRole('button', { name: 'Create API key' }).click()
+
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByRole('radio', { name: /^Read-only/ })).toBeChecked()
+    await expect(drawer.getByRole('radio', { name: /^Read and write/ })).toHaveCount(0)
+    await drawer.getByRole('textbox', { name: 'Name' }).fill('Monitor')
+    await drawer.getByLabel('Account password').fill('Invented,pass1')
+    await drawer.getByRole('button', { name: 'Create' }).click()
+
+    await expect(drawer.getByText('API key created')).toBeVisible()
+    expect(mockApi.callsTo('POST', KEYS_PATH)[0].body).toMatchObject({ mode: 'read' })
+  })
+
+  test('offers both modes to an administrator with a writable section', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['users', 'phones'], 'mixed', ['phones'])
+    mockKeys(mockApi)
+    await page.goto('./account/api-keys')
+    await page.getByRole('button', { name: 'Create API key' }).click()
+
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByRole('radio', { name: /^Read and write/ })).toBeVisible()
+  })
+
+  test('shows the refusal of a write key under the access', async ({ page, mockApi }) => {
+    mockKeys(mockApi)
+    mockApi.on('POST', KEYS_PATH, {
+      status: 400,
+      json: {
+        code: 'write_not_allowed',
+        message: 'Read-only administrators can create only read keys',
+        field: 'mode',
+      },
+    })
+    await page.goto('./account/api-keys')
+    await page.getByRole('button', { name: 'Create API key' }).click()
+
+    const drawer = page.getByRole('dialog')
+    await drawer.getByRole('textbox', { name: 'Name' }).fill('CRM')
+    await drawer.getByText('Read and write', { exact: true }).click()
+    await drawer.getByLabel('Account password').fill('Invented,pass1')
+    await drawer.getByRole('button', { name: 'Create' }).click()
+
+    await expect(
+      drawer.getByText('Your access is read-only, so you can create only read-only keys'),
+    ).toBeVisible()
+  })
+
   test('creates a key, shows it once and copies it', async ({ page, mockApi, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     mockKeys(mockApi)

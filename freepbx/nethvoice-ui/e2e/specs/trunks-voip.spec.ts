@@ -736,7 +736,7 @@ test.describe('trunks: VoIP, special cases', () => {
 
     const agents = page.getByRole('row', { name: /VoiceAgentTrunk_2/ })
     await expect(agents).toContainText('AI agents')
-    await expect(agents).toContainText('Read only')
+    await expect(agents).toContainText('Read-only')
     await expect(agents.getByRole('button', { name: /Edit/ })).toHaveCount(0)
     await expect(
       page.getByRole('button', { name: 'Open the menu of VoiceAgentTrunk_2' }),
@@ -746,7 +746,7 @@ test.describe('trunks: VoIP, special cases', () => {
     await expect(iax).toContainText('IAX2')
     await expect(iax).toContainText('Disabled')
     await expect(iax).not.toContainText('Unmonitored')
-    await expect(iax).toContainText('Read only')
+    await expect(iax).toContainText('Read-only')
   })
 
   test('lists the trunks when the gateways cannot be loaded', async ({ page, mockApi }) => {
@@ -857,10 +857,17 @@ test.describe('trunks: VoIP, read-only access', () => {
     await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
 
     await main.getByRole('button', { name: 'Details main_trunk' }).click()
-    const drawer = page.getByRole('dialog', { name: 'Details' })
+    const drawer = page.getByRole('dialog', { name: 'Details of main_trunk' })
     await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveValue('account_98765')
     await expect(drawer.getByRole('textbox', { name: 'Phone number' })).toBeDisabled()
     await expect(drawer.getByRole('textbox', { name: 'Username' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Allowed codecs' })).toBeDisabled()
+    await expect(drawer.getByRole('combobox', { name: 'Allowed codecs' })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
+    await expect(drawer.getByText('Enter the username given by the provider.')).toHaveCount(0)
+    await expect(
+      drawer.getByText('The provider of an existing trunk cannot be changed.'),
+    ).toHaveCount(0)
     await expect(
       drawer.getByRole('group', { name: 'Force codec' }).getByRole('checkbox'),
     ).toBeDisabled()

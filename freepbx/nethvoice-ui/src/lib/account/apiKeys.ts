@@ -53,6 +53,7 @@ const SERVER_FIELD_CODES = [
   'name_required',
   'name_too_long',
   'mode_required',
+  'write_not_allowed',
   'expires_in_days_invalid',
   'password_required',
   'incorrect_password',

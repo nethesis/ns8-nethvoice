@@ -125,15 +125,17 @@ const privacyPermissions = computed(() =>
   getNewlyEnabledPrivacyPermissions(initialForm.value, form),
 )
 
+const profileName = computed(() =>
+  editedProfile.value && isDefaultProfile(editedProfile.value)
+    ? t('profiles.default_profile_name', { name: editedProfile.value.name })
+    : (editedProfile.value?.name ?? ''),
+)
+
 const title = computed(() =>
   readOnly
-    ? t('common.details')
+    ? t('common.details_of', { name: profileName.value })
     : editedProfile.value
-      ? t('profiles.edit_profile_name', {
-          name: isDefaultProfile(editedProfile.value)
-            ? t('profiles.default_profile_name', { name: editedProfile.value.name })
-            : editedProfile.value.name,
-        })
+      ? t('profiles.edit_profile_name', { name: profileName.value })
       : t('profiles.create_profile'),
 )
 
@@ -352,7 +354,8 @@ function discardChanges() {
           :options="userOptions"
           :placeholder="t('profiles.choose_users')"
           :invalid-message="usersIssue ? t(usersIssue) : ''"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :read-only="readOnly"
           optional
           :optional-label="t('common.optional')"
           :no-results-label="t('ne_combobox.no_results')"

@@ -316,7 +316,7 @@ async function save() {
     :is-shown="isShown"
     :title="
       readOnly
-        ? t('common.details')
+        ? t('common.details_of', { name: form.name })
         : currentConnection
           ? t('integrations.cards.edit_connection')
           : t('integrations.cards.create_connection')
@@ -340,7 +340,7 @@ async function save() {
               ? t(validationIssues.name, { max: DB_CONNECTION_MAX_LENGTHS.name })
               : ''
           "
-          :disabled="busy"
+          :disabled="busy || readOnly"
           @blur="form.name = form.name.trim()"
         />
         <NeCombobox
@@ -350,7 +350,7 @@ async function save() {
           :options="typeOptions"
           :placeholder="t('ne_combobox.choose')"
           :invalid-message="validationIssues.type ? t(validationIssues.type) : ''"
-          :disabled="busy || typesState.status === 'pending'"
+          :disabled="busy || readOnly || typesState.status === 'pending'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"
@@ -375,7 +375,7 @@ async function save() {
               ? t(validationIssues.host, { max: DB_CONNECTION_MAX_LENGTHS.host })
               : ''
           "
-          :disabled="busy"
+          :disabled="busy || readOnly"
           @blur="form.host = form.host.trim()"
         />
         <NeTextInput
@@ -387,12 +387,12 @@ async function save() {
               ? t('integrations.cards.database_port_placeholder', { port: defaultPort })
               : ''
           "
-          :helper-text="portHelper"
+          :helper-text="readOnly ? '' : portHelper"
           inputmode="numeric"
           optional
           :optional-label="t('common.optional')"
           :invalid-message="validationIssues.port ? t(validationIssues.port, PORT_RANGE) : ''"
-          :disabled="busy"
+          :disabled="busy || readOnly"
           @blur="form.port = form.port.trim()"
         />
         <NeTextInput
@@ -405,7 +405,7 @@ async function save() {
               ? t(validationIssues.user, { max: DB_CONNECTION_MAX_LENGTHS.user })
               : ''
           "
-          :disabled="busy"
+          :disabled="busy || readOnly"
           @blur="form.user = form.user.trim()"
         />
         <NeTextInput

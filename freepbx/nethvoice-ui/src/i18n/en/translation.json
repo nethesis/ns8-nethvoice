@@ -54,7 +54,8 @@
     "import": "Import",
     "back": "Back",
     "select_all": "Select all",
-    "deselect_all": "Deselect all"
+    "deselect_all": "Deselect all",
+    "details_of": "Details of {name}"
   },
   "shell": {
     "open_sidebar": "Open sidebar",
@@ -705,7 +706,7 @@
       "ai_agents": "AI agents",
       "ai_agents_read_only": "This trunk is managed by the AI agents. Changing or deleting it here would stop them from working.",
       "other_technology_read_only": "This trunk uses the {technology} technology and can be changed only from the advanced settings.",
-      "read_only": "Read only",
+      "read_only": "Read-only",
       "cannot_load_gateways": "Cannot retrieve the gateways, so their trunks may be listed here too",
       "trunk_name_placeholder": "e.g. TWT-0212345678",
       "phone_number_placeholder": "e.g. +39 02 1234567",
@@ -1036,7 +1037,9 @@
       "reassignment_incomplete_description": "Phone {mac} has been assigned to the new user, but the change could not be completed: {error} Check the phone in the list before changing it again.",
       "phone_deleted_description": "Phone {name} has been deleted.",
       "invalid_macs_more": "Enter valid MAC addresses: {macs} and {n} more | Enter valid MAC addresses: {macs} and {n} more",
-      "rps_failed_description_limited": "Ask an administrator to set the provisioning URL on the device."
+      "rps_failed_description_limited": "Ask an administrator to set the provisioning URL on the device.",
+      "description_read_only": "Physical phones connected to the PBX, identified by their MAC address, and the users they are assigned to.",
+      "no_phones_description_read_only": "Phones added by an administrator will be listed here."
     },
     "models": {
       "description": "Manage supported phone models and their provisioning settings.",
@@ -2530,7 +2533,7 @@
     "revoke": "Revoke",
     "read_only": "Read-only access",
     "read_only_description": "Only the sections chosen below, which can be viewed but not changed.",
-    "read_only_badge": "Read only"
+    "read_only_badge": "Read-only access"
   },
   "account": {
     "title": "Account settings",
