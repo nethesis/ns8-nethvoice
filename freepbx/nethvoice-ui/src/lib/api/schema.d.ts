@@ -53,7 +53,7 @@ export interface paths {
     }
     /**
      * Return the authenticated administrator and the sections he can manage.
-     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
+     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their sections read-only (`read_only`): only the GET requests of those sections and the self-service endpoints are accepted. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
      */
     get: operations['get_me']
     put?: never
@@ -4039,6 +4039,8 @@ export interface components {
     /** @description Name of the user domain group of each permission that NethVoice grants. */
     AdminGroups: {
       full_access: string
+      /** @description `<prefix>-readonly`: its members get their sections read-only. */
+      read_only: string
       dashboard: string
       users: string
       trunks: string
@@ -4066,7 +4068,20 @@ export interface components {
     AdminGrant:
       'full_access' | 'dashboard' | 'users' | 'trunks' | 'routes' | 'phones' | 'integrations'
     AdminDomainGroup: {
-      permission: components['schemas']['AdminPermission']
+      /**
+       * @description An `AdminPermission`, or `read_only` for the `<prefix>-readonly` group.
+       * @enum {string}
+       */
+      permission:
+        | 'superadmin'
+        | 'full_access'
+        | 'dashboard'
+        | 'users'
+        | 'trunks'
+        | 'routes'
+        | 'phones'
+        | 'integrations'
+        | 'read_only'
       /** @description The name as the user domain spells it when the group exists. */
       group: string
       /** @description Null when the groups cannot be read. */
@@ -4077,6 +4092,8 @@ export interface components {
       username: string
       /** @description The access the local administrator had; a local superadmin is shown as `full_access`, the access it gets when converted. */
       permissions: components['schemas']['AdminGrant'][]
+      /** @description Whether the local administrator had read-only sections; a conversion keeps it only when `read_only` is sent. */
+      read_only: boolean
     }
     AdminConvert: {
       /** @description The domain user that replaces the local administrator; with `password`, the username of the new domain user (pattern `^[a-z][a-z0-9._-]{0,31}$`). */
@@ -4087,6 +4104,8 @@ export interface components {
       password?: string
       mail?: string
       permissions: components['schemas']['AdminGrant'][]
+      /** @description Makes the sections read-only through the `<prefix>-readonly` group; false when omitted. */
+      read_only?: boolean
     }
     AdminAccount: {
       username: string
@@ -4097,6 +4116,8 @@ export interface components {
        */
       source: 'domain' | 'domain_admin'
       permissions: components['schemas']['AdminPermission'][]
+      /** @description Member of `<prefix>-readonly` with at least one section; never true for the superadmin. */
+      read_only: boolean
       /** @description The `<prefix>-*` groups the account belongs to. */
       groups: string[]
       locked: boolean | null
@@ -4125,6 +4146,8 @@ export interface components {
     }
     AdminPermissionsUpdate: {
       permissions: components['schemas']['AdminGrant'][]
+      /** @description Makes the sections read-only through the `<prefix>-readonly` group; false when omitted. */
+      read_only?: boolean
     }
     AdminCreate: {
       username: string
@@ -4134,6 +4157,8 @@ export interface components {
       /** @description Optional email address; an empty string sets none. */
       mail?: string
       permissions: components['schemas']['AdminGrant'][]
+      /** @description Makes the sections read-only through the `<prefix>-readonly` group; false when omitted. */
+      read_only?: boolean
     }
     AdminError: {
       /** @enum {string} */
@@ -4162,6 +4187,8 @@ export interface components {
     CurrentAdmin: {
       username: string
       permissions: components['schemas']['AdminSection'][]
+      /** @description The sections of `permissions` that the administrator can only read; never `superadmin`. */
+      read_only: components['schemas']['AdminSection'][]
     }
     WizardState: {
       /** @description Wizard step reached. 13 is the final step. */

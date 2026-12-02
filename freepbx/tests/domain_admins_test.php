@@ -415,19 +415,19 @@ $tests['Admin control lists the domain accounts and apart the local administrato
     signIn($f, 'alice', PASSWORD);
     [$status, $data] = $f->admins()->overview('Bob');
     check($status === 200 && $data['prefix'] === 'nethvoice3' && $data['manageable'] === true && $data['reason'] === null, 'unexpected status: ' . json_encode($data));
-    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations'], 'unexpected groups');
+    check($data['groups'] === ['full_access' => 'nethvoice3-admins', 'dashboard' => 'nethvoice3-dashboard', 'users' => 'nethvoice3-users', 'trunks' => 'nethvoice3-trunks', 'routes' => 'nethvoice3-routes', 'phones' => 'nethvoice3-phones', 'integrations' => 'nethvoice3-integrations', 'read_only' => 'nethvoice3-readonly'], 'unexpected groups');
     $admins = array_column($data['admins'], null, 'username');
     check(array_keys($admins) === ['administrator', 'alice', 'Bob', 'dave', 'erin'], 'local accounts must never be listed as administrators: ' . json_encode(array_keys($admins)));
     check($admins['Bob']['source'] === 'domain_admin' && $admins['Bob']['permissions'] === ['superadmin'] && $admins['Bob']['reason'] === 'own_account' && !$admins['Bob']['editable'], 'unexpected own entry');
     check($admins['administrator']['source'] === 'domain_admin' && $admins['administrator']['reason'] === 'domain_admin' && !$admins['administrator']['editable'] && !$admins['administrator']['removable'], 'a domain administrator must be read-only');
-    check($admins['erin'] === ['username' => 'erin', 'display_name' => 'Erin', 'source' => 'domain', 'permissions' => ['full_access'], 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null], 'a member of <prefix>-admins must have full access: ' . json_encode($admins['erin']));
-    check($admins['alice'] === ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['trunks', 'phones'], 'groups' => ['nethvoice3-trunks', 'nethvoice3-phones'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null], 'unexpected domain administrator alice: ' . json_encode($admins['alice']));
+    check($admins['erin'] === ['username' => 'erin', 'display_name' => 'Erin', 'source' => 'domain', 'permissions' => ['full_access'], 'read_only' => false, 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null], 'a member of <prefix>-admins must have full access: ' . json_encode($admins['erin']));
+    check($admins['alice'] === ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['trunks', 'phones'], 'read_only' => false, 'groups' => ['nethvoice3-trunks', 'nethvoice3-phones'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null], 'unexpected domain administrator alice: ' . json_encode($admins['alice']));
     check(!isset($admins['carol']), 'the administrators of another instance must not be listed');
-    check($data['local_admins'] === [['username' => 'qa_boss', 'permissions' => ['full_access']], ['username' => 'qa_trunks', 'permissions' => ['trunks']]], 'only the local administrators created by the new UI must be listed apart: ' . json_encode($data['local_admins']));
+    check($data['local_admins'] === [['username' => 'qa_boss', 'permissions' => ['full_access'], 'read_only' => false], ['username' => 'qa_trunks', 'permissions' => ['trunks'], 'read_only' => false]], 'only the local administrators created by the new UI must be listed apart: ' . json_encode($data['local_admins']));
     check($f->admins()->overview('alice')[1]['admins'][1]['reason'] === 'own_account', 'the caller must not edit the own entry');
 
     $byPermission = array_column($data['domain_groups'], null, 'permission');
-    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
+    check(array_keys($byPermission) === ['superadmin', 'full_access', 'dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations', 'read_only'], 'unexpected domain groups: ' . json_encode(array_keys($byPermission)));
     check($byPermission['superadmin'] === ['permission' => 'superadmin', 'group' => 'domain admins', 'exists' => true, 'members' => ['Bob', 'administrator']], 'unexpected domain admins group: ' . json_encode($byPermission['superadmin']));
     check($byPermission['trunks'] === ['permission' => 'trunks', 'group' => 'nethvoice3-trunks', 'exists' => true, 'members' => ['alice', 'dave']], 'unexpected trunks group');
     check($byPermission['users'] === ['permission' => 'users', 'group' => 'nethvoice3-users', 'exists' => false, 'members' => []], 'a missing group must be told: ' . json_encode($byPermission['users']));
@@ -484,7 +484,7 @@ $tests['Admin control sets exactly the groups of the permissions'] = function ()
     signIn($f, 'alice', PASSWORD);
     $f->calls = [];
     $result = $f->admins()->setPermissions('ALICE', ['permissions' => ['full_access']], 'admin');
-    check($result === [200, ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['full_access'], 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
+    check($result === [200, ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['full_access'], 'read_only' => false, 'groups' => ['nethvoice3-admins'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
     check($f->writes() === [
         ['add-group', ['group' => 'nethvoice3-admins', 'description' => 'NethVoice voice.example.org: full access', 'users' => ['alice']]],
         ['alter-group', ['group' => 'nethvoice3-trunks', 'users' => ['dave']]],
@@ -570,7 +570,7 @@ function newAdmin(array $overrides = []): array {
 $tests['Admin control creates an account without an extension and grants its permissions'] = function () {
     $f = new Fixture();
     $result = $f->admins()->create(newAdmin(['mail' => 'zoe@example.org', 'permissions' => ['trunks', 'users']]), 'admin');
-    check($result === [201, ['username' => 'zoe', 'display_name' => 'Zoe Hart', 'source' => 'domain', 'permissions' => ['users', 'trunks'], 'groups' => ['nethvoice3-users', 'nethvoice3-trunks'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
+    check($result === [201, ['username' => 'zoe', 'display_name' => 'Zoe Hart', 'source' => 'domain', 'permissions' => ['users', 'trunks'], 'read_only' => false, 'groups' => ['nethvoice3-users', 'nethvoice3-trunks'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
     check($f->writes() === [
         ['add-user', ['user' => 'zoe', 'display_name' => 'Zoe Hart', 'password' => PASSWORD, 'locked' => false, 'groups' => [], 'mail' => 'zoe@example.org']],
         ['add-group', ['group' => 'nethvoice3-users', 'description' => 'NethVoice voice.example.org: Users section', 'users' => ['zoe']]],
@@ -729,6 +729,85 @@ $tests['the re-read job revokes and updates the domain administrators'] = functi
     $f->cleanup();
 };
 
+$tests['Admin control grants read-only access through the readonly group of the instance'] = function () {
+    $f = new Fixture();
+    signIn($f, 'alice', PASSWORD);
+    $revoked = 0;
+    $f->calls = [];
+    $result = $f->admins()->onRevoke(function () use (&$revoked) { $revoked++; })->setPermissions('alice', ['permissions' => ['phones', 'trunks'], 'read_only' => true], 'Bob');
+    check($result === [200, ['username' => 'alice', 'display_name' => 'Alice', 'source' => 'domain', 'permissions' => ['trunks', 'phones'], 'read_only' => true, 'groups' => ['nethvoice3-trunks', 'nethvoice3-phones', 'nethvoice3-readonly'], 'locked' => false, 'editable' => true, 'removable' => true, 'reason' => null]], 'unexpected answer: ' . json_encode($result));
+    check($f->writes() === [['add-group', ['group' => 'nethvoice3-readonly', 'description' => 'NethVoice voice.example.org: read-only access', 'users' => ['alice']]]], 'only the readonly group must be written: ' . json_encode($f->writes()));
+    check($f->row('alice')['sections'] === 'nethvoice:trunks:read;nethvoice:phones:read', 'a signed-in administrator must lose writing at once: ' . $f->row('alice')['sections']);
+    check($revoked === 1, 'losing the trunks writing must rotate the administrator phone');
+
+    $f->responses['list-groups'] = groups([
+        ['group' => 'domain admins', 'description' => '', 'users' => ['Bob']],
+        ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['alice', 'dave']],
+        ['group' => 'nethvoice3-phones', 'description' => '', 'users' => ['alice']],
+        ['group' => 'nethvoice3-admins', 'description' => '', 'users' => ['erin']],
+        ['group' => 'nethvoice3-readonly', 'description' => '', 'users' => ['alice', 'erin', 'Bob', 'carol']],
+    ]);
+    $f->responses['list-users'] = users(['alice', 'Bob', 'carol', 'dave', 'erin']);
+    [, $data] = $f->admins()->overview('Bob');
+    $listed = array_column($data['admins'], null, 'username');
+    check($listed['alice']['permissions'] === ['trunks', 'phones'] && $listed['alice']['read_only'] === true, 'a member of the readonly group must be listed read-only: ' . json_encode($listed['alice']));
+    check($listed['erin']['permissions'] === ['full_access'] && $listed['erin']['read_only'] === true, 'full access can be read-only: ' . json_encode($listed['erin']));
+    check($listed['Bob']['permissions'] === ['superadmin'] && $listed['Bob']['read_only'] === false, 'a domain administrator is never read-only');
+    check($listed['dave']['read_only'] === false, 'the other administrators must keep writing');
+    check($listed['carol']['permissions'] === [] && $listed['carol']['read_only'] === false && $listed['carol']['groups'] === ['nethvoice3-readonly'], 'the readonly group alone gives no section: ' . json_encode($listed['carol']));
+    $groups = array_column($data['domain_groups'], null, 'permission');
+    check($groups['read_only']['group'] === 'nethvoice3-readonly' && $groups['read_only']['exists'] === true, 'the readonly group must be shown');
+
+    $f->accounts['alice']['groups'] = ['nethvoice3-trunks', 'nethvoice3-phones', 'nethvoice3-readonly'];
+    $f->accounts['erin']['groups'] = ['NethVoice3-Admins', 'nethvoice3-readonly'];
+    $f->accounts['carol'] = ['uid' => 'carol', 'groups' => ['nethvoice3-readonly']];
+    $f->accounts['bob']['groups'] = ['domain admins', 'nethvoice3-readonly'];
+    check(signIn($f, 'alice', PASSWORD)[1]['permissions'] === ['trunks', 'phones'], 'a read-only administrator must sign in with its sections');
+    check(signIn($f, 'erin', PASSWORD)[0] === 200 && $f->row('erin')['sections'] === domainAdminsSections([...NETHVOICE_SECTIONS, DOMAIN_ADMINS_READ_ONLY]), 'full access read-only must give every section read-only: ' . $f->row('erin')['sections']);
+    check(nethvoiceReadOnlySections($f->row('erin')['sections']) === NETHVOICE_SECTIONS, 'every section of erin must be read-only');
+    check(signIn($f, 'carol', PASSWORD)[0] === 401 && $f->row('carol') === null, 'the readonly group alone must not sign in');
+    check(signIn($f, 'bob', PASSWORD)[0] === 200 && $f->row('Bob')['sections'] === 'nethvoice:superadmin', 'a domain administrator must stay superadmin');
+    check($f->admins()->sync() === true && $f->row('alice')['sections'] === 'nethvoice:trunks:read;nethvoice:phones:read', 'the re-read job must keep read-only');
+
+    $f->calls = [];
+    check($f->admins()->setPermissions('alice', ['permissions' => ['phones']], 'Bob')[1]['read_only'] === false, 'omitting read_only must give writing back');
+    check($f->writes() === [
+        ['alter-group', ['group' => 'nethvoice3-trunks', 'users' => ['dave']]],
+        ['alter-group', ['group' => 'nethvoice3-readonly', 'users' => ['erin', 'Bob', 'carol']]],
+    ], 'writing back must leave the readonly group: ' . json_encode($f->writes()));
+    check($f->row('alice')['sections'] === 'nethvoice:phones', 'the stored sections must be writable again');
+
+    foreach ([['permissions' => ['users'], 'read_only' => 'yes'], ['permissions' => ['users'], 'read_only' => 1], ['permissions' => ['read_only']], ['permissions' => [], 'read_only' => true], ['read_only' => true]] as $body) {
+        check($f->admins()->setPermissions('dave', $body, 'Bob') === domainAdminsError(400, 'invalid_request'), 'accepted: ' . json_encode($body));
+    }
+    $f->cleanup();
+};
+
+$tests['Admin control creates and converts read-only administrators'] = function () {
+    $f = new Fixture();
+    $result = $f->admins()->create(newAdmin(['permissions' => ['users'], 'read_only' => true]), 'admin');
+    check($result[0] === 201 && $result[1]['permissions'] === ['users'] && $result[1]['read_only'] === true && $result[1]['groups'] === ['nethvoice3-users', 'nethvoice3-readonly'], 'unexpected answer: ' . json_encode($result));
+    check(array_slice($f->writes(), 1) === [
+        ['add-group', ['group' => 'nethvoice3-users', 'description' => 'NethVoice voice.example.org: Users section', 'users' => ['zoe']]],
+        ['add-group', ['group' => 'nethvoice3-readonly', 'description' => 'NethVoice voice.example.org: read-only access', 'users' => ['zoe']]],
+    ], 'unexpected writes: ' . json_encode($f->writes()));
+    check($f->admins()->create(newAdmin(['username' => 'yuri', 'read_only' => 'true']), 'admin') === domainAdminsError(400, 'invalid_request'), 'read_only must be a boolean');
+
+    $f->local('qa_reader', 'Reader-Password-1', 'nethvoice:users:read;nethvoice:phones:read');
+    [, $data] = $f->admins()->overview('Bob');
+    $locals = array_column($data['local_admins'], null, 'username');
+    check($locals['qa_reader'] === ['username' => 'qa_reader', 'permissions' => ['users', 'phones'], 'read_only' => true], 'a read-only local administrator must be listed read-only: ' . json_encode($locals['qa_reader']));
+    check($locals['qa_trunks']['read_only'] === false, 'the other local administrators must keep writing');
+
+    $f->responses['list-users'] = users(['alice', 'Bob', 'dave', 'qa_reader']);
+    $f->calls = [];
+    check($f->admins()->convert('qa_reader', ['username' => 'qa_reader', 'permissions' => ['users', 'phones'], 'read_only' => true], 'Bob')[0] === 200, 'the conversion must succeed');
+    check(in_array(['add-group', ['group' => 'nethvoice3-readonly', 'description' => 'NethVoice voice.example.org: read-only access', 'users' => ['qa_reader']]], $f->writes(), true), 'the converted administrator must join the readonly group: ' . json_encode($f->writes()));
+    check($f->row('qa_reader') === null, 'the local row must be deleted');
+    check($f->admins()->convert('qa_trunks', ['username' => 'dave', 'permissions' => ['trunks'], 'read_only' => 'no'], 'Bob') === domainAdminsError(400, 'invalid_request'), 'read_only must be a boolean in a conversion');
+    $f->cleanup();
+};
+
 $tests['removing, locking or withdrawing an administrator rotates the administrator phone once'] = function () {
     $f = new Fixture();
     $revoked = 0;
@@ -872,7 +951,7 @@ $tests['an external user domain signs in its administrators and shows them read-
     check($status === 200 && $data['manageable'] === false && $data['reason'] === 'external', 'an external domain must be read-only: ' . json_encode($data));
     $admins = array_column($data['admins'], null, 'username');
     check(array_keys($admins) === ['Administrator', 'anna', 'mario.rossi'], 'unexpected admins: ' . json_encode(array_keys($admins)));
-    check($admins['mario.rossi'] === ['username' => 'mario.rossi', 'display_name' => 'Mario Rossi', 'source' => 'domain', 'permissions' => ['users'], 'groups' => ['nethvoice3-users'], 'locked' => false, 'editable' => false, 'removable' => false, 'reason' => 'domain_not_manageable'], 'unexpected external administrator: ' . json_encode($admins['mario.rossi']));
+    check($admins['mario.rossi'] === ['username' => 'mario.rossi', 'display_name' => 'Mario Rossi', 'source' => 'domain', 'permissions' => ['users'], 'read_only' => false, 'groups' => ['nethvoice3-users'], 'locked' => false, 'editable' => false, 'removable' => false, 'reason' => 'domain_not_manageable'], 'unexpected external administrator: ' . json_encode($admins['mario.rossi']));
     check($admins['anna']['permissions'] === ['full_access'] && !$admins['anna']['editable'], 'full access must be shown read-only');
     $byPermission = array_column($data['domain_groups'], null, 'permission');
     check($byPermission['superadmin']['group'] === 'Domain Admins' && $byPermission['superadmin']['members'] === ['Administrator'], 'unexpected domain admins group');

@@ -20,9 +20,12 @@ const AMPUSERS = [
     'wildcard' => 'nethvoice:*',
     'star' => 'cdr*',
     'legacy' => 'cdr;queues',
+    'reader' => 'nethvoice:users:read;nethvoice:phones:read',
+    'halfreader' => 'nethvoice:phones:read;nethvoice:users;nethvoice:users:read',
+    'readboss' => 'nethvoice:superadmin:read',
 ];
 
-const MANAGED = ['boss', 'dash', 'setter', 'integrator', 'mixed', 'wildcard', 'star'];
+const MANAGED = ['boss', 'dash', 'setter', 'integrator', 'mixed', 'wildcard', 'star', 'reader', 'halfreader', 'readboss'];
 
 class FreePBX {
     public static function Database() { return new TestDatabase(); }
@@ -63,6 +66,19 @@ check(nethvoiceParseSections('cdr*') === [], 'a * inside another section must no
 check(nethvoiceParseSections('') === [], 'no sections must grant nothing');
 check(nethvoiceParseSections(null) === [], 'missing sections must grant nothing');
 check(nethvoicePermissionsFor(['username' => 'dash', 'sections' => 'nethvoice:dashboard']) === ['dashboard'], 'resolver must read ampusers.sections');
+check(nethvoiceParseSections(AMPUSERS['reader']) === ['users', 'phones'] && nethvoiceReadOnlySections(AMPUSERS['reader']) === ['users', 'phones'], 'read-only entries must grant the sections read-only');
+check(nethvoiceWritableSections(AMPUSERS['reader']) === [], 'read-only entries must not grant writing');
+check(nethvoiceSectionLevels(AMPUSERS['halfreader']) === ['users' => 'write', 'phones' => 'read'], 'a section held with both levels must be writable');
+check(nethvoiceParseSections('nethvoice:superadmin:read') === [] && nethvoiceParseSections('nethvoice:*:read') === [], 'superadmin and wildcards cannot be read-only');
+check(nethvoiceReadOnlySections('*;nethvoice:users:read') === [] && nethvoiceWritableSections('*') === ['superadmin'], 'superadmin must never be read-only');
+check(nethvoiceParseSections('nethvoice:users:write') === [] && nethvoiceParseSections('nethvoice:users:READ') === [], 'unknown levels must grant nothing');
+check(nethvoiceIsAllowed(['users'], 'GET', '/mainextensions/orphans', ['users']) && nethvoiceIsAllowed(['users'], 'HEAD', '/mainextensions/orphans', ['users']), 'read-only sections must reach their reads');
+foreach (['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
+    check(!nethvoiceIsAllowed(['users'], $method, '/mainextensions', ['users']), "read-only sections must not reach $method");
+}
+check(nethvoiceIsAllowed(['users', 'phones'], 'POST', '/physicalextensions', ['phones']), 'a route of two sections must stay open to the writable one');
+check(!nethvoiceIsAllowed(['users', 'phones'], 'POST', '/physicalextensions/adminpw', ['phones']), 'a read-only section must not write through another one');
+check(nethvoiceIsAllowed(['users'], 'POST', '/me/change-password', ['users']) && nethvoiceIsAllowed(['users'], 'POST', '/adminphone/session', ['users']), 'lookups must stay open to read-only administrators');
 
 $expected = [
     'GET /me' => 'lookup',
@@ -295,13 +311,24 @@ foreach (['admin', 'boss'] as $user) {
 
 $me = call($app, $factory, 'boss', 'GET', '/me');
 check($me->getStatusCode() === 200, '/me must answer the administrator');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'boss', 'permissions' => ['superadmin']], '/me must return the administrator permissions');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'boss', 'permissions' => ['superadmin'], 'read_only' => []], '/me must return the administrator permissions');
 foreach ([['GET', '/me'], ['GET', '/admins'], ['PUT', '/admins/bob'], ['DELETE', '/admins/bob'], ['POST', '/admins/qa_old/convert']] as [$method, $path]) {
     $refused = call($app, $factory, 'admin', $method, $path);
     check($refused->getStatusCode() === 403 && json_decode((string) $refused->getBody(), true) === ['error' => 'Forbidden: invalid user'], "the FreePBX admin account must not reach $method $path of the new UI");
 }
 $me = call($app, $factory, 'mixed', 'GET', '/me');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'mixed', 'permissions' => ['users', 'phones']], '/me must return the granted sections');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'mixed', 'permissions' => ['users', 'phones'], 'read_only' => []], '/me must return the granted sections');
+
+$me = call($app, $factory, 'reader', 'GET', '/me');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'reader', 'permissions' => ['users', 'phones'], 'read_only' => ['users', 'phones']], '/me must return the read-only sections');
+$me = call($app, $factory, 'halfreader', 'GET', '/me');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'halfreader', 'permissions' => ['users', 'phones'], 'read_only' => ['phones']], '/me must count a section held with both levels as writable');
+check(status($app, $factory, 'readboss', 'GET', '/me') === 403, 'a read-only superadmin entry must grant nothing');
+check(status($app, $factory, 'reader', 'GET', '/users/domain') === 200, 'a read-only administrator must read the section');
+check(status($app, $factory, 'reader', 'PATCH', '/physicalextensions/AA-BB') === 403, 'a read-only administrator must not change the section');
+check(status($app, $factory, 'reader', 'DELETE', '/users/bob/account') === 403, 'a read-only administrator must not delete in the section');
+check(status($app, $factory, 'halfreader', 'PATCH', '/physicalextensions/AA-BB') === 200, 'the writable section must still change phones');
+check(status($app, $factory, 'reader', 'POST', '/adminphone/session') === 200, 'a read-only administrator must get the administrator phone');
 
 check(status($app, $factory, 'dash', 'GET', '/trunks') === 200, 'lookups must be open to every administrator');
 check(status($app, $factory, 'dash', 'GET', '/users/false') === 200, 'the users lookup must be open to every administrator');
@@ -346,6 +373,8 @@ check(!nethvoiceRequestIsSuperadmin($request) && !nethvoiceRequestHasSection($re
 $sectioned = $request->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, ['dashboard', 'users']);
 check(!nethvoiceRequestIsSuperadmin($sectioned), 'sections must not grant superadmin');
 check(nethvoiceRequestHasSection($sectioned, 'users') && !nethvoiceRequestHasSection($sectioned, 'phones'), 'only the granted sections must be reported');
+$reading = $sectioned->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, ['users']);
+check(!nethvoiceRequestHasSection($reading, 'users') && nethvoiceRequestHasSection($reading, 'dashboard') && nethvoiceRequestReadOnly($reading) === ['users'], 'a read-only section must not count as writable in the handlers');
 $superadmin = $request->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, ['superadmin']);
 check(nethvoiceRequestIsSuperadmin($superadmin) && nethvoiceRequestHasSection($superadmin, 'phones'), 'superadmin must have every section');
 $forbidden = nethvoiceForbidden((new Slim\Psr7\Factory\ResponseFactory())->createResponse());

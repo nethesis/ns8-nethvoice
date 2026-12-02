@@ -163,6 +163,14 @@ $tests['builtin privileged groups of the domain are protected'] = function () {
     unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
 };
 
+$tests['the readonly group of the instance alone makes no administrator'] = function () {
+    $roles = usersAdminRoles([['group' => 'NethVoice3-Readonly', 'users' => ['alice', 'bob']], ['group' => 'nethvoice3-users', 'users' => ['bob']], ['group' => 'nethvoice2-readonly', 'users' => ['carol']]], 'nethvoice3');
+    check(usersAdminAccess($roles, 'alice') === null, 'the readonly group alone gave administrator access');
+    check(usersAdminAccess($roles, 'bob') === 'sections', 'a read-only section administrator must stay a section administrator');
+    check(usersAdminAccess($roles, 'carol') === 'other_instance', 'the readonly group of another instance must be recognized');
+    check(usersAdminOwnGroups('nethvoice3')['read_only'] === 'nethvoice3-readonly', 'the readonly group must belong to the instance');
+};
+
 $tests['starts a background synchronization only when none runs'] = function () {
     $lock = tempnam(sys_get_temp_dir(), 'users-sync');
     $commands = [];

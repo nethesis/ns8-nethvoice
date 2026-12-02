@@ -135,7 +135,7 @@ class NethVoiceAuth implements MiddlewareInterface
             return true;
         }
 
-        return (bool) array_intersect(['nethvoice:superadmin', 'nethvoice:phones', 'nethvoice:users'], $entries);
+        return (bool) array_intersect(['nethvoice:superadmin', 'nethvoice:phones', 'nethvoice:users', 'nethvoice:phones:read', 'nethvoice:users:read'], $entries);
     }
 
     public static function isSuperAdministrator($sections): bool
@@ -147,14 +147,19 @@ class NethVoiceAuth implements MiddlewareInterface
     {
         $method = strtoupper($method);
         $resource = self::resourcePath($path);
-        if (in_array('nethvoice:phones', self::sectionEntries($sections), true)) {
-            return in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)
+        $entries = self::sectionEntries($sections);
+        $reads = in_array($method, ['GET', 'HEAD', 'OPTIONS'], true);
+        if (in_array('nethvoice:phones', $entries, true)) {
+            return $reads
                 || (!preg_match('#^/phones/[^/]+/tok1$#', $resource)
                     && !preg_match(self::SUPERADMIN_WRITE_PATHS, $resource)
                     && !preg_match('#/\.\.?(/|$)#', $resource));
         }
+        if (in_array('nethvoice:phones:read', $entries, true)) {
+            return $reads;
+        }
 
-        return in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && in_array($resource, self::USERS_READABLE_PATHS, true);
+        return $reads && in_array($resource, self::USERS_READABLE_PATHS, true);
     }
 
     private static function resourcePath(string $path): string

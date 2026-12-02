@@ -81,6 +81,86 @@
       "expect": 200
     },
     {
+      "name": "a read-only administrator changes their own password",
+      "as": "readuserer",
+      "method": "POST",
+      "path": "/me/change-password",
+      "body": { "current_password": "x", "new_password": "y" },
+      "expect": 200
+    },
+    {
+      "name": "a read-only administrator creates an API key, which stays read-only",
+      "as": "readuserer",
+      "method": "POST",
+      "path": "/me/api-keys",
+      "body": { "name": "monitor", "mode": "write", "expires_in_days": 30, "password": "x" },
+      "expect": 200
+    },
+    {
+      "name": "a read-only users administrator reads the users",
+      "as": "readuserer",
+      "method": "GET",
+      "path": "/users/false",
+      "expect": 200
+    },
+    {
+      "name": "a read-only users administrator cannot change a user",
+      "as": "readuserer",
+      "method": "POST",
+      "path": "/mainextensions",
+      "body": { "username": "alice", "mainextension": "201" },
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only users administrator cannot delete a user account",
+      "as": "readuserer",
+      "method": "DELETE",
+      "path": "/users/alice/account",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only users administrator reads the voicemails without their PINs",
+      "as": "readuserer",
+      "method": "GET",
+      "path": "/voicemails",
+      "handler_json": [{ "mailbox": "201", "pwd": "1234", "name": "Alice" }],
+      "expect": 200,
+      "json_equals": [{ "mailbox": "201", "name": "Alice" }]
+    },
+    {
+      "name": "a users administrator with read-only phones creates a phone line of the users section",
+      "as": "usersreadphones",
+      "method": "POST",
+      "path": "/physicalextensions",
+      "body": { "mainextension": "201", "mac": "ACCDEF010203", "model": "fanvil-X5", "line": 1 },
+      "expect": 200
+    },
+    {
+      "name": "a users administrator with read-only phones cannot change the phone defaults",
+      "as": "usersreadphones",
+      "method": "POST",
+      "path": "/physicalextensions/adminpw",
+      "body": { "password": "x" },
+      "expect": 403
+    },
+    {
+      "name": "a write API key of a read-only administrator cannot change a user",
+      "as": "readusererwritekey",
+      "method": "POST",
+      "path": "/mainextensions",
+      "body": { "username": "alice", "mainextension": "201" },
+      "expect": 403
+    },
+    {
+      "name": "a write API key of a read-only administrator reads the users",
+      "as": "readusererwritekey",
+      "method": "GET",
+      "path": "/users/false",
+      "expect": 200
+    },
+    {
       "name": "a full access administrator cannot manage the administrators",
       "as": "allsections",
       "method": "PUT",
@@ -1085,6 +1165,84 @@
       "path": "/templates",
       "body": { "name": "custom.tmpl", "content": "{{ 1 }}" },
       "expect": 200
+    },
+    {
+      "name": "a read-only phones administrator reads a phone and its model",
+      "as": "readphoner",
+      "method": "GET",
+      "path": "/phones/AC-CD-EF-01-02-03",
+      "handler_json": { "mac": "AC-CD-EF-01-02-03", "model": "fanvil-X5" },
+      "expect": 200
+    },
+    {
+      "name": "a read-only phones administrator reads the phone defaults without the phone and LDAP passwords",
+      "as": "readphoner",
+      "method": "GET",
+      "path": "/defaults",
+      "handler_json": { "adminpw": "admin-secret", "userpw": "user-secret", "ldap_password": "ldap-secret", "language": "it" },
+      "expect": 200,
+      "json_equals": { "language": "it" }
+    },
+    {
+      "name": "a read-only phones administrator cannot change the phone defaults",
+      "as": "readphoner",
+      "method": "PATCH",
+      "path": "/defaults",
+      "body": { "language": "en" },
+      "expect": 403
+    },
+    {
+      "name": "a read-only phones administrator cannot change a phone",
+      "as": "readphoner",
+      "method": "PATCH",
+      "path": "/phones/AC-CD-EF-01-02-03",
+      "body": { "model": "fanvil-X6" },
+      "expect": 403
+    },
+    {
+      "name": "a read-only phones administrator cannot create a phone",
+      "as": "readphoner",
+      "method": "POST",
+      "path": "/phones",
+      "body": { "mac": "AC-CD-EF-01-02-04" },
+      "expect": 403
+    },
+    {
+      "name": "a read-only phones administrator cannot delete a phone",
+      "as": "readphoner",
+      "method": "DELETE",
+      "path": "/phones/AC-CD-EF-01-02-03",
+      "expect": 403
+    },
+    {
+      "name": "a read-only users administrator reads the phones",
+      "as": "readuserer",
+      "method": "GET",
+      "path": "/phones",
+      "handler_json": [{ "mac": "AC-CD-EF-01-02-03" }],
+      "expect": 200
+    },
+    {
+      "name": "a read-only users administrator cannot read a single phone",
+      "as": "readuserer",
+      "method": "GET",
+      "path": "/phones/AC-CD-EF-01-02-03",
+      "expect": 403
+    },
+    {
+      "name": "a users administrator with read-only phones cannot change a phone through Tancredi",
+      "as": "usersreadphones",
+      "method": "PATCH",
+      "path": "/phones/AC-CD-EF-01-02-03",
+      "body": { "model": "fanvil-X6" },
+      "expect": 403
+    },
+    {
+      "name": "a read-only entry cannot make a superadmin",
+      "as": "readsuperadmin",
+      "method": "GET",
+      "path": "/phones",
+      "expect": 403
     }
   ]
 }

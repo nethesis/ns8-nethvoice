@@ -104,7 +104,9 @@ paths:
       description: '`superadmin` (members of the domain admins group of the user
         domain) grants every section and the endpoints reserved to the superadmin.
         Members of `<prefix>-admins` (full access) get every section, without the
-        endpoints reserved to the superadmin. Requests to a section the administrator
+        endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their
+        sections read-only (`read_only`): only the GET requests of those sections and
+        the self-service endpoints are accepted. Requests to a section the administrator
         cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission"
         }`. Local accounts are refused with 403 `Forbidden: invalid user`.'
       tags:
@@ -7835,9 +7837,13 @@ components:
       - routes
       - phones
       - integrations
+      - read_only
       properties:
         full_access:
           type: string
+        read_only:
+          type: string
+          description: '`<prefix>-readonly`: its members get their sections read-only.'
         dashboard:
           type: string
         users:
@@ -7884,7 +7890,19 @@ components:
       - members
       properties:
         permission:
-          $ref: '#/components/schemas/AdminPermission'
+          type: string
+          description: An `AdminPermission`, or `read_only` for the `<prefix>-readonly`
+            group.
+          enum:
+          - superadmin
+          - full_access
+          - dashboard
+          - users
+          - trunks
+          - routes
+          - phones
+          - integrations
+          - read_only
         group:
           type: string
           description: The name as the user domain spells it when the group exists.
@@ -7902,6 +7920,7 @@ components:
       required:
       - username
       - permissions
+      - read_only
       properties:
         username:
           type: string
@@ -7911,6 +7930,10 @@ components:
             is shown as `full_access`, the access it gets when converted.
           items:
             $ref: '#/components/schemas/AdminGrant'
+        read_only:
+          type: boolean
+          description: Whether the local administrator had read-only sections; a
+            conversion keeps it only when `read_only` is sent.
     AdminConvert:
       type: object
       required:
@@ -7939,6 +7962,10 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/AdminGrant'
+        read_only:
+          type: boolean
+          description: Makes the sections read-only through the `<prefix>-readonly`
+            group; false when omitted.
     AdminAccount:
       type: object
       required:
@@ -7946,6 +7973,7 @@ components:
       - display_name
       - source
       - permissions
+      - read_only
       - groups
       - locked
       - editable
@@ -7969,6 +7997,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminPermission'
+        read_only:
+          type: boolean
+          description: Member of `<prefix>-readonly` with at least one section; never
+            true for the superadmin.
         groups:
           type: array
           description: The `<prefix>-*` groups the account belongs to.
@@ -8049,6 +8081,10 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/AdminGrant'
+        read_only:
+          type: boolean
+          description: Makes the sections read-only through the `<prefix>-readonly`
+            group; false when omitted.
     AdminCreate:
       type: object
       required:
@@ -8078,6 +8114,10 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/AdminGrant'
+        read_only:
+          type: boolean
+          description: Makes the sections read-only through the `<prefix>-readonly`
+            group; false when omitted.
     AdminError:
       type: object
       required:
@@ -8123,11 +8163,18 @@ components:
       required:
       - username
       - permissions
+      - read_only
       properties:
         username:
           type: string
         permissions:
           type: array
+          items:
+            $ref: '#/components/schemas/AdminSection'
+        read_only:
+          type: array
+          description: The sections of `permissions` that the administrator can
+            only read; never `superadmin`.
           items:
             $ref: '#/components/schemas/AdminSection'
     WizardState:

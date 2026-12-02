@@ -21,7 +21,7 @@ const USERS_ADMIN_SYNC_STEP_MICROSECONDS = 250000;
 const USERS_ADMIN_DISPLAY_NAME_MAX_LENGTH = 50;
 const USERS_ADMIN_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
 const USERS_ADMIN_GROUP_PREFIX_PATTERN = '/^nethvoice([a-z0-9-]{0,22}[a-z0-9])?$/D';
-const USERS_ADMIN_NETHVOICE_GROUP_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:admins|dashboard|users|trunks|routes|phones|integrations|settings)$/D';
+const USERS_ADMIN_NETHVOICE_GROUP_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:admins|dashboard|users|trunks|routes|phones|integrations|settings|readonly)$/D';
 const USERS_ADMIN_POLICY_ERRORS = [
     'error_password_complexity' => 'password_complexity',
     'error_password_history' => 'password_history',
@@ -423,6 +423,7 @@ function usersAdminOwnGroups(?string $prefix): array
     foreach (USERS_ADMIN_SECTIONS as $section) {
         $groups[$section] = $prefix . '-' . $section;
     }
+    $groups['read_only'] = $prefix . '-readonly';
     return $groups;
 }
 
@@ -459,10 +460,10 @@ function usersAdminRoles(array $groups, ?string $prefix): array
             $role = 'domain';
         } elseif ($name === $prefix . '-admins') {
             $role = 'full';
+        } elseif ($prefix !== null && ($name === $prefix . '-settings' || $name === $prefix . '-readonly')) {
+            continue;
         } elseif (isset($own[$name])) {
             $role = 'sections';
-        } elseif ($prefix !== null && $name === $prefix . '-settings') {
-            continue;
         } elseif (preg_match(USERS_ADMIN_NETHVOICE_GROUP_PATTERN, $name) === 1) {
             $role = 'other';
         } else {
