@@ -11,6 +11,34 @@ env -i PATH=/usr/bin:/bin /usr/bin/env php -r 'exit(PHP_MAJOR_VERSION === 8 ? 0 
 /usr/bin/php -r 'exit(PHP_MAJOR_VERSION === 8 ? 0 : 1);'
 echo 'PHP works with the user-cron PATH and the legacy absolute path'
 
+runuser -u asterisk -- env -i HOME=/var/lib/asterisk PATH=/usr/bin:/bin bash -euo pipefail <<'NODE_TEST'
+node -e 'console.log(process.version); if (parseInt(process.versions.node) < 26) process.exit(1)'
+npm --version
+npx --version
+test "$(npm prefix -g)" = /usr/local
+
+pm2=/var/www/html/freepbx/admin/modules/pm2/node/node_modules/pm2/bin/pm2
+PM2_HOME=$(mktemp -d)
+export PM2_HOME
+trap '"$pm2" kill >/dev/null 2>&1 || true; rm -rf "$PM2_HOME"' EXIT
+cat > "$PM2_HOME/idle.js" <<'IDLE_APP'
+require('node:fs').writeFileSync(process.env.PM2_HOME + '/ready', '');
+process.send('ready');
+setInterval(() => {}, 1000);
+IDLE_APP
+"$pm2" start "$PM2_HOME/idle.js" --name runtime-test --wait-ready --no-autorestart
+test -f "$PM2_HOME/ready"
+"$pm2" jlist | jq -e 'any(.[]; .name == "runtime-test" and .pm2_env.status == "online")' >/dev/null
+NODE_TEST
+echo 'Node, npm and npx work with the asterisk cron PATH and PM2 runs an app'
+
+wizard=/var/www/html/freepbx/wizard
+for bundle in scripts vendor; do
+    asset=$(grep -oE "scripts/${bundle}\.[[:xdigit:]]+\.js" "$wizard/index.html" | head -1)
+    test -s "$wizard/$asset"
+done
+echo 'The wizard index references both generated JavaScript bundles'
+
 cron_class=/var/www/html/freepbx/admin/libraries/BMO/Cron.class.php
 framework_cron_class=/var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs/admin/libraries/BMO/Cron.class.php
 grep -A1 -F 'function installCrontab($arr) {' "$cron_class" | grep -Eq '^[[:space:]]*return;$'
