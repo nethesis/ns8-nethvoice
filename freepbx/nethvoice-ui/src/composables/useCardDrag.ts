@@ -24,6 +24,8 @@ type DragSession = {
   pointerId: number
   pointerType: string
   handle: HTMLElement
+  left: number
+  top: number
   active: boolean
   timer?: number
 }
@@ -124,9 +126,14 @@ export function useCardDrag({ grid, order, onDrop }: CardDragOptions) {
       finish()
       return
     }
-    const { left, top, width, height } = item.getBoundingClientRect()
+    const { width, height } = getComputedStyle(item)
 
-    origin.value = { left, top, width, height }
+    origin.value = {
+      left: session.left,
+      top: session.top,
+      width: parseFloat(width),
+      height: parseFloat(height),
+    }
     session.active = true
     previewOrder.value = [...order()]
     draggedCard.value = session.card
@@ -143,6 +150,13 @@ export function useCardDrag({ grid, order, onDrop }: CardDragOptions) {
       return
     }
     finish()
+    const item = grid()?.querySelector<HTMLElement>(`:scope > [data-card="${card}"]`)
+
+    if (!item) {
+      return
+    }
+    const { left, top } = item.getBoundingClientRect()
+
     start.value = { x: event.clientX, y: event.clientY }
     pointer.value = start.value
     session = {
@@ -150,6 +164,8 @@ export function useCardDrag({ grid, order, onDrop }: CardDragOptions) {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
       handle: event.currentTarget,
+      left,
+      top,
       active: false,
     }
 
