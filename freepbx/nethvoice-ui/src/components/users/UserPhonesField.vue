@@ -98,6 +98,11 @@ const optionsByRow = computed<NeComboboxOption[][]>(() =>
   ),
 )
 
+function phoneLabel(mac: string): string {
+  const phone = phones.value.find((candidate) => candidate.mac === mac)
+  return phone ? getPhoneLabel(phone) : mac
+}
+
 function setPhone(index: number, mac: string | NeComboboxOption[]) {
   if (typeof mac !== 'string' || selectedMacs.value[index] === mac) {
     return
@@ -125,15 +130,17 @@ function removePhone(index: number) {
         {{ t('users.physical_phones') }}
         <NeTooltip trigger-event="mouseenter focus" placement="top">
           <template #trigger>
-            <button type="button" class="inline-flex" data-testid="user-phones-info">
+            <button
+              type="button"
+              class="inline-flex"
+              :aria-label="t('users.physical_phones_limit', { max: MAX_DEVICES_PER_USER })"
+              data-testid="user-phones-info"
+            >
               <FontAwesomeIcon
                 :icon="faCircleInfo"
                 class="size-4 text-indigo-500 dark:text-indigo-300"
                 aria-hidden="true"
               />
-              <span class="sr-only">
-                {{ t('users.physical_phones_limit', { max: MAX_DEVICES_PER_USER }) }}
-              </span>
             </button>
           </template>
           <template #content>
@@ -141,7 +148,9 @@ function removePhone(index: number) {
           </template>
         </NeTooltip>
       </span>
-      <span class="text-secondary-neutral font-normal">{{ t('common.optional') }}</span>
+      <span v-if="!readOnly" class="text-secondary-neutral font-normal">{{
+        t('common.optional')
+      }}</span>
     </NeFormItemLabel>
     <div class="flex flex-col gap-2">
       <NeSkeleton v-if="loading" :lines="2" />
@@ -175,11 +184,19 @@ function removePhone(index: number) {
           class="flex items-start gap-2"
           data-testid="user-phone-row"
         >
+          <NeTextInput
+            v-if="readOnly"
+            :model-value="phoneLabel(mac)"
+            :aria-label="t('users.physical_phone_n', { n: index + 1 })"
+            class="grow"
+            readonly
+          />
           <NeCombobox
+            v-else
             :model-value="mac"
             :options="optionsByRow[index] ?? []"
             :placeholder="t('users.choose_phone')"
-            :disabled="disabled || readOnly"
+            :disabled="disabled"
             :aria-label="t('users.physical_phone_n', { n: index + 1 })"
             class="grow"
             :no-results-label="t('ne_combobox.no_results')"
@@ -208,9 +225,9 @@ function removePhone(index: number) {
         </div>
         <NeTextInput
           v-if="readOnly && selectedMacs.length === 0 && phonesWithoutMac.length === 0"
+          :model-value="t('common.none')"
           :aria-label="t('users.physical_phones')"
-          :placeholder="t('common.none')"
-          disabled
+          readonly
         />
         <div v-if="!readOnly">
           <NeTooltip v-if="limitReached && !disabled" trigger-event="mouseenter focus">

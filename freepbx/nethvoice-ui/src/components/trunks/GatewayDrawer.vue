@@ -16,6 +16,7 @@ import {
   NeSideDrawer,
   NeTextInput,
 } from '@nethesis/vue-components'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import {
   describeGatewayError,
@@ -48,6 +49,7 @@ import { TRUNKS_LIVE_STATE_KEY } from '@/lib/trunks/liveState'
 import { focusUnlessFocusedWithin, type Focusable } from '@/lib/common'
 import { useFxsUsers, useGatewayModels, useHostNetworks } from '@/queries/trunks/gateways'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useSetupGuard } from '@/composables/useSetupGuard'
 
@@ -55,7 +57,7 @@ const {
   isShown = false,
   gateway = undefined,
   existingMacAddresses = [],
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   gateway?: Gateway
@@ -92,6 +94,11 @@ const isShownDiscardModal = ref(false)
 
 useFocusReturn(() => isShown)
 
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
+
 const fieldRefs: Record<GatewayField, Readonly<ShallowRef<Focusable | null>>> = {
   manufacturer: useTemplateRef<Focusable>('manufacturerRef'),
   modelId: useTemplateRef<Focusable>('modelRef'),
@@ -107,10 +114,12 @@ const formRef = useTemplateRef<HTMLFormElement>('formRef')
 
 const isEditing = computed(() => gateway !== undefined)
 
-const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(
+  () => !readOnly.value && JSON.stringify(form.value) !== initialSnapshot.value,
+)
 
 const title = computed(() => {
-  if (readOnly) {
+  if (readOnly.value) {
     return t('common.details_of', { name: gateway ? getGatewayLabel(gateway, models.value) : '' })
   }
   return isEditing.value
@@ -140,6 +149,10 @@ const modelOptions = computed(() =>
 
 const selectedModel = computed(() =>
   form.value.modelId ? findGatewayModel(models.value, form.value.modelId) : undefined,
+)
+
+const modelLabel = computed(
+  () => modelOptions.value.find((option) => option.id === form.value.modelId)?.label ?? '',
 )
 
 const isdnModeOptions = computed(() => [
@@ -256,7 +269,7 @@ watch(
     resetSave()
     validationIssues.value = {}
     initForm()
-    if (readOnly) {
+    if (readOnly.value) {
       return
     }
     setTimeout(
@@ -351,6 +364,17 @@ function setIsdnMode(index: number, mode: string) {
   form.value.isdnModes[index] = portMode
 }
 
+function isdnModeLabel(mode: string): string {
+  return isdnModeOptions.value.find((option) => option.id === mode)?.label ?? mode
+}
+
+function fxsUserLabel(extension: string): string {
+  if (!extension) {
+    return t('common.none')
+  }
+  return fxsUserOptions.value.find((option) => option.id === extension)?.label ?? extension
+}
+
 function portNumber(index: number): number {
   return getPortNumber(form.value.manufacturer, index)
 }
@@ -386,7 +410,7 @@ function focusFirstInvalidField() {
 }
 
 function save() {
-  if (readOnly) {
+  if (readOnly.value) {
     return
   }
   resetSave()
@@ -429,7 +453,7 @@ function discardChanges() {
     @close="requestClose"
   >
     <form ref="formRef" novalidate @submit.prevent="save">
-      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+      <fieldset class="flex min-w-0 flex-col gap-6">
         <NeInlineNotification
           v-if="modelsState.status === 'error'"
           kind="error"
@@ -438,16 +462,24 @@ function discardChanges() {
           :primary-button-label="t('common.retry')"
           @primary-click="refetchModels()"
         />
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="form.manufacturer"
+          :label="t('trunks.physical.manufacturer')"
+        />
         <NeRadioSelection
+          v-else
           ref="manufacturerRef"
           :model-value="form.manufacturer"
           :label="t('trunks.physical.manufacturer')"
           :options="manufacturerOptions"
           :invalid-message="issue('manufacturer')"
-          :disabled="saving || readOnly || isEditing"
+          :disabled="saving || isEditing"
           @update:model-value="selectManufacturer"
         />
+        <ReadOnlyField v-if="readOnly" :value="modelLabel" :label="t('trunks.physical.model')" />
         <NeCombobox
+          v-else
           ref="modelRef"
           :model-value="form.modelId"
           :label="t('trunks.physical.model')"
@@ -457,9 +489,9 @@ function discardChanges() {
               ? t('trunks.physical.choose_model')
               : t('trunks.physical.choose_manufacturer_first')
           "
-          :helper-text="isEditing && !readOnly ? t('trunks.physical.model_edit_helper') : ''"
+          :helper-text="isEditing ? t('trunks.physical.model_edit_helper') : ''"
           :invalid-message="issue('modelId')"
-          :disabled="saving || readOnly || isEditing || !form.manufacturer"
+          :disabled="saving || isEditing || !form.manufacturer"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"
@@ -474,7 +506,8 @@ function discardChanges() {
           :label="t('trunks.physical.mac_address')"
           :placeholder="t('trunks.physical.mac_address_placeholder')"
           :invalid-message="issue('macAddress')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="form.macAddress = form.macAddress.trim()"
         />
         <NeTextInput
@@ -484,7 +517,8 @@ function discardChanges() {
           :helper-text="t('trunks.physical.ip_address_helper')"
           :placeholder="t('trunks.physical.ip_address_placeholder')"
           :invalid-message="issue('ipAddress')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="form.ipAddress = form.ipAddress.trim()"
         />
         <NeTextInput
@@ -493,7 +527,8 @@ function discardChanges() {
           :label="t('trunks.physical.netmask')"
           :placeholder="t('trunks.physical.netmask_placeholder')"
           :invalid-message="issue('netmask')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="form.netmask = form.netmask.trim()"
         />
         <NeTextInput
@@ -502,7 +537,8 @@ function discardChanges() {
           :label="t('trunks.physical.network_gateway')"
           :placeholder="t('trunks.physical.network_gateway_placeholder')"
           :invalid-message="issue('networkGateway')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="form.networkGateway = form.networkGateway.trim()"
         />
         <NeTextInput
@@ -512,23 +548,34 @@ function discardChanges() {
           :helper-text="t('trunks.physical.pbx_address_helper')"
           :placeholder="t('trunks.physical.pbx_address_placeholder')"
           :invalid-message="issue('pbxAddress')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="form.pbxAddress = form.pbxAddress.trim()"
         />
-        <NeRadioSelection
-          v-for="(mode, index) in form.isdnModes"
-          :key="`isdn-${index}`"
-          :model-value="mode"
-          :name="`isdn-port-${index}`"
-          :label="
-            form.isdnModes.length > 1
-              ? t('trunks.physical.isdn_port_n_mode', { port: portNumber(index) })
-              : t('trunks.physical.isdn_port_mode')
-          "
-          :options="isdnModeOptions"
-          :disabled="saving || readOnly"
-          @update:model-value="(value: string) => setIsdnMode(index, value)"
-        />
+        <template v-for="(mode, index) in form.isdnModes" :key="`isdn-${index}`">
+          <ReadOnlyField
+            v-if="readOnly"
+            :value="isdnModeLabel(mode)"
+            :label="
+              form.isdnModes.length > 1
+                ? t('trunks.physical.isdn_port_n_mode', { port: portNumber(index) })
+                : t('trunks.physical.isdn_port_mode')
+            "
+          />
+          <NeRadioSelection
+            v-else
+            :model-value="mode"
+            :name="`isdn-port-${index}`"
+            :label="
+              form.isdnModes.length > 1
+                ? t('trunks.physical.isdn_port_n_mode', { port: portNumber(index) })
+                : t('trunks.physical.isdn_port_mode')
+            "
+            :options="isdnModeOptions"
+            :disabled="saving"
+            @update:model-value="(value: string) => setIsdnMode(index, value)"
+          />
+        </template>
         <NeTextInput
           v-for="(_number, index) in form.fxoNumbers"
           :key="`fxo-${index}`"
@@ -536,29 +583,40 @@ function discardChanges() {
           v-model="form.fxoNumbers[index]"
           :label="t('trunks.physical.fxo_port_number', { port: portNumber(index) })"
           :helper-text="t('trunks.physical.fxo_port_number_helper')"
-          optional
+          :optional="!readOnly"
           :optional-label="t('common.optional')"
           :invalid-message="portIssue('fxoNumbers', index)"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
         />
-        <NeCombobox
-          v-for="(_extension, index) in form.fxsExtensions"
-          :key="`fxs-${index}`"
-          ref="fxsRefs"
-          v-model="form.fxsExtensions[index]"
-          :label="t('trunks.physical.fxs_port', { port: portNumber(index) })"
-          :options="fxsUserOptions"
-          :placeholder="t('trunks.physical.choose_user')"
-          optional
-          :optional-label="t('common.optional')"
-          :invalid-message="portIssue('fxsExtensions', index)"
-          :disabled="saving || readOnly || fxsUsersState.status === 'pending'"
-          :no-results-label="t('ne_combobox.no_results')"
-          :limited-options-label="t('ne_combobox.limited_options_label')"
-          :no-options-label="t('ne_combobox.no_options_label')"
-          :selected-label="t('ne_combobox.selected')"
-          :user-input-label="t('ne_combobox.user_input_label')"
-        />
+        <template v-if="readOnly">
+          <ReadOnlyField
+            v-for="(extension, index) in form.fxsExtensions"
+            :key="`fxs-${index}`"
+            :value="fxsUserLabel(extension)"
+            :label="t('trunks.physical.fxs_port', { port: portNumber(index) })"
+          />
+        </template>
+        <template v-else>
+          <NeCombobox
+            v-for="(_extension, index) in form.fxsExtensions"
+            :key="`fxs-${index}`"
+            ref="fxsRefs"
+            v-model="form.fxsExtensions[index]"
+            :label="t('trunks.physical.fxs_port', { port: portNumber(index) })"
+            :options="fxsUserOptions"
+            :placeholder="t('trunks.physical.choose_user')"
+            optional
+            :optional-label="t('common.optional')"
+            :invalid-message="portIssue('fxsExtensions', index)"
+            :disabled="saving || fxsUsersState.status === 'pending'"
+            :no-results-label="t('ne_combobox.no_results')"
+            :limited-options-label="t('ne_combobox.limited_options_label')"
+            :no-options-label="t('ne_combobox.no_options_label')"
+            :selected-label="t('ne_combobox.selected')"
+            :user-input-label="t('ne_combobox.user_input_label')"
+          />
+        </template>
         <NeInlineNotification
           v-if="selectedModel && selectedModel.fxsPorts > 0 && fxsUsersState.status === 'error'"
           kind="error"

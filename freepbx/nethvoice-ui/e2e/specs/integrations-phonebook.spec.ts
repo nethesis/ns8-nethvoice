@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, type MockApi, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
 const FIELDS = [
   'cellphone',
@@ -2214,21 +2215,23 @@ test.describe('integrations: phonebook', () => {
     await page.getByRole('button', { name: 'Details CRM contacts' }).click()
     const details = page.getByRole('dialog', { name: 'Details of CRM contacts' })
     await expect(field(page, 'Address')).toHaveValue('crm-db.example.com')
-    await expect(field(page, 'Address')).toBeDisabled()
+    await expect(field(page, 'Address')).not.toBeEditable()
     await expect(field(page, 'Query')).toHaveValue('SELECT * FROM contacts')
-    await expect(field(page, 'Query')).toBeDisabled()
-    await expect(details.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled()
-    await expect(details.getByRole('textbox', { name: /^Port/ })).toBeDisabled()
-    await expect(details.getByRole('textbox', { name: /^Username/ })).toBeDisabled()
-    await expect(details.getByRole('radio', { name: 'Everyone' })).toBeDisabled()
+    await expect(field(page, 'Query')).not.toBeEditable()
+    await expect(details.getByRole('textbox', { name: 'Name', exact: true })).not.toBeEditable()
+    await expect(details.getByRole('textbox', { name: /^Port/ })).not.toBeEditable()
+    await expect(details.getByRole('textbox', { name: /^Username/ })).not.toBeEditable()
+    await expect(details.getByRole('textbox', { name: 'Type' })).toHaveValue('MySQL')
+    await expect(details.getByRole('textbox', { name: 'Visible to' })).toHaveValue('Everyone')
     await expect(details.getByText(/^Leave empty to use the default port/)).toHaveCount(0)
     await expect(details.getByText(/^SQL query that reads the contacts/)).toHaveCount(0)
     await expect(details.getByText(/^Choose the phonebook field of each column/)).toHaveCount(0)
     await expect(details.getByRole('button', { name: /^Remove / })).toHaveCount(0)
     await expect(details.getByLabel('Password')).toHaveCount(0)
-    await expect(details.getByRole('checkbox', { name: 'Enabled' })).toBeDisabled()
+    await expect(details.getByRole('textbox', { name: 'Automatic sync' })).toHaveValue('Enabled')
     await expect(details.getByRole('button', { name: 'Show preview' })).toHaveCount(0)
     await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await expectReadableDetails(page, details)
     await details.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(details).toBeHidden()
 
@@ -2237,14 +2240,16 @@ test.describe('integrations: phonebook', () => {
     await expect(shared.getByRole('textbox', { name: 'Groups' })).toHaveValue(
       'Purchasing, Management',
     )
-    await expect(shared.getByRole('textbox', { name: 'Groups' })).toBeDisabled()
+    await expect(shared.getByRole('textbox', { name: 'Groups' })).not.toBeEditable()
     await expect(shared.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await expectReadableDetails(page, shared)
     await shared.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(shared).toBeHidden()
 
     await page.getByRole('button', { name: 'Details Partners' }).click()
     const csv = page.getByRole('dialog', { name: 'Details of Partners' })
-    await expect(csv.getByRole('radio', { name: 'Upload file' })).toBeDisabled()
+    await expect(csv.getByRole('textbox', { name: 'File' })).toHaveValue('Upload file')
+    await expectReadableDetails(page, csv)
     await expect(csv.getByText('Drag and drop or click to upload')).toHaveCount(0)
     await expect(csv.getByText('Upload a file only to replace the current one.')).toHaveCount(0)
     await csv.getByRole('button', { name: 'Close', exact: true }).click()

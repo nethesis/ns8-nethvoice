@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { mockUserPhonesApi, mockUsersApi } from './users-data'
 
 test.describe('users for a read-only administrator', () => {
@@ -30,24 +31,22 @@ test.describe('users for a read-only administrator', () => {
     await expect(page.getByRole('menuitem', { name: 'Export users to CSV' })).toBeVisible()
   })
 
-  test('opens the details of a user with every field disabled', async ({ page, mockApi }) => {
+  test('opens the details of a user with every value readable', async ({ page, mockApi }) => {
     mockUsersApi(mockApi)
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Details a.miller' }).click()
 
     const drawer = page.getByRole('dialog', { name: 'Details of a.miller' })
     await expect(drawer.getByRole('textbox', { name: 'Extension' })).toHaveValue('300')
-    await expect(drawer.getByRole('textbox', { name: 'Extension' })).toBeDisabled()
-    await expect(drawer.getByRole('textbox', { name: 'First name' })).toBeDisabled()
-    await expect(drawer.getByRole('textbox', { name: 'Mobile number' })).toBeDisabled()
-    await expect(drawer.getByRole('combobox', { name: 'Profile' })).toBeDisabled()
-    await expect(drawer.getByTestId('user-status-toggle').getByRole('checkbox')).toBeDisabled()
-    await expect(drawer.getByRole('checkbox', { name: 'Enabled' }).last()).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Extension' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'First name' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Mobile number' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Status' })).toHaveValue('Enabled')
+    await expect(drawer.getByRole('textbox', { name: 'Voicemail' })).toHaveValue('Enabled')
+    await expect(drawer.getByRole('textbox', { name: 'Profile' })).not.toHaveValue('')
     await expect(drawer.getByRole('textbox', { name: 'Groups' })).toHaveValue('Sales')
-    await expect(drawer.getByRole('textbox', { name: 'Groups' })).toBeDisabled()
     await expect(drawer.getByRole('textbox', { name: 'Devices' })).toHaveValue('Web phone')
-    await expect(drawer.getByRole('textbox', { name: 'Devices' })).toBeDisabled()
-    await expect(drawer.getByTestId('user-phone-row').getByRole('combobox')).toBeDisabled()
+    await expect(drawer.getByTestId('user-phone-row').getByRole('textbox')).not.toBeEditable()
     await expect(drawer.getByTestId('user-status-helper')).toHaveCount(0)
     for (const name of [/^Remove/, /^Select all/, /^Deselect all/, 'Add phone']) {
       await expect(drawer.getByRole('button', { name })).toHaveCount(0)
@@ -56,6 +55,12 @@ test.describe('users for a read-only administrator', () => {
     await expect(drawer.getByRole('button', { name: /^Remove group from/ })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+    const phonesInfo = drawer.getByTestId('user-phones-info')
+    await drawer.getByRole('textbox', { name: 'Devices' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(phonesInfo).toBeFocused()
+    await expect(phonesInfo).toHaveAccessibleName(/^A user can have up to \d+ devices/)
+    await expectReadableDetails(page, drawer)
     await drawer.getByRole('button', { name: 'Close', exact: true }).last().click()
     await expect(drawer).toBeHidden()
   })

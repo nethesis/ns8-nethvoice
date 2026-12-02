@@ -102,7 +102,7 @@ const title = computed(() => {
     case 'edit':
       return t('integrations.cards.edit_template')
     case 'view':
-      return t('integrations.cards.view_template', { name: currentTemplate?.name ?? '' })
+      return t('common.details_of', { name: currentTemplate?.name ?? '' })
     default:
       return t('integrations.cards.create_template')
   }

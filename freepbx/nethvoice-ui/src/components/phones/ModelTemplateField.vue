@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NeButton, NeCombobox, type NeComboboxOption } from '@nethesis/vue-components'
+import { NeButton, NeCombobox, NeTextInput, type NeComboboxOption } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleArrowUp } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
@@ -14,7 +14,7 @@ import ImportTemplateDrawer from './ImportTemplateDrawer.vue'
 import type { PhoneTemplate } from '@/lib/phones/templates'
 import { usePhoneModels } from '@/queries/phones/models'
 import { usePhoneTemplates, useStandardTemplate } from '@/queries/phones/templates'
-import { usePermissions } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 
 const {
   label,
@@ -30,6 +30,7 @@ const model = defineModel<string>({ required: true })
 
 const { t } = useI18n()
 const { isSuperadmin } = usePermissions()
+const readOnly = useSectionReadOnly('phones')
 const { state, refetch } = usePhoneTemplates()
 const { state: modelsState } = usePhoneModels()
 const initialValue = model.value
@@ -72,7 +73,14 @@ function onImported(template: PhoneTemplate) {
 
 <template>
   <div class="flex flex-col gap-4">
+    <NeTextInput
+      v-if="readOnly"
+      :model-value="options.find((option) => option.id === model)?.label ?? model"
+      :label="label"
+      readonly
+    />
     <NeCombobox
+      v-else
       v-model="model"
       :label="label"
       :options="options"

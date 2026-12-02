@@ -7,6 +7,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NeCombobox } from '@nethesis/vue-components'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import type { Focusable } from '@/lib/common'
 import {
   type FieldOption,
@@ -24,6 +25,7 @@ const {
   withOwner,
   issues = {},
   disabled = false,
+  readOnly = false,
 } = defineProps<{
   columns: string[]
   mapping: Record<string, string>
@@ -31,6 +33,7 @@ const {
   withOwner: boolean
   issues?: FieldIssues
   disabled?: boolean
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ change: [column: string, field: string] }>()
@@ -71,6 +74,13 @@ function haveSameOptions(a: FieldOption[], b: FieldOption[]): boolean {
   )
 }
 
+function mappedLabel(column: string): string {
+  const field = mapping[column]
+  return field && field !== NOT_IMPORTED
+    ? fieldLabel(field)
+    : t('integrations.phonebook.not_imported')
+}
+
 function setRef(column: string, element: unknown) {
   if (element) {
     comboboxRefs.set(column, element as Focusable)
@@ -97,7 +107,15 @@ defineExpose({ focusFirstInvalid, focusFirst, focusColumn })
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div v-if="readOnly" class="flex flex-col gap-6">
+    <ReadOnlyField
+      v-for="column in mappingColumns"
+      :key="column"
+      :value="mappedLabel(column)"
+      :label="column"
+    />
+  </div>
+  <div v-else class="flex flex-col gap-6">
     <NeCombobox
       v-for="column in mappingColumns"
       :key="column"

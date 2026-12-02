@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   MODEL_VARIABLES,
   mockPhonesApi,
@@ -681,11 +682,17 @@ test.describe('physical phones: models', () => {
     await expect(page.getByRole('button', { name: 'Reset to original settings' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Display and ringtone' }).click()
-    await expect(page.getByRole('combobox', { name: 'Ringtone' })).toBeDisabled()
-    await expect(page.getByRole('combobox', { name: 'Ringtone' })).toHaveValue(/2/)
+    await expect(page.getByRole('textbox', { name: 'Ringtone' })).not.toBeEditable()
+    await expect(page.getByRole('textbox', { name: 'Ringtone' })).toHaveValue(/2/)
     await page.getByRole('button', { name: 'Preferences' }).click()
-    await expect(page.getByRole('textbox', { name: 'NTP server address' })).toBeDisabled()
+    await expect(page.getByRole('textbox', { name: 'NTP server address' })).not.toBeEditable()
     await expect(page.getByText('Upload firmware', { exact: true })).toHaveCount(0)
+    const form = page.locator('form')
+    const collapsed = form.locator('button[aria-expanded="false"]')
+    while ((await collapsed.count()) > 0) {
+      await collapsed.first().click()
+    }
+    await expectReadableDetails(page, form)
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/models/:id`)).toEqual([])
   })
 })

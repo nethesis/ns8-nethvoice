@@ -17,8 +17,10 @@ import {
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowRightArrowLeft, faCircleCheck } from '@fortawesome/free-solid-svg-icons'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import type { Focusable } from '@/lib/common'
 import {
   buildDbConnectionPayload,
@@ -51,7 +53,7 @@ const {
   isShown = false,
   currentConnection = undefined,
   usedBy = [],
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   currentConnection: DbConnection | undefined
@@ -86,6 +88,11 @@ const SERVER_FIELDS: Record<string, keyof DbConnectionForm> = {
 
 useFocusReturn(() => isShown)
 
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
+
 const nameRef = useTemplateRef<Focusable>('nameRef')
 const typeRef = useTemplateRef<Focusable>('typeRef')
 const hostRef = useTemplateRef<Focusable>('hostRef')
@@ -111,7 +118,16 @@ const passwordHelper = computed(() => {
     : t('integrations.password_server_changed_helper')
 })
 
-const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(
+  () => !readOnly.value && JSON.stringify(form.value) !== initialSnapshot.value,
+)
+
+const typeLabel = computed(
+  () =>
+    typeOptions.value.find((option) => option.id === form.value.type)?.label ||
+    form.value.type ||
+    t('common.none'),
+)
 
 const typeOptions = computed(() =>
   (typesState.value.data ?? []).map((type) => ({ id: type.id, label: type.label })),
@@ -293,7 +309,7 @@ function discardChanges() {
 }
 
 async function save() {
-  if (readOnly) {
+  if (readOnly.value) {
     return
   }
   saveReset()
@@ -325,7 +341,7 @@ async function save() {
     @close="requestClose"
   >
     <form novalidate @submit.prevent="save">
-      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+      <fieldset class="flex min-w-0 flex-col gap-6">
         <p v-if="currentConnection && usedBy.length" class="text-tertiary-neutral text-sm">
           {{ usedByText }}
         </p>
@@ -340,17 +356,24 @@ async function save() {
               ? t(validationIssues.name, { max: DB_CONNECTION_MAX_LENGTHS.name })
               : ''
           "
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
           @blur="form.name = form.name.trim()"
         />
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="typeLabel"
+          :label="t('integrations.cards.database_type')"
+        />
         <NeCombobox
+          v-else
           ref="typeRef"
           v-model="form.type"
           :label="t('integrations.cards.database_type')"
           :options="typeOptions"
           :placeholder="t('ne_combobox.choose')"
           :invalid-message="validationIssues.type ? t(validationIssues.type) : ''"
-          :disabled="busy || readOnly || typesState.status === 'pending'"
+          :disabled="busy || typesState.status === 'pending'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"
@@ -375,7 +398,8 @@ async function save() {
               ? t(validationIssues.host, { max: DB_CONNECTION_MAX_LENGTHS.host })
               : ''
           "
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
           @blur="form.host = form.host.trim()"
         />
         <NeTextInput
@@ -389,10 +413,11 @@ async function save() {
           "
           :helper-text="readOnly ? '' : portHelper"
           inputmode="numeric"
-          optional
+          :optional="!readOnly"
           :optional-label="t('common.optional')"
           :invalid-message="validationIssues.port ? t(validationIssues.port, PORT_RANGE) : ''"
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
           @blur="form.port = form.port.trim()"
         />
         <NeTextInput
@@ -405,7 +430,8 @@ async function save() {
               ? t(validationIssues.user, { max: DB_CONNECTION_MAX_LENGTHS.user })
               : ''
           "
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
           @blur="form.user = form.user.trim()"
         />
         <NeTextInput

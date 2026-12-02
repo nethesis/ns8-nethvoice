@@ -128,3 +128,26 @@ describe('buildUserOptionGroups', () => {
     ])
   })
 })
+
+describe('large selections', () => {
+  it('should handle thousands of users and dozens of groups quickly', () => {
+    const users = Array.from({ length: 5000 }, (_, index) => user(index, `user${index}`))
+    const groups: Group[] = Array.from({ length: 50 }, (_, index) => ({
+      id: index,
+      name: `Group ${index}`,
+      userIds: users.filter((_, position) => position % 2 === index % 2).map((item) => item.id),
+    }))
+    const options = users.map((item, index) => option(item.username, index % 100 === 0))
+    const start = performance.now()
+
+    const optionGroups = buildUserOptionGroups(groups, users)
+    const selected = groupsWithSelectedOptions(optionGroups, options, options)
+    const added = addGroupOptions([], options, optionGroups[0]!)
+    const removed = removeGroupOptions(options, options, optionGroups[1]!)
+
+    expect(performance.now() - start).toBeLessThan(1000)
+    expect(selected).toHaveLength(50)
+    expect(added).toMatchObject({ added: 2450, eligible: 2450, skipped: 50 })
+    expect(removed.removed).toBe(2500)
+  })
+})

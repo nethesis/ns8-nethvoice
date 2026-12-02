@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { ISDN_GATEWAY, mockTrunksApi } from './trunks-data'
 
 test.describe('trunks: physical', () => {
@@ -486,6 +487,9 @@ test.describe('trunks: physical', () => {
         'These outbound routes use only this trunk and will no longer be able to make calls: Emergency.',
       ),
     ).toBeVisible()
+    await page
+      .getByRole('textbox', { name: "Type 'Patton TRINITY ISDN 2 Porte' to confirm" })
+      .fill('Patton TRINITY ISDN 2 Porte')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(
@@ -528,6 +532,7 @@ test.describe('trunks: physical', () => {
 
     await page.getByRole('button', { name: /Open the menu of Patton/ }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('delete-confirmation-input').fill('Patton TRINITY ISDN 2 Porte')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(
       page.getByText('Physical trunk Patton TRINITY ISDN 2 Porte has been deleted.'),
@@ -546,6 +551,7 @@ test.describe('trunks: physical', () => {
 
     await page.getByRole('button', { name: /Open the menu of Patton/ }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('delete-confirmation-input').fill('Patton TRINITY ISDN 2 Porte')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Cannot delete the trunk')).toBeVisible()
@@ -641,9 +647,16 @@ test.describe('trunks: physical, read-only access', () => {
     await expect(drawer.getByRole('textbox', { name: 'MAC address' })).toHaveValue(
       '00:A0:BA:0B:1C:DD',
     )
-    await expect(drawer.getByRole('textbox', { name: 'MAC address' })).toBeDisabled()
-    await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).toBeDisabled()
-    await expect(drawer.getByRole('combobox', { name: 'Model' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'MAC address' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Manufacturer' })).toHaveValue('Patton')
+    await expect(drawer.getByRole('textbox', { name: 'Model' })).toHaveValue(
+      'TRINITY ISDN 2 Porte (TRI_ISDN_2)',
+    )
+    await expect(drawer.getByRole('textbox', { name: 'ISDN port mode' })).toHaveValue(
+      'Point-to-multipoint',
+    )
+    await expectReadableDetails(page, drawer)
     await expect(
       drawer.getByText('To use another model, delete the trunk and create it again'),
     ).toHaveCount(0)
@@ -651,6 +664,49 @@ test.describe('trunks: physical, read-only access', () => {
     await drawer.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(drawer).toBeHidden()
     expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(0)
+  })
+
+  test('keeps an open edit drawer when the access becomes read-only', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['trunks'], 'operator')
+    mockTrunksApi(mockApi)
+    mockApi.on('PUT', '/freepbx/rest/devices/gateways/:id', {
+      status: 403,
+      json: { title: 'Forbidden' },
+    })
+    await page.clock.install()
+    await page.goto('./trunks/physical')
+
+    await page.getByRole('button', { name: /Open the menu of Grandstream/ }).click()
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit physical trunk' })
+    await drawer.getByRole('textbox', { name: 'Device IP address' }).fill('192.168.10.99')
+
+    mockPermissions(mockApi, ['trunks'], 'operator', ['trunks'])
+    await page.clock.runFor(61_000)
+    const calls = mockApi.callsTo('GET', '/freepbx/rest/me').length
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect
+      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/me').length)
+      .toBeGreaterThan(calls)
+    await expect(page.getByTestId('read-only-notice')).toBeVisible()
+
+    await expect(drawer.getByRole('heading', { name: 'Edit physical trunk' })).toBeVisible()
+    await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).toHaveValue(
+      '192.168.10.99',
+    )
+    await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).toBeEditable()
+    await drawer.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(drawer.getByText('Cannot save the trunk')).toBeVisible()
+    expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(1)
+
+    await drawer.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(drawer).toBeHidden()
+    await page
+      .getByRole('row', { name: /Grandstream/ })
+      .getByRole('button', { name: /^Details/ })
+      .click()
+    await expect(page.getByRole('heading', { name: /^Details of Grandstream/ })).toBeVisible()
   })
 
   for (const colorScheme of ['light', 'dark'] as const) {

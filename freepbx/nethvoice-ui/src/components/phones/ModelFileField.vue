@@ -7,7 +7,12 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMutation, useQueryCache } from '@pinia/colada'
-import { NeCombobox, NeFileInput, NeInlineNotification } from '@nethesis/vue-components'
+import {
+  NeCombobox,
+  NeFileInput,
+  NeInlineNotification,
+  NeTextInput,
+} from '@nethesis/vue-components'
 import LoadError from '@/components/common/LoadError.vue'
 import {
   isValidPhoneFileName,
@@ -92,7 +97,14 @@ function onSelect(selected: File | File[] | null) {
 
 <template>
   <div class="flex flex-col gap-4">
+    <NeTextInput
+      v-if="readOnly"
+      :model-value="options.find((option) => option.id === model)?.label ?? model"
+      :label="label"
+      readonly
+    />
     <NeCombobox
+      v-else
       v-model="model"
       :label="label"
       :options="options"

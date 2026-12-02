@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockPermissions, type MockRequest, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
 const b64 = (text: string) => Buffer.from(text, 'utf-8').toString('base64')
 
@@ -1365,7 +1366,7 @@ test.describe('integrations: customer cards', () => {
 
     await expect(cardsGrid(page).getByRole('row')).toHaveCount(3)
     await expect(page.getByRole('button', { name: 'Create template' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Show table' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Details table' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Edit table' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Open the menu of Open invoices' }).click()
@@ -1463,13 +1464,15 @@ test.describe('integrations: customer cards', () => {
     await expect(templatesGrid(page).getByRole('row')).toHaveCount(4)
     await expect(page.getByRole('button', { name: 'Create template' })).toHaveCount(0)
     for (const name of ['table', 'invoices', 'notes']) {
-      await expect(templatesGrid(page).getByRole('button', { name: `Show ${name}` })).toBeVisible()
+      await expect(
+        templatesGrid(page).getByRole('button', { name: `Details ${name}` }),
+      ).toBeVisible()
       await expect(templatesGrid(page).getByRole('button', { name: `Edit ${name}` })).toHaveCount(0)
       await expect(page.getByRole('button', { name: `Open the menu of ${name}` })).toHaveCount(0)
     }
 
-    await templatesGrid(page).getByRole('button', { name: 'Show invoices' }).click()
-    await expect(drawer(page).getByRole('heading', { name: 'Template invoices' })).toBeVisible()
+    await templatesGrid(page).getByRole('button', { name: 'Details invoices' }).click()
+    await expect(drawer(page).getByRole('heading', { name: 'Details of invoices' })).toBeVisible()
     await expect(
       drawer(page).getByText('Only the superadmin can change the templates.'),
     ).toBeVisible()
@@ -1482,8 +1485,8 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('button', { name: 'Close', exact: true }).click()
     await expect(drawer(page)).toBeHidden()
 
-    await templatesGrid(page).getByRole('button', { name: 'Show table' }).click()
-    await expect(drawer(page).getByRole('heading', { name: 'Template table' })).toBeVisible()
+    await templatesGrid(page).getByRole('button', { name: 'Details table' }).click()
+    await expect(drawer(page).getByRole('heading', { name: 'Details of table' })).toBeVisible()
     await expect(drawer(page).getByRole('combobox', { name: 'Color' })).toHaveCount(0)
     await expect(drawer(page).getByRole('textbox', { name: 'Code' })).toHaveValue(TABLE_CODE)
     await expect(drawer(page).getByRole('textbox', { name: 'Code' })).not.toBeEditable()
@@ -1727,7 +1730,7 @@ test.describe('integrations: customer cards', () => {
       await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Details Open invoices' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Details crm' })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Show table' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Details table' })).toBeVisible()
       expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(0)
     })
 
@@ -1737,18 +1740,19 @@ test.describe('integrations: customer cards', () => {
 
       const details = page.getByRole('dialog', { name: 'Details of Open invoices' })
       await expect(details.getByRole('textbox', { name: 'Name' })).toHaveValue('Open invoices')
-      await expect(details.getByRole('textbox', { name: 'Name' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: 'Name' })).not.toBeEditable()
       await expect(details.getByRole('textbox', { name: 'Profiles' })).toHaveValue('Standard')
-      await expect(details.getByRole('textbox', { name: 'Profiles' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: 'Profiles' })).not.toBeEditable()
       await expect(details.getByRole('button', { name: /^Remove / })).toHaveCount(0)
-      await expect(details.getByRole('combobox', { name: 'Template' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: 'Template' })).toHaveValue('invoices')
       await expect(details.getByText('Only the superadmin can change the query')).toHaveCount(0)
       await expect(details.getByRole('textbox', { name: /^Query/ })).toHaveValue(
         'SELECT * FROM invoices',
       )
-      await expect(details.getByRole('textbox', { name: /^Query/ })).toBeDisabled()
-      await expect(details.getByRole('combobox', { name: 'Database' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: /^Query/ })).not.toBeEditable()
+      await expect(details.getByRole('textbox', { name: 'Database' })).toHaveValue('crm')
       await expect(details.getByRole('button', { name: 'Show preview' })).toHaveCount(0)
+      await expectReadableDetails(page, details)
       await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
       await expect(details.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
       await details.getByRole('button', { name: 'Close', exact: true }).click()
@@ -1764,13 +1768,14 @@ test.describe('integrations: customer cards', () => {
 
       const details = page.getByRole('dialog', { name: 'Details of crm' })
       await expect(details.getByRole('textbox', { name: 'Address' })).toHaveValue('crm.example.com')
-      await expect(details.getByRole('textbox', { name: 'Address' })).toBeDisabled()
-      await expect(details.getByRole('textbox', { name: /^Port/ })).toBeDisabled()
-      await expect(details.getByRole('textbox', { name: 'Username' })).toBeDisabled()
-      await expect(details.getByRole('combobox', { name: 'Type' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: 'Address' })).not.toBeEditable()
+      await expect(details.getByRole('textbox', { name: /^Port/ })).not.toBeEditable()
+      await expect(details.getByRole('textbox', { name: 'Username' })).not.toBeEditable()
+      await expect(details.getByRole('textbox', { name: 'Type' })).toHaveValue('PostgreSQL')
       await expect(details.getByText(/^Leave empty to use the default port/)).toHaveCount(0)
       await expect(details.getByLabel('Password')).toHaveCount(0)
       await expect(details.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
+      await expectReadableDetails(page, details)
       await details.getByRole('button', { name: 'Close', exact: true }).click()
       await expect(details).toBeHidden()
     })

@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { PBX_USERS } from './groups-data'
 import { PROFILES, rawProfile } from './profiles-data'
 
@@ -65,15 +66,19 @@ test.describe('profiles', () => {
 
     await card(page, 2).getByRole('button', { name: 'Details Standard' }).click()
     const drawer = page.getByRole('dialog', { name: 'Details of Standard' })
-    await expect(drawer.getByRole('textbox', { name: 'Assign users' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Assign users' })).not.toBeEditable()
     await expect(drawer.getByRole('combobox', { name: 'Assign users' })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Select all/ })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Add group to/ })).toHaveCount(0)
-    await expect(drawer.getByRole('checkbox').first()).toBeVisible()
-    for (const toggle of await drawer.getByRole('checkbox').all()) {
-      await expect(toggle).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Status' }).first()).toHaveValue(
+      /^(Enabled|Disabled)$/,
+    )
+    const collapsed = drawer.locator('button[aria-expanded="false"]')
+    while ((await collapsed.count()) > 0) {
+      await collapsed.first().click()
     }
+    await expectReadableDetails(page, drawer)
     await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await drawer.getByRole('button', { name: 'Close', exact: true }).last().click()
     await expect(drawer).toBeHidden()
@@ -350,7 +355,7 @@ test.describe('profiles', () => {
     mockProfiles(mockApi)
     await page.goto('./users/profiles')
 
-    await expect(page.getByRole('button', { name: 'Clear filter' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toBeEnabled()
     await card(page, 2).getByRole('button', { name: 'Edit Standard' }).click()
     await page.keyboard.press('Escape')
     await expect(drawerHeading(page, 'Edit Standard profile')).toBeHidden()

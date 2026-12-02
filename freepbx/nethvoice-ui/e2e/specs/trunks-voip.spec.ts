@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   AI_AGENT_TRUNK,
   BACKUP_TRUNK,
@@ -476,6 +477,7 @@ test.describe('trunks: VoIP', () => {
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('delete-confirmation-input').fill('backup_trunk')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(page.getByText('VoIP trunk backup_trunk has been deleted.')).toBeVisible()
     await expect.poll(() => mockApi.callsTo('GET', livePath).length).toBeGreaterThan(afterEdit)
@@ -698,6 +700,7 @@ test.describe('trunks: VoIP', () => {
         'The trunk will be removed from these outbound routes, which will keep using their other trunks: National.',
       ),
     ).toBeVisible()
+    await page.getByRole('textbox', { name: "Type 'backup_trunk' to confirm" }).fill('backup_trunk')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('VoIP trunk backup_trunk has been deleted.')).toBeVisible()
@@ -713,6 +716,7 @@ test.describe('trunks: VoIP', () => {
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('delete-confirmation-input').fill('backup_trunk')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Cannot delete the trunk')).toBeVisible()
@@ -859,18 +863,23 @@ test.describe('trunks: VoIP, read-only access', () => {
     await main.getByRole('button', { name: 'Details main_trunk' }).click()
     const drawer = page.getByRole('dialog', { name: 'Details of main_trunk' })
     await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveValue('account_98765')
-    await expect(drawer.getByRole('textbox', { name: 'Phone number' })).toBeDisabled()
-    await expect(drawer.getByRole('textbox', { name: 'Username' })).toBeDisabled()
-    await expect(drawer.getByRole('textbox', { name: 'Allowed codecs' })).toBeDisabled()
+    await expect(drawer.getByRole('textbox', { name: 'Phone number' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Username' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Allowed codecs' })).not.toBeEditable()
+    await expect(drawer.getByRole('textbox', { name: 'Trunk name' })).toHaveValue('main_trunk')
     await expect(drawer.getByRole('combobox', { name: 'Allowed codecs' })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
     await expect(drawer.getByText('Enter the username given by the provider.')).toHaveCount(0)
     await expect(
       drawer.getByText('The provider of an existing trunk cannot be changed.'),
     ).toHaveCount(0)
-    await expect(
-      drawer.getByRole('group', { name: 'Force codec' }).getByRole('checkbox'),
-    ).toBeDisabled()
+    const forceCodec = drawer.getByRole('textbox', { name: 'Force codec' })
+    await expect(forceCodec).toHaveValue(/^(Enabled|Disabled)$/)
+    const about = drawer.getByRole('button', { name: 'About Force codec' })
+    await forceCodec.focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(about).toBeFocused()
+    await expectReadableDetails(page, drawer)
     await expect(drawer.getByLabel('Password', { exact: true })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
