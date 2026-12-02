@@ -446,24 +446,24 @@ def run_environment_script(path, environment):
     sys.path.insert(0, str(ROOT / 'pypkg'))
     try:
         import video_gateway
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, environment, clear=True), \
+                mock.patch('sys.stderr'):
+            Path(directory, 'passwords.env').write_text('')
+            previous = os.open('.', os.O_RDONLY)
+            os.chdir(directory)
+            try:
+                load_script(path.name, path, {'agent': agent, 'video_gateway': video_gateway})
+            finally:
+                os.fchdir(previous)
+                os.close(previous)
     finally:
         sys.path.pop(0)
-    with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, environment, clear=True), \
-            mock.patch('sys.stderr'):
-        Path(directory, 'passwords.env').write_text('')
-        previous = os.open('.', os.O_RDONLY)
-        os.chdir(directory)
-        try:
-            load_script(path.name, path, {'agent': agent, 'video_gateway': video_gateway})
-        finally:
-            os.fchdir(previous)
-            os.close(previous)
     return agent.env
 
 
 UPDATE_ENV = {'PROXY_IP': '127.0.0.1', 'PROXY_PORT': '5060', 'NETHCTI_SERVER_API_PORT': '20006',
               'NETHCTI_SERVER_WS_PORT': '20007'}
-INSTALL_ENV = {'TCP_PORTS_RANGE': '20000-20046', 'UDP_PORTS_RANGE': '30000-30999', 'MODULE_ID': 'nethvoice1'}
+INSTALL_ENV = {'TCP_PORTS_RANGE': '20000-20053', 'UDP_PORTS_RANGE': '30000-30999', 'MODULE_ID': 'nethvoice1'}
 
 
 class BrandingEnvironmentLifecycleTest(unittest.TestCase):

@@ -97,6 +97,7 @@ class AuthMiddleware implements MiddlewareInterface
                 ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions)
                 ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, nethvoiceReadOnlySections($user['sections'] ?? ''))
                 ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, ($user['nethvoice_managed'] ?? null) !== null ? 'domain_admin' : 'session')
+                ->withAttribute('nethvoice_admin', $username)
         );
     }
 

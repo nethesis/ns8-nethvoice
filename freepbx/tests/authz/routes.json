@@ -1292,6 +1292,144 @@
       "intent": "users",
       "callers": ["ui:users", "legacy"],
       "reason": "Disables the web phone for a user."
+    },
+    "GET /agents/access": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Returns the identity and CSRF envelope of the Agents UI for the signed-in administrator."
+    },
+    "GET /agents/catalog": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/destinations": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/profiles": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/profiles/{id}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/profiles": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "PUT /agents/profiles/{id}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/profiles/{id}/publish": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "DELETE /agents/profiles/{id}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/trunks": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/trunks/models": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/trunks/{id}/voices": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/trunks/{id}/configure-webhook": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/trunks": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "PUT /agents/trunks/{id}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "DELETE /agents/trunks/{id}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/synchronize": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/runs": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "POST /agents/runs/search": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/monitoring/summary": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/monitoring/health": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/runs/{id}/trace": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
+    },
+    "GET /agents/runs/{id}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token."
     }
   }
 }

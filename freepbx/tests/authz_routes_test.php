@@ -103,10 +103,22 @@ function routeInventory(string $modules): array {
     foreach (glob($modules . '/*.php') as $module) {
         $tokens = array_values(array_filter(token_get_all(file_get_contents($module)), fn($t) => !is_array($t) || !in_array($t[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
         foreach ($tokens as $i => $token) {
+            if (is_array($token) && $token[0] === T_VARIABLE && $token[1] === '$agentsRoute' && ($tokens[$i + 1] ?? null) === '(') {
+                $verb = $tokens[$i + 2] ?? null;
+                $pattern = $tokens[$i + 4] ?? null;
+                check(is_array($verb) && $verb[0] === T_CONSTANT_ENCAPSED_STRING && is_array($pattern) && $pattern[0] === T_CONSTANT_ENCAPSED_STRING, basename($module) . ': $agentsRoute registers a route whose method or pattern is not a string literal');
+                $key = strtoupper(substr($verb[1], 1, -1)) . ' /agents' . stripslashes(substr($pattern[1], 1, -1));
+                check(!isset($routes[$key]), "$key is registered twice");
+                $routes[$key] = basename($module);
+                continue;
+            }
             if (!is_array($token) || $token[0] !== T_VARIABLE || $token[1] !== '$app' || !is_array($tokens[$i + 1] ?? null) || $tokens[$i + 1][0] !== T_OBJECT_OPERATOR) {
                 continue;
             }
             $verb = strtolower($tokens[$i + 2][1] ?? '');
+            if ($verb === 'map' && basename($module) === 'agents.php' && implode('', array_map(fn($t) => is_array($t) ? $t[1] : $t, array_slice($tokens, $i + 3, 9))) === "([\$method],'/agents'.\$path,") {
+                continue;
+            }
             if (!in_array($verb, VERBS, true)) {
                 continue;
             }

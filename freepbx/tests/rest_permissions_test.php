@@ -216,6 +216,7 @@ $expectedSuperadminOnly = [
     'DELETE /cti/customer_card/template/{name}',
     'DELETE /outboundroutes/{route_id}/trunks/{id}',
     'GET /admins',
+    'GET /agents/access',
     'GET /configuration/allowexternalsips',
     'GET /configuration/externalip',
     'GET /configuration/localnetworks',

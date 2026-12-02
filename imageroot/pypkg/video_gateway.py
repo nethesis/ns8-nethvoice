@@ -51,30 +51,12 @@ def missing_port_vars(env):
     return [name for name in TCP_PORT_VARS + (UDP_PORT_VAR,) if not env.get(name)]
 
 
-def spare_tcp_ports(env):
-    """Ports of TCP_PORTS_RANGE that no variable of the instance uses."""
-    try:
-        first, last = (int(value) for value in env.get("TCP_PORTS_RANGE", "").split("-"))
-    except ValueError:
-        return []
-    used = {int(value) for value in env.values() if isinstance(value, str) and value.isdigit()}
-    return [port for port in range(first, last + 1) if port not in used]
-
-
 def allocate_missing_ports(agent, env, log):
     """Allocate the gateway ports missing from env, keeping every existing
     allocation of the instance (keep_existing=True). Return the new
     variables; never touch UDP_PORTS_RANGE nor the RTP/SIP variables."""
     allocated = {}
     tcp_missing = [name for name in TCP_PORT_VARS if not env.get(name)]
-    if tcp_missing:
-        spare = spare_tcp_ports(env)[:len(tcp_missing)]
-        for name, port in zip(tcp_missing, spare):
-            allocated[name] = str(port)
-            agent.set_env(name, allocated[name])
-        if spare:
-            log(f"Unused TCP ports of the instance reused for the video gateway: {', '.join(map(str, spare))}")
-        tcp_missing = tcp_missing[len(spare):]
     if tcp_missing:
         start, end = agent.allocate_ports(len(tcp_missing), "tcp", keep_existing=True)
         for offset, name in enumerate(tcp_missing):

@@ -29,7 +29,7 @@ $hangup = 'app-blackhole,hangup,1';
 $cases = ['empty' => '', 'zero' => 0, 'null' => null, 'missing' => null, 'deleted' => '999', 'valid' => '7'];
 foreach (['en', 'it'] as $language) {
     // Match the endpoint's translation parser, including its trailing semicolon handling.
-    $translation = substr(file_get_contents($directory . '/i18n/' . $language . '.js'), 0, -1);
+    $translation = rtrim(file_get_contents($directory . '/i18n/' . $language . '.js'), "; \t\r\n");
     $langArray = json_decode(explode('=', $translation, 2)[1], true, 512, JSON_THROW_ON_ERROR);
     foreach ($cases as $name => $recordingId) {
         FreePBX::$announcements = [[

@@ -1,0 +1,11 @@
+[Unit]
+Description=Voice agent monitoring retention schedule
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=15m
+FixedRandomDelay=true
+Persistent=true
+
+[Install]
+WantedBy=timers.target

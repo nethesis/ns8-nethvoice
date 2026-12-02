@@ -2,7 +2,72 @@
 
 Satellite is a Python application that creates a bridge between Asterisk PBX and Deepgram speech recognition services. It connects to Asterisk ARI (Asterisk REST Interface) and waits for channels to enter stasis. When a channel enters stasis with the application name "satellite", it creates a snoop channel and sends external media to its RTP server address. The RTP server distinguishes various channels from the UDP source port, captures the audio, and forwards it to Deepgram for real-time speech-to-text transcription. Transcription results are then published to an MQTT broker for further processing. If OpenAI API key is provided, it will be used to generate a summary of the transcriptions.
 
-https://github.com/nethesis/satellite
+The original project documentation is in [README.upstream.md](README.upstream.md).
+
+## Shared voice-agent runtime
+
+The NethVoice Satellite image runs `python main.py` in the existing
+`satellite.service` container. One event loop owns startup, signals and shutdown.
+The unit enables the voice-agent listener with `VOICE_AGENT_ENABLED=true`.
+Voice-agent routing stays in `voice_agent/`; optional transcription stays in
+`transcription.py`, `asterisk_bridge.py`, `mqtt_client.py` and `api.py`.
+Transcription and its HTTP API start when
+`SATELLITE_CALL_TRANSCRIPTION_ENABLED` or
+`SATELLITE_VOICEMAIL_TRANSCRIPTION_ENABLED` is `True` (case insensitive).
+Standalone deployments that omit both flags also start transcription and its API.
+
+The two HTTP apps keep their existing loopback ports and authentication. Only
+exact signed webhook paths on the voice-agent listener are forwarded publicly;
+transcription endpoints are not mounted on that listener. Each component retains
+its own ARI connection and Stasis application (`voice-agent` versus `ARI_APP`).
+Transcription startup and MQTT/ARI reconnection failures recover locally without
+restarting agent calls. Shutdown stops both listeners, cancels transcription
+connection/connector tasks, closes RTP streams and terminates/reaps per-request
+transcription workers. PostgreSQL startup work runs outside the shared event loop.
+The process no longer supervises or restarts component subprocesses. A fatal
+process failure still affects both components; systemd restarts the application.
+
+From the module root, run `BUILD_IMAGES=satellite bash build-images.sh` to build
+`nethvoice-satellite` from this directory. See the [voice agents guide](../docs/voice-agents.md) for configuration and routing.
+The module build and CI use the same
+checkout for Satellite and the FreePBX contracts. The published image follows the
+NethVoice module tag. The application runs as UID/GID 65532 with the existing
+service credentials and event volume.
+
+With the preview enabled, Satellite serves readiness even before the first
+agent is published. With the preview off, NS8 runs Satellite only when call or
+voicemail transcription is enabled. PostgreSQL can stay available for
+historical transcripts.
+
+Configuration and Integrations saves queue a background apply. The reconciler
+reads the desired settings, provisions the runtime accounts and waits for
+active work to drain before replacing a running Satellite. Integrations
+reports whether the apply is pending, applied or failed.
+
+Upgrades disable and remove the former `voice-agent` container while retaining
+its event volume. The `:U` mount repairs legacy volume ownership for UID 65532;
+`:Z` preserves its private SELinux label. Credentials are filtered into
+`satellite.env`, without unrelated module secrets.
+
+## Update the voice-agent dependency lock
+
+Renovate tracks `requirements-agent.lock`. When a version changes, regenerate
+the checked-in artifact hashes from PyPI before merging the update. Run these
+commands from this directory.
+
+```sh
+uv pip compile --index-url https://pypi.org/simple --python-version 3.12 \
+  --no-deps --generate-hashes --no-annotate --no-header \
+  requirements-agent.lock -o requirements-agent.hashes.txt
+python3 tools/verify-agent-lock.py
+```
+
+CI and both image builds verify that the lock files agree and install
+voice-agent wheels with their checked-in hashes. The combined image then
+resolves transcription dependencies under the same version constraints.
+
+Satellite gets OS security updates by refreshing the pinned Python base image
+through Renovate and rebuilding the images with the updated digest.
 
 ## Voicemail transcription
 

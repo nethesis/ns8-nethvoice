@@ -1,0 +1,35 @@
+--- a/views/entries.php
++++ b/views/entries.php
+@@ -67,6 +67,8 @@
+ 
+ $ret = '';
+ $ret .= $table->generate();
++$ret .= '<template id="ivr_new_destination">' . drawselects('', 'DESTID', $restrict_mods, false)
++	. form_hidden('entries[goto][]', '') . '</template>';
+ $ret .= '<a class="IVREntries" href="#" id="add_entrie"><i class="fa fa-plus"></i>'._('Add Another Entry').'</a>';
+ 
+ 
+--- a/assets/js/ivr.js
++++ b/assets/js/ivr.js
+@@ -67,9 +67,16 @@
+ 	$('#add_entrie').click(function(e){
+ 		e.preventDefault();
+-		// we get this each time in case a popOver has updated the array
+-		new_entrie = '<tr>' + $('#gotoDESTID').parents('tr').html() + '</tr>';
+-		id = new Date().getTime();//must be cached, as we have many replaces to do and the time can shift
+-		thisrow = $('#ivr_entries > tbody:last').find('tr:last').after(new_entrie.replace(/DESTID/g, id));
+-		$('.destdropdown2', $(thisrow).next()).addClass('d-none');
++		var entry = $('#gotoDESTID').closest('tr').clone();
++		var destination = $(document.getElementById('ivr_new_destination').content.cloneNode(true));
++		// Reuse popover updates only for categories available in a fresh selector.
++		destination.find('.destdropdown2').each(function() {
++			var current = document.getElementById(this.id);
++			if (current) {
++				$(this).empty().append($(current).children('option').clone().removeAttr('selected'));
++			}
++		});
++		entry.children('td').eq(1).empty().append(destination);
++		var id = Date.now();
++		$('#ivr_entries > tbody:last').append('<tr>' + entry.html().replace(/DESTID/g, id) + '</tr>');
+ 		bind_dests_double_selects();
+ 	});
