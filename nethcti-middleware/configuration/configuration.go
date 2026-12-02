@@ -51,6 +51,11 @@ type Configuration struct {
 	SatellitePgSQLHost     string `json:"satellite_pgsql_host"`
 	SatellitePgSQLPort     string `json:"satellite_pgsql_port"`
 
+	// Satellite HTTP API Configuration for text to speech
+	SatelliteHTTPHost string `json:"satellite_http_host"`
+	SatelliteHTTPPort string `json:"satellite_http_port"`
+	SatelliteAPIToken string `json:"-"`
+
 	// Super Admin Configuration
 	SuperAdminToken string `json:"super_admin_token"`
 	// SuperAdminTokenGenerated is set when the token is not shared through the
@@ -314,6 +319,22 @@ func Init() {
 		Config.SatellitePgSQLDB = "satellite"
 		logs.Log("[WARN][ENV] SATELLITE_PGSQL_DB not set; defaulting to 'satellite'")
 	}
+
+	// Satellite HTTP API settings (text to speech)
+	if os.Getenv("SATELLITE_HTTP_HOST") != "" {
+		Config.SatelliteHTTPHost = os.Getenv("SATELLITE_HTTP_HOST")
+	} else {
+		Config.SatelliteHTTPHost = "127.0.0.1"
+	}
+
+	if os.Getenv("SATELLITE_HTTP_PORT") != "" {
+		Config.SatelliteHTTPPort = os.Getenv("SATELLITE_HTTP_PORT")
+	} else {
+		Config.SatelliteHTTPPort = "8080"
+		logs.Log("[WARN][ENV] SATELLITE_HTTP_PORT not set; defaulting to 8080")
+	}
+
+	Config.SatelliteAPIToken = os.Getenv("SATELLITE_API_TOKEN")
 
 	// Load or generate super admin token from environment variable or file
 	if os.Getenv("NETHVOICE_MIDDLEWARE_SUPER_ADMIN_TOKEN") != "" {

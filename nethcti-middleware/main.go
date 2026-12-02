@@ -190,6 +190,10 @@ func createRouter() *gin.Engine {
 		api.PUT("/summary/:uniqueid", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.UpdateSummaryByUniqueID)
 		api.POST("/summary/watch", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.WatchCallSummary)
 
+		// Text to speech
+		api.GET("/tts/voices", middleware.RequireCapabilities("nethvoice_cti.text_to_speech"), methods.GetTTSVoices)
+		api.POST("/tts/generate", middleware.BodyLimit(64<<10), middleware.RequireCapabilities("nethvoice_cti.text_to_speech"), methods.GenerateTTS)
+
 		// 2FA
 		api.POST("/2fa/disable", methods.Disable2FA)
 		api.POST("/2fa/verify-otp", middleware.BodyLimit(32<<10), methods.VerifyOTP)
