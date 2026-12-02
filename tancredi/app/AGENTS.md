@@ -65,6 +65,7 @@ Tancredi is a file-backed IP phone provisioning engine. Runtime code is in `publ
 * Pattern files are merged from every `data/patterns.d/*.ini`; first matching regex wins. A small regex change can reroute an entire vendor family.
 * Runtime filters are PHP callables instantiated by class name from config and invoked on the full scope array immediately before rendering.
 * Variable reference docs are generated from TSV data, not hand-maintained prose.
+* XML templates (Snom, Gigaset, Sangoma) wrap their body in `{% autoescape %}`, which does not reach what a macro prints: macros that print display names or key labels escape them with `replace({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})`, and `test/xml-label-rendering.php` checks it.
 
 ## High-risk areas / invariants
 

@@ -17,7 +17,7 @@ function check($condition, $message) {
     if (!$condition) { throw new RuntimeException($message); }
 }
 
-foreach (['*', 'cdr;*', 'nethvoice:superadmin', 'nethvoice:phones', 'nethvoice:users', 'cdr; nethvoice:users ;nethvoice:bogus', 'nethvoice:dashboard;nethvoice:phones'] as $sections) {
+foreach (['*', 'cdr;*', 'nethvoice:superadmin', 'nethvoice:phones', 'nethvoice:users', 'nethvoice:phones:read', 'nethvoice:users:read', 'cdr; nethvoice:users ;nethvoice:bogus', 'nethvoice:dashboard;nethvoice:phones'] as $sections) {
     check(NethVoiceAuth::isPhonesAdministrator($sections), "$sections must reach Tancredi");
 }
 foreach (['', null, 'cdr*', 'nethvoice:*', 'nethvoice:dashboard', 'nethvoice:trunks;nethvoice:settings', 'cdr;queues', 'nethvoice:phonesx', 'xnethvoice:phones', 'NETHVOICE:PHONES'] as $sections) {
@@ -37,9 +37,11 @@ const USERS = [
     'userer' => 'nethvoice:users',
     'dash' => 'nethvoice:dashboard',
     'localphoner' => 'nethvoice:phones',
+    'phonereader' => 'nethvoice:phones:read',
+    'userreader' => 'nethvoice:users:read',
 ];
 
-const MANAGED = ['phoner', 'userer', 'dash'];
+const MANAGED = ['phoner', 'userer', 'dash', 'phonereader', 'userreader'];
 
 class TestAuth extends NethVoiceAuth
 {
@@ -81,7 +83,7 @@ function request($factory, $user, $method, $path, $secret = null, $body = null, 
     return $request;
 }
 
-$phone = '{"mac":"AC-CD-EF-01-02-03","tok1":"t1","tok2":"t2","variables":{"account_password_1":"sip-1","account_password_12":"sip-12","account_username_1":"201","adminpw":"web-admin","userpw":"web-user","ldap_password":"ldap-secret","nested":{"account_password_3":"sip-3"},"url":"https://pbx/a"},"model_url":"/tancredi/api/v1/models/fanvil-X5","provisioning_url1":"https://pbx/provisioning/t1/x.cfg","provisioning_url2":"https://pbx/provisioning/t2/x.cfg"}';
+$phone = '{"mac":"AC-CD-EF-01-02-03","tok1":"t1","tok2":"t2","variables":{"account_password_1":"sip-1","account_password_12":"sip-12","account_username_1":"201","adminpw":"web-admin","userpw":"web-user","door_rtsp_password":"rtsp-secret","door_dtmf_code":"*91","door_dtmf_code_2":"*92","ldap_password":"ldap-secret","nested":{"account_password_3":"sip-3"},"url":"https://pbx/a"},"model_url":"/tancredi/api/v1/models/fanvil-X5","provisioning_url1":"https://pbx/provisioning/t1/x.cfg","provisioning_url2":"https://pbx/provisioning/t2/x.cfg"}';
 $list = '[{"name":"fanvil-X5","variables":{"account_password_1":"m","ldap_server":"x"}},{"name":"empty","variables":{}}]';
 
 foreach (['admin', 'boss'] as $user) {
@@ -117,6 +119,7 @@ check((string) $response->getBody() === 'binary account_password_1', 'a non JSON
 $data = json_decode((string) $auth->process(request($factory, 'phoner', 'GET', '/phones/AC-CD-EF-01-02-03'), new FixedHandler($phone))->getBody(), true);
 check($data['variables']['adminpw'] === 'web-admin' && $data['variables']['userpw'] === 'web-user', 'the phones section lost the phone web passwords');
 check(!array_intersect(['tok1', 'tok2', 'provisioning_url1', 'provisioning_url2'], array_keys($data)), 'the phones section received the provisioning tokens or URLs');
+check($data['variables']['door_rtsp_password'] === 'rtsp-secret' && $data['variables']['door_dtmf_code'] === '*91' && $data['variables']['door_dtmf_code_2'] === '*92', 'the phones section lost the door phone secrets');
 foreach (['/phones/AC-CD-EF-01-02-03?inherit=1', '/phones', '/phones/AC-CD-EF-01-02-03'] as $path) {
     $body = (string) $auth->process(request($factory, 'phoner', 'GET', $path), new FixedHandler(str_starts_with($path, '/phones/') ? $phone : '[' . $phone . ']'))->getBody();
     check(!preg_match('/tok1|tok2|provisioning_url|"t1"|"t2"|\/provisioning\//', $body), "the phones section received a provisioning token or URL from $path: $body");
@@ -125,6 +128,35 @@ $body = (string) $auth->process(request($factory, 'userer', 'GET', '/phones'), n
 check(!preg_match('/adminpw|userpw|web-admin|web-user|tok1|tok2|provisioning_url|"t1"|"t2"/', $body), "the users section received the phone web passwords or provisioning tokens: $body");
 $body = (string) $auth->process(request($factory, 'userer', 'GET', '/phones'), new FixedHandler('[' . $phone . ']'))->getBody();
 check(!str_contains($body, 'web-admin') && !str_contains($body, '/provisioning/'), 'the users section received a secret in a list');
+check(!preg_match('/door_rtsp_password|door_dtmf_code|rtsp-secret|\*91|\*92/', $body), "the users section received a door phone secret: $body");
+
+$secrets = '/account_password|sip-|adminpw|userpw|web-admin|web-user|door_rtsp_password|door_dtmf_code|rtsp-secret|\*91|\*92|ldap_password|ldap-secret|tok1|tok2|provisioning_url|"t1"|"t2"|\/provisioning\//';
+foreach (['phonereader', 'userreader'] as $user) {
+    foreach (['/phones' => '[' . $phone . ']', '/phones?inherit=1' => '[' . $phone . ']', '/models' => '[{"name":"fanvil-i60","variables":{"door_dtmf_code":"*","door_rtsp_password":"m","adminpw":"a","language":"it"}}]', '/defaults' => '{"adminpw":"a","userpw":"u","door_dtmf_code":"*","language":"it"}'] as $path => $body) {
+        $handler = new FixedHandler($body);
+        $response = $auth->process(request($factory, $user, 'GET', $path), $handler);
+        check($response->getStatusCode() === 200 && $handler->calls === 1, "$user must read $path");
+        check(!preg_match($secrets, (string) $response->getBody()), "$user received a secret from $path: " . $response->getBody());
+        check(str_contains((string) $response->getBody(), str_starts_with($path, '/phones') ? '"account_username_1":"201"' : '"language":"it"'), "$user lost other fields of $path: " . $response->getBody());
+    }
+    foreach ([
+        ['PATCH', '/phones/AC-CD-EF-01-02-03', ['model' => 'fanvil-X5']], ['POST', '/phones', ['mac' => 'AC-CD-EF-01-02-04', 'model' => 'fanvil-X5']],
+        ['DELETE', '/phones/AC-CD-EF-01-02-03', null], ['PATCH', '/defaults', ['language' => 'it']], ['POST', '/models', ['name' => 'fanvil-X5-custom']],
+        ['PATCH', '/models/fanvil-X5', ['variables' => ['language' => 'it']]], ['DELETE', '/models/fanvil-X5', null], ['POST', '/phones/AC-CD-EF-01-02-03/tok1', null],
+        ['POST', '/firmware', null], ['DELETE', '/firmware/x.bin', null], ['POST', '/templates', ['name' => 'custom.tmpl', 'content' => '{{ 1 }}']],
+        ['PATCH', '/phones/AC-CD-EF-01-02-03', ['variables' => ['door_dtmf_code' => '*1']]],
+    ] as [$method, $path, $body]) {
+        $handler = new FixedHandler('{}');
+        check($auth->process(request($factory, $user, $method, $path, null, $body), $handler)->getStatusCode() === 403 && $handler->calls === 0, "$user must not $method $path");
+    }
+}
+$handler = new FixedHandler($phone);
+$response = $auth->process(request($factory, 'phonereader', 'GET', '/phones/AC-CD-EF-01-02-03'), $handler);
+check($response->getStatusCode() === 200 && !preg_match($secrets, (string) $response->getBody()), 'the read-only phones section must read one phone without its secrets: ' . $response->getBody());
+foreach (['/phones/AC-CD-EF-01-02-03', '/models/fanvil-X5', '/firmware', '/templates'] as $path) {
+    $handler = new FixedHandler('{}');
+    check($auth->process(request($factory, 'userreader', 'GET', $path), $handler)->getStatusCode() === 403 && $handler->calls === 0, "the read-only users section must not GET $path");
+}
 
 foreach ([
     ['phoner', 'PATCH', '/defaults', ['adminpw' => 'New-Admin-1!', 'userpw' => 'New-User-1!', 'language' => 'it'], 200],
@@ -226,4 +258,4 @@ check((string) $auth->process($static, $handler)->getBody() === $phone, 'the sta
 
 check(NethVoiceAuth::isAllowedAccount(['sections' => 'nethvoice:phones', 'nethvoice_managed' => 'x']) && NethVoiceAuth::isAllowedAccount(['sections' => '*', 'nethvoice_managed' => null]) && !NethVoiceAuth::isAllowedAccount(['sections' => 'nethvoice:phones', 'nethvoice_managed' => null]), 'only administrators from the user domain or a local superadmin may use Tancredi');
 check($auth->process(request($factory, 'localphoner', 'GET', '/phones'), new FixedHandler('[]'))->getStatusCode() === 403, 'a local phones administrator of an earlier build must be refused');
-echo "PASS: Tancredi access, SIP line passwords hidden from sections, LDAP password, LDAP phonebook server, port and encryption writable, provisioning tokens and URLs and phone redirection variables only for the superadmin, phone web passwords only for the phones section, the users section only reads the phones, models and defaults, custom provisioning templates written only by the superadmin\n";
+echo "PASS: Tancredi access, SIP line passwords hidden from sections, LDAP password, LDAP phonebook server, port and encryption writable, provisioning tokens and URLs and phone redirection variables only for the superadmin, phone web passwords and door phone secrets only for the phones section, the read-only sections only read without secrets, the users section only reads the phones, models and defaults, custom provisioning templates written only by the superadmin\n";

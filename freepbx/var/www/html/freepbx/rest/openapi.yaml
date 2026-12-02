@@ -42,7 +42,7 @@ info:
     `read` key reaches only `GET`, a `write` key everything but `DELETE`. `/me*`,
     `/login`, `/logout`, `/admins*` and `/adminphone*` refuse every key with 403. A
     key that is unknown, malformed, revoked, expired, or whose owner is no longer
-    an administrator gets 401 `{ "error": "Unauthorized: invalid api key" }`, whatever
+    an administrator or is locked gets 401 `{ "error": "Unauthorized: invalid api key" }`, whatever
     the reason. Each key gets 10 requests per second with bursts of 20, then 429
     with `Retry-After`.
 
@@ -158,8 +158,9 @@ paths:
         and not expired) per administrator. The `token` is returned only here: only
         a salted hash of its secret is stored. API keys cannot call it. The keys
         of an administrator are revoked when the administrator is removed from
-        Access control, locked or deleted: adding the same user again does not
-        bring them back.'
+        Access control, deleted or leaves the user domain: adding the same user
+        again does not bring them back. While the account is locked its keys are
+        refused with 401, and they work again after the unlock.'
       security:
       - FreePBXAuth: []
       requestBody:
@@ -754,7 +755,8 @@ paths:
       responses:
         '200':
           description: Successful response. `admins` holds only accounts of the
-            user domain. When the user domain is external (`reason` `external`),
+            user domain that have at least one section (a member of the readonly
+            group only is not listed). When the user domain is external (`reason` `external`),
             the administrators and the groups are read from it and every entry
             is read-only; when it cannot be read (`unavailable`), `admins` holds
             only what NethVoice knows locally. `local_admins` lists the local administrators
@@ -6315,7 +6317,8 @@ paths:
           - all
       description: The password of the users and the secret, web_user and web_password
         of their devices are returned only to superadmin. The value true starts a
-        user synchronization and requires the users section.
+        user synchronization and requires the users section and a session or a
+        `write` API key (403 with a `read` key).
   /users:
     post:
       summary: Create or update an LDAP user (legacy mode).

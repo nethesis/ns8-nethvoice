@@ -69,8 +69,7 @@ $app->delete('/users/{username}/account', function (Request $request, Response $
     $prepared = preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) === 1 && prepareUserRemoval($username);
     $result = usersAdminDeleteAccount(usersAdminDefaultClient(), $username, usersAdminCaller($request), 'usersAdminSynchronize', 'usersAdminDeleteNethvoiceData');
     if ($result[0] === 200) {
-        domainAdminsDefault()->sync();
-        apiKeysRevokeOwner(FreePBX::Database(), $username, gmdate('Y-m-d H:i:s'), 'user_deleted');
+        domainAdminsDefault()->userDeleted($username);
     } elseif ($prepared) {
         discardUserRemoval($username);
     }
@@ -131,7 +130,7 @@ $app->get('/users/sync', function (Request $request, Response $response, $args) 
 $app->get('/users/{all}', function (Request $request, Response $response, $args) {
     $all = $args['all'];
     if($all == "true") {
-        if (!nethvoiceRequestHasSection($request, 'users')) {
+        if (!nethvoiceRequestHasSection($request, 'users') || nethvoiceRequestUsesReadKey($request)) {
             return nethvoiceForbidden($response);
         }
         if (usersAdminStartSynchronization()) {

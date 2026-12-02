@@ -165,6 +165,7 @@ foreach (['webrtc.php' => 2, 'nethlink.php' => 2, 'physicalextensions.php' => 7,
 copy("$rest/modules/users.php", "$sandbox/rest/modules/users.php");
 $patch("$sandbox/rest/modules/users.php", 'exec("/usr/bin/sudo', 'recordExec("/usr/bin/sudo', 3);
 $patch("$sandbox/rest/modules/users.php", "system('fwconsole userman --syncall --force > /dev/null &');", 'null;', 1);
+$patch("$sandbox/rest/modules/users.php", 'if (usersAdminStartSynchronization()) {', 'if (recordUserSync()) {', 2);
 $patch("$sandbox/rest/modules/users.php", 'system("/usr/local/bin/php /var/www/html/freepbx/rest/lib/csvimport.php ', 'recordSystem("/usr/local/bin/php /var/www/html/freepbx/rest/lib/csvimport.php ', 1);
 $routeImportStatus = "$sandbox/csvimport-route.code";
 $patch("$sandbox/rest/modules/users.php", "'/var/run/nethvoice/csvimport.code'", var_export($routeImportStatus, true), 2);
@@ -1021,4 +1022,30 @@ check($exitCode === 0 && in_array(['sql', ['00393330000000', 'alice', '003933300
 
 $caller = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 
-echo "PASS: invalid extensions, MACs, ring times, template names, CTI profile names and control characters in bulk, trunk, route, language, display name and gateway values never reach SQL, AMI or FreePBX; valid values reach them unchanged\n";
+$userSyncs = 0;
+function recordUserSync() {
+    $GLOBALS['userSyncs']++;
+    return false;
+}
+foreach ([
+    [['superadmin'], ['id' => 'k1', 'mode' => 'read'], 403, 0],
+    [['users'], ['id' => 'k1', 'mode' => 'read'], 403, 0],
+    [['users'], ['id' => 'k1', 'mode' => ''], 403, 0],
+    [['superadmin'], ['id' => 'k1', 'mode' => 'write'], 200, 1],
+    [['users'], ['id' => 'k1', 'mode' => 'write'], 200, 1],
+    [['users'], null, 200, 1],
+    [['superadmin'], null, 200, 1],
+    [['trunks'], null, 403, 0],
+] as [$permissions, $key, $expected, $syncs]) {
+    resetFakes();
+    FreePBX::$instance->Userman = new class {
+        public function getAllUsers() { return []; }
+    };
+    $userSyncs = 0;
+    $request = (new ServerRequestFactory())->createServerRequest('GET', '/users/true')->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions);
+    if ($key !== null) { $request = $request->withAttribute(NETHVOICE_API_KEY_ATTRIBUTE, $key); }
+    $status = $app->handle($request)->getStatusCode();
+    check($status === $expected && $userSyncs === $syncs, 'GET /users/true with ' . json_encode([$permissions, $key]) . ": expected $expected and $syncs synchronizations, got $status and $userSyncs");
+}
+
+echo "PASS: invalid extensions, MACs, ring times, template names, CTI profile names and control characters in bulk, trunk, route, language, display name and gateway values never reach SQL, AMI or FreePBX; valid values reach them unchanged, a read API key never starts the user synchronization\n";

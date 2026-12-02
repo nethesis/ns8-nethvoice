@@ -305,6 +305,13 @@ function nethvoiceRequestHasSection(ServerRequestInterface $request, string $sec
         || (in_array($section, $permissions, true) && !in_array($section, nethvoiceRequestReadOnly($request), true));
 }
 
+function nethvoiceRequestUsesReadKey(ServerRequestInterface $request): bool
+{
+    $key = $request->getAttribute(NETHVOICE_API_KEY_ATTRIBUTE);
+
+    return is_array($key) && ($key['mode'] ?? '') !== 'write';
+}
+
 function nethvoiceKeepsFreepbxSession($sections): bool
 {
     return nethvoiceParseSections($sections) === [NETHVOICE_SUPERADMIN];

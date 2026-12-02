@@ -626,6 +626,9 @@ class DomainAdmins
                     continue;
                 }
                 $permissions = $domainAdmin ? [NETHVOICE_SUPERADMIN] : $this->accessOf($own);
+                if (!$permissions) {
+                    continue;
+                }
                 if (strcasecmp($user['user'], $caller) === 0) {
                     $why = 'own_account';
                 } elseif ($domainAdmin) {
@@ -882,6 +885,12 @@ class DomainAdmins
         $this->locked(fn() => $this->revokeKey($username));
     }
 
+    public function userDeleted(string $username): bool
+    {
+        apiKeysRevokeOwner($this->dbh, $username, $this->now(), 'user_deleted');
+        return $this->sync();
+    }
+
     public function sync(): bool
     {
         return $this->locked(function () {
@@ -907,19 +916,21 @@ class DomainAdmins
             }
             $groups = $snapshot['groups'];
             $users = $snapshot['users'];
-            $active = [];
+            $locked = [];
             foreach ($users as $user) {
-                if ($user['locked'] !== true) {
-                    $active[strtolower($user['user'])] = true;
-                }
+                $locked[strtolower($user['user'])] = $user['locked'] === true;
             }
             $memberships = $this->memberships($groups);
             $roles = usersAdminRoles($groups, $this->prefix);
             foreach ($rows as $row) {
                 $key = strtolower($row['username']);
-                $permissions = !isset($active[$key]) ? [] : (isset($roles['domain'][$key]) ? [NETHVOICE_SUPERADMIN] : $this->permissionsOf($memberships[$key] ?? []));
+                $permissions = !isset($locked[$key]) ? [] : (isset($roles['domain'][$key]) ? [NETHVOICE_SUPERADMIN] : $this->permissionsOf($memberships[$key] ?? []));
                 if (!$permissions) {
                     $this->forget($row['username']);
+                    continue;
+                }
+                if ($locked[$key]) {
+                    $this->suspend($row);
                     continue;
                 }
                 $sections = domainAdminsSections($permissions);
@@ -1192,6 +1203,15 @@ class DomainAdmins
                 $this->revoked = true;
             }
         }
+    }
+
+    private function suspend(array $row): void
+    {
+        if ($row['sections'] !== '') {
+            $this->execute('UPDATE ampusers SET sections = ? WHERE username = ?', ['', $row['username']]);
+            $this->revoked = true;
+        }
+        $this->revokeKey($row['username']);
     }
 
     private function forget(string $username): void
