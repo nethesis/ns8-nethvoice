@@ -187,6 +187,22 @@ $tests['invalid requests are refused field by field before the password is check
     $f->cleanup();
 };
 
+$tests['an administrator whose every section is read-only creates only read keys'] = function () {
+    $f = new KeyFixture();
+    $verify = function () use ($f) {
+        $f->passwordChecks[] = 'checked';
+        return null;
+    };
+    $refused = $f->keys()->create('alice', body('Monitor', 'write'), $verify, false);
+    check($refused === apiKeysError(400, 'write_not_allowed', 'mode'), 'a write key must be refused: ' . json_encode($refused));
+    check($f->passwordChecks === [] && $f->rows('SELECT * FROM rest_api_keys') === [] && $f->audit() === [], 'a refused key must check nothing and store nothing');
+    $read = $f->keys()->create('alice', body('Monitor', 'read'), $verify, false);
+    check($read[0] === 201 && $read[1]['mode'] === 'read', 'a read key must be created: ' . json_encode($read));
+    $write = $f->keys()->create('alice', body('CRM', 'write'), $verify, true);
+    check($write[0] === 201 && $write[1]['mode'] === 'write', 'an administrator who can write must keep creating write keys: ' . json_encode($write));
+    $f->cleanup();
+};
+
 $tests['a refused password check is returned as is and creates nothing'] = function () {
     $f = new KeyFixture();
     foreach ([
@@ -266,7 +282,7 @@ $tests['every failure gives the same answer and attributable failures are audite
     $f->cleanup();
 };
 
-$tests['the keys of a removed, locked or out of sync owner stop and come back when the owner is restored'] = function () {
+$tests['the keys of a locked or out of sync owner stop and come back when the owner is restored, not when a removed owner is added again'] = function () {
     $f = new KeyFixture();
     $token = $f->create('alice', body())[1]['token'];
     $f->db->exec("UPDATE ampusers SET sections = '' WHERE username = 'alice'");
@@ -282,8 +298,11 @@ $tests['the keys of a removed, locked or out of sync owner stop and come back wh
     $f->admin('carol', 'nethvoice:users');
     $f->db->exec("DELETE FROM ampusers WHERE username = 'alice'");
     $f->admin('alice', 'nethvoice:users');
-    check($f->keys()->authenticate($token, '192.0.2.50', 'GET', '/x')['status'] === 200, 'an administrator added again gets the key back');
-    check(array_column($f->audit(), 1) === [null, 'user_inactive', 'user_inactive', 'user_inactive'], 'unexpected audit: ' . json_encode($f->audit()));
+    $f->db->prepare('UPDATE rest_domain_admins SET created_at = ? WHERE username = ?')->execute([gmdate('Y-m-d H:i:s', $f->now + 60), 'alice']);
+    check($f->keys()->authenticate($token, '192.0.2.50', 'GET', '/x') === ['status' => 401], 'an administrator added again after the key was created must not get the key back');
+    $f->db->prepare('UPDATE rest_domain_admins SET created_at = ? WHERE username = ?')->execute([gmdate('Y-m-d H:i:s', $f->now), 'alice']);
+    check($f->keys()->authenticate($token, '192.0.2.50', 'GET', '/x')['status'] === 200, 'an administrator added in the same second as the key keeps it');
+    check(array_column($f->audit(), 1) === [null, 'user_inactive', 'user_inactive', 'user_inactive', 'owner_replaced'], 'unexpected audit: ' . json_encode($f->audit()));
     $f->cleanup();
 };
 
@@ -329,6 +348,7 @@ $tests['the mode and the session-only routes limit what a key reaches'] = functi
         ['write', 'GET', '/me', false], ['write', 'GET', '/me/api-keys', false], ['write', 'POST', '/me/api-keys', false], ['write', 'DELETE', '/me/api-keys/{id}', false], ['write', 'POST', '/me/2fa/disable', false],
         ['write', 'GET', '/logout', false], ['read', 'GET', '/login', false], ['read', 'GET', '/admins', false], ['write', 'PUT', '/admins/{username}', false], ['read', 'GET', '/adminphone', false], ['write', 'POST', '/adminphone/session', false],
         ['write', 'GET', '/mainextensions', true], ['read', 'GET', '/mediafiles', true], ['other', 'GET', '/trunks', false],
+        ['read', 'GET', '/devices/gateways/download/{name}[/{mac}]', false], ['read', 'HEAD', '/devices/gateways/download/{name}[/{mac}]', false], ['write', 'GET', '/devices/gateways/download/{name}[/{mac}]', true], ['read', 'GET', '/devices/gateways/list/{id}', true],
     ];
     foreach ($cases as [$mode, $method, $pattern, $expected]) {
         check(nethvoiceApiKeyAllows($mode, $method, $pattern) === $expected, "$mode $method $pattern must be " . ($expected ? 'allowed' : 'refused'));

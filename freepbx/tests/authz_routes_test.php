@@ -145,12 +145,13 @@ function managedColumns(string $username): array {
 
 function expectedAllowed(array $entry, array $persona, string $method): bool {
     $intent = (array) $entry['intent'];
+    $write = $method !== 'GET' || !empty($entry['write_access']);
     if ($intent === ['public']) {
         return true;
     }
     if (isset($persona['api_key'])) {
         $mode = $persona['api_key']['mode'];
-        if (!empty($entry['session_only']) || ($mode === 'read' && $method !== 'GET') || ($mode === 'write' && $method === 'DELETE')) {
+        if (!empty($entry['session_only']) || ($mode === 'read' && $write) || ($mode === 'write' && $method === 'DELETE')) {
             return false;
         }
     }
@@ -167,7 +168,7 @@ function expectedAllowed(array $entry, array $persona, string $method): bool {
     if ($intent === ['superadmin']) {
         return false;
     }
-    if ($method !== 'GET') {
+    if ($write) {
         $grants = array_diff($grants, $persona['read_only'] ?? []);
     }
     return $intent === ['lookup'] || (bool) array_intersect($intent, $grants);
@@ -201,7 +202,7 @@ function apiKeyStore(): ApiKeys {
         $db = new PDO('sqlite::memory:');
         $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $db->exec('CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, sections TEXT NOT NULL)');
-        $db->exec('CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY)');
+        $db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, created_at TEXT NOT NULL DEFAULT '2020-01-01 00:00:00')");
         $db->exec('CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)');
         $db->exec('CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT, username TEXT, event TEXT NOT NULL, reason TEXT, key_name TEXT, key_mode TEXT, ip TEXT, method TEXT, path TEXT, created_at TEXT NOT NULL)');
         foreach (FreePBX::$users as $name => $sections) {
@@ -297,6 +298,7 @@ foreach ($spec['routes'] as $key => $entry) {
     check(!array_key_exists('known_finding', $entry) || (is_string($entry['known_finding']) && $entry['known_finding'] !== ''), "$key: a known finding must be described");
     check(!array_key_exists('domain_only', $entry) || $entry['domain_only'] === true, "$key: domain_only can only be true");
     check(!array_key_exists('session_only', $entry) || $entry['session_only'] === true, "$key: session_only can only be true");
+    check(!array_key_exists('write_access', $entry) || ($entry['write_access'] === true && str_starts_with($key, 'GET ')), "$key: write_access can only be true, on a GET route");
 }
 
 $noJson = [];

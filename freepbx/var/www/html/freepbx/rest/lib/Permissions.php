@@ -84,6 +84,10 @@ const NETHVOICE_ROUTE_RULES = [
     'POST /users' => NETHVOICE_SUPERADMIN,
 ];
 
+const NETHVOICE_WRITE_ACCESS_ROUTES = [
+    'GET /devices/gateways/download/{name}[/{mac}]',
+];
+
 const NETHVOICE_CUSTOMER_CARD_FILTERS = ['id', 'name', 'dbconn_id', 'template'];
 const NETHVOICE_CUSTOMER_CARD_FIELDS = ['name', 'query', 'template', 'dbconn_id'];
 const NETHVOICE_CSV_PASSWORD_COLUMN = 3;
@@ -214,10 +218,17 @@ function nethvoiceApiKeyAllows(string $mode, string $method, string $pattern): b
     }
     $method = nethvoiceRuleMethod($method);
     if ($mode === 'read') {
-        return $method === 'GET';
+        return !nethvoiceNeedsWriteAccess($method, $pattern);
     }
 
     return $mode === 'write' && $method !== 'DELETE';
+}
+
+function nethvoiceNeedsWriteAccess(string $method, string $pattern): bool
+{
+    $method = nethvoiceRuleMethod($method);
+
+    return $method !== 'GET' || in_array($method . ' ' . $pattern, NETHVOICE_WRITE_ACCESS_ROUTES, true);
 }
 
 function nethvoiceNormalizeAccess($rule): array
@@ -266,7 +277,7 @@ function nethvoiceIsAllowed(array $permissions, string $method, string $pattern,
         return true;
     }
 
-    $granted = nethvoiceRuleMethod($method) === 'GET' ? $permissions : array_diff($permissions, $readOnly);
+    $granted = nethvoiceNeedsWriteAccess($method, $pattern) ? array_diff($permissions, $readOnly) : $permissions;
 
     return (bool) array_intersect($access['sections'], $granted);
 }

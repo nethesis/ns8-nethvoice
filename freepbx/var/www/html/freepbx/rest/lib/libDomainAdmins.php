@@ -10,6 +10,7 @@ require_once __DIR__ . '/libUsersAdmin.php';
 require_once __DIR__ . '/libDomainDirectory.php';
 require_once __DIR__ . '/libTwoFactor.php';
 require_once __DIR__ . '/libCsvImport.php';
+require_once __DIR__ . '/libApiKeys.php';
 
 const DOMAIN_ADMINS_FULL_ACCESS = 'full_access';
 const DOMAIN_ADMINS_READ_ONLY = 'read_only';
@@ -1198,6 +1199,7 @@ class DomainAdmins
         $this->execute('DELETE FROM ampusers WHERE username = ?', [$username]);
         $this->execute('DELETE FROM rest_domain_admins WHERE username = ?', [$username]);
         $this->execute('DELETE FROM rest_admin_avatars WHERE username = ?', [$username]);
+        apiKeysRevokeOwner($this->dbh, $username, $this->now(), 'access_removed');
         $this->revoked = true;
     }
 
