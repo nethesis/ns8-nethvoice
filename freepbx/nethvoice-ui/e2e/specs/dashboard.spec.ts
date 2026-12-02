@@ -272,9 +272,26 @@ const moveOver = async (page: Page, card: string) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 10 })
 }
 
+const settledBox = async (page: Page, card: string) => {
+  const item = cardItem(page, card)
+
+  await expect.poll(() => item.evaluate((element) => element.getAnimations().length)).toBe(0)
+  return (await item.boundingBox())!
+}
+
 const expectWholeCard = async (page: Page, card: string, testId: string) => {
-  const itemBox = (await cardItem(page, card).boundingBox())!
-  const cardBox = (await cardItem(page, card).getByTestId(testId).boundingBox())!
+  const item = cardItem(page, card)
+
+  await settledBox(page, card)
+  const { itemBox, cardBox } = await item.evaluate((element, id) => {
+    const box = (target: Element | null) => {
+      const { x, y, width, height } = target!.getBoundingClientRect()
+
+      return { x, y, width, height }
+    }
+
+    return { itemBox: box(element), cardBox: box(element.querySelector(`[data-testid="${id}"]`)) }
+  }, testId)
 
   expect(cardBox).toEqual(itemBox)
 }
@@ -1818,7 +1835,11 @@ test.describe('dashboard on a touch screen', () => {
     mockDashboard(mockApi)
   })
 
-  const touch = async (page: Page, points: { x: number; y: number }[], hold: number) => {
+  const touch = async (
+    page: Page,
+    points: { x: number; y: number }[],
+    hold: () => Promise<void> = async () => {},
+  ) => {
     const session = await page.context().newCDPSession(page)
     const [first, ...rest] = points
 
@@ -1826,7 +1847,7 @@ test.describe('dashboard on a touch screen', () => {
       type: 'touchStart',
       touchPoints: [first],
     })
-    await page.waitForTimeout(hold)
+    await hold()
     for (const point of rest) {
       await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] })
     }
@@ -1843,18 +1864,32 @@ test.describe('dashboard on a touch screen', () => {
     await page.goto('./dashboard')
     await expect(page.getByTestId('hourly-chart')).toBeVisible()
     const order = await cardOrder(page)
+    const moved = ['devices', 'presence', ...order.slice(2)]
     const devices = (await cardItem(page, 'devices').boundingBox())!
     const presence = (await cardItem(page, 'presence').boundingBox())!
     const from = { x: devices.x + devices.width / 2, y: devices.y + 20 }
     const to = { x: presence.x + presence.width / 2, y: presence.y + presence.height / 2 }
+    const placeholder = page.getByTestId('card-placeholder')
 
-    await touch(page, path(from, to), 50)
+    await touch(page, path(from, to), () =>
+      expect(placeholder).toHaveAttribute('data-card', 'devices'),
+    )
 
-    expect(await cardOrder(page)).toEqual(order)
+    await expect.poll(() => cardOrder(page)).toEqual(moved)
+    await expect(placeholder).toHaveCount(0)
 
-    await touch(page, path(from, to), 400)
+    const first = await settledBox(page, 'devices')
+    const second = await settledBox(page, 'presence')
 
-    await expect.poll(() => cardOrder(page)).toEqual(['devices', 'presence', ...order.slice(2)])
-    await expect(page.getByTestId('card-placeholder')).toHaveCount(0)
+    await touch(
+      page,
+      path(
+        { x: first.x + first.width / 2, y: first.y + 20 },
+        { x: second.x + second.width / 2, y: second.y + second.height / 2 },
+      ),
+    )
+
+    await expect(placeholder).toHaveCount(0)
+    expect(await cardOrder(page)).toEqual(moved)
   })
 })
