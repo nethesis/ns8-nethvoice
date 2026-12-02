@@ -72,6 +72,14 @@ describe('buildFeatureTree', () => {
     )
     expect(nodes.find((node) => node.key === 'settings.dnd')?.tooltipKey).toBe('')
   })
+
+  it('should list text to speech among the additional features', () => {
+    const additional = buildFeatureTree(form()).ctiGroups.find((group) => group.id === 'additional')
+    const node = additional?.nodes.find((item) => item.key === 'nethvoice_cti.text_to_speech')
+
+    expect(node?.labelKey).toBe('profiles.features.text_to_speech')
+    expect(node?.tooltipKey).toBe('profiles.features.text_to_speech_tooltip')
+  })
 })
 
 describe('isFeatureImplied', () => {
