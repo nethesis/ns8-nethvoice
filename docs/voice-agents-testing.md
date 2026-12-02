@@ -145,7 +145,7 @@ native fallback and measure speech at the receiving phone.
 Active calls can fall back or end during ARI loss. A continuity change needs a
 tested ownership and recovery design. Removing legacy contracts, IVR grants or
 upgrade cleanup requires an inventory of supported restored publications and
-upgrade paths. Selective port release depends on NS8 allocator support.
+upgrade paths.
 Separate transcription and agent processes, or per-call ARI dispatch, need
 overlap evidence showing which stage disrupts an unrelated call.
 

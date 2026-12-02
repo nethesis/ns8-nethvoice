@@ -197,11 +197,11 @@ restore on a disposable instance remains a separate lifecycle check.
 | Findings | Disposition | Evidence needed to close the remaining work |
 | --- | --- | --- |
 | S1, S6, S7, S9, A28, A29 | Verified on `pr-1071.2274-1.0556ea2` on December 2. On build 2279 the controlled A29 test also verified audio in both directions after over two seconds of delayed startup. | A valid signed SIP webhook delivery through the deployed proxy was not repeated in this round. |
-| A22, L14, I12 | Caller behavior remains open. | Hear a genuine goodbye and observe hangup without a colleague invite. Hear the supplied split-turn reason on the private leg, and exactly one reminder after silence. Compare transfer speech with native handoff, including a denied destination. |
-| I9, L6, L11, R13 | GPT-Live audio and capacity qualification open. | At the default cap of two, match each welcome and reply and confirm overflow fallback. Qualify 40 calls after the short sample meets the three-second p95 gate. Measure directory-answer delay at the caller. |
+| A22, L14, I12 | On 2279 two of three genuine farewells ended the call. Both split-turn controls passed. Direct, attended and denied transfers matched caller-heard handoff speech. | One caller heard a goodbye and stayed connected. Verify repeatability of hangup and both audible reason questions. |
+| I9, L6, L11, R13 | Both admitted callers and both overflow callers passed at the default cap. All four sequential callers heard one welcome, with p95 4,036 ms. The caller heard the substantive directory refusal after 4,464 ms. | The 40-call qualification requires p95 at or below 3,000 ms on the short sample. Earlier batches also had intermittent welcome mismatches. |
 | I3, I10, L4, L5, L9, A24 | SIP remains lab-only. | Repeat pure and mixed calls on both host sizes, distinguish interruption from failure, time credential fallback at the phone and verify native and attended two-way media on a physical proxy/SRTP handset. |
-| L7, A18–A20, R4 | Local diagnostics available. Shared-host behavior remains open. | Repeat warm and idle measurements on the PBX, overlap transcription with admitted calls, and check another call during ARI backlog. Collect sanitized close details if the historical sideband drop recurs. |
-| I4, L1, S2 | Legacy port allocation verified (I1). | Time configure, restore, image pull and service readiness independently. Check restored routes, ports, credentials and grants. |
+| L7, A18–A20, R4 | All 29 measured Makako calls completed. Two admitted calls completed during native transcription. A20 passed in a local saturated-queue test with an independent media call. | Track thread counts across further batches, verify unrelated calls during a deployed ARI backlog, and measure per-account database churn under mixed load. Collect sanitized close details if the historical sideband drop recurs. |
+| I4, L1, S2 | The staged 2279 upgrade preserved the verified legacy port layout (I1) and published routes. The two capacity saves took about two seconds each, with background apply finishing in 16–20 seconds. | Time a full disposable NS8 restore and image pull separately. Check restored routes, ports, credentials and grants. |
 | A21, L8 | Recent-contact disclosure and supported VisualPlan routing documented in both manuals. | Revisit caller identity when a trusted signal exists. |
 | U5 | Both manuals built and both pages returned HTTP 200 on the deployed PR 88 preview. | Publish the bilingual manual and open each production URL from the Agents UI. Both production URLs returned HTTP 404 on December 2. |
 | I14, I18, K8, U3, U12, U27 | Deferred. | See the [preview follow-ups](voice-agents-testing.md#preview-follow-ups) for the conditions for reopening each item. |
@@ -296,6 +296,12 @@ reminder ownership, slow provider startup, withheld identity, consultation
 replies with and without a message, and webhook slot cleanup.
 [Candidate CI publication](https://github.com/nethesis/ns8-nethvoice/actions/runs/46849994763)
 
+The branch subsequently picked up the PHP callback-target allowlist fix
+(`04a9b86c`). The paired foundation suite passed on that integrated tree,
+including the new callback eligibility assertions and all 537 Satellite
+tests. The Makako calls below used build 2279 and predate the later
+FreePBX reload coordination fix (A30, `04500de6`).
+
 The Makako update ran from 09:27:04 to 09:30:50 UTC (226 seconds) with
 images staged. All 17 containers ran with zero restarts and the update
 preserved 19 routes and 202 published versions. The rollback check covered
@@ -317,6 +323,12 @@ bridge carried both acoustic markers. Activity recorded
 two, readiness passed, and cleanup left zero active calls, channels or test
 phones. The designated proxy handset had no registered contact and media
 encryption was off. An end-to-end physical SRTP call remains open.
+
+On the idle PBX, the cap change from two to zero completed the Integrations
+action in 1.921 seconds. Background apply finished 16.375 seconds after the
+first task record. Restoring two took 2.029 seconds for the action and
+19.933 seconds to the end of background apply. The controller verified the
+applied status, actual running cap and readiness after each change.
 
 After the administrator replaced the inherited OpenAI credential, Satellite's
 authenticated check returned HTTP 200 on 2279. All four GPT-Live sample
@@ -346,3 +358,81 @@ one welcome (3,412 and 3,977 ms), repeated the requested phrase and
 completed. Both overflow callers heard the busy prompt and Activity
 recorded `capacity_exceeded`. Neither admitted call recorded media
 backpressure or a provider warning.
+
+The four-vCPU host had at least 988,696 KiB of available RAM in 64
+samples over 316 seconds around the load test. Sampled Satellite and
+Asterisk CPU peaked at 41% and 24% of one core. Host CPU steal peaked at
+18.1%. Across 16 database samples MariaDB had 11–19 connected threads.
+User statistics and Performance Schema were disabled on this PBX, so the
+live samples give no per-account connection count.
+
+The direct transfer produced a native bridge with two-way audio and no
+claim of completion before the recipient answered. In the attended case,
+the colleague heard the reason privately, the caller heard no premature
+handoff claim, and both endpoints exchanged markers after consent. The
+denied-route caller heard a substantive refusal 4,464 ms after the request
+finished playing. Activity showed a directory lookup without a transfer
+commit. Progress audio was not timed independently. The quoted-farewell
+control continued the conversation. Both split-turn calls delivered the
+caller’s piano-delivery reason to the colleague without another reason
+question.
+
+The withheld call presented as anonymous on the colleague's phone. The
+public welcome omitted the name, and the full private recording contained
+neither withheld identifier. In the no-message case the colleague heard
+the supplied reason, and the caller heard no invented email request or
+message. Seven of the eight functional cases passed all their assertions.
+In the remaining case the agent recognized the farewell, said goodbye,
+ended the call within 15 seconds and sent zero colleague invitations.
+Asterisk acknowledged the initial reason question and its reminder
+9.763 seconds apart. Waveform and short-window speech recognition matched
+one question at about 12.7 seconds in the caller recording. Its alignment
+to the initial or reminder acknowledgement remains unknown.
+
+A second farewell call also ended after the goodbye with zero colleague
+invitations. Asterisk acknowledged two playbacks 9.800 seconds apart. The
+44.288-second caller recording yielded one word-aligned question at 11.22
+seconds. The best waveform correlation was 0.545 with a 0.55 threshold.
+
+On the third farewell, the provider recognized the caller’s goodbye and
+the caller heard a goodbye in reply. The call remained connected at the
+15-second deadline. There was no hangup tool invocation or colleague invite
+by that point. The published agent had hangup enabled. The final trace
+contained no denied tool request or provider error. The fixture eventually
+ended its leg, and Activity recorded ordinary completion.
+
+Offline replay of that third caller's synthetic recording confirmed both
+fixed prompts at 14.771 and 24.610 seconds, 9.839 seconds apart. The
+full waveform and word alignment identified the second. Five ordered
+fragments from across the packaged prompt identified the first. Controls
+rejected different speech, a partial question, reordered fragments and a
+repeated fragment. The recording was deleted after analysis. The first
+two recordings were unavailable for replay. Only the third has evidence
+for both questions.
+
+During the transcription-overlap test, two GPT-Live callers each heard
+one welcome (3,680 and 3,520 ms), received the requested reply and stayed
+connected through completion. A concurrent native bridged call sent its
+controlled phrase. Satellite transcribed that phrase and both native legs
+remained connected.
+
+The reference-host soak completed one warm-up and all 29 consecutive
+measured GPT-Live calls. Every caller received detectable speech and
+every call reached completed Activity. Idle measurements used a
+20-second settling interval after warm-up and after the batch.
+
+| Satellite sample | RSS (KiB) | Threads | Open file descriptors |
+| --- | ---: | ---: | ---: |
+| Before warm-up | 156,764 | 10 | 12 |
+| After warm-up | 157,952 | 11 | 12 |
+| After 29 measured calls | 147,772 | 15 | 12 |
+
+File descriptors peaked at 18 in the samples. From the warm idle
+measurement to the final one, RSS decreased by 10,180 KiB and the thread
+count increased by four.
+
+At 10:52 UTC the installed module, FreePBX and Satellite still matched
+2279. All 17 containers were running with zero restarts. The runtime
+passed its authenticated readiness check at cap two, with the original
+WARNING log level and SIP lab disabled. The PBX had zero active calls or
+channels and no remaining test phone containers or ownership manifests.
