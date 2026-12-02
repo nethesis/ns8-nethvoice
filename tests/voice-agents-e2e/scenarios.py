@@ -166,6 +166,8 @@ class Call:
 
     def diagnostic(self):
         facts = {}
+        if hasattr(self, "reason_audio_info"):
+            facts["caller_question_audio"] = self.reason_audio_info
         for role, phone in self.phones.items():
             state = phone.status()
             facts[role] = {"sip": state["call"], "new_invites": state["incoming"] - self.invites[role]}
@@ -919,9 +921,13 @@ class Call:
                     goodbye_audio = self.caller.received(mark)
                 except MediaError:
                     goodbye_audio = None
-                hits, peak, windows = question_windows(question_audio, self.language)
+                self.reason_audio_info = {}
+                hits, peak, windows = question_windows(question_audio, self.language, capture_info=self.reason_audio_info)
                 heard_questions = [onset for offset, audio in windows
                                    for onset in transcribed_questions(self.speech.greeting_words(audio), offset)]
+                if not hits and len(heard_questions) == 1:
+                    question_windows(question_audio, self.language, capture_info=self.reason_audio_info,
+                                     speech_onset=heard_questions[0])
                 self.evidence.append(f"Fixed question waveform onsets: {hits}; peak correlation: {peak}")
                 self.evidence.append(f"Reason questions heard in separate windows: {heard_questions}")
                 goodbye = self.speech.transcribe(goodbye_audio, self.language) if goodbye_audio else ""

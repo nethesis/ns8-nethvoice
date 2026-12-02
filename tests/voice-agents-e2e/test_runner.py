@@ -39,6 +39,48 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(len(windows), 2)
         self.assertEqual(question_windows(wav_bytes(8000, silence*3), "it")[0], [])
 
+    def test_single_question_reports_capture_coverage_and_unmatched_fingerprint(self):
+        from media import wav_bytes
+
+        pcm = subprocess.check_output(
+            ["ffmpeg", "-nostdin", "-v", "error", "-f", "mulaw", "-ar", "8000",
+             "-ac", "1", "-i", str(PROMPTS / "it-reason.ulaw"), "-f", "s16le", "pipe:1"])
+        # Insert two 20-ms quiet frames. All recorded prompt samples remain, but
+        # the second playback's full-template score is below the acceptance gate.
+        slipped = pcm
+        for fraction in (.55, .35):
+            offset = int(len(pcm) // 2 * fraction) * 2
+            slipped = slipped[:offset] + bytes(320) + slipped[offset:]
+        second = bytes(16000) + pcm + bytes(8 * 16000) + slipped + bytes(5 * 16000)
+        capture = {}
+        hits, peak, _ = question_windows(wav_bytes(8000, second), "it", capture_info=capture)
+        self.assertEqual(hits, [1.0])
+        self.assertAlmostEqual(peak, 1)
+        self.assertEqual(capture["anchor"], {"source": "waveform", "onset_s": 1.0})
+        self.assertIsNone(capture["earlier"]["captured_onsets_s"])
+        later = capture["later"]
+        self.assertEqual(later["captured_onsets_s"], [9, 14])
+        self.assertGreater(later["peak"], .45)
+        self.assertLess(later["peak"], .55)
+        self.assertAlmostEqual(later["peak_onset_s"], 10.62, delta=.06)
+        self.assertGreater(later["signal_ms"], 0)
+
+        # If neither waveform matches, a single recognized spoken question
+        # still provides an anchor for diagnostics without changing the gate.
+        pair = bytes(16000) + slipped + bytes(8 * 16000) + slipped + bytes(5 * 16000)
+        info = {}
+        hits, _, _ = question_windows(wav_bytes(8000, pair), "it", capture_info=info, speech_onset=10.72)
+        self.assertFalse(initial_and_reminder(hits, [10.72]))
+        self.assertEqual(info["anchor"], {"source": "speech", "onset_s": 10.72})
+        self.assertAlmostEqual(info["earlier"]["peak_onset_s"], 1.0, delta=.06)
+        self.assertLess(info["earlier"]["peak"], .55)
+
+        # A recorder stopped before the reminder has no full prompt window.
+        info = {}
+        question_windows(wav_bytes(8000, bytes(16000) + pcm), "it", capture_info=info)
+        self.assertAlmostEqual(info["duration_s"], 2.62)
+        self.assertIsNone(info["later"]["captured_onsets_s"])
+
     def test_reminder_evidence_rejects_duplicate_and_untimely_questions(self):
         onsets = [1.2, 10.8]
         self.assertTrue(initial_and_reminder([], onsets))

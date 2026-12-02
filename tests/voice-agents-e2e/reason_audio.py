@@ -36,7 +36,7 @@ def transcribed_questions(words, offset):
                 break
 
 
-def question_windows(audio, language):
+def question_windows(audio, language, *, capture_info=None, speech_onset=None):
     import numpy as np
 
     with wave.open(io.BytesIO(audio), "rb") as wav:
@@ -73,6 +73,28 @@ def question_windows(audio, language):
     frame = RATE // 50
     blocks = caller[:len(caller) // frame * frame].reshape(-1, frame)
     voiced = np.flatnonzero(np.mean(blocks ** 2, axis=1) > 180 ** 2)
+    if capture_info is not None:
+        capture_info["duration_s"] = round(len(caller) / RATE, 3)
+        if len(hits) == 1 or (not hits and speech_onset is not None and len(caller) >= width):
+            # One recognized question can be either playback. Show the strongest fingerprint
+            # in each possible companion window, even when it misses the gate.
+            onset = hits[0] if hits else speech_onset
+            capture_info["anchor"] = {"source": "waveform" if hits else "speech", "onset_s": onset}
+            anchor = round(onset * RATE)
+            for label, low, high in (("earlier", -13, -8), ("later", 8, 13)):
+                start = max(0, anchor + low * RATE)
+                stop = min(len(correlation) - 1, anchor + high * RATE)
+                if start > stop:
+                    capture_info[label] = {"captured_onsets_s": None}
+                    continue
+                best = start + int(np.argmax(correlation[start:stop + 1]))
+                active = (voiced * frame >= start) & (voiced * frame < stop + width)
+                capture_info[label] = {
+                    "captured_onsets_s": [round(start / RATE, 3), round(stop / RATE, 3)],
+                    "peak": round(float(correlation[best]), 3),
+                    "peak_onset_s": round(best / RATE, 3),
+                    "signal_ms": int(np.count_nonzero(active)) * 20,
+                }
     windows = []
     for region in np.split(voiced, np.flatnonzero(np.diff(voiced) > 30) + 1):
         if not len(region) or region[-1] - region[0] < 12:
