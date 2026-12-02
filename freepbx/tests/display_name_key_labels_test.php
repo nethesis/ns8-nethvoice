@@ -79,10 +79,14 @@ class TestNethcti3 extends \FreePBX\modules\Nethcti3 {
 function scopes(): array {
     return [
         'phones' => [['mac' => 'AA-BB-CC-00-00-01']],
-        'models' => [['name' => 'yealink-T46S-Reception']],
+        'models' => [['name' => 'yealink-T46S', 'last_edit_time' => 1700000000], ['name' => 'yealink-T46S-Reception']],
         'phones/AA-BB-CC-00-00-01' => ['variables' => [
             'linekey_type_1' => 'blf', 'linekey_value_1' => '201', 'linekey_label_1' => 'Alice Rossi',
             'linekey_type_2' => 'blf', 'linekey_value_2' => '202', 'linekey_label_2' => 'Bruno Verdi',
+        ]],
+        'models/yealink-T46S' => ['variables' => [
+            'linekey_type_4' => 'blf', 'linekey_value_4' => '201', 'linekey_label_4' => 'Alice Rossi',
+            'linekey_type_5' => 'blf', 'linekey_value_5' => '201', 'linekey_label_5' => 'Alice (desk)',
         ]],
         'models/yealink-T46S-Reception' => ['variables' => [
             'expkey_type_3' => 'blf', 'expkey_value_3' => '201', 'expkey_label_3' => 'Alice Rossi',
@@ -117,8 +121,10 @@ $tancredi = new FakeTancredi(scopes());
 check((new TestNethcti3($freepbx, $tancredi))->usermanUpdateUser(7, 'userman', []) === true, 'renamed user not synchronized');
 check($tancredi->writes === [
     ['phones/AA-BB-CC-00-00-01', ['variables' => ['linekey_label_1' => 'Alice Bianchi']]],
+    ['models/yealink-T46S', ['variables' => ['linekey_label_4' => 'Alice Bianchi']]],
     ['models/yealink-T46S-Reception', ['variables' => ['expkey_label_3' => 'Alice Bianchi']]],
 ], 'labels not updated: ' . json_encode($tancredi->writes));
+check($tancredi->scopes['models/yealink-T46S']['variables']['linekey_label_5'] === 'Alice (desk)', 'customized label of a built-in model changed');
 check($tancredi->scopes['phones/AA-BB-CC-00-00-01']['variables']['linekey_label_2'] === 'Bruno Verdi', 'label of another extension changed');
 check($freepbx->Database->query("SELECT name FROM users WHERE extension = '201'")->fetchColumn() === 'Alice Bianchi', 'extension name not updated');
 
@@ -130,7 +136,7 @@ $long = str_repeat('é', 60);
 $freepbx = freepbx($long);
 $tancredi = new FakeTancredi(scopes());
 check((new TestNethcti3($freepbx, $tancredi))->usermanUpdateUser(7, 'userman', []) === true, 'long display name not synchronized');
-check(count($tancredi->writes) === 2 && $tancredi->writes[0][1]['variables']['linekey_label_1'] === $long, 'labels not set to the full display name');
+check(count($tancredi->writes) === 3 && $tancredi->writes[0][1]['variables']['linekey_label_1'] === $long, 'labels not set to the full display name');
 $tancredi = new FakeTancredi(scopes());
 (new TestNethcti3($freepbx, $tancredi))->usermanUpdateUser(7, 'userman', []);
 check($tancredi->reads === [], 'Tancredi called again for a display name longer than the extension name');
