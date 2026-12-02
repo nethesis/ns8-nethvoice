@@ -21,6 +21,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleInfo, faFloppyDisk, faKey } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import PhonePasswordDrawer from './PhonePasswordDrawer.vue'
 import { getLanguageLabel } from '@/lib/settings/system'
 import type { Focusable } from '@/lib/common'
@@ -95,6 +96,9 @@ const isDirty = computed(() => {
       provisioningFrequency.value !== defaults.provisioningFrequency)
   )
 })
+
+const optionLabel = (options: { id: string; label: string }[], id: string) =>
+  options.find((option) => option.id === id)?.label ?? id
 
 const frequencyOptions = computed(() => [
   { id: 'everyday', label: t('phones.settings.every_day') },
@@ -206,52 +210,88 @@ const issueMessage = (field: ConfigurationField) => {
           </p>
         </div>
         <form class="flex w-full flex-col gap-6 lg:max-w-105" novalidate @submit.prevent="save">
-          <NeCombobox
-            ref="languageRef"
-            v-model="language"
-            :label="$t('phones.settings.phone_language')"
-            :options="languageOptions"
-            :placeholder="$t('ne_combobox.choose')"
-            :invalid-message="issueMessage('language')"
-            :disabled="saving || readOnly"
-            v-bind="comboboxLabels"
-          />
-          <NeCombobox
-            ref="toneZoneRef"
-            v-model="toneZone"
-            :label="$t('phones.settings.tone_region')"
-            :options="toneZoneOptions"
-            :placeholder="$t('ne_combobox.choose')"
-            :invalid-message="issueMessage('toneZone')"
-            :disabled="saving || readOnly"
-            v-bind="comboboxLabels"
-          />
-          <NeRadioSelection
-            v-model="provisioningFrequency"
-            :label="$t('phones.settings.provisioning_schedule')"
-            :options="frequencyOptions"
-            :disabled="saving || readOnly"
-          >
-            <template #tooltip>
-              <NeTooltip trigger-event="mouseenter focus">
-                <template #trigger>
-                  <button type="button" class="inline-flex">
-                    <FontAwesomeIcon
-                      :icon="faCircleInfo"
-                      class="size-4 text-indigo-500 dark:text-indigo-300"
-                      aria-hidden="true"
-                    />
-                    <span class="sr-only">{{
-                      $t('phones.settings.provisioning_schedule_info')
-                    }}</span>
-                  </button>
-                </template>
-                <template #content>
-                  {{ $t('phones.settings.provisioning_schedule_info') }}
-                </template>
-              </NeTooltip>
-            </template>
-          </NeRadioSelection>
+          <template v-if="readOnly">
+            <ReadOnlyField
+              :value="optionLabel(languageOptions, language)"
+              :label="$t('phones.settings.phone_language')"
+            />
+            <ReadOnlyField
+              :value="optionLabel(toneZoneOptions, toneZone)"
+              :label="$t('phones.settings.tone_region')"
+            />
+            <ReadOnlyField
+              :value="optionLabel(frequencyOptions, provisioningFrequency)"
+              :label="$t('phones.settings.provisioning_schedule')"
+            >
+              <template #tooltip>
+                <NeTooltip trigger-event="mouseenter focus">
+                  <template #trigger>
+                    <button type="button" class="inline-flex">
+                      <FontAwesomeIcon
+                        :icon="faCircleInfo"
+                        class="size-4 text-indigo-500 dark:text-indigo-300"
+                        aria-hidden="true"
+                      />
+                      <span class="sr-only">{{
+                        $t('phones.settings.provisioning_schedule_info')
+                      }}</span>
+                    </button>
+                  </template>
+                  <template #content>
+                    {{ $t('phones.settings.provisioning_schedule_info') }}
+                  </template>
+                </NeTooltip>
+              </template>
+            </ReadOnlyField>
+          </template>
+          <template v-else>
+            <NeCombobox
+              ref="languageRef"
+              v-model="language"
+              :label="$t('phones.settings.phone_language')"
+              :options="languageOptions"
+              :placeholder="$t('ne_combobox.choose')"
+              :invalid-message="issueMessage('language')"
+              :disabled="saving"
+              v-bind="comboboxLabels"
+            />
+            <NeCombobox
+              ref="toneZoneRef"
+              v-model="toneZone"
+              :label="$t('phones.settings.tone_region')"
+              :options="toneZoneOptions"
+              :placeholder="$t('ne_combobox.choose')"
+              :invalid-message="issueMessage('toneZone')"
+              :disabled="saving"
+              v-bind="comboboxLabels"
+            />
+            <NeRadioSelection
+              v-model="provisioningFrequency"
+              :label="$t('phones.settings.provisioning_schedule')"
+              :options="frequencyOptions"
+              :disabled="saving"
+            >
+              <template #tooltip>
+                <NeTooltip trigger-event="mouseenter focus">
+                  <template #trigger>
+                    <button type="button" class="inline-flex">
+                      <FontAwesomeIcon
+                        :icon="faCircleInfo"
+                        class="size-4 text-indigo-500 dark:text-indigo-300"
+                        aria-hidden="true"
+                      />
+                      <span class="sr-only">{{
+                        $t('phones.settings.provisioning_schedule_info')
+                      }}</span>
+                    </button>
+                  </template>
+                  <template #content>
+                    {{ $t('phones.settings.provisioning_schedule_info') }}
+                  </template>
+                </NeTooltip>
+              </template>
+            </NeRadioSelection>
+          </template>
           <NeInlineNotification
             v-if="saveError"
             kind="error"

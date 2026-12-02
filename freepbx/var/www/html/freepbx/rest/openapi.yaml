@@ -9996,6 +9996,12 @@ components:
           - sections
           - other_instance
           - null
+        read_only:
+          type: boolean
+          nullable: true
+          description: Administrator with read-only access, a `full_access` or `sections`
+            account that is also a member of `<prefix>-readonly`; null when the
+            groups cannot be read.
         member:
           type: boolean
           nullable: true

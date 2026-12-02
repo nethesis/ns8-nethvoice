@@ -62,6 +62,7 @@ describe('parseUserAccounts', () => {
         locked: true,
         domainAdmin: false,
         adminAccess: null,
+        readOnly: null,
         member: null,
       },
       {
@@ -71,9 +72,20 @@ describe('parseUserAccounts', () => {
         locked: null,
         domainAdmin: null,
         adminAccess: null,
+        readOnly: null,
         member: null,
       },
     ])
+  })
+
+  it('reads the read-only access of an administrator', () => {
+    expect(
+      parseUserAccounts([
+        { username: 'a.miller', admin_access: 'full_access', read_only: true },
+        { username: 'b.smith', admin_access: 'sections', read_only: false },
+        { username: 'c.davis' },
+      ]).map((account) => account.readOnly),
+    ).toEqual([true, false, null])
   })
 
   it('reads the administrator access and ignores an unknown one', () => {
@@ -184,6 +196,7 @@ describe('getAccountRestriction', () => {
     locked: false,
     domainAdmin: true,
     adminAccess: 'superadmin' as const,
+    readOnly: false,
     member: true,
   }
 
@@ -294,6 +307,7 @@ describe('getAccountRestriction for users of other applications', () => {
       locked: false,
       domainAdmin: false,
       adminAccess: null,
+      readOnly: null,
     }
     const restriction = (member: boolean | null, mainExtension: string, isSuperadmin = false) =>
       getAccountRestriction({

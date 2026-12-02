@@ -63,6 +63,7 @@ import { usePhoneDefaults } from '@/queries/phones/defaults'
 import { usePhoneModel } from '@/queries/phones/modelDetail'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { editablePlaceholder } from '@/lib/common'
 
 const { modelName } = defineProps<{ modelName: string }>()
 
@@ -472,7 +473,12 @@ function onReset() {
                   :is-password="field.type === 'password'"
                   :show-password-label="$t('ne_text_input.show_password')"
                   :hide-password-label="$t('ne_text_input.hide_password')"
-                  :placeholder="defaultsState.data?.variables[field.variable] ?? ''"
+                  :placeholder="
+                    editablePlaceholder(
+                      readOnly,
+                      defaultsState.data?.variables[field.variable] ?? '',
+                    )
+                  "
                   :disabled="saving"
                   :readonly="readOnly"
                 />

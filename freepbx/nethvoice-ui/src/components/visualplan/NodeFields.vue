@@ -17,6 +17,8 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleInfo, faCirclePlus, faPenToSquare } from '@fortawesome/free-solid-svg-icons'
 import type { TimeGroupData } from '@/lib/visualplan/api'
+import { editablePlaceholder } from '@/lib/common'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import { QUEUE_STRATEGIES, RING_STRATEGIES } from '@/lib/visualplan/defaults'
 import { VOICEMAIL_MODES, type FlowNode } from '@/lib/visualplan/model'
 import { useVisualPlanLabels } from '@/composables/useVisualPlanLabels'
@@ -34,7 +36,9 @@ const store = useVisualPlanStore()
 
 const HANGUP_VARIANTS = ['hangup', 'busy', 'congestion', 'musiconhold', 'ring', 'zapateller']
 
-const disabled = computed(() => store.readOnly)
+const viewOnly = computed(() => store.viewOnly)
+const disabled = computed(() => store.readOnly && !store.viewOnly)
+const placeholder = (text: string) => editablePlaceholder(viewOnly.value, text)
 const issues = computed(() => store.issues[props.node.id])
 
 const err = (field: string): string => {
@@ -179,28 +183,31 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.route_name')"
-        :placeholder="t('visual_plan.fields.route_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.route_name_placeholder'))"
         :helper-text="t('visual_plan.fields.route_name_helper')"
         :invalid-message="err('description')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('description', $event)"
       />
       <NeTextInput
         :model-value="node.data.extension"
         :label="t('visual_plan.fields.did')"
-        :placeholder="t('visual_plan.fields.did_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.did_placeholder'))"
         :helper-text="t('visual_plan.fields.did_helper')"
         :invalid-message="err('extension')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('extension', $event)"
       />
       <NeTextInput
         :model-value="node.data.cidnum"
         :label="t('visual_plan.fields.cid')"
-        :placeholder="t('visual_plan.fields.cid_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.cid_placeholder'))"
         :helper-text="t('visual_plan.fields.cid_helper')"
         :invalid-message="err('cidnum')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('cidnum', $event)"
       />
       <NeTextInput
@@ -208,7 +215,8 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.alert_info')"
         :helper-text="t('visual_plan.fields.alert_info_helper')"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('alertinfo')"
         @update:model-value="set('alertinfo', $event)"
@@ -216,10 +224,11 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.grppre"
         :label="t('visual_plan.fields.cid_prefix')"
-        :placeholder="t('visual_plan.fields.cid_prefix_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.cid_prefix_placeholder'))"
         :helper-text="t('visual_plan.fields.cid_prefix_helper')"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('grppre')"
         @update:model-value="set('grppre', $event)"
@@ -234,6 +243,7 @@ const mailboxMissing = computed(() => {
         :placeholder="t('visual_plan.fields.choose_extension')"
         searchable
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('extension')"
         @update:model-value="selectExtension"
       />
@@ -249,6 +259,7 @@ const mailboxMissing = computed(() => {
         :helper-text="mailboxMissing ? t('visual_plan.fields.mailbox_helper') : ''"
         :invalid-message="err('extension')"
         :disabled="disabled"
+        :read-only="viewOnly"
         @update:model-value="set('extension', $event)"
       />
       <SelectField
@@ -257,6 +268,7 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.voicemail_message_helper')"
         :options="voicemailModeOptions"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('mode')"
         @update:model-value="set('mode', $event)"
       />
@@ -268,6 +280,7 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.hangup_mode')"
         :options="hangupOptions"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('variant')"
         @update:model-value="set('variant', $event)"
       />
@@ -277,18 +290,20 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.conference_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.conference_name_placeholder'))"
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
       <NeTextInput
         :model-value="node.data.id"
         :label="t('visual_plan.fields.number')"
-        :placeholder="t('visual_plan.fields.conference_number_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.conference_number_placeholder'))"
         :helper-text="t('visual_plan.fields.number_helper')"
         :invalid-message="err('id')"
         :disabled="disabled || !node.isNew"
+        :readonly="viewOnly"
         @update:model-value="set('id', $event)"
       />
     </template>
@@ -297,18 +312,20 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.ring_group_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.ring_group_name_placeholder'))"
         :invalid-message="err('description')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('description', $event)"
       />
       <NeTextInput
         :model-value="node.data.id"
         :label="t('visual_plan.fields.number')"
-        :placeholder="t('visual_plan.fields.ring_group_number_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.ring_group_number_placeholder'))"
         :helper-text="t('visual_plan.fields.number_helper')"
         :invalid-message="err('id')"
         :disabled="disabled || !node.isNew"
+        :readonly="viewOnly"
         @update:model-value="set('id', $event)"
       />
       <MembersField
@@ -318,6 +335,7 @@ const mailboxMissing = computed(() => {
         :invalid-message="err('members')"
         accept-user-input
         :disabled="disabled"
+        :read-only="viewOnly"
         @update:model-value="set('members', $event)"
       />
       <SelectField
@@ -325,6 +343,7 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.strategy')"
         :options="ringStrategyOptions"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('strategy')"
         @update:model-value="set('strategy', $event)"
       />
@@ -335,6 +354,7 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.ring_time_no_answer_helper')"
         :invalid-message="err('ringTime')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('ringTime', toInt($event))"
       />
     </template>
@@ -343,26 +363,29 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.queue_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.queue_name_placeholder'))"
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
       <NeTextInput
         :model-value="node.data.id"
         :label="t('visual_plan.fields.number')"
-        :placeholder="t('visual_plan.fields.queue_number_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.queue_number_placeholder'))"
         :helper-text="t('visual_plan.fields.number_helper')"
         :invalid-message="err('id')"
         :disabled="disabled || !node.isNew"
+        :readonly="viewOnly"
         @update:model-value="set('id', $event)"
       />
       <MembersField
         :model-value="queueStaticMembers"
         :label="t('visual_plan.fields.members')"
         :helper-text="t('visual_plan.fields.static_members_helper')"
-        optional
+        :optional="!viewOnly"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('staticMembers')"
         @update:model-value="setStaticMembers($event)"
       />
@@ -372,7 +395,8 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.dynamic_members_helper')"
         :rows="3"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('dynamicMembers')"
         @update:model-value="set('dynamicMembers', lines($event))"
@@ -382,6 +406,7 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.strategy')"
         :options="queueStrategyOptions"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('strategy')"
         @update:model-value="set('strategy', $event)"
       />
@@ -392,18 +417,20 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.agent_timeout_helper')"
         :invalid-message="err('agentTimeout')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('agentTimeout', toInt($event))"
       />
       <NeTextInput
         :model-value="node.data.maxWait ? numberText(node.data.maxWait) : ''"
         type="number"
         :label="t('visual_plan.fields.max_wait')"
-        :placeholder="t('visual_plan.fields.max_wait_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.max_wait_placeholder'))"
         :helper-text="t('visual_plan.fields.max_wait_no_answer_helper')"
-        optional
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('maxWait')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('maxWait', $event.trim() === '' ? 0 : toInt($event))"
       />
       <SelectField
@@ -414,6 +441,7 @@ const mailboxMissing = computed(() => {
           { id: 'ring', label: t('visual_plan.fields.ringing') },
         ]"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('ringing')"
         @update:model-value="set('ringing', $event)"
       />
@@ -423,6 +451,7 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.music_class')"
         :options="mohOptions"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('musicOnHold')"
         @update:model-value="set('musicOnHold', $event)"
       />
@@ -431,7 +460,8 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.cid_prefix')"
         :helper-text="t('visual_plan.fields.cid_prefix_helper')"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('cidPrefix')"
         @update:model-value="set('cidPrefix', $event)"
@@ -439,12 +469,19 @@ const mailboxMissing = computed(() => {
       <RecordingField
         :model-value="node.data.joinAnnouncement"
         :label="t('visual_plan.fields.join_announcement')"
-        optional
+        :optional="!viewOnly"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('joinAnnouncement')"
         @update:model-value="set('joinAnnouncement', $event)"
       />
+      <ReadOnlyField
+        v-if="viewOnly"
+        :value="node.data.positionAnnouncement ? t('common.enabled') : t('common.disabled')"
+        :label="t('visual_plan.fields.position_announcement')"
+      />
       <NeToggle
+        v-else
         :model-value="node.data.positionAnnouncement"
         :top-label="t('visual_plan.fields.position_announcement')"
         :label="node.data.positionAnnouncement ? t('common.enabled') : t('common.disabled')"
@@ -459,6 +496,7 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.announce_frequency')"
         :helper-text="t('visual_plan.fields.announce_frequency_helper')"
         :disabled="disabled"
+        :readonly="viewOnly"
         :invalid-message="err('announceFrequency')"
         @update:model-value="set('announceFrequency', toInt($event))"
       />
@@ -468,6 +506,7 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.breakout_ivr_helper')"
         :options="ivrOptions"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('breakoutIvr')"
         @update:model-value="set('breakoutIvr', $event ? Number($event) : null)"
       />
@@ -478,19 +517,23 @@ const mailboxMissing = computed(() => {
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
         :placeholder="
-          node.type === 'ivr'
-            ? t('visual_plan.fields.ivr_name_placeholder')
-            : t('visual_plan.fields.cqr_name_placeholder')
+          placeholder(
+            node.type === 'ivr'
+              ? t('visual_plan.fields.ivr_name_placeholder')
+              : t('visual_plan.fields.cqr_name_placeholder'),
+          )
         "
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.description')"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('description')"
         @update:model-value="set('description', $event)"
@@ -498,13 +541,34 @@ const mailboxMissing = computed(() => {
       <RecordingField
         :model-value="node.data.announcement"
         :label="t('visual_plan.fields.announcement')"
-        optional
+        :optional="!viewOnly"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('announcement')"
         @update:model-value="set('announcement', $event)"
       />
+      <ReadOnlyField
+        v-if="viewOnly && node.type === 'ivr'"
+        :value="node.data.directDial ? t('common.enabled') : t('common.disabled')"
+        :label="t('visual_plan.fields.direct_dial')"
+      >
+        <template #tooltip>
+          <NeTooltip trigger-event="mouseenter focus" class="inline-block align-middle">
+            <template #trigger>
+              <button type="button" class="flex" :aria-label="t('visual_plan.more_information')">
+                <FontAwesomeIcon
+                  :icon="faCircleInfo"
+                  class="size-4 text-indigo-800 dark:text-indigo-300"
+                  aria-hidden="true"
+                />
+              </button>
+            </template>
+            <template #content>{{ t('visual_plan.fields.direct_dial_helper') }}</template>
+          </NeTooltip>
+        </template>
+      </ReadOnlyField>
       <NeToggle
-        v-if="node.type === 'ivr'"
+        v-else-if="node.type === 'ivr'"
         :model-value="node.data.directDial"
         :top-label="t('visual_plan.fields.direct_dial')"
         :label="node.data.directDial ? t('common.enabled') : t('common.disabled')"
@@ -533,9 +597,10 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.announcement_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.announcement_name_placeholder'))"
         :invalid-message="err('description')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('description', $event)"
       />
       <RecordingField
@@ -543,6 +608,7 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.recording')"
         :invalid-message="err('recording')"
         :disabled="disabled"
+        :read-only="viewOnly"
         @update:model-value="set('recording', $event)"
       />
     </template>
@@ -551,9 +617,10 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.time_condition_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.time_condition_name_placeholder'))"
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
       <SelectField
@@ -564,9 +631,10 @@ const mailboxMissing = computed(() => {
         :options="timeGroupOptions"
         :invalid-message="err('timeGroup')"
         :disabled="disabled"
+        :read-only="viewOnly"
         @update:model-value="selectTimeGroup($event)"
       />
-      <div v-if="!disabled" class="-mt-4 -ml-2.5 flex flex-wrap gap-1">
+      <div v-if="!disabled && !viewOnly" class="-mt-4 -ml-2.5 flex flex-wrap gap-1">
         <NeButton kind="tertiary" size="sm" @click="openTimeGroup(true)">
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" aria-hidden="true" />
@@ -598,9 +666,10 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.call_flow_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.call_flow_name_placeholder'))"
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
       <SelectField
@@ -610,13 +679,15 @@ const mailboxMissing = computed(() => {
         :options="callFlowCodeOptions"
         :invalid-message="err('id')"
         :disabled="disabled"
+        :read-only="viewOnly"
         @update:model-value="set('id', $event)"
       />
       <NeTextInput
         v-else
         :model-value="`*28${node.data.id}`"
         :label="t('visual_plan.fields.control_code')"
-        disabled
+        :disabled="!viewOnly"
+        :readonly="viewOnly"
       />
     </template>
 
@@ -624,9 +695,10 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.set_cid_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.set_cid_name_placeholder'))"
         :invalid-message="err('description')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('description', $event)"
       />
       <NeTextInput
@@ -636,6 +708,7 @@ const mailboxMissing = computed(() => {
           t('visual_plan.fields.cid_variables_helper', { example: '${CALLERID(name)}' })
         "
         :disabled="disabled"
+        :readonly="viewOnly"
         :invalid-message="err('cidName')"
         @update:model-value="set('cidName', $event)"
       />
@@ -643,6 +716,7 @@ const mailboxMissing = computed(() => {
         :model-value="node.data.cidNum"
         :label="t('visual_plan.fields.cid_number')"
         :disabled="disabled"
+        :readonly="viewOnly"
         :invalid-message="err('cidNum')"
         @update:model-value="set('cidNum', $event)"
       />
@@ -655,6 +729,7 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.direct_did_prefix_helper')"
         :invalid-message="err('prefix')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('prefix', $event)"
       />
       <NeTextInput
@@ -663,6 +738,7 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.direct_did_root_helper')"
         :invalid-message="err('root')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('root', $event)"
       />
       <div class="grid grid-cols-2 gap-4">
@@ -673,6 +749,7 @@ const mailboxMissing = computed(() => {
           :helper-text="t('visual_plan.fields.direct_did_length_helper')"
           :invalid-message="err('varlength')"
           :disabled="disabled"
+          :readonly="viewOnly"
           @update:model-value="set('varlength', toInt($event))"
         />
         <NeTextInput
@@ -682,6 +759,7 @@ const mailboxMissing = computed(() => {
           :helper-text="t('visual_plan.fields.direct_did_timeout_helper')"
           :invalid-message="err('timeout')"
           :disabled="disabled"
+          :readonly="viewOnly"
           @update:model-value="set('timeout', toInt($event))"
         />
       </div>
@@ -691,9 +769,10 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.queue_exit_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.queue_exit_name_placeholder'))"
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
     </template>
@@ -702,16 +781,18 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.name"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.queue_options_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.queue_options_name_placeholder'))"
         :invalid-message="err('name')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('name', $event)"
       />
       <NeTextInput
         :model-value="node.data.cidPrefix"
         :label="t('visual_plan.fields.cid_prefix')"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('cidPrefix')"
         @update:model-value="set('cidPrefix', $event)"
@@ -720,7 +801,8 @@ const mailboxMissing = computed(() => {
         :model-value="node.data.alertInfo"
         :label="t('visual_plan.fields.alert_info')"
         :disabled="disabled"
-        optional
+        :readonly="viewOnly"
+        :optional="!viewOnly"
         :optional-label="t('common.optional')"
         :invalid-message="err('alertInfo')"
         @update:model-value="set('alertInfo', $event)"
@@ -728,8 +810,9 @@ const mailboxMissing = computed(() => {
       <RecordingField
         :model-value="node.data.joinAnnouncement"
         :label="t('visual_plan.fields.join_announcement')"
-        optional
+        :optional="!viewOnly"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('joinAnnouncement')"
         @update:model-value="set('joinAnnouncement', $event)"
       />
@@ -738,10 +821,17 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.music_class')"
         :options="[{ id: '', label: t('common.none') }, ...mohOptions]"
         :disabled="disabled"
+        :read-only="viewOnly"
         :invalid-message="err('musicOnHold')"
         @update:model-value="set('musicOnHold', $event)"
       />
+      <ReadOnlyField
+        v-if="viewOnly"
+        :value="node.data.positionEnabled ? t('common.enabled') : t('common.disabled')"
+        :label="t('visual_plan.fields.position_override')"
+      />
       <NeToggle
+        v-else
         :model-value="node.data.positionEnabled"
         :top-label="t('visual_plan.fields.position_override')"
         :label="node.data.positionEnabled ? t('common.enabled') : t('common.disabled')"
@@ -756,10 +846,17 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.position')"
         :helper-text="t('visual_plan.fields.position_helper')"
         :disabled="disabled"
+        :readonly="viewOnly"
         :invalid-message="err('position')"
         @update:model-value="set('position', toInt($event))"
       />
+      <ReadOnlyField
+        v-if="viewOnly"
+        :value="node.data.maxWaitEnabled ? t('common.enabled') : t('common.disabled')"
+        :label="t('visual_plan.fields.max_wait_override')"
+      />
       <NeToggle
+        v-else
         :model-value="node.data.maxWaitEnabled"
         :top-label="t('visual_plan.fields.max_wait_override')"
         :label="node.data.maxWaitEnabled ? t('common.enabled') : t('common.disabled')"
@@ -774,10 +871,17 @@ const mailboxMissing = computed(() => {
         :label="t('visual_plan.fields.max_wait')"
         :helper-text="t('visual_plan.fields.max_wait_helper')"
         :disabled="disabled"
+        :readonly="viewOnly"
         :invalid-message="err('maxWait')"
         @update:model-value="set('maxWait', toInt($event))"
       />
+      <ReadOnlyField
+        v-if="viewOnly"
+        :value="node.data.failoverEnabled ? t('common.enabled') : t('common.disabled')"
+        :label="t('visual_plan.fields.failover_override')"
+      />
       <NeToggle
+        v-else
         :model-value="node.data.failoverEnabled"
         :top-label="t('visual_plan.fields.failover_override')"
         :label="node.data.failoverEnabled ? t('common.enabled') : t('common.disabled')"
@@ -791,9 +895,10 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.description"
         :label="t('visual_plan.fields.name')"
-        :placeholder="t('visual_plan.fields.queue_priority_name_placeholder')"
+        :placeholder="placeholder(t('visual_plan.fields.queue_priority_name_placeholder'))"
         :invalid-message="err('description')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('description', $event)"
       />
       <NeTextInput
@@ -803,6 +908,7 @@ const mailboxMissing = computed(() => {
         :helper-text="t('visual_plan.fields.priority_helper')"
         :invalid-message="err('priority')"
         :disabled="disabled"
+        :readonly="viewOnly"
         @update:model-value="set('priority', toInt($event))"
       />
     </template>
@@ -816,7 +922,8 @@ const mailboxMissing = computed(() => {
       <NeTextInput
         :model-value="node.data.destination"
         :label="t('visual_plan.fields.destination')"
-        disabled
+        :disabled="!viewOnly"
+        :readonly="viewOnly"
       />
     </template>
   </div>

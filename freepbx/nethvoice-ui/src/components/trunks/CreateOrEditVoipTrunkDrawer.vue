@@ -51,7 +51,7 @@ import {
   getSelectableCodecs,
 } from '@/lib/trunks/providers'
 import { markTrunkChanged, TRUNKS_LIVE_STATE_KEY } from '@/lib/trunks/liveState'
-import { focusUnlessFocusedWithin, type Focusable } from '@/lib/common'
+import { editablePlaceholder, focusUnlessFocusedWithin, type Focusable } from '@/lib/common'
 import { useTrunkCodecs, useTrunkProviders } from '@/queries/trunks/trunks'
 import { useFocusReturn } from '@/composables/useFocusReturn'
 import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
@@ -464,7 +464,7 @@ function issue(field: VoipTrunkField): string {
           v-model="form.name"
           :label="t('trunks.voip.trunk_name')"
           :helper-text="readOnly ? '' : nameHelperText"
-          :placeholder="t('trunks.voip.trunk_name_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.voip.trunk_name_placeholder'))"
           :invalid-message="issue('name')"
           :disabled="saving || (isEditing && !readOnly)"
           :readonly="readOnly"
@@ -476,7 +476,7 @@ function issue(field: VoipTrunkField): string {
           v-model="form.phoneNumber"
           :label="t('trunks.voip.phone_number')"
           :helper-text="t('trunks.voip.phone_number_helper')"
-          :placeholder="t('trunks.voip.phone_number_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.voip.phone_number_placeholder'))"
           :invalid-message="issue('phoneNumber')"
           :disabled="saving"
           :readonly="readOnly"
@@ -488,7 +488,7 @@ function issue(field: VoipTrunkField): string {
           v-model="form.username"
           :label="t('trunks.voip.username')"
           :helper-text="readOnly ? '' : t('trunks.voip.username_helper')"
-          :placeholder="t('trunks.voip.username_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.voip.username_placeholder'))"
           :invalid-message="issue('username')"
           :disabled="saving"
           :readonly="readOnly"

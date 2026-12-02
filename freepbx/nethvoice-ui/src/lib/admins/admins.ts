@@ -461,3 +461,50 @@ export const getNewAdminFieldIssue = (
   const code = getAdminErrorCode(error)
   return (code && NEW_ADMIN_FIELD_ISSUES[code]) ?? null
 }
+
+export const applyAdminAccess = (
+  control: AdminControl,
+  username: string,
+  granted: readonly AdminGrant[],
+  readOnly: boolean,
+): AdminControl => {
+  const key = username.toLowerCase()
+  const permissions = sortPermissions(granted)
+  const wanted = new Set<DomainGroup['permission']>(permissions)
+  if (readOnly) {
+    wanted.add(READ_ONLY)
+  }
+  const ownGroups = new Set(Object.values(control.groups).map((group) => group.toLowerCase()))
+  const groupOf = (permission: DomainGroup['permission']) =>
+    permission === SUPERADMIN ? undefined : control.groups[permission]
+  const target = control.admins.find((admin) => admin.username.toLowerCase() === key)
+
+  if (!target || target.permissions.includes(SUPERADMIN)) {
+    return control
+  }
+  return {
+    ...control,
+    admins: control.admins.map((admin) =>
+      admin === target
+        ? {
+            ...admin,
+            permissions,
+            readOnly,
+            groups: [
+              ...admin.groups.filter((group) => !ownGroups.has(group.toLowerCase())),
+              ...[...wanted].flatMap((permission) => groupOf(permission) || []),
+            ],
+          }
+        : admin,
+    ),
+    domainGroups: control.domainGroups.map((group) => {
+      if (group.permission === SUPERADMIN || group.members === null) {
+        return group
+      }
+      const others = group.members.filter((member) => member.toLowerCase() !== key)
+      return wanted.has(group.permission)
+        ? { ...group, exists: true, members: [...others, target.username] }
+        : { ...group, members: others }
+    }),
+  }
+}

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   abbreviateNumber,
   compareNatural,
+  editablePlaceholder,
   focusUnlessFocusedWithin,
   foldText,
   matchesText,
@@ -147,5 +148,15 @@ describe('abbreviateNumber', () => {
   it('should follow the locale', () => {
     expect(abbreviateNumber(12_345, 'it')).toBe('12,3K')
     expect(abbreviateNumber(2_500_000, 'it')).toBe('2,5\u00a0Mln')
+  })
+})
+
+describe('editablePlaceholder', () => {
+  it('keeps the placeholder of an editable field', () => {
+    expect(editablePlaceholder(false, 'e.g. 3306')).toBe('e.g. 3306')
+  })
+
+  it('drops the placeholder of a read-only field', () => {
+    expect(editablePlaceholder(true, 'e.g. 3306')).toBe('')
   })
 })

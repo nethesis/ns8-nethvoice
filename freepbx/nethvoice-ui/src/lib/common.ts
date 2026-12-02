@@ -70,3 +70,6 @@ export const abbreviateNumber = (
     maximumFractionDigits: decimals,
   }).format(value)
 }
+
+export const editablePlaceholder = (readOnly: boolean, placeholder: string): string =>
+  readOnly ? '' : placeholder

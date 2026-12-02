@@ -454,6 +454,7 @@ watch(
 watch(
   [() => props.readOnly, saving, savingLayout, () => props.reloading],
   ([readOnly, isSaving, isSavingLayout, reloading]) => {
+    store.viewOnly = Boolean(readOnly)
     store.readOnly = Boolean(readOnly || isSaving || isSavingLayout || reloading)
   },
   { immediate: true },
@@ -1698,7 +1699,9 @@ function goBack() {
         </template>
       </NeDropdown>
       <div class="ml-auto flex items-center gap-6">
-        <NeButton kind="tertiary" size="lg" @click="goBack">{{ t('common.cancel') }}</NeButton>
+        <NeButton :kind="readOnly ? 'primary' : 'tertiary'" size="lg" @click="goBack">{{
+          readOnly ? t('common.close') : t('common.cancel')
+        }}</NeButton>
         <NeButton
           v-if="!readOnly"
           kind="primary"

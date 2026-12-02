@@ -751,6 +751,82 @@ test.describe('admin control', () => {
     })
   })
 
+  test('shows a changed access at once while the list is still loading', async ({
+    page,
+    mockApi,
+  }) => {
+    const readOnlyAdmin = domainAdmin('c.davis', 'Christopher Davis', ['full_access'], {
+      read_only: true,
+      groups: ['nethvoice3-admins', 'nethvoice3-readonly'],
+    })
+    const control = (admin: Admin, members: Record<string, string[]>) => ({
+      prefix: 'nethvoice3',
+      groups: { ...GROUPS, read_only: 'nethvoice3-readonly' },
+      manageable: true,
+      reason: null,
+      admins: [...ADMINS, admin],
+      domain_groups: [
+        ...DOMAIN_GROUPS.map((group) => ({
+          ...group,
+          members: members[group.permission] ?? group.members,
+        })),
+        {
+          permission: 'read_only',
+          group: 'nethvoice3-readonly',
+          exists: true,
+          members: members.read_only ?? ['c.davis'],
+        },
+      ],
+      local_admins: [],
+    })
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let loads = 0
+    mockAdminsApi(mockApi)
+    mockApi.on('GET', `${REST}/admins`, async () => {
+      loads++
+      if (loads === 1) {
+        return { json: control(readOnlyAdmin, { full_access: ['b.smith', 'c.davis'] }) }
+      }
+      await released
+      return {
+        json: control(domainAdmin('c.davis', 'Christopher Davis', ['users', 'routes']), {
+          users: ['a.miller', 'c.davis'],
+          routes: ['c.davis'],
+          read_only: [],
+        }),
+      }
+    })
+    await page.goto('./admin-control')
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toBeVisible()
+
+    await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit access' })
+    await drawer.getByText('Limited access', { exact: true }).click()
+    for (const section of ['Dashboard', 'Users and groups', 'Trunks', 'Routes', 'Devices']) {
+      await drawer
+        .getByRole('checkbox', { name: new RegExp(`^${section}`) })
+        .setChecked(section === 'Users and groups' || section === 'Routes')
+    }
+    await drawer.getByRole('checkbox', { name: /^Integrations/ }).setChecked(false)
+    await drawer.getByRole('button', { name: 'Save' }).click()
+    await expect(toasts(page).getByText('Access updated')).toBeVisible()
+
+    const quickly = { timeout: 2_000 }
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0, quickly)
+    await expect(row(page, 'c.davis')).toContainText('Users and groups', quickly)
+    await expect(row(page, 'c.davis')).toContainText('Routes', quickly)
+    await expect(groupRow(page, 'routes')).toContainText('1 member: c.davis', quickly)
+    await expect(groupRow(page, 'full_access')).toContainText('1 member: b.smith', quickly)
+    await expect(groupRow(page, 'read_only')).toContainText('No members', quickly)
+    expect(loads).toBe(2)
+
+    release()
+    await expect.poll(() => mockApi.callsTo('GET', `${REST}/admins`).length).toBe(2)
+    await expect(row(page, 'c.davis')).toContainText('Routes')
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
+  })
+
   test('shows why the server refused a change in the drawer', async ({ page, mockApi }) => {
     mockApi.on('PUT', `${REST}/admins/:username`, {
       status: 403,
@@ -1106,5 +1182,55 @@ test.describe('admin control for a limited administrator', () => {
     await expect(page).toHaveURL(/\/nethvoice\/integrations(\/[a-z-]+)?$/)
     await expect(toasts(page).getByText('Section not available')).toBeVisible()
     expect(mockApi.callsTo('GET', `${REST}/admins`)).toHaveLength(0)
+  })
+})
+
+test.describe('admin control on a laptop screen', () => {
+  test.use({ locale: 'it-IT', viewport: { width: 1440, height: 900 } })
+
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockAdminsApi(mockApi, {
+      admins: [
+        domainAdmin('administrator', 'Builtin administrator user', ['superadmin'], {
+          source: 'domain_admin',
+          groups: [],
+          editable: false,
+          removable: false,
+          reason: 'domain_admin',
+        }),
+        domainAdmin('andrea', 'Andrea', ['full_access']),
+        domainAdmin('qa_manual_user', 'qa_manual_user', ['full_access'], { read_only: true }),
+      ],
+      localAdmins: [],
+    })
+  })
+
+  test('never breaks a word of the names', async ({ page }) => {
+    await page.goto('./admin-control')
+    await expect(row(page, 'qa_manual_user')).toBeVisible()
+
+    const brokenWords = await row(page, 'qa_manual_user')
+      .locator('xpath=ancestor::table')
+      .evaluate((grid) => {
+        const broken: string[] = []
+        for (const cell of Array.from(grid.querySelectorAll('tbody tr td:first-child'))) {
+          const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const text = node.textContent ?? ''
+            for (const match of text.matchAll(/\S+/g)) {
+              const range = document.createRange()
+              range.setStart(node, match.index)
+              range.setEnd(node, match.index + match[0].length)
+              const tops = new Set(Array.from(range.getClientRects()).map((rect) => rect.top))
+              if (tops.size > 1) {
+                broken.push(match[0])
+              }
+            }
+          }
+        }
+        return broken
+      })
+    expect(brokenWords).toEqual([])
   })
 })

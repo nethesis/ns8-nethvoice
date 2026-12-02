@@ -93,6 +93,7 @@ export const useVisualPlanStore = defineStore('visualPlan', () => {
   const serverErrors = ref<Record<string, Issue[]>>({})
   const fitRequest = ref(0)
   const readOnly = ref(false)
+  const viewOnly = ref(false)
   const highlightedIds = ref<string[]>([])
   const focusRequest = ref(0)
   const simulationFocus = ref<string | null>(null)
@@ -834,6 +835,7 @@ export const useVisualPlanStore = defineStore('visualPlan', () => {
     simulationResult,
     fitRequest,
     readOnly,
+    viewOnly,
     highlightedIds,
     focusRequest,
     simulationFocus,

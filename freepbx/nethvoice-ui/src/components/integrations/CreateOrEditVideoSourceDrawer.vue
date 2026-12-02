@@ -80,6 +80,7 @@ import { useExtensionOptions, useProfileOptions } from '@/queries/integrations/l
 import { usePermissions } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import { editablePlaceholder } from '@/lib/common'
 
 const {
   isShown = false,
@@ -701,7 +702,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             ref="nameRef"
             v-model="form.name"
             :label="t('integrations.name')"
-            :placeholder="t('integrations.video.name_placeholder')"
+            :placeholder="editablePlaceholder(readOnly, t('integrations.video.name_placeholder'))"
             :helper-text="t('integrations.video.name_helper', { cti })"
             :invalid-message="issueText('name')"
             :disabled="busy"
@@ -788,7 +789,12 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               ref="urlRef"
               :model-value="form.url"
               :label="t('integrations.url')"
-              :placeholder="t('integrations.video.example', { value: urlPlaceholder })"
+              :placeholder="
+                editablePlaceholder(
+                  readOnly,
+                  t('integrations.video.example', { value: urlPlaceholder }),
+                )
+              "
               :helper-text="t('integrations.video.url_helper')"
               :invalid-message="issueText('url')"
               :disabled="busy"
@@ -870,7 +876,9 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               ref="userRef"
               v-model="form.user"
               :label="t('integrations.video.username')"
-              :placeholder="t('integrations.video.username_placeholder')"
+              :placeholder="
+                editablePlaceholder(readOnly, t('integrations.video.username_placeholder'))
+              "
               :invalid-message="issueText('user')"
               :disabled="busy"
               :readonly="readOnly"

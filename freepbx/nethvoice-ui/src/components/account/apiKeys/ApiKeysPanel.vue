@@ -290,7 +290,13 @@ function confirmRevoke() {
                 <span v-else>{{ t('settings.api_keys.never_used') }}</span>
               </NeTableCell>
               <NeTableCell :data-label="t('settings.api_keys.expires')">
-                <div class="flex flex-col">
+                <div v-if="key.revoked_at" class="flex flex-col" data-testid="api-key-expiry">
+                  <span>{{
+                    t('settings.api_keys.revoked_on', { date: formatDate(key.revoked_at) })
+                  }}</span>
+                  <span class="text-tertiary-neutral">{{ formatRelative(key.revoked_at) }}</span>
+                </div>
+                <div v-else class="flex flex-col" data-testid="api-key-expiry">
                   <span>{{ formatRelative(key.expires_at) }}</span>
                   <span class="text-tertiary-neutral">{{ formatDate(key.expires_at) }}</span>
                 </div>

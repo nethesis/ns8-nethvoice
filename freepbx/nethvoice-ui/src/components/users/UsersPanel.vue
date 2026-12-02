@@ -781,22 +781,9 @@ const filterLabels = computed(() => ({
                     class="flex min-w-0 items-center gap-2"
                     :class="row.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral'"
                   >
-                    <span class="truncate" :title="row.displayName">{{ row.displayName }}</span>
-                    <EnabledStatus
-                      v-if="row.locked === true"
-                      :enabled="false"
-                      class="shrink-0"
-                      :data-testid="`disabled-badge-${row.username}`"
-                    />
-                    <NeBadgeV2
-                      v-if="row.account?.adminAccess"
-                      :kind="row.account.adminAccess === 'other_instance' ? 'gray' : 'indigo'"
-                      size="xs"
-                      class="shrink-0"
-                      :data-testid="`admin-badge-${row.username}`"
-                    >
-                      {{ t(`users.admin_access_${row.account.adminAccess}`) }}
-                    </NeBadgeV2>
+                    <span class="truncate" :title="row.displayName" data-user-name>{{
+                      row.displayName
+                    }}</span>
                     <NeTooltip
                       v-if="row.voicemail"
                       trigger-event="mouseenter focus"
@@ -822,6 +809,32 @@ const filterLabels = computed(() => ({
                     :title="row.username"
                   >
                     {{ row.username }}
+                  </span>
+                  <span
+                    v-if="row.locked === true || row.account?.adminAccess"
+                    class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
+                  >
+                    <EnabledStatus
+                      v-if="row.locked === true"
+                      :enabled="false"
+                      :data-testid="`disabled-badge-${row.username}`"
+                    />
+                    <NeBadgeV2
+                      v-if="row.account?.readOnly && row.account.adminAccess"
+                      kind="amber"
+                      size="xs"
+                      :data-testid="`admin-read-only-badge-${row.username}`"
+                    >
+                      {{ t('admin_control.read_only_badge') }}
+                    </NeBadgeV2>
+                    <NeBadgeV2
+                      v-if="row.account?.adminAccess"
+                      :kind="row.account.adminAccess === 'other_instance' ? 'gray' : 'indigo'"
+                      size="xs"
+                      :data-testid="`admin-badge-${row.username}`"
+                    >
+                      {{ t(`users.admin_access_${row.account.adminAccess}`) }}
+                    </NeBadgeV2>
                   </span>
                 </div>
               </NeTableCell>

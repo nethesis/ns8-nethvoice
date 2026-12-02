@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NeMultiselectCombobox, type NeMultiselectComboboxOption } from '@nethesis/vue-components'
 import { useVisualPlanStore } from '@/stores/visualPlan'
+import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 
 // Extensions to call; with `acceptUserInput` also numbers that are not extensions.
 const props = defineProps<{
@@ -17,6 +18,7 @@ const props = defineProps<{
   disabled?: boolean
   optional?: boolean
   acceptUserInput?: boolean
+  readOnly?: boolean
 }>()
 
 const model = defineModel<string[]>({ required: true })
@@ -51,7 +53,14 @@ const selected = computed({
 </script>
 
 <template>
+  <ReadOnlyListField
+    v-if="props.readOnly"
+    :values="selected.map((item) => item.label)"
+    :label="props.label"
+    :helper-text="props.helperText ?? ''"
+  />
   <NeMultiselectCombobox
+    v-else
     v-model="selected"
     :label="props.label"
     :options="options"

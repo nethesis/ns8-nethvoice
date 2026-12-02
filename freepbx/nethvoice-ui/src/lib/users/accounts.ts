@@ -26,6 +26,7 @@ export type UserAccount = {
   locked: boolean | null
   domainAdmin: boolean | null
   adminAccess: AdminAccess | null
+  readOnly: boolean | null
   member: boolean | null
 }
 
@@ -89,6 +90,7 @@ const AccountsSchema = v.array(
       ),
       null,
     ),
+    read_only: v.optional(v.nullable(v.boolean()), null),
     member: v.optional(v.nullable(v.boolean()), null),
   }),
 )
@@ -110,6 +112,7 @@ export const parseUserAccounts = (raw: unknown): UserAccount[] =>
     locked: account.locked,
     domainAdmin: account.domain_admin,
     adminAccess: account.admin_access,
+    readOnly: account.read_only,
     member: account.member,
   }))
 

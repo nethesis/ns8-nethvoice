@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api/errors'
 import type { UserAccount } from '@/lib/users/accounts'
 import {
   AdminFormSchema,
+  applyAdminAccess,
   buildNewAdmin,
   buildPermissions,
   canResetTwoFactor,
@@ -65,6 +66,7 @@ const account = (username: string, overrides: Partial<UserAccount> = {}): UserAc
   locked: false,
   domainAdmin: false,
   adminAccess: null,
+  readOnly: null,
   member: null,
   ...overrides,
 })
@@ -599,5 +601,66 @@ describe('new administrator', () => {
         ),
       ).toBe(code)
     }
+  })
+})
+
+describe('applyAdminAccess', () => {
+  const control = parseAdminControl({
+    prefix: 'nethvoice3',
+    groups: { ...GROUPS, read_only: 'nethvoice3-readonly' },
+    manageable: true,
+    admins: [
+      rawAdmin({
+        username: 'qa_manual_user',
+        permissions: ['full_access'],
+        read_only: true,
+        groups: ['nethvoice3-admins', 'nethvoice3-readonly', 'sales'],
+      }),
+      rawAdmin({ username: 'b.smith', permissions: ['users'], groups: ['nethvoice3-users'] }),
+    ],
+    domain_groups: [
+      { permission: 'superadmin', group: 'domain admins', exists: true, members: ['admin'] },
+      {
+        permission: 'full_access',
+        group: 'nethvoice3-admins',
+        exists: true,
+        members: ['qa_manual_user'],
+      },
+      { permission: 'users', group: 'nethvoice3-users', exists: true, members: ['b.smith'] },
+      { permission: 'routes', group: 'nethvoice3-routes', exists: false, members: [] },
+      { permission: 'trunks', group: 'nethvoice3-trunks', exists: null, members: null },
+      {
+        permission: 'read_only',
+        group: 'nethvoice3-readonly',
+        exists: true,
+        members: ['QA_Manual_User'],
+      },
+    ],
+  })
+
+  it('shows the new access of an administrator and of the domain groups', () => {
+    const updated = applyAdminAccess(control, 'qa_manual_user', ['routes', 'users'], false)
+    const changed = updated.admins.find((item) => item.username === 'qa_manual_user')
+
+    expect(changed?.permissions).toEqual(['users', 'routes'])
+    expect(changed?.readOnly).toBe(false)
+    expect(changed?.groups).toEqual(['sales', 'nethvoice3-users', 'nethvoice3-routes'])
+    expect(updated.admins.find((item) => item.username === 'b.smith')).toEqual(
+      control.admins.find((item) => item.username === 'b.smith'),
+    )
+    expect(
+      updated.domainGroups.map((group) => [group.permission, group.exists, group.members]),
+    ).toEqual([
+      ['superadmin', true, ['admin']],
+      ['full_access', true, []],
+      ['users', true, ['b.smith', 'qa_manual_user']],
+      ['routes', true, ['qa_manual_user']],
+      ['trunks', null, null],
+      ['read_only', true, []],
+    ])
+  })
+
+  it('keeps the data when the administrator is not listed', () => {
+    expect(applyAdminAccess(control, 'nobody', ['users'], false)).toBe(control)
   })
 })

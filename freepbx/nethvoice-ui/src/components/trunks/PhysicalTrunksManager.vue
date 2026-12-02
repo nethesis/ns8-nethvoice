@@ -302,7 +302,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
           <NeTextInput
             v-model="textFilter"
             is-search
-            :placeholder="t('trunks.physical.filter_trunks')"
+            :placeholder="t('trunks.filter_placeholder')"
             :aria-label="t('trunks.physical.filter_trunks')"
             :clear-search-label="t('ne_text_input.clear_search')"
             class="max-w-48 sm:max-w-sm"

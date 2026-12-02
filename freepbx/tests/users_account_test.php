@@ -169,6 +169,9 @@ $tests['the readonly group of the instance alone makes no administrator'] = func
     check(usersAdminAccess($roles, 'bob') === 'sections', 'a read-only section administrator must stay a section administrator');
     check(usersAdminAccess($roles, 'carol') === 'other_instance', 'the readonly group of another instance must be recognized');
     check(usersAdminOwnGroups('nethvoice3')['read_only'] === 'nethvoice3-readonly', 'the readonly group must belong to the instance');
+    check(usersAdminReadOnly($roles, 'bob') === true, 'a section administrator in the readonly group must be read-only');
+    check(usersAdminReadOnly($roles, 'alice') === false, 'the readonly group alone must not make a read-only administrator');
+    check(usersAdminReadOnly($roles, 'carol') === false, 'the readonly group of another instance must not make a read-only administrator');
 };
 
 $tests['starts a background synchronization only when none runs'] = function () {
@@ -342,12 +345,15 @@ $tests['tells the administrator access of each account'] = function () {
             ['group' => 'nethvoice3-unknown', 'users' => ['frank']],
             ['group' => 'nethvoicefans', 'users' => ['frank']],
             ['group' => 'nethvoice3-settings', 'users' => ['alice']],
+            ['group' => 'nethvoice3-readonly', 'users' => ['alice', 'carol', 'dave']],
         ]);
         [$status, $accounts] = usersAdminListAccounts($provider->client());
         check($status === 200, 'list must succeed');
         $access = array_column($accounts, 'admin_access', 'username');
         check($access === ['alice' => null, 'bob' => 'superadmin', 'carol' => 'full_access', 'dave' => 'sections', 'erin' => 'other_instance', 'frank' => null, 'gina' => 'sections'], 'unexpected access: ' . json_encode($access));
         check(array_column($accounts, 'domain_admin', 'username')['carol'] === false, 'a full access administrator is not a domain administrator');
+        $readOnly = array_column($accounts, 'read_only', 'username');
+        check($readOnly === ['alice' => false, 'bob' => false, 'carol' => true, 'dave' => true, 'erin' => false, 'frank' => false, 'gina' => false], 'unexpected read-only access: ' . json_encode($readOnly));
     } finally {
         unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
     }
@@ -446,9 +452,9 @@ $tests['lists the accounts defensively'] = function () {
     [$status, $accounts] = usersAdminListAccounts($provider->client());
     check($status === 200, 'list must succeed');
     check($accounts === [
-        ['username' => 'alice', 'display_name' => 'Alice White', 'mail' => 'alice@example.org', 'locked' => false, 'domain_admin' => false, 'admin_access' => null, 'member' => null],
-        ['username' => 'bob', 'display_name' => 'Bob Black', 'mail' => '', 'locked' => true, 'domain_admin' => true, 'admin_access' => 'superadmin', 'member' => null],
-        ['username' => 'carol', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => false, 'admin_access' => null, 'member' => null],
+        ['username' => 'alice', 'display_name' => 'Alice White', 'mail' => 'alice@example.org', 'locked' => false, 'domain_admin' => false, 'admin_access' => null, 'read_only' => false, 'member' => null],
+        ['username' => 'bob', 'display_name' => 'Bob Black', 'mail' => '', 'locked' => true, 'domain_admin' => true, 'admin_access' => 'superadmin', 'read_only' => false, 'member' => null],
+        ['username' => 'carol', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => false, 'admin_access' => null, 'read_only' => false, 'member' => null],
     ], 'unexpected accounts: ' . json_encode($accounts));
 
     $provider = new FakeProvider();
@@ -456,6 +462,7 @@ $tests['lists the accounts defensively'] = function () {
     $provider->responses['list-groups'] = reply(200, 'not json');
     check(usersAdminListAccounts($provider->client())[1][0]['domain_admin'] === null, 'an unknown membership must be null');
     check(usersAdminListAccounts($provider->client())[1][0]['admin_access'] === null, 'an unknown administrator access must be null');
+    check(usersAdminListAccounts($provider->client())[1][0]['read_only'] === null, 'an unknown read-only access must be null');
 
     foreach ([reply(200, ['status' => 'success']), reply(200, ['status' => 'failure', 'users' => []]), reply(500, ''), ['status' => 0, 'body' => '']] as $response) {
         $provider = new FakeProvider();
@@ -846,7 +853,7 @@ $tests['reads the accounts and the groups with one parallel request'] = function
         $failing = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', fn() => reply(200, ''), null, function () { throw new RuntimeException('connection refused'); });
         check(usersAdminListAccounts($failing) === usersAdminError(502, 'provider_error'), 'a failing transport must be a provider error');
         $partial = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', fn() => reply(200, ''), null, fn() => ['list-users' => reply(200, ['status' => 'success', 'users' => [['user' => 'alice']]])]);
-        check(usersAdminListAccounts($partial)[1] === [['username' => 'alice', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => null, 'admin_access' => null, 'member' => null]], 'a missing groups answer must leave the roles unknown');
+        check(usersAdminListAccounts($partial)[1] === [['username' => 'alice', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => null, 'admin_access' => null, 'read_only' => null, 'member' => null]], 'a missing groups answer must leave the roles unknown');
 
         $provider = new FakeProvider();
         $provider->token = '';

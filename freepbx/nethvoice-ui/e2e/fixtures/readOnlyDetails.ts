@@ -24,6 +24,14 @@ export async function expectReadableDetails(page: Page, details: Locator) {
     await expect(field).toBeEnabled()
     await expect(field).toHaveAttribute('readonly', /.*/)
     await expect(field).toHaveCSS('opacity', '1')
+    expect(
+      await field.evaluate((element) =>
+        element.matches(':placeholder-shown') && element.getAttribute('placeholder')
+          ? element.getAttribute('placeholder')
+          : null,
+      ),
+      'an empty value shows no placeholder',
+    ).toBeNull()
     ids.push(
       await field.evaluate(
         (element, position) => (element.id ||= `details-field-${position}`),

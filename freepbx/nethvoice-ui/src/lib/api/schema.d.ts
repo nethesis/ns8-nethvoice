@@ -5016,6 +5016,8 @@ export interface components {
        * @enum {string|null}
        */
       admin_access?: 'superadmin' | 'full_access' | 'sections' | 'other_instance' | null
+      /** @description Administrator with read-only access, a `full_access` or `sections` account that is also a member of `<prefix>-readonly`; null when the groups cannot be read. */
+      read_only?: boolean | null
       /** @description Member of the `<prefix>-members` group of this NethVoice, which is created on first use with the users that have a main extension; null when the group cannot be used (no prefix, external or read-only user domain, groups not readable), and then a user of this NethVoice is a user with a main extension. */
       member?: boolean | null
     }

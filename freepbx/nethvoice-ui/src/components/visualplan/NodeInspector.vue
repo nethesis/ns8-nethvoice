@@ -143,12 +143,6 @@ const hasEntries = computed(() => node.value?.type === 'ivr' || node.value?.type
           inDrawer ? 'pt-6' : 'px-6 py-6',
         ]"
       >
-        <NeInlineNotification
-          v-if="store.readOnly && !inDrawer"
-          kind="info"
-          :title="t('visual_plan.read_only_title')"
-          :description="t('visual_plan.read_only_description')"
-        />
         <p v-if="sharedWith.length" class="text-sm text-gray-600 dark:text-gray-400">
           {{ t('visual_plan.shared_with', { routes: sharedWith.join(', ') }, sharedWith.length) }}
         </p>

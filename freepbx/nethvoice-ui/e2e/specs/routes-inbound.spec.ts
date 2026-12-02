@@ -381,7 +381,7 @@ test.describe('routes: inbound, limited access', () => {
       page.getByRole('button', { name: 'Open the menu of route Main office number' }),
     ).toBeVisible()
 
-    await page.getByRole('button', { name: 'Details route Test in the Visual Plan' }).click()
+    await page.getByRole('button', { name: 'Details of route Test in the Visual Plan' }).click()
     await expect(page).toHaveURL(/\/routes\/visual-plan\?route=123(%2F|\/)345$/)
   })
 })
@@ -406,7 +406,7 @@ test.describe('routes: inbound, read-only access', () => {
     await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Open the menu of route/ })).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Details route Test in the Visual Plan' }).click()
+    await page.getByRole('button', { name: 'Details of route Test in the Visual Plan' }).click()
     await expect(page).toHaveURL(/\/routes\/visual-plan\?route=123(%2F|\/)345$/)
   })
 

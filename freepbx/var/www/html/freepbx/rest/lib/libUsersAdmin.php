@@ -451,7 +451,7 @@ function usersAdminParseGroups(array $result): ?array
 function usersAdminRoles(array $groups, ?string $prefix): array
 {
     $own = array_flip(array_map('strtolower', usersAdminOwnGroups($prefix)));
-    $roles = ['domain' => [], 'full' => [], 'sections' => [], 'other' => [], 'privileged' => []];
+    $roles = ['domain' => [], 'full' => [], 'sections' => [], 'other' => [], 'privileged' => [], 'readonly' => []];
     foreach ($groups as $group) {
         $name = strtolower($group['group']);
         if (in_array($name, USERS_ADMIN_PRIVILEGED_GROUPS, true)) {
@@ -460,7 +460,9 @@ function usersAdminRoles(array $groups, ?string $prefix): array
             $role = 'domain';
         } elseif ($name === $prefix . '-admins') {
             $role = 'full';
-        } elseif ($prefix !== null && ($name === $prefix . '-settings' || $name === $prefix . '-readonly')) {
+        } elseif ($prefix !== null && $name === $prefix . '-readonly') {
+            $role = 'readonly';
+        } elseif ($prefix !== null && $name === $prefix . '-settings') {
             continue;
         } elseif (isset($own[$name])) {
             $role = 'sections';
@@ -491,6 +493,12 @@ function usersAdminAccess(array $roles, string $username): ?string
     return isset($roles['other'][$username]) ? 'other_instance' : null;
 }
 
+function usersAdminReadOnly(array $roles, string $username): bool
+{
+    return isset($roles['readonly'][strtolower($username)])
+        && in_array(usersAdminAccess($roles, $username), ['full_access', 'sections'], true);
+}
+
 function usersAdminListAccounts(UsersAdminClient $client): array
 {
     $unavailable = usersAdminAvailabilityError($client);
@@ -517,6 +525,7 @@ function usersAdminListAccounts(UsersAdminClient $client): array
             'locked' => is_bool($user['locked'] ?? null) ? $user['locked'] : null,
             'domain_admin' => $roles === null ? null : isset($roles['domain'][strtolower($user['user'])]),
             'admin_access' => $roles === null ? null : usersAdminAccess($roles, $user['user']),
+            'read_only' => $roles === null ? null : usersAdminReadOnly($roles, $user['user']),
             'member' => $members === null ? null : isset($members[strtolower($user['user'])]),
         ];
     }
