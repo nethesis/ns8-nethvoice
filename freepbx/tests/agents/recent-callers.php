@@ -12,7 +12,12 @@ $config=$draft['tool_bindings'][1]['config'];
 assert($config['recent_callers_enabled'] && $config['recent_caller_lookback_days']===7);
 assert(!$config['extensions_enabled'] && $config['extension_allowlist']===[] && $config['recent_caller_denylist']===[]);
 assert(!RoutingPolicy::permits($draft,'extension:203'));
+// As in Satellite, a callback needs the extension in the list, but not direct extension transfers.
+assert(!RoutingPolicy::permitsRecent($draft,'extension:203'));
+$draft['tool_bindings'][1]['config']['extension_allowlist']=['extension:203'];
+assert(!RoutingPolicy::permits($draft,'extension:203'));
 assert(RoutingPolicy::permitsRecent($draft,'extension:203'));
+assert(!RoutingPolicy::permitsRecent($draft,'extension:204'));
 foreach (['master','recent','excluded','lookup'] as $denial) {
     $bad=$draft;
     if ($denial==='master') $bad['tool_bindings'][1]['enabled']=false;

@@ -12,9 +12,12 @@ final class RoutingPolicy
             if ($binding['tool_id']==='pbx.transfer') $transfer=$binding;
             if ($binding['tool_id']==='pbx.find_recent_callers') $lookup=$binding;
         }
+        // Same rule as Satellite: callbacks reach only listed extensions, even with direct extension transfers off.
+        $config=$transfer['config']??[];
         return $transfer && $transfer['enabled'] && $transfer['tool_version']>=2 &&
-            $lookup && $lookup['enabled'] && ($transfer['config']['recent_callers_enabled']??false) &&
-            !in_array($id,$transfer['config']['recent_caller_denylist'],true);
+            $lookup && $lookup['enabled'] && ($config['recent_callers_enabled']??false) &&
+            in_array($id,$config['extension_allowlist']??[],true) &&
+            !in_array($id,$config['recent_caller_denylist'],true);
     }
     public static function permits(array $draft,string $id): bool
     {
