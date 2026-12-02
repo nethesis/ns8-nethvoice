@@ -15,16 +15,22 @@ runuser -u asterisk -- env -i HOME=/var/lib/asterisk PATH=/usr/bin:/bin bash -eu
 node -e 'console.log(process.version); if (parseInt(process.versions.node) < 26) process.exit(1)'
 npm --version
 npx --version
+test "$(npm prefix -g)" = /usr/local
 
 pm2=/var/www/html/freepbx/admin/modules/pm2/node/node_modules/pm2/bin/pm2
 PM2_HOME=$(mktemp -d)
 export PM2_HOME
-trap 'rm -rf "$PM2_HOME"' EXIT
-"$pm2" ping
-"$pm2" jlist | jq -e 'type == "array"' >/dev/null
-"$pm2" kill
+trap '"$pm2" kill >/dev/null 2>&1 || true; rm -rf "$PM2_HOME"' EXIT
+cat > "$PM2_HOME/idle.js" <<'IDLE_APP'
+require('node:fs').writeFileSync(process.env.PM2_HOME + '/ready', '');
+process.send('ready');
+setInterval(() => {}, 1000);
+IDLE_APP
+"$pm2" start "$PM2_HOME/idle.js" --name runtime-test --wait-ready --no-autorestart
+test -f "$PM2_HOME/ready"
+"$pm2" jlist | jq -e 'any(.[]; .name == "runtime-test" and .pm2_env.status == "online")' >/dev/null
 NODE_TEST
-echo 'Node, npm, npx and the bundled PM2 daemon work with the asterisk cron PATH'
+echo 'Node, npm and npx work with the asterisk cron PATH and PM2 runs an app'
 
 wizard=/var/www/html/freepbx/wizard
 for bundle in scripts vendor; do

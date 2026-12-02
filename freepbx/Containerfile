@@ -319,10 +319,11 @@ RUN groupadd -g 991 -r asterisk && \
 		locales \
 		libicu-dev
 
-# User crontabs and legacy scripts use /usr/bin.
-COPY --from=node_runtime /usr/local/bin/node /usr/bin/node
+# Keep npm's global prefix at /usr/local and support user crontabs and legacy scripts.
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm && \
+RUN ln -s /usr/local/bin/node /usr/bin/node && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm && \
     ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/bin/npx && \
     ln -s node /usr/bin/nodejs && \
     ln -s /usr/local/bin/php /usr/bin/php
