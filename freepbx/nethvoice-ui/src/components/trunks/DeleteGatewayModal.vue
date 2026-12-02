@@ -103,6 +103,7 @@ function confirmDelete() {
     :deleting="deleting"
     :error-title="error ? t('trunks.cannot_delete_trunk') : ''"
     :error-description="describeGatewayError(error) || describeError(error)"
+    :confirmation-input="label || gateway?.name"
     @close="requestClose"
     @primary-click="confirmDelete"
   >

@@ -206,9 +206,11 @@ function save() {
         {{ t('visual_plan.time_group.add_rule') }}
       </NeButton>
       <hr />
-      <div class="flex justify-end gap-4">
-        <NeButton kind="tertiary" @click="emit('close')">{{ t('common.cancel') }}</NeButton>
-        <NeButton kind="primary" type="submit">{{
+      <div class="flex justify-end gap-3">
+        <NeButton kind="tertiary" size="lg" @click="emit('close')">{{
+          t('common.cancel')
+        }}</NeButton>
+        <NeButton kind="primary" size="lg" type="submit">{{
           group ? t('visual_plan.time_group.apply') : t('visual_plan.time_group.create_button')
         }}</NeButton>
       </div>

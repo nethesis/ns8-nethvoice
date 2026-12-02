@@ -109,6 +109,7 @@ const errorDescription = computed(() => {
     :deleting="isLoading"
     :error-title="error ? t('users.cannot_delete_user') : ''"
     :error-description="errorDescription"
+    :confirmation-input="user?.username"
     @close="emit('close')"
     @primary-click="user && mutate(user)"
   >

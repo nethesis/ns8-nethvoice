@@ -15,6 +15,7 @@ import {
   NeEmptyState,
   NeInlineNotification,
   NeLink,
+  NeSortDropdown,
   NeTable,
   NeTableBody,
   NeTableCell,
@@ -37,7 +38,6 @@ import {
   faGears,
   faHeadset,
   faKey,
-  faEllipsisVertical,
   faEye,
   faMagnifyingGlass,
   faPenToSquare,
@@ -46,7 +46,6 @@ import {
   faUserGroup,
   faUserGear,
   faVoicemail,
-  faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import { faOfficePhone } from '@nethesis/nethesis-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
@@ -107,6 +106,8 @@ import { useUsersDirectory } from '@/queries/users/usersDirectory'
 import { useUsersProviderSync } from '@/queries/users/usersSync'
 import { useLoginStore } from '@/stores/login'
 import { useNotificationsStore } from '@/stores/notifications'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
+import EnabledStatus from '@/components/common/EnabledStatus.vue'
 
 const MAX_GROUPS_SHOWN = 2
 
@@ -123,6 +124,11 @@ const loading = computed(
 )
 const loadError = computed(
   () => usersQuery.state.value.error ?? directoryQuery.state.value.error ?? null,
+)
+const isUpdating = computed(
+  () =>
+    !loading.value &&
+    (usersQuery.asyncStatus.value === 'loading' || directoryQuery.asyncStatus.value === 'loading'),
 )
 const hasData = computed(
   () => usersQuery.state.value.data !== undefined && directoryQuery.state.value.data !== undefined,
@@ -297,6 +303,16 @@ function resetFilters() {
   profilesFilter.value = []
   devicesFilter.value = []
   phonesFilter.value = [anyOption()]
+}
+
+const sortOptions = computed(() => [
+  { id: 'displayName', label: t('common.name') },
+  { id: 'username', label: t('users.username') },
+  { id: 'mainExtension', label: t('users.extension') },
+])
+
+function setSortKey(key: string | undefined) {
+  sortKey.value = key === 'username' || key === 'mainExtension' ? key : 'displayName'
 }
 
 function onSort(event: SortEvent) {
@@ -530,11 +546,16 @@ const filterLabels = computed(() => ({
   <div>
     <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
-        {{ t('users.description_line_1') }}<br />{{ t('users.description_line_2') }}
+        {{ t('users.description') }}
       </p>
       <div class="mt-2 flex items-center gap-4 justify-self-start sm:mt-0">
-        <UsersActionsDropdown :items="actionItems" />
-        <NeButton v-if="!isEmptyStateShown && !readOnly" kind="primary" @click="showCreateUser">
+        <UsersActionsDropdown :items="actionItems" size="lg" />
+        <NeButton
+          v-if="!isEmptyStateShown && !readOnly"
+          kind="primary"
+          size="lg"
+          @click="showCreateUser"
+        >
           <template #prefix>
             <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
           </template>
@@ -603,7 +624,7 @@ const filterLabels = computed(() => ({
           :placeholder="t('users.filter_users')"
           :clear-search-label="t('ne_text_input.clear_search')"
           :aria-label="t('users.filter_users')"
-          class="w-full max-w-xs"
+          class="max-w-48 sm:max-w-sm"
         />
         <NeDropdownFilterV2
           v-if="accountsManageable"
@@ -654,7 +675,20 @@ const filterLabels = computed(() => ({
           :show-clear-filter="false"
           v-bind="filterLabels"
         />
-        <NeButton kind="tertiary" :disabled="defaultFilters" @click="resetFilters">
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('sort.open_sort_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.sort_direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="sortDescending = $event ?? false"
+        />
+        <NeButton kind="tertiary" @click="resetFilters">
           {{ t('common.reset_filters') }}
         </NeButton>
       </div>
@@ -685,13 +719,13 @@ const filterLabels = computed(() => ({
         :icon="faUserGroup"
       >
         <div v-if="!readOnly" class="flex flex-wrap justify-center gap-4">
-          <NeButton kind="secondary" @click="isShownImport = true">
+          <NeButton kind="secondary" size="lg" @click="isShownImport = true">
             <template #prefix>
               <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
             </template>
             {{ t('users.import_users_from_csv') }}
           </NeButton>
-          <NeButton kind="primary" @click="showCreateUser">
+          <NeButton kind="primary" size="lg" @click="showCreateUser">
             <template #prefix>
               <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
             </template>
@@ -707,214 +741,215 @@ const filterLabels = computed(() => ({
       >
         <NeButton kind="tertiary" @click="resetFilters">{{ t('common.reset_filters') }}</NeButton>
       </NeEmptyState>
-      <NeTable
-        v-else
-        :aria-label="t('users.tab_users')"
-        card-breakpoint="xl"
-        :loading="loading"
-        :skeleton-columns="7"
-        :skeleton-rows="8"
-        :sort-key="sortKey"
-        :sort-descending="sortDescending"
-      >
-        <NeTableHead>
-          <NeTableHeadCell sortable column-key="displayName" @sort="onSort">
-            {{ t('users.user') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell sortable column-key="mainExtension" @sort="onSort">
-            {{ t('users.extension') }}
-          </NeTableHeadCell>
-          <NeTableHeadCell>{{ t('users.groups') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('users.profile') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('users.devices') }}</NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="whitespace-nowrap">{{ t('users.physical_phones') }}</span>
-          </NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="sr-only">{{ t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow
-            v-for="row in pagedRows"
-            :key="row.username"
-            :class="{ 'text-tertiary-neutral': row.locked === true }"
-            :data-testid="`user-${row.username}`"
-          >
-            <NeTableCell :data-label="t('users.user')">
-              <div class="flex max-w-xs min-w-0 flex-col">
-                <span
-                  class="flex min-w-0 items-center gap-2"
-                  :class="row.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral'"
-                >
-                  <span class="truncate" :title="row.displayName">{{ row.displayName }}</span>
-                  <NeBadgeV2
-                    v-if="row.locked === true"
-                    kind="gray"
-                    size="xs"
-                    class="shrink-0"
-                    :data-testid="`disabled-badge-${row.username}`"
+      <UpdatingTableContainer v-else :updating="isUpdating">
+        <NeTable
+          :aria-label="t('users.tab_users')"
+          card-breakpoint="xl"
+          :loading="loading"
+          :skeleton-columns="7"
+          :skeleton-rows="8"
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+        >
+          <NeTableHead>
+            <NeTableHeadCell sortable column-key="displayName" @sort="onSort">
+              {{ t('users.user') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="mainExtension" @sort="onSort">
+              {{ t('users.extension') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell>{{ t('users.groups') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('users.profile') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('users.devices') }}</NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="whitespace-nowrap">{{ t('users.physical_phones') }}</span>
+            </NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow
+              v-for="row in pagedRows"
+              :key="row.username"
+              :class="{ 'text-tertiary-neutral': row.locked === true }"
+              :data-testid="`user-${row.username}`"
+            >
+              <NeTableCell :data-label="t('users.user')">
+                <div class="flex max-w-xs min-w-0 flex-col">
+                  <span
+                    class="flex min-w-0 items-center gap-2"
+                    :class="row.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral'"
                   >
-                    <FontAwesomeIcon :icon="faXmark" class="size-3" aria-hidden="true" />
-                    {{ t('common.disabled') }}
-                  </NeBadgeV2>
-                  <NeBadgeV2
-                    v-if="row.account?.adminAccess"
-                    :kind="row.account.adminAccess === 'other_instance' ? 'gray' : 'indigo'"
-                    size="xs"
-                    class="shrink-0"
-                    :data-testid="`admin-badge-${row.username}`"
+                    <span class="truncate" :title="row.displayName">{{ row.displayName }}</span>
+                    <EnabledStatus
+                      v-if="row.locked === true"
+                      :enabled="false"
+                      class="shrink-0"
+                      :data-testid="`disabled-badge-${row.username}`"
+                    />
+                    <NeBadgeV2
+                      v-if="row.account?.adminAccess"
+                      :kind="row.account.adminAccess === 'other_instance' ? 'gray' : 'indigo'"
+                      size="xs"
+                      class="shrink-0"
+                      :data-testid="`admin-badge-${row.username}`"
+                    >
+                      {{ t(`users.admin_access_${row.account.adminAccess}`) }}
+                    </NeBadgeV2>
+                    <NeTooltip
+                      v-if="row.voicemail"
+                      trigger-event="mouseenter focus"
+                      placement="top"
+                    >
+                      <template #trigger>
+                        <span
+                          tabindex="0"
+                          class="text-secondary focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 flex rounded-sm focus:outline-hidden focus-visible:ring-2"
+                        >
+                          <FontAwesomeIcon :icon="faVoicemail" class="size-4" aria-hidden="true" />
+                          <span class="sr-only">{{ t('users.voicemail_enabled') }}</span>
+                        </span>
+                      </template>
+                      <template #content>{{ t('users.voicemail_enabled') }}</template>
+                    </NeTooltip>
+                  </span>
+                  <span
+                    class="truncate"
+                    :class="
+                      row.locked === true ? 'text-tertiary-neutral' : 'text-secondary-neutral'
+                    "
+                    :title="row.username"
                   >
-                    {{ t(`users.admin_access_${row.account.adminAccess}`) }}
-                  </NeBadgeV2>
-                  <NeTooltip v-if="row.voicemail" trigger-event="mouseenter focus" placement="top">
+                    {{ row.username }}
+                  </span>
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('users.extension')">
+                {{ row.mainExtension || '-' }}
+              </NeTableCell>
+              <NeTableCell :data-label="t('users.groups')">
+                <span v-if="row.groups.length === 0">-</span>
+                <div v-else class="flex flex-col">
+                  <span>
+                    {{
+                      row.groups
+                        .slice(0, MAX_GROUPS_SHOWN)
+                        .map((group) => group.name)
+                        .join(', ')
+                    }}
+                  </span>
+                  <NeTooltip
+                    v-if="row.groups.length > MAX_GROUPS_SHOWN"
+                    trigger-event="mouseenter focus"
+                    placement="bottom"
+                  >
                     <template #trigger>
-                      <span
-                        tabindex="0"
-                        class="text-secondary focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 flex rounded-sm focus:outline-hidden focus-visible:ring-2"
+                      <button
+                        type="button"
+                        class="text-primary-700 dark:text-primary-500 focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 rounded-sm text-left font-medium focus:outline-hidden focus-visible:ring-2"
                       >
-                        <FontAwesomeIcon :icon="faVoicemail" class="size-4" aria-hidden="true" />
-                        <span class="sr-only">{{ t('users.voicemail_enabled') }}</span>
-                      </span>
+                        {{
+                          t('common.plus_n_more', { count: row.groups.length - MAX_GROUPS_SHOWN })
+                        }}
+                      </button>
                     </template>
-                    <template #content>{{ t('users.voicemail_enabled') }}</template>
+                    <template #content>
+                      {{ row.groups.map((group) => group.name).join(', ') }}
+                    </template>
                   </NeTooltip>
-                </span>
-                <span
-                  class="truncate"
-                  :class="row.locked === true ? 'text-tertiary-neutral' : 'text-secondary-neutral'"
-                  :title="row.username"
-                >
-                  {{ row.username }}
-                </span>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('users.extension')">
-              {{ row.mainExtension || '-' }}
-            </NeTableCell>
-            <NeTableCell :data-label="t('users.groups')">
-              <span v-if="row.groups.length === 0">-</span>
-              <div v-else class="flex flex-col">
-                <span>
-                  {{
-                    row.groups
-                      .slice(0, MAX_GROUPS_SHOWN)
-                      .map((group) => group.name)
-                      .join(', ')
-                  }}
-                </span>
-                <NeTooltip
-                  v-if="row.groups.length > MAX_GROUPS_SHOWN"
-                  trigger-event="mouseenter focus"
-                  placement="bottom"
-                >
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('users.profile')">{{
+                row.profileName || '-'
+              }}</NeTableCell>
+              <NeTableCell :data-label="t('users.devices')">
+                <UserDeviceIcons :devices="row.softwareDevices" />
+              </NeTableCell>
+              <NeTableCell :data-label="t('users.physical_phones')">
+                <span v-if="row.physicalPhones.length === 0">-</span>
+                <NeTooltip v-else trigger-event="mouseenter focus" placement="top">
                   <template #trigger>
                     <button
                       type="button"
-                      class="text-primary-700 dark:text-primary-500 focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 rounded-sm text-left font-medium focus:outline-hidden focus-visible:ring-2"
+                      class="focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 flex items-center gap-2 rounded-sm focus:outline-hidden focus-visible:ring-2"
+                      :aria-label="
+                        t('users.physical_phones_of', {
+                          name: row.username,
+                          count: row.physicalPhones.length,
+                        })
+                      "
+                      :data-testid="`phones-count-${row.username}`"
                     >
-                      {{ t('common.plus_n_more', { count: row.groups.length - MAX_GROUPS_SHOWN }) }}
+                      <FontAwesomeIcon :icon="faOfficePhone" class="size-4" aria-hidden="true" />
+                      {{ row.physicalPhones.length }}
                     </button>
                   </template>
                   <template #content>
-                    {{ row.groups.map((group) => group.name).join(', ') }}
+                    <div
+                      class="flex flex-col gap-2"
+                      :data-testid="`phones-tooltip-${row.username}`"
+                    >
+                      <ul>
+                        <li v-for="phone in row.physicalPhones" :key="phone.id">
+                          {{ describePhone(phone) }}
+                        </li>
+                      </ul>
+                      <RouterLink
+                        v-slot="{ href, navigate }"
+                        :to="{ name: 'phones', params: { tab: 'phones' } }"
+                        custom
+                      >
+                        <NeLink inverted-theme :href="href" @click="navigate">
+                          {{ t('common.go_to_physical_phones') }}
+                        </NeLink>
+                      </RouterLink>
+                    </div>
                   </template>
                 </NeTooltip>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('users.profile')">{{ row.profileName || '-' }}</NeTableCell>
-            <NeTableCell :data-label="t('users.devices')">
-              <UserDeviceIcons :devices="row.softwareDevices" />
-            </NeTableCell>
-            <NeTableCell :data-label="t('users.physical_phones')">
-              <span v-if="row.physicalPhones.length === 0">-</span>
-              <NeTooltip v-else trigger-event="mouseenter focus" placement="top">
-                <template #trigger>
-                  <button
-                    type="button"
-                    class="focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 flex items-center gap-2 rounded-sm focus:outline-hidden focus-visible:ring-2"
-                    :aria-label="
-                      t('users.physical_phones_of', {
-                        name: row.username,
-                        count: row.physicalPhones.length,
-                      })
-                    "
-                    :data-testid="`phones-count-${row.username}`"
-                  >
-                    <FontAwesomeIcon :icon="faOfficePhone" class="size-4" aria-hidden="true" />
-                    {{ row.physicalPhones.length }}
-                  </button>
-                </template>
-                <template #content>
-                  <div class="flex flex-col gap-2" :data-testid="`phones-tooltip-${row.username}`">
-                    <ul>
-                      <li v-for="phone in row.physicalPhones" :key="phone.id">
-                        {{ describePhone(phone) }}
-                      </li>
-                    </ul>
-                    <RouterLink
-                      v-slot="{ href, navigate }"
-                      :to="{ name: 'phones', params: { tab: 'phones' } }"
-                      custom
-                    >
-                      <NeLink inverted-theme :href="href" @click="navigate">
-                        {{ t('common.go_to_physical_phones') }}
-                      </NeLink>
-                    </RouterLink>
-                  </div>
-                </template>
-              </NeTooltip>
-            </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
-              <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
-                <NeButton kind="tertiary" @click="showEditUser(row)">
-                  <template #prefix>
-                    <FontAwesomeIcon
-                      :icon="readOnly ? faEye : faPenToSquare"
-                      class="size-4"
-                      aria-hidden="true"
-                    />
-                  </template>
-                  {{ readOnly ? t('common.details') : t('common.edit') }}
-                  <span class="sr-only">{{ row.username }}</span>
-                </NeButton>
-                <NeDropdown
-                  v-if="!readOnly"
-                  :items="rowMenuItems(row)"
-                  :align-to-right="true"
-                  :open-menu-aria-label="t('users.user_actions', { name: row.username })"
-                >
-                  <template #button>
-                    <NeButton kind="tertiary" class="py-2" tabindex="-1" aria-hidden="true">
+              </NeTableCell>
+              <NeTableCell :data-label="t('common.actions')">
+                <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
+                  <NeButton kind="tertiary" @click="showEditUser(row)">
+                    <template #prefix>
                       <FontAwesomeIcon
-                        :icon="faEllipsisVertical"
-                        class="size-5 shrink-0"
+                        :icon="readOnly ? faEye : faPenToSquare"
+                        class="size-4"
                         aria-hidden="true"
                       />
-                    </NeButton>
-                  </template>
-                  <template v-if="accountsManageable && restrictionOf(row)" #menuHeader>
-                    <p
-                      class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
-                      :data-testid="`account-restriction-${row.username}`"
-                    >
-                      {{ t(`users.${restrictionOf(row)}_restricted`) }}
-                    </p>
-                  </template>
-                </NeDropdown>
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template #paginator>
-          <TablePaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="filteredRows.length"
-            data-testid="users-paginator"
-          />
-        </template>
-      </NeTable>
+                    </template>
+                    {{ readOnly ? t('common.details') : t('common.edit') }}
+                    <span class="sr-only">{{ row.username }}</span>
+                  </NeButton>
+                  <NeDropdown
+                    v-if="!readOnly"
+                    :items="rowMenuItems(row)"
+                    :align-to-right="true"
+                    :open-menu-aria-label="t('users.user_actions', { name: row.username })"
+                  >
+                    <template v-if="accountsManageable && restrictionOf(row)" #menuHeader>
+                      <p
+                        class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
+                        :data-testid="`account-restriction-${row.username}`"
+                      >
+                        {{ t(`users.${restrictionOf(row)}_restricted`) }}
+                      </p>
+                    </template>
+                  </NeDropdown>
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template #paginator>
+            <TablePaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="filteredRows.length"
+              data-testid="users-paginator"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </template>
     <CreateOrEditUserDrawer
       :is-shown="isShownUserDrawer"

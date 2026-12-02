@@ -38,7 +38,6 @@ import CallThroughTrunkModal from './CallThroughTrunkModal.vue'
 import GatewayDrawer from './GatewayDrawer.vue'
 import DeleteGatewayModal from './DeleteGatewayModal.vue'
 import TrunkStatusIndicator from './TrunkStatusIndicator.vue'
-import TrunksUpdatingIndicator from './TrunksUpdatingIndicator.vue'
 import {
   filterGateways,
   formatMacAddress,
@@ -59,8 +58,8 @@ import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
 import { usePolling } from '@/composables/usePolling'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const { variant = 'admin' } = defineProps<{ variant?: 'admin' | 'setup' }>()
 
@@ -145,7 +144,7 @@ const isTableShown = computed(
   () => isLoading.value || (isLoaded.value && filteredGateways.value.length > 0),
 )
 
-const isUpdating = useUpdatingIndicator(
+const isUpdating = computed(
   () =>
     isLoaded.value &&
     gateways.value.length > 0 &&
@@ -306,19 +305,13 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             :placeholder="t('trunks.physical.filter_trunks')"
             :aria-label="t('trunks.physical.filter_trunks')"
             :clear-search-label="t('ne_text_input.clear_search')"
-            class="w-full max-w-xs"
+            class="max-w-48 sm:max-w-sm"
             @blur="textFilter = textFilter.trim()"
           />
-          <NeButton
-            v-if="variant === 'admin'"
-            kind="tertiary"
-            :disabled="!textFilter"
-            @click="textFilter = ''"
-          >
+          <NeButton v-if="variant === 'admin'" kind="tertiary" @click="textFilter = ''">
             {{ t('common.clear_filter') }}
           </NeButton>
         </div>
-        <TrunksUpdatingIndicator v-if="variant === 'admin' && isUpdating" />
       </div>
       <LoadError
         v-if="loadError"
@@ -372,98 +365,105 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       <LiveDataUnavailableNotice
         v-if="showsLiveStatus && gateways.length > 0 && liveState.status === 'error'"
       />
-      <NeTable
-        v-if="isTableShown"
-        :aria-label="t('trunks.physical_trunks')"
-        card-breakpoint="lg"
-        :loading="isLoading"
-        :skeleton-columns="showsLiveStatus ? 5 : 4"
-        :skeleton-rows="3"
-      >
-        <NeTableHead>
-          <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('trunks.physical.ip_address_column') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('trunks.physical.mac_column') }}</NeTableHeadCell>
-          <NeTableHeadCell v-if="showsLiveStatus">{{ t('common.status') }}</NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="sr-only">{{ t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="item in page" :key="item.id">
-            <NeTableCell :data-label="t('trunks.trunk')">
-              <div class="flex flex-col">
-                <span>{{ item.manufacturer || '-' }}</span>
-                <span class="break-words">
-                  {{ getGatewayModelDescription(item, models) || item.name }}
-                </span>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('trunks.physical.ip_address_column')">
-              <ClickToCopy v-if="item.ipAddress" :text="item.ipAddress" />
-              <template v-else>-</template>
-            </NeTableCell>
-            <NeTableCell :data-label="t('trunks.physical.mac_column')">
-              <ClickToCopy
-                v-if="formatMacAddress(item.macAddress)"
-                :text="formatMacAddress(item.macAddress)"
-              />
-              <template v-else>-</template>
-            </NeTableCell>
-            <NeTableCell v-if="showsLiveStatus" :data-label="t('common.status')">
-              <TrunkStatusIndicator :status="getGatewayStatus(item, trunksState.data, liveData)" />
-            </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
-              <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
-                <NeButton
-                  v-if="!readOnly"
-                  kind="tertiary"
-                  :loading="downloadingId === item.id"
-                  :disabled="downloadingId === item.id"
-                  @click="downloadConfiguration(item)"
-                >
-                  <template #prefix>
-                    <FontAwesomeIcon :icon="faCircleArrowDown" class="h-4 w-4" aria-hidden="true" />
-                  </template>
-                  {{ t('trunks.physical.download') }}
-                  <span class="sr-only">{{ getGatewayLabel(item, models) }}</span>
-                </NeButton>
-                <NeButton v-if="readOnly" kind="tertiary" @click="showEditDrawer(item)">
-                  <template #prefix>
-                    <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
-                  </template>
-                  {{ t('common.details') }}
-                  <span class="sr-only">{{ getGatewayLabel(item, models) }}</span>
-                </NeButton>
-                <NeDropdown
-                  v-else
-                  :items="getKebabMenuItems(item)"
-                  :align-to-right="true"
-                  :open-menu-aria-label="
-                    t('trunks.open_trunk_menu', { name: getGatewayLabel(item, models) })
-                  "
-                >
-                  <template v-if="getCallUnavailableReason(item)" #menuHeader>
-                    <p
-                      class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
-                      :data-testid="`trunk-call-disabled-${item.id}`"
-                    >
-                      {{ getCallUnavailableReason(item) }}
-                    </p>
-                  </template>
-                </NeDropdown>
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="filteredGateways.length > PAGE_SIZES[0]" #paginator>
-          <TablePaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="filteredGateways.length"
-          />
-        </template>
-      </NeTable>
+      <UpdatingTableContainer v-if="isTableShown" :updating="variant === 'admin' && isUpdating">
+        <NeTable
+          :aria-label="t('trunks.physical_trunks')"
+          card-breakpoint="lg"
+          :loading="isLoading"
+          :skeleton-columns="showsLiveStatus ? 5 : 4"
+          :skeleton-rows="3"
+        >
+          <NeTableHead>
+            <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('trunks.physical.ip_address_column') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('trunks.physical.mac_column') }}</NeTableHeadCell>
+            <NeTableHeadCell v-if="showsLiveStatus">{{ t('common.status') }}</NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="item in page" :key="item.id">
+              <NeTableCell :data-label="t('trunks.trunk')">
+                <div class="flex flex-col">
+                  <span>{{ item.manufacturer || '-' }}</span>
+                  <span class="break-words">
+                    {{ getGatewayModelDescription(item, models) || item.name }}
+                  </span>
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('trunks.physical.ip_address_column')">
+                <ClickToCopy v-if="item.ipAddress" :text="item.ipAddress" />
+                <template v-else>-</template>
+              </NeTableCell>
+              <NeTableCell :data-label="t('trunks.physical.mac_column')">
+                <ClickToCopy
+                  v-if="formatMacAddress(item.macAddress)"
+                  :text="formatMacAddress(item.macAddress)"
+                />
+                <template v-else>-</template>
+              </NeTableCell>
+              <NeTableCell v-if="showsLiveStatus" :data-label="t('common.status')">
+                <TrunkStatusIndicator
+                  :status="getGatewayStatus(item, trunksState.data, liveData)"
+                />
+              </NeTableCell>
+              <NeTableCell :data-label="t('common.actions')">
+                <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
+                  <NeButton
+                    v-if="!readOnly"
+                    kind="tertiary"
+                    :loading="downloadingId === item.id"
+                    :disabled="downloadingId === item.id"
+                    @click="downloadConfiguration(item)"
+                  >
+                    <template #prefix>
+                      <FontAwesomeIcon
+                        :icon="faCircleArrowDown"
+                        class="h-4 w-4"
+                        aria-hidden="true"
+                      />
+                    </template>
+                    {{ t('trunks.physical.download') }}
+                    <span class="sr-only">{{ getGatewayLabel(item, models) }}</span>
+                  </NeButton>
+                  <NeButton v-if="readOnly" kind="tertiary" @click="showEditDrawer(item)">
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faEye" class="h-4 w-4" aria-hidden="true" />
+                    </template>
+                    {{ t('common.details') }}
+                    <span class="sr-only">{{ getGatewayLabel(item, models) }}</span>
+                  </NeButton>
+                  <NeDropdown
+                    v-else
+                    :items="getKebabMenuItems(item)"
+                    :align-to-right="true"
+                    :open-menu-aria-label="
+                      t('trunks.open_trunk_menu', { name: getGatewayLabel(item, models) })
+                    "
+                  >
+                    <template v-if="getCallUnavailableReason(item)" #menuHeader>
+                      <p
+                        class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
+                        :data-testid="`trunk-call-disabled-${item.id}`"
+                      >
+                        {{ getCallUnavailableReason(item) }}
+                      </p>
+                    </template>
+                  </NeDropdown>
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="filteredGateways.length > PAGE_SIZES[0]" #paginator>
+            <TablePaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="filteredGateways.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </div>
     <GatewayDrawer
       :is-shown="isShownDrawer"

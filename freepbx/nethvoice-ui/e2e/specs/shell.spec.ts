@@ -102,6 +102,41 @@ test.describe('shell', () => {
     ).not.toHaveAttribute('aria-current')
   })
 
+  test('groups the side menu into sections below the dashboard', async ({ page }) => {
+    await page.goto('./dashboard')
+
+    const navigation = page.getByRole('navigation')
+    const telephony = navigation.getByRole('list', { name: 'Telephony' })
+    const administration = navigation.getByRole('list', { name: 'Administration' })
+
+    await expect(telephony.getByRole('link')).toHaveText([
+      'Users and groups',
+      'Trunks',
+      'Routes',
+      'Devices',
+      'Integrations',
+    ])
+    await expect(administration.getByRole('link')).toHaveText(['Settings', 'Access control'])
+    await expect(telephony.getByRole('link', { name: 'Dashboard' })).toHaveCount(0)
+    await expect(navigation.getByText('Telephony', { exact: true })).toHaveCSS(
+      'text-transform',
+      'uppercase',
+    )
+    await expect(navigation.getByRole('link').first()).toHaveText('Dashboard')
+  })
+
+  test('groups the side menu into sections on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./dashboard')
+    await page.getByRole('button', { name: 'Open sidebar' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('list', { name: 'Telephony' }).getByRole('link')).toHaveCount(5)
+    await expect(
+      dialog.getByRole('list', { name: 'Administration' }).getByRole('link'),
+    ).toHaveCount(2)
+  })
+
   test('shows the instance name in the top bar on Enterprise', async ({ page, mockApi }) => {
     await page.route('**/nethvoice/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org', INSTANCE_NAME: 'Milan office' } }),
@@ -176,7 +211,7 @@ test.describe('shell', () => {
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Account settings',
       'Go to the previous interface',
-      'Advanced settings',
+      'Open advanced settings',
       'Switch to compact view',
       'Switch to light theme',
       'Sign out',

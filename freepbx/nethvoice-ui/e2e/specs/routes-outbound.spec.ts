@@ -149,12 +149,12 @@ test.describe('routes: outbound', () => {
 
     await expect(rows).toHaveCount(6)
     await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
-    await expect(clearFilter).toBeDisabled()
+    await expect(clearFilter).toBeEnabled()
     await page.getByRole('button', { name: 'Open sort menu' }).click()
     await page.getByRole('menuitem', { name: 'Descending' }).click()
     await page.keyboard.press('Escape')
     await expect(rows.nth(1)).toContainText('Emergency')
-    await expect(clearFilter).toBeDisabled()
+    await expect(clearFilter).toBeEnabled()
 
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('Toll')
     await expect(rows).toHaveCount(2)
@@ -163,7 +163,7 @@ test.describe('routes: outbound', () => {
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
     await expect(rows).toHaveCount(6)
     await expect(rows.nth(1)).toContainText('Emergency')
-    await expect(clearFilter).toBeDisabled()
+    await expect(clearFilter).toBeEnabled()
     await expect
       .poll(() => savedViewState(page, 'outboundRoutesTable'))
       .toEqual({ sortDescending: true })

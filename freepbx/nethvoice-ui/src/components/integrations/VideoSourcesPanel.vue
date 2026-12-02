@@ -38,13 +38,11 @@ import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditVideoSourceDrawer from './CreateOrEditVideoSourceDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
 import IntegrationsPaginator from './IntegrationsPaginator.vue'
-import PhonebookUpdating from './PhonebookUpdating.vue'
 import VideoSourceDoorPhonesModal from './VideoSourceDoorPhonesModal.vue'
 import VideoSourcePreviewModal from './VideoSourcePreviewModal.vue'
 import VideoSourceStatusLabel from './VideoSourceStatusLabel.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { optionsField, paginationFields, textField, useViewState } from '@/composables/useViewState'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { matchesText, PAGE_SIZES } from '@/lib/common'
 import { getProfileNames } from '@/lib/integrations/lookups'
 import {
@@ -69,6 +67,7 @@ import {
 import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const STATUS_FILTER_IDS: VideoSourceStatus[] = ['connected', 'notConnected']
 
@@ -103,16 +102,11 @@ const checks = useVideoSourceChecks(
   () => state.value.data !== undefined && !readOnly.value,
 )
 
-const filtersApplied = computed(
-  () =>
-    textFilter.value.trim() !== '' ||
-    profileFilter.value.length > 0 ||
-    statusFilter.value.length > 0,
-)
+const activeStatusFilter = computed(() => (readOnly.value ? [] : statusFilter.value))
 
 const filteredSources = computed(() => {
   const profileIds = profileFilter.value.map((option) => option.id)
-  const statuses = statusFilter.value.map((option) => option.id)
+  const statuses = activeStatusFilter.value.map((option) => option.id)
 
   return sources.value.filter(
     (source) =>
@@ -124,7 +118,7 @@ const filteredSources = computed(() => {
         ...getProfileNames(source.profileIds, profiles.value),
       ) &&
       (profileIds.length === 0 || source.profileIds.some((id) => profileIds.includes(id))) &&
-      (readOnly.value || statuses.length === 0 || statuses.includes(checks.statusOf(source.name))),
+      (statuses.length === 0 || statuses.includes(checks.statusOf(source.name))),
   )
 })
 
@@ -163,9 +157,7 @@ useViewState(
   { ready: () => !isLoading.value },
 )
 
-const isUpdatingShown = useUpdatingIndicator(
-  () => state.value.data !== undefined && asyncStatus.value === 'loading',
-)
+const isUpdating = computed(() => state.value.data !== undefined && asyncStatus.value === 'loading')
 
 const isNoDataEmptyStateShown = computed(
   () => state.value.status === 'success' && sources.value.length === 0,
@@ -183,7 +175,7 @@ const isTableShown = computed(
 )
 
 const statusFilterPending = computed(
-  () => statusFilter.value.length > 0 && checks.testingCount.value > 0,
+  () => activeStatusFilter.value.length > 0 && checks.testingCount.value > 0,
 )
 
 const doorPhonesUnavailable = computed(() => {
@@ -392,7 +384,7 @@ async function deleteCurrentSource() {
             :placeholder="t('integrations.video.filter_sources')"
             :aria-label="t('integrations.video.filter_sources')"
             :clear-search-label="t('ne_text_input.clear_search')"
-            class="w-full max-w-xs"
+            class="max-w-48 sm:max-w-sm"
             @blur="textFilter = textFilter.trim()"
           />
           <NeDropdownFilterV2
@@ -418,10 +410,9 @@ async function deleteCurrentSource() {
             :more-options-hidden-label="t('ne_dropdown_filter.more_options_hidden')"
             :clear-search-label="t('ne_dropdown_filter.clear_search')"
           />
-          <NeButton kind="tertiary" :disabled="!filtersApplied" @click="resetFilters">
+          <NeButton kind="tertiary" @click="resetFilters">
             {{ t('common.reset_filters') }}
           </NeButton>
-          <PhonebookUpdating v-if="isUpdatingShown" />
         </div>
         <p v-if="statusFilterPending" role="status" class="text-tertiary-neutral text-sm">
           {{
@@ -495,107 +486,112 @@ async function deleteCurrentSource() {
         :title="t('integrations.cannot_load_profiles')"
         :description="describeError(profilesState.error)"
       />
-      <NeTable
-        v-if="isTableShown"
-        :aria-label="t('integrations.tab_video_sources')"
-        card-breakpoint="xl"
-        :loading="isLoading"
-        :skeleton-columns="readOnly ? 5 : 6"
-        :skeleton-rows="5"
-      >
-        <NeTableHead>
-          <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.video.extension') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.video.gates') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.profiles') }}</NeTableHeadCell>
-          <NeTableHeadCell v-if="!readOnly">{{ t('common.status') }}</NeTableHeadCell>
-          <NeTableHeadCell>
-            <span class="sr-only">{{ t('common.actions') }}</span>
-          </NeTableHeadCell>
-        </NeTableHead>
-        <NeTableBody>
-          <NeTableRow v-for="source in sourcesPage" :key="source.name">
-            <NeTableCell :data-label="t('integrations.name')">
-              <div class="flex flex-col gap-1">
-                <span class="wrap-break-word">{{ source.name }}</span>
-                <NeTooltip
-                  v-if="source.tlsUnpinned || hasCertificateChanged(source)"
-                  trigger-event="mouseenter focus"
-                >
-                  <template #trigger>
-                    <button
-                      type="button"
-                      class="focus:ring-primary-500 dark:focus:ring-primary-300 flex items-center gap-1.5 rounded-sm text-sm text-amber-700 focus:ring-2 focus:outline-hidden dark:text-amber-500"
-                    >
-                      <FontAwesomeIcon
-                        :icon="faTriangleExclamation"
-                        class="size-3.5"
-                        aria-hidden="true"
-                      />
+      <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
+        <NeTable
+          :aria-label="t('integrations.tab_video_sources')"
+          card-breakpoint="xl"
+          :loading="isLoading"
+          :skeleton-columns="readOnly ? 5 : 6"
+          :skeleton-rows="5"
+        >
+          <NeTableHead>
+            <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.video.extension') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.video.gates') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('integrations.profiles') }}</NeTableHeadCell>
+            <NeTableHeadCell v-if="!readOnly">{{ t('common.status') }}</NeTableHeadCell>
+            <NeTableHeadCell>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </NeTableHeadCell>
+          </NeTableHead>
+          <NeTableBody>
+            <NeTableRow v-for="source in sourcesPage" :key="source.name">
+              <NeTableCell :data-label="t('integrations.name')">
+                <div class="flex flex-col gap-1">
+                  <span class="wrap-break-word">{{ source.name }}</span>
+                  <NeTooltip
+                    v-if="source.tlsUnpinned || hasCertificateChanged(source)"
+                    trigger-event="mouseenter focus"
+                  >
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="focus:ring-primary-500 dark:focus:ring-primary-300 flex items-center gap-1.5 rounded-sm text-sm text-amber-700 focus:ring-2 focus:outline-hidden dark:text-amber-500"
+                      >
+                        <FontAwesomeIcon
+                          :icon="faTriangleExclamation"
+                          class="size-3.5"
+                          aria-hidden="true"
+                        />
+                        {{
+                          hasCertificateChanged(source)
+                            ? t('integrations.video.certificate_changed')
+                            : t('integrations.video.certificate_not_pinned')
+                        }}
+                      </button>
+                    </template>
+                    <template #content>
                       {{
                         hasCertificateChanged(source)
-                          ? t('integrations.video.certificate_changed')
-                          : t('integrations.video.certificate_not_pinned')
+                          ? t('integrations.video.certificate_changed_tooltip')
+                          : t('integrations.video.certificate_not_pinned_tooltip')
                       }}
-                    </button>
-                  </template>
-                  <template #content>
-                    {{
-                      hasCertificateChanged(source)
-                        ? t('integrations.video.certificate_changed_tooltip')
-                        : t('integrations.video.certificate_not_pinned_tooltip')
-                    }}
-                  </template>
-                </NeTooltip>
-              </div>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.video.extension')">
-              <span class="wrap-break-word">
-                {{ describeExtension(source.extension, extensions) }}
-              </span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.video.gates')">
-              <span class="wrap-break-word">{{ describeGates(source) || '-' }}</span>
-            </NeTableCell>
-            <NeTableCell :data-label="t('integrations.profiles')">
-              <span class="wrap-break-word">
-                {{ getProfileNames(source.profileIds, profiles).join(', ') || '-' }}
-              </span>
-            </NeTableCell>
-            <NeTableCell v-if="!readOnly" :data-label="t('common.status')">
-              <VideoSourceStatusLabel :status="checks.statusOf(source.name)" />
-            </NeTableCell>
-            <NeTableCell :data-label="t('common.actions')">
-              <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
-                <NeButton v-if="!source.pbxServer" kind="tertiary" @click="showEditDrawer(source)">
-                  <template #prefix>
-                    <FontAwesomeIcon
-                      :icon="readOnly ? faEye : faPenToSquare"
-                      class="size-4"
-                      aria-hidden="true"
-                    />
-                  </template>
-                  {{ readOnly ? t('common.details') : t('common.edit') }}
-                  <span class="sr-only">{{ source.name }}</span>
-                </NeButton>
-                <NeDropdown
-                  v-if="!readOnly"
-                  :items="getKebabMenuItems(source)"
-                  :align-to-right="true"
-                  :open-menu-aria-label="t('integrations.open_menu_of', { name: source.name })"
-                />
-              </div>
-            </NeTableCell>
-          </NeTableRow>
-        </NeTableBody>
-        <template v-if="filteredSources.length > PAGE_SIZES[0]" #paginator>
-          <IntegrationsPaginator
-            v-model:page-num="pageNum"
-            v-model:page-size="pageSize"
-            :total-rows="filteredSources.length"
-          />
-        </template>
-      </NeTable>
+                    </template>
+                  </NeTooltip>
+                </div>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.video.extension')">
+                <span class="wrap-break-word">
+                  {{ describeExtension(source.extension, extensions) }}
+                </span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.video.gates')">
+                <span class="wrap-break-word">{{ describeGates(source) || '-' }}</span>
+              </NeTableCell>
+              <NeTableCell :data-label="t('integrations.profiles')">
+                <span class="wrap-break-word">
+                  {{ getProfileNames(source.profileIds, profiles).join(', ') || '-' }}
+                </span>
+              </NeTableCell>
+              <NeTableCell v-if="!readOnly" :data-label="t('common.status')">
+                <VideoSourceStatusLabel :status="checks.statusOf(source.name)" />
+              </NeTableCell>
+              <NeTableCell :data-label="t('common.actions')">
+                <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
+                  <NeButton
+                    v-if="!source.pbxServer"
+                    kind="tertiary"
+                    @click="showEditDrawer(source)"
+                  >
+                    <template #prefix>
+                      <FontAwesomeIcon
+                        :icon="readOnly ? faEye : faPenToSquare"
+                        class="size-4"
+                        aria-hidden="true"
+                      />
+                    </template>
+                    {{ readOnly ? t('common.details') : t('common.edit') }}
+                    <span class="sr-only">{{ source.name }}</span>
+                  </NeButton>
+                  <NeDropdown
+                    v-if="!readOnly"
+                    :items="getKebabMenuItems(source)"
+                    :align-to-right="true"
+                    :open-menu-aria-label="t('integrations.open_menu_of', { name: source.name })"
+                  />
+                </div>
+              </NeTableCell>
+            </NeTableRow>
+          </NeTableBody>
+          <template v-if="filteredSources.length > PAGE_SIZES[0]" #paginator>
+            <IntegrationsPaginator
+              v-model:page-num="pageNum"
+              v-model:page-size="pageSize"
+              :total-rows="filteredSources.length"
+            />
+          </template>
+        </NeTable>
+      </UpdatingTableContainer>
     </div>
     <CreateOrEditVideoSourceDrawer
       :is-shown="isShownDrawer"

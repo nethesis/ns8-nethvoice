@@ -147,6 +147,60 @@ test.describe('users', () => {
     await expect(page.locator('[data-testid^="user-"]').first()).toContainText('c.davis')
   })
 
+  test('sorts from the sort menu and keeps the sort of the column headers', async ({ page }) => {
+    const rows = page.locator('[data-testid^="user-"]')
+    await page.goto('./users/users')
+
+    await page.getByRole('button', { name: 'Open sort menu' }).click()
+    await page.getByRole('menuitem', { name: 'Username' }).click()
+    await page.getByRole('menuitem', { name: 'Descending' }).click()
+    await page.keyboard.press('Escape')
+    await expect(rows.first()).toContainText('d.jones')
+    await page.reload()
+    await expect(rows.first()).toContainText('d.jones')
+
+    await page.getByRole('columnheader', { name: 'Extension' }).click()
+    await expect(rows.first()).toContainText('a.miller')
+    await page.getByRole('columnheader', { name: 'Extension' }).click()
+    await expect(rows.first()).toContainText('c.davis')
+    await page.reload()
+    await expect(rows.first()).toContainText('c.davis')
+  })
+
+  test('keeps the users while they reload and shows Updating only after half a second', async ({
+    page,
+    mockApi,
+  }) => {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const rows = page.locator('[data-testid^="user-"]')
+
+    await page.clock.install()
+    await page.goto('./users/users')
+    await expect(rows).toHaveCount(3)
+    await page.clock.pauseAt(Date.now() + 10_000)
+
+    mockApi.on('GET', `${REST}/users/:all`, async () => {
+      await released
+      return { json: RAW_USERS }
+    })
+    const calls = mockApi.callsTo('GET', `${REST}/users/:all`).length
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect
+      .poll(() => mockApi.callsTo('GET', `${REST}/users/:all`).length)
+      .toBeGreaterThan(calls)
+    await expect(page.getByRole('status').filter({ hasText: 'Updating…' })).toHaveCount(0)
+
+    await page.clock.runFor(600)
+    await expect(page.getByRole('status').filter({ hasText: 'Updating…' })).toBeAttached()
+    await expect(page.getByTestId('updating-table')).toBeVisible()
+    await expect(rows).toHaveCount(3)
+
+    release()
+  })
+
   test('shows the empty state', async ({ page, mockApi }) => {
     mockUsersApi(mockApi, { users: [] })
     await page.goto('./users/users')
@@ -525,9 +579,9 @@ test.describe('users', () => {
     const drawer = page.getByRole('dialog', { name: 'Create user' })
 
     await drawer.getByRole('button', { name: 'Create' }).click()
-    await expect(drawer.getByText('Enter the username')).toBeVisible()
-    await expect(drawer.getByText('Enter the password')).toBeVisible()
-    await expect(drawer.getByText('Enter the last name')).toBeVisible()
+    await expect(drawer.getByText('Enter a username')).toBeVisible()
+    await expect(drawer.getByText('Enter a password')).toBeVisible()
+    await expect(drawer.getByText('Enter a last name')).toBeVisible()
     await expect(drawer.getByRole('textbox', { name: 'Last name' })).toHaveAccessibleName(
       'Last name',
     )
@@ -692,6 +746,7 @@ test.describe('users', () => {
 
     const modal = page.getByRole('dialog', { name: 'Remove extension' })
     await expect(modal).toContainText('The extension 301 of Christopher Davis will be removed')
+    await modal.getByRole('textbox', { name: "Type '301' to confirm" }).fill('301')
     await modal.getByRole('button', { name: 'Remove extension' }).click()
 
     await expect(page.getByText('Extension removed')).toBeVisible()
@@ -854,6 +909,7 @@ test.describe('users', () => {
     const modal = page.getByRole('dialog', { name: 'Delete extensions' })
     await expect(modal).toContainText('Extension 310 will be permanently deleted')
     await expect(modal).toContainText('This cannot be undone.')
+    await modal.getByRole('textbox', { name: "Type '310' to confirm" }).fill('310')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Extensions deleted')).toBeVisible()
@@ -875,6 +931,7 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Delete extensions' }).click()
     const modal = page.getByRole('dialog', { name: 'Delete extensions' })
     await expect(modal).toContainText('Extensions 305, 310 will be permanently deleted')
+    await modal.getByRole('textbox', { name: "Type '2' to confirm" }).fill('2')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Extensions deleted')).toBeVisible()
@@ -897,6 +954,7 @@ test.describe('users', () => {
     await drawer.getByRole('checkbox', { name: 'f.green' }).check()
     await drawer.getByRole('button', { name: 'Delete extensions' }).click()
     const modal = page.getByRole('dialog', { name: 'Delete extensions' })
+    await modal.getByTestId('delete-confirmation-input').fill('305')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(modal.getByText('Cannot delete the extensions')).toBeVisible()
@@ -2005,7 +2063,7 @@ test.describe('user accounts', () => {
       await expect(drawer.getByText(rule)).toBeVisible()
     }
     await drawer.getByRole('button', { name: 'Change', exact: true }).click()
-    await expect(drawer.getByText('Enter the password')).toBeVisible()
+    await expect(drawer.getByText('Enter a password')).toBeVisible()
     await expect(drawer.getByText('Confirm the password')).toBeVisible()
     await expect(password).toBeFocused()
 
@@ -2099,6 +2157,9 @@ test.describe('user accounts', () => {
 
     const row = page.getByTestId('user-c.davis')
     await expect(row.getByTestId('disabled-badge-c.davis')).toHaveText('Disabled')
+    await expect(row.getByTestId('disabled-badge-c.davis').locator('svg')).toHaveClass(
+      /fa-circle-xmark.*text-icon-neutral|text-icon-neutral.*fa-circle-xmark/,
+    )
     await expect(row).toHaveClass(/text-tertiary-neutral/)
     await expect(row).toContainText('301')
 
@@ -2167,7 +2228,7 @@ test.describe('user accounts', () => {
     await name.fill('')
     await email.fill('anna.white')
     await drawer.getByRole('button', { name: 'Save' }).click()
-    await expect(drawer.getByText('Enter the first name')).toBeVisible()
+    await expect(drawer.getByText('Enter a first name')).toBeVisible()
     await expect(drawer.getByText('Enter a valid email address')).toBeVisible()
     await expect(name).toBeFocused()
     expect(mockApi.callsTo('PATCH', `${REST}/users/:username/account`)).toHaveLength(0)
@@ -2354,6 +2415,16 @@ test.describe('user accounts', () => {
       ].join(''),
       { useInnerText: false },
     )
+    const confirmation = modal.getByRole('textbox', { name: "Type 'a.miller' to confirm" })
+    await expect(confirmation).toBeFocused()
+    await modal.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(modal.getByText("Enter 'a.miller' to confirm")).toBeVisible()
+    await expect(confirmation).toBeFocused()
+    await confirmation.fill('Anna Miller')
+    await modal.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(modal.getByText("Enter 'a.miller' to confirm")).toBeVisible()
+    expect(mockApi.callsTo('DELETE', `${REST}/users/a.miller/account`)).toHaveLength(0)
+    await confirmation.fill(' a.miller ')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     const toasts = page.getByTestId('toast-notifications')
@@ -2392,6 +2463,7 @@ test.describe('user accounts', () => {
     await expect(modal.getByTestId('delete-user-confirmation')).toContainText(
       'such as Mail, Nextcloud or WebTop',
     )
+    await modal.getByTestId('delete-confirmation-input').fill('d.jones')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(modal.getByText('Cannot delete the user')).toBeVisible()
     await expect(modal.getByText('internal')).toHaveCount(0)
@@ -2414,10 +2486,9 @@ test.describe('user accounts', () => {
     await page.goto('./users/users')
     await openRowMenu(page, 'a.miller')
     await page.getByRole('menuitem', { name: 'Delete' }).click()
-    await page
-      .getByRole('dialog', { name: 'Delete user' })
-      .getByRole('button', { name: 'Delete', exact: true })
-      .click()
+    const modal = page.getByRole('dialog', { name: 'Delete user' })
+    await modal.getByTestId('delete-confirmation-input').fill('a.miller')
+    await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('User deleted')).toBeVisible()
@@ -2519,6 +2590,7 @@ test.describe('user accounts', () => {
       await page.getByRole('menuitem', { name: 'Delete' }).click()
       const modal = page.getByRole('dialog', { name: 'Delete user' })
       const before = mockApi.callsTo('GET', `${REST}/users/:all`).length
+      await modal.getByTestId('delete-confirmation-input').fill('a.miller')
       await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
       await expect(modal).toBeHidden()
@@ -2557,6 +2629,38 @@ test.describe('user accounts', () => {
     await page.keyboard.press('Escape')
     await expect(modal.getByRole('button', { name: 'Cancel' })).toBeHidden()
     await expect(menuButton).toBeFocused()
+  })
+
+  test('ends the drawers with a divider and large buttons', async ({ page }) => {
+    await page.goto('./users/users')
+    const create = page.getByRole('button', { name: 'Create user' }).first()
+    expect((await create.boundingBox())?.height).toBeGreaterThanOrEqual(36)
+    await create.click()
+
+    const drawer = page.getByRole('dialog', { name: 'Create user' })
+    await expect(drawer.getByRole('button', { name: 'Close side drawer' })).toBeVisible()
+    const cancel = drawer.getByRole('button', { name: 'Cancel' })
+    const submit = drawer.getByRole('button', { name: 'Create', exact: true })
+    await expect(drawer.locator('form hr')).toHaveCount(1)
+    for (const button of [cancel, submit]) {
+      await expect(button).toHaveClass(/\bpx-3\b/)
+    }
+    const gap = await submit.evaluate((button) => {
+      const previous = button.previousElementSibling!.getBoundingClientRect()
+      return button.getBoundingClientRect().left - previous.right
+    })
+    expect(Math.round(gap)).toBe(12)
+    await expect(cancel).toHaveText('Cancel')
+    await cancel.click()
+
+    await page.getByRole('button', { name: 'Actions for a.miller' }).click()
+    await page.getByRole('menuitem', { name: 'Change password' }).click()
+    const passwordDrawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
+    await expect(passwordDrawer.getByRole('button', { name: 'Close side drawer' })).toBeVisible()
+    await expect(passwordDrawer.locator('form hr')).toHaveCount(1)
+    await expect(passwordDrawer.getByRole('button', { name: 'Change', exact: true })).toHaveClass(
+      /\bpx-3\b/,
+    )
   })
 
   test('fits a phone screen', async ({ page }) => {
@@ -2739,10 +2843,9 @@ test.describe('user accounts', () => {
 
     await page.getByRole('button', { name: 'Actions for c.davis' }).click()
     await page.getByRole('menuitem', { name: 'Remove extension' }).click()
-    await page
-      .getByRole('dialog', { name: 'Remove extension' })
-      .getByRole('button', { name: 'Remove extension' })
-      .click()
+    const modal = page.getByRole('dialog', { name: 'Remove extension' })
+    await modal.getByTestId('delete-confirmation-input').fill('301')
+    await modal.getByRole('button', { name: 'Remove extension' }).click()
     await expect(page.getByText('Extension removed')).toBeVisible()
 
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
@@ -2861,10 +2964,9 @@ test.describe('user accounts', () => {
 
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Delete' }).click()
-      await page
-        .getByRole('dialog', { name: 'Delete user' })
-        .getByRole('button', { name: 'Delete', exact: true })
-        .click()
+      const modal = page.getByRole('dialog', { name: 'Delete user' })
+      await modal.getByTestId('delete-confirmation-input').fill('a.miller')
+      await modal.getByRole('button', { name: 'Delete', exact: true }).click()
       await expect(page.getByTestId('user-a.miller')).toHaveCount(0)
 
       expect(mockApi.callsTo('PUT', `${REST}/users/a.miller/account/password`)).toHaveLength(1)

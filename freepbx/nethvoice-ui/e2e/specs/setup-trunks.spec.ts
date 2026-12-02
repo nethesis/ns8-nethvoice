@@ -307,6 +307,7 @@ test.describe('setup: trunks', () => {
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
     mockWizardState(mockApi, 13, false)
+    await page.getByTestId('delete-confirmation-input').fill('backup_trunk')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
@@ -322,6 +323,7 @@ test.describe('setup: trunks', () => {
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
     await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('delete-confirmation-input').fill('backup_trunk')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('VoIP trunk backup_trunk has been deleted.')).toBeVisible()

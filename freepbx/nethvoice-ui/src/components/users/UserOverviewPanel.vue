@@ -260,16 +260,6 @@ const sortKeyModel = computed({
   },
 })
 
-const defaultFilters = computed(
-  () =>
-    textFilter.value === '' &&
-    statusFilter.value.length === 0 &&
-    groupFilter.value.length === 0 &&
-    groupByFilter.value.length === 0 &&
-    sortKey.value === 'name' &&
-    !sortDescending.value,
-)
-
 function resetFilters() {
   textFilter.value = ''
   statusFilter.value = []
@@ -311,7 +301,7 @@ function reload() {
             :placeholder="t('user_overview.filter_users')"
             :aria-label="t('user_overview.filter_users')"
             :clear-search-label="t('ne_text_input.clear_search')"
-            class="w-full max-w-xs"
+            class="max-w-48 sm:max-w-sm"
           />
           <NeDropdownFilterV2
             v-model="statusFilter"
@@ -360,7 +350,7 @@ function reload() {
             :more-options-hidden-label="t('ne_dropdown_filter.more_options_hidden')"
             :clear-search-label="t('ne_dropdown_filter.clear_search')"
           />
-          <NeButton kind="tertiary" :disabled="defaultFilters" @click="resetFilters">
+          <NeButton kind="tertiary" @click="resetFilters">
             {{ t('common.reset_filters') }}
           </NeButton>
         </div>

@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  abbreviateNumber,
   compareNatural,
   focusUnlessFocusedWithin,
   foldText,
@@ -130,5 +131,21 @@ describe('focusUnlessFocusedWithin', () => {
     focusUnlessFocusedWithin(form, first)
 
     expect(document.activeElement).toBe(second)
+  })
+})
+
+describe('abbreviateNumber', () => {
+  it('should keep a number below the threshold as it is', () => {
+    expect(abbreviateNumber(9999, 'en')).toBe('9999')
+  })
+
+  it('should abbreviate a number from the threshold on', () => {
+    expect(abbreviateNumber(12_345, 'en')).toBe('12.3K')
+    expect(abbreviateNumber(2_000_000, 'en')).toBe('2M')
+  })
+
+  it('should follow the locale', () => {
+    expect(abbreviateNumber(12_345, 'it')).toBe('12,3K')
+    expect(abbreviateNumber(2_500_000, 'it')).toBe('2,5\u00a0Mln')
   })
 })

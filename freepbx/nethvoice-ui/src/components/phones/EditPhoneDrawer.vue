@@ -319,7 +319,7 @@ function save() {
           :description="saveErrorDescription"
         />
       </div>
-      <hr class="my-8 border-gray-200 dark:border-gray-700" />
+      <hr class="my-8" />
       <div class="flex justify-end gap-3">
         <NeButton kind="tertiary" size="lg" :disabled="saving" @click.prevent="requestClose">
           {{ $t('common.cancel') }}

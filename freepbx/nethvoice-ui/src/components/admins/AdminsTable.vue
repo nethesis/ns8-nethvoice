@@ -15,7 +15,6 @@ import {
   faLock,
   faPenToSquare,
   faShieldHalved,
-  faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import {
   NeBadgeV2,
@@ -38,6 +37,7 @@ import {
   isSuperadminAccess,
   type AdminAccount,
 } from '@/lib/admins/admins'
+import EnabledStatus from '@/components/common/EnabledStatus.vue'
 
 const {
   admins,
@@ -112,7 +112,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
     :icon="faShieldHalved"
     class="bg-elevation-2"
   >
-    <NeButton v-if="!disabledReason" kind="primary" @click="emit('add')">
+    <NeButton v-if="!disabledReason" kind="primary" size="lg" @click="emit('add')">
       <template #prefix>
         <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
       </template>
@@ -153,16 +153,12 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
               >
                 {{ admin.displayName || admin.username }}
               </span>
-              <NeBadgeV2
+              <EnabledStatus
                 v-if="admin.locked === true"
-                kind="gray"
-                size="xs"
+                :enabled="false"
                 class="shrink-0"
                 :data-testid="`admin-disabled-${admin.username}`"
-              >
-                <FontAwesomeIcon :icon="faXmark" class="size-3" aria-hidden="true" />
-                {{ t('common.disabled') }}
-              </NeBadgeV2>
+              />
             </span>
             <span v-if="admin.displayName" class="text-secondary-neutral text-sm wrap-anywhere">
               {{ admin.username }}

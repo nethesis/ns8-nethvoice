@@ -157,13 +157,12 @@ function reload() {
     <template v-if="!loadError || hasData">
       <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
         <p class="text-tertiary-neutral max-w-2xl">
-          {{ t('profiles.description_line_1') }}<br />{{
-            t('profiles.description_line_2', { brand: runtimeConfigStore.config.brandName })
-          }}
+          {{ t('profiles.description', { brand: runtimeConfigStore.config.brandName }) }}
         </p>
         <NeButton
           v-if="!readOnly && loading"
           kind="primary"
+          size="lg"
           disabled
           class="mt-2 justify-self-start sm:mt-0"
           data-testid="create-profile-loading"
@@ -185,7 +184,7 @@ function reload() {
           class="mt-2 justify-self-start sm:mt-0"
         >
           <template #button>
-            <NeButton kind="primary" tabindex="-1" aria-hidden="true">
+            <NeButton kind="primary" size="lg" tabindex="-1" aria-hidden="true">
               <template #prefix>
                 <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
               </template>
@@ -209,9 +208,9 @@ function reload() {
           :placeholder="t('profiles.filter_profiles')"
           :aria-label="t('profiles.filter_profiles')"
           :clear-search-label="t('ne_text_input.clear_search')"
-          class="w-full max-w-xs"
+          class="max-w-48 sm:max-w-sm"
         />
-        <NeButton kind="tertiary" :disabled="textFilter === ''" @click="textFilter = ''">
+        <NeButton kind="tertiary" @click="textFilter = ''">
           {{ t('common.clear_filter') }}
         </NeButton>
       </div>

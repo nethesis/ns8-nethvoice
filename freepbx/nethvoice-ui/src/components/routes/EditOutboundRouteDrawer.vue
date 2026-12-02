@@ -311,7 +311,7 @@ function discardChanges() {
   <NeSideDrawer
     :is-shown="isShown"
     :title="t('routes.edit_route', { name: routeTitle })"
-    :close-aria-label="t('common.close')"
+    :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form @submit.prevent="saveRoute">
@@ -516,13 +516,12 @@ function discardChanges() {
         />
       </div>
       <hr class="my-8" />
-      <div class="flex justify-end">
+      <div class="flex justify-end gap-3">
         <NeButton
           type="button"
           kind="tertiary"
           size="lg"
           :disabled="saveTrunksLoading"
-          class="mr-3"
           @click="requestClose"
         >
           {{ t('common.cancel') }}

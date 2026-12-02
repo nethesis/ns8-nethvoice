@@ -4,7 +4,9 @@
 -->
 
 <script setup lang="ts">
-import { NeInlineNotification, NeModal } from '@nethesis/vue-components'
+import { focusElement, NeInlineNotification, NeModal, NeTextInput } from '@nethesis/vue-components'
+import { ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const {
   visible = false,
@@ -14,6 +16,7 @@ const {
   confirmationMessage = '',
   errorTitle = '',
   errorDescription = '',
+  confirmationInput = '',
 } = defineProps<{
   visible: boolean
   title: string
@@ -22,9 +25,44 @@ const {
   confirmationMessage?: string
   errorTitle?: string
   errorDescription?: string
+  confirmationInput?: string
 }>()
 
 const emit = defineEmits<{ close: []; primaryClick: [] }>()
+
+const { t } = useI18n()
+const confirmationText = ref('')
+const invalidConfirmationText = ref('')
+const confirmationTextRef = useTemplateRef<InstanceType<typeof NeTextInput>>('confirmationTextRef')
+
+watch(
+  () => visible,
+  (isVisible) => {
+    if (isVisible) {
+      confirmationText.value = ''
+      invalidConfirmationText.value = ''
+    }
+  },
+)
+
+function onShow() {
+  if (confirmationInput) {
+    focusElement(confirmationTextRef)
+  }
+}
+
+function onPrimaryClick() {
+  invalidConfirmationText.value = ''
+
+  if (confirmationInput && confirmationText.value.trim() !== confirmationInput.trim()) {
+    invalidConfirmationText.value = t('delete_object_modal.confirmation_text_does_not_match', {
+      confirmationText: confirmationInput,
+    })
+    focusElement(confirmationTextRef)
+    return
+  }
+  emit('primaryClick')
+}
 
 function requestClose() {
   if (!deleting) {
@@ -44,11 +82,22 @@ function requestClose() {
     :primary-button-disabled="deleting"
     :primary-button-loading="deleting"
     :close-aria-label="$t('common.close')"
+    @show="onShow"
     @close="requestClose"
-    @primary-click="emit('primaryClick')"
+    @primary-click="onPrimaryClick"
   >
     <p v-if="confirmationMessage">{{ confirmationMessage }}</p>
     <slot v-else />
+    <NeTextInput
+      v-if="confirmationInput"
+      ref="confirmationTextRef"
+      v-model="confirmationText"
+      :label="t('delete_object_modal.type_to_confirm', { confirmationText: confirmationInput })"
+      :invalid-message="invalidConfirmationText"
+      :disabled="deleting"
+      class="mt-5"
+      data-testid="delete-confirmation-input"
+    />
     <NeInlineNotification
       v-if="errorTitle"
       kind="error"

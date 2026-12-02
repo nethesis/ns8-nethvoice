@@ -41,8 +41,6 @@ import TablePaginator from '@/components/common/TablePaginator.vue'
 import CreateDefaultOutboundRoutesModal from './CreateDefaultOutboundRoutesModal.vue'
 import EditOutboundRouteDrawer from './EditOutboundRouteDrawer.vue'
 import RouteTrunkBadge from './RouteTrunkBadge.vue'
-import TrunksUpdatingIndicator from '@/components/trunks/TrunksUpdatingIndicator.vue'
-import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { useOutboundRouteLabels } from '@/composables/useOutboundRouteLabels'
 import { useOutboundRoutes } from '@/queries/routes/outbound'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
@@ -65,6 +63,7 @@ import {
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
 import * as v from 'valibot'
 import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const DEFAULT_SORT_KEY: OutboundRouteSortKey = 'position'
 
@@ -167,8 +166,6 @@ useViewState(
   { ready: () => state.value.data !== undefined },
 )
 
-const isFiltered = computed(() => Boolean(textFilter.value.trim()))
-
 const isNoDataEmptyStateShown = computed(
   () => !loading.value && state.value.status === 'success' && routes.value.length === 0,
 )
@@ -181,7 +178,7 @@ const isNoMatchEmptyStateShown = computed(
     filteredRoutes.value.length === 0,
 )
 
-const isUpdating = useUpdatingIndicator(
+const isUpdating = computed(
   () => !loading.value && state.value.status === 'success' && asyncStatus.value === 'loading',
 )
 
@@ -238,7 +235,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
         :placeholder="t('routes.filter_routes')"
         :aria-label="t('routes.filter_routes')"
         :clear-search-label="t('ne_text_input.clear_search')"
-        class="w-full max-w-xs"
+        class="max-w-48 sm:max-w-sm"
         @blur="textFilter = textFilter.trim()"
       />
       <NeSortDropdown
@@ -252,10 +249,9 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
         :ascending-label="t('sort.ascending')"
         :descending-label="t('sort.descending')"
       />
-      <NeButton kind="tertiary" :disabled="!isFiltered" @click="clearFilters">
+      <NeButton kind="tertiary" @click="clearFilters">
         {{ t('common.clear_filter') }}
       </NeButton>
-      <TrunksUpdatingIndicator v-if="isUpdating" class="ml-auto" />
     </div>
     <LoadError
       v-if="state.status === 'error' && !busy"
@@ -299,99 +295,100 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
         {{ t('common.clear_filter') }}
       </NeButton>
     </NeEmptyState>
-    <NeTable
-      v-if="isTableShown"
-      :aria-label="t('routes.outbound_routes')"
-      card-breakpoint="lg"
-      :loading="loading"
-      :skeleton-columns="readOnly ? 2 : 3"
-      :skeleton-rows="4"
-    >
-      <NeTableHead>
-        <NeTableHeadCell>{{ t('routes.route') }}</NeTableHeadCell>
-        <NeTableHeadCell>{{ t('routes.trunk_priority') }}</NeTableHeadCell>
-        <NeTableHeadCell v-if="!readOnly">
-          <span class="sr-only">{{ t('common.actions') }}</span>
-        </NeTableHeadCell>
-      </NeTableHead>
-      <NeTableBody>
-        <NeTableRow v-for="item in routesPage" :key="item.id">
-          <NeTableCell :data-label="t('routes.route')">
-            <div class="flex items-center gap-2">
-              <span
-                class="bg-secondary-neutral text-primary-inverted-neutral flex size-8 shrink-0 items-center justify-center rounded-full"
-              >
-                <FontAwesomeIcon
-                  :icon="item.kind ? ROUTE_ICONS[item.kind] : faStar"
-                  class="h-4 w-4"
-                  aria-hidden="true"
-                />
-              </span>
-              <div class="flex min-w-0 flex-col">
-                <span class="text-secondary-neutral break-words">{{ getRouteTitle(item) }}</span>
-                <span class="text-secondary-neutral break-words">{{
-                  getRouteDescription(item)
-                }}</span>
+    <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
+      <NeTable
+        :aria-label="t('routes.outbound_routes')"
+        card-breakpoint="lg"
+        :loading="loading"
+        :skeleton-columns="readOnly ? 2 : 3"
+        :skeleton-rows="4"
+      >
+        <NeTableHead>
+          <NeTableHeadCell>{{ t('routes.route') }}</NeTableHeadCell>
+          <NeTableHeadCell>{{ t('routes.trunk_priority') }}</NeTableHeadCell>
+          <NeTableHeadCell v-if="!readOnly">
+            <span class="sr-only">{{ t('common.actions') }}</span>
+          </NeTableHeadCell>
+        </NeTableHead>
+        <NeTableBody>
+          <NeTableRow v-for="item in routesPage" :key="item.id">
+            <NeTableCell :data-label="t('routes.route')">
+              <div class="flex items-center gap-2">
+                <span
+                  class="bg-secondary-neutral text-primary-inverted-neutral flex size-8 shrink-0 items-center justify-center rounded-full"
+                >
+                  <FontAwesomeIcon
+                    :icon="item.kind ? ROUTE_ICONS[item.kind] : faStar"
+                    class="h-4 w-4"
+                    aria-hidden="true"
+                  />
+                </span>
+                <div class="flex min-w-0 flex-col">
+                  <span class="text-secondary-neutral break-words">{{ getRouteTitle(item) }}</span>
+                  <span class="text-secondary-neutral break-words">{{
+                    getRouteDescription(item)
+                  }}</span>
+                </div>
               </div>
-            </div>
-          </NeTableCell>
-          <NeTableCell :data-label="t('routes.trunk_priority')">
-            <div class="flex flex-col gap-1">
-              <span v-if="isNoTrunksNotificationShown && !item.trunks.length">-</span>
-              <ol v-else-if="item.trunks.length" class="list-outside list-decimal pl-5">
-                <li v-for="trunk in item.trunks" :key="trunk.id" class="break-words">
-                  {{ getTrunkLabel(trunk) }}
-                  <RouteTrunkBadge :state="getTrunkState(trunk)" class="ml-1" />
-                </li>
-              </ol>
-              <span
-                v-if="!isNoTrunksNotificationShown && isWithoutActiveTrunks(item)"
-                class="inline-flex items-center gap-2 text-amber-700 dark:text-amber-500"
-              >
-                <FontAwesomeIcon
-                  :icon="faTriangleExclamation"
-                  class="size-4 shrink-0"
-                  aria-hidden="true"
+            </NeTableCell>
+            <NeTableCell :data-label="t('routes.trunk_priority')">
+              <div class="flex flex-col gap-1">
+                <span v-if="isNoTrunksNotificationShown && !item.trunks.length">-</span>
+                <ol v-else-if="item.trunks.length" class="list-outside list-decimal pl-5">
+                  <li v-for="trunk in item.trunks" :key="trunk.id" class="break-words">
+                    {{ getTrunkLabel(trunk) }}
+                    <RouteTrunkBadge :state="getTrunkState(trunk)" class="ml-1" />
+                  </li>
+                </ol>
+                <span
+                  v-if="!isNoTrunksNotificationShown && isWithoutActiveTrunks(item)"
+                  class="inline-flex items-center gap-2 text-amber-700 dark:text-amber-500"
+                >
+                  <FontAwesomeIcon
+                    :icon="faTriangleExclamation"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{
+                    item.trunks.length
+                      ? t('routes.no_enabled_trunks_warning')
+                      : t('routes.no_trunks_warning')
+                  }}
+                </span>
+              </div>
+            </NeTableCell>
+            <NeTableCell v-if="!readOnly" :data-label="t('common.actions')">
+              <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
+                <NeButton
+                  kind="tertiary"
+                  :disabled="isNoTrunksNotificationShown"
+                  @click="showEditRouteDrawer(item)"
+                >
+                  <template #prefix>
+                    <FontAwesomeIcon :icon="faPenToSquare" class="h-4 w-4" aria-hidden="true" />
+                  </template>
+                  {{ t('common.edit') }}
+                  <span class="sr-only">{{ getRouteTitle(item) }}</span>
+                </NeButton>
+                <NeDropdown
+                  v-if="variant === 'admin' && isSuperadmin"
+                  :items="getKebabMenuItems(item)"
+                  :align-to-right="true"
+                  :open-menu-aria-label="t('routes.open_route_menu', { name: getRouteTitle(item) })"
                 />
-                {{
-                  item.trunks.length
-                    ? t('routes.no_enabled_trunks_warning')
-                    : t('routes.no_trunks_warning')
-                }}
-              </span>
-            </div>
-          </NeTableCell>
-          <NeTableCell v-if="!readOnly" :data-label="t('common.actions')">
-            <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
-              <NeButton
-                kind="tertiary"
-                :disabled="isNoTrunksNotificationShown"
-                @click="showEditRouteDrawer(item)"
-              >
-                <template #prefix>
-                  <FontAwesomeIcon :icon="faPenToSquare" class="h-4 w-4" aria-hidden="true" />
-                </template>
-                {{ t('common.edit') }}
-                <span class="sr-only">{{ getRouteTitle(item) }}</span>
-              </NeButton>
-              <NeDropdown
-                v-if="variant === 'admin' && isSuperadmin"
-                :items="getKebabMenuItems(item)"
-                :align-to-right="true"
-                :open-menu-aria-label="t('routes.open_route_menu', { name: getRouteTitle(item) })"
-              />
-            </div>
-          </NeTableCell>
-        </NeTableRow>
-      </NeTableBody>
-      <template v-if="filteredRoutes.length > PAGE_SIZES[0]" #paginator>
-        <TablePaginator
-          v-model:page-num="pageNum"
-          v-model:page-size="pageSize"
-          :total-rows="filteredRoutes.length"
-        />
-      </template>
-    </NeTable>
+              </div>
+            </NeTableCell>
+          </NeTableRow>
+        </NeTableBody>
+        <template v-if="filteredRoutes.length > PAGE_SIZES[0]" #paginator>
+          <TablePaginator
+            v-model:page-num="pageNum"
+            v-model:page-size="pageSize"
+            :total-rows="filteredRoutes.length"
+          />
+        </template>
+      </NeTable>
+    </UpdatingTableContainer>
     <EditOutboundRouteDrawer
       :is-shown="isShownEditRouteDrawer"
       :route="currentRoute"

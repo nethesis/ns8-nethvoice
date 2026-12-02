@@ -79,7 +79,7 @@ const accountMenuOptions = computed(() => [
         },
         {
           id: 'advancedSettings',
-          label: t('shell.advanced_settings'),
+          label: t('shell.open_advanced_settings'),
           icon: faArrowUpRightFromSquare,
           action: () => window.open(FREEPBX_ADMIN_URL, '_blank', 'noopener'),
         },
