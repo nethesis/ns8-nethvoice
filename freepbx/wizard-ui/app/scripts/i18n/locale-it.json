@@ -1118,6 +1118,8 @@
   "Allow to see all groups and operators": "Consente di vedere tutti i gruppi e gli operatori",
   "Transcription and Summary": "Trascrizione e Riassunto",
   "Calls transcription and summary": "Trascrizione e riassunto delle chiamate",
+  "Text to Speech": "Sintesi vocale",
+  "Generate announcements and voicemail messages from text": "Genera annunci e messaggi della segreteria a partire da un testo",
   "Reconfiguration": "Riconfigurazione",
   "Reconfiguration command was sent successfully": "Il comando di riconfigurazione è stato inviato con successo",
   "You are about to reconfigure": "Stai per riconfigurare",
