@@ -1,0 +1,22 @@
+--- a/lib/API.js
++++ b/lib/API.js
+@@ -324,3 +324,3 @@
+     var that = this;
+-    if (util.isArray(opts.watch) && opts.watch.length === 0)
++    if (Array.isArray(opts.watch) && opts.watch.length === 0)
+       opts.watch = (opts.rawArgs ? !!~opts.rawArgs.indexOf('--watch') : !!~process.argv.indexOf('--watch')) || false;
+@@ -1614,3 +1614,3 @@
+-    if (util.isArray(appConf.watch) && appConf.watch.length === 0) {
++    if (Array.isArray(appConf.watch) && appConf.watch.length === 0) {
+       if (!~opts.rawArgs.indexOf('--watch'))
+         delete appConf.watch
+--- a/lib/Watcher.js
++++ b/lib/Watcher.js
+@@ -6,3 +6,2 @@
+ var chokidar = require('chokidar');
+-var util     = require('util');
+ var log      = require('debug')('pm2:watch');
+@@ -32,2 +31,2 @@
+-    if(typeof watch == 'boolean' || util.isArray(watch) && watch.length === 0)
++    if(typeof watch == 'boolean' || Array.isArray(watch) && watch.length === 0)
+       watch = pm2_env.pm_cwd;
