@@ -357,8 +357,8 @@ function getAllQueueRecallQueryTable(hours, queues, agents, nullCallPeriod) {
 }
 
 /**
- * Recall queries still running, by search parameters. Each entry has the
- * start time and the callbacks waiting for that query.
+ * Recall queries still running, by search parameters. Each entry is the list
+ * of callbacks waiting for that query, kept until the database answers.
  *
  * @property pendingRecalls
  * @type object
@@ -367,14 +367,15 @@ function getAllQueueRecallQueryTable(hours, queues, agents, nullCallPeriod) {
 var pendingRecalls = {};
 
 /**
- * After this time a running recall query is no longer waited for: a request
- * with the same search starts a new one.
+ * Maximum run time of a recall query, in seconds. MariaDB stops it after this
+ * time, also while it waits for a lock, so its callback always comes and the
+ * same search can run again.
  *
- * @property PENDING_RECALL_MAX_AGE
+ * @property RECALL_MAX_STATEMENT_TIME
  * @type number
  * @private
  */
-const PENDING_RECALL_MAX_AGE = 600000;
+const RECALL_MAX_STATEMENT_TIME = 120;
 
 /**
  * Filters and pages the queue recall rows for one request.
@@ -439,15 +440,14 @@ function getRecall(obj, cb) {
     // The query can last longer than the client timeout: a request with the
     // same search waits for the running query instead of starting another one.
     const key = JSON.stringify([obj.hours, obj.queues, obj.agents, obj.nullCallPeriod]);
-    const pending = pendingRecalls[key];
-    if (pending && Date.now() - pending.started < PENDING_RECALL_MAX_AGE) {
-      pending.callbacks.push(done);
+    if (pendingRecalls[key]) {
+      pendingRecalls[key].push(done);
       logger.log.info(IDLOG, 'queues ' + obj.queues + ' recall query already running: waiting for it');
       return;
     }
-    const entry = { started: Date.now(), callbacks: [done] };
-    pendingRecalls[key] = entry;
+    pendingRecalls[key] = [done];
     const query = `
+SET STATEMENT max_statement_time=${RECALL_MAX_STATEMENT_TIME} FOR
 SELECT
   cid, name, company, action, MIN(UNIX_TIMESTAMP(time)) as time, direction, queuename,
   IF (event = "", action, event) AS event
@@ -455,10 +455,9 @@ FROM ${getAllQueueRecallQueryTable(obj.hours, obj.queues, obj.agents, obj.nullCa
 GROUP BY cid, queuename
 ORDER BY time ASC`;
     const finish = (err, results) => {
-      if (pendingRecalls[key] === entry) {
-        delete pendingRecalls[key];
-      }
-      entry.callbacks.forEach(fn => fn(err, results));
+      const waiting = pendingRecalls[key];
+      delete pendingRecalls[key];
+      waiting.forEach(fn => fn(err, results));
     };
     try {
       compDbconnMain.dbConn['queue_log'].query(
