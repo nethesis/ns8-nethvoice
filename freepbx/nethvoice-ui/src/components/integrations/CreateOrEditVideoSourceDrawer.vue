@@ -29,8 +29,10 @@ import ProfilesMultiselect from './ProfilesMultiselect.vue'
 import VideoSourceCheckResult from './VideoSourceCheckResult.vue'
 import VideoSourceGatesEditor from './VideoSourceGatesEditor.vue'
 import VideoSourceReachability from './VideoSourceReachability.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import type { Focusable } from '@/lib/common'
 import type { FieldIssues } from '@/lib/integrations/validation'
 import {
@@ -87,7 +89,7 @@ const {
   defaultProfileIds = [],
   doorContext = null,
   storedCheck = null,
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   currentSource: VideoSource | undefined
@@ -126,6 +128,11 @@ const doorRefusal = ref<{ endpoint: string; user: string } | null>(null)
 let testRun = 0
 
 useFocusReturn(() => isShown)
+
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
 
 const nameRef = useTemplateRef<Focusable>('nameRef')
 const extensionRef = useTemplateRef<Focusable>('extensionRef')
@@ -186,7 +193,9 @@ const currentCheck = computed(() =>
   lastCheck.value && lastCheck.value.signature === signature.value ? lastCheck.value.check : null,
 )
 const busy = computed(() => saving.value || testing.value)
-const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(
+  () => !readOnly.value && JSON.stringify(form.value) !== initialSnapshot.value,
+)
 const tlsOnUrl = computed(() => isTlsUrl(form.value.url))
 const tlsRelevant = computed(() => isTlsRelevant(form.value))
 const showQuality = computed(() => hasQualityChoice(form.value.url, streams.value))
@@ -239,6 +248,10 @@ const extensionOptions = computed(() => {
   }
   return [{ id: NO_EXTENSION, label: t('common.none') }, ...options]
 })
+
+function optionLabel(options: { id: string; label: string }[], id: string, fallback: string) {
+  return options.find((option) => option.id === id)?.label ?? fallback
+}
 
 const extensionModel = computed({
   get: () => form.value.extension,
@@ -621,7 +634,7 @@ async function save() {
 }
 
 function submit() {
-  if (busy.value || readOnly) {
+  if (busy.value || readOnly.value) {
     return
   }
   if (!isEdit.value && step.value === 1) {
@@ -675,7 +688,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
     @close="requestClose"
   >
     <form novalidate @submit.prevent="submit">
-      <fieldset :disabled="readOnly" class="min-w-0">
+      <fieldset class="min-w-0">
         <NeStepper
           v-if="!isEdit"
           :total-steps="2"
@@ -691,7 +704,8 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :placeholder="t('integrations.video.name_placeholder')"
             :helper-text="t('integrations.video.name_helper', { cti })"
             :invalid-message="issueText('name')"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.name = form.name.trim()"
           />
           <NeInlineNotification
@@ -699,7 +713,13 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             kind="warning"
             :description="t('integrations.video.rename_warning')"
           />
+          <ReadOnlyField
+            v-if="readOnly"
+            :value="optionLabel(extensionOptions, form.extension, t('common.none'))"
+            :label="t('integrations.video.extension')"
+          />
           <NeCombobox
+            v-else
             ref="extensionRef"
             v-model="extensionModel"
             :label="t('integrations.video.extension')"
@@ -707,7 +727,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :placeholder="t('integrations.video.extension_placeholder')"
             :helper-text="t('integrations.video.extension_helper')"
             :invalid-message="issueText('extension')"
-            :disabled="busy || readOnly || extensionsState.status === 'pending'"
+            :disabled="busy || extensionsState.status === 'pending'"
             :optional="!hasDtmfGate"
             :no-results-label="t('ne_combobox.no_results')"
             :limited-options-label="t('ne_combobox.limited_options_label')"
@@ -732,22 +752,33 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :title="t('integrations.cannot_load_profiles')"
             :description="describeError(profilesState.error)"
           />
+          <ReadOnlyField
+            v-if="readOnly"
+            :value="optionLabel(deviceTypeOptions, form.deviceType, form.deviceType)"
+            :label="t('integrations.video.device_type')"
+          />
           <NeListbox
+            v-else
             :model-value="form.deviceType"
             :label="t('integrations.video.device_type')"
             :options="deviceTypeOptions"
-            :disabled="busy || readOnly"
+            :disabled="busy"
             :no-options-label="t('ne_combobox.no_options_label')"
             :optional-label="t('common.optional')"
             @update:model-value="setDeviceType($event as DeviceType)"
           />
+          <ReadOnlyField
+            v-if="showQuality && readOnly"
+            :value="optionLabel(qualityOptions, form.quality, t('integrations.video.custom_path'))"
+            :label="t('integrations.video.video_quality')"
+          />
           <NeListbox
-            v-if="showQuality"
+            v-else-if="showQuality"
             :model-value="form.quality"
             :label="t('integrations.video.video_quality')"
             :options="qualityOptions"
             :placeholder="t('integrations.video.custom_path')"
-            :disabled="busy || readOnly"
+            :disabled="busy"
             :no-options-label="t('ne_combobox.no_options_label')"
             :optional-label="t('common.optional')"
             @update:model-value="setQuality($event as StreamQuality)"
@@ -760,7 +791,8 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               :placeholder="t('integrations.video.example', { value: urlPlaceholder })"
               :helper-text="t('integrations.video.url_helper')"
               :invalid-message="issueText('url')"
-              :disabled="busy || readOnly"
+              :disabled="busy"
+              :readonly="readOnly"
               @update:model-value="setUrl(String($event))"
               @blur="setUrl(form.url.trim())"
             >
@@ -840,8 +872,9 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
               :label="t('integrations.video.username')"
               :placeholder="t('integrations.video.username_placeholder')"
               :invalid-message="issueText('user')"
-              :disabled="busy || readOnly"
-              optional
+              :disabled="busy"
+              :readonly="readOnly"
+              :optional="!readOnly"
               :optional-label="t('common.optional')"
               autocomplete="off"
             />
@@ -862,12 +895,18 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             />
           </template>
           <div v-if="tlsOnUrl || (isEdit && tlsRelevant)" class="flex flex-col gap-4">
+            <ReadOnlyField
+              v-if="readOnly"
+              :value="form.tlsSkipVerify ? t('common.enabled') : t('common.disabled')"
+              :label="t('integrations.video.tls_skip_verify')"
+            />
             <NeCheckbox
+              v-else
               ref="tlsRef"
               v-model="form.tlsSkipVerify"
               :label="t('integrations.video.tls_skip_verify')"
               :invalid-message="issueText('tlsSkipVerify')"
-              :disabled="busy || readOnly"
+              :disabled="busy"
             >
               <template #description>{{ t('integrations.video.tls_skip_verify_helper') }}</template>
             </NeCheckbox>
@@ -928,7 +967,7 @@ const saveFailed = computed(() => !!saveMessage.value || (!!saveError.value && !
             :issues="issues"
             :relays="relays"
             :limit="limit"
-            :disabled="busy || readOnly"
+            :disabled="busy"
             :read-only="readOnly"
             :cti="cti"
             @clear-issue="clearIssue"

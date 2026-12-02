@@ -20,24 +20,13 @@ const {
 
 const LINE_LENGTH = 50
 
-const MAX_ROWS = 4
-
 const { t } = useI18n()
 
-const text = computed(() => values.join(', '))
+const text = computed(() => (values.length > 0 ? values.join(', ') : t('common.none')))
 
-const rows = computed(() =>
-  Math.min(MAX_ROWS, Math.max(1, Math.ceil(text.value.length / LINE_LENGTH))),
-)
+const rows = computed(() => Math.max(1, Math.ceil(text.value.length / LINE_LENGTH)))
 </script>
 
 <template>
-  <NeTextArea
-    :model-value="text"
-    :label="label"
-    :helper-text="helperText"
-    :rows="rows"
-    :placeholder="t('common.none')"
-    disabled
-  />
+  <NeTextArea :model-value="text" :label="label" :helper-text="helperText" :rows="rows" readonly />
 </template>

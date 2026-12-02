@@ -35,6 +35,7 @@ import {
   getNewAdminConflict,
   getNewAdminFieldIssue,
   getReadOnlySections,
+  isSameAccess,
   NewAdminAccountSchema,
   setAdminPermissions,
   type AdminAccess,
@@ -282,11 +283,9 @@ const isDirty = computed(() => {
   if (!isEdit.value) {
     return formState() !== initialState.value
   }
-  const initial = initialPermissions.value
-  return (
-    isReadOnly.value !== currentAdmin?.readOnly ||
-    permissions.value.length !== initial.length ||
-    permissions.value.some((permission) => !initial.includes(permission))
+  return !isSameAccess(
+    { permissions: initialPermissions.value, readOnly: currentAdmin?.readOnly ?? false },
+    { permissions: permissions.value, readOnly: isReadOnly.value },
   )
 })
 
@@ -718,7 +717,8 @@ function discardChanges() {
           :description="errorDescription"
         />
       </div>
-      <div class="mt-8 flex justify-end gap-3 border-t border-gray-200 pt-8 dark:border-gray-700">
+      <hr class="my-8" />
+      <div class="flex justify-end gap-3">
         <NeButton kind="tertiary" size="lg" :disabled="isLoading" @click.prevent="requestClose">
           {{ t('common.cancel') }}
         </NeButton>

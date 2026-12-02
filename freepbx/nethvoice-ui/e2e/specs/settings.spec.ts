@@ -165,8 +165,13 @@ test.describe('settings', () => {
     )
     await page.goto('./settings')
 
+    const link = page.getByRole('link', { name: 'Advanced settings (opens in a new tab)' })
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /noopener/)
+    await link.focus()
+    await expect(link).toBeFocused()
     const popupPromise = page.waitForEvent('popup')
-    await page.getByRole('button', { name: 'Advanced settings' }).click()
+    await link.click()
     const popup = await popupPromise
 
     expect(new URL(popup.url()).pathname).toBe('/freepbx/admin/')

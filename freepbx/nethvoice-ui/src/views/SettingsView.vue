@@ -12,6 +12,7 @@ import {
   NeButton,
   NeCombobox,
   NeInlineNotification,
+  NeLink,
   NeSkeleton,
 } from '@nethesis/vue-components'
 import { faArrowUpRightFromSquare, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
@@ -84,10 +85,6 @@ const isDirty = computed(
   () => !!languagesState.value.data && language.value !== languagesState.value.data.defaultLanguage,
 )
 
-function openAdvancedSettings() {
-  window.open(FREEPBX_ADMIN_URL, '_blank', 'noopener')
-}
-
 function save() {
   if (!isDirty.value || saving.value) {
     return
@@ -109,12 +106,16 @@ function save() {
     <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ t('settings.title') }}</h1>
     <div class="mb-8 flex flex-col items-start justify-between gap-6 xl:flex-row">
       <p class="text-tertiary-neutral max-w-2xl">{{ t('settings.description') }}</p>
-      <NeButton kind="secondary" size="lg" class="shrink-0" @click="openAdvancedSettings">
-        <template #prefix>
-          <FontAwesomeIcon :icon="faArrowUpRightFromSquare" class="size-4" aria-hidden="true" />
-        </template>
+      <NeLink
+        :href="FREEPBX_ADMIN_URL"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex shrink-0 items-center gap-2"
+      >
         {{ t('settings.advanced_settings') }}
-      </NeButton>
+        <FontAwesomeIcon :icon="faArrowUpRightFromSquare" class="size-4" aria-hidden="true" />
+        <span class="sr-only">{{ t('common.opens_in_new_tab') }}</span>
+      </NeLink>
     </div>
     <form class="max-w-3xl space-y-8" @submit.prevent="save">
       <FormLayout

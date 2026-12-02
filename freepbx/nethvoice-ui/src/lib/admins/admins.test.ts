@@ -19,6 +19,7 @@ import {
   getNewAdminConflict,
   getNewAdminFieldIssue,
   getReadOnlySections,
+  isSameAccess,
   NewAdminAccountSchema,
   getAdminSections,
   isFullAccess,
@@ -29,6 +30,7 @@ import {
   sortPermissions,
   type AdminAccess,
   type AdminAccount,
+  type AdminPermission,
 } from './admins'
 
 vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), PUT: vi.fn() } }))
@@ -245,6 +247,55 @@ describe('permissions', () => {
       'integrations',
     ])
     expect(buildPermissions('read_only', ['phones', 'users'])).toEqual(['users', 'phones'])
+    expect(
+      buildPermissions('read_only', [
+        'integrations',
+        'phones',
+        'routes',
+        'trunks',
+        'users',
+        'dashboard',
+      ]),
+    ).toEqual(['full_access'])
+    expect(
+      buildPermissions('sections', [
+        'dashboard',
+        'users',
+        'trunks',
+        'routes',
+        'phones',
+        'integrations',
+      ]),
+    ).toHaveLength(6)
+  })
+
+  it('compares the access of an administrator by what it grants', () => {
+    const fullReadOnly = { permissions: ['full_access'] as AdminPermission[], readOnly: true }
+    const allSections = getReadOnlySections(['full_access'])
+
+    expect(
+      isSameAccess(fullReadOnly, {
+        permissions: buildPermissions('read_only', allSections),
+        readOnly: true,
+      }),
+    ).toBe(true)
+    expect(isSameAccess(fullReadOnly, { permissions: allSections, readOnly: true })).toBe(true)
+    expect(isSameAccess(fullReadOnly, { permissions: ['users'], readOnly: true })).toBe(false)
+    expect(isSameAccess(fullReadOnly, { permissions: ['full_access'], readOnly: false })).toBe(
+      false,
+    )
+    expect(
+      isSameAccess(
+        { permissions: ['phones', 'users'], readOnly: false },
+        { permissions: ['users', 'phones'], readOnly: false },
+      ),
+    ).toBe(true)
+    expect(
+      isSameAccess(
+        { permissions: allSections, readOnly: false },
+        { permissions: ['full_access'], readOnly: false },
+      ),
+    ).toBe(false)
   })
 
   it('reads the access of an administrator for the form', () => {

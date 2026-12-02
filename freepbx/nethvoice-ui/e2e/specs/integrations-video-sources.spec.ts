@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   DOOR_PHONES,
   MAIN_ENTRANCE_URL,
@@ -172,7 +173,7 @@ test.describe('integrations: video sources', () => {
     const filter = page.getByRole('textbox', { name: 'Filter video sources' })
     const reset = page.getByRole('button', { name: 'Reset filters' })
 
-    await expect(reset).toBeDisabled()
+    await expect(reset).toBeEnabled()
     await filter.fill('parking (301')
     await expect(grid(page).getByRole('row')).toHaveCount(2)
     await expect(row(page, 'Parking gate')).toBeVisible()
@@ -1251,6 +1252,32 @@ test.describe('integrations: video sources', () => {
     })
   })
 
+  test('ignores a saved status filter that a read-only administrator cannot see', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'preferences-admin',
+        JSON.stringify({
+          videoSourcesTableViewState: { version: 1, state: { statuses: ['connected'] } },
+        }),
+      )
+    })
+    await page.goto('./integrations/video-sources')
+
+    await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(grid(page).getByRole('row')).toHaveCount(4)
+    await expect(page.getByRole('button', { name: 'Status' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toBeEnabled()
+
+    await page.getByPlaceholder('Filter video sources').fill('Warehouse')
+    await expect(grid(page).getByRole('row')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Reset filters' }).click()
+    await expect(grid(page).getByRole('row')).toHaveCount(4)
+  })
+
   test('shows the sources to a read-only administrator without testing or changing them', async ({
     page,
     mockApi,
@@ -1277,12 +1304,23 @@ test.describe('integrations: video sources', () => {
     await page.getByRole('button', { name: 'Details Warehouse' }).click()
     const details = page.getByRole('dialog', { name: 'Details of Warehouse' })
     await expect(details.getByRole('textbox', { name: 'URL' })).toHaveValue(WAREHOUSE_URL)
-    await expect(details.getByRole('textbox', { name: 'URL' })).toBeDisabled()
-    await expect(details.getByRole('textbox', { name: 'Name', exact: true }).first()).toBeDisabled()
-    await expect(details.getByRole('textbox', { name: 'Profiles' })).toBeDisabled()
+    await expect(details.getByRole('textbox', { name: 'URL' })).not.toBeEditable()
+    await expect(
+      details.getByRole('textbox', { name: 'Name', exact: true }).first(),
+    ).not.toBeEditable()
+    await expect(details.getByRole('textbox', { name: 'Profiles' })).not.toBeEditable()
+    await expect(details.getByRole('textbox', { name: 'Extension' })).toHaveValue(/\(302\)$/)
+    await expect(details.getByRole('textbox', { name: 'Device type' })).not.toHaveValue('')
     await expect(details.getByLabel('Password')).toHaveCount(0)
     await expect(details.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
     await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
+    await expectReadableDetails(page, details)
+    const urlInfo = details.getByRole('button', { name: 'Information about the URL' })
+    await details.getByRole('textbox', { name: 'URL' }).focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(urlInfo).toBeFocused()
+    await urlInfo.hover()
+    await expect(page.getByText(/^Use rtsp:\/\/ or rtsps:\/\/ for a video stream/)).toBeVisible()
     await details.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(details).toBeHidden()
 
@@ -1292,7 +1330,13 @@ test.describe('integrations: video sources', () => {
     await expect(gates.getByRole('textbox', { name: 'Name', exact: true }).last()).toHaveValue(
       'Pedestrian gate',
     )
-    await expect(gates.getByRole('textbox', { name: 'Name', exact: true }).last()).toBeDisabled()
+    await expect(
+      gates.getByRole('textbox', { name: 'Name', exact: true }).last(),
+    ).not.toBeEditable()
+    await expect(gates.getByRole('textbox', { name: 'Type', exact: true }).first()).toHaveValue(
+      /^(DTMF|URL)$/,
+    )
+    await expectReadableDetails(page, gates)
     await expect(gates.getByRole('button', { name: /^Remove / })).toHaveCount(0)
     await expect(gates.getByRole('button', { name: /^Delete gate/ })).toHaveCount(0)
     await expect(gates.getByRole('button', { name: 'Add gate' })).toHaveCount(0)

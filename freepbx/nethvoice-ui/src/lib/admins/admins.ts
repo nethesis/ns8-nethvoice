@@ -284,8 +284,15 @@ export const isFullAccess = (permissions: readonly AdminPermission[]): boolean =
 export const getAdminSections = (permissions: readonly AdminPermission[]): Section[] =>
   permissions.filter(isSection)
 
-export const buildPermissions = (access: AdminAccess, sections: readonly string[]): AdminGrant[] =>
-  access === 'full' ? [FULL_ACCESS] : SECTIONS.filter((section) => sections.includes(section))
+export const buildPermissions = (
+  access: AdminAccess,
+  sections: readonly string[],
+): AdminGrant[] => {
+  const granted = SECTIONS.filter((section) => sections.includes(section))
+  return access === 'full' || (access === 'read_only' && granted.length === SECTIONS.length)
+    ? [FULL_ACCESS]
+    : granted
+}
 
 export const getAdminAccess = (admin: {
   permissions: readonly AdminPermission[]
@@ -299,6 +306,30 @@ export const getAdminAccess = (admin: {
 
 export const getReadOnlySections = (permissions: readonly AdminPermission[]): Section[] =>
   isFullAccess(permissions) ? [...SECTIONS] : getAdminSections(permissions)
+
+export const isSameAccess = (
+  first: { permissions: readonly AdminPermission[]; readOnly: boolean },
+  second: { permissions: readonly AdminPermission[]; readOnly: boolean },
+): boolean => {
+  const access = getAdminAccess(first)
+
+  if (access !== getAdminAccess(second)) {
+    return false
+  }
+  if (access === 'full') {
+    return true
+  }
+  const sections = (admin: { permissions: readonly AdminPermission[] }) =>
+    access === 'read_only'
+      ? getReadOnlySections(admin.permissions)
+      : getAdminSections(admin.permissions)
+  const firstSections = sections(first)
+  const secondSections = sections(second)
+  return (
+    firstSections.length === secondSections.length &&
+    firstSections.every((section) => secondSections.includes(section))
+  )
+}
 
 export const AdminFormSchema = v.pipe(
   v.object({

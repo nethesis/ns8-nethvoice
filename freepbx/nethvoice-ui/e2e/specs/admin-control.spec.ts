@@ -455,10 +455,10 @@ test.describe('admin control', () => {
     const add = drawer.getByRole('button', { name: 'Grant', exact: true })
     await add.click()
 
-    await expect(drawer.getByText('Enter the username')).toBeVisible()
-    await expect(drawer.getByText('Enter the first name')).toBeVisible()
-    await expect(drawer.getByText('Enter the last name')).toBeVisible()
-    await expect(drawer.getByText('Enter the password')).toBeVisible()
+    await expect(drawer.getByText('Enter a username')).toBeVisible()
+    await expect(drawer.getByText('Enter a first name')).toBeVisible()
+    await expect(drawer.getByText('Enter a last name')).toBeVisible()
+    await expect(drawer.getByText('Enter a password')).toBeVisible()
     await expect(drawer.getByText('Confirm the password')).toBeVisible()
     await expect(drawer.getByText('Choose at least one section')).toBeVisible()
     await expect(drawer.getByRole('textbox', { name: 'Username' })).toBeFocused()
@@ -713,6 +713,42 @@ test.describe('admin control', () => {
       permissions: ['routes'],
     })
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
+  })
+
+  test('keeps full access for a read-only administrator of every section', async ({
+    page,
+    mockApi,
+  }) => {
+    mockAdminsApi(mockApi, {
+      admins: [
+        ...ADMINS,
+        domainAdmin('c.davis', 'Christopher Davis', ['full_access'], {
+          read_only: true,
+          groups: ['nethvoice3-admins', 'nethvoice3-readonly'],
+        }),
+      ],
+      groups: { ...GROUPS, read_only: 'nethvoice3-readonly' },
+    })
+    await page.goto('./admin-control')
+    await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Edit access' })
+    await expect(drawer.getByRole('radio', { name: /^Read-only access/ })).toBeChecked()
+    await expect(drawer.getByRole('checkbox', { name: /^Integrations/ })).toBeChecked()
+    await drawer.getByRole('button', { name: 'Cancel' }).click()
+    await expect(drawer).toBeHidden()
+    await expect(page.getByRole('heading', { name: 'Unsaved changes' })).toHaveCount(0)
+
+    await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
+    await drawer.getByRole('checkbox', { name: /^Integrations/ }).uncheck()
+    await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(toasts(page).getByText('Access updated')).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+      permissions: ['full_access'],
+      read_only: true,
+    })
   })
 
   test('shows why the server refused a change in the drawer', async ({ page, mockApi }) => {

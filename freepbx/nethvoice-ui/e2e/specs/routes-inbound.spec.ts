@@ -219,12 +219,12 @@ test.describe('routes: inbound', () => {
 
     await expect(rows).toHaveCount(3)
     const lastRoute = (await rows.nth(2).textContent()) ?? ''
-    await expect(clearFilter).toBeDisabled()
+    await expect(clearFilter).toBeEnabled()
     await page.getByRole('button', { name: 'Open sort menu' }).click()
     await page.getByRole('menuitem', { name: 'Descending' }).click()
     await page.keyboard.press('Escape')
     await expect(rows.nth(1)).toHaveText(lastRoute)
-    await expect(clearFilter).toBeDisabled()
+    await expect(clearFilter).toBeEnabled()
 
     await page.getByRole('textbox', { name: 'Filter routes' }).fill('queue')
     await expect(rows).toHaveCount(2)
@@ -233,7 +233,7 @@ test.describe('routes: inbound', () => {
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
     await expect(rows).toHaveCount(3)
     await expect(rows.nth(1)).toHaveText(lastRoute)
-    await expect(clearFilter).toBeDisabled()
+    await expect(clearFilter).toBeEnabled()
     await expect
       .poll(() => savedViewState(page, 'inboundRoutesTable'))
       .toEqual({ sortDescending: true })
@@ -362,6 +362,27 @@ test.describe('routes: inbound', () => {
       extension: '0212345670',
       cid: '',
     })
+  })
+})
+
+test.describe('routes: inbound, limited access', () => {
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockPermissions(mockApi, ['routes'], 'limited')
+    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+  })
+
+  test('opens the Visual Plan read-only and keeps the other actions', async ({ page, mockApi }) => {
+    mockApi.on('GET', '/freepbx/rest/visualplan', { json: EMPTY_VISUAL_PLAN })
+    await page.goto('./routes/inbound')
+
+    await expect(page.getByRole('button', { name: /^Edit route/ })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Open the menu of route Main office number' }),
+    ).toBeVisible()
+
+    await page.getByRole('button', { name: 'Details route Test in the Visual Plan' }).click()
+    await expect(page).toHaveURL(/\/routes\/visual-plan\?route=123(%2F|\/)345$/)
   })
 })
 

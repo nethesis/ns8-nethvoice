@@ -23,18 +23,18 @@ export type GroupRemoval = {
   removed: number
 }
 
-const isLocked = (options: NeMultiselectComboboxOption[], id: string) =>
-  options.some((option) => option.id === id && option.disabled)
+const lockedIds = (options: NeMultiselectComboboxOption[]) =>
+  new Set(options.filter((option) => option.disabled).map((option) => option.id))
 
 export const addGroupOptions = (
   selection: NeMultiselectComboboxOption[],
   options: NeMultiselectComboboxOption[],
   group: OptionGroup,
 ): GroupAddition => {
-  const members = options.filter(
-    (option) => !option.disabled && group.optionIds.includes(option.id),
-  )
-  const missing = members.filter((option) => !selection.some((item) => item.id === option.id))
+  const groupIds = new Set(group.optionIds)
+  const selectedIds = new Set(selection.map((item) => item.id))
+  const members = options.filter((option) => !option.disabled && groupIds.has(option.id))
+  const missing = members.filter((option) => !selectedIds.has(option.id))
 
   return {
     selection: missing.length > 0 ? [...selection, ...missing] : selection,
@@ -49,9 +49,9 @@ export const removeGroupOptions = (
   options: NeMultiselectComboboxOption[],
   group: OptionGroup,
 ): GroupRemoval => {
-  const kept = selection.filter(
-    (item) => !group.optionIds.includes(item.id) || isLocked(options, item.id),
-  )
+  const groupIds = new Set(group.optionIds)
+  const locked = lockedIds(options)
+  const kept = selection.filter((item) => !groupIds.has(item.id) || locked.has(item.id))
   return { selection: kept, removed: selection.length - kept.length }
 }
 
@@ -59,8 +59,11 @@ export const groupsWithSelectedOptions = (
   groups: OptionGroup[],
   selection: NeMultiselectComboboxOption[],
   options: NeMultiselectComboboxOption[],
-): OptionGroup[] =>
-  groups.filter((group) => removeGroupOptions(selection, options, group).removed > 0)
+): OptionGroup[] => {
+  const locked = lockedIds(options)
+  const removable = new Set(selection.filter((item) => !locked.has(item.id)).map((item) => item.id))
+  return groups.filter((group) => group.optionIds.some((id) => removable.has(id)))
+}
 
 export const buildUserOptionGroups = (groups: Group[], users: User[]): OptionGroup[] =>
   groups

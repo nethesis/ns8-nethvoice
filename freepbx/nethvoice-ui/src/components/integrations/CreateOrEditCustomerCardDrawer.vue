@@ -18,8 +18,10 @@ import {
   NeTextInput,
 } from '@nethesis/vue-components'
 import ProfilesMultiselect from './ProfilesMultiselect.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import { isApiError } from '@/lib/api/errors'
 import type { Focusable } from '@/lib/common'
 import { buildCardPreviewDocument } from '@/lib/integrations/cardTemplates'
@@ -65,7 +67,7 @@ const {
   isShown = false,
   mode = 'create',
   currentCard = undefined,
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   mode?: 'create' | 'edit' | 'duplicate'
@@ -98,6 +100,11 @@ const isShownDiscardModal = ref(false)
 
 useFocusReturn(() => isShown)
 
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
+
 const nameRef = useTemplateRef<Focusable>('nameRef')
 const connectionRef = useTemplateRef<Focusable>('connectionRef')
 const templateRef = useTemplateRef<Focusable>('templateRef')
@@ -118,7 +125,9 @@ const editing = computed(() => (mode === 'edit' ? currentCard : undefined))
 
 const profiles = computed(() => profilesState.value.data ?? [])
 
-const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(
+  () => !readOnly.value && JSON.stringify(form.value) !== initialSnapshot.value,
+)
 
 const usesCallerNumber = computed(() => form.value.query.includes(CALLER_NUMBER_PLACEHOLDER))
 
@@ -130,6 +139,10 @@ const queryLocked = computed(
     !!connections.value.find((connection) => connection.id === form.value.dbConnectionId)
       ?.pbxServer,
 )
+
+function optionLabel(options: { id: string; label: string }[], id: string): string {
+  return options.find((option) => option.id === id)?.label ?? (id || t('common.none'))
+}
 
 const connectionOptions = computed(() =>
   connections.value
@@ -353,7 +366,7 @@ function discardChanges() {
 }
 
 function save() {
-  if (readOnly) {
+  if (readOnly.value) {
     return
   }
   saveReset()
@@ -382,7 +395,7 @@ function save() {
     @close="requestClose"
   >
     <form novalidate @submit.prevent="save">
-      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+      <fieldset class="flex min-w-0 flex-col gap-6">
         <NeTextInput
           ref="nameRef"
           v-model="form.name"
@@ -398,10 +411,20 @@ function save() {
               ? t(validationIssues.name, { max: CUSTOMER_CARD_NAME_MAX_LENGTH })
               : ''
           "
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
           @blur="form.name = form.name.trim()"
         />
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="
+            connections.find((connection) => connection.id === form.dbConnectionId)?.name ||
+            t('common.none')
+          "
+          :label="t('integrations.database')"
+        />
         <NeCombobox
+          v-else
           ref="connectionRef"
           v-model="form.dbConnectionId"
           :label="t('integrations.database')"
@@ -410,7 +433,7 @@ function save() {
           :invalid-message="
             validationIssues.dbConnectionId ? t(validationIssues.dbConnectionId) : ''
           "
-          :disabled="busy || readOnly || connectionsState.status !== 'success'"
+          :disabled="busy || connectionsState.status !== 'success'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('integrations.cards.no_databases')"
@@ -418,14 +441,20 @@ function save() {
           :user-input-label="t('ne_combobox.user_input_label')"
           :optional-label="t('common.optional')"
         />
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="optionLabel(templateOptions, form.templateId)"
+          :label="t('integrations.cards.template')"
+        />
         <NeCombobox
+          v-else
           ref="templateRef"
           v-model="form.templateId"
           :label="t('integrations.cards.template')"
           :options="templateOptions"
           :placeholder="t('integrations.cards.choose_template')"
           :invalid-message="validationIssues.templateId ? t(validationIssues.templateId) : ''"
-          :disabled="busy || readOnly || templatesState.status !== 'success'"
+          :disabled="busy || templatesState.status !== 'success'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('integrations.cards.no_templates')"
@@ -470,8 +499,8 @@ function save() {
               : t('integrations.cards.query_helper', { placeholder: CALLER_NUMBER_PLACEHOLDER })
           "
           :invalid-message="validationIssues.query ? t(validationIssues.query) : ''"
-          :disabled="busy || readOnly"
-          :readonly="queryLocked"
+          :disabled="busy"
+          :readonly="queryLocked || readOnly"
         />
         <NeTextInput
           v-if="usesCallerNumber && !readOnly"

@@ -23,6 +23,7 @@ import {
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
 import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import UserPhonesField from '@/components/users/UserPhonesField.vue'
 import { isApiError } from '@/lib/api/errors'
@@ -96,6 +97,7 @@ import { useInvalidateUsers } from '@/queries/users/users'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 
 type Field = NewUserField | 'profileId' | 'email'
 
@@ -118,7 +120,7 @@ const {
   accountRestriction = null,
   accountsLoading = false,
   creationBlocked = '',
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   user?: UserRow
@@ -137,6 +139,11 @@ const {
 const emit = defineEmits<{ close: [] }>()
 
 useFocusReturn(() => isShown)
+
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
 
 const { t } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
@@ -238,6 +245,11 @@ const profileOptions = computed(() =>
   directory.profiles.map((profile) => ({ id: String(profile.id), label: profile.name })),
 )
 
+const profileLabel = computed(
+  () =>
+    profileOptions.value.find((option) => option.id === profileId.value)?.label || t('common.none'),
+)
+
 const savedExtension = computed(() => user?.mainExtension ?? '')
 
 const groupsAvailable = computed(() => isDirectoryPartAvailable(directory, 'groups'))
@@ -266,7 +278,7 @@ const otherDevicesCount = computed(
 )
 
 const title = computed(() =>
-  readOnly
+  readOnly.value
     ? t('common.details_of', { name: user?.username ?? '' })
     : isEdit.value
       ? t('users.edit_user_name', { name: user?.username ?? '' })
@@ -336,7 +348,7 @@ const formSnapshot = () =>
 
 const isDirty = computed(
   () =>
-    !readOnly &&
+    !readOnly.value &&
     (identitySnapshot() !== initialIdentitySnapshot.value ||
       formSnapshot() !== initialSnapshot.value),
 )
@@ -828,7 +840,7 @@ function validate(): boolean {
 }
 
 function save() {
-  if (readOnly || isCreationBlocked.value) {
+  if (readOnly.value || isCreationBlocked.value) {
     return
   }
   reset()
@@ -870,11 +882,11 @@ const extensionChangeWarning = computed(
   <NeSideDrawer
     :is-shown="isShown"
     :title="title"
-    :close-aria-label="t('common.close')"
+    :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form ref="formRef" class="flex flex-col gap-6" novalidate @submit.prevent="save">
-      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+      <fieldset class="flex min-w-0 flex-col gap-6">
         <NeInlineNotification
           v-if="isCreationBlocked"
           kind="info"
@@ -887,19 +899,20 @@ const extensionChangeWarning = computed(
           :lines="isEdit ? 10 : 4"
           data-testid="user-account-skeleton"
         />
+        <ReadOnlyField
+          v-else-if="accountEditable && readOnly"
+          :value="accountEnabled ? t('common.enabled') : t('common.disabled')"
+          :label="t('common.status')"
+        />
         <div v-else-if="accountEditable" class="flex flex-col">
           <NeFormItemLabel>{{ t('common.status') }}</NeFormItemLabel>
           <NeToggle
             v-model="accountEnabled"
             :label="accountEnabled ? t('common.enabled') : t('common.disabled')"
-            :disabled="saving || readOnly || statusLocked || isCreationBlocked"
+            :disabled="saving || statusLocked || isCreationBlocked"
             data-testid="user-status-toggle"
           />
-          <p
-            v-if="!readOnly"
-            class="text-secondary-neutral mt-2 text-sm"
-            data-testid="user-status-helper"
-          >
+          <p class="text-secondary-neutral mt-2 text-sm" data-testid="user-status-helper">
             {{
               statusLocked
                 ? t(`users.${accountRestriction}_restricted`)
@@ -913,15 +926,17 @@ const extensionChangeWarning = computed(
             v-model="name"
             :label="t('users.name')"
             :invalid-message="issue('name')"
-            :disabled="saving || readOnly || identityLocked"
+            :disabled="saving || identityLocked"
+            :readonly="readOnly"
           />
           <NeTextInput
             ref="surnameRef"
             v-model="surname"
             :label="t('users.surname')"
             :invalid-message="issue('surname')"
-            :disabled="saving || readOnly || identityLocked"
-            optional
+            :disabled="saving || identityLocked"
+            :readonly="readOnly"
+            :optional="!readOnly"
             :optional-label="t('common.optional')"
           />
           <NeTextInput
@@ -931,9 +946,10 @@ const extensionChangeWarning = computed(
             :label="t('users.email')"
             :placeholder="t('users.email_placeholder')"
             :invalid-message="issue('email')"
-            optional
+            :optional="!readOnly"
             :optional-label="t('common.optional')"
-            :disabled="saving || readOnly || identityLocked"
+            :disabled="saving || identityLocked"
+            :readonly="readOnly"
             autocomplete="off"
           />
         </template>
@@ -1013,9 +1029,10 @@ const extensionChangeWarning = computed(
             :placeholder="t('users.extension_placeholder')"
             :helper-text="t('users.extension_helper')"
             :invalid-message="issue('extension')"
-            :optional="isSetup || !isEdit"
+            :optional="(isSetup || !isEdit) && !readOnly"
             :optional-label="t('common.optional')"
-            :disabled="saving || readOnly"
+            :disabled="saving"
+            :readonly="readOnly"
             inputmode="numeric"
           />
           <NeInlineNotification
@@ -1035,30 +1052,41 @@ const extensionChangeWarning = computed(
               ? t('users.mobile_number_helper', { brand: runtimeConfigStore.config.brandName })
               : t('users.cannot_load_mobile')
           "
-          optional
+          :optional="!readOnly"
           :optional-label="t('common.optional')"
-          :disabled="saving || readOnly || !mobileAvailable"
+          :disabled="saving || (!readOnly && !mobileAvailable)"
+          :readonly="readOnly"
           inputmode="tel"
         />
         <template v-if="!isSetup || isEdit">
           <div class="flex flex-col">
-            <NeFormItemLabel>{{ t('users.voicemail') }}</NeFormItemLabel>
-            <NeToggle
-              v-model="voicemail"
-              :label="voicemail ? t('common.enabled') : t('common.disabled')"
-              :disabled="
-                saving ||
-                readOnly ||
-                needsSavedExtension ||
-                effectiveExtension === '' ||
-                !voicemailAvailable
-              "
+            <ReadOnlyField
+              v-if="readOnly"
+              :value="voicemail ? t('common.enabled') : t('common.disabled')"
+              :label="t('users.voicemail')"
             />
+            <template v-else>
+              <NeFormItemLabel>{{ t('users.voicemail') }}</NeFormItemLabel>
+              <NeToggle
+                v-model="voicemail"
+                :label="voicemail ? t('common.enabled') : t('common.disabled')"
+                :disabled="
+                  saving || needsSavedExtension || effectiveExtension === '' || !voicemailAvailable
+                "
+              />
+            </template>
             <p v-if="!voicemailAvailable" class="text-secondary-neutral mt-2 text-sm">
               {{ t('users.cannot_load_voicemail') }}
             </p>
           </div>
+          <ReadOnlyField
+            v-if="readOnly"
+            :value="profileLabel"
+            :label="t('users.profile')"
+            :helper-text="t('users.profile_helper')"
+          />
           <NeCombobox
+            v-else
             ref="profileRef"
             v-model="profileId"
             :label="t('users.profile')"
@@ -1068,7 +1096,7 @@ const extensionChangeWarning = computed(
               profilesAvailable ? t('users.profile_helper') : t('users.cannot_load_profiles')
             "
             :invalid-message="issue('profileId')"
-            :disabled="saving || readOnly || !profilesAvailable"
+            :disabled="saving || !profilesAvailable"
             :no-results-label="t('ne_combobox.no_results')"
             :limited-options-label="t('ne_combobox.limited_options_label')"
             :no-options-label="t('ne_combobox.no_options_label')"
@@ -1130,23 +1158,27 @@ const extensionChangeWarning = computed(
       <div v-if="saveError" ref="errorRef" tabindex="-1" data-testid="user-save-error">
         <NeInlineNotification kind="error" :title="errorTitle" :description="errorDescription" />
       </div>
-      <div class="flex justify-end gap-4 border-t border-gray-200 pt-6 dark:border-gray-700">
-        <NeButton v-if="readOnly" kind="primary" @click="requestClose">
-          {{ t('common.close') }}
-        </NeButton>
-        <template v-else>
-          <NeButton kind="tertiary" :disabled="saving" @click="requestClose">
-            {{ t('common.cancel') }}
+      <div class="pt-2">
+        <hr class="mb-8" />
+        <div class="flex justify-end gap-3">
+          <NeButton v-if="readOnly" kind="primary" size="lg" @click="requestClose">
+            {{ t('common.close') }}
           </NeButton>
-          <NeButton
-            kind="primary"
-            type="submit"
-            :loading="saving"
-            :disabled="saving || isCreationBlocked"
-          >
-            {{ isEdit ? t('common.save') : t('users.create') }}
-          </NeButton>
-        </template>
+          <template v-else>
+            <NeButton kind="tertiary" size="lg" :disabled="saving" @click="requestClose">
+              {{ t('common.cancel') }}
+            </NeButton>
+            <NeButton
+              kind="primary"
+              size="lg"
+              type="submit"
+              :loading="saving"
+              :disabled="saving || isCreationBlocked"
+            >
+              {{ isEdit ? t('common.save') : t('users.create') }}
+            </NeButton>
+          </template>
+        </div>
       </div>
     </form>
     <DiscardChangesModal

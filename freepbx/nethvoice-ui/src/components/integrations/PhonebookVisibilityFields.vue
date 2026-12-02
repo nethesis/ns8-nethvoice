@@ -14,6 +14,7 @@ import {
 } from '@nethesis/vue-components'
 import type { Focusable } from '@/lib/common'
 import { useGroupNames } from '@/queries/integrations/lookups'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import { describeError } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
@@ -69,12 +70,18 @@ defineExpose({
 
 <template>
   <div class="flex flex-col gap-6">
+    <ReadOnlyField
+      v-if="readOnly"
+      :value="sharingOptions.find((option) => option.id === sharing)?.label ?? sharing"
+      :label="t('integrations.phonebook.visible_to')"
+    />
     <NeRadioSelection
+      v-else
       ref="radioRef"
       v-model="sharingValue"
       :label="t('integrations.phonebook.visible_to')"
       :options="sharingOptions"
-      :disabled="disabled || readOnly"
+      :disabled="disabled"
     />
     <template v-if="sharing === 'groups'">
       <ReadOnlyListField

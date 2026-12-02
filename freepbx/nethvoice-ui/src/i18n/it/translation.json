@@ -2067,7 +2067,7 @@
       "title": "Rotte in uscita",
       "description_line_1": "Controlla le rotte in uscita create per il tuo paese e i trunk VoIP disponibili.",
       "description_line_2": "Per ogni rotta le chiamate usano i trunk dall'alto verso il basso.",
-      "no_voip_trunks_description": "Le chiamate in uscita richiedono almeno un trunk VoIP. Creane uno nel tab VoIP del passo Trunk."
+      "no_voip_trunks_description": "Le chiamate in uscita richiedono almeno un trunk VoIP. Creane uno nella scheda VoIP del passo Trunk."
     },
     "summary": {
       "title": "Riepilogo",

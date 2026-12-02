@@ -22,6 +22,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import {
   getAddedProviderCodecs,
@@ -53,6 +54,7 @@ import { markTrunkChanged, TRUNKS_LIVE_STATE_KEY } from '@/lib/trunks/liveState'
 import { focusUnlessFocusedWithin, type Focusable } from '@/lib/common'
 import { useTrunkCodecs, useTrunkProviders } from '@/queries/trunks/trunks'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useSetupGuard } from '@/composables/useSetupGuard'
 
@@ -60,7 +62,7 @@ const {
   isShown = false,
   trunk = undefined,
   existingNames = [],
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   trunk?: Trunk
@@ -96,6 +98,11 @@ const isShownDiscardModal = ref(false)
 
 useFocusReturn(() => isShown)
 
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
+
 const fieldRefs: Record<VoipTrunkField, Readonly<ShallowRef<Focusable | null>>> = {
   provider: useTemplateRef<Focusable>('providerRef'),
   name: useTemplateRef<Focusable>('nameRef'),
@@ -120,10 +127,12 @@ const selectedProvider = computed(() =>
 
 const providerDefaultCodecs = computed(() => selectedProvider.value?.defaultCodecs ?? [])
 
-const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initialSnapshot.value)
+const isDirty = computed(
+  () => !readOnly.value && JSON.stringify(form.value) !== initialSnapshot.value,
+)
 
 const title = computed(() => {
-  if (readOnly) {
+  if (readOnly.value) {
     return t('common.details_of', { name: form.value.name })
   }
   return isEditing.value ? t('trunks.voip.edit_trunk') : t('trunks.voip.add_voip_trunk')
@@ -271,7 +280,7 @@ watch(
     resetUpdate()
     validationIssues.value = {}
     initForm()
-    if (readOnly) {
+    if (readOnly.value) {
       return
     }
     setTimeout(
@@ -352,7 +361,7 @@ function validate(): boolean {
 }
 
 function save() {
-  if (readOnly) {
+  if (readOnly.value) {
     return
   }
   resetCreate()
@@ -417,7 +426,7 @@ function issue(field: VoipTrunkField): string {
     @close="requestClose"
   >
     <form ref="formRef" novalidate @submit.prevent="save">
-      <fieldset :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+      <fieldset class="flex min-w-0 flex-col gap-6">
         <NeInlineNotification
           v-if="providersState.status === 'error'"
           kind="error"
@@ -431,7 +440,8 @@ function issue(field: VoipTrunkField): string {
           :label="t('trunks.voip.provider')"
           :model-value="currentProviderLabel || '-'"
           :helper-text="readOnly ? '' : t('trunks.voip.provider_cannot_be_changed')"
-          disabled
+          :disabled="!readOnly"
+          :readonly="readOnly"
         />
         <NeCombobox
           v-else
@@ -456,7 +466,8 @@ function issue(field: VoipTrunkField): string {
           :helper-text="readOnly ? '' : nameHelperText"
           :placeholder="t('trunks.voip.trunk_name_placeholder')"
           :invalid-message="issue('name')"
-          :disabled="saving || isEditing"
+          :disabled="saving || (isEditing && !readOnly)"
+          :readonly="readOnly"
           :maxlength="TRUNK_NAME_MAX_LENGTH"
           @blur="trimOrRestoreName"
         />
@@ -467,7 +478,8 @@ function issue(field: VoipTrunkField): string {
           :helper-text="t('trunks.voip.phone_number_helper')"
           :placeholder="t('trunks.voip.phone_number_placeholder')"
           :invalid-message="issue('phoneNumber')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="normalizePhoneNumberField"
         />
         <NeTextInput
@@ -478,7 +490,8 @@ function issue(field: VoipTrunkField): string {
           :helper-text="readOnly ? '' : t('trunks.voip.username_helper')"
           :placeholder="t('trunks.voip.username_placeholder')"
           :invalid-message="issue('username')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           autocomplete="off"
           @blur="form.username = form.username.trim()"
         />
@@ -523,13 +536,38 @@ function issue(field: VoipTrunkField): string {
           :user-input-label="t('ne_combobox.user_input_label')"
           :remove-label="t('common.remove')"
         />
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="form.forceCodec ? t('common.enabled') : t('common.disabled')"
+          :label="t('trunks.voip.force_codec')"
+        >
+          <template #tooltip>
+            <NeTooltip trigger-event="mouseenter focus">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="inline-flex"
+                  :aria-label="t('trunks.voip.force_codec_info')"
+                >
+                  <FontAwesomeIcon
+                    :icon="faCircleInfo"
+                    class="size-4 text-indigo-500 dark:text-indigo-300"
+                    aria-hidden="true"
+                  />
+                </button>
+              </template>
+              <template #content>{{ t('trunks.voip.force_codec_tooltip') }}</template>
+            </NeTooltip>
+          </template>
+        </ReadOnlyField>
         <NeToggle
+          v-else
           v-model="form.forceCodec"
           role="group"
           :aria-label="t('trunks.voip.force_codec')"
           :top-label="t('trunks.voip.force_codec')"
           :label="form.forceCodec ? t('common.enabled') : t('common.disabled')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
         >
           <template #topTooltip>
             <NeTooltip trigger-event="mouseenter focus">

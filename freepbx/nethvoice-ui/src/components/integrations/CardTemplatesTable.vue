@@ -217,7 +217,7 @@ function deleteCurrentTemplate() {
                   <template #prefix>
                     <FontAwesomeIcon :icon="faEye" class="size-4" aria-hidden="true" />
                   </template>
-                  {{ t('integrations.cards.view') }}
+                  {{ t('common.details') }}
                   <span class="sr-only">{{ template.name }}</span>
                 </NeButton>
                 <NeDropdown

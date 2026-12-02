@@ -30,12 +30,14 @@ import {
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faArrowRight } from '@fortawesome/free-solid-svg-icons'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import PhonebookFieldMapping from './PhonebookFieldMapping.vue'
 import PhonebookPreview from './PhonebookPreview.vue'
 import PhonebookReadError from './PhonebookReadError.vue'
 import PhonebookVisibilityFields from './PhonebookVisibilityFields.vue'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import { usePhonebookFieldLabel } from '@/composables/usePhonebookFieldLabel'
 import { usePhonebookServerMessage } from '@/composables/usePhonebookServerMessage'
 import type { Focusable } from '@/lib/common'
@@ -97,7 +99,7 @@ const {
   isShown = false,
   currentSource = undefined,
   sources = [],
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   currentSource: PhonebookSource | undefined
@@ -131,6 +133,11 @@ const isShownDiscardModal = ref(false)
 let pendingUploads: string[] = []
 
 useFocusReturn(() => isShown)
+
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
 
 const topRef = useTemplateRef<HTMLElement>('topRef')
 const nameRef = useTemplateRef<Focusable>('nameRef')
@@ -378,10 +385,10 @@ const readError = computed<ReadError | undefined>(() => {
 
 const snapshot = () => getFormSnapshot(form.value, fileKey.value)
 
-const isDirty = computed(() => !readOnly && snapshot() !== initialSnapshot.value)
+const isDirty = computed(() => !readOnly.value && snapshot() !== initialSnapshot.value)
 
 const title = computed(() => {
-  if (readOnly) {
+  if (readOnly.value) {
     return t('common.details_of', { name: form.value.name })
   }
   return isEdit.value
@@ -797,7 +804,7 @@ function save() {
 }
 
 function submit() {
-  if (readOnly) {
+  if (readOnly.value) {
     return
   }
   if (isEdit.value) {
@@ -838,7 +845,7 @@ function discardChanges() {
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
-    <fieldset ref="topRef" :disabled="readOnly" class="flex min-w-0 flex-col gap-6">
+    <fieldset ref="topRef" class="flex min-w-0 flex-col gap-6">
       <NeStepper
         v-if="!isEdit"
         :current-step="step"
@@ -859,15 +866,22 @@ function discardChanges() {
           :placeholder="t('integrations.phonebook.name_placeholder')"
           :helper-text="t('integrations.phonebook.name_helper')"
           :invalid-message="issues.name ? t(issues.name, { max: PHONEBOOK_TEXT_MAX_LENGTH }) : ''"
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
           @update:model-value="clearIssue('name')"
           @blur="form.name = form.name.trim()"
         />
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="kindOptions.find((option) => option.id === form.kind)?.label ?? form.kind"
+          :label="t('integrations.phonebook.type')"
+        />
         <NeCombobox
+          v-else
           v-model="kind"
           :label="t('integrations.phonebook.type')"
           :options="kindOptions"
-          :disabled="busy || readOnly || isEdit"
+          :disabled="busy || isEdit"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"
@@ -882,7 +896,8 @@ function discardChanges() {
             :label="t('integrations.phonebook.database_name')"
             :placeholder="t('integrations.cards.database_name_placeholder')"
             :invalid-message="issues.database ? t(issues.database) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.database = form.database.trim()"
           />
           <NeTextInput
@@ -892,7 +907,8 @@ function discardChanges() {
             :placeholder="t('integrations.cards.database_address_placeholder')"
             :helper-text="t('integrations.cards.database_address_helper')"
             :invalid-message="issues.host ? t(issues.host) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.host = form.host.trim()"
           />
           <NeTextInput
@@ -909,10 +925,11 @@ function discardChanges() {
                   })
             "
             inputmode="numeric"
-            optional
+            :optional="!readOnly"
             :optional-label="t('common.optional')"
             :invalid-message="issues.port ? t(issues.port, PORT_RANGE) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.port = form.port.trim()"
           />
           <NeTextInput
@@ -921,16 +938,23 @@ function discardChanges() {
             :label="t('integrations.cards.database_username')"
             autocomplete="off"
             :invalid-message="issues.user ? t(issues.user) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.user = form.user.trim()"
           />
         </template>
         <template v-else-if="form.kind === 'csv'">
+          <ReadOnlyField
+            v-if="readOnly"
+            :value="csvFromOptions.find((option) => option.id === form.csvFrom)?.label ?? ''"
+            :label="t('integrations.phonebook.file')"
+          />
           <NeRadioSelection
+            v-else
             v-model="csvFrom"
             :label="t('integrations.phonebook.file')"
             :options="csvFromOptions"
-            :disabled="busy || readOnly"
+            :disabled="busy"
           />
           <NeTextInput
             v-if="form.csvFrom === 'url'"
@@ -940,7 +964,8 @@ function discardChanges() {
             :placeholder="t('integrations.phonebook.csv_url_placeholder')"
             :helper-text="t('integrations.phonebook.csv_url_helper')"
             :invalid-message="issues.url ? t(issues.url) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.url = form.url.trim()"
           />
           <NeFileInput
@@ -962,7 +987,8 @@ function discardChanges() {
             :placeholder="t('integrations.phonebook.infinity_url_placeholder')"
             :helper-text="t('integrations.phonebook.infinity_url_helper')"
             :invalid-message="issues.url ? t(issues.url) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.url = form.url.trim()"
           />
           <NeTextInput
@@ -971,7 +997,8 @@ function discardChanges() {
             :label="t('integrations.phonebook.username')"
             autocomplete="off"
             :invalid-message="issues.username ? t(issues.username) : ''"
-            :disabled="busy || readOnly"
+            :disabled="busy"
+            :readonly="readOnly"
             @blur="form.username = form.username.trim()"
           />
         </template>
@@ -997,7 +1024,8 @@ function discardChanges() {
           class="[&_textarea]:font-mono"
           :helper-text="readOnly ? '' : t('integrations.phonebook.query_helper')"
           :invalid-message="issues.query ? t(issues.query) : ''"
-          :disabled="busy || readOnly"
+          :disabled="busy"
+          :readonly="readOnly"
         />
         <template v-if="isEdit && !readOnly">
           <div>
@@ -1067,7 +1095,8 @@ function discardChanges() {
             :fields="fields"
             :with-owner="withOwner"
             :issues="mappingIssues"
-            :disabled="busy || readOnly || fieldsState.status !== 'success'"
+            :disabled="busy || fieldsState.status !== 'success'"
+            :read-only="readOnly"
             @change="setMapping"
           />
         </template>
@@ -1098,11 +1127,17 @@ function discardChanges() {
           :read-only="readOnly"
         />
         <NeHeading v-if="isEdit" tag="h6">{{ t('integrations.phonebook.sync') }}</NeHeading>
+        <ReadOnlyField
+          v-if="readOnly"
+          :value="form.enabled ? t('common.enabled') : t('common.disabled')"
+          :label="t('integrations.phonebook.automatic_sync')"
+        />
         <NeToggle
+          v-else
           v-model="form.enabled"
           :top-label="t('integrations.phonebook.automatic_sync')"
           :label="form.enabled ? t('common.enabled') : t('common.disabled')"
-          :disabled="busy || readOnly"
+          :disabled="busy"
         />
       </div>
       <NeInlineNotification

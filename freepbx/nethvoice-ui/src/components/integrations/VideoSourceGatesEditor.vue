@@ -23,6 +23,7 @@ import {
   faCirclePlus,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import type { Focusable } from '@/lib/common'
 import type { FieldIssues } from '@/lib/integrations/validation'
 import {
@@ -185,7 +186,9 @@ function usernameHelper(gate: GateForm): string {
 function codeHelper(gate: GateForm): string {
   return isGateCodeLocked(gate, relays)
     ? t('integrations.video.relay_code_helper', { n: gate.relay })
-    : t('integrations.video.dtmf_helper')
+    : readOnly
+      ? ''
+      : t('integrations.video.dtmf_helper')
 }
 
 defineExpose({ expand, focusField })
@@ -215,7 +218,9 @@ defineExpose({ expand, focusField })
           </template>
         </NeTooltip>
       </h3>
-      <span class="text-secondary-neutral text-sm">{{ t('common.optional') }}</span>
+      <span v-if="!readOnly" class="text-secondary-neutral text-sm">{{
+        t('common.optional')
+      }}</span>
     </div>
     <NeInlineNotification
       v-if="relays.length > 0"
@@ -334,9 +339,16 @@ defineExpose({ expand, focusField })
             :placeholder="t('integrations.video.gate_name_placeholder')"
             :invalid-message="issueText(gateIssueKey(gate.uid, 'name'))"
             :disabled="disabled"
+            :readonly="readOnly"
             @update:model-value="update(index, { name: String($event) })"
           />
+          <ReadOnlyField
+            v-if="readOnly"
+            :value="typeOptions.find((option) => option.id === gate.type)?.label ?? gate.type"
+            :label="t('integrations.video.gate_type')"
+          />
           <NeListbox
+            v-else
             :ref="(element) => setFieldRef(gate.uid, 'type', element)"
             :model-value="gate.type"
             :label="t('integrations.video.gate_type')"
@@ -355,12 +367,18 @@ defineExpose({ expand, focusField })
             :placeholder="t('integrations.video.dtmf_placeholder')"
             :helper-text="codeHelper(gate)"
             :invalid-message="issueText(gateIssueKey(gate.uid, 'code'))"
-            :readonly="isGateCodeLocked(gate, relays)"
+            :readonly="readOnly || isGateCodeLocked(gate, relays)"
             :disabled="disabled"
             @update:model-value="update(index, { code: String($event) })"
           />
           <template v-else>
+            <ReadOnlyField
+              v-if="readOnly"
+              :value="gate.method"
+              :label="t('integrations.video.request_method')"
+            />
             <NeListbox
+              v-else
               :ref="(element) => setFieldRef(gate.uid, 'method', element)"
               :model-value="gate.method"
               :label="t('integrations.video.request_method')"
@@ -379,6 +397,7 @@ defineExpose({ expand, focusField })
               :helper-text="t('integrations.video.gate_url_helper')"
               :invalid-message="issueText(gateIssueKey(gate.uid, 'url'))"
               :disabled="disabled"
+              :readonly="readOnly"
               @update:model-value="update(index, { url: String($event) })"
             />
             <NeTextInput
@@ -389,7 +408,8 @@ defineExpose({ expand, focusField })
               :helper-text="usernameHelper(gate)"
               :invalid-message="issueText(gateIssueKey(gate.uid, 'username'))"
               :disabled="disabled"
-              optional
+              :readonly="readOnly"
+              :optional="!readOnly"
               :optional-label="t('common.optional')"
               @update:model-value="update(index, { username: String($event) })"
             />

@@ -21,6 +21,7 @@ import {
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
 import MultiselectWithSelectAll from '@/components/common/MultiselectWithSelectAll.vue'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import ProfileFeatureToggle from '@/components/profiles/ProfileFeatureToggle.vue'
 import ProfileSection from '@/components/profiles/ProfileSection.vue'
 import { buildFeatureTree, CALL_FEATURES_MACRO, type FeatureGroupId } from '@/lib/profiles/features'
@@ -52,6 +53,7 @@ import { useInvalidateUsers } from '@/queries/users/users'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useFocusReturn } from '@/composables/useFocusReturn'
+import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 
 const {
   isShown = false,
@@ -59,7 +61,7 @@ const {
   profiles,
   users,
   subscriptionActive = false,
-  readOnly = false,
+  readOnly: readOnlyProp = false,
 } = defineProps<{
   isShown: boolean
   mode: ProfileDrawerMode | undefined
@@ -72,6 +74,11 @@ const {
 const emit = defineEmits<{ close: [] }>()
 
 useFocusReturn(() => isShown)
+
+const readOnly = useOpenedReadOnly(
+  () => isShown,
+  () => readOnlyProp,
+)
 
 const { t } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
@@ -113,7 +120,7 @@ const isNameEditable = computed(() => !editedProfile.value || canRenameProfile(e
 
 const isDirty = computed(
   () =>
-    !readOnly &&
+    !readOnly.value &&
     (JSON.stringify(form) !== JSON.stringify(initialForm.value) ||
       removedUserIds.value.length > 0 ||
       selectedUserIds.value.some((userId) => !initialUserIds.value.includes(userId))),
@@ -132,7 +139,7 @@ const profileName = computed(() =>
 )
 
 const title = computed(() =>
-  readOnly
+  readOnly.value
     ? t('common.details_of', { name: profileName.value })
     : editedProfile.value
       ? t('profiles.edit_profile_name', { name: profileName.value })
@@ -271,7 +278,7 @@ function setMacroValue(macro: string, value: boolean) {
 }
 
 function saveProfile() {
-  if (readOnly) {
+  if (readOnly.value) {
     return
   }
   saveProfileReset()
@@ -344,7 +351,8 @@ function discardChanges() {
                 ? t(saveErrorNameIssue)
                 : ''
           "
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :readonly="readOnly"
           @blur="form.name = form.name.trim()"
         />
         <MultiselectWithSelectAll
@@ -378,7 +386,8 @@ function discardChanges() {
           :description="
             t('profiles.call_features_description', { brand: runtimeConfigStore.config.brandName })
           "
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :read-only="readOnly"
           initially-expanded
           @update:model-value="setMacroValue(CALL_FEATURES_MACRO, $event)"
         >
@@ -389,7 +398,8 @@ function discardChanges() {
               :node="node"
               :form="form"
               :parent-enabled="macroValue(CALL_FEATURES_MACRO)"
-              :disabled="saving || readOnly"
+              :disabled="saving"
+              :read-only="readOnly"
             />
           </div>
         </ProfileSection>
@@ -398,7 +408,8 @@ function discardChanges() {
           section-id="outbound_calling"
           :title="t('profiles.outbound_calling')"
           :description="t('profiles.outbound_calling_description')"
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :read-only="readOnly"
         >
           <p v-if="form.outboundRoutes.length === 0" class="text-tertiary-neutral">
             {{ t('profiles.no_outbound_routes') }}
@@ -409,11 +420,17 @@ function discardChanges() {
               :key="route.routeId"
               :data-feature="`route.${route.routeId}`"
             >
+              <ReadOnlyField
+                v-if="readOnly"
+                :value="route.allowed ? t('common.enabled') : t('common.disabled')"
+                :label="getRouteLabel(route)"
+              />
               <NeToggle
+                v-else
                 v-model="route.allowed"
                 :top-label="getRouteLabel(route)"
                 :label="route.allowed ? t('common.enabled') : t('common.disabled')"
-                :disabled="saving || readOnly || !form.outboundEnabled"
+                :disabled="saving || !form.outboundEnabled"
               />
             </div>
           </div>
@@ -426,7 +443,8 @@ function discardChanges() {
           :description="
             t('profiles.cti_features_description', { brand: runtimeConfigStore.config.brandName })
           "
-          :disabled="saving || readOnly"
+          :disabled="saving"
+          :read-only="readOnly"
           @update:model-value="setMacroValue(CTI_MACRO, $event)"
         >
           <div class="space-y-8 pt-4">
@@ -451,7 +469,8 @@ function discardChanges() {
                   :node="node"
                   :form="form"
                   :parent-enabled="macroValue(CTI_MACRO)"
-                  :disabled="saving || readOnly"
+                  :disabled="saving"
+                  :read-only="readOnly"
                   :subscription-active="subscriptionActive"
                 />
               </div>

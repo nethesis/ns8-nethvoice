@@ -124,11 +124,13 @@ export const withGroupMembership = (
   return member ? [...others, groupId] : others
 }
 
-export const getGroupUsernames = (group: Group, users: User[]): string[] =>
-  users
-    .filter((user) => group.userIds.includes(user.id))
+export const getGroupUsernames = (group: Group, users: User[]): string[] => {
+  const userIds = new Set(group.userIds)
+  return users
+    .filter((user) => userIds.has(user.id))
     .map((user) => user.username)
     .sort(compareNatural)
+}
 
 export const filterGroups = (groups: Group[], users: User[], textFilter: string): Group[] =>
   groups.filter((group) =>
