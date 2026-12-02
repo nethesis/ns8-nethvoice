@@ -109,8 +109,51 @@ controller and Satellite's content-free playback observations at INFO. Enable
 `SATELLITE_LOG_LEVEL=INFO` only for the test window and restore the previous
 setting afterward. The report compares caller audio against the packaged
 question, scores speech in separate windows, and checks both Asterisk playback
-acknowledgements. The load report uses the same INFO window to correlate
+acknowledgements. The debug log records the first caller audio signal after a reason
+request. On failure the runner preserves the pre-hangup SIP and tool state,
+then rereads the synthetic transcript after disconnect so the final speaker's
+words have time to reach storage. The report flags whether it observed runtime
+cleanup. A missing transcript match alone cannot establish what the caller said.
+The `quoted-farewell` control continues the conversation after a quoted
+“arrivederci” and checks Activity for a hangup tool invocation.
+
+The load report uses the same INFO window to correlate
 provider audio, the first frame accepted by the Asterisk writer, and what the
 caller heard. These timestamps measure different points in the audio path.
 Set `NVAGENT_REQUIRE_AUDIO_MARKERS=1` on the controller to require every
 admitted GPT-Live caller to have those startup observations.
+
+## Preview follow-ups
+
+Record the published FreePBX and Satellite image IDs, host CPU and memory,
+running call cap, and passed/attempted count for each live result. For attended
+tests also record the CTI and gateway images. Use synthetic callers with a
+native fallback and measure speech at the receiving phone.
+
+| Check | How to qualify the preview |
+| --- | --- |
+| GPT-Live welcome and capacity | Run `latency --transport live --calls-per-mode 2` first. Every caller must complete and hear one configured welcome. Once p95 is at most 3,000 ms, run the default 40-call profile. Run `load --transport live` at cap two and check replies, busy announcements and terminal Activity for each caller. |
+| SIP and mixed calls | On a SIP-enabled disposable instance, compare the pure and mixed load cases on the constrained and reference hosts. Collect caller-heard first audio, replies, RTP, codec, host pressure and Activity for the same calls. Report SIP latency separately. For a physical remote handset, verify an answered native control call before an attended call, with negotiated codec and two-way audio on both. |
+| Recovery and headroom | After warm-up, sample Satellite RSS, threads and file descriptors at idle before and after each 29-call batch. Verify every call has a terminal Activity record. During overlap, check the native transcription result and both agent recordings. Check that an unrelated call remains usable while the ARI queue drains. |
+| MariaDB writes | On a disposable database with user statistics enabled, compare `information_schema.USER_STATISTICS.TOTAL_CONNECTIONS` for `voice_agent_monitor` before and after a known batch. Sample from another account. Isolate event writes for a per-event measurement. During live load, this account also performs health and pending-call operations. Record queue depth and replay duration before deciding whether to reuse connections. |
+| Legacy upgrade and restore | Record image download separately from action duration and time until services accept requests. After restore, check distinct assigned ports, saved routes and fallbacks, ability to use encrypted credentials, and the monitor/config account grants. |
+
+Active calls can fall back or end during ARI loss. A continuity change needs a
+tested ownership and recovery design. Removing legacy contracts, IVR grants or
+upgrade cleanup requires an inventory of supported restored publications and
+upgrade paths. Selective port release depends on NS8 allocator support.
+Separate transcription and agent processes, or per-call ARI dispatch, need
+overlap evidence showing which stage disrupts an unrelated call.
+
+Grok credential setup remains a separate preview decision. The proposed wizard
+owns in-app test calls, recommended model and voice choices, comparisons and
+voice preview. Duplication, prompt templates, cost reporting, export, version
+rollback and additional admin roles remain product follow-ups.
+
+Use the functional `attended-withheld` case to check both Asterisk caller
+presentation fields, the identity shown to the receiving SIP phone, the
+private greeting and the Activity caller number on an owned loopback carrier.
+The `attended-no-message` case checks the caller hears that the colleague is
+unavailable after the colleague says only “Pronto?” and disconnects. It checks
+the reported email regression. `name`, `denied` and `attended-accept`
+also check the caller recording for premature handoff claims.
