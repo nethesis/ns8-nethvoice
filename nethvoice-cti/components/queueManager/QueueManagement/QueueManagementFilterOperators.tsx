@@ -310,7 +310,7 @@ export const QueueManagementFilterOperators = forwardRef<
         <div className='mx-auto text-center'>
           <section aria-labelledby='filter-heading' className='pb-6'>
             <h2 id='filter-heading' className='sr-only'>
-              Operators filters
+              {t('Operators.Operators filters')}
             </h2>
 
             <div className='flex items-center space-x-8'>
