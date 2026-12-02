@@ -322,8 +322,8 @@ foreach ($_GET as $key => $value) {
             }
             $rows = $data[$name] ?? array();
             // Full agent definitions need the same ampusers wildcard grant as saving an agent route.
-            $user = $_SESSION['AMP_user'];
-            if ($name === 'satellite-agent-destination' && ($user->getMode() !== 'database' || !$user->checkSection('*')
+            $user = $_SESSION['AMP_user'] ?? null;
+            if ($name === 'satellite-agent-destination' && (!is_object($user) || $user->getMode() !== 'database' || !$user->checkSection('*')
                     || !in_array('*', $user->getAmpUser($user->username)['sections'] ?? [], true))) {
                 $rows = array_map(fn($agent) => array_intersect_key($agent, array_flip(['agent_id','name','kind','revision','routable'])), $rows);
             }
