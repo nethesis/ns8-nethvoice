@@ -183,7 +183,7 @@ The [reviewer’s follow-up at `2db7eb81`](https://github.com/nethesis/ns8-nethv
 | A26 | A short MariaDB outage leaves Monitoring degraded for good. | **Addressed and verified in lab** | Reviewer lab retest on `pr-1071.2226-1.ae332c7` (2026-11-30, n2 `nethvoice12`): new MariaDB connections were refused for 14 s during an apply (R5 test). The Satellite then running failed its `expire_pending` check, set `degraded` and wrote the `monitoring-degraded` marker in the `voice-agent-events` volume when it stopped. Every later Satellite reads the marker at start, so `/agents/monitoring/health` kept `degraded: true` and Monitoring kept its health warning after ARI and the database were fine, and after four more Satellite restarts, including switching the preview off and on. Nothing removes the marker: no recovery check, no acknowledgement and no reset in the UI. `satellite/voice_agent/monitoring.py` (`monitoring-degraded`), `runtime.py` `expire_pending` loop. Fix: once storage answers again (a successful event write or health heartbeat) and no event waits to be written, Satellite clears the degraded state and the marker; the marker on stop follows the state. Runs that lost events keep their own trace gap. Monitoring tests added, and the outage test now expects recovery (`3a2fb28b`). Reviewer lab retest (2026-12-01, n2 `nethvoice12`, fix mounted with a temporary systemd drop-in): the old marker was removed at the first start; with new MariaDB connections blocked for 55 s the runtime reported degraded and 12 s after unblocking it was healthy again; blocking across a Satellite restart left the marker, which was removed after recovery, and `/agents/monitoring/health` showed `degraded: false`. Two 14-second MariaDB 11.8.9 outages on a disposable migrated database recovered with zero calls, including a runtime restart. PHP reported fresh healthy delivery after replay, Chrome verified the old warning appears separately under Diagnostics, and permanent drops and an unwritable spool retain their warning. Schema migration 8 to 9 and its interrupted retry passed. Installed-image verification is pending. An actual database stop/start with an unwritable marker and a dropped event preserved confirmed loss in MariaDB, Satellite readiness and PHP health across runtime restart, including after the process-local drop counter reset. On that same upgrade, the previously stuck operator health changed from degraded to healthy with an empty queue, ARI connected and no stale reading. The prior ambiguous warning remained separately visible in Diagnostics. Build 2243 also returned a current, healthy heartbeat with ARI connected, zero pending events and the historical warning preserved. |
 | A27 | A Satellite apply leaves the saved agent fallbacks unreadable for FreePBX. | **Addressed and verified in lab** | Reviewer lab on `pr-1071.2244-1.2e568ac` (2026-12-01, n2 `nethvoice12`): `bin/satellite-reconcile` ran `fwconsole reload` as root, so FreePBX rewrote `/etc/asterisk/voice-agent-fallbacks.json` as `root:root` with mode 0600 (temporary file then rename). As asterisk, `satellite_saved_agent_fallbacks()` returned 0 entries instead of 10. With the agents hidden, a reload as asterisk, as from the GUI, then built Lab Live as `Hangup(1)` instead of its fallback; with the file owned by asterisk the same reload built `Goto(from-did-direct,200,1)`. Since A25 the apply reloads FreePBX after every update, not only on a recipient change. The apply now reloads as asterisk, as `bin/prepare-asterisk-config` already does; lifecycle test added. Lab retest with the patched apply: file `asterisk:asterisk`, 10 fallbacks readable, `Stasis` kept. `imageroot/bin/satellite-reconcile` (`5389def7`). |
 | A28 | The consultation invents a message from a silent colleague. | **Addressed and verified in lab** | Reviewer lab on `pr-1071.2252-1.9e97b70` (2026-12-01, n2 `nethvoice12`), scenario E3: the colleague only said “Pronto?”, but the caller heard “Lucia chiede se può inviarle una mail”. Fix: without a colleague message the relay instructions forbid attributing any words or request to the colleague and no longer include the email example. Consultation test added. `satellite/voice_agent/consultation.py` (`b42ace84`). The same session found the reason request missing its tool in Activity; it is now recorded under `pbx.transfer` (`79fdd93b`). Reviewer lab retest on `pr-1071.2274-1.0556ea2` (2026-12-02, n2 `nethvoice12`, fallback moved to the test phone 206 for the calls and restored afterwards): the colleague only said “Pronto?”. The caller heard that Lucia could not be reached and was offered another colleague, with no message attributed to her. Colleague-side audio checked with Deepgram. |
-| A29 | A slow OpenAI session start sends GPT-Live calls to the fallback. | **Addressed and verified in lab** | Reviewer lab on `pr-1071.2252-1.9e97b70` (2026-12-01, n2 `nethvoice12`): run `1c1b11c6` ended in `media_backpressure` with `provider_start` at 2016 ms. Caller audio was accepted before the provider started, into a 2-second buffer. Fix: caller audio is accepted only once the provider has started. Runtime test added. `satellite/voice_agent/runtime.py` (`70d8ae2d`). Reviewer lab retest on `pr-1071.2274-1.0556ea2` (2026-12-02, n2 `nethvoice12`, fallback moved to the test phone 206 for the calls and restored afterwards): on the S9 call the provider started in 1853 ms and the run went on to the transfer with no `media_backpressure`. A slower start cannot be forced on a real call; the runtime test covers it. |
+| A29 | A slow OpenAI session start sends GPT-Live calls to the fallback. | **Addressed and verified in lab** | Reviewer lab on `pr-1071.2252-1.9e97b70` (2026-12-01, n2 `nethvoice12`): run `1c1b11c6` ended in `media_backpressure` with `provider_start` at 2016 ms. Caller audio was accepted before the provider started, into a 2-second buffer. Fix: caller audio is accepted only once the provider has started. Runtime test added. `satellite/voice_agent/runtime.py` (`70d8ae2d`). Reviewer lab retest on `pr-1071.2274-1.0556ea2` (2026-12-02, n2 `nethvoice12`, fallback moved to the test phone 206 for the calls and restored afterwards): on the S9 call the provider started in 1853 ms and the run went on to the transfer with no `media_backpressure`. A slower start cannot be forced on a real call; the runtime test covers it. The 2279 published-image test withheld provider startup for over two seconds and verified bidirectional audio afterwards. |
 
 ## Disposition of remaining findings
 
@@ -195,14 +195,14 @@ restore on a disposable instance remains a separate lifecycle check.
 
 | Findings | Disposition | Evidence needed to close the remaining work |
 | --- | --- | --- |
-| S1, S6, S7, S9, A28, A29 | Verified on `pr-1071.2274-1.0556ea2` (2026-12-02). | A valid signed SIP webhook delivery through the deployed proxy was not repeated in this round. |
+| S1, S6, S7, S9, A28, A29 | Verified on `pr-1071.2274-1.0556ea2` on December 2. On build 2279 the controlled A29 test also verified audio in both directions after over two seconds of delayed startup. | A valid signed SIP webhook delivery through the deployed proxy was not repeated in this round. |
 | A22, L14, I12 | Caller behavior remains open. | Hear a genuine goodbye and observe hangup without a colleague invite. Hear the supplied split-turn reason on the private leg, and exactly one reminder after silence. Compare transfer speech with native handoff, including a denied destination. |
 | I9, L6, L11, R13 | GPT-Live audio and capacity qualification open. | At the default cap of two, match each welcome and reply and confirm overflow fallback. Qualify 40 calls after the short sample meets the three-second p95 gate. Measure directory-answer delay at the caller. |
 | I3, I10, L4, L5, L9, A24 | SIP remains lab-only. | Repeat pure and mixed calls on both host sizes, distinguish interruption from failure, time credential fallback at the phone and verify native and attended two-way media on a physical proxy/SRTP handset. |
 | L7, A18–A20, R4 | Local diagnostics available. Shared-host behavior remains open. | Repeat warm and idle measurements on the PBX, overlap transcription with admitted calls, and check another call during ARI backlog. Collect sanitized close details if the historical sideband drop recurs. |
 | I1, I4, L1, S2 | Legacy port allocation and update evidence exists. | Time configure, restore, image pull and service readiness independently. Check restored routes, ports, credentials and grants. Revisit selective release when NS8 exposes an API for it. |
 | A21, L8 | Recent-contact disclosure and supported VisualPlan routing documented in both manuals. | Revisit caller identity when a trusted signal exists. |
-| U5 | Both manuals build locally. | Publish the bilingual manual and open each public URL from the Agents UI. Both returned HTTP 404 on December 2. |
+| U5 | Both manuals built and both pages returned HTTP 200 on the deployed PR 88 preview. | Publish the bilingual manual and open each production URL from the Agents UI. Both production URLs returned HTTP 404 on December 2. |
 | I14, I18, K8, U3, U12, U27 | Deferred. | See the [preview follow-ups](voice-agents-testing.md#preview-follow-ups) for the conditions for reopening each item. |
 
 ## Makako matching-image retest
@@ -269,3 +269,79 @@ RSS went from 41,532 to 42,184 KiB. Threads stayed at one and file
 descriptors at seven. The earlier full PBX measurement remains the relevant
 comparison for deployed Satellite memory use. For A18/A20, the 60 focused
 transcription tests and the local ARI queue drain check passed.
+
+### Makako baseline
+
+The staged update to `pr-1071.2276-1.3edf64e` (`2c5027a7`) took 283 seconds.
+It preserved 19 routes and 201 published versions. All 17 containers ran with
+zero restarts, chat and health checks passed, and the seven configured ports
+were distinct. Six ports were outside the retained 39-port base.
+
+The native calibration call exchanged audio in both directions. All four
+GPT-Live calls (two VAD, two continuous) reached fallback with
+`provider_http_401`. FreePBX and Satellite agreed on the inherited
+credential. A separate authenticated request from Satellite to OpenAI also
+returned HTTP 401. These outcomes provide no welcome or reply latency sample.
+
+### Published candidate 2279
+
+CI built `pr-1071.2279-1.10e3323` from PR head `02d97d15`. The published
+linux/amd64 Satellite manifest was
+`sha256:622660c4c19ee8e66ad257d2096e18eec9cd10175e1dccecbead096a6570a0df`.
+All 36 installed runtime files matched the PR head. All 41 selected checks
+passed using the installed package in a read-only container with loopback
+networking. They covered caller revisions during transfer, farewell and
+reminder ownership, slow provider startup, withheld identity, consultation
+replies with and without a message, and webhook slot cleanup.
+[Candidate CI publication](https://github.com/nethesis/ns8-nethvoice/actions/runs/46849994763)
+
+The Makako update ran from 09:27:04 to 09:30:50 UTC (226 seconds) with
+images staged. All 17 containers ran with zero restarts and the update
+preserved 19 routes and 202 published versions. The rollback check covered
+18 tagged images and the protected archives. The audit and journal
+confirmed the update. The proxy configuration and certificate remained
+stable. All seven service ports were distinct, six outside the retained
+39-port base. All four chat listeners accepted connections and the public
+XMPP WebSocket negotiated stream features.
+
+On the installed FreePBX image, the native destination guard matched the
+source, loaded before native dispatch and permitted an ordinary destination.
+The browser reached the FreePBX login page. The n2 reviewer independently verified native route saves with both a
+section-only account and a wildcard account on build 2274.
+
+With the call cap temporarily set to zero, the synthetic caller heard the
+busy announcement. The configured fallback extension rang and the native
+bridge carried both acoustic markers. Activity recorded
+`capacity_exceeded` before provider startup. The running cap returned to
+two, readiness passed, and cleanup left zero active calls, channels or test
+phones. The designated proxy handset had no registered contact and media
+encryption was off. An end-to-end physical SRTP call remains open.
+
+After the administrator replaced the inherited OpenAI credential, Satellite's
+authenticated check returned HTTP 200 on 2279. All four GPT-Live sample
+calls completed and each caller heard exactly one configured welcome.
+
+| Caller mode | First audible welcome (ms) | Provider startup (ms) | First packet to provider audio signal (ms) | Provider audio signal to Asterisk writer acceptance (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| VAD | 4,036 | 1,776 | 1,600 | 38 |
+| Continuous | 3,146 | 1,180 | 1,498 | 7 |
+| VAD | 3,571 | 847 | 2,298 | 32 |
+| Continuous | 2,751 | 885 | 1,501 | 66 |
+
+Median first audio was 3,358.5 ms and p95 was 4,036 ms. Only one caller
+heard the welcome within three seconds. The 40-call qualification requires
+a passing short sample. The runtime observed the first provider audio
+signal 1.50–2.30 seconds after the first packet. Asterisk's writer accepted
+it 7–66 ms later. The recording measures what the caller heard, with a
+different clock origin from the runtime. GPT-Live sends the configured
+opening in the initial `session.start` request. The provider-start
+measurement includes connection setup, the provider acknowledgement and
+local persistence. Separating those costs requires the time of the
+`session.start` send.
+
+At the default cap of two, four simultaneous calls produced two admissions
+and two capacity fallbacks. Each admitted caller stayed connected, heard
+one welcome (3,412 and 3,977 ms), repeated the requested phrase and
+completed. Both overflow callers heard the busy prompt and Activity
+recorded `capacity_exceeded`. Neither admitted call recorded media
+backpressure or a provider warning.
