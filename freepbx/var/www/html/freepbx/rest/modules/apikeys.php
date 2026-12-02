@@ -21,7 +21,8 @@ $app->post('/me/api-keys', function (Request $request, Response $response) {
     return domainAdminsResponse($response, apiKeysDefault()->create(
         $caller,
         nethvoiceRequestBody($request),
-        fn($password) => domainAdminsDefault()->verifyPassword($caller, $password, $address)
+        fn($password) => domainAdminsDefault()->verifyPassword($caller, $password, $address),
+        (bool) array_diff(nethvoiceRequestPermissions($request), nethvoiceRequestReadOnly($request))
     ));
 });
 

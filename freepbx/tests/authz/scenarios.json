@@ -89,11 +89,11 @@
       "expect": 200
     },
     {
-      "name": "a read-only administrator creates an API key, which stays read-only",
+      "name": "a read-only administrator creates a read API key",
       "as": "readuserer",
       "method": "POST",
       "path": "/me/api-keys",
-      "body": { "name": "monitor", "mode": "write", "expires_in_days": 30, "password": "x" },
+      "body": { "name": "monitor", "mode": "read", "expires_in_days": 30, "password": "x" },
       "expect": 200
     },
     {
@@ -158,6 +158,42 @@
       "as": "readusererwritekey",
       "method": "GET",
       "path": "/users/false",
+      "expect": 200
+    },
+    {
+      "name": "a read-only trunks administrator cannot download the configuration of a gateway, which holds the trunk passwords",
+      "as": "readall",
+      "method": "GET",
+      "path": "/devices/gateways/download/gw1/00A0BA0B1CDD",
+      "expect": 403,
+      "body_contains": ["Forbidden: missing permission"]
+    },
+    {
+      "name": "a read-only trunks administrator still reads the configured gateways",
+      "as": "readall",
+      "method": "GET",
+      "path": "/devices/gateways/list/1",
+      "expect": 200
+    },
+    {
+      "name": "a trunks administrator downloads the configuration of a gateway",
+      "as": "trunker",
+      "method": "GET",
+      "path": "/devices/gateways/download/gw1/00A0BA0B1CDD",
+      "expect": 200
+    },
+    {
+      "name": "a read key cannot download the configuration of a gateway",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/devices/gateways/download/gw1",
+      "expect": 403
+    },
+    {
+      "name": "a write key of a superadmin downloads the configuration of a gateway",
+      "as": "bosswritekey",
+      "method": "GET",
+      "path": "/devices/gateways/download/gw1",
       "expect": 200
     },
     {

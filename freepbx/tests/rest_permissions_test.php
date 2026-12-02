@@ -79,6 +79,10 @@ foreach (['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
 check(nethvoiceIsAllowed(['users', 'phones'], 'POST', '/physicalextensions', ['phones']), 'a route of two sections must stay open to the writable one');
 check(!nethvoiceIsAllowed(['users', 'phones'], 'POST', '/physicalextensions/adminpw', ['phones']), 'a read-only section must not write through another one');
 check(nethvoiceIsAllowed(['users'], 'POST', '/me/change-password', ['users']) && nethvoiceIsAllowed(['users'], 'POST', '/adminphone/session', ['users']), 'lookups must stay open to read-only administrators');
+$download = '/devices/gateways/download/{name}[/{mac}]';
+check(!nethvoiceIsAllowed(['trunks'], 'GET', $download, ['trunks']) && !nethvoiceIsAllowed(['trunks'], 'HEAD', $download, ['trunks']), 'a read-only trunks section must not download a gateway configuration with its passwords');
+check(nethvoiceIsAllowed(['trunks'], 'GET', $download) && nethvoiceIsAllowed(['users', 'trunks'], 'GET', $download, ['users']) && nethvoiceIsAllowed(['superadmin'], 'GET', $download), 'a writable trunks section must keep downloading the gateway configuration');
+check(nethvoiceIsAllowed(['trunks'], 'GET', '/devices/gateways/list/{id}', ['trunks']), 'a read-only trunks section must keep reading the gateways');
 
 $expected = [
     'GET /me' => 'lookup',

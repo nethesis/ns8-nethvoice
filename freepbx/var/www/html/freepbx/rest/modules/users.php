@@ -70,6 +70,7 @@ $app->delete('/users/{username}/account', function (Request $request, Response $
     $result = usersAdminDeleteAccount(usersAdminDefaultClient(), $username, usersAdminCaller($request), 'usersAdminSynchronize', 'usersAdminDeleteNethvoiceData');
     if ($result[0] === 200) {
         domainAdminsDefault()->sync();
+        apiKeysRevokeOwner(FreePBX::Database(), $username, gmdate('Y-m-d H:i:s'), 'user_deleted');
     } elseif ($prepared) {
         discardUserRemoval($username);
     }

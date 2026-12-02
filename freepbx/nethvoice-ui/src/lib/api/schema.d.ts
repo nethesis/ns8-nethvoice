@@ -53,7 +53,7 @@ export interface paths {
     }
     /**
      * Return the authenticated administrator and the sections he can manage.
-     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their sections read-only (`read_only`): only the GET requests of those sections and the self-service endpoints are accepted. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
+     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their sections read-only (`read_only`): only the GET requests of those sections and the self-service endpoints are accepted, except the downloads that return secrets, such as the gateway configuration. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
      */
     get: operations['get_me']
     put?: never
@@ -79,7 +79,7 @@ export interface paths {
     put?: never
     /**
      * Create an API key for the signed-in administrator.
-     * @description The password of the administrator is checked again by the user domain, with the limits of `/signin`. At most 5 active keys (not revoked and not expired) per administrator. The `token` is returned only here: only a salted hash of its secret is stored. API keys cannot call it.
+     * @description The password of the administrator is checked again by the user domain, with the limits of `/signin`. At most 5 active keys (not revoked and not expired) per administrator. The `token` is returned only here: only a salted hash of its secret is stored. API keys cannot call it. The keys of an administrator are revoked when the administrator is removed from Access control, locked or deleted: adding the same user again does not bring them back.
      */
     post: operations['post_me_api_keys']
     delete?: never
@@ -1536,7 +1536,7 @@ export interface paths {
     }
     /**
      * Generate the gateway configuration file and return it Base64 encoded.
-     * @description Optional `mac` path segment refines the generated file when multiple MACs exist.
+     * @description Optional `mac` path segment refines the generated file when multiple MACs exist. The file holds the trunk and line passwords, so it needs write access to the trunks section.
      */
     get: operations['get_devices_gateways_download_name[_mac]']
     put?: never
@@ -3595,7 +3595,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Generate the configuration file of a gateway and return it Base64 encoded. */
+    /**
+     * Generate the configuration file of a gateway and return it Base64 encoded.
+     * @description The file holds the trunk and line passwords, so it needs write access to the trunks section; read-only administrators and read API keys get 403.
+     */
     get: operations['get_devices_gateways_download_name_mac']
     put?: never
     post?: never
@@ -3888,7 +3891,7 @@ export interface components {
       created_at: string
     }
     /**
-     * @description `read`: only `GET`; `write`: everything but `DELETE`.
+     * @description `read`: only `GET`, except the downloads that return secrets, such as the gateway configuration; `write`: everything but `DELETE`.
      * @enum {string}
      */
     ApiKeyMode: 'read' | 'write'
@@ -3918,6 +3921,7 @@ export interface components {
         | 'name_required'
         | 'name_too_long'
         | 'mode_required'
+        | 'write_not_allowed'
         | 'expires_in_days_invalid'
         | 'password_required'
         | 'incorrect_password'
@@ -5618,7 +5622,7 @@ export interface operations {
           'application/json': components['schemas']['ApiKeyCreated']
         }
       }
-      /** @description `invalid_request`, a field error (`name_required`, `name_too_long`, `mode_required`, `expires_in_days_invalid`, `password_required`) or `incorrect_password`, with the field in `field`. A wrong password is 400, not 401, so the session stays open. */
+      /** @description `invalid_request`, a field error (`name_required`, `name_too_long`, `mode_required`, `write_not_allowed`, `expires_in_days_invalid`, `password_required`) or `incorrect_password`, with the field in `field`. `write_not_allowed`: an administrator whose every section is read-only can create only `read` keys; the keys created earlier keep working. A wrong password is 400, not 401, so the session stays open. */
       400: {
         headers: {
           [name: string]: unknown
@@ -9610,6 +9614,15 @@ export interface operations {
         }
         content: {
           'application/json': Record<string, never>
+        }
+      }
+      /** @description Forbidden, also for read-only administrators and read API keys */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
         }
       }
     }
@@ -14249,6 +14262,15 @@ export interface operations {
         }
         content: {
           'application/json': string
+        }
+      }
+      /** @description Forbidden, also for read-only administrators and read API keys */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Error']
         }
       }
       /** @description Internal server error */

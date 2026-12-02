@@ -26,6 +26,7 @@ const API_KEYS_MESSAGES = [
     'name_required' => 'Name is required',
     'name_too_long' => 'The name is too long',
     'mode_required' => 'Access is required',
+    'write_not_allowed' => 'Read-only administrators can create only read keys',
     'expires_in_days_invalid' => 'Expires in (days) must be between 1 and 365',
     'password_required' => 'Enter your account password',
     'incorrect_password' => 'Incorrect password',
@@ -43,6 +44,17 @@ function apiKeysError(int $status, string $code, ?string $field = null, array $e
         $body['field'] = $field;
     }
     return [$status, $body + $extra, $headers];
+}
+
+function apiKeysRevokeOwner($dbh, string $username, string $now, string $reason): void
+{
+    $stmt = $dbh->prepare('SELECT id, name, mode FROM rest_api_keys WHERE username = ? AND revoked_at IS NULL');
+    $stmt->execute([$username]);
+    foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $key) {
+        $dbh->prepare('UPDATE rest_api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')->execute([$now, $key['id']]);
+        $dbh->prepare('INSERT INTO rest_api_key_audit (api_key_id, username, event, reason, key_name, key_mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$key['id'], $username, 'revoked', $reason, $key['name'], $key['mode'], $now]);
+    }
 }
 
 function apiKeysParse(string $token): ?array
@@ -156,7 +168,7 @@ class ApiKeys
         return [200, ['api_keys' => array_map(fn($row) => $this->publicRow($row), $rows)], []];
     }
 
-    public function create(string $username, $body, callable $verifyPassword): array
+    public function create(string $username, $body, callable $verifyPassword, bool $writeAllowed = true): array
     {
         if (!is_array($body) || array_diff(array_keys($body), ['name', 'mode', 'expires_in_days', 'password'])) {
             return apiKeysError(400, 'invalid_request');
@@ -172,6 +184,9 @@ class ApiKeys
         $mode = $body['mode'] ?? null;
         if (!in_array($mode, ['read', 'write'], true)) {
             return apiKeysError(400, 'mode_required', 'mode');
+        }
+        if ($mode === 'write' && !$writeAllowed) {
+            return apiKeysError(400, 'write_not_allowed', 'mode');
         }
         $days = $body['expires_in_days'] ?? API_KEYS_DEFAULT_DAYS;
         if (!is_int($days) || $days < 1 || $days > API_KEYS_MAX_DAYS) {
@@ -240,7 +255,7 @@ class ApiKeys
             return ['status' => 401];
         }
         [$public, $secret] = $parsed;
-        $rows = $this->query('SELECT k.id, k.username, k.name, k.mode, k.key_secret_sha256, k.expires_at, k.revoked_at, d.username AS managed, a.sections FROM rest_api_keys k LEFT JOIN rest_domain_admins d ON d.username = k.username LEFT JOIN ampusers a ON a.username = k.username WHERE k.key_public = ?', [$public]);
+        $rows = $this->query('SELECT k.id, k.username, k.name, k.mode, k.key_secret_sha256, k.expires_at, k.revoked_at, k.created_at, d.username AS managed, d.created_at AS managed_since, a.sections FROM rest_api_keys k LEFT JOIN rest_domain_admins d ON d.username = k.username LEFT JOIN ampusers a ON a.username = k.username WHERE k.key_public = ?', [$public]);
         if (!$rows) {
             error_log('api-keys: unknown key from ' . $ip);
             return ['status' => 401];
@@ -253,6 +268,7 @@ class ApiKeys
             $key['revoked_at'] !== null => 'revoked',
             $this->expired((string) $key['expires_at'], $now) => 'expired',
             !$permissions => 'user_inactive',
+            (string) $key['managed_since'] > (string) $key['created_at'] => 'owner_replaced',
             default => null,
         };
         $id = (string) $key['id'];

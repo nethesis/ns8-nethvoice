@@ -106,7 +106,8 @@ paths:
         Members of `<prefix>-admins` (full access) get every section, without the
         endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their
         sections read-only (`read_only`): only the GET requests of those sections and
-        the self-service endpoints are accepted. Requests to a section the administrator
+        the self-service endpoints are accepted, except the downloads that return
+        secrets, such as the gateway configuration. Requests to a section the administrator
         cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission"
         }`. Local accounts are refused with 403 `Forbidden: invalid user`.'
       tags:
@@ -155,7 +156,10 @@ paths:
       description: 'The password of the administrator is checked again by the user
         domain, with the limits of `/signin`. At most 5 active keys (not revoked
         and not expired) per administrator. The `token` is returned only here: only
-        a salted hash of its secret is stored. API keys cannot call it.'
+        a salted hash of its secret is stored. API keys cannot call it. The keys
+        of an administrator are revoked when the administrator is removed from
+        Access control, locked or deleted: adding the same user again does not
+        bring them back.'
       security:
       - FreePBXAuth: []
       requestBody:
@@ -173,9 +177,11 @@ paths:
                 $ref: '#/components/schemas/ApiKeyCreated'
         '400':
           description: '`invalid_request`, a field error (`name_required`, `name_too_long`,
-            `mode_required`, `expires_in_days_invalid`, `password_required`) or
-            `incorrect_password`, with the field in `field`. A wrong password is
-            400, not 401, so the session stays open.'
+            `mode_required`, `write_not_allowed`, `expires_in_days_invalid`, `password_required`)
+            or `incorrect_password`, with the field in `field`. `write_not_allowed`: an
+            administrator whose every section is read-only can create only `read` keys;
+            the keys created earlier keep working. A wrong password is 400, not 401,
+            so the session stays open.'
           content:
             application/json:
               schema:
@@ -3407,8 +3413,15 @@ paths:
             application/json:
               schema:
                 type: object
+        '403':
+          description: Forbidden, also for read-only administrators and read API keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       description: Optional `mac` path segment refines the generated file when multiple
-        MACs exist.
+        MACs exist. The file holds the trunk and line passwords, so it needs write
+        access to the trunks section.
       operationId: get_devices_gateways_download_name[_mac]
       parameters:
       - name: name
@@ -6967,6 +6980,9 @@ paths:
   /devices/gateways/download/{name}/{mac}:
     get:
       summary: Generate the configuration file of a gateway and return it Base64 encoded.
+      description: The file holds the trunk and line passwords, so it needs write
+        access to the trunks section; read-only administrators and read API keys get
+        403.
       tags:
       - Devices
       responses:
@@ -6977,6 +6993,12 @@ paths:
               schema:
                 type: string
                 description: Base64 encoded configuration file
+        '403':
+          description: Forbidden, also for read-only administrators and read API keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           description: Internal server error
       operationId: get_devices_gateways_download_name_mac
@@ -7562,7 +7584,8 @@ components:
           format: date-time
     ApiKeyMode:
       type: string
-      description: '`read`: only `GET`; `write`: everything but `DELETE`.'
+      description: '`read`: only `GET`, except the downloads that return secrets,
+        such as the gateway configuration; `write`: everything but `DELETE`.'
       enum:
       - read
       - write
@@ -7620,6 +7643,7 @@ components:
           - name_required
           - name_too_long
           - mode_required
+          - write_not_allowed
           - expires_in_days_invalid
           - password_required
           - incorrect_password
