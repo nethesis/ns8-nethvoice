@@ -399,6 +399,32 @@ test.describe('profiles', () => {
     await expect(page.getByText('Check privacy regulations')).toBeVisible()
   })
 
+  test('enables text to speech', async ({ page, mockApi }) => {
+    mockProfiles(mockApi).on('PUT', PROFILE_PATH, v2())
+    await page.goto('./users/profiles')
+
+    await card(page, 2).getByRole('button', { name: 'Edit Standard' }).click()
+    await page.getByRole('button', { name: 'CTI features' }).click()
+    await expect(page.getByText('Generate audio messages (text-to-speech)')).toBeVisible()
+    await toggle(page, 'nethvoice_cti.text_to_speech').click()
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(drawerHeading(page, 'Edit Standard profile')).toBeHidden()
+    const [update] = mockApi.callsTo('PUT', PROFILE_PATH)
+    expect(update.path).toBe(`${REST_V2}/profiles/2`)
+    expect(update.body).toMatchObject({
+      macro_permissions: {
+        nethvoice_cti: {
+          value: true,
+          permissions: [
+            { name: 'privacy', value: false },
+            { name: 'text_to_speech', value: true },
+          ],
+        },
+      },
+    })
+  })
+
   test('disables the queue manager without a subscription', async ({ page, mockApi }) => {
     mockProfiles(mockApi, PROFILES, 8)
     await page.goto('./users/profiles')

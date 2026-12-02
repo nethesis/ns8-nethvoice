@@ -2317,7 +2317,9 @@
       "satellite_stt": "Trascrizione chiamate (speech-to-text)",
       "satellite_stt_tooltip": "Trascrizione e riassunto delle chiamate",
       "streaming": "Pannello sorgenti video",
-      "conference_tooltip": "Aggiungi altre persone a una chiamata in corso per parlare tutti insieme"
+      "conference_tooltip": "Aggiungi altre persone a una chiamata in corso per parlare tutti insieme",
+      "text_to_speech": "Generazione messaggi audio (text-to-speech)",
+      "text_to_speech_tooltip": "Creazione di annunci e messaggi della casella vocale a partire da un testo"
     },
     "name_not_allowed": "Questo nome non può essere usato per questo profilo",
     "profile_change_in_progress": "È in corso un'altra modifica dei profili: riprova tra qualche secondo.",

@@ -2317,7 +2317,9 @@
       "satellite_stt": "Transcribe calls (speech-to-text)",
       "satellite_stt_tooltip": "Transcription and summary of calls",
       "streaming": "Video sources panel",
-      "conference_tooltip": "Add other people to an ongoing call to talk all together"
+      "conference_tooltip": "Add other people to an ongoing call to talk all together",
+      "text_to_speech": "Generate audio messages (text-to-speech)",
+      "text_to_speech_tooltip": "Create announcements and voicemail messages from a text"
     },
     "name_not_allowed": "This name cannot be used for this profile",
     "profile_change_in_progress": "Another profile change is in progress: try again in a few seconds.",

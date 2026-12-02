@@ -142,6 +142,7 @@ const CTI_GROUP_SPECS: { id: FeatureGroupId; specs: FeatureSpec[] }[] = [
       },
       { ref: permission(CTI_MACRO, 'phone_buttons') },
       { ref: permission(CTI_MACRO, 'satellite_stt'), tooltip: true },
+      { ref: permission(CTI_MACRO, 'text_to_speech'), tooltip: true },
       { ref: { macro: 'streaming' } },
     ],
   },
