@@ -16,7 +16,7 @@ class OrphanRecoveryTests(unittest.TestCase):
         self.root = Path(folder.name)
         self.owner = "nvtest-0123456789ab"
         self.label = self.owner + "-caller"
-        self.target = {"module": "nethvoice70", "domain": "voice2.lab"}
+        self.target = {"module": "nethvoice1", "domain": "pbx.example.test"}
         self.request = dict(self.target, owner=self.owner,
                             extensions=dict(zip(recovery.ROLES, map(str, range(8000000, 8000004)))))
         ctx = patch.dict(os.environ, MODULE_ID=self.target["module"], NETHVOICE_HOST=self.target["domain"])

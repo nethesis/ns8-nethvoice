@@ -6,10 +6,14 @@ from unittest.mock import Mock
 from lab import Lab, LabError
 
 
+def fixture_lab(directory):
+    return Lab("ns8.example.test", "nethvoice1", domain="pbx.example.test", workdir=directory)
+
+
 class CTIRetirementTests(unittest.TestCase):
     def test_projection_is_journaled_before_first_profile_write(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.metadata = {"binding": "owned-test-trunk"}
             lab.manifest.write_text(json.dumps(lab.state))
 
@@ -27,7 +31,7 @@ class CTIRetirementTests(unittest.TestCase):
 
     def test_retry_after_failed_journal_persists_receipt_before_cti_write(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.manifest.write_text(json.dumps(lab.state))
             save = lab._save_ownership
             saves = 0
@@ -59,7 +63,7 @@ class CTIRetirementTests(unittest.TestCase):
 
     def test_unexpected_projection_retains_manifest_and_identity(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.state.update(cti_user_id=51, cti_profile_id=2)
             lab.manifest.write_text(json.dumps(lab.state))
             lab._cli = Mock(return_value="")
@@ -71,7 +75,7 @@ class CTIRetirementTests(unittest.TestCase):
 
     def test_partial_setup_cleanup_verifies_config_and_reloads_before_retiring_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.state.update(cti_user_id=51, cti_profile_id=2)
             lab.manifest.write_text(json.dumps(lab.state))
             lab._cli = Mock(return_value="")
@@ -94,7 +98,7 @@ class CTIRetirementTests(unittest.TestCase):
 
     def test_disabled_chat_blocks_before_allocating_colleague_profile(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.manifest.write_text(json.dumps(lab.state))
             lab.metadata["chat_enabled"] = False
             lab._php = Mock()
@@ -104,7 +108,7 @@ class CTIRetirementTests(unittest.TestCase):
 
     def test_directory_create_uses_stdin_and_retries_after_failed_submission(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.cti = {"username": lab.state["owner"] + "-colleague", "password": "test"}
             lab._ssh = Mock(return_value="test.example")
             lab._reload_cti_profiles = Mock()
@@ -122,7 +126,7 @@ class CTIRetirementTests(unittest.TestCase):
 
     def test_directory_reload_failure_retries_without_recreating_identity(self):
         with tempfile.TemporaryDirectory() as directory:
-            lab = Lab(workdir=directory)
+            lab = fixture_lab(directory)
             lab.state["directory_provider"] = "openldap6"
             lab._php = Mock(return_value={"owned": True})
             lab._add_directory_identity = Mock()

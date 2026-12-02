@@ -106,9 +106,12 @@ def main(argv=None):
                         help="deepgram uses the runner-owned NVAGENT_LAB_DEEPGRAM_KEY")
     parser.add_argument("profile", nargs="?", choices=["functional", "smoke", "recovery", "latency", "load", "private-greeting", "audio", "preflight", "list", "cleanup"],
                         default="functional")
-    parser.add_argument("--host", default="root@makako.sf.nethserver.net")
-    parser.add_argument("--domain", default="voice2.makako.sf.nethserver.net")
-    parser.add_argument("--module", default="nethvoice70")
+    parser.add_argument("--host", default=os.environ.get("NVAGENT_LAB_HOST"),
+                        help="NS8 SSH destination (NVAGENT_LAB_HOST)")
+    parser.add_argument("--domain", default=os.environ.get("NVAGENT_LAB_DOMAIN"),
+                        help="expected FreePBX domain (NVAGENT_LAB_DOMAIN)")
+    parser.add_argument("--module", default=os.environ.get("NVAGENT_LAB_MODULE"),
+                        help="NS8 module instance (NVAGENT_LAB_MODULE)")
     parser.add_argument("--calls-per-mode", type=int,
                         help="Fresh calls per mode (default 20 for latency, 1 for private greeting), or pairs with --compare-greetings")
     parser.add_argument("--compare-greetings", action="store_true",
@@ -146,12 +149,24 @@ def main(argv=None):
         cases *= args.calls_per_mode or (20 if args.profile == "latency" else 1)
         rows = [dict(transport=t, case=c, status="not_run") for t, c in cases]
     os.umask(0o077)
-    speech = (LabSpeech() if args.speech_backend == "deepgram" else
-              SatelliteSpeech(args.host, args.module, args.domain))
+
+    def require_target():
+        missing = [f"--{name}" for name in ("host", "module", "domain") if not getattr(args, name)]
+        if missing:
+            parser.error("set the lab target: " + ", ".join(missing) + " (see --help)")
+
+    def speech_backend():
+        if args.speech_backend == "deepgram":
+            return LabSpeech()
+        require_target()
+        return SatelliteSpeech(args.host, args.module, args.domain)
+
     if args.profile == "audio":
-        clips = prepare(launch, speech.synthesize)
+        # A complete local cache needs neither a speech backend nor a target.
+        clips = prepare(launch, lambda phrase: speech_backend().synthesize(phrase))
         print(f"{len(clips)} validated WAVs in {launch}")
         return 0
+    require_target()
     if args.profile == "cleanup" and not args.run_dir:
         parser.error("cleanup requires the original --run-dir")
     if args.profile in ("cleanup", "preflight"):
@@ -175,6 +190,7 @@ def main(argv=None):
                         report["cleanup_recovery"] = "complete"
                         save_report(result, report)
         return 0
+    speech = speech_backend()
     if args.run_dir:
         args.run_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
         work = args.run_dir.resolve()

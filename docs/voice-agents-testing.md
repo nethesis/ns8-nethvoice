@@ -70,7 +70,11 @@ Use the repository [NethVoice agent E2E skill](../.agents/skills/nethvoice-agent
 for real OpenAI calls and Italian and English Deepgram fixtures on the authorized lab.
 Run the [Python entry point](../tests/voice-agents-e2e/run.py) from the directory where
 you want the generated WAV files. The default profile is the full functional suite.
-Use `list` to see the cases or `smoke` for the two-transport conversation check.
+Use `list` to see the cases locally or `smoke` for the two-transport conversation check.
+For commands that access the PBX, set `NVAGENT_LAB_HOST` to its NS8 SSH
+destination, `NVAGENT_LAB_MODULE` to its module instance and
+`NVAGENT_LAB_DOMAIN` to its FreePBX domain on the controller. Each command
+can also select the lab with `--host`, `--module` and `--domain`.
 
 To test with module transcription disabled, set `NVAGENT_LAB_DEEPGRAM_KEY` in
 the test controller environment and pass `--speech-backend deepgram` to the
@@ -126,7 +130,7 @@ confirm from the caller recording that both the initial question and the
 reminder were audible. After a genuine farewell, require a spoken goodbye,
 an agent-initiated hangup within 15 seconds and zero colleague invitations.
 Use `reason-split` to confirm that the colleague hears the reason privately
-when the caller gave it before naming the recipient. The caller should hear
+when the caller gives it in a second utterance during recipient lookup. The caller should hear
 no repeat request for that reason.
 
 The load report uses the same INFO window to correlate

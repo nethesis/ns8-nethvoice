@@ -15,8 +15,7 @@ class LabError(RuntimeError):
 
 
 class Lab:
-    def __init__(self, host="root@makako.sf.nethserver.net", module="nethvoice70", *,
-                 domain="voice2.makako.sf.nethserver.net", workdir):
+    def __init__(self, host, module, *, domain, workdir):
         if not re.fullmatch(r"(?:[\w.-]+@)?[\w][\w.-]*", host) or not re.fullmatch(r"nethvoice\d+", module):
             raise LabError("invalid SSH destination or NS8 module")
         self.host, self.module, self.domain = host, module, domain
@@ -70,7 +69,7 @@ class Lab:
     def _reload(self):
         # Agent publication and deletion queue a background PBX-wide reload.
         # Wait for that helper to release its lock before loading our misc route.
-        self._ssh(["podman","exec","freepbx","sh","-ec",
+        self._ssh(["podman", "exec", "--user", "asterisk", "freepbx", "sh", "-ec",
                    "for i in $(seq 1 100); do test -d /var/run/nethvoice/retrieve-lock || exec fwconsole reload; sleep 1; done; exit 1"],
                   timeout=180)
 

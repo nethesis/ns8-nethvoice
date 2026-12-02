@@ -1,6 +1,7 @@
 from concurrent.futures import TimeoutError as FutureTimeout
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from latency import (
 from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
 from reason_audio import PROMPTS, initial_and_reminder, question_windows, transcribed_questions
-from run import claim_run, cleanup
+from run import claim_run, cleanup, main
 from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, GOODBYE, PREMATURE_HANDOFF, REFUSAL, Call, Phrase, matches, matrix, refusal_onset_ms, withheld_identity_heard
 from speech import prepare, valid_wav
 
@@ -37,6 +38,34 @@ def reason_pcm(language):
 
 
 class HarnessTests(unittest.TestCase):
+    def test_live_profile_requires_target_before_connecting(self):
+        with patch.dict(os.environ, {}, clear=True), patch("run.Lab") as lab, \
+                patch("run.os.umask"), patch("sys.stderr", new_callable=io.StringIO) as error:
+            with self.assertRaises(SystemExit) as failure:
+                main(["preflight"])
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("--host, --module, --domain", error.getvalue())
+            lab.assert_not_called()
+
+    def test_explicit_target_overrides_environment_for_preflight(self):
+        env = dict(NVAGENT_LAB_HOST="ns8.example.test", NVAGENT_LAB_MODULE="nethvoice1",
+                   NVAGENT_LAB_DOMAIN="pbx.example.test")
+        with patch.dict(os.environ, env), patch("run.os.umask"), patch("builtins.print"), \
+                patch("run.Lab") as lab:
+            lab.return_value.preflight.return_value = {}
+            self.assertEqual(main(["preflight", "--module", "nethvoice2"]), 0)
+            lab.assert_called_once_with("ns8.example.test", "nethvoice2", domain="pbx.example.test",
+                                        workdir=Path.cwd())
+
+    def test_fixture_reload_uses_asterisk(self):
+        with tempfile.TemporaryDirectory() as work:
+            lab = Lab("ns8.example.test", "nethvoice1", domain="pbx.example.test", workdir=work)
+            with patch.object(lab, "_ssh") as ssh:
+                lab._reload()
+        cmd = ssh.call_args.args[0]
+        self.assertEqual(cmd[:5], ["podman", "exec", "--user", "asterisk", "freepbx"])
+        self.assertIn("exec fwconsole reload", cmd[-1])
+
     def test_waveform_counts_separate_questions_and_ignores_silence(self):
         from media import wav_bytes
 
@@ -312,7 +341,7 @@ class HarnessTests(unittest.TestCase):
         ]
         data = "\n".join(json.dumps({"MESSAGE": line}) for line in logs)
         with tempfile.TemporaryDirectory() as tmp:
-            lab = Lab(workdir=tmp)
+            lab = Lab("ns8.example.test", "nethvoice1", domain="pbx.example.test", workdir=tmp)
 
             def execute_remote(argv):
                 with patch.object(sys, "argv", argv[2:]), patch("subprocess.run", return_value=Mock(stdout=data)), patch("builtins.print") as output:
