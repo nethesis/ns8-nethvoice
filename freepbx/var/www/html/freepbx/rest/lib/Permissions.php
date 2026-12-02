@@ -19,6 +19,8 @@ const NETHVOICE_SUPERADMIN = 'superadmin';
 const NETHVOICE_LOOKUP = 'lookup';
 const NETHVOICE_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'];
 const NETHVOICE_SECTION_PREFIX = 'nethvoice:';
+const NETHVOICE_READ_SUFFIX = ':read';
+const NETHVOICE_READ_ONLY_ATTRIBUTE = 'nethvoice_read_only';
 const NETHVOICE_USERNAME_ATTRIBUTE = 'nethvoice_username';
 const NETHVOICE_PERMISSIONS_ATTRIBUTE = 'nethvoice_permissions';
 const NETHVOICE_ADMIN_KEY_LIFETIME = 43200;
@@ -128,28 +130,40 @@ const NETHVOICE_PREFIX_RULES = [
     '/admins' => NETHVOICE_SUPERADMIN,
 ];
 
-function nethvoiceParseSections($sections): array
+function nethvoiceSectionLevels($sections): array
 {
     $entries = is_array($sections) ? $sections : explode(';', (string) $sections);
     $entries = array_map(fn($entry) => trim((string) $entry), $entries);
 
-    if (in_array('*', $entries, true)) {
-        return [NETHVOICE_SUPERADMIN];
+    if (in_array('*', $entries, true) || in_array(NETHVOICE_SECTION_PREFIX . NETHVOICE_SUPERADMIN, $entries, true)) {
+        return [NETHVOICE_SUPERADMIN => 'write'];
     }
 
-    $granted = [];
-    foreach ($entries as $entry) {
-        if (!str_starts_with($entry, NETHVOICE_SECTION_PREFIX)) {
-            continue;
+    $levels = [];
+    foreach (NETHVOICE_SECTIONS as $section) {
+        if (in_array(NETHVOICE_SECTION_PREFIX . $section, $entries, true)) {
+            $levels[$section] = 'write';
+        } elseif (in_array(NETHVOICE_SECTION_PREFIX . $section . NETHVOICE_READ_SUFFIX, $entries, true)) {
+            $levels[$section] = 'read';
         }
-        $granted[] = substr($entry, strlen(NETHVOICE_SECTION_PREFIX));
     }
 
-    if (in_array(NETHVOICE_SUPERADMIN, $granted, true)) {
-        return [NETHVOICE_SUPERADMIN];
-    }
+    return $levels;
+}
 
-    return array_values(array_intersect(NETHVOICE_SECTIONS, $granted));
+function nethvoiceParseSections($sections): array
+{
+    return array_keys(nethvoiceSectionLevels($sections));
+}
+
+function nethvoiceReadOnlySections($sections): array
+{
+    return array_keys(array_filter(nethvoiceSectionLevels($sections), fn($level) => $level === 'read'));
+}
+
+function nethvoiceWritableSections($sections): array
+{
+    return array_keys(array_filter(nethvoiceSectionLevels($sections), fn($level) => $level === 'write'));
 }
 
 function nethvoicePermissionsFor(array $user): array
@@ -238,7 +252,7 @@ function nethvoiceRouteAccess(string $method, string $pattern): array
     return nethvoiceNormalizeAccess($match === null ? NETHVOICE_SUPERADMIN : NETHVOICE_PREFIX_RULES[$match]);
 }
 
-function nethvoiceIsAllowed(array $permissions, string $method, string $pattern): bool
+function nethvoiceIsAllowed(array $permissions, string $method, string $pattern, array $readOnly = []): bool
 {
     if (in_array(NETHVOICE_SUPERADMIN, $permissions, true)) {
         return true;
@@ -252,12 +266,19 @@ function nethvoiceIsAllowed(array $permissions, string $method, string $pattern)
         return true;
     }
 
-    return (bool) array_intersect($access['sections'], $permissions);
+    $granted = nethvoiceRuleMethod($method) === 'GET' ? $permissions : array_diff($permissions, $readOnly);
+
+    return (bool) array_intersect($access['sections'], $granted);
 }
 
 function nethvoiceRequestPermissions(ServerRequestInterface $request): array
 {
     return (array) $request->getAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, []);
+}
+
+function nethvoiceRequestReadOnly(ServerRequestInterface $request): array
+{
+    return (array) $request->getAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, []);
 }
 
 function nethvoiceRequestIsSuperadmin(ServerRequestInterface $request): bool
@@ -269,7 +290,8 @@ function nethvoiceRequestHasSection(ServerRequestInterface $request, string $sec
 {
     $permissions = nethvoiceRequestPermissions($request);
 
-    return in_array(NETHVOICE_SUPERADMIN, $permissions, true) || in_array($section, $permissions, true);
+    return in_array(NETHVOICE_SUPERADMIN, $permissions, true)
+        || (in_array($section, $permissions, true) && !in_array($section, nethvoiceRequestReadOnly($request), true));
 }
 
 function nethvoiceKeepsFreepbxSession($sections): bool
@@ -659,7 +681,8 @@ class PermissionMiddleware implements MiddlewareInterface
         return nethvoiceIsAllowed(
             nethvoiceRequestPermissions($request),
             strtoupper($request->getMethod()),
-            $route->getPattern()
+            $route->getPattern(),
+            nethvoiceRequestReadOnly($request)
         );
     }
 }

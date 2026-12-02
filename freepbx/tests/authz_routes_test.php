@@ -167,6 +167,9 @@ function expectedAllowed(array $entry, array $persona, string $method): bool {
     if ($intent === ['superadmin']) {
         return false;
     }
+    if ($method !== 'GET') {
+        $grants = array_diff($grants, $persona['read_only'] ?? []);
+    }
     return $intent === ['lookup'] || (bool) array_intersect($intent, $grants);
 }
 
@@ -269,6 +272,7 @@ function checkResponse(array $scenario, ResponseInterface $response, string $lab
 foreach ($personas as $name => $persona) {
     check(array_key_exists('grants', $persona) && is_array($persona['grants']), "persona $name has no grants");
     check(empty($persona['managed']) || empty($persona['local']), "persona $name cannot be both managed and local");
+    check(!array_diff($persona['read_only'] ?? [], $persona['grants']), "persona $name holds read-only sections it is not granted");
     check(!isset($persona['api_key']) || (in_array($persona['api_key']['mode'] ?? null, ['read', 'write'], true) && is_string($persona['api_key']['owner'] ?? null) && $persona['sections'] === null), "persona $name has an invalid api_key");
     if ($persona['sections'] !== null) {
         FreePBX::$users[$name] = $persona['sections'];

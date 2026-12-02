@@ -8,7 +8,8 @@
     "known_finding marks a reviewed disagreement between intent and code: the test prints it and does not fail. When the code is fixed the test fails until known_finding is removed.",
     "Request-level checks for limited administrators (rejected parameters, removed secrets) and the Tancredi section checks are asserted in scenarios.json.",
     "Personas with managed true are administrators from the user domain (a row in rest_domain_admins): boss is a member of the domain admins group (superadmin), allsections a member of <prefix>-admins (full access: every section, nothing reserved to the superadmin) or of every section group. setter keeps the nethvoice:settings entry of the Settings section, which no longer exists: the entry is ignored and gives no access. Personas with local true are ampusers rows that the new UI never accepts: admin is the technical FreePBX account of the previous wizard, localboss and localuserer were created by earlier builds of the new UI. A local account other than a superadmin is refused everywhere; a local superadmin keeps the routes of the previous wizard but is refused on the routes marked domain_only, which only the new UI calls.",
-    "Personas with api_key send Authorization: Bearer nvk_... instead of the session headers: the key acts with the current sections of its owner (a superadmin owner gives every section, never superadmin), read keys reach only GET, write keys everything but DELETE, and routes marked session_only refuse every key. Keys that are revoked, expired, with a wrong secret, or whose owner is removed, out of sync or a local account get 401."
+    "Personas with api_key send Authorization: Bearer nvk_... instead of the session headers: the key acts with the current sections of its owner (a superadmin owner gives every section, never superadmin), read keys reach only GET, write keys everything but DELETE, and routes marked session_only refuse every key. Keys that are revoked, expired, with a wrong secret, or whose owner is removed, out of sync or a local account get 401.",
+    "Personas with read_only hold the listed sections with read-only access (ampusers entries nethvoice:<section>:read, from the <prefix>-readonly group of the user domain): they reach the GET routes of those sections and every lookup route, and every other method of a section route is refused, also through an API key of theirs, whatever its mode. A section held with both levels counts as writable."
   ],
   "personas": {
     "admin": { "sections": "*", "grants": ["superadmin"], "local": true },
@@ -25,6 +26,16 @@
       "grants": ["dashboard", "users", "trunks", "routes", "phones", "integrations"],
       "managed": true
     },
+    "readuserer": { "sections": "nethvoice:users:read", "grants": ["users"], "read_only": ["users"], "managed": true },
+    "readphoner": { "sections": "nethvoice:phones:read", "grants": ["phones"], "read_only": ["phones"], "managed": true },
+    "readall": {
+      "sections": "nethvoice:dashboard:read;nethvoice:users:read;nethvoice:trunks:read;nethvoice:routes:read;nethvoice:phones:read;nethvoice:integrations:read",
+      "grants": ["dashboard", "users", "trunks", "routes", "phones", "integrations"],
+      "read_only": ["dashboard", "users", "trunks", "routes", "phones", "integrations"],
+      "managed": true
+    },
+    "usersreadphones": { "sections": "nethvoice:users;nethvoice:phones:read", "grants": ["users", "phones"], "read_only": ["phones"], "managed": true },
+    "readsuperadmin": { "sections": "nethvoice:superadmin:read", "grants": [], "managed": true },
     "localboss": { "sections": "nethvoice:superadmin", "grants": ["superadmin"], "local": true },
     "localuserer": { "sections": "nethvoice:users", "grants": [], "local": true },
     "legacy": { "sections": "cdr;queues", "grants": [] },
@@ -35,6 +46,7 @@
     "bosswritekey": { "sections": null, "grants": ["dashboard", "users", "trunks", "routes", "phones", "integrations"], "api_key": { "owner": "boss", "mode": "write" } },
     "usererreadkey": { "sections": null, "grants": ["users"], "api_key": { "owner": "userer", "mode": "read" } },
     "usererwritekey": { "sections": null, "grants": ["users"], "api_key": { "owner": "userer", "mode": "write" } },
+    "readusererwritekey": { "sections": null, "grants": ["users"], "read_only": ["users"], "api_key": { "owner": "readuserer", "mode": "write" } },
     "revokedkey": { "sections": null, "grants": [], "api_key": { "owner": "boss", "mode": "write", "state": "revoked" } },
     "expiredkey": { "sections": null, "grants": [], "api_key": { "owner": "boss", "mode": "write", "state": "expired" } },
     "wrongsecretkey": { "sections": null, "grants": [], "api_key": { "owner": "boss", "mode": "write", "state": "wrong_secret" } },

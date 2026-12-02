@@ -31,7 +31,7 @@ class Pbx {
         self::$users = [['id' => 1, 'username' => 'alice', 'default_extension' => '201']];
         self::$commands = [];
         self::$reloads = [];
-        self::$ampusers = ['admin' => '*', 'boss' => 'nethvoice:superadmin', 'trunker' => 'nethvoice:dashboard;nethvoice:trunks', 'dash' => 'nethvoice:dashboard;nethvoice:routes', 'legacy' => 'cdr;trunks'];
+        self::$ampusers = ['admin' => '*', 'boss' => 'nethvoice:superadmin', 'trunker' => 'nethvoice:dashboard;nethvoice:trunks', 'dash' => 'nethvoice:dashboard;nethvoice:routes', 'legacy' => 'cdr;trunks', 'trunkreader' => 'nethvoice:dashboard;nethvoice:trunks:read'];
         self::$astdbStuck = false;
     }
 }
@@ -309,7 +309,7 @@ Pbx::reset();
 $created = adminPhoneSession($env, null, $authFile, 'trunker')['session'];
 check($created['trunk_calls'] === true && $grant() === 'trunker', 'a new phone opened by the trunks section must call through trunks');
 $writeAuth($created['secret']);
-foreach ([['admin', true], ['boss', true], ['trunker', true], ['dash', false], ['legacy', false], ['ghost', false], ['', false], [null, false]] as [$user, $allowed]) {
+foreach ([['admin', true], ['boss', true], ['trunker', true], ['dash', false], ['trunkreader', false], ['legacy', false], ['ghost', false], ['', false], [null, false]] as [$user, $allowed]) {
     Pbx::$astdb['NETHVOICE_ADMINPHONE/trunks'] = 'previous';
     $session = adminPhoneSession($env, null, $authFile, $user)['session'];
     check($session['trunk_calls'] === $allowed, 'wrong trunk calls for '.json_encode($user));

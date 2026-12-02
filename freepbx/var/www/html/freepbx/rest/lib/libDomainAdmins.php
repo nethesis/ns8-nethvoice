@@ -12,6 +12,7 @@ require_once __DIR__ . '/libTwoFactor.php';
 require_once __DIR__ . '/libCsvImport.php';
 
 const DOMAIN_ADMINS_FULL_ACCESS = 'full_access';
+const DOMAIN_ADMINS_READ_ONLY = 'read_only';
 const DOMAIN_ADMINS_LOCK = '/var/run/nethvoice/domain-admins.lock';
 const DOMAIN_ADMINS_FAILURES = '/var/run/nethvoice/signin-failures.json';
 const DOMAIN_ADMINS_FAILURE_WINDOW = 300;
@@ -73,8 +74,23 @@ function domainAdminsSignInError(int $status, string $code, array $headers = [])
 
 function domainAdminsSections(array $permissions): string
 {
+    $suffix = in_array(DOMAIN_ADMINS_READ_ONLY, $permissions, true) ? NETHVOICE_READ_SUFFIX : '';
+    $permissions = domainAdminsWithoutReadOnly($permissions);
     $permissions = $permissions === [DOMAIN_ADMINS_FULL_ACCESS] ? NETHVOICE_SECTIONS : $permissions;
-    return implode(';', array_map(fn($permission) => NETHVOICE_SECTION_PREFIX . $permission, $permissions));
+    if ($permissions === [NETHVOICE_SUPERADMIN]) {
+        $suffix = '';
+    }
+    return implode(';', array_map(fn($permission) => NETHVOICE_SECTION_PREFIX . $permission . $suffix, $permissions));
+}
+
+function domainAdminsWithoutReadOnly(array $permissions): array
+{
+    return array_values(array_filter($permissions, fn($permission) => $permission !== DOMAIN_ADMINS_READ_ONLY));
+}
+
+function domainAdminsIsReadOnly(array $permissions): bool
+{
+    return in_array(DOMAIN_ADMINS_READ_ONLY, $permissions, true);
 }
 
 function domainAdminsIsLegacyLocal(string $username, string $sections): bool
@@ -94,12 +110,13 @@ function domainAdminsIsLegacyLocal(string $username, string $sections): bool
 function domainAdminsLocalAccess(string $sections): array
 {
     $permissions = nethvoiceParseSections($sections);
-    return $permissions === [NETHVOICE_SUPERADMIN] ? [DOMAIN_ADMINS_FULL_ACCESS] : $permissions;
+    $permissions = $permissions === [NETHVOICE_SUPERADMIN] ? [DOMAIN_ADMINS_FULL_ACCESS] : $permissions;
+    return nethvoiceReadOnlySections($sections) ? [...$permissions, DOMAIN_ADMINS_READ_ONLY] : $permissions;
 }
 
 function domainAdminsCallsTrunks(?string $sections): bool
 {
-    return (bool) array_intersect([NETHVOICE_SUPERADMIN, 'trunks'], nethvoiceParseSections((string) $sections));
+    return (bool) array_intersect([NETHVOICE_SUPERADMIN, 'trunks'], nethvoiceWritableSections((string) $sections));
 }
 
 function domainAdminsAccountKey($dbh, string $username): string
@@ -267,7 +284,7 @@ class DomainAdmins
     public function groupNames(): array
     {
         $groups = usersAdminOwnGroups($this->prefix);
-        return $groups ?: array_fill_keys(array_merge([DOMAIN_ADMINS_FULL_ACCESS], NETHVOICE_SECTIONS), '');
+        return $groups ?: array_fill_keys(array_merge([DOMAIN_ADMINS_FULL_ACCESS], NETHVOICE_SECTIONS, [DOMAIN_ADMINS_READ_ONLY]), '');
     }
 
     public function accessOf(array $groupNames): array
@@ -279,16 +296,20 @@ class DomainAdmins
         if (in_array(USERS_ADMIN_DOMAIN_ADMINS_GROUP, $names, true)) {
             return [NETHVOICE_SUPERADMIN];
         }
+        $readOnly = in_array($this->prefix . '-readonly', $names, true) ? [DOMAIN_ADMINS_READ_ONLY] : [];
         if (in_array($this->prefix . '-admins', $names, true)) {
-            return [DOMAIN_ADMINS_FULL_ACCESS];
+            return [DOMAIN_ADMINS_FULL_ACCESS, ...$readOnly];
         }
-        return array_values(array_filter(NETHVOICE_SECTIONS, fn($section) => in_array($this->prefix . '-' . $section, $names, true)));
+        $sections = array_values(array_filter(NETHVOICE_SECTIONS, fn($section) => in_array($this->prefix . '-' . $section, $names, true)));
+        return $sections ? [...$sections, ...$readOnly] : [];
     }
 
     public function permissionsOf(array $groupNames): array
     {
         $access = $this->accessOf($groupNames);
-        return $access === [DOMAIN_ADMINS_FULL_ACCESS] ? NETHVOICE_SECTIONS : $access;
+        $sections = domainAdminsWithoutReadOnly($access);
+        $sections = $sections === [DOMAIN_ADMINS_FULL_ACCESS] ? NETHVOICE_SECTIONS : $sections;
+        return domainAdminsIsReadOnly($access) ? [...$sections, DOMAIN_ADMINS_READ_ONLY] : $sections;
     }
 
     private function isExternal(): bool
@@ -412,7 +433,7 @@ class DomainAdmins
         return [200, [
             'user' => $uid,
             'secretkey' => sha1($uid . $hash . $this->secret),
-            'permissions' => $permissions,
+            'permissions' => domainAdminsWithoutReadOnly($permissions),
             'source' => 'domain',
         ], []];
     }
@@ -587,7 +608,8 @@ class DomainAdmins
             }
             $localNames[strtolower($name)] = true;
             if (domainAdminsIsLegacyLocal($name, (string) $row['sections'])) {
-                $locals[] = ['username' => $name, 'permissions' => domainAdminsLocalAccess((string) $row['sections'])];
+                $access = domainAdminsLocalAccess((string) $row['sections']);
+                $locals[] = ['username' => $name, 'permissions' => domainAdminsWithoutReadOnly($access), 'read_only' => domainAdminsIsReadOnly($access)];
             }
         }
 
@@ -639,7 +661,8 @@ class DomainAdmins
     private function storedAccess(string $sections): array
     {
         $permissions = nethvoiceParseSections($sections);
-        return $permissions === NETHVOICE_SECTIONS ? [DOMAIN_ADMINS_FULL_ACCESS] : $permissions;
+        $permissions = $permissions === NETHVOICE_SECTIONS ? [DOMAIN_ADMINS_FULL_ACCESS] : $permissions;
+        return nethvoiceReadOnlySections($sections) ? [...$permissions, DOMAIN_ADMINS_READ_ONLY] : $permissions;
     }
 
     private function domainGroups(?array $groups): array
@@ -736,10 +759,10 @@ class DomainAdmins
         if (array_key_exists('password', $body)) {
             return $this->createAccount($body, $caller, $local['username']);
         }
-        if (array_diff(array_keys($body), ['username', 'permissions'])) {
+        if (array_diff(array_keys($body), ['username', 'permissions', 'read_only'])) {
             return domainAdminsError(400, 'invalid_request');
         }
-        return $this->grant($body['username'], ['permissions' => $body['permissions'] ?? null], $caller, $local['username']);
+        return $this->grant($body['username'], array_intersect_key($body, ['permissions' => true, 'read_only' => true]) + ['permissions' => null], $caller, $local['username']);
     }
 
     private function replaces(string $username, ?string $replacing): bool
@@ -759,7 +782,7 @@ class DomainAdmins
     private function createAccount($body, string $caller, ?string $replacing): array
     {
         $account = $this->requestedAccount($body);
-        $permissions = $account === null ? null : $this->requestedPermissions(['permissions' => $body['permissions']]);
+        $permissions = $account === null ? null : $this->requestedPermissions(array_intersect_key($body, ['permissions' => true, 'read_only' => true]));
         if ($permissions === null) {
             return domainAdminsError(400, 'invalid_request');
         }
@@ -915,7 +938,8 @@ class DomainAdmins
             'username' => $username,
             'display_name' => $displayName,
             'source' => $source,
-            'permissions' => $permissions,
+            'permissions' => domainAdminsWithoutReadOnly($permissions),
+            'read_only' => domainAdminsIsReadOnly($permissions),
             'groups' => array_values($groups),
             'locked' => $locked,
             'editable' => $editable,
@@ -926,9 +950,12 @@ class DomainAdmins
 
     private function requestedPermissions($body): ?array
     {
-        if (!is_array($body) || array_keys($body) !== ['permissions'] || !is_array($body['permissions']) || !array_is_list($body['permissions'])) {
+        if (!is_array($body) || !array_key_exists('permissions', $body) || array_diff(array_keys($body), ['permissions', 'read_only'])
+            || !is_array($body['permissions']) || !array_is_list($body['permissions'])
+            || (array_key_exists('read_only', $body) && !is_bool($body['read_only']))) {
             return null;
         }
+        $readOnly = !empty($body['read_only']) ? [DOMAIN_ADMINS_READ_ONLY] : [];
         $permissions = $body['permissions'];
         if ($permissions === [] || count($permissions) !== count(array_unique($permissions, SORT_REGULAR))) {
             return null;
@@ -939,14 +966,14 @@ class DomainAdmins
             }
         }
         if (in_array(DOMAIN_ADMINS_FULL_ACCESS, $permissions, true)) {
-            return count($permissions) === 1 ? $permissions : null;
+            return count($permissions) === 1 ? [...$permissions, ...$readOnly] : null;
         }
-        return array_values(array_intersect(NETHVOICE_SECTIONS, $permissions));
+        return [...array_values(array_intersect(NETHVOICE_SECTIONS, $permissions)), ...$readOnly];
     }
 
     private function requestedAccount($body): ?array
     {
-        if (!is_array($body) || array_diff(array_keys($body), ['username', 'display_name', 'password', 'mail', 'permissions'])
+        if (!is_array($body) || array_diff(array_keys($body), ['username', 'display_name', 'password', 'mail', 'permissions', 'read_only'])
             || !isset($body['permissions']) || !is_string($body['username'] ?? null) || !is_string($body['display_name'] ?? null)
             || !is_string($body['password'] ?? null) || (array_key_exists('mail', $body) && !is_string($body['mail']))) {
             return null;
@@ -1082,6 +1109,9 @@ class DomainAdmins
     private function description(string $permission): string
     {
         $name = trim('NethVoice ' . $this->host);
+        if ($permission === DOMAIN_ADMINS_READ_ONLY) {
+            return "$name: read-only access";
+        }
         return $permission === DOMAIN_ADMINS_FULL_ACCESS ? "$name: full access" : $name . ': ' . ucfirst($permission) . ' section';
     }
 

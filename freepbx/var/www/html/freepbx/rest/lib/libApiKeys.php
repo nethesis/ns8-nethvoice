@@ -275,6 +275,7 @@ class ApiKeys
             'status' => 200,
             'username' => $username,
             'permissions' => nethvoiceApiKeyPermissions($permissions),
+            'read_only' => nethvoiceReadOnlySections((string) $key['sections']),
             'key' => ['id' => $id, 'mode' => (string) $key['mode']],
         ];
     }

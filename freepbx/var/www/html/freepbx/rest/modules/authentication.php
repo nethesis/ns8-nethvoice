@@ -103,5 +103,6 @@ $app->get('/me', function (Request $request, Response $response) {
     return jsonResponse($response, [
         'username' => $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE),
         'permissions' => $request->getAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE),
+        'read_only' => nethvoiceRequestReadOnly($request),
     ]);
 });

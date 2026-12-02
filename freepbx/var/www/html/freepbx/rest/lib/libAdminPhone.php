@@ -275,7 +275,7 @@ function adminPhoneMayCallTrunks($username) {
     }
     $stmt = FreePBX::Database()->prepare('SELECT `sections` FROM `ampusers` WHERE `username` = ?');
     $stmt->execute(array($username));
-    $permissions = nethvoiceParseSections((string) $stmt->fetchColumn());
+    $permissions = nethvoiceWritableSections((string) $stmt->fetchColumn());
     return in_array(NETHVOICE_SUPERADMIN, $permissions, true) || in_array('trunks', $permissions, true);
 }
 
