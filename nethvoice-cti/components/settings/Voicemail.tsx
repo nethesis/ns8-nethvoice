@@ -19,6 +19,8 @@ import { deleteVoicemailGreetingMessage, getVoicemailGreetingMessage, recordingM
 import { useEffect, useState } from 'react'
 import { playFileAudioBase64 } from '../../lib/utils'
 import { useDispatch, useSelector } from 'react-redux'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
+import { TextToSpeechMenuItem } from '../tts/TextToSpeechMenuItem'
 import { Dispatch, RootState, store } from '../../store'
 import { useEventListener } from '../../lib/hooks/useEventListener'
 
@@ -59,6 +61,7 @@ export const Voicemail = () => {
   })
 
   const user = useSelector((state: RootState) => state.user)
+  const tts = useTextToSpeech()
   const dispatch = useDispatch<Dispatch>()
 
   useEffect(() => {
@@ -85,6 +88,20 @@ export const Voicemail = () => {
     fetchGreetingMessage()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstRender])
+
+  const openTtsVoicemailDrawer = () => {
+    store.dispatch.sideDrawer.update({
+      isShown: true,
+      contentType: 'showUploadVoicemail',
+      config: {
+        isRecorded: false,
+        isTts: true,
+        onClose: () => {
+          setFirstRender(true)
+        },
+      },
+    })
+  }
 
   const openUploadVoicemailDrawer = () => {
     store.dispatch.sideDrawer.update({
@@ -237,6 +254,7 @@ export const Voicemail = () => {
                       <FontAwesomeIcon icon={faCircleArrowUp} className='text-gray-500'/>
                       <span>{t('Settings.Upload message')}</span>
                     </Dropdown.Item>
+                    <TextToSpeechMenuItem tts={tts} onClick={openTtsVoicemailDrawer} />
                   </>
                 }
               >

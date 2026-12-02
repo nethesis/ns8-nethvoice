@@ -19,6 +19,8 @@ import {
   uploadVoicemailGreetingMessageFromFile,
   deleteVoicemailGreetingMessage,
 } from '../../services/voicemail'
+import { TextToSpeechGenerator } from '../tts/TextToSpeechGenerator'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
 
 export interface EditVoicemailContentProps extends ComponentPropsWithRef<'div'> {
   config: any
@@ -38,6 +40,22 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     const [tempFileName, setTempFileName] = useState<string | null>(null)
 
     const user = useSelector((state: RootState) => state.user)
+    const tts = useTextToSpeech()
+
+    // Audio generated from text: the upload expects the base64 content only
+    function handleGeneratedAudio(file: File | null) {
+      setSelectedFile(file)
+      setSelectedFileBase64(null)
+      setUploadAudioMessageError('')
+      if (file) {
+        const reader = new FileReader()
+        reader.readAsDataURL(file)
+        reader.onloadend = () => {
+          const result = reader.result as string
+          setSelectedFileBase64(result.split(',')[1])
+        }
+      }
+    }
 
     // Load recorded file if available when component mounts
     useEffect(() => {
@@ -265,7 +283,13 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     return (
       <>
         <DrawerHeader
-          title={config.isEdit ? t('Settings.Announcement details') : t('Settings.Upload message')}
+          title={
+            config.isEdit
+              ? t('Settings.Announcement details')
+              : config.isTts
+              ? t('TextToSpeech.Create message from text')
+              : t('Settings.Upload message')
+          }
           onClose={handleClose}
         />
         <div className='px-5'>
@@ -273,7 +297,25 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
 
           {/* Announcement name */}
 
-          {!config.isEdit && !config.isRecorded && (
+          {!config.isEdit && config.isTts && (
+            <div className='mt-2 mb-8'>
+              {uploadAudioMessageError && (
+                <InlineNotification
+                  title={uploadAudioMessageError}
+                  type='error'
+                  className='mb-4'
+                ></InlineNotification>
+              )}
+              <TextToSpeechGenerator
+                voices={tts.voices}
+                maxTextLength={tts.maxTextLength}
+                disabled={!tts.available}
+                onGenerated={handleGeneratedAudio}
+              />
+            </div>
+          )}
+
+          {!config.isEdit && !config.isRecorded && !config.isTts && (
             <>
               {/* Message name section */}
               <div className='flex items-center justify-between mt-2'>
@@ -429,7 +471,11 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
             confirmLabel={t('Common.Save')}
             onCancel={handleClose}
             onConfirm={saveCreatePhoneSettings}
-            confirmDisabled={(!selectedFile && !tempFileName) || isValidatingAudio}
+            className='pb-8'
+            confirmDisabled={
+              (config.isTts ? !selectedFileBase64 : !selectedFile && !tempFileName) ||
+              isValidatingAudio
+            }
           />
         </div>
       </>
