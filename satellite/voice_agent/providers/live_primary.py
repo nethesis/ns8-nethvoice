@@ -177,6 +177,7 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
                     if now - self._caller_onset >= .2:
                         self._greeting_interruption = now
                 if not getattr(self,'_consultation_input_active',False):
+                    self._caller_turn += 1
                     await self._emit({'type':'input_speech'})
                 self._consultation_input_active = True
                 self._consultation_input_at = time.monotonic()

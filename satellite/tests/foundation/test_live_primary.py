@@ -226,6 +226,78 @@ async def test_caller_continues_during_missing_reason_decision():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('new_turn, attended, deferred', [
+    (True, True, True), (False, True, False), (True, False, False),
+])
+async def test_transfer_decision_observes_new_attended_caller_turn(new_turn, attended, deferred):
+    from unittest.mock import AsyncMock
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    session._send = AsyncMock()
+    session._wire_tools['transfer'] = 'nv_pbx_transfer_v3'
+    session._profile = {'language': 'fr', '_attended_public': attended}
+    try:
+        if not new_turn:
+            await session.send_audio(b'\x80' * 160)
+        await session._response_event({'type': 'response.created', 'response_id': 'r1'}, 'd1')
+        await session.send_audio(b'\x80' * 160)
+        await session._response_event({'type': 'response.output_item.done', 'response_id': 'r1',
+            'item': {'type': 'function_call', 'call_id': 'c1', 'arguments': '{"destination_id":"extension:203"}',
+                     'name': 'transfer'}}, 'd1')
+        assert session._responses['r1']['dispatched'] == (not deferred)
+        if deferred:
+            assert json.loads(session._send.await_args.args[0]['item']['output'])['outcome'] == 'caller_continued'
+            await session._response_event({'type': 'response.completed', 'response_id': 'r1'}, 'd1')
+            assert session._send.await_args.args[0]['type'] == 'response.create'
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('next_tool', ['transfer', 'reason'])
+async def test_live_attended_lookup_keeps_turn_across_its_delegation_continuation(next_tool):
+    from unittest.mock import AsyncMock
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    session._send = AsyncMock()
+    session._profile = {'language': 'de' if next_tool == 'transfer' else 'it', '_attended_public': True}
+    session._wire_tools = {'lookup': 'nv_pbx_find_destinations_v1', 'transfer': 'nv_pbx_transfer_v3',
+                           'reason': 'nv_consultation_request_reason_v1'}
+
+    async def create(response, delegation):
+        await session._response_event({'type': 'response.created', 'response_id': response}, delegation)
+
+    async def tool(response, delegation, name):
+        await session._response_event({'type': 'response.output_item.done', 'response_id': response,
+            'item': {'type': 'function_call', 'call_id': response, 'name': name,
+                     'arguments': '{"destination_id":"extension:203","reason":"old"}'
+                                  if name == 'transfer' else '{}'}}, delegation)
+
+    try:
+        await create('lookup1', 'D')
+        await tool('lookup1', 'D', 'lookup')
+        await session.send_audio(b'\x80' * 160)
+        await session._response_event({'type': 'response.completed', 'response_id': 'lookup1'}, 'D')
+        await session.send_result('lookup1', {'destinations': []})
+        await session.respond(response_id='lookup1')
+
+        # Another delegation must never acquire D's lookup context.
+        await create('separate', 'other')
+        await tool('separate', 'other', 'transfer')
+        assert session._responses['separate']['dispatched']
+
+        await create('old-transfer', 'D')
+        await tool('old-transfer', 'D', next_tool)
+        assert not session._responses['old-transfer']['dispatched']
+        result = json.loads(session._send.await_args.args[0]['item']['output'])
+        assert result['outcome'] == 'caller_continued'
+        await session._response_event({'type': 'response.completed', 'response_id': 'old-transfer'}, 'D')
+        await create('revised-transfer', 'D')
+        await tool('revised-transfer', 'D', 'transfer')
+        assert session._responses['revised-transfer']['dispatched']
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
 async def test_silent_or_buffered_output_does_not_confirm_greeting():
     session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
     session.greeting_timeout = .01

@@ -105,6 +105,7 @@ class PhoneConsultation:
         c = self.consultation
         self.coordinator.channels[self.channel] = c
         c.answered.clear()
+        c.contact_started = True
         await self.runtime.owned_resource(c.caller,
             self.runtime.controller.originate_consult(c.caller.session_id,c.id,self.channel,c.recipient['mainextension'],max(1,int(seconds)),originator=c.caller.caller_id,caller_id=c.caller.caller_number),
             lambda:self.runtime.controller.hangup(self.channel))

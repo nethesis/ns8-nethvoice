@@ -61,6 +61,8 @@ class OpenAILiveAdapter(_RealtimeAdapter):
         self._responses = {}
         self._invocations = {}
         self._wire_tools = {}
+        self._caller_turn = 0
+        self._lookup_continuations = {}
         self._generation = 0
         self._backend_instructions = ""
         self._closed_event = asyncio.Event()
@@ -240,6 +242,9 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             if record["generation"] != self._generation:
                 return
             record["continued"] = True
+            if record.get("directory_lookup") and record["delegation_id"] is not None:
+                # The next response on this delegation continues the lookup.
+                self._lookup_continuations[record["delegation_id"]] = record["caller_turn"]
             await self._send({"type": "response.create"})
 
     async def _handle(self, raw):
@@ -308,6 +313,7 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             self._response_id = response_id
             self._responses[response_id] = {"generation": self._generation, "delegation_id": delegation_id,
                 "started_at": time.monotonic(),
+                "caller_turn": self._lookup_continuations.pop(delegation_id, self._caller_turn),
                 "pending": set(), "done": False, "continued": False, "has_tools": False,
                 "dispatched": False}
             return
@@ -337,15 +343,26 @@ class OpenAILiveAdapter(_RealtimeAdapter):
             except (TypeError, ValueError):
                 await self.send_result(invocation, {"error": "invalid_arguments"})
                 return
+            attended = (self._profile or {}).get('_attended_public') is True
             if name is None or record["generation"] != self._generation:
                 await self.send_result(invocation, {"error": "stale_workflow_tool"})
             elif (name == 'nv_consultation_request_reason_v1'
-                    and getattr(self, '_consultation_input_at', 0) > record['started_at']):
+                    and (record['caller_turn'] != self._caller_turn
+                         or getattr(self, '_consultation_input_at', 0) > record['started_at'])):
                 # The caller continued while the backend was deciding whether
                 # their reason was missing. Give it the newer turn first.
                 await self.send_result(invocation, {"outcome": "caller_continued",
                     "message": "Listen to the caller's latest words and use any reason they supplied."})
+            elif (attended and name == 'nv_pbx_transfer_v3' and record['caller_turn'] != self._caller_turn
+                    and ('candidate_ref' in arguments or (isinstance(arguments.get('destination_id'), str)
+                                                         and arguments['destination_id'].startswith('extension:')))):
+                # The delegated decision predates a new caller turn. Allow a
+                # revised reason or farewell before the PBX calls the colleague.
+                await self.send_result(invocation, {"outcome": "caller_continued",
+                    "message": "Use the caller's latest request and reason before starting a consultation."})
             else:
+                if attended and name in ('nv_pbx_find_destinations_v1', 'nv_pbx_find_recent_callers_v1'):
+                    record['directory_lookup'] = True
                 record["dispatched"] = True
                 await self._emit({"type": "tool_call", "name": name, "arguments": arguments,
                                   "invocation_id": invocation, "response_id": response_id,

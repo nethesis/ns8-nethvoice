@@ -671,51 +671,202 @@ async def test_caller_requested_goodbye_cancels_only_owned_consultation(stage):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(('farewell', 'during_lookup'), [(True, False), (False, False), (True, True)])
-async def test_caller_speaking_before_hold_keeps_public_media_for_bounded_intent(monkeypatch, farewell, during_lookup):
-    from voice_agent.runtime import Transfer
-    monkeypatch.setattr('voice_agent.consultation.PRE_HOLD_INTENT_SECONDS', .06)
-    runtime, _, controller, call, _ = await prepared()
-    call.snapshot['tool_bindings'][3]['enabled'] = True
-    announced = asyncio.Event()
-    dialing = asyncio.Event()
-
-    if during_lookup:
-        find_recipient = runtime.consultations.client.recipient
-        async def lookup(number):
-            runtime.observe(call, {'type': 'input_speech'})
-            return await find_recipient(number)
-        runtime.consultations.client.recipient = lookup
-
-    async def announcement(*args, **kwargs):
-        if not during_lookup:
-            runtime.observe(call, {'type': 'input_speech'})
-        announced.set()
-
-    async def phone(*args):
-        dialing.set()
-        await asyncio.Event().wait()
-
-    call.adapter.consultation_say.side_effect = announcement
-    runtime.consultations.phone = phone
+@pytest.mark.parametrize('interruption', ['lookup', 'announcement', 'hold'])
+async def test_new_caller_turn_before_hold_cancels_stale_contact_and_permits_retry(interruption):
+    runtime, _, controller, call, client = await prepared()
+    coordinator = runtime.consultations
+    coordinator.phone = AsyncMock()
     try:
-        await runtime.consultations.start(call, 'extension:203', 'reason')
-        c = call.consultation
-        await runtime.consultations.begin(call)
-        await asyncio.wait_for(announced.wait(), .5)
-        await asyncio.sleep(.01)
-        controller.remove_from_bridge.assert_not_awaited()
-        controller.moh.assert_not_awaited()
-        assert not dialing.is_set()
-        if farewell:
-            assert await Transfer(runtime, call).hangup('caller_request') == {'outcome': 'ending'}
-            assert call.consultation is None
-            controller.moh.assert_not_awaited()
-            assert not dialing.is_set()
+        if interruption == 'lookup':
+            async def lookup(number):
+                runtime.observe(call, {'type': 'input_speech'})
+                return recipient()
+            client.recipient.side_effect = lookup
+        elif interruption == 'announcement':
+            call.adapter.consultation_say.side_effect = lambda *a, **k: runtime.observe(call, {'type': 'input_speech'})
         else:
-            await asyncio.wait_for(dialing.wait(), .5)
-            assert c.held
-            assert await Transfer(runtime, call).hangup('caller_request') == {'error': 'hangup_unavailable'}
+            controller.remove_from_bridge.side_effect = lambda *a: runtime.observe(call, {'type': 'input_speech'})
+
+        started = await coordinator.start(call, 'extension:203', 'old reason')
+        if interruption == 'lookup':
+            assert started['outcome'] == 'caller_continued'
+            call.adapter.consultation_say.assert_not_awaited()
+        else:
+            assert started['outcome'] == 'consulting'
+            c = call.consultation
+            await coordinator.begin(call)
+            await asyncio.wait_for(c.task, 1)
+            assert c.state == 'cancelled'
+        coordinator.phone.assert_not_awaited()
+        assert call.consultation is None and not coordinator.recipients
+        if interruption == 'hold':
+            controller.add_to_bridge.assert_awaited_with(call.bridge_id, [call.caller_id])
+        else:
+            controller.remove_from_bridge.assert_not_awaited()
+            controller.moh.assert_not_awaited()
+
+        client.recipient.side_effect = None
+        call.adapter.consultation_say.side_effect = None
+        controller.remove_from_bridge.side_effect = None
+        assert (await coordinator.start(call, 'extension:203', 'revised reason'))['outcome'] == 'consulting'
+        revised = call.consultation
+        await coordinator.begin(call)
+        await asyncio.wait_for(revised.task, 1)
+        coordinator.phone.assert_awaited_once_with(revised)
+        assert revised.reason == 'revised reason'
+        assert (await coordinator.start(call, 'extension:203', 'duplicate'))['outcome'] == 'unavailable'
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_revised_transfer_while_old_consultation_is_announcing():
+    runtime, _, controller, call, _ = await prepared()
+    entered = asyncio.Event()
+    async def announce(*a, **k):
+        entered.set()
+        await asyncio.Event().wait()
+    call.adapter.consultation_say.side_effect = announce
+    coordinator = runtime.consultations
+    try:
+        assert (await coordinator.start(call, 'extension:203', 'old reason'))['outcome'] == 'consulting'
+        await coordinator.begin(call)
+        await asyncio.wait_for(entered.wait(), 1)
+        runtime.observe(call, {'type': 'input_speech'})
+        assert (await coordinator.start(call, 'extension:203', 'new reason'))['outcome'] == 'consulting'
+        controller.moh.assert_not_awaited()
+        assert call.consultation.reason == 'new reason' and len(coordinator.recipients) == 1
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('contact_started', [False, True])
+async def test_revised_request_overlapping_first_phone_contact(contact_started):
+    runtime, _, controller, call, client = await prepared()
+    coordinator = runtime.consultations
+    call.assistant_binding['adapter'] = 'live_ws'
+    waiting = asyncio.Event()
+    release = asyncio.Event()
+
+    async def pause(*args, **kwargs):
+        waiting.set()
+        await release.wait()
+
+    async def last_presence_read(number):
+        if not waiting.is_set():
+            await pause()
+        return recipient()
+
+    try:
+        assert (await coordinator.start(call, 'extension:203', 'old'))['outcome'] == 'consulting'
+        old = call.consultation
+        if contact_started:
+            controller.originate_consult.side_effect = pause
+        else:
+            client.recipient.side_effect = last_presence_read
+        await coordinator.begin(call)
+        await asyncio.wait_for(waiting.wait(), 1)
+        assert old.held and old.contact_started == contact_started
+        runtime.observe(call, {'type': 'input_speech'})
+
+        result = await asyncio.wait_for(coordinator.start(call, 'extension:203', 'revised'), 1)
+        if contact_started:
+            assert result['outcome'] == 'unavailable'
+            assert call.consultation is old and old.held
+        else:
+            assert result['outcome'] == 'consulting'
+            assert old.task.done() and not old.held
+            assert call.consultation.reason == 'revised'
+            controller.add_to_bridge.assert_awaited_with(call.bridge_id, [call.caller_id])
+            controller.originate_consult.assert_not_awaited()
+    finally:
+        release.set()
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('when', ['before_result', 'during_send', 'before_begin', 'current'])
+async def test_consulting_result_completes_live_response_once_when_reservation_changes(when):
+    runtime, _, _, call, _ = await prepared()
+    coordinator = runtime.consultations
+    call.binding['adapter'] = 'live_ws'
+    call.tools = AsyncMock()
+    call.adapter.send_result = AsyncMock()
+    call.adapter.respond = AsyncMock()
+
+    async def cancel_reservation():
+        runtime.observe(call, {'type': 'input_speech'})
+        await coordinator.cancel(call)
+
+    async def invoke(*args):
+        result = await coordinator.start(call, 'extension:203', 'reason')
+        if when == 'before_result':
+            await cancel_reservation()
+        return result
+
+    async def send_result(*args):
+        if when == 'during_send':
+            await cancel_reservation()
+
+    async def respond(*args, **kwargs):
+        if when == 'before_begin':
+            await cancel_reservation()
+
+    call.tools.invoke.side_effect = invoke
+    call.adapter.send_result.side_effect = send_result
+    call.adapter.respond.side_effect = respond
+    coordinator.phone = AsyncMock()
+    try:
+        await runtime.handle_tool(call, {'name': 'nv_pbx_transfer_v3', 'invocation_id': 'transfer',
+                                         'response_id': 'original', 'arguments': {'destination_id': 'extension:203'}})
+        call.adapter.send_result.assert_awaited_once()
+        outcome = call.adapter.send_result.await_args.args[1]['outcome']
+        assert outcome == ('caller_continued' if when == 'before_result' else 'consulting')
+        call.adapter.respond.assert_awaited_once_with(response_id='original')
+        if when == 'current':
+            await asyncio.wait_for(call.consultation.task, 1)
+            assert call.adapter.consultation_say.await_args_list[0].kwargs == {'response_id': None}
+            coordinator.phone.assert_awaited_once()
+        else:
+            assert call.consultation is None
+            call.adapter.consultation_say.assert_not_awaited()
+            coordinator.phone.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('channel', ['phone', 'chat'])
+async def test_caller_audio_during_last_recipient_lookup_cancels_only_first_contact(channel):
+    runtime, _, controller, call, client = await prepared()
+    coordinator = runtime.consultations
+    try:
+        await coordinator.start(call, 'extension:203', 'old')
+        c = call.consultation
+        await coordinator.hold(c, True)
+        async def late_audio(number):
+            runtime.observe(call, {'type': 'input_speech'})
+            return recipient()
+        client.recipient.side_effect = late_audio
+        if channel == 'phone':
+            await coordinator.phone(c)
+        else:
+            await coordinator.send_chat(c, 'old')
+        assert c.state == 'cancelled'
+        controller.originate_consult.assert_not_awaited()
+        client.send.assert_not_awaited()
+        await coordinator.cleanup(c)
+        controller.add_to_bridge.assert_awaited_with(call.bridge_id, [call.caller_id])
+        client.recipient.side_effect = None
+        assert (await coordinator.start(call, 'extension:203', 'new'))['outcome'] == 'consulting'
+        if channel == 'chat':
+            revised = call.consultation
+            await coordinator.send_chat(revised, 'first contact')
+            assert revised.contact_started
+            client.recipient.side_effect = late_audio
+            await coordinator.send_chat(revised, 'already authorized followup')
+            assert client.send.await_count == 2
     finally:
         await runtime.finish(call, 'completed')
 
@@ -802,7 +953,10 @@ async def test_reason_reminder_waits_for_confirmed_question_playback(monkeypatch
         await asyncio.sleep(.025)
         call.audio_bridge.play_reason_question.assert_awaited_once()
         if interruption == 'speech':
+            call.snapshot['debug']['transcription_enabled'] = True
             runtime.observe(call, {'type': 'input_speech'})
+            runtime.observe(call, {'type': 'input_speech'})
+            assert caplog.text.count(f'Consultation reason input run={call.run_id}') == 1
         elif interruption == 'hangup':
             await runtime.finish(call, 'completed')
         elif interruption == 'consultation':

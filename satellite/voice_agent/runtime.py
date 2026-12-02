@@ -879,6 +879,8 @@ class Runtime:
             profile['_opening_instructions']=call.tools.opening_instructions(profile['greeting'],profile['language'],call.caller_name)
             profile['_private_consultation'] = call.private_consultation is not None
             if call.binding.get('adapter') in ('live', 'live_ws'):
+                profile['_attended_public'] = (call.private_consultation is None
+                    and call.snapshot.get('consultation', {}).get('mode') == 'attended')
                 profile['_routing_context']=routing_context
                 # Live speaks the opening itself; its delegated backend owns directory data.
                 profile['prompt'] += '\n\n' + call.tools.capability_context()
@@ -999,6 +1001,10 @@ class Runtime:
         if kind == 'input_speech':
             if call.private_consultation:
                 call.private_consultation.colleague_spoke = True
+            if call.reason_requested_for_turn == call.caller_turn and self.transcripts.enabled(call):
+                # Timestamp only the first input after a reason request. The
+                # synthetic caller can compare this with its playback and tool trace.
+                LOG.info('Consultation reason input run=%s', call.run_id)
             call.caller_turn += 1
             if call.reason_prompt_task:
                 call.reason_prompt_task.cancel()
@@ -1096,6 +1102,14 @@ class Runtime:
                 result = await call.tools.invoke(event.get('invocation_id'), event.get('name'), event.get('arguments'))
             finally:
                 TOOL_CALLER_TURN.reset(turn_token)
+            reservation = None
+            if result.get('outcome') == 'consulting':
+                reservation = call.consultation
+                if not reservation or reservation.requested_turn != caller_turn or not reservation.owns_request():
+                    if reservation and reservation.requested_turn == caller_turn and not reservation.task:
+                        await self.consultations.cancel(call)
+                    result = {'outcome': 'caller_continued',
+                              'message': "Use the caller's latest request and reason before starting a consultation."}
             if result.get('outcome') == 'reason_prompt_requested':
                 if caller_turn != call.caller_turn:
                     result = {'outcome': 'caller_continued', 'message': "Use the caller's latest words before asking for a reason."}
@@ -1130,12 +1144,22 @@ class Runtime:
                     await asyncio.shield(call.hangup_task)
                 else:
                     await call.adapter.send_result(event['invocation_id'],result)
-                    if call.ending_by_agent:
+                    response_id = event.get('response_id')
+                    if (result.get('outcome') == 'consulting' and response_id is not None
+                            and call.binding.get('adapter') in ('live', 'live_ws')):
+                        # Complete the dispatched response even if its reservation
+                        # is cancelled before the announcement task gets to run.
+                        await call.adapter.respond(response_id=response_id)
+                        response_id = None
+                    if call.ending_by_agent or call.terminal:
                         return
                     if result.get('outcome') == 'consulting':
-                        if call.reason_prompt_task:
-                            call.reason_prompt_task.cancel()
-                        await self.consultations.begin(call, response_id=event.get('response_id'))
+                        if call.consultation is reservation:
+                            if call.reason_prompt_task and reservation.owns_request():
+                                call.reason_prompt_task.cancel()
+                            await self.consultations.begin(call, response_id=response_id)
+                        elif response_id is not None:
+                            await call.adapter.respond(response_id=response_id)
                     elif result.get('outcome') == 'reason_prompt_requested':
                         await call.adapter.respond(response_id=event.get('response_id'))
                         if caller_turn == call.caller_turn and (call.reason_prompt_task is None or call.reason_prompt_task.done()):

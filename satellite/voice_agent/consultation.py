@@ -24,7 +24,6 @@ async def consultation_step(stage):
 
 
 TERMINAL = frozenset(('transferred', 'replied', 'declined', 'unavailable', 'timed_out', 'cancelled', 'failed'))
-PRE_HOLD_INTENT_SECONDS = 8
 
 
 @dataclass
@@ -66,6 +65,11 @@ class Consultation:
     failure_reason: str | None = None
     budget: object | None = None
     requested_turn: int = 0
+    contact_started: bool = False
+
+    def owns_request(self):
+        return (self.caller.consultation is self and self.caller.caller_turn == self.requested_turn
+                and not (self.caller.terminal or self.caller.caller_left or self.caller.ending_by_agent))
 
 
 class CapacityExceeded(Exception):
@@ -116,12 +120,27 @@ class Consultations:
                 destination_id=destination, tool_id='pbx.transfer', elapsed_ms=self.runtime.trace(call).elapsed(),
                 key='recipient-lookup:' + destination + ':' + error)
             return {'outcome': 'unavailable'}
+        previous = call.consultation
+        if (previous and not previous.contact_started and previous.state in ('pending', 'chat', 'cancelled')
+                and previous.requested_turn < requested_turn == call.caller_turn):
+            if previous.task and previous.stage == 'moh':
+                # Let the in-flight ARI move settle. Its turn check restores the
+                # caller's bridge before the newer request takes ownership.
+                await asyncio.shield(asyncio.gather(previous.task, return_exceptions=True))
+            else:
+                await self.cancel(call)
+            if previous.held:
+                return {'outcome': 'unavailable'}
         async with self.lock:
-            if (call.terminal or call.consultation or call.transfer_target or call.ending_by_agent
+            if call.caller_turn != requested_turn:
+                return {'outcome': 'caller_continued',
+                        'message': "Use the caller's latest request and reason before starting a consultation."}
+            if (call.terminal or call.caller_left or call.consultation or call.transfer_target or call.ending_by_agent
                     or recipient['recipient_id'] in self.recipients or recipient['recipient_id'] in call.consulted_recipients or len(self.runtime.calls)+len(self.runtime.admitting) >= 32):
                 return {'outcome': 'unavailable'}
             c = Consultation(call, destination, recipient, reason.strip(), candidate,
-                             recipient_name=recipient_name, requested_turn=requested_turn)
+                             recipient_name=recipient_name, requested_turn=requested_turn,
+                             deadline=min(call.deadline, time.monotonic() + 60))
             call.voicemail_offer = None
             call.consultation = c
             self.recipients[recipient['recipient_id']] = c
@@ -134,7 +153,6 @@ class Consultations:
         c = call.consultation
         if not c or c.task or call.ending_by_agent or call.terminal:
             return
-        c.deadline = min(call.deadline, time.monotonic() + 60)
         c.response_id = response_id
         c.task = self.runtime.spawn(self.run(c), call)
 
@@ -168,15 +186,22 @@ class Consultations:
         update = None
         try:
             async with asyncio.timeout_at(c.deadline) as c.budget:
+                if not c.owns_request():
+                    await self.resolve(c, 'cancelled', speak=False)
+                    return
                 async with asyncio.timeout(15):
                     await c.caller.adapter.consultation_say('Briefly tell the caller that you will check with the requested colleague, then pause. Do not claim acceptance or connection.', response_id=c.response_id)
                 self.emit(c, 'announced')
-                if c.caller.caller_turn != c.requested_turn:
-                    # The caller spoke while still connected to the public
-                    # agent. Give a closing tool time to arrive before MOH.
-                    await asyncio.sleep(PRE_HOLD_INTENT_SECONDS)
+                if not c.owns_request():
+                    await self.resolve(c, 'cancelled', speak=False)
+                    return
                 c.stage = 'moh'
                 await self.hold(c, True)
+                if not c.owns_request():
+                    # Caller audio can arrive while ARI is moving the channel.
+                    # Cleanup restores its bridge before releasing the reservation.
+                    await self.resolve(c, 'cancelled', speak=False)
+                    return
                 self.emit(c, 'held')
                 update = asyncio.create_task(self.updates(c))
                 config = c.caller.snapshot['consultation']
@@ -237,7 +262,11 @@ class Consultations:
 
     async def phone(self, c, connect_only=False):
         c.stage = 'presence'
-        if not self.can_ring(await self.current(c)):
+        recipient = await self.current(c)
+        if not c.contact_started and not c.owns_request():
+            await self.resolve(c, 'cancelled', speak=False)
+            return
+        if not self.can_ring(recipient):
             c.failure_reason = 'consultation_recipient_unavailable'
             return
         c.state = 'connecting' if connect_only else 'phone'
@@ -352,9 +381,14 @@ class Consultations:
 
     async def send_chat(self, c, body):
         async with consultation_step('chat_recipient'):
-            if not (await self.current(c))['chat_allowed']:
+            recipient = await self.current(c)
+            if not c.contact_started and not c.owns_request():
+                await self.resolve(c, 'cancelled', speak=False)
+                return
+            if not recipient['chat_allowed']:
                 raise ValueError('chat_denied')
         async with consultation_step('chat_send'):
+            c.contact_started = True
             message = await self.client.send(c, body)
         c.messages.append(message)
 
@@ -591,6 +625,10 @@ class Consultations:
                 self.emit(c, 'failed')
         async with self.lock:
             if self.recipients.get(c.recipient['recipient_id']) is c:
+                if (c.state in ('pending', 'cancelled') and not c.contact_started and not c.held
+                        and c.requested_turn != c.caller.caller_turn):
+                    # No private contact was attempted on the superseded turn.
+                    c.caller.consulted_recipients.discard(c.recipient['recipient_id'])
                 self.recipients.pop(c.recipient['recipient_id'],None)
             if c.caller.consultation is c:
                 c.caller.consultation = None
