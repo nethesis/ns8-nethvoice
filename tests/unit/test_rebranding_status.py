@@ -7,11 +7,20 @@ import io
 import json
 import sys
 import tempfile
+import types
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 
-import requests
+try:
+    import requests
+except ModuleNotFoundError:
+    requests = types.ModuleType('requests')
+    requests.RequestException = type('RequestException', (OSError,), {})
+    requests.Timeout = type('Timeout', (requests.RequestException,), {})
+    requests.ConnectionError = type('ConnectionError', (requests.RequestException,), {})
+    requests.get = None
+    sys.modules['requests'] = requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "imageroot" / "pypkg"))
 
