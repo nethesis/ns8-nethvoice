@@ -70,6 +70,9 @@ CI and both image builds verify that the lock files agree and install
 voice-agent wheels with their checked-in hashes. The combined image then
 resolves transcription dependencies under the same version constraints.
 
+Satellite gets OS security updates by refreshing the pinned Python base image
+through Renovate and rebuilding the images with the updated digest.
+
 ## Voicemail transcription
 
 Voicemail transcription is enabled by setting the environment variable `SATELLITE_VOICEMAIL_TRANSCRIPTION_ENABLED` to `True` (also on NS8 interface)

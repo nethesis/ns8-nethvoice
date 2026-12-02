@@ -121,6 +121,14 @@ cleanup. A missing transcript match alone cannot establish what the caller said.
 The `quoted-farewell` control continues the conversation after a quoted
 “arrivederci” and checks Activity for a hangup tool invocation.
 
+Run `reason-farewell` on multiple independent calls. In each call,
+confirm from the caller recording that both the initial question and the
+reminder were audible. After a genuine farewell, require a spoken goodbye,
+an agent-initiated hangup within 15 seconds and zero colleague invitations.
+Use `reason-split` to confirm that the colleague hears the reason privately
+when the caller gave it before naming the recipient. The caller should hear
+no repeat request for that reason.
+
 The load report uses the same INFO window to correlate
 provider audio, the first frame accepted by the Asterisk writer, and what the
 caller heard. These timestamps measure different points in the audio path.
@@ -174,11 +182,12 @@ native fallback and measure speech at the receiving phone.
 
 | Check | How to qualify the preview |
 | --- | --- |
-| GPT-Live welcome and capacity | Run `latency --transport live --calls-per-mode 2` first. Every caller must complete and hear one configured welcome. Once p95 is at most 3,000 ms, run the default 40-call profile. Run `load --transport live` at cap two and check replies, busy announcements and terminal Activity for each caller. |
-| SIP and mixed calls | On a SIP-enabled disposable instance, compare the pure and mixed load cases on the constrained and reference hosts. Collect caller-heard first audio, replies, RTP, codec, host pressure and Activity for the same calls. Report SIP latency separately. For a physical remote handset, verify an answered native control call before an attended call, with negotiated codec and two-way audio on both. |
+| GPT-Live welcome and capacity | Run `latency --transport live --calls-per-mode 2` first. Every caller must complete and hear one configured welcome. Once p95 is at most 3,000 ms, run the default 40-call profile. Run `load --transport live` at cap two and check replies, busy announcements and terminal Activity for each caller. Compare constrained and reference hosts to check whether sustained host pressure disrupts calls within the configured cap. |
+| SIP Realtime lab qualification | Before opening SIP beyond the lab, compare pure SIP and mixed loads on constrained and reference hosts. Record caller-heard first audio, replies, RTP, codec, host pressure and Activity for the same calls. Report SIP latency separately. Check a valid signed webhook through the deployed proxy and measure caller silence and the Activity reason when invalid credentials trigger fallback. |
+| Physical proxy handset | Verify an answered native control call before an attended call on the same handset. Check the negotiated codec, SRTP and two-way audio on both calls. |
 | Recovery and headroom | After warm-up, sample Satellite RSS, threads and file descriptors at idle before and after each 29-call batch. Verify every call has a terminal Activity record. During overlap, check the native transcription result and both agent recordings. Check that an unrelated call remains usable while the ARI queue drains. |
 | MariaDB writes | On a disposable database with user statistics enabled, compare `information_schema.USER_STATISTICS.TOTAL_CONNECTIONS` for `voice_agent_monitor` before and after a known batch. Sample from another account. Isolate event writes for a per-event measurement. During live load, this account also performs health and pending-call operations. Record queue depth and replay duration before deciding whether to reuse connections. |
-| Legacy upgrade and restore | Record image download separately from action duration and time until services accept requests. After restore, check distinct assigned ports, saved routes and fallbacks, ability to use encrypted credentials, and the monitor/config account grants. |
+| Legacy upgrade and restore | Record image download separately from action duration and time until services accept requests. After upgrade, call an existing published route before any manual reload and check that its first call reaches the agent and exchanges audio. After restore, check distinct assigned ports, saved routes and fallbacks, ability to use encrypted credentials, and the monitor/config account grants. |
 
 Active calls can fall back or end during ARI loss. A continuity change needs a
 tested ownership and recovery design. Removing legacy contracts, IVR grants or
@@ -186,6 +195,13 @@ upgrade cleanup requires an inventory of supported restored publications and
 upgrade paths.
 Separate transcription and agent processes, or per-call ARI dispatch, need
 overlap evidence showing which stage disrupts an unrelated call.
+Check that Activity distinguishes media interruptions from terminal failures
+alongside the caller recording. If the historical provider sideband disconnect
+recurs, capture the sanitized close code and exception type.
+Revisit recent-contact lookup when the PBX has a trusted caller identity signal.
+Verify both in-app help URLs after the bilingual administrator manual is
+published. Both locales returned HTTP 200 on the deployed preview for
+[documentation PR #88](https://github.com/NethServer/nethvoice-docs/pull/88).
 
 Grok credential setup remains a separate preview decision. The proposed wizard
 owns in-app test calls, recommended model and voice choices, comparisons and
@@ -199,3 +215,7 @@ The `attended-no-message` case checks the caller hears that the colleague is
 unavailable after the colleague says only “Pronto?” and disconnects. It checks
 the reported email regression. `name`, `denied` and `attended-accept`
 also check the caller recording for premature handoff claims.
+Repeat the attended case with a colleague who declines. A progress update may
+say the agent is contacting the colleague. Require any promise of a transfer
+to follow the confirmed handoff, and verify that a decline leaves the caller
+with the agent and no transfer committed.

@@ -10,6 +10,9 @@ A database from alpha-v8 or another development layout is rejected before
 Agents setup writes to it. Keep the original module backup, encryption key
 and matching alpha images for recovery. A new preview needs fresh Agents data.
 Disabling and re-enabling an existing preview reuses its saved configuration.
+Disabling the preview retains allocated TCP ports. Each NethVoice service
+requires a distinct port. Legacy installations can keep their existing port
+range and receive supplementary allocations when it has too few free ports.
 
 ## Architecture and ownership
 
