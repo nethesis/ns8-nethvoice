@@ -218,3 +218,36 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FreepbxAdminBrandingTest(unittest.TestCase):
+    def render(self, environment):
+        source = (ROOT / 'freepbx/freepbx_init.sh').read_text()
+        section = source[source.index('freepbx_admin_brand_name='):source.index('php /apply-instance-bindings.php ||')]
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory, 'db.php')
+            database.write_text('''<?php
+class Statement { public function __construct(private string $file) {}
+    public function execute(array $values) { file_put_contents($this->file, $values[':keyword'] . '=' . $values[':value'] . "\\n", FILE_APPEND); } }
+$db = new class(getenv('TEST_SETTINGS')) { public function __construct(private string $file) {}
+    public function prepare($sql) { return new Statement($this->file); } };
+''')
+            settings = Path(directory, 'settings')
+            section = section.replace('/etc/freepbx_db.conf', str(database))
+            env = {key: value for key, value in os.environ.items()
+                   if not key.startswith(('WIZARD_', 'BRAND_', 'LOGIN_', 'FAVICON_', 'FREEPBX_ADMIN_'))}
+            env.update(environment, TEST_SETTINGS=str(settings))
+            result = subprocess.run(['bash', '-eu', '-c', section], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return dict(line.split('=', 1) for line in settings.read_text().splitlines())
+
+    def test_custom_urls_are_written(self):
+        settings = self.render({'FREEPBX_ADMIN_LOGO_URL': 'https://example.test/logo.svg',
+                                'FREEPBX_ADMIN_FAVICON_URL': 'https://example.test/favicon.png'})
+        self.assertEqual(settings['BRAND_IMAGE_TANGO_LEFT'], 'https://example.test/logo.svg')
+        self.assertEqual(settings['BRAND_IMAGE_FAVICON'], 'https://example.test/favicon.png')
+
+    def test_empty_urls_restore_the_image_defaults(self):
+        settings = self.render({'FREEPBX_ADMIN_LOGO_URL': '', 'FREEPBX_ADMIN_FAVICON_URL': ''})
+        self.assertEqual(settings['BRAND_IMAGE_TANGO_LEFT'], 'brand/nethvoice.png')
+        self.assertEqual(settings['BRAND_IMAGE_FAVICON'], 'brand/nethvoice.ico')
