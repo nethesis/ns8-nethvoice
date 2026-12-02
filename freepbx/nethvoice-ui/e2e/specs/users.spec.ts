@@ -937,10 +937,10 @@ test.describe('users', () => {
 
     const toggle = drawer.getByRole('button', { name: /^(Select|Deselect) all Users$/ })
     await toggle.click()
-    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(3)
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveCount(3)
     await expect(toggle).toHaveAccessibleName('Deselect all Users')
     await toggle.click()
-    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveCount(0)
     await drawer.getByRole('button', { name: 'Assign' }).click()
     await expect(drawer.getByText('Choose at least one user')).toBeVisible()
 
@@ -1185,7 +1185,7 @@ test.describe('users', () => {
     const drawer = page.getByRole('dialog', { name: 'Advanced bulk actions' })
 
     await drawer.getByRole('button', { name: 'Select all Users' }).click()
-    await expect(drawer.getByRole('button', { name: /^Remove / })).toHaveText([
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveText([
       'Remove a.miller',
       'Remove c.davis',
     ])
@@ -1195,6 +1195,204 @@ test.describe('users', () => {
 
     await expect(page.getByText('Settings updated')).toBeVisible()
     expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`)[0].body).toEqual({ ringtime: '30' })
+  })
+
+  test('assigns a profile to the users of a group', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Assign profile' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Assign profile' })
+
+    await expect(drawer.getByRole('button', { name: 'Remove group from Users' })).toHaveCount(0)
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Backoffice', 'Sales', 'Support'])
+    await page.getByRole('menuitem', { name: 'Sales' }).click()
+
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveText([
+      'Remove a.miller',
+      'Remove c.davis',
+    ])
+    await expect(drawer.getByRole('status')).toHaveText('2 users of Sales have been added.')
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await page.getByRole('menuitem', { name: 'Support' }).click()
+    await expect(drawer.getByRole('status')).toHaveText('The user of Support is already selected.')
+    await drawer.getByRole('combobox', { name: 'Profile' }).click()
+    await drawer.getByRole('option', { name: 'Advanced' }).click()
+    await drawer.getByRole('button', { name: 'Assign' }).click()
+
+    await expect(page.getByText('Profile assigned')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`).map((call) => call.body)).toEqual([
+      { profile: 3 },
+    ])
+    expect(mockApi.calls.filter((call) => call.path.includes('/cti/profiles/users/'))).toEqual([])
+  })
+
+  test('adds only the members of a group that the action lists', async ({ page, mockApi }) => {
+    mockWrites(mockApi).on('GET', `${REST}/cti/users/groups/:id`, (request) => ({
+      json: (request.path.endsWith('/2') ? [12, 13] : [11]).map((userId) => ({
+        user_id: userId,
+        name: 'group',
+      })),
+    }))
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Assign profile' }).click()
+    let drawer = page.getByRole('dialog', { name: 'Assign profile' })
+
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await page.getByRole('menuitem', { name: 'Support' }).click()
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveText([
+      'Remove c.davis',
+      'Remove d.jones',
+    ])
+    await expect(drawer.getByRole('status')).toHaveText('2 users of Support have been added.')
+    await drawer.getByRole('button', { name: 'Cancel' }).click()
+    await page
+      .getByRole('dialog', { name: 'Unsaved changes' })
+      .getByRole('button', { name: 'Discard changes' })
+      .click()
+
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Set voicemail' }).click()
+    drawer = page.getByRole('dialog', { name: 'Set voicemail' })
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await page.getByRole('menuitem', { name: 'Support' }).click()
+
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveText([
+      'Remove c.davis',
+    ])
+    await expect(drawer.getByRole('status')).toHaveText(
+      "1 user of Support has been added. 1 user isn't listed.",
+    )
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Voicemail updated')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/voicemails`).map((call) => call.body)).toEqual([
+      { extension: '301', state: 'yes' },
+    ])
+  })
+
+  test('chooses the users of a group in the advanced bulk actions', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+      .on('GET', `${REST}/cti/users/groups/:id`, (request) => ({
+        json: (request.path.endsWith('/2') ? [12, 13] : [11, 12]).map((userId) => ({
+          user_id: userId,
+          name: 'group',
+        })),
+      }))
+      .on('GET', `${REST}/bulk/:exts`, {
+        json: {
+          displayname: null,
+          profile: 2,
+          callwaiting: false,
+          ringtime: '0',
+          callgroup: '1',
+          pickupgroup: '1',
+          noanswerdest: '',
+          busydest: '',
+          notreachabledest: '',
+          outboundcid: '',
+        },
+      })
+      .on('GET', `${REST}/destinations`, { json: {} })
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Advanced bulk actions' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Advanced bulk actions' })
+
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await page.getByRole('menuitem', { name: 'Support' }).click()
+    await expect(drawer.getByRole('status')).toHaveText(
+      "1 user of Support has been added. 1 user isn't listed.",
+    )
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await page.getByRole('menuitem', { name: 'Backoffice' }).click()
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveText([
+      'Remove c.davis',
+      'Remove a.miller',
+    ])
+    await expect(drawer.getByRole('status')).toHaveText('1 user of Backoffice has been added.')
+    await expect(drawer.getByLabel('Ring time (seconds)')).toHaveValue('0')
+    await drawer.getByLabel('Ring time (seconds)').fill('25')
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByText('Settings updated')).toBeVisible()
+    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`).map((call) => call.body)).toEqual([
+      { ringtime: '25' },
+    ])
+  })
+
+  test('adds and removes the users of a group with the keyboard', async ({ page, mockApi }) => {
+    mockWrites(mockApi)
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Set devices' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Set devices' })
+    const selectAll = drawer.getByRole('button', { name: 'Select all Users' })
+    const addGroup = drawer.getByRole('button', { name: 'Add group to Users' })
+    const ring = (element: Element) => getComputedStyle(element.lastElementChild!).boxShadow
+
+    await expect(drawer.getByRole('combobox', { name: 'Users' })).toBeFocused()
+    await selectAll.focus()
+    await page.keyboard.press('Tab')
+    await expect(addGroup).toBeFocused()
+    expect(await addGroup.evaluate(ring)).not.toBe('none')
+    await page.keyboard.press('Enter')
+    const buttonBox = await addGroup.boundingBox()
+    const menuBox = await page.getByRole('menu').boundingBox()
+    expect(menuBox!.y).toBeGreaterThanOrEqual(buttonBox!.y + buttonBox!.height)
+    expect(Math.abs(menuBox!.x - buttonBox!.x)).toBeLessThan(16)
+    await expect(page.getByRole('menuitem', { name: 'Backoffice' })).toHaveAttribute(
+      'data-headlessui-state',
+      'active',
+    )
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menuitem', { name: 'Sales' })).toHaveAttribute(
+      'data-headlessui-state',
+      'active',
+    )
+    await page.keyboard.press('Enter')
+    await expect(drawer.getByRole('status')).toHaveText('2 users of Sales have been added.')
+    await expect(addGroup).toBeFocused()
+
+    const removeGroup = drawer.getByRole('button', { name: 'Remove group from Users' })
+    await page.keyboard.press('Tab')
+    await expect(removeGroup).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem')).toHaveText(['Backoffice', 'Sales', 'Support'])
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0)
+    await expect(drawer.getByRole('heading', { name: 'Set devices' })).toBeVisible()
+    await expect(removeGroup).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(drawer.getByRole('status')).toHaveText('2 users of Sales have been removed.')
+    await expect(drawer.getByRole('button', { name: /^Remove [a-z]\./ })).toHaveCount(0)
+    await expect(removeGroup).toHaveCount(0)
+    await expect(addGroup).toBeFocused()
+  })
+
+  test('fits the group controls on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Assign profile' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Assign profile' })
+
+    await drawer.getByRole('button', { name: 'Add group to Users' }).click()
+    await page.getByRole('menuitem', { name: 'Sales' }).click()
+    await expect(drawer.getByRole('button', { name: 'Remove group from Users' })).toBeVisible()
+
+    const panel = drawer.locator('form')
+    const right = await panel.evaluate((element) => element.getBoundingClientRect().right)
+    for (const name of ['Select all Users', 'Add group to Users', 'Remove group from Users']) {
+      const box = await drawer.getByRole('button', { name }).boundingBox()
+      expect(box!.x + box!.width).toBeLessThanOrEqual(right)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
 
   test('shows only the errors and Close when no row can be imported', async ({ page, mockApi }) => {

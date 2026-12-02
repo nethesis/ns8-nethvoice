@@ -33,6 +33,7 @@ import {
 } from '@/lib/users/bulk'
 import { focusUnlessFocusedWithin } from '@/lib/common'
 import type { UsersDirectory } from '@/lib/users/directory'
+import { buildUserOptionGroups } from '@/lib/users/groupSelection'
 import {
   hasMainExtension,
   MAX_DEVICES_PER_USER,
@@ -125,6 +126,8 @@ const userOptions = computed<NeMultiselectComboboxOption[]>(() =>
     description: user.displayName,
   })),
 )
+
+const userGroups = computed(() => buildUserOptionGroups(directory.groups, users))
 
 const profileOptions = computed(() =>
   directory.profiles.map((profile) => ({ id: String(profile.id), label: profile.name })),
@@ -311,6 +314,7 @@ function discardChanges() {
         v-model="selectedUsers"
         :label="t('users.users')"
         :options="userOptions"
+        :groups="userGroups"
         :placeholder="t('users.choose_users')"
         :helper-text="action === 'profile' ? '' : t('users.voicemail_needs_extension')"
         :invalid-message="usersIssue"

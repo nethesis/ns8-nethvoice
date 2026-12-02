@@ -621,7 +621,16 @@
     "import_no_valid_rows_description": "Correggi gli errori nel file CSV e prova a caricarlo di nuovo.",
     "import_check_format": "Assicurati che il file rispetti il formato richiesto o {link}.",
     "download_template_file": "scarica il file modello",
-    "admin_access_full_access": "Amministratore"
+    "admin_access_full_access": "Amministratore",
+    "add_group": "Aggiungi gruppo",
+    "remove_group": "Rimuovi gruppo",
+    "add_group_to": "Aggiungi gruppo a {field}",
+    "remove_group_from": "Rimuovi gruppo da {field}",
+    "group_users_added": "{count} utente di {group} è stato aggiunto. | {count} utenti di {group} sono stati aggiunti.",
+    "group_users_already_selected": "L'utente di {group} è già selezionato. | Gli utenti di {group} sono già selezionati.",
+    "group_no_users_added": "Nessun utente di {group} è stato aggiunto.",
+    "group_users_not_listed": "{count} utente non è elencato. | {count} utenti non sono elencati.",
+    "group_users_removed": "{count} utente di {group} è stato rimosso. | {count} utenti di {group} sono stati rimossi."
   },
   "trunks": {
     "title": "Trunk",

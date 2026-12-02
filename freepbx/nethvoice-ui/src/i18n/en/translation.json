@@ -621,7 +621,16 @@
     "import_no_valid_rows_description": "Fix the errors in the CSV file and try uploading it again.",
     "import_check_format": "Ensure the file follows the required format or {link}.",
     "download_template_file": "download the template file",
-    "admin_access_full_access": "Administrator"
+    "admin_access_full_access": "Administrator",
+    "add_group": "Add group",
+    "remove_group": "Remove group",
+    "add_group_to": "Add group to {field}",
+    "remove_group_from": "Remove group from {field}",
+    "group_users_added": "{count} user of {group} has been added. | {count} users of {group} have been added.",
+    "group_users_already_selected": "The user of {group} is already selected. | The users of {group} are already selected.",
+    "group_no_users_added": "No user of {group} has been added.",
+    "group_users_not_listed": "{count} user isn't listed. | {count} users aren't listed.",
+    "group_users_removed": "{count} user of {group} has been removed. | {count} users of {group} have been removed."
   },
   "trunks": {
     "title": "Trunks",
