@@ -284,6 +284,14 @@ export const openCreateAnnouncementDrawer = () => {
   })
 }
 
+export const openCreateTtsAnnouncementDrawer = () => {
+  store.dispatch.sideDrawer.update({
+    isShown: true,
+    contentType: 'showTelephoneAnnouncement',
+    config: { isEdit: false, isTts: true },
+  })
+}
+
 export const openEditAnnouncementDrawer = (
   description: any,
   announcement_id: any,
