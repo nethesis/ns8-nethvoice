@@ -109,7 +109,11 @@ controller and Satellite's content-free playback observations at INFO. Enable
 `SATELLITE_LOG_LEVEL=INFO` only for the test window and restore the previous
 setting afterward. The report compares caller audio against the packaged
 question, scores speech in separate windows, and checks both Asterisk playback
-acknowledgements. The debug log records the first caller audio signal after a reason
+acknowledgements. If only one question is identified, it checks the expected
+repeat interval for ordered fragments from across the same packaged prompt.
+The report distinguishes full-waveform, speech and fragment matches. A
+successful prompt pair and a successful hangup are separate assertions.
+The debug log records the first caller audio signal after a reason
 request. On failure the runner preserves the pre-hangup SIP and tool state,
 then rereads the synthetic transcript after disconnect so the final speaker's
 words have time to reach storage. The report flags whether it observed runtime

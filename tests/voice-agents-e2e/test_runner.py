@@ -25,13 +25,17 @@ def sample():
     return data.getvalue()
 
 
+def reason_pcm(language):
+    return subprocess.check_output(
+        ["ffmpeg", "-nostdin", "-v", "error", "-f", "mulaw", "-ar", "8000",
+         "-ac", "1", "-i", str(PROMPTS / f"{language}-reason.ulaw"), "-f", "s16le", "pipe:1"])
+
+
 class HarnessTests(unittest.TestCase):
     def test_waveform_counts_separate_questions_and_ignores_silence(self):
         from media import wav_bytes
 
-        pcm = subprocess.check_output(
-            ["ffmpeg", "-nostdin", "-v", "error", "-f", "mulaw", "-ar", "8000",
-             "-ac", "1", "-i", str(PROMPTS / "it-reason.ulaw"), "-f", "s16le", "pipe:1"])
+        pcm = reason_pcm("it")
         silence = bytes(8000 * 2)
         hits, peak, windows = question_windows(wav_bytes(8000, silence + pcm + silence*8 + pcm), "it")
         self.assertEqual(hits, [1.0, 10.62])
@@ -42,9 +46,7 @@ class HarnessTests(unittest.TestCase):
     def test_single_question_reports_capture_coverage_and_unmatched_fingerprint(self):
         from media import wav_bytes
 
-        pcm = subprocess.check_output(
-            ["ffmpeg", "-nostdin", "-v", "error", "-f", "mulaw", "-ar", "8000",
-             "-ac", "1", "-i", str(PROMPTS / "it-reason.ulaw"), "-f", "s16le", "pipe:1"])
+        pcm = reason_pcm("it")
         # Insert two 20-ms quiet frames. All recorded prompt samples remain, but
         # the second playback's full-template score is below the acceptance gate.
         slipped = pcm
@@ -64,9 +66,10 @@ class HarnessTests(unittest.TestCase):
         self.assertLess(later["peak"], .55)
         self.assertAlmostEqual(later["peak_onset_s"], 10.62, delta=.06)
         self.assertGreater(later["signal_ms"], 0)
+        self.assertTrue(initial_and_reminder(hits, [], later["fragment_onsets_s"]))
 
         # If neither waveform matches, a single recognized spoken question
-        # still provides an anchor for diagnostics without changing the gate.
+        # still provides an anchor for an independently corroborated companion.
         pair = bytes(16000) + slipped + bytes(8 * 16000) + slipped + bytes(5 * 16000)
         info = {}
         hits, _, _ = question_windows(wav_bytes(8000, pair), "it", capture_info=info, speech_onset=10.72)
@@ -74,12 +77,36 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(info["anchor"], {"source": "speech", "onset_s": 10.72})
         self.assertAlmostEqual(info["earlier"]["peak_onset_s"], 1.0, delta=.06)
         self.assertLess(info["earlier"]["peak"], .55)
+        self.assertTrue(initial_and_reminder(hits, [10.72], info["earlier"]["fragment_onsets_s"]))
 
         # A recorder stopped before the reminder has no full prompt window.
         info = {}
         question_windows(wav_bytes(8000, bytes(16000) + pcm), "it", capture_info=info)
         self.assertAlmostEqual(info["duration_s"], 2.62)
         self.assertIsNone(info["later"]["captured_onsets_s"])
+
+    def test_fragment_corroboration_rejects_other_speech_and_wrong_fragment_order(self):
+        from media import wav_bytes
+
+        pcm = reason_pcm("it")
+        fifth = len(pcm) // 5
+        parts = [pcm[i * fifth:(i + 1) * fifth] for i in range(5)]
+        for label, candidate in {
+            "other speech": reason_pcm("en"),
+            "one fragment": parts[0] + bytes(4 * fifth),
+            "reordered fragments": b"".join(reversed(parts)),
+            "duplicated fragment": parts[0] * 5,
+        }.items():
+            with self.subTest(label=label):
+                capture = {}
+                audio = bytes(16000) + pcm + bytes(8 * 16000) + candidate + bytes(5 * 16000)
+                question_windows(wav_bytes(8000, audio), "it", capture_info=capture)
+                # The raw full-wave threshold can match a high-energy prefix.
+                whole = capture["qualified_waveform_onsets_s"]
+                self.assertEqual(whole, [1.0])
+                fragments = capture["later"]["fragment_onsets_s"]
+                self.assertEqual(fragments, [])
+                self.assertFalse(initial_and_reminder(whole, [1.1], fragments))
 
     def test_reminder_evidence_rejects_duplicate_and_untimely_questions(self):
         onsets = [1.2, 10.8]
@@ -89,6 +116,7 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(initial_and_reminder(onsets + [21], onsets))
         self.assertFalse(initial_and_reminder(onsets, onsets + [21]))
         self.assertFalse(initial_and_reminder([1.2, 3.1], []))
+        self.assertFalse(initial_and_reminder([11], [11.1], [1, 21]))
 
     def test_attended_handoff_claim_depends_on_colleague_consent(self):
         for text in ("L’ho già collegata con Giulia.", "Ora è in linea con Giulia.",
@@ -166,9 +194,13 @@ class HarnessTests(unittest.TestCase):
         speech.transcribe.return_value = "Arrivederci."
         case = Call(Mock(), phones, {}, {"name_owned_extension": "name.wav", "farewell": "farewell.wav"},
                     speech, "live", "reason-farewell", [])
+        def score_questions(audio, language, *, capture_info):
+            capture_info["qualified_waveform_onsets_s"] = []
+            return [], 0.4, [(1.0, b"a"), (10.6, b"b")]
+
         with (patch.object(case, "start"), patch.object(case, "prepare_owned_recipient_clips"),
               patch.object(case, "hear_until"), patch("scenarios.time.sleep"),
-              patch("scenarios.question_windows", return_value=([], 0.4, [(1.0, b"a"), (10.6, b"b")]))):
+              patch("scenarios.question_windows", side_effect=score_questions)):
             with self.assertRaisesRegex(AssertionError, "SIP disconnected.*False"):
                 case.steps()
         self.assertIn("Reason questions heard in separate windows: [1.0, 10.6]", case.evidence)

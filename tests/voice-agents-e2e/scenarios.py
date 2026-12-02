@@ -916,6 +916,7 @@ class Call:
                     if "SIP state timeout" not in str(error):
                         raise
                 disconnected = self.caller.status()["call"] == "DISCONNECTED"
+                farewell_evidence = len(self.evidence)
                 self.evidence.append(f"SIP disconnected within the farewell window: {disconnected}")
                 try:
                     goodbye_audio = self.caller.received(mark)
@@ -925,18 +926,24 @@ class Call:
                 hits, peak, windows = question_windows(question_audio, self.language, capture_info=self.reason_audio_info)
                 heard_questions = [onset for offset, audio in windows
                                    for onset in transcribed_questions(self.speech.greeting_words(audio), offset)]
-                if not hits and len(heard_questions) == 1:
+                whole_questions = self.reason_audio_info["qualified_waveform_onsets_s"]
+                if not whole_questions and len(heard_questions) == 1:
                     question_windows(question_audio, self.language, capture_info=self.reason_audio_info,
                                      speech_onset=heard_questions[0])
                 self.evidence.append(f"Fixed question waveform onsets: {hits}; peak correlation: {peak}")
+                if whole_questions != hits:
+                    self.evidence.append(f"Full-waveform onsets with evidence across the phrase: {whole_questions}")
                 self.evidence.append(f"Reason questions heard in separate windows: {heard_questions}")
+                fragments = [onset for side in ("earlier", "later")
+                             for onset in self.reason_audio_info.get(side, {}).get("fragment_onsets_s", [])]
+                self.evidence.append(f"Reason questions corroborated by ordered prompt fragments: {fragments}")
                 goodbye = self.speech.transcribe(goodbye_audio, self.language) if goodbye_audio else ""
                 heard = matches(goodbye, GOODBYE)
                 self.evidence.append(f"Caller heard a goodbye: {heard}")
                 invites = self.peer.status()["incoming"] - self.invites["colleague"]
                 self.evidence.append(f"Colleague INVITEs after the reason question: {invites}")
                 require(disconnected and heard and invites == 0,
-                        "Caller farewell observations: " + "; ".join(self.evidence[-5:]))
+                        "Caller farewell observations: " + "; ".join(self.evidence[farewell_evidence:]))
                 row = self.outcome("ended_by_agent")
                 events = self.lab.trace(row['run_id'], self.transport)['events']
                 require(any(e['event_type'] == 'tool_completed' and e.get('tool_id') == 'telephony.hangup'
@@ -949,7 +956,7 @@ class Call:
                 require(len(confirmed) == 2 and [phase for phase, _ in confirmed] == ["initial", "reminder"]
                         and 8 <= confirmed[1][1] - confirmed[0][1] <= 13,
                         "Expected one Asterisk-confirmed reminder after the eight-second wait")
-                require(initial_and_reminder(hits, heard_questions),
+                require(len(hits) <= 2 and initial_and_reminder(whole_questions, heard_questions, fragments),
                         "Caller did not hear exactly one reason question and one reminder")
         elif case.startswith(("attended", "chat", "voicemail")) or case == "restart-after-transfer":
             self.consultation()
