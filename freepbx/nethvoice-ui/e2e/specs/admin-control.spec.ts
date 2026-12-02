@@ -13,7 +13,7 @@ const GROUPS = {
   trunks: 'nethvoice3-trunks',
   routes: 'nethvoice3-routes',
   phones: 'nethvoice3-phones',
-  agents: 'nethvoice3-agents',
+  agents: 'nethvoice3-voiceagents',
   integrations: 'nethvoice3-integrations',
 }
 
@@ -415,7 +415,7 @@ test.describe('admin control', () => {
   test('grants the voice agents like the other sections', async ({ page, mockApi }) => {
     await page.goto('./admin-control')
     await expect(groupRow(page, 'agents')).toContainText('Voice agents')
-    await expect(groupRow(page, 'agents')).toContainText('nethvoice3-agents')
+    await expect(groupRow(page, 'agents')).toContainText('nethvoice3-voiceagents')
     await page.getByRole('button', { name: 'Grant access' }).click()
 
     const drawer = page.getByRole('dialog', { name: 'Grant access' })

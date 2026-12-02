@@ -301,7 +301,7 @@ class DomainAdmins
         if (in_array($this->prefix . '-admins', $names, true)) {
             return [DOMAIN_ADMINS_FULL_ACCESS, ...$readOnly];
         }
-        $sections = array_values(array_filter(NETHVOICE_SECTIONS, fn($section) => in_array($this->prefix . '-' . $section, $names, true)));
+        $sections = array_values(array_filter(NETHVOICE_SECTIONS, fn($section) => in_array($this->prefix . '-' . (USERS_ADMIN_SECTION_GROUP_SUFFIXES[$section] ?? $section), $names, true)));
         return $sections ? [...$sections, ...$readOnly] : [];
     }
 

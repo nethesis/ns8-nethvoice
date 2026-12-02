@@ -164,10 +164,12 @@ $tests['builtin privileged groups of the domain are protected'] = function () {
 };
 
 $tests['the voice agents group makes a section administrator, here and on other instances'] = function () {
-    $roles = usersAdminRoles([['group' => 'nethvoice3-agents', 'users' => ['alice']], ['group' => 'nethvoice2-agents', 'users' => ['bob']], ['group' => 'nethvoice3-readonly', 'users' => ['alice']]], 'nethvoice3');
-    check(usersAdminOwnGroups('nethvoice3')['agents'] === 'nethvoice3-agents', 'the voice agents group must belong to the instance');
+    $roles = usersAdminRoles([['group' => 'nethvoice3-voiceagents', 'users' => ['alice']], ['group' => 'nethvoice2-voiceagents', 'users' => ['bob']], ['group' => 'nethvoice3-readonly', 'users' => ['alice']]], 'nethvoice3');
+    check(usersAdminOwnGroups('nethvoice3')['agents'] === 'nethvoice3-voiceagents', 'the voice agents group must belong to the instance');
     check(usersAdminAccess($roles, 'alice') === 'sections' && usersAdminReadOnly($roles, 'alice') === true, 'a member of the voice agents group must be a section administrator');
     check(usersAdminAccess($roles, 'bob') === 'other_instance', 'the voice agents group of another instance must be recognized');
+    $callCenter = usersAdminRoles([['group' => 'nethvoice3-agents', 'users' => ['carol']]], 'nethvoice3');
+    check(usersAdminAccess($callCenter, 'carol') !== 'sections', 'a group named after call center agents must not grant the voice agents section');
 };
 
 $tests['the readonly group of the instance alone makes no administrator'] = function () {

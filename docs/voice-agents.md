@@ -21,7 +21,7 @@ The voice agents pages of the admin UI and the standalone Vue application at
 `/freepbx/rest/agents` enforces authorization, same-origin checks, identity-bound CSRF
 and optimistic revisions. Access follows the `agents` section of the administrator
 permissions: the superadmin, full access administrators (`<prefix>-admins`) and members
-of `<prefix>-agents` manage the agents; with `<prefix>-readonly` they only read them
+of `<prefix>-voiceagents` manage the agents; with `<prefix>-readonly` they only read them
 (GET requests and the activity search). API keys never reach `/agents`, whose changes
 need the CSRF token of a signed-in session. `rest/lib/agents/`
 owns configuration and publication in `asterisk`; FreePBX's Satellite module owns
