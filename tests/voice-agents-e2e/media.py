@@ -97,6 +97,19 @@ class MediaPhone:
 
         class EndpointWithPlayback(Endpoint):
             def feed(self, line):
+                # PJSUA 2.17 on_incoming_call logs the current dialog's remote_info
+                # in one record: account, media count, From, To. Ignore wire logs.
+                if "Incoming call for account" in line:
+                    self.invite_summary = "media"
+                    self.anonymous_invite = None
+                elif getattr(self, "invite_summary", None) == "media" and line.startswith("Media count:"):
+                    self.invite_summary = "from"
+                elif getattr(self, "invite_summary", None) == "from" and line.startswith("From:"):
+                    self.invite_summary = None
+                    self.anonymous_invite = bool(re.fullmatch(
+                        r'From:\s*(?:"?Anonymous"?\s*)?<?sips?:anonymous@[^>\s]+>?', line.strip(), re.I))
+                else:
+                    self.invite_summary = None
                 if self.config.get("trunk_ip") and "PJSUA state changed:" in line and "--> RUNNING" in line:
                     self.event("trunk-ready")
                 match = re.search(r"Call (\d+) (?:state changed to|is DISCONNECTED)", line)
@@ -188,7 +201,9 @@ class MediaPhone:
 
     def status(self):
         state = self.ep.snapshot()
-        return {k: state[k] for k in ("registration", "call", "incoming", "generation", "code")}
+        status = {k: state[k] for k in ("registration", "call", "incoming", "generation", "code")}
+        status["anonymous_invite"] = getattr(self.ep, "anonymous_invite", None)
+        return status
 
     def mark(self):
         if not self.capture.exists():

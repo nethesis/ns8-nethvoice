@@ -491,6 +491,7 @@ async def test_ari_receives_queued_transfer_events_before_disconnect_cleanup():
 async def test_ari_drains_full_queue_in_order_without_disconnect():
     from aiohttp import web
     from aiohttp.test_utils import TestServer
+    from diagnostics.media_load import measure
     from voice_agent.ari import AriController
 
     event_types = ['StasisStart', 'ChannelUserevent', 'StasisEnd']
@@ -530,6 +531,12 @@ async def test_ari_drains_full_queue_in_order_without_disconnect():
         await controller.start()
         try:
             await asyncio.wait_for(saturated.wait(), 2)
+            # Keep call control stalled while another bridge streams PCMU
+            # over both loopback media peers on this event loop.
+            sample = await measure(calls=1, seconds=3, stall_one=False)
+            peer, = sample['peers']
+            assert peer['input_frames'] > peer['synthetic_silence_frames']
+            assert peer['output_frames'] > 0 and not peer['failures']
             assert controller.connected and not received
             release.set()
             await asyncio.wait_for(drained.wait(), 2)

@@ -3,12 +3,12 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import wave
 from xml.etree import ElementTree as ET
 
 from cti import CLIENT, Colleague, CTIError
-from media import MediaError, pcm_window, speech_edges, wav_bytes
+from media import MediaError, MediaPhone, pcm_window, speech_edges, wav_bytes
 
 
 class MediaTests(unittest.TestCase):
@@ -28,6 +28,29 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(segment.getnframes(), 320)
             with self.assertRaises(MediaError):
                 wav_bytes(rate, b"")
+
+    def test_anonymity_uses_incoming_call_summary_only(self):
+        class Endpoint:
+            def __init__(self, config, workdir, label):
+                self.config = config
+
+            def feed(self, line):
+                pass
+
+        with tempfile.TemporaryDirectory() as workdir, patch.dict(
+                "sys.modules", {"sip_endpoint": Mock(Endpoint=Endpoint)}):
+            phone = MediaPhone({}, workdir, "colleague")
+            self.addCleanup(phone.capture_dir.cleanup)
+            for identity, expected in (('"Anonymous" <sip:anonymous@anonymous.invalid>', True),
+                                       ('"Olivia" <sip:anonymous@anonymous.invalid>', False)):
+                for line in ("Incoming call for account 0!", "Media count: 1 audio & 0 video & 0 text",
+                             "From: " + identity, "To: <sip:8000000@pbx.invalid>"):
+                    phone.ep.feed(line)
+                self.assertIs(phone.ep.anonymous_invite, expected)
+            for line in ("Incoming call for account 0!", "TX 400 bytes Response msg",
+                         "From: <sip:anonymous@anonymous.invalid>"):
+                phone.ep.feed(line)
+            self.assertIsNone(phone.ep.anonymous_invite)
 
     def test_cti_filters_sender_and_delayed_references(self):
         user = Colleague(dict(username="coll", host="pbx.test", password="synthetic", extension=123))

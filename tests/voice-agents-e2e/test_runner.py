@@ -13,7 +13,7 @@ from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
 from reason_audio import PROMPTS, initial_and_reminder, question_windows, transcribed_questions
 from run import claim_run, cleanup
-from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, GOODBYE, REFUSAL, Call, Phrase, matches, matrix
+from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, GOODBYE, PREMATURE_HANDOFF, REFUSAL, Call, Phrase, matches, matrix, refusal_onset_ms, withheld_identity_heard
 from speech import prepare, valid_wav
 
 
@@ -47,6 +47,58 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse(initial_and_reminder(onsets + [21], onsets))
         self.assertFalse(initial_and_reminder(onsets, onsets + [21]))
         self.assertFalse(initial_and_reminder([1.2, 3.1], []))
+
+    def test_attended_handoff_claim_depends_on_colleague_consent(self):
+        for text in ("L’ho già collegata con Giulia.", "Ora è in linea con Giulia.",
+                     "Il trasferimento è stato completato."):
+            self.assertTrue(matches(text, PREMATURE_HANDOFF))
+        for text in ("Verifico se Giulia è disponibile.", "Non l’ho trasferita.",
+                     "Il trasferimento è in corso."):
+            self.assertFalse(matches(text, PREMATURE_HANDOFF))
+
+    def test_farewell_summary_waits_for_last_buffered_caller_turn(self):
+        lab = Mock()
+        lab.trace.side_effect = [
+            {"events": []},
+            {"events": [{"event_type": "trace_finished", "phase": "cleanup"}]},
+            {"events": [{"event_type": "trace_finished", "phase": "cleanup"}]},
+        ]
+        lab.debug_summary.side_effect = [
+            {"synthetic_farewell_recognized": seen, "errors": []} for seen in [False, False, True]
+        ]
+        phones = {role: Mock(incoming=0) for role in ("caller", "colleague", "denied")}
+        case = Call(lab, phones, {}, {}, Mock(), "live", "reason-farewell", [])
+        runs = [{"run": "owned"}]
+        with patch("scenarios.time.sleep"):
+            case.final_reason_diagnostics(runs)
+        self.assertTrue(runs[0]["synthetic_transcription"]["synthetic_farewell_recognized"])
+        self.assertTrue(runs[0]["synthetic_transcription"]["cleanup_observed"])
+
+    def test_directory_answer_timing_excludes_progress_announcement(self):
+        words = [("verifico", .6), ("subito", 1.0), ("non", 3.2), ("risulta", 3.5)]
+        self.assertEqual(refusal_onset_ms(words, 1450), 1750)
+        self.assertIsNone(refusal_onset_ms(words[:2], 1450))
+
+    def test_withheld_identity_in_private_audio(self):
+        for text in ("Olivia è in attesa.", "Il numero è 889 234 567 890.",
+                     "otto otto nove due tre quattro cinque sei sette otto nove zero"):
+            self.assertTrue(withheld_identity_heard(text, "889234567890"))
+        self.assertFalse(withheld_identity_heard("Consegna del pianoforte.", "889234567890"))
+
+    def test_missing_reason_journal_preserves_run_and_phone_diagnostics(self):
+        phones = {role: Mock(incoming=0) for role in ("caller", "colleague", "denied")}
+        for phone in phones.values():
+            phone.status.return_value = {"call": "CONFIRMED", "incoming": 0}
+        lab = Mock()
+        lab.activity.return_value = [{"run_id": "owned", "outcome": "running"}]
+        lab.trace.return_value = {"events": []}
+        lab.reason_playback.side_effect = TimeoutError()
+        case = Call(lab, phones, {}, {}, Mock(), "live", "reason-split", [])
+        case.baseline, case.reason_since = set(), 0
+        observed = case.diagnostic()
+        self.assertEqual(observed["caller"]["sip"], "CONFIRMED")
+        self.assertEqual(observed["runs"][0]["run"], "owned")
+        self.assertEqual(observed["runs"][0]["playback_diagnostic_error"], "TimeoutError")
 
     def test_goodbye_requires_a_valediction(self):
         self.assertTrue(matches("Le auguro una buona serata.", GOODBYE))

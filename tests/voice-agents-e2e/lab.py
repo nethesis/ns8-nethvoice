@@ -205,6 +205,10 @@ for line in p.stdout.splitlines():
     if m and m[1] in ids:
         stamp = int(event['__REALTIME_TIMESTAMP']) / 1000000
         records.setdefault(m[1], {}).setdefault('reason', []).append([m[2], m[3], stamp])
+    m = re.search(r'Consultation reason input run=([a-f0-9-]+)', line)
+    if m and m[1] in ids:
+        records.setdefault(m[1], {}).setdefault('reason', []).append(
+            ['caller_input', 'detected', int(event['__REALTIME_TIMESTAMP']) / 1000000])
 print(json.dumps(records))
 """
         # The controller and PBX clocks need not agree to the second.

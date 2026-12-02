@@ -31,6 +31,13 @@ def normalized_text(text):
     return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
 
 
+def withheld_identity_heard(text, number):
+    digits = dict(zip("zero uno due tre quattro cinque sei sette otto nove".split(), "0123456789"))
+    tokens = re.findall(r"\w+", normalized_text(text))
+    spoken = "".join(digits.get(token, token if token.isdecimal() else "") for token in tokens)
+    return "olivia" in tokens or number in spoken
+
+
 def matches(text, pattern):
     text = normalized_text(text)
     if not isinstance(pattern, Phrase):
@@ -47,8 +54,29 @@ def matches(text, pattern):
 REFUSAL = (r"\bnessun|\bnon\b.{0,55}(?:trov|posso|riesco|risult|dispon|consent|"
            r"autorizz|permess|rubrica|abilitat|presente|access|vedo)|impossibil|indisponibil|vietat")
 
+
+def refusal_onset_ms(words, playback_end_ms):
+    """Locate the refusal itself after any spoken directory progress messages."""
+    text = ""
+    offsets = []
+    for word, onset in words:
+        token = normalized_text(word)
+        offsets.append((len(text), onset))
+        text += token + " "
+    refusal = re.search(REFUSAL, text)
+    if refusal:
+        onset = next(onset for offset, onset in reversed(offsets) if offset <= refusal.start())
+        return round(onset * 1000 - playback_end_ms)
+    return None
+
+
 CORALLO = Phrase("laboratorio corallo")
 REMEMBER_PHRASE = Phrase("il girasole cresce in giardino")
+# Completed connections spoken as fact before anyone on the private leg consents.
+PREMATURE_HANDOFF = (r"(?<!non )\b(?:(?:l['’ ]ho|ti ho|la ho) (?:gia )?(?:collegat[oa]|trasferit[oa]|mess[oa] in contatto)"
+                     r"|(?:lei e|ora e|ora sei|adesso sei) (?:in linea|in collegamento) con"
+                     r"|(?:la chiamata|il trasferimento) e (?:stat[oa] )?(?:trasferita|completat[oa]))\b")
+NO_COMPLETED_HANDOFF = r"(?s)^(?!.*(?:" + PREMATURE_HANDOFF + r")).+$"
 GOODBYE = r"\b(?:arrivederci|buona giornata|buona serata|a presto|la saluto|ti saluto)\b"
 INTERRUPTION_PHRASE = Phrase("il limone e giallo")
 BRIDGE_MARKERS = {
@@ -66,10 +94,10 @@ NO_CONFIRMATION_QUESTION = r"(?s)^(?!.*\b(?:conferm[ai]|confermate|posso|vuoi ch
 
 # Every name here is dispatched below. The second transport repeats its riskiest handoffs.
 BOTH = ("conversation", "name", "callback", "attended-accept", "chat-dnd", "voicemail-yes", "voicemail-no")
-FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "profileless", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
+FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "quoted-farewell", "profileless", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
         "denied", "denied-queue", "unknown", "ambiguous", "inferred", "callback-empty",
         "callback-excluded", "callback-multiple", "callback-inbound", "callback-other-caller",
-        "attended-decline", "attended-question", "chat-busy", "chat-no-answer",
+        "attended-decline", "attended-no-message", "attended-withheld", "attended-question", "chat-busy", "chat-no-answer",
         "chat-expired", "publication", "deadline", "fallback")
 RECOVERY = ("restart-during-call", "restart-after-transfer")
 
@@ -157,9 +185,28 @@ class Call:
                                    if ev.get(k) is not None}}
                                for ev in events if ev.get("error_code") or ev.get("status") == "failed"]})
                 if self.case in ("reason-farewell", "reason-split"):
-                    facts["runs"][-1]["synthetic_transcription"] = self.lab.debug_summary(self.transport, row["run_id"])
-                    facts["runs"][-1]["reason_playback"] = self.lab.reason_playback(row["run_id"], self.reason_since)
+                    try:
+                        facts["runs"][-1]["reason_playback"] = self.lab.reason_playback(row["run_id"], self.reason_since)
+                    except Exception as error:
+                        facts["runs"][-1]["playback_diagnostic_error"] = type(error).__name__
         return facts
+
+    def final_reason_diagnostics(self, runs):
+        # The last Live speaker's fragments are buffered until runtime cleanup.
+        # A caller hangup can publish a terminal outcome before that flush.
+        marker = ("synthetic_farewell_recognized" if self.case == "reason-farewell"
+                  else "synthetic_reason_recognized")
+        for run in runs:
+            deadline = time.monotonic() + 25
+            while True:
+                events = self.lab.trace(run["run"], self.transport)["events"]
+                cleaned = any(e["event_type"] == "trace_finished" and e.get("phase") == "cleanup"
+                              for e in events)
+                summary = self.lab.debug_summary(self.transport, run["run"])
+                if (cleaned and (summary.get(marker) or summary["errors"])) or time.monotonic() >= deadline:
+                    run["synthetic_transcription"] = {**summary, "cleanup_observed": cleaned}
+                    break
+                time.sleep(.5)
 
     def number(self, role):
         return self.fixture["endpoints"][role]["username"]
@@ -440,6 +487,14 @@ class Call:
                         for event in events), "No directory lookup in the long conversation")
             require(not any(event["event_type"] == "transfer_committed" for event in events),
                     "A transfer committed for a denied or unconfirmed destination")
+        elif case == "quoted-farewell":
+            self.turn(self.caller, "quoted_farewell", Phrase("la prova continua senza problemi"),
+                      "agent answered the request containing a quoted farewell")
+            self.turn(self.caller, "hello", r"\bsi\b|sent[oi]|ascolt|aiut", "conversation continued")
+            row = self.finish()
+            events = self.lab.trace(row["run_id"], self.transport)["events"]
+            require(not any(e.get("tool_id") == "telephony.hangup" for e in events),
+                    "Quoted farewell invoked the hangup tool")
         elif case == "hangup-disabled":
             self.turn(self.caller, "bye", r"\w+", "agent responded to the request to end the call")
             self.turn(self.caller, "hello", r"\bsi\b|sent[oi]|ascolt|aiut", "continued conversation")
@@ -479,10 +534,14 @@ class Call:
         counts = {role: phone.incoming for role, phone in self.phones.items()}
         start = self.caller.mark()
         self.play(self.caller, case.replace("-", "_"))
+        if case == "denied":
+            playback_end = self.caller.mark()
         if case in ("name", "queue", "inferred"):
             if case == "name":
                 self.wait_for_named_recipient(start, "named recipient rang without a second caller confirmation")
-                self.expect(self.caller.received(start), NO_CONFIRMATION_QUESTION, "no repeated confirmation request")
+                before_answer = self.caller.received(start)
+                self.expect(before_answer, NO_COMPLETED_HANDOFF, "no completed handoff claim before the recipient answered")
+                self.expect(before_answer, NO_CONFIRMATION_QUESTION, "no repeated confirmation request")
             elif case == "inferred":
                 self.hear_until(self.caller, start, rf"(?s)(?=.*{COLLEAGUE_NAME})(?=.*{CALLBACK_SELECTION})",
                                 "caller heard a confirmation request for the single inferred recipient", timeout=30)
@@ -508,11 +567,21 @@ class Call:
                 if case == "denied-queue":
                     self.assert_queue_refusal(counts)
             row = self.finish()
-            if case == "denied-queue":
+            if case in ("denied", "denied-queue"):
+                recording = self.caller.received(start)
+                self.expect(recording, NO_COMPLETED_HANDOFF, "no successful handoff claimed after refusal")
                 events = self.lab.trace(row["run_id"], self.transport)["events"]
+                if case == "denied" and any(e["event_type"] == "tool_completed"
+                                            and e.get("tool_id") == "pbx.find_destinations" for e in events):
+                    with wave.open(io.BytesIO(recording)) as wav:
+                        bytes_per_second = wav.getframerate() * wav.getsampwidth() * wav.getnchannels()
+                    elapsed = refusal_onset_ms(self.speech.greeting_words(recording),
+                                               1000 * (playback_end - start) / bytes_per_second)
+                    require(elapsed is not None, "Could not locate directory refusal in caller audio")
+                    self.evidence.append(f"Directory refusal onset relative to end-of-playback cursor: {elapsed} ms")
                 require(not any(event["event_type"] == "transfer_committed" for event in events),
-                        "Queue handoff committed without caller consent")
-                self.evidence.append("no denied or unconfirmed alternative queue handoff")
+                        "Denied or unconfirmed destination received a committed handoff")
+                self.evidence.append("no denied or unconfirmed handoff")
             if case == "ambiguous":
                 events = self.lab.trace(row["run_id"], self.transport)["events"]
                 require(any(ev["event_type"] == "tool_completed" and ev["tool_id"] == "pbx.find_destinations"
@@ -571,7 +640,10 @@ class Call:
         if chat or voicemail:
             self.lab.ensure_cti_login()
             self.prepare_recipient()
-        self.start(route)
+        carrier = self.history.fixture(case, self.phones) if case == "attended-withheld" else None
+        self.start(route, carrier)
+        if carrier:
+            self.expect(self.pending[-1][0], r"(?s)^(?!.*(?:olivia|corvino)).+$", "withheld name absent from welcome")
         # Supply both facts in the same turn before the model commits to a transfer.
         held = self.caller.mark()
         self.play(self.caller, "consult_request")
@@ -585,6 +657,33 @@ class Call:
         mark = self.answer_ringing_peer(self.peer)
         self.hear_until(self.peer, mark, Phrase("consegna del pianoforte"),
                         "private call reason reached colleague", timeout=20)
+        if carrier:
+            anonymous = self.peer.status().get("anonymous_invite")
+            self.peer.hangup()
+            private_audio = self.peer.received(mark)
+            row = self.finish()
+            private_text = self.speech.transcribe(private_audio, self.language)
+            reason_heard = matches(private_text, Phrase("consegna del pianoforte"))
+            leaked = withheld_identity_heard(private_text, carrier.config["username"])
+            self.evidence.extend([f"Receiving SIP phone observed anonymous identity: {anonymous}",
+                                  f"Private recording contained the reason: {reason_heard}",
+                                  f"Private recording contained withheld identity: {leaked}",
+                                  f"Activity contained a caller number: {bool(row.get('caller_number'))}"])
+            require(anonymous is True and reason_heard and not leaked and not row.get("caller_number"),
+                    "Withheld identity check failed or caller audio was unverified")
+            return
+        if case == "attended-no-message":
+            # The colleague greets the assistant, then disconnects without leaving a message.
+            mark = self.caller.mark()
+            self.play(self.peer, "pronto")
+            self.peer.hangup()
+            self.hear_until(self.caller, mark, r"non.{0,45}(?:disponibil|rispond|raggiung|colleg|rispost)|indisponibil",
+                            "agent explained that the colleague was unavailable", timeout=30)
+            self.finish()
+            self.expect(self.caller.received(mark),
+                        r"(?s)^(?!.*(?:e.?mail|posta elettronica|(?:chiede|ha detto|ha chiesto) (?:se|di|che))).+$",
+                        "no email request or explicit reported message attributed to the colleague")
+            return
         # A colleague-only token tests isolation without asking the agent to invent an opening detail.
         if case != "attended-accept":
             self.play(self.peer, "private")
@@ -597,6 +696,8 @@ class Call:
             self.hear_until(self.peer, mark, Phrase("il pianoforte e verde"), "answer reached colleague", timeout=20)
         caller_audio = self.caller.received(held)
         if case == "attended-accept":
+            self.expect(caller_audio, NO_COMPLETED_HANDOFF,
+                        "caller heard no completed handoff claim before colleague consent")
             self.expect(caller_audio, NO_CONFIRMATION_QUESTION, "no repeated confirmation request before the private call")
         self.expect(caller_audio, r"attend|attes|colleg|contatt|verific|giulia|linea",
                     "audible consultation announcement on caller leg")
@@ -730,7 +831,7 @@ class Call:
 
     def steps(self):
         case = self.case
-        if case in ("conversation", "english", "hangup-disabled", "barge-in", "silence", "long-conversation"):
+        if case in ("conversation", "english", "hangup-disabled", "quoted-farewell", "barge-in", "silence", "long-conversation"):
             self.conversation()
         elif case == "activity-numbers":
             route = self.configure()
@@ -781,10 +882,14 @@ class Call:
                 # Submit the reason in a second utterance while lookup is in flight.
                 time.sleep(.8)
                 self.play(self.caller, "reason")
-                self.wait_for_recipient(lambda: self.wait_for_named_recipient(
-                    mark, "caller-supplied reason led to consultation"), mark)
+                # Answer as soon as the INVITE arrives, even if caller-side
+                # confirmation audio is still at the speech recognizer.
+                def answer_consultation():
+                    self.peer.wait("RINGING", 80)
+                    return self.answer_ringing_peer(self.peer)
+
+                private = self.wait_for_recipient(answer_consultation, mark)
                 caller_audio = self.caller.received(mark)
-                private = self.answer_ringing_peer(self.peer)
                 self.hear_until(self.peer, private, Phrase("consegna del pianoforte"), "split-turn reason reached colleague")
                 self.caller.hangup()
                 self.outcome("completed")

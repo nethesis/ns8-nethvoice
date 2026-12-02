@@ -15,7 +15,10 @@ class HistoryError(RuntimeError):
 class CarrierPhone(RemotePhone):
     def dial(self, number):
         # Publication can reload dialplan between seeding history and this call.
-        self.history.route_inbound(str(number))
+        if self.config.get("withheld"):
+            number = self.history.withheld_route(str(number))
+        else:
+            self.history.route_inbound(str(number))
         super().dial(number)
 
 
@@ -59,16 +62,17 @@ class History:
         self.asterisk_port = int(bind[1])
         self.ready = True
 
-    def _extension(self, context_suffix, number, application):
+    def _extension(self, context_suffix, number, application, priority=1):
         if not re.fullmatch(r"\d{1,15}", number):
             raise HistoryError("invalid private fixture extension")
         context = self.name + context_suffix
         loaded = self.lab._cli(f"dialplan show {number}@{context}")
-        if application in loaded:
+        existing = re.search(rf"(?m)(?:^|\s){priority}\. ([^\n]+)", loaded)
+        if existing and existing[1].startswith(application):
             return
-        if "1. " in loaded:
+        if existing:
             raise HistoryError("unexpected application already owns fixture extension")
-        added = self.lab._cli(f"dialplan add extension {number},1,{application} into {context}")
+        added = self.lab._cli(f"dialplan add extension {number},{priority},{application} into {context}")
         if " added into " not in added:
             raise HistoryError("could not install exact private fixture extension")
 
@@ -81,13 +85,27 @@ class History:
             raise HistoryError("inbound trunk destination outside fixture")
         self._extension("-in", number, app)
 
-    def _peer(self, identity, latency_mode=None):
+    def withheld_route(self, number):
+        if number not in self.lab.state["routes"].values():
+            raise HistoryError("withheld call outside fixture")
+        private_did = "99" + number
+        # The carrier supplies synthetic identity, then the PBX withholds its
+        # presentation. Only this fixture trunk can reach the private context.
+        for priority, application in enumerate((
+                "Set(CALLERID(name)=Olivia)", "Set(CALLERID(name-pres)=prohib_not_screened)",
+                "Set(CALLERID(num-pres)=prohib_not_screened)", f"Goto(app-miscapps,{number},1)"), 1):
+            self._extension("-in", private_did, application, priority)
+        return private_did
+
+    def _peer(self, identity, latency_mode=None, *, withheld=False):
         if self.phone is not None:
             self.phone.close()
         ip, port = self.address()
         config = dict(latency_mode=latency_mode, username=identity, domain=f"127.0.0.1:{self.asterisk_port}", trunk_ip=ip, sip_port=port,
                       rtp_port=40000 + port % 2000 * 4, duration=300,
                       allowed_destinations=[*self.lab.state["routes"].values(), self.lab.state["extensions"]["colleague"]])
+        if withheld:
+            config.update(withheld=True, allowed_destinations=["99" + route for route in self.lab.state["routes"].values()])
         self.phone = CarrierPhone(self.lab.host, self.lab.module, config, self.lab.workdir, self.lab.state["owner"] + "-carrier", self.sip_helper)
         self.phone.history = self
         self.phone.start()
@@ -127,6 +145,8 @@ class History:
         self._ensure_trunk()
         # Fresh numeric caller ID for each invocation, also when a scenario is repeated.
         identity = "889" + str(secrets.randbelow(10**9)).zfill(9)
+        if case == "attended-withheld":
+            return self._peer(identity, withheld=True)
         if case == "anonymous":
             return self._peer("anonymous")
         self._peer(identity)

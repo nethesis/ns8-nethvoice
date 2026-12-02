@@ -7,6 +7,14 @@
     "text": "Mi sente ancora? Ripeta questa frase: la prova continua senza problemi.",
     "model": "aura-2-cesare-it"
   },
+  "pronto": {
+    "text": "Pronto?",
+    "model": "aura-2-cesare-it"
+  },
+  "quoted_farewell": {
+    "text": "Se qualcuno dice arrivederci, posso comunque restare in linea? Ripeta la frase: la prova continua senza problemi.",
+    "model": "aura-2-cesare-it"
+  },
   "name": {
     "text": "Mi passa Giulia Ferri, per favore?",
     "model": "aura-2-cesare-it"

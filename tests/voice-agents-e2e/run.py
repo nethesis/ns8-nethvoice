@@ -236,6 +236,12 @@ def main(argv=None):
                     if history.phone:
                         history.phone.hangup()
                     disconnect(phones)
+                    if case.case in ("reason-farewell", "reason-split") and row.get("observed"):
+                        try:
+                            case.final_reason_diagnostics(row["observed"].get("runs", []))
+                        except Exception as diagnostic_error:
+                            row["diagnostic_error"] = str(diagnostic_error)
+                        save_report(result, report)
                     for phone in phones.values():
                         phone.discard()
                     if history.phone:

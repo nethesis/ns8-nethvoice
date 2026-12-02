@@ -90,6 +90,8 @@ class LiveEmulator:
 class PrimaryLiveEmulator(LiveEmulator):
     def __init__(self):
         super().__init__()
+        self.started = asyncio.Event()
+        self.started.set()
         self.audio_received = []
         self.app.router.add_get('/v1/live/sessions', self.primary)
 
@@ -101,6 +103,7 @@ class PrimaryLiveEmulator(LiveEmulator):
             self.received.append(event)
             if event['type'] == 'session.start':
                 self.accepted.append({'session': event['session']})
+                await self.started.wait()
                 await self.ws.send_json({'type': 'session.started', 'session': {'id': 'live_test'}})
             elif event['type'] == 'session.input_audio.append':
                 self.audio_received.append((asyncio.get_running_loop().time(), base64.b64decode(event['audio'])))
@@ -388,34 +391,59 @@ async def test_live_runtime_uses_common_grants_and_confirmed_transfer_over_tcp()
 
 
 @pytest.mark.asyncio
-async def test_live_ws_ignores_caller_audio_until_the_provider_starts():
-    # Caller audio during a slow provider start would fill the bounded buffer.
-    runtime,storage,controller,_=fixtures()
-    storage.binding.return_value['api_key']='key'
-    storage.snapshot.return_value=snapshot('gpt-live-1')
-    emulator=PrimaryLiveEmulator();server=TestServer(emulator.app);await server.start_server()
-    from voice_agent.media import AudioBuffer
-    media=SimpleNamespace(input=AudioBuffer(),failed=asyncio.Event(),error=None,
-        enable_input=Mock(),stop_input=Mock(),write=AsyncMock(),flush=AsyncMock(),close=AsyncMock())
-    controller.connect_media_channel.return_value=media
-    input_at_start=[]
-    def factory(binding):
-        adapter=create_adapter(binding)
-        adapter.http_base=str(server.make_url('/v1/live/sessions')).rstrip('/')
-        adapter.ws_base=adapter.http_base.replace('http:','ws:')
-        start=adapter.start
-        async def slow_start(*args):
-            input_at_start.append(media.enable_input.called)
-            return await start(*args)
-        adapter.start=slow_start
-        return adapter
-    runtime.adapter_factory=factory
-    call=await admit(runtime)
-    try:
-        await eventually(lambda:call.media_connected)
-        assert input_at_start==[False]
-        media.enable_input.assert_called_once()
-    finally:
-        await runtime.finish(call,'completed')
-        await asyncio.gather(*list(runtime.tasks),return_exceptions=True)
-        await server.close()
+async def test_live_ws_ignores_caller_audio_until_the_provider_starts(monkeypatch):
+    from aiohttp import ClientSession, WSMsgType
+    from voice_agent.media import AsteriskWebSocketMedia, FRAME_BYTES, FRAME_SECONDS, MAX_AUDIO_BYTES
+
+    runtime, storage, controller, _ = fixtures()
+    runtime.adapter_factory = create_adapter
+    storage.binding.return_value['api_key'] = 'key'
+    storage.snapshot.return_value = snapshot('gpt-live-1')
+    emulator = PrimaryLiveEmulator()
+    connection = '00000000-0000-4000-8000-000000000001'
+    sockets, played = [], []
+
+    async def pbx(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        sockets.append(ws)
+        await ws.send_json({'event': 'MEDIA_START', 'channel_id': 'owned',
+                            'connection_id': connection, 'format': 'ulaw',
+                            'optimal_frame_size': FRAME_BYTES})
+        async for message in ws:
+            if message.type == WSMsgType.BINARY:
+                played.append(message.data)
+        return ws
+
+    emulator.app.router.add_get('/media/' + connection, pbx)
+    async with TestServer(emulator.app) as server, ClientSession() as session:
+        media = AsteriskWebSocketMedia('owned', connection)
+        await media.connect(session, str(server.make_url('')).rstrip('/'))
+        controller.connect_media_channel.return_value = media
+
+        emulator.started.clear()
+        monkeypatch.setattr(OpenAILiveAdapter, 'ws_base', str(server.make_url('/v1/live/sessions')))
+        call = await admit(runtime)
+        try:
+            await eventually(lambda: bool(emulator.accepted))
+            # Withhold the provider acknowledgement beyond the input buffer duration.
+            for _ in range(MAX_AUDIO_BYTES // FRAME_BYTES + 1):
+                await sockets[0].send_bytes(b'a' * FRAME_BYTES)
+                await asyncio.sleep(FRAME_SECONDS)
+            await sockets[0].send_json({'event': 'STATUS', 'queue_length': 1})
+            await eventually(lambda: media.queue_frames == 1 or media.failed.is_set())
+            assert not media.error and media.input_bytes == 0
+            emulator.started.set()
+            await eventually(lambda: call.media_connected)
+            caller_frame, welcome_frame = b'b' * FRAME_BYTES, b'c' * FRAME_BYTES
+            await sockets[0].send_bytes(caller_frame)
+            await eventually(lambda: any(frame == caller_frame for _, frame in emulator.audio_received))
+            await emulator.ws.send_json({'type': 'session.output_audio.delta',
+                                         'delta': base64.b64encode(welcome_frame).decode()})
+            await eventually(lambda: welcome_frame in played)
+            assert not call.terminal
+        finally:
+            emulator.started.set()
+            await runtime.finish(call, 'completed')
+            await asyncio.gather(*list(runtime.tasks), return_exceptions=True)
+            await media.close()
