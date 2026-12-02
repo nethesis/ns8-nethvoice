@@ -24,7 +24,7 @@ import {
   faTrash,
 } from '@fortawesome/free-solid-svg-icons'
 import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
-import type { Focusable } from '@/lib/common'
+import { editablePlaceholder, type Focusable } from '@/lib/common'
 import type { FieldIssues } from '@/lib/integrations/validation'
 import {
   gateIssueKey,
@@ -336,7 +336,9 @@ defineExpose({ expand, focusField })
             :ref="(element) => setFieldRef(gate.uid, 'name', element)"
             :model-value="gate.name"
             :label="t('integrations.name')"
-            :placeholder="t('integrations.video.gate_name_placeholder')"
+            :placeholder="
+              editablePlaceholder(readOnly, t('integrations.video.gate_name_placeholder'))
+            "
             :invalid-message="issueText(gateIssueKey(gate.uid, 'name'))"
             :disabled="disabled"
             :readonly="readOnly"
@@ -364,7 +366,7 @@ defineExpose({ expand, focusField })
             :ref="(element) => setFieldRef(gate.uid, 'code', element)"
             :model-value="gate.code"
             :label="t('integrations.video.dtmf_code')"
-            :placeholder="t('integrations.video.dtmf_placeholder')"
+            :placeholder="editablePlaceholder(readOnly, t('integrations.video.dtmf_placeholder'))"
             :helper-text="codeHelper(gate)"
             :invalid-message="issueText(gateIssueKey(gate.uid, 'code'))"
             :readonly="readOnly || isGateCodeLocked(gate, relays)"
@@ -393,7 +395,9 @@ defineExpose({ expand, focusField })
               :ref="(element) => setFieldRef(gate.uid, 'url', element)"
               :model-value="gate.url"
               :label="t('integrations.url')"
-              :placeholder="t('integrations.video.gate_url_placeholder')"
+              :placeholder="
+                editablePlaceholder(readOnly, t('integrations.video.gate_url_placeholder'))
+              "
               :helper-text="t('integrations.video.gate_url_helper')"
               :invalid-message="issueText(gateIssueKey(gate.uid, 'url'))"
               :disabled="disabled"
@@ -404,7 +408,9 @@ defineExpose({ expand, focusField })
               :ref="(element) => setFieldRef(gate.uid, 'username', element)"
               :model-value="gate.username"
               :label="t('integrations.video.username')"
-              :placeholder="t('integrations.video.username_placeholder')"
+              :placeholder="
+                editablePlaceholder(readOnly, t('integrations.video.username_placeholder'))
+              "
               :helper-text="usernameHelper(gate)"
               :invalid-message="issueText(gateIssueKey(gate.uid, 'username'))"
               :disabled="disabled"

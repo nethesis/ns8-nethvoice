@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { DEFAULTS, mockStoredDefaults, REST, TANCREDI } from './phones-data'
 
 test.describe('physical phones: settings', () => {
@@ -176,11 +177,12 @@ test.describe('physical phones: settings', () => {
     await page.goto('./phones/settings')
 
     await expect(page.getByTestId('read-only-notice')).toBeVisible()
-    await expect(page.getByRole('combobox', { name: 'Phone language' })).toHaveValue('Italiano')
-    await expect(page.getByRole('combobox', { name: 'Phone language' })).toBeDisabled()
-    await expect(page.getByRole('combobox', { name: 'Tone region' })).toBeDisabled()
-    await expect(page.getByRole('radio', { name: 'Every day' })).toBeChecked()
-    await expect(page.getByRole('radio', { name: 'Every day' })).toBeDisabled()
+    await expect(page.getByRole('textbox', { name: 'Phone language' })).toHaveValue('Italiano')
+    await expect(page.getByRole('textbox', { name: 'Tone region' })).toHaveValue('Italy')
+    await expect(page.getByRole('textbox', { name: 'Provisioning schedule' })).toHaveValue(
+      'Every day',
+    )
+    await expectReadableDetails(page, page.locator('form'))
     await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Change admin password' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Change user password' })).toHaveCount(0)

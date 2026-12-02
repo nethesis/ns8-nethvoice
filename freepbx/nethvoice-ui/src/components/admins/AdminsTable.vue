@@ -147,7 +147,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
             <span class="flex min-w-0 flex-wrap items-center gap-2">
               <span
                 :class="[
-                  'wrap-anywhere',
+                  'wrap-break-word',
                   admin.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral',
                 ]"
               >
@@ -160,7 +160,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
                 :data-testid="`admin-disabled-${admin.username}`"
               />
             </span>
-            <span v-if="admin.displayName" class="text-secondary-neutral text-sm wrap-anywhere">
+            <span v-if="admin.displayName" class="text-secondary-neutral text-sm wrap-break-word">
               {{ admin.username }}
             </span>
           </div>

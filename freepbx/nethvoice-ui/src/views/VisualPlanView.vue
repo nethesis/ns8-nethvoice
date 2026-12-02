@@ -163,7 +163,19 @@ function goBack() {
 
 <template>
   <div class="h-full">
-    <div v-if="loadError && !reloading" class="space-y-6 p-6">
+    <div v-if="!isSuperadmin && routeKey === null" class="p-6">
+      <NeEmptyState
+        :title="t('visual_plan.create_not_allowed')"
+        :description="t('visual_plan.create_not_allowed_description')"
+        :icon="faPhoneVolume"
+        data-testid="visual-plan-create-not-allowed"
+      >
+        <NeButton kind="secondary" @click="goBack">{{
+          t('visual_plan.go_to_inbound_routes')
+        }}</NeButton>
+      </NeEmptyState>
+    </div>
+    <div v-else-if="loadError && !reloading" class="space-y-6 p-6">
       <NeButton kind="tertiary" size="sm" @click="goBack">
         <template #prefix>
           <FontAwesomeIcon :icon="faArrowLeft" aria-hidden="true" />

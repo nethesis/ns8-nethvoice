@@ -275,7 +275,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
                   </template>
                   {{ t('common.details') }}
                   <span class="sr-only">
-                    {{ t('routes.edit_route_in_visual_plan', { name: getDisplayName(item) }) }}
+                    {{ t('routes.details_route_in_visual_plan', { name: getDisplayName(item) }) }}
                   </span>
                 </NeButton>
                 <NeDropdown

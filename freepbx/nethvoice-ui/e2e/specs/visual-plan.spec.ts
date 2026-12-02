@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
 
 const REST = '/freepbx/rest'
@@ -688,6 +689,38 @@ test.describe('visual plan', () => {
     await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await expect(page.getByRole('complementary', { name: 'Items' })).toHaveCount(0)
     await expect(page.getByText('Read-only access')).toBeVisible()
+  })
+
+  test('shows the values of an item read only under a single notice', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['routes'])
+    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.locator('.vue-flow').getByText('Main menu').click()
+    const inspector = page.getByRole('complementary', { name: 'Properties' })
+
+    await expect(inspector.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
+      'Main menu',
+    )
+    await expect(page.getByText('Read-only access', { exact: true })).toHaveCount(1)
+    await expectReadableDetails(page, inspector)
+    await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Close', exact: true }).last().click()
+    await expect(page).toHaveURL(/\/routes\/inbound$/)
+  })
+
+  test('does not open the editor to create a route without the superadmin permission', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['routes'])
+    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    await page.goto('./routes/visual-plan')
+
+    await expect(page.getByText("You can't create inbound routes")).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Create inbound route' })).toHaveCount(0)
+    await expect(page.locator('.vue-flow')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Go to Inbound routes' }).click()
+    await expect(page).toHaveURL(/\/routes\/inbound$/)
   })
 
   test('shows when the route does not exist', async ({ page }) => {

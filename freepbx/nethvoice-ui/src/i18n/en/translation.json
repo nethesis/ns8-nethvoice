@@ -826,7 +826,8 @@
       "not_allowed": "Only users with access to the Trunks section can call through a trunk"
     },
     "voip_trunks": "VoIP trunks",
-    "physical_trunks": "Physical trunks"
+    "physical_trunks": "Physical trunks",
+    "filter_placeholder": "Filter trunks"
   },
   "routes": {
     "title": "Routes",
@@ -943,7 +944,8 @@
     "name": "Name",
     "try_changing_filters": "Try changing your search filters.",
     "outbound_routes": "Outbound routes",
-    "outbound_description": "List of outbound routes, which send outgoing calls through the trunks in order of priority."
+    "outbound_description": "List of outbound routes, which send outgoing calls through the trunks in order of priority.",
+    "details_route_in_visual_plan": "of route {name} in the Visual Plan"
   },
   "phones": {
     "title": "Devices",
@@ -1989,7 +1991,8 @@
       "cannot_copy_description": "The browser did not allow copying. Copy the key shown above, then close.",
       "key_created_warning_title": "You won't see this key again",
       "key_created_warning_description": "For security, the full key is shown only once. If you lose it, revoke it and create a new one.",
-      "write_not_allowed": "Your access is read-only, so you can create only read-only keys"
+      "write_not_allowed": "Your access is read-only, so you can create only read-only keys",
+      "revoked_on": "Revoked on {date}"
     },
     "title": "Settings",
     "description": "General settings of the PBX, which apply to the whole system.",
@@ -3096,7 +3099,7 @@
     "cannot_load": "Cannot load call flow",
     "go_to_inbound_routes": "Go to Inbound routes",
     "read_only_title": "Read-only access",
-    "read_only_description": "You can view this call flow and simulate calls. Only administrators can change it.",
+    "read_only_description": "You can view this call flow and simulate calls. Only the superadmin can change it.",
     "issues_list": "Issues",
     "errors_to_fix": "Fix {count} item before saving | Fix {count} items before saving",
     "layout_saved": "Layout saved",
@@ -3133,7 +3136,9 @@
     "shared_with": "Also used by inbound route {routes}. Changes apply there too. | Also used by inbound routes {routes}. Changes apply there too.",
     "show_errors": "Show errors",
     "show_warnings": "Show warnings",
-    "save_unavailable_description": "Some data could not be loaded. Reload it, then save again."
+    "save_unavailable_description": "Some data could not be loaded. Reload it, then save again.",
+    "create_not_allowed": "You can't create inbound routes",
+    "create_not_allowed_description": "Only the superadmin can create inbound routes. You can view the call flow of the existing routes."
   },
   "delete_object_modal": {
     "type_to_confirm": "Type '{confirmationText}' to confirm",

@@ -7,9 +7,10 @@
 import { useI18n } from 'vue-i18n'
 import { useEventListener } from '@vueuse/core'
 import { NeCombobox, NeListbox, type NeComboboxOption } from '@nethesis/vue-components'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 
 // A fixed list of choices uses a listbox; a long list to search in (`searchable`) a combobox.
-defineProps<{
+const props = defineProps<{
   label?: string
   options: NeComboboxOption[]
   helperText?: string
@@ -19,6 +20,7 @@ defineProps<{
   optionsWidth?: string
   placeholder?: string
   searchable?: boolean
+  readOnly?: boolean
 }>()
 
 const model = defineModel<string>({ required: true })
@@ -55,8 +57,14 @@ function select(value: string) {
 </script>
 
 <template>
+  <ReadOnlyField
+    v-if="readOnly"
+    :value="props.options.find((option) => option.id === model)?.label ?? model"
+    :label="label ?? ''"
+    :helper-text="helperText ?? ''"
+  />
   <NeCombobox
-    v-if="searchable"
+    v-else-if="searchable"
     :model-value="model"
     :label="label"
     :options="options"

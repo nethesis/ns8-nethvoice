@@ -46,7 +46,7 @@ import {
 import { getFxsUserOptions, FXS_USERS_KEY } from '@/lib/trunks/fxsUsers'
 import { TRUNKS_KEY } from '@/lib/trunks/trunks'
 import { TRUNKS_LIVE_STATE_KEY } from '@/lib/trunks/liveState'
-import { focusUnlessFocusedWithin, type Focusable } from '@/lib/common'
+import { editablePlaceholder, focusUnlessFocusedWithin, type Focusable } from '@/lib/common'
 import { useFxsUsers, useGatewayModels, useHostNetworks } from '@/queries/trunks/gateways'
 import { useFocusReturn } from '@/composables/useFocusReturn'
 import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
@@ -504,7 +504,7 @@ function discardChanges() {
           ref="macAddressRef"
           v-model="form.macAddress"
           :label="t('trunks.physical.mac_address')"
-          :placeholder="t('trunks.physical.mac_address_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.physical.mac_address_placeholder'))"
           :invalid-message="issue('macAddress')"
           :disabled="saving"
           :readonly="readOnly"
@@ -515,7 +515,7 @@ function discardChanges() {
           v-model="form.ipAddress"
           :label="t('trunks.physical.ip_address')"
           :helper-text="t('trunks.physical.ip_address_helper')"
-          :placeholder="t('trunks.physical.ip_address_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.physical.ip_address_placeholder'))"
           :invalid-message="issue('ipAddress')"
           :disabled="saving"
           :readonly="readOnly"
@@ -525,7 +525,7 @@ function discardChanges() {
           ref="netmaskRef"
           v-model="form.netmask"
           :label="t('trunks.physical.netmask')"
-          :placeholder="t('trunks.physical.netmask_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.physical.netmask_placeholder'))"
           :invalid-message="issue('netmask')"
           :disabled="saving"
           :readonly="readOnly"
@@ -535,7 +535,9 @@ function discardChanges() {
           ref="networkGatewayRef"
           v-model="form.networkGateway"
           :label="t('trunks.physical.network_gateway')"
-          :placeholder="t('trunks.physical.network_gateway_placeholder')"
+          :placeholder="
+            editablePlaceholder(readOnly, t('trunks.physical.network_gateway_placeholder'))
+          "
           :invalid-message="issue('networkGateway')"
           :disabled="saving"
           :readonly="readOnly"
@@ -546,7 +548,7 @@ function discardChanges() {
           v-model="form.pbxAddress"
           :label="t('trunks.physical.pbx_address')"
           :helper-text="t('trunks.physical.pbx_address_helper')"
-          :placeholder="t('trunks.physical.pbx_address_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('trunks.physical.pbx_address_placeholder'))"
           :invalid-message="issue('pbxAddress')"
           :disabled="saving"
           :readonly="readOnly"

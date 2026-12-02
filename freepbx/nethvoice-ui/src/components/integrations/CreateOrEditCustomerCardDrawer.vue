@@ -62,6 +62,7 @@ import { usePermissions } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useThemeStore } from '@/stores/theme'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import { editablePlaceholder } from '@/lib/common'
 
 const {
   isShown = false,
@@ -400,7 +401,9 @@ function save() {
           ref="nameRef"
           v-model="form.name"
           :label="t('integrations.name')"
-          :placeholder="t('integrations.cards.card_name_placeholder')"
+          :placeholder="
+            editablePlaceholder(readOnly, t('integrations.cards.card_name_placeholder'))
+          "
           :helper-text="
             t('integrations.cards.card_name_helper', {
               cti: runtimeConfigStore.config.ctiProductName,
@@ -489,9 +492,12 @@ function save() {
           :rows="7"
           class="[&_textarea]:font-mono"
           :placeholder="
-            t('integrations.cards.query_placeholder', {
-              query: `SELECT * FROM contacts WHERE phone LIKE '%${CALLER_NUMBER_PLACEHOLDER}'`,
-            })
+            editablePlaceholder(
+              readOnly,
+              t('integrations.cards.query_placeholder', {
+                query: `SELECT * FROM contacts WHERE phone LIKE '%${CALLER_NUMBER_PLACEHOLDER}'`,
+              }),
+            )
           "
           :helper-text="
             queryLocked && !readOnly

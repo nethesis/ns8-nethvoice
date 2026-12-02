@@ -152,7 +152,8 @@ const updateEntry = (entryId: string, value: string) => {
         :model-value="entry.value"
         :label="isIvr ? t('visual_plan.fields.digit') : t('visual_plan.fields.condition')"
         :invalid-message="entryError(entry.id)"
-        :disabled="store.readOnly"
+        :disabled="store.readOnly && !store.viewOnly"
+        :readonly="store.viewOnly"
         class="w-20 shrink-0 [&_label]:sr-only"
         @update:model-value="updateEntry(entry.id, $event)"
       />
@@ -161,7 +162,8 @@ const updateEntry = (entryId: string, value: string) => {
         :label="t('visual_plan.fields.goes_to')"
         :options="targetOptions"
         :invalid-message="outputError(entryOutputId(entry))"
-        :disabled="store.readOnly"
+        :disabled="store.readOnly && !store.viewOnly"
+        :read-only="store.viewOnly"
         searchable
         class="min-w-0 flex-1 [&_label]:sr-only"
         options-width="22rem"
@@ -202,7 +204,8 @@ const updateEntry = (entryId: string, value: string) => {
       :label="fieldLabel(output)"
       :options="targetOptions"
       :invalid-message="outputError(output.id)"
-      :disabled="store.readOnly"
+      :disabled="store.readOnly && !store.viewOnly"
+      :read-only="store.viewOnly"
       searchable
       options-width="22rem"
       @update:model-value="setTarget(output.id, $event)"

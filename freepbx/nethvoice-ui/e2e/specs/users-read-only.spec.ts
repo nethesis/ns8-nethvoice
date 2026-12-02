@@ -3,7 +3,7 @@
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
-import { mockUserPhonesApi, mockUsersApi } from './users-data'
+import { ACCOUNTS, mockUserPhonesApi, mockUsersApi } from './users-data'
 
 test.describe('users for a read-only administrator', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
@@ -63,6 +63,33 @@ test.describe('users for a read-only administrator', () => {
     await expectReadableDetails(page, drawer)
     await drawer.getByRole('button', { name: 'Close', exact: true }).last().click()
     await expect(drawer).toBeHidden()
+  })
+
+  test('shows the name and the email of an administrator account as readable values', async ({
+    page,
+    mockApi,
+  }) => {
+    mockUsersApi(mockApi, {
+      accounts: ACCOUNTS.map((account) =>
+        account.username === 'a.miller'
+          ? { ...account, mail: '', admin_access: 'sections' }
+          : account,
+      ),
+    })
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Details a.miller' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Details of a.miller' })
+    for (const name of ['First name', 'Last name', 'Email']) {
+      await expect(drawer.getByRole('textbox', { name, exact: true })).toBeEnabled()
+      await expect(drawer.getByRole('textbox', { name, exact: true })).not.toBeEditable()
+    }
+    await expect(drawer.getByRole('textbox', { name: 'Email', exact: true })).toHaveValue('')
+    await expect(drawer.getByRole('textbox', { name: 'Email', exact: true })).not.toHaveAttribute(
+      'placeholder',
+      /./,
+    )
+    await expectReadableDetails(page, drawer)
   })
 
   test('shows the empty state without the create and import buttons', async ({ page, mockApi }) => {

@@ -86,6 +86,7 @@ import { PORT_RANGE, type FieldIssues } from '@/lib/integrations/validation'
 import { usePhonebookFields } from '@/queries/integrations/phonebookSources'
 import { usePermissions } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { editablePlaceholder } from '@/lib/common'
 
 type ReadError = { title: string; description: string; details: string }
 
@@ -863,7 +864,7 @@ function discardChanges() {
           ref="nameRef"
           v-model="form.name"
           :label="t('integrations.name')"
-          :placeholder="t('integrations.phonebook.name_placeholder')"
+          :placeholder="editablePlaceholder(readOnly, t('integrations.phonebook.name_placeholder'))"
           :helper-text="t('integrations.phonebook.name_helper')"
           :invalid-message="issues.name ? t(issues.name, { max: PHONEBOOK_TEXT_MAX_LENGTH }) : ''"
           :disabled="busy"
@@ -894,7 +895,9 @@ function discardChanges() {
             ref="databaseRef"
             v-model="form.database"
             :label="t('integrations.phonebook.database_name')"
-            :placeholder="t('integrations.cards.database_name_placeholder')"
+            :placeholder="
+              editablePlaceholder(readOnly, t('integrations.cards.database_name_placeholder'))
+            "
             :invalid-message="issues.database ? t(issues.database) : ''"
             :disabled="busy"
             :readonly="readOnly"
@@ -904,7 +907,9 @@ function discardChanges() {
             ref="hostRef"
             v-model="form.host"
             :label="t('integrations.cards.database_address')"
-            :placeholder="t('integrations.cards.database_address_placeholder')"
+            :placeholder="
+              editablePlaceholder(readOnly, t('integrations.cards.database_address_placeholder'))
+            "
             :helper-text="t('integrations.cards.database_address_helper')"
             :invalid-message="issues.host ? t(issues.host) : ''"
             :disabled="busy"
@@ -915,7 +920,12 @@ function discardChanges() {
             ref="portRef"
             v-model="form.port"
             :label="t('integrations.port')"
-            :placeholder="t('integrations.cards.database_port_placeholder', { port: defaultPort })"
+            :placeholder="
+              editablePlaceholder(
+                readOnly,
+                t('integrations.cards.database_port_placeholder', { port: defaultPort }),
+              )
+            "
             :helper-text="
               readOnly
                 ? ''
@@ -961,7 +971,9 @@ function discardChanges() {
             ref="urlRef"
             v-model="form.url"
             :label="t('integrations.url')"
-            :placeholder="t('integrations.phonebook.csv_url_placeholder')"
+            :placeholder="
+              editablePlaceholder(readOnly, t('integrations.phonebook.csv_url_placeholder'))
+            "
             :helper-text="t('integrations.phonebook.csv_url_helper')"
             :invalid-message="issues.url ? t(issues.url) : ''"
             :disabled="busy"
@@ -984,7 +996,9 @@ function discardChanges() {
             ref="urlRef"
             v-model="form.url"
             :label="t('integrations.url')"
-            :placeholder="t('integrations.phonebook.infinity_url_placeholder')"
+            :placeholder="
+              editablePlaceholder(readOnly, t('integrations.phonebook.infinity_url_placeholder'))
+            "
             :helper-text="t('integrations.phonebook.infinity_url_helper')"
             :invalid-message="issues.url ? t(issues.url) : ''"
             :disabled="busy"

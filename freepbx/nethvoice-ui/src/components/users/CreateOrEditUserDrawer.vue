@@ -28,7 +28,7 @@ import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import UserPhonesField from '@/components/users/UserPhonesField.vue'
 import { isApiError } from '@/lib/api/errors'
 import { PHONES_KEY } from '@/lib/phones/phones'
-import { focusUnlessFocusedWithin } from '@/lib/common'
+import { editablePlaceholder, focusUnlessFocusedWithin } from '@/lib/common'
 import {
   EmailSchema,
   getAccountChanges,
@@ -926,7 +926,7 @@ const extensionChangeWarning = computed(
             v-model="name"
             :label="t('users.name')"
             :invalid-message="issue('name')"
-            :disabled="saving || identityLocked"
+            :disabled="!readOnly && (saving || identityLocked)"
             :readonly="readOnly"
           />
           <NeTextInput
@@ -934,7 +934,7 @@ const extensionChangeWarning = computed(
             v-model="surname"
             :label="t('users.surname')"
             :invalid-message="issue('surname')"
-            :disabled="saving || identityLocked"
+            :disabled="!readOnly && (saving || identityLocked)"
             :readonly="readOnly"
             :optional="!readOnly"
             :optional-label="t('common.optional')"
@@ -944,11 +944,11 @@ const extensionChangeWarning = computed(
             v-model="email"
             type="email"
             :label="t('users.email')"
-            :placeholder="t('users.email_placeholder')"
+            :placeholder="editablePlaceholder(readOnly, t('users.email_placeholder'))"
             :invalid-message="issue('email')"
             :optional="!readOnly"
             :optional-label="t('common.optional')"
-            :disabled="saving || identityLocked"
+            :disabled="!readOnly && (saving || identityLocked)"
             :readonly="readOnly"
             autocomplete="off"
           />
@@ -1026,7 +1026,7 @@ const extensionChangeWarning = computed(
             ref="extensionRef"
             v-model.trim="extension"
             :label="t('users.extension')"
-            :placeholder="t('users.extension_placeholder')"
+            :placeholder="editablePlaceholder(readOnly, t('users.extension_placeholder'))"
             :helper-text="t('users.extension_helper')"
             :invalid-message="issue('extension')"
             :optional="(isSetup || !isEdit) && !readOnly"

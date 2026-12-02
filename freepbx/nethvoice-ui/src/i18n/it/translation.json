@@ -826,7 +826,8 @@
       "not_allowed": "Solo gli utenti con accesso alla sezione Trunk possono chiamare tramite un trunk"
     },
     "voip_trunks": "Trunk VoIP",
-    "physical_trunks": "Trunk fisici"
+    "physical_trunks": "Trunk fisici",
+    "filter_placeholder": "Filtra trunk"
   },
   "routes": {
     "title": "Rotte",
@@ -943,7 +944,8 @@
     "name": "Nome",
     "try_changing_filters": "Prova a cambiare i filtri di ricerca.",
     "outbound_routes": "Rotte in uscita",
-    "outbound_description": "Elenco delle rotte in uscita, che instradano le chiamate in uscita attraverso i trunk in ordine di priorità."
+    "outbound_description": "Elenco delle rotte in uscita, che instradano le chiamate in uscita attraverso i trunk in ordine di priorità.",
+    "details_route_in_visual_plan": "della rotta {name} nel Visual Plan"
   },
   "phones": {
     "title": "Telefoni fisici",
@@ -1989,7 +1991,8 @@
       "cannot_copy_description": "Il browser non ha consentito la copia. Copia la key mostrata sopra, poi chiudi.",
       "key_created_warning_title": "Non vedrai più questa key",
       "key_created_warning_description": "Per sicurezza, la key completa viene mostrata una sola volta. Se la perdi, revocala e creane una nuova.",
-      "write_not_allowed": "Il tuo accesso è in sola lettura, quindi puoi creare solo key in sola lettura"
+      "write_not_allowed": "Il tuo accesso è in sola lettura, quindi puoi creare solo key in sola lettura",
+      "revoked_on": "Revocata il {date}"
     },
     "title": "Impostazioni",
     "description": "Impostazioni generali del centralino, valide per tutto il sistema.",
@@ -3096,7 +3099,7 @@
     "cannot_load": "Impossibile caricare il flusso di chiamata",
     "go_to_inbound_routes": "Vai alle Rotte in ingresso",
     "read_only_title": "Accesso in sola lettura",
-    "read_only_description": "Puoi vedere questo flusso di chiamata e simulare le chiamate. Solo gli amministratori possono modificarlo.",
+    "read_only_description": "Puoi vedere questo flusso di chiamata e simulare le chiamate. Solo il superamministratore può modificarlo.",
     "issues_list": "Problemi",
     "errors_to_fix": "Correggi {count} elemento prima di salvare | Correggi {count} elementi prima di salvare",
     "layout_saved": "Disposizione salvata",
@@ -3133,7 +3136,9 @@
     "shared_with": "Usato anche dalla rotta in ingresso {routes}. Le modifiche valgono anche lì. | Usato anche dalle rotte in ingresso {routes}. Le modifiche valgono anche lì.",
     "show_errors": "Mostra errori",
     "show_warnings": "Mostra avvisi",
-    "save_unavailable_description": "Alcuni dati non sono stati caricati. Ricaricali, poi salva di nuovo."
+    "save_unavailable_description": "Alcuni dati non sono stati caricati. Ricaricali, poi salva di nuovo.",
+    "create_not_allowed": "Non puoi creare rotte in ingresso",
+    "create_not_allowed_description": "Solo il superamministratore può creare rotte in ingresso. Puoi vedere il flusso di chiamata delle rotte esistenti."
   },
   "delete_object_modal": {
     "type_to_confirm": "Digita '{confirmationText}' per confermare",

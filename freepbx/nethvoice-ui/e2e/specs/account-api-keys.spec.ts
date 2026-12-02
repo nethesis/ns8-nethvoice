@@ -250,6 +250,10 @@ test.describe('account, API keys', () => {
     await expect(rows.nth(1)).toContainText('Expired')
     await expect(rows.nth(1)).toContainText('Never')
     await expect(rows.nth(2)).toContainText('Revoked')
+    await expect(rows.nth(2).getByTestId('api-key-expiry')).toHaveText(
+      /^Revoked on Nov 10, 2026.* ago$/,
+    )
+    await expect(rows.nth(0).getByTestId('api-key-expiry')).toHaveText(/^In \d+ years/)
     await expect(page.getByRole('button', { name: /^Revoke/ })).toHaveCount(1)
 
     await page.getByRole('textbox', { name: 'Filter API keys' }).fill('nothing')

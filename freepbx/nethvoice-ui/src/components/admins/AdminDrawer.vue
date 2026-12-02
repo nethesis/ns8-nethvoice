@@ -52,7 +52,7 @@ import { SECTIONS } from '@/lib/permissions/permissions'
 import { PASSWORD_MIN_LENGTH } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@/lib/users/csv'
 import { useFocusReturn } from '@/composables/useFocusReturn'
-import { useInvalidateAdmins } from '@/queries/admins/admins'
+import { useApplyAdminAccess, useInvalidateAdmins } from '@/queries/admins/admins'
 import { useInvalidateAccounts, useUserAccounts, useUsersDomain } from '@/queries/users/accounts'
 import { useInvalidateUsers } from '@/queries/users/users'
 import { useLoginStore } from '@/stores/login'
@@ -108,6 +108,7 @@ const { t } = useI18n()
 const loginStore = useLoginStore()
 const notificationsStore = useNotificationsStore()
 const invalidateAdmins = useInvalidateAdmins()
+const applyAdminAccess = useApplyAdminAccess()
 const invalidateUsers = useInvalidateUsers()
 const invalidateAccounts = useInvalidateAccounts()
 const { state: accountsState } = useUserAccounts()
@@ -311,6 +312,9 @@ const { mutate, isLoading, error, reset } = useMutation({
       : setAdminPermissions(request.name, request.granted, request.readOnly)
   },
   onSuccess(_data, request) {
+    if (request.kind === 'existing') {
+      applyAdminAccess(request.name, request.granted, request.readOnly)
+    }
     const added = !isEdit.value
     const name =
       request.kind === 'new'

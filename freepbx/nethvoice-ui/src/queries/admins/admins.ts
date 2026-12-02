@@ -2,7 +2,13 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { defineQuery, useQuery, useQueryCache } from '@pinia/colada'
-import { ADMINS_KEY, getAdminControl } from '@/lib/admins/admins'
+import {
+  ADMINS_KEY,
+  applyAdminAccess,
+  getAdminControl,
+  type AdminControl,
+  type AdminGrant,
+} from '@/lib/admins/admins'
 import { USER_ACCOUNTS_KEY } from '@/lib/users/accounts'
 import { usePermissions } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
@@ -27,4 +33,15 @@ export function useInvalidateAdmins() {
     Promise.all(
       [ADMINS_KEY, USER_ACCOUNTS_KEY].map((key) => queryCache.invalidateQueries({ key: [key] })),
     )
+}
+
+export function useApplyAdminAccess() {
+  const queryCache = useQueryCache()
+
+  return (username: string, granted: readonly AdminGrant[], readOnly: boolean) => {
+    queryCache.cancelQueries({ key: [ADMINS_KEY] })
+    queryCache.setQueryData<AdminControl | undefined>([ADMINS_KEY], (control) =>
+      control ? applyAdminAccess(control, username, granted, readOnly) : control,
+    )
+  }
 }

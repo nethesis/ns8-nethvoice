@@ -19,6 +19,7 @@ const props = defineProps<{
   invalidMessage?: string
   optional?: boolean
   disabled?: boolean
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
@@ -52,14 +53,21 @@ const selected = computed({
       :invalid-message="invalidMessage"
       :optional="optional"
       :disabled="disabled"
+      :read-only="readOnly"
     />
-    <NeButton v-if="!disabled" kind="tertiary" class="mt-2 -ml-2.5" @click="uploadShown = true">
+    <NeButton
+      v-if="!disabled && !readOnly"
+      kind="tertiary"
+      class="mt-2 -ml-2.5"
+      @click="uploadShown = true"
+    >
       <template #prefix>
         <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
       </template>
       {{ t('visual_plan.upload_recording') }}
     </NeButton>
     <UploadRecordingModal
+      v-if="!readOnly"
       :visible="uploadShown"
       @close="uploadShown = false"
       @uploaded="(id) => emit('update:modelValue', id)"

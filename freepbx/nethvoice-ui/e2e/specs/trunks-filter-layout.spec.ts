@@ -1,0 +1,36 @@
+//  Copyright (C) 2026 Nethesis S.r.l.
+//  SPDX-License-Identifier: GPL-3.0-or-later
+
+import { expect, test } from '../fixtures/mockApi'
+import { ISDN_GATEWAY, mockTrunksApi } from './trunks-data'
+
+test.describe('trunks filter on a phone', () => {
+  test.use({ locale: 'it-IT', viewport: { width: 390, height: 844 } })
+
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockTrunksApi(mockApi, { gateways: [ISDN_GATEWAY] })
+  })
+
+  for (const { path, name } of [
+    { path: './trunks/voip', name: 'Filtra trunk VoIP' },
+    { path: './trunks/physical', name: 'Filtra trunk fisici' },
+  ]) {
+    test(`shows the whole placeholder of the filter of ${path}`, async ({ page }) => {
+      await page.goto(path)
+      const filter = page.getByRole('textbox', { name })
+
+      await expect(filter).toBeVisible()
+      expect(
+        await filter.evaluate((input: HTMLInputElement) => {
+          const style = getComputedStyle(input)
+          const context = document.createElement('canvas').getContext('2d')!
+          context.font = style.font
+          const room =
+            input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+          return room - context.measureText(input.placeholder).width
+        }),
+      ).toBeGreaterThanOrEqual(0)
+    })
+  }
+})

@@ -48,6 +48,7 @@ import { PORT_RANGE, type FieldIssues } from '@/lib/integrations/validation'
 import { useDbConnections, useDbConnectionTypes } from '@/queries/integrations/customerCards'
 import { isApiError } from '@/lib/api/errors'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { editablePlaceholder } from '@/lib/common'
 
 const {
   isShown = false,
@@ -349,7 +350,9 @@ async function save() {
           ref="nameRef"
           v-model="form.name"
           :label="t('integrations.name')"
-          :placeholder="t('integrations.cards.database_name_placeholder')"
+          :placeholder="
+            editablePlaceholder(readOnly, t('integrations.cards.database_name_placeholder'))
+          "
           :helper-text="t('integrations.cards.database_name_helper')"
           :invalid-message="
             validationIssues.name
@@ -391,7 +394,9 @@ async function save() {
           ref="hostRef"
           v-model="form.host"
           :label="t('integrations.cards.database_address')"
-          :placeholder="t('integrations.cards.database_address_placeholder')"
+          :placeholder="
+            editablePlaceholder(readOnly, t('integrations.cards.database_address_placeholder'))
+          "
           :helper-text="t('integrations.cards.database_address_helper')"
           :invalid-message="
             validationIssues.host
@@ -407,9 +412,12 @@ async function save() {
           v-model="form.port"
           :label="t('integrations.port')"
           :placeholder="
-            defaultPort
-              ? t('integrations.cards.database_port_placeholder', { port: defaultPort })
-              : ''
+            editablePlaceholder(
+              readOnly,
+              defaultPort
+                ? t('integrations.cards.database_port_placeholder', { port: defaultPort })
+                : '',
+            )
           "
           :helper-text="readOnly ? '' : portHelper"
           inputmode="numeric"
