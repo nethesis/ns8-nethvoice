@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { consultationDraft, drawer, flip, mockApi, profile } from "./agentsMock";
+import { choose, consultationDraft, drawer, flip, mockApi, profile } from "./agentsMock";
 
 const text = {
   en: { transfer: "Transfer calls", attended: /Consult before connecting/, single: "Colleagues are consulted by Private assistant.", save: "Save draft" },
@@ -34,8 +34,7 @@ test("internal assistant has its own configuration and no public PBX tools", asy
   const mock = await mockApi(page, { profiles: { receptionist: profile() } });
   await page.goto("./#/agents");
   await page.getByRole("button", { name: "Create agent", exact: true }).click();
-  await page.getByRole("combobox", { name: "Agent type", exact: true }).click();
-  await page.getByRole("option", { name: /^Internal consultation assistant/ }).click();
+  await choose(page, "Agent type", /^Internal consultation assistant/);
   await page.getByLabel("Name", { exact: true }).fill("Private assistant");
   await drawer(page).getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Transfer calls", exact: true })).toHaveCount(0);
