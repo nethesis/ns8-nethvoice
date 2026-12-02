@@ -918,11 +918,14 @@ class Runtime:
                     media_step = 'add_to_bridge'
                     await self.controller.add_to_bridge(call.bridge_id, [call.caller_id, call.leg_id])
                 stage = 'provider_start'
+                marks = getattr(call.adapter, 'startup_marks', {})
                 async with trace.measure(stage):
                     provider_id = await asyncio.wait_for(call.adapter.start(profile, call.tools.advertised()), 15)
                     if call.terminal:
                         return
+                    marks['db_accept_begin'] = time.monotonic()
                     await asyncio.wait_for(asyncio.to_thread(self.storage.accept, call, provider_id), 5)
+                    marks['db_accepted'] = time.monotonic()
                     call.provider_call_id = provider_id
                     if call.terminal:
                         return
@@ -932,6 +935,7 @@ class Runtime:
                 call.audio_bridge = AudioBridge(media, call.adapter,
                     lambda code: self.spawn(self.finish(call, 'fallback', code, fallback=True), call))
                 call.audio_bridge.start()
+                marks['bridge_started'] = time.monotonic()
             else:
                 async with trace.measure('provider_accept'):
                     await asyncio.wait_for(call.adapter.accept(call.provider_call_id, profile, call.tools.advertised()), timeout=15)
@@ -1045,18 +1049,20 @@ class Runtime:
             await self.finish(call, 'fallback', call.media.error, fallback=True)
 
     async def quiesce_media(self, call):
-        if call.audio_bridge:
-            bridge = call.audio_bridge
+        bridge = call.audio_bridge
+        marks = getattr(call.adapter, 'startup_marks', {})
+        if isinstance(marks, dict) and marks and (not bridge or not bridge.stopped):
+            timings = {key: self.trace(call).elapsed(at) for key, at in marks.items()}
+            LOG.info('Live audio run=%s startup_ms=%s startup_audio=%s real_frames=%d silence_frames=%d '
+                     'max_input_gap_ms=%d max_real_input_gap_ms=%d', call.run_id, timings,
+                     getattr(call.adapter, 'startup_audio', {}), bridge.input_real_frames if bridge else 0,
+                     bridge.input_silence_frames if bridge else 0, bridge.max_input_gap_ms if bridge else 0,
+                     bridge.max_real_input_gap_ms if bridge else 0)
+        if bridge:
             if not bridge.stopped:
                 if bridge.output_skipped_frames and call.admitted:
                     self.monitoring.emit(call.run_id, 'provider_warning', provider_code='media_output_degraded',
                                          key='media-output-degraded', elapsed_ms=self.trace(call).elapsed())
-                marks = getattr(call.adapter, 'startup_marks', {})
-                timings = {key: self.trace(call).elapsed(at) for key, at in marks.items()}
-                LOG.info('Live audio run=%s startup_ms=%s real_frames=%d silence_frames=%d '
-                         'max_input_gap_ms=%d max_real_input_gap_ms=%d',
-                         call.run_id, timings, bridge.input_real_frames, bridge.input_silence_frames,
-                         bridge.max_input_gap_ms, bridge.max_real_input_gap_ms)
             await bridge.stop()
         elif call.media:
             if call.adapter and hasattr(call.adapter, 'stop_audio'):

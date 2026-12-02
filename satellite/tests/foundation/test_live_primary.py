@@ -45,6 +45,10 @@ async def test_primary_start_real_identity_audio_tools_and_finalization():
     try:
         assert await session.start(profile, []) == 'live_real'
         assert await asyncio.wait_for(session.audio.frame(), 1) == b'x' * 79 + b'y' * 81
+        marks = session.startup_marks
+        assert marks['ws_connect_begin'] <= marks['ws_connected'] <= marks['session_start_send_begin']
+        assert marks['session_start_send_begin'] <= marks['session_start_sent']
+        assert marks['session_start_send_begin'] <= marks['ready'] <= marks['packet']
         await session.send_audio(b'\xff' * 160)
         for _ in range(10):
             session.audio_played(bytes(160))
@@ -113,14 +117,58 @@ async def test_output_backpressure_and_late_audio_after_stop():
 
 
 @pytest.mark.asyncio
-async def test_signal_onset_ignores_silence_and_keeps_no_audio_after_close():
+@pytest.mark.parametrize('burst', [True, False], ids=['queued-silence', 'late-packet'])
+async def test_startup_audio_distinguishes_queued_silence_from_late_packet(burst):
+    quiet = b'\xff' * 160
+    speech = b'\x80' * 160
+    release_speech = asyncio.Event()
+
+    async def send_audio(ws, data):
+        await ws.send_json({'type': 'session.output_audio.delta', 'delta': base64.b64encode(data).decode()})
+
+    async def provider(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        async for message in ws:
+            kind = json.loads(message.data)['type']
+            if kind == 'session.start':
+                await ws.send_json({'type': 'session.started', 'session': {'id': 'live_test'}})
+                if burst:
+                    await send_audio(ws, quiet + speech)
+                else:
+                    await send_audio(ws, quiet)
+                    await release_speech.wait()
+                    await send_audio(ws, speech)
+            elif kind == 'session.close':
+                await ws.send_json({'type': 'session.closed'})
+        return ws
+
+    app = web.Application()
+    app.router.add_get('/live', provider)
     session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
-    await session._handle({'type': 'session.output_audio.delta', 'delta': base64.b64encode(b'\xff' * 160).decode()})
-    assert not session._signal_observed
-    await session._handle({'type': 'session.output_audio.delta', 'delta': base64.b64encode(b'\x80' * 160).decode()})
-    assert session._signal_observed
-    assert sum(e['type'] == 'audio_signal' for e in session._queue._queue) == 1
-    await session.close()
+    async with TestServer(app) as server:
+        session.ws_base = str(server.make_url('/live')).replace('http:', 'ws:')
+        try:
+            await session.start(snapshot('gpt-live-1')['conversation'], [])
+            assert await asyncio.wait_for(session.audio.frame(), 1) == quiet
+            if not burst:
+                assert 'signal' not in session.startup_marks
+                await asyncio.sleep(.05)
+                release_speech.set()
+            assert await asyncio.wait_for(session.audio.frame(), 1) == speech
+            assert sum(e['type'] == 'audio_signal' for e in session._queue._queue) == 1
+            stats = session.startup_audio
+            assert stats['leading_quiet_ms'] == 20
+            assert stats['packets_to_signal'] == (1 if burst else 2)
+            assert stats['queued_at_signal_ms'] == (40 if burst else 20)
+            assert stats['leading_quiet_queued_ms'] == (20 if burst else 0)
+            if burst:
+                assert stats['max_packet_gap_ms'] == 0
+            else:
+                assert stats['max_packet_gap_ms'] >= 50
+        finally:
+            release_speech.set()
+            await session.close()
     assert session.audio.pending_bytes == 0 and not session._signal_remainder
 
 

@@ -200,7 +200,15 @@ for line in p.stdout.splitlines():
         timings = ast.literal_eval(m[2])
         records.setdefault(m[1], {})['startup'] = {
             key: value for key, value in timings.items()
-            if key in ('ready', 'packet', 'signal', 'playback') and type(value) is int}
+            if key in ('ws_connect_begin', 'ws_connected', 'session_start_send_begin', 'session_start_sent', 'ready',
+                       'db_accept_begin', 'db_accepted', 'bridge_started', 'packet',
+                       'signal', 'playback') and type(value) is int}
+        audio = re.search(r' startup_audio=(\\{[^}]*\\})', line[m.end():])
+        if audio:
+            records[m[1]]['startup_audio'] = {
+                key: value for key, value in ast.literal_eval(audio[1]).items()
+                if key in ('packets_to_signal', 'max_packet_gap_ms', 'leading_quiet_ms',
+                           'queued_at_signal_ms', 'leading_quiet_queued_ms') and type(value) is int}
     m = re.search(r'Consultation reason playback run=([a-f0-9-]+) phase=(initial|reminder) status=(confirmed|cancelled|skipped)', line)
     if m and m[1] in ids:
         stamp = int(event['__REALTIME_TIMESTAMP']) / 1000000
@@ -219,7 +227,11 @@ print(json.dumps(records))
         return json.loads(self._root(["python3", "-c", script, cutoff, uid, *run_ids]))
 
     def live_audio_markers(self, run_ids, since):
-        return {run: record["startup"] for run, record in self._audio_log_records(run_ids, since).items()
+        return {run: record["startup"] for run, record in self.live_startup_diagnostics(run_ids, since).items()
+                if "startup" in record}
+
+    def live_startup_diagnostics(self, run_ids, since):
+        return {run: record for run, record in self._audio_log_records(run_ids, since).items()
                 if "startup" in record}
 
     def reason_playback(self, run_id, since):

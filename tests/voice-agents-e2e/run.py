@@ -14,7 +14,7 @@ import time
 
 from history import History
 from lab import Lab
-from latency import latency_summary, measure_greeting
+from latency import add_startup_diagnostics, comparison_rows, comparison_summary, latency_summary, measure_greeting
 from media import RemotePhone
 from phone_cleanup import recover_phones
 from scenarios import BRIDGE_MARKERS, Call, matches, matrix, require
@@ -109,7 +109,10 @@ def main(argv=None):
     parser.add_argument("--host", default="root@makako.sf.nethserver.net")
     parser.add_argument("--domain", default="voice2.makako.sf.nethserver.net")
     parser.add_argument("--module", default="nethvoice70")
-    parser.add_argument("--calls-per-mode", type=int, help="Fresh calls per mode (default 20 for latency, 1 for private greeting)")
+    parser.add_argument("--calls-per-mode", type=int,
+                        help="Fresh calls per mode (default 20 for latency, 1 for private greeting), or pairs with --compare-greetings")
+    parser.add_argument("--compare-greetings", action="store_true",
+                        help="Compare configured and default greetings on GPT-Live (default 4 pairs per mode)")
     parser.add_argument("--case", dest="cases", action="append", help="Scenario name; repeat to select several")
     parser.add_argument("--transport", choices=["realtime", "live"])
     parser.add_argument("--sip-helper")
@@ -125,6 +128,8 @@ def main(argv=None):
         return 0
     if args.profile in ("latency", "load") and args.transport is None:
         args.transport = "live"
+    if args.compare_greetings and (args.profile != "latency" or args.transport != "live"):
+        parser.error("--compare-greetings requires latency --transport live")
     eligible = matrix(args.profile)
     if args.profile == "latency" and args.cases:
         parser.error("latency measures both caller modes; select the batch size with --calls-per-mode")
@@ -133,9 +138,13 @@ def main(argv=None):
     if missing:
         parser.error("cases unavailable for selected profile and transport: " + ", ".join(sorted(missing)))
     cases = [(t, c) for t, c in eligible if not args.cases or c in args.cases]
-    cases *= args.calls_per_mode or (20 if args.profile == "latency" else 1)
     if not cases:
         parser.error("no scenario matches this profile and selection")
+    if args.compare_greetings:
+        rows = list(comparison_rows(cases, args.calls_per_mode or 4))
+    else:
+        cases *= args.calls_per_mode or (20 if args.profile == "latency" else 1)
+        rows = [dict(transport=t, case=c, status="not_run") for t, c in cases]
     os.umask(0o077)
     speech = (LabSpeech() if args.speech_backend == "deepgram" else
               SatelliteSpeech(args.host, args.module, args.domain))
@@ -175,8 +184,7 @@ def main(argv=None):
         work = Path(tempfile.mkdtemp(dir=runs))
     (work / ".gitignore").write_text("*\n")
     print(f"Run directory: {work}", flush=True)
-    report = dict(profile=args.profile, target=args.domain, scenarios=[
-        dict(transport=t, case=c, status="not_run") for t, c in cases])
+    report = dict(profile=args.profile, target=args.domain, scenarios=rows)
     lock = claim_run(work)
     result = work / "report.json"
     save_report(result, report)
@@ -184,6 +192,7 @@ def main(argv=None):
     phones = {}
     history = None
     failed = False
+    since = time.time()
     try:
         clips = prepare(launch, speech.synthesize)
         report["environment"] = lab.preflight()
@@ -232,7 +241,8 @@ def main(argv=None):
                 finally:
                     row["seconds"] = round(time.monotonic() - start, 2)
                     save_report(result, report)
-                    print(f"{row['transport']}/{row['case']} {row['status']} {row.get('error','')}", flush=True)
+                    variant = (f" pair {row['pair']} {row['greeting_variant']}" if args.compare_greetings else "")
+                    print(f"{row['transport']}/{row['case']}{variant} {row['status']} {row.get('error','')}", flush=True)
                     if history.phone:
                         history.phone.hangup()
                     disconnect(phones)
@@ -252,13 +262,22 @@ def main(argv=None):
         report["run_error"] = f"{type(exc).__name__}: {exc}"
         print(report["run_error"], file=sys.stderr)
     finally:
+        if args.profile == "latency" and args.transport == "live":
+            try:
+                add_startup_diagnostics(lab, rows, since)
+            except Exception as exc:
+                report["startup_diagnostics_error"] = f"{type(exc).__name__}: {exc}"
         try:
             cleanup(lab, history)
             report["cleanup"] = "complete"
         except Exception as exc:
             failed = True
             report["cleanup"] = f"failed: {exc}"
-        if args.profile == "latency":
+        if args.compare_greetings:
+            report["greeting_comparison"] = comparison_summary(rows)
+            failed |= not report["greeting_comparison"]["passed"]
+            print(json.dumps(report["greeting_comparison"]), flush=True)
+        elif args.profile == "latency":
             report["greeting_latency"] = latency_summary(report["scenarios"], args.transport)
             report["greeting_latency"]["modes"] = {
                 mode: latency_summary([r for r in report["scenarios"] if r["case"] == mode], args.transport)

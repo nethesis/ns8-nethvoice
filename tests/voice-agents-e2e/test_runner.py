@@ -3,12 +3,17 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 import wave
 
-from latency import latency_summary, measure_greeting, score_greeting
+from lab import Lab
+from latency import (
+    STARTUP_AUDIO, STARTUP_MARKS, add_startup_diagnostics, comparison_rows,
+    comparison_summary, latency_summary, measure_greeting, score_default_greeting, score_greeting,
+)
 from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
 from reason_audio import PROMPTS, initial_and_reminder, question_windows, transcribed_questions
@@ -270,6 +275,93 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(sip["p95_ms"], 6500)
         self.assertFalse(latency_summary([slow], "live")["passed"])
         self.assertFalse(latency_summary([slow, dict(status="failed")], "realtime")["passed"])
+
+    def test_comparison_balances_order_and_excludes_incomplete_pairs(self):
+        cases = [("live", "vad"), ("live", "continuous")]
+        rows = list(comparison_rows(cases, 4))
+        self.assertEqual(len(rows), 16)
+        pair_orders = [["configured", "default"], ["default", "configured"]] * 2
+        for _, mode in cases:
+            order = [[row["greeting_variant"] for row in rows
+                      if row["case"] == mode and row["pair"] == pair] for pair in range(1, 5)]
+            self.assertEqual(order, pair_orders)
+        for index, row in enumerate(rows):
+            row.update(status="passed", run_id=str(index), model="gpt-live-1",
+                       first_word_ms=3750 if row["greeting_variant"] == "configured" else 3500)
+        startup = dict.fromkeys(STARTUP_MARKS, 20)
+        startup.update(db_accepted=30, signal=40)
+        record = dict(startup=startup, startup_audio=dict.fromkeys(STARTUP_AUDIO, 0))
+        lab = Mock()
+        lab.live_startup_diagnostics.return_value = {row["run_id"]: record for row in rows[:-1]}
+        add_startup_diagnostics(lab, rows, 123)
+        lab.live_startup_diagnostics.assert_called_once_with([row["run_id"] for row in rows], 123)
+        self.assertEqual(rows[0]["live_startup_intervals_ms"]["db_accepted_relative_to_signal"], -10)
+        summary = comparison_summary(rows)
+        self.assertFalse(summary["passed"])
+        self.assertEqual(summary["modes"]["vad"]["median_configured_minus_default_ms"], 250)
+        self.assertEqual(summary["modes"]["continuous"]["complete_pairs"], 3)
+        self.assertNotIn("configured_minus_default_ms", summary["pairs"][-1])
+
+    def test_journal_diagnostics_parse_only_owned_numeric_measurements(self):
+        run = "01234567-abcd-0000-0000-0123456789ab"
+        other = "01234567-abcd-0000-0000-0123456789ac"
+        logs = [
+            f"Live audio run={run} startup_ms={{'ready': 500, 'session_start_send_begin': 20, "
+            "'private_text': 'skip', 'packet': True} startup_audio={'queued_at_signal_ms': 40, 'ignored': 60}",
+            f"Live audio run={other} startup_ms={{'ready': 200}} startup_audio={{'queued_at_signal_ms': 20}}",
+        ]
+        data = "\n".join(json.dumps({"MESSAGE": line}) for line in logs)
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Lab(workdir=tmp)
+
+            def execute_remote(argv):
+                with patch.object(sys, "argv", argv[2:]), patch("subprocess.run", return_value=Mock(stdout=data)), patch("builtins.print") as output:
+                    exec(argv[2], {})
+                    return output.call_args.args[0]
+
+            with patch.object(lab, "_ssh", return_value="1001"), patch.object(lab, "_root", side_effect=execute_remote):
+                self.assertEqual(lab.live_startup_diagnostics([run], 120), {
+                    run: {"startup": {"ready": 500, "session_start_send_begin": 20},
+                          "startup_audio": {"queued_at_signal_ms": 40}},
+                })
+                self.assertEqual(lab.live_audio_markers([run], 120), {
+                    run: {"ready": 500, "session_start_send_begin": 20},
+                })
+
+    def test_default_scoring_counts_openings_without_fixture_branding(self):
+        def words(phrase):
+            return [(word, position * .2) for position, word in enumerate(phrase.split())]
+
+        self.assertEqual(score_default_greeting(words("salve e benvenuti come posso aiutarla")), 1)
+        self.assertEqual(score_default_greeting(words("sono l'assistente virtuale come posso aiutarla")), 1)
+        self.assertEqual(score_default_greeting(words("grazie per aver chiamato come posso aiutarla")), 1)
+        self.assertEqual(score_default_greeting(words("buongiorno grazie per aver chiamato")), 1)
+        self.assertEqual(score_default_greeting(words("salve come posso aiutarla salve come posso aiutarla")), 2)
+        self.assertEqual(score_default_greeting(words("sto verificando attendere prego")), 0)
+
+    def test_comparison_uses_first_word_for_both_variants(self):
+        case = Mock(transport="live", case="vad")
+        case.history.latency_phone.return_value.greeting_capture.return_value = (500, b"wave")
+        case.lab.activity.return_value = []
+        case.terminal_activity.return_value = {"run_id": "test-run", "outcome": "completed", "adapter": "live_ws",
+                                               "workflow_version": 2, "model": "gpt-live-1"}
+        case.lab.versions = {"live": 2}
+        case.lab.trace.return_value = {"events": []}
+        case.speech.greeting_words.return_value = [("um", .25), ("buongiorno", 1.5)]
+        row = dict(greeting_variant="default")
+        measure_greeting(case, row)
+        case.configure.assert_called_once_with(callbacks=False, greeting="")
+        self.assertEqual((row["greetings"], row["first_word_ms"]), (1, 750))
+
+        case.configure.reset_mock()
+        case.speech.greeting_words.return_value += [("dal", 1.8), ("laboratorio", 2), ("corallo", 2.2)]
+        row = dict(greeting_variant="configured")
+        measure_greeting(case, row)
+        case.configure.assert_called_once_with(callbacks=False)
+        self.assertEqual((row["greetings"], row["first_word_ms"], row["onset_ms"]), (1, 750, 2000))
+        case.lab.versions["live"] += 1
+        with self.assertRaisesRegex(AssertionError, "test publication"):
+            measure_greeting(case, dict(greeting_variant="configured"))
 
     def test_cache_reuse_and_repair(self):
         calls = []

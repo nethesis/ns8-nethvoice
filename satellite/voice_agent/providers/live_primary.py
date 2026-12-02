@@ -9,10 +9,11 @@ import aiohttp
 
 from .live import LiveAcknowledgmentTimeout, OpenAILiveAdapter
 from .realtime import ProviderError
-from ..media import AudioBuffer, FRAME_BYTES, MAX_AUDIO_BYTES
+from ..media import AudioBuffer, FRAME_BYTES, FRAME_SECONDS, MAX_AUDIO_BYTES
 
 
 LOG = logging.getLogger(__name__)
+FRAME_MS = round(FRAME_SECONDS * 1000)
 
 
 def _pcmu_power(value):
@@ -41,6 +42,8 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
         self._signal_observed = False
         self._signal_remainder = bytearray()
         self.startup_marks = {}
+        self.startup_audio = {'packets_to_signal': 0, 'max_packet_gap_ms': 0, 'leading_quiet_ms': 0}
+        self._last_startup_packet = None
         self._greeting_played = asyncio.Event()
         self._caller_onset = None
         self._last_caller_voice = None
@@ -53,14 +56,18 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
         self._ready.clear()
         try:
             client = await self._client()
+            self.startup_marks['ws_connect_begin'] = time.monotonic()
             self._ws = await client.ws_connect(self.ws_base, headers=self._headers,
                 heartbeat=20, max_msg_size=512 * 1024)
+            self.startup_marks['ws_connected'] = time.monotonic()
         except aiohttp.WSServerHandshakeError as exc:
             error = ProviderError('provider primary handshake rejected')
             error.http_status = exc.status
             raise error from None
         self._reader_task = asyncio.create_task(self._read_events())
+        self.startup_marks['session_start_send_begin'] = time.monotonic()
         await self._send({'type': 'session.start', 'session': configuration})
+        self.startup_marks['session_start_sent'] = time.monotonic()
         await asyncio.wait_for(self._ready.wait(), 15)
         if self._closed or not self._call or self._closed_event.is_set() or self._startup_error:
             raise ProviderError('provider_live_error')
@@ -81,6 +88,7 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
         elif kind == 'session.output_audio.delta':
             if not self._audio_enabled:
                 return
+            arrived = time.monotonic() if not self._signal_observed else None
             encoded = raw.get('delta')
             if not isinstance(encoded, str) or not 0 < len(encoded) <= ((MAX_AUDIO_BYTES + 2) // 3) * 4:
                 LOG.warning('Live media backpressure source=provider_delta encoded_bytes=%d',
@@ -91,24 +99,37 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
             except ValueError:
                 raise ProviderError('provider_live_error') from None
             self.audio.append(data)
+            queued = self.audio.pending_bytes if not self._signal_observed else 0
             if not self._output_observed:
                 self._output_observed = True
-                self.startup_marks['packet'] = time.monotonic()
+                self.startup_marks['packet'] = arrived
                 await self._emit({'type': 'audio_started', '_observed_at': self.startup_marks['packet']})
             if not self._signal_observed:
                 # One content-free onset marker distinguishes generated silence
                 # from signal. Discard samples immediately; never infer words or
                 # pretend the local observation is a provider timestamp.
+                stats = self.startup_audio
+                stats['packets_to_signal'] += 1
+                if self._last_startup_packet is not None:
+                    gap = round((arrived - self._last_startup_packet) * 1000)
+                    stats['max_packet_gap_ms'] = max(stats['max_packet_gap_ms'], gap)
+                self._last_startup_packet = arrived
                 self._signal_remainder.extend(data)
-                while len(self._signal_remainder) >= 160:
-                    frame = self._signal_remainder[:160]
-                    del self._signal_remainder[:160]
-                    if sum(PCMU_POWER[v] for v in frame) >= 160 * 200 ** 2:
+                while len(self._signal_remainder) >= FRAME_BYTES:
+                    frame = self._signal_remainder[:FRAME_BYTES]
+                    del self._signal_remainder[:FRAME_BYTES]
+                    if sum(PCMU_POWER[v] for v in frame) >= FRAME_BYTES * 200 ** 2:
+                        # The FIFO holds the tail of the stream. Subtract the
+                        # onset frame and its suffix to find queued leading audio.
+                        quiet = max(0, queued - FRAME_BYTES - len(self._signal_remainder))
+                        stats['queued_at_signal_ms'] = queued * FRAME_MS // FRAME_BYTES
+                        stats['leading_quiet_queued_ms'] = quiet * FRAME_MS // FRAME_BYTES
                         self._signal_observed = True
                         self._signal_remainder.clear()
-                        self.startup_marks['signal'] = time.monotonic()
+                        self.startup_marks['signal'] = arrived
                         await self._emit({'type': 'audio_signal', '_observed_at': self.startup_marks['signal']})
                         break
+                    stats['leading_quiet_ms'] += FRAME_MS
         else:
             await super()._handle(raw)
             if kind == 'session.closed' or (kind == 'error' and self._call is None):

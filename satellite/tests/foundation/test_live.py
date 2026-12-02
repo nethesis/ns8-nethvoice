@@ -391,12 +391,13 @@ async def test_live_runtime_uses_common_grants_and_confirmed_transfer_over_tcp()
 
 
 @pytest.mark.asyncio
-async def test_live_ws_ignores_caller_audio_until_the_provider_starts(monkeypatch):
+async def test_live_ws_ignores_caller_audio_until_the_provider_starts(monkeypatch, caplog):
     from aiohttp import ClientSession, WSMsgType
     from voice_agent.media import AsteriskWebSocketMedia, FRAME_BYTES, FRAME_SECONDS, MAX_AUDIO_BYTES
 
     runtime, storage, controller, _ = fixtures()
     runtime.adapter_factory = create_adapter
+    caplog.set_level('INFO', logger='voice_agent.runtime')
     storage.binding.return_value['api_key'] = 'key'
     storage.snapshot.return_value = snapshot('gpt-live-1')
     emulator = PrimaryLiveEmulator()
@@ -442,8 +443,13 @@ async def test_live_ws_ignores_caller_audio_until_the_provider_starts(monkeypatc
                                          'delta': base64.b64encode(welcome_frame).decode()})
             await eventually(lambda: welcome_frame in played)
             assert not call.terminal
+            marks = call.adapter.startup_marks
+            assert marks['ready'] <= marks['db_accept_begin'] <= marks['db_accepted'] <= marks['bridge_started']
+            assert marks['bridge_started'] <= marks['packet'] <= marks['signal'] <= marks['playback']
         finally:
             emulator.started.set()
             await runtime.finish(call, 'completed')
             await asyncio.gather(*list(runtime.tasks), return_exceptions=True)
             await media.close()
+        assert f'Live audio run={call.run_id} startup_ms=' in caplog.text
+        assert "startup_audio={'packets_to_signal':" in caplog.text

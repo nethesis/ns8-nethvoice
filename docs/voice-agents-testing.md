@@ -127,6 +127,44 @@ caller heard. These timestamps measure different points in the audio path.
 Set `NVAGENT_REQUIRE_AUDIO_MARKERS=1` on the controller to require every
 admitted GPT-Live caller to have those startup observations.
 
+### Diagnose GPT-Live greeting latency
+
+On the authorized lab, enable Satellite INFO for the test window and run
+`python3 tests/voice-agents-e2e/run.py latency --transport live --compare-greetings`.
+The comparison places four pairs in each caller mode, for 16 measured calls,
+and alternates which greeting runs first across pairs within each mode.
+`--calls-per-mode` sets the number of pairs per mode here. The configured
+fixture greeting and the default greeting use the same test agent, model,
+voice, language and call settings. Use separate report directories for each
+candidate and restore the previous log level afterward.
+
+The report pairs the first recognized word at the SIP phone with the run's
+Satellite monotonic timestamps. The caller and Satellite clocks each have their
+own origin. Compare intervals measured on the same clock. A comparison needs
+both caller-side greetings and complete startup measurements for each pair.
+Report missing or repeated greetings and fallbacks with the attempted count.
+The A/B comparison informs diagnosis. The regular `latency` profile applies the
+release gate to the configured greeting.
+
+| What the timestamps show | Candidate to investigate |
+| --- | --- |
+| WebSocket connect takes most of startup | Break down DNS, TCP and TLS latency before choosing a connection change. |
+| First signal precedes database acceptance or bridge start | Measure the wait after audio arrives, then test reducing or overlapping the operation that holds playback. Preserve admission and cleanup on failure. |
+| Leading below-threshold audio remains queued when speech arrives | Test dropping only the queued leading silence and check that the first syllable survives. |
+| Packets are spaced far apart, with little leading silence still queued | There is little queued audio to remove. Compare first-word time between greeting variants. |
+| The configured variant is consistently slower within pairs | Test a simpler provider instruction with the configured greeting text held fixed. |
+
+Satellite logs WebSocket connect begin and end, `session.start` send begin
+and end, provider acknowledgement, database acceptance begin and end, bridge
+start, first audio packet, first above-threshold PCM frame and writer
+acceptance. Through the packet that contains the first signal, it also logs
+the packet count, largest packet gap and duration of received below-threshold
+audio. At that packet it records how much audio remains in the provider FIFO,
+including how much of the leading quiet audio remains there. A frame already
+held by the writer is outside that FIFO. These diagnostics contain numeric
+timings and counts only. The caller-side word timings still determine the
+greeting result.
+
 ## Preview follow-ups
 
 Record the published FreePBX and Satellite image IDs, host CPU and memory,
