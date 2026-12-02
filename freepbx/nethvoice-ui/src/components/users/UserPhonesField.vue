@@ -12,6 +12,7 @@ import {
   NeFormItemLabel,
   NeInlineNotification,
   NeSkeleton,
+  NeTextInput,
   NeTooltip,
   type NeComboboxOption,
 } from '@nethesis/vue-components'
@@ -31,12 +32,14 @@ const {
   maxPhones,
   disabled = false,
   disabledReason = '',
+  readOnly = false,
   phonesWithoutMac = [],
 } = defineProps<{
   username: string
   maxPhones: number
   disabled?: boolean
   disabledReason?: string
+  readOnly?: boolean
   phonesWithoutMac?: UserDevice[]
 }>()
 
@@ -149,7 +152,7 @@ function removePhone(index: number) {
         :description="describeError(error)"
       />
       <template v-else>
-        <p v-if="disabled && disabledReason" class="text-secondary-neutral text-sm">
+        <p v-if="disabled && disabledReason && !readOnly" class="text-secondary-neutral text-sm">
           {{ disabledReason }}
         </p>
         <template v-if="phonesWithoutMac.length > 0">
@@ -162,7 +165,9 @@ function removePhone(index: number) {
             <FontAwesomeIcon :icon="faOfficePhone" class="size-4 shrink-0" aria-hidden="true" />
             {{ t('users.phone_without_mac', { extension: device.extension }) }}
           </p>
-          <p class="text-secondary-neutral text-sm">{{ t('users.phones_without_mac_helper') }}</p>
+          <p v-if="!readOnly" class="text-secondary-neutral text-sm">
+            {{ t('users.phones_without_mac_helper') }}
+          </p>
         </template>
         <div
           v-for="(mac, index) in selectedMacs"
@@ -174,7 +179,7 @@ function removePhone(index: number) {
             :model-value="mac"
             :options="optionsByRow[index] ?? []"
             :placeholder="t('users.choose_phone')"
-            :disabled="disabled"
+            :disabled="disabled || readOnly"
             :aria-label="t('users.physical_phone_n', { n: index + 1 })"
             class="grow"
             :no-results-label="t('ne_combobox.no_results')"
@@ -185,7 +190,7 @@ function removePhone(index: number) {
             :optional-label="t('common.optional')"
             @update:model-value="setPhone(index, $event)"
           />
-          <NeTooltip trigger-event="mouseenter focus" placement="top">
+          <NeTooltip v-if="!readOnly" trigger-event="mouseenter focus" placement="top">
             <template #trigger>
               <NeButton
                 kind="tertiary"
@@ -201,7 +206,13 @@ function removePhone(index: number) {
             <template #content>{{ t('common.remove') }}</template>
           </NeTooltip>
         </div>
-        <div>
+        <NeTextInput
+          v-if="readOnly && selectedMacs.length === 0 && phonesWithoutMac.length === 0"
+          :aria-label="t('users.physical_phones')"
+          :placeholder="t('common.none')"
+          disabled
+        />
+        <div v-if="!readOnly">
           <NeTooltip v-if="limitReached && !disabled" trigger-event="mouseenter focus">
             <template #trigger>
               <span tabindex="0" class="inline-flex rounded-md" data-testid="add-phone-limit">

@@ -416,6 +416,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             <NeTableCell :data-label="t('common.actions')">
               <div class="-ml-2.5 flex gap-2 lg:ml-0 lg:justify-end">
                 <NeButton
+                  v-if="!readOnly"
                   kind="tertiary"
                   :loading="downloadingId === item.id"
                   :disabled="downloadingId === item.id"

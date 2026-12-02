@@ -386,7 +386,7 @@ function onReset() {
                   :aria-label="$t('phones.models.key_type')"
                   :options="optionsByVariable.get(section.keys.prefix) ?? []"
                   :placeholder="$t('ne_combobox.choose')"
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                   v-bind="comboboxLabels"
                 />
                 <NeTextInput
@@ -397,7 +397,7 @@ function onReset() {
                       key: $t(`phones.models.${section.keys.prefix}_n`, { n: index }),
                     })
                   "
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                 />
                 <NeTextInput
                   v-model="form[getKeyVariables(section.keys.prefix, index).label]"
@@ -407,7 +407,7 @@ function onReset() {
                       key: $t(`phones.models.${section.keys.prefix}_n`, { n: index }),
                     })
                   "
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                 />
               </div>
             </div>
@@ -418,14 +418,14 @@ function onReset() {
                   v-model="form[field.variable]"
                   :label="$t(field.labelKey)"
                   :file-type="field.fileType"
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                 />
                 <ModelTemplateField
                   v-else-if="field.type === 'template'"
                   v-model="form[field.variable]"
                   :label="$t(field.labelKey)"
                   :model-name="modelName"
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                 />
                 <NeCombobox
                   v-else-if="field.type === 'select'"
@@ -433,7 +433,7 @@ function onReset() {
                   :label="$t(field.labelKey)"
                   :options="optionsByVariable.get(field.variable) ?? []"
                   :placeholder="$t('ne_combobox.choose')"
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                   v-bind="comboboxLabels"
                 />
                 <NeTextInput
@@ -444,7 +444,7 @@ function onReset() {
                   :show-password-label="$t('ne_text_input.show_password')"
                   :hide-password-label="$t('ne_text_input.hide_password')"
                   :placeholder="defaultsState.data?.variables[field.variable] ?? ''"
-                  :disabled="saving"
+                  :disabled="saving || readOnly"
                 />
               </template>
             </div>

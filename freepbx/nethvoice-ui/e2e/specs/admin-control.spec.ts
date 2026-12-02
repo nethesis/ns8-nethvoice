@@ -652,7 +652,7 @@ test.describe('admin control', () => {
       permissions: ['users', 'phones'],
       read_only: true,
     })
-    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read only')
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read-only access')
     await expect(row(page, 'c.davis')).toContainText('Users and groups')
     await expect(row(page, 'c.davis')).toContainText('Devices')
   })
@@ -696,7 +696,7 @@ test.describe('admin control', () => {
       groups: { ...GROUPS, read_only: 'nethvoice3-readonly' },
     })
     await page.goto('./admin-control')
-    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read only')
+    await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read-only access')
     await expect(page.getByTestId('admin-read-only-badge-a.miller')).toHaveCount(0)
     await expect(groupRow(page, 'read_only')).toContainText('Read-only access')
     await expect(groupRow(page, 'read_only')).toContainText('1 member: c.davis')

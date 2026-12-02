@@ -982,6 +982,12 @@ test.describe('physical phones: inventory', () => {
     await page.goto('./phones/phones')
 
     await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
+    await expect(
+      page.getByText(
+        'Physical phones connected to the PBX, identified by their MAC address, and the users they are assigned to.',
+      ),
+    ).toBeVisible()
+    await expect(page.getByText(/Add and assign devices/)).toHaveCount(0)
     const assigned = page.getByRole('row', { name: /00:15:65:AB:CD:01/ })
     await expect(assigned).toContainText('Yealink T46')
     await expect(assigned).toContainText('Anna Miller')
@@ -1006,6 +1012,10 @@ test.describe('physical phones: inventory', () => {
     await page.goto('./phones/phones')
 
     await expect(page.getByText('No phones configured')).toBeVisible()
+    await expect(
+      page.getByText('Phones added by an administrator will be listed here.'),
+    ).toBeVisible()
+    await expect(page.getByText('Add a phone to start provisioning devices.')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Add phones' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Change admin password' })).toHaveCount(0)
   })

@@ -634,18 +634,51 @@ test.describe('trunks: physical, read-only access', () => {
     await expect(patton).toContainText('192.168.10.20')
     await expect(page.getByRole('button', { name: 'Create physical trunk' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)
-    await expect(patton.getByRole('button', { name: /^Download configuration/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Download configuration/ })).toHaveCount(0)
 
     await patton.getByRole('button', { name: /^Details/ }).click()
-    const drawer = page.getByRole('dialog', { name: 'Details' })
+    const drawer = page.getByRole('dialog', { name: 'Details of Patton TRINITY ISDN 2 Porte' })
     await expect(drawer.getByRole('textbox', { name: 'MAC address' })).toHaveValue(
       '00:A0:BA:0B:1C:DD',
     )
     await expect(drawer.getByRole('textbox', { name: 'MAC address' })).toBeDisabled()
     await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).toBeDisabled()
+    await expect(drawer.getByRole('combobox', { name: 'Model' })).toBeDisabled()
+    await expect(
+      drawer.getByText('To use another model, delete the trunk and create it again'),
+    ).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await drawer.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(drawer).toBeHidden()
     expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(0)
+  })
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`fits a phone screen in the ${colorScheme} theme`, async ({ page, mockApi }) => {
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width: 390, height: 844 })
+      mockTrunksApi(mockApi)
+      await page.goto('./trunks/physical')
+
+      await expect(page.getByRole('button', { name: /^Details/ }).first()).toBeVisible()
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0)
+    })
+  }
+
+  test('keeps the configuration download for an administrator who can write the trunks', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['trunks'], 'operator')
+    mockTrunksApi(mockApi)
+    await page.goto('./trunks/physical')
+
+    await expect(
+      page
+        .getByRole('row', { name: /TRINITY ISDN 2 Porte/ })
+        .getByRole('button', { name: /^Download configuration/ }),
+    ).toBeVisible()
   })
 })

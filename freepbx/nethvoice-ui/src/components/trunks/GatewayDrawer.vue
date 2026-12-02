@@ -24,6 +24,7 @@ import {
   GATEWAYS_KEY,
   getEmptyGatewayForm,
   getGatewayForm,
+  getGatewayLabel,
   getManufacturers,
   getModelLabel,
   getPortNumber,
@@ -110,7 +111,7 @@ const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initi
 
 const title = computed(() => {
   if (readOnly) {
-    return t('common.details')
+    return t('common.details_of', { name: gateway ? getGatewayLabel(gateway, models.value) : '' })
   }
   return isEditing.value
     ? t('trunks.physical.edit_physical_trunk')
@@ -443,7 +444,7 @@ function discardChanges() {
           :label="t('trunks.physical.manufacturer')"
           :options="manufacturerOptions"
           :invalid-message="issue('manufacturer')"
-          :disabled="saving || isEditing"
+          :disabled="saving || readOnly || isEditing"
           @update:model-value="selectManufacturer"
         />
         <NeCombobox
@@ -456,9 +457,9 @@ function discardChanges() {
               ? t('trunks.physical.choose_model')
               : t('trunks.physical.choose_manufacturer_first')
           "
-          :helper-text="isEditing ? t('trunks.physical.model_edit_helper') : ''"
+          :helper-text="isEditing && !readOnly ? t('trunks.physical.model_edit_helper') : ''"
           :invalid-message="issue('modelId')"
-          :disabled="saving || isEditing || !form.manufacturer"
+          :disabled="saving || readOnly || isEditing || !form.manufacturer"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"
@@ -473,7 +474,7 @@ function discardChanges() {
           :label="t('trunks.physical.mac_address')"
           :placeholder="t('trunks.physical.mac_address_placeholder')"
           :invalid-message="issue('macAddress')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="form.macAddress = form.macAddress.trim()"
         />
         <NeTextInput
@@ -483,7 +484,7 @@ function discardChanges() {
           :helper-text="t('trunks.physical.ip_address_helper')"
           :placeholder="t('trunks.physical.ip_address_placeholder')"
           :invalid-message="issue('ipAddress')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="form.ipAddress = form.ipAddress.trim()"
         />
         <NeTextInput
@@ -492,7 +493,7 @@ function discardChanges() {
           :label="t('trunks.physical.netmask')"
           :placeholder="t('trunks.physical.netmask_placeholder')"
           :invalid-message="issue('netmask')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="form.netmask = form.netmask.trim()"
         />
         <NeTextInput
@@ -501,7 +502,7 @@ function discardChanges() {
           :label="t('trunks.physical.network_gateway')"
           :placeholder="t('trunks.physical.network_gateway_placeholder')"
           :invalid-message="issue('networkGateway')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="form.networkGateway = form.networkGateway.trim()"
         />
         <NeTextInput
@@ -511,7 +512,7 @@ function discardChanges() {
           :helper-text="t('trunks.physical.pbx_address_helper')"
           :placeholder="t('trunks.physical.pbx_address_placeholder')"
           :invalid-message="issue('pbxAddress')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="form.pbxAddress = form.pbxAddress.trim()"
         />
         <NeRadioSelection
@@ -525,7 +526,7 @@ function discardChanges() {
               : t('trunks.physical.isdn_port_mode')
           "
           :options="isdnModeOptions"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @update:model-value="(value: string) => setIsdnMode(index, value)"
         />
         <NeTextInput
@@ -538,7 +539,7 @@ function discardChanges() {
           optional
           :optional-label="t('common.optional')"
           :invalid-message="portIssue('fxoNumbers', index)"
-          :disabled="saving"
+          :disabled="saving || readOnly"
         />
         <NeCombobox
           v-for="(_extension, index) in form.fxsExtensions"
@@ -551,7 +552,7 @@ function discardChanges() {
           optional
           :optional-label="t('common.optional')"
           :invalid-message="portIssue('fxsExtensions', index)"
-          :disabled="saving || fxsUsersState.status === 'pending'"
+          :disabled="saving || readOnly || fxsUsersState.status === 'pending'"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"

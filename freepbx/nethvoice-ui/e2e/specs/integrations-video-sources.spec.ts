@@ -1275,15 +1275,30 @@ test.describe('integrations: video sources', () => {
     await expect(page.getByRole('button', { name: 'Status' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Details Warehouse' }).click()
-    const details = page.getByRole('dialog', { name: 'Details' })
+    const details = page.getByRole('dialog', { name: 'Details of Warehouse' })
     await expect(details.getByRole('textbox', { name: 'URL' })).toHaveValue(WAREHOUSE_URL)
     await expect(details.getByRole('textbox', { name: 'URL' })).toBeDisabled()
-    await expect(details.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled()
+    await expect(details.getByRole('textbox', { name: 'Name', exact: true }).first()).toBeDisabled()
+    await expect(details.getByRole('textbox', { name: 'Profiles' })).toBeDisabled()
     await expect(details.getByLabel('Password')).toHaveCount(0)
     await expect(details.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
     await expect(details.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await details.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(details).toBeHidden()
+
+    await page.getByRole('button', { name: 'Details Main entrance' }).click()
+    const gates = page.getByRole('dialog', { name: 'Details of Main entrance' })
+    await expect(gates.getByText('Main gate', { exact: true })).toBeVisible()
+    await expect(gates.getByRole('textbox', { name: 'Name', exact: true }).last()).toHaveValue(
+      'Pedestrian gate',
+    )
+    await expect(gates.getByRole('textbox', { name: 'Name', exact: true }).last()).toBeDisabled()
+    await expect(gates.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await expect(gates.getByRole('button', { name: /^Delete gate/ })).toHaveCount(0)
+    await expect(gates.getByRole('button', { name: 'Add gate' })).toHaveCount(0)
+    await expect(gates.getByRole('button', { name: /^Move / })).toHaveCount(0)
+    await gates.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(gates).toBeHidden()
 
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(0)
     expect(mockApi.callsTo('POST', '/freepbx/rest/cti/streaming/reachability')).toHaveLength(0)

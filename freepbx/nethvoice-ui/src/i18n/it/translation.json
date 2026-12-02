@@ -54,7 +54,8 @@
     "import": "Importa",
     "back": "Indietro",
     "select_all": "Seleziona tutto",
-    "deselect_all": "Deseleziona tutto"
+    "deselect_all": "Deseleziona tutto",
+    "details_of": "Dettagli di {name}"
   },
   "shell": {
     "open_sidebar": "Apri barra laterale",
@@ -1036,7 +1037,9 @@
       "reassignment_incomplete_description": "Il telefono {mac} è stato assegnato al nuovo utente, ma la modifica non è stata completata: {error} Controlla il telefono nell'elenco prima di modificarlo di nuovo.",
       "phone_deleted_description": "Il telefono {name} è stato eliminato.",
       "invalid_macs_more": "Inserisci indirizzi MAC validi: {macs} e {n} altro | Inserisci indirizzi MAC validi: {macs} e altri {n}",
-      "rps_failed_description_limited": "Chiedi a un amministratore di impostare l'URL di provisioning sul dispositivo."
+      "rps_failed_description_limited": "Chiedi a un amministratore di impostare l'URL di provisioning sul dispositivo.",
+      "description_read_only": "Telefoni fisici collegati al centralino, identificati dal loro indirizzo MAC, e utenti a cui sono assegnati.",
+      "no_phones_description_read_only": "I telefoni aggiunti da un amministratore saranno elencati qui."
     },
     "models": {
       "description": "Gestisci i modelli di telefono supportati e le relative impostazioni di provisioning.",
@@ -2530,7 +2533,7 @@
     "revoke": "Revoca",
     "read_only": "Accesso in sola lettura",
     "read_only_description": "Solo le sezioni scelte qui sotto, che si possono consultare ma non modificare.",
-    "read_only_badge": "Sola lettura"
+    "read_only_badge": "Accesso in sola lettura"
   },
   "account": {
     "title": "Impostazioni account",

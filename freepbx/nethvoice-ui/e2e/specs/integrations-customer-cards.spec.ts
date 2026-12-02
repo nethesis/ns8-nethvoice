@@ -1735,9 +1735,14 @@ test.describe('integrations: customer cards', () => {
       await page.goto('./integrations/customer-cards')
       await page.getByRole('button', { name: 'Details Open invoices' }).click()
 
-      const details = page.getByRole('dialog', { name: 'Details' })
+      const details = page.getByRole('dialog', { name: 'Details of Open invoices' })
       await expect(details.getByRole('textbox', { name: 'Name' })).toHaveValue('Open invoices')
       await expect(details.getByRole('textbox', { name: 'Name' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: 'Profiles' })).toHaveValue('Standard')
+      await expect(details.getByRole('textbox', { name: 'Profiles' })).toBeDisabled()
+      await expect(details.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+      await expect(details.getByRole('combobox', { name: 'Template' })).toBeDisabled()
+      await expect(details.getByText('Only the superadmin can change the query')).toHaveCount(0)
       await expect(details.getByRole('textbox', { name: /^Query/ })).toHaveValue(
         'SELECT * FROM invoices',
       )
@@ -1757,9 +1762,13 @@ test.describe('integrations: customer cards', () => {
       await page.goto('./integrations/customer-cards')
       await page.getByRole('button', { name: 'Details crm' }).click()
 
-      const details = page.getByRole('dialog', { name: 'Details' })
+      const details = page.getByRole('dialog', { name: 'Details of crm' })
       await expect(details.getByRole('textbox', { name: 'Address' })).toHaveValue('crm.example.com')
       await expect(details.getByRole('textbox', { name: 'Address' })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: /^Port/ })).toBeDisabled()
+      await expect(details.getByRole('textbox', { name: 'Username' })).toBeDisabled()
+      await expect(details.getByRole('combobox', { name: 'Type' })).toBeDisabled()
+      await expect(details.getByText(/^Leave empty to use the default port/)).toHaveCount(0)
       await expect(details.getByLabel('Password')).toHaveCount(0)
       await expect(details.getByRole('button', { name: 'Test connection' })).toHaveCount(0)
       await details.getByRole('button', { name: 'Close', exact: true }).click()

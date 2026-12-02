@@ -64,8 +64,12 @@ test.describe('profiles', () => {
     await expect(card(page, 2).getByRole('button', { name: 'Edit Standard' })).toHaveCount(0)
 
     await card(page, 2).getByRole('button', { name: 'Details Standard' }).click()
-    const drawer = page.getByRole('dialog', { name: 'Details' })
-    await expect(drawer.getByRole('combobox', { name: 'Assign users' })).toBeDisabled()
+    const drawer = page.getByRole('dialog', { name: 'Details of Standard' })
+    await expect(drawer.getByRole('textbox', { name: 'Assign users' })).toBeDisabled()
+    await expect(drawer.getByRole('combobox', { name: 'Assign users' })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^Remove/ })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^Select all/ })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /^Add group to/ })).toHaveCount(0)
     await expect(drawer.getByRole('checkbox').first()).toBeVisible()
     for (const toggle of await drawer.getByRole('checkbox').all()) {
       await expect(toggle).toBeDisabled()

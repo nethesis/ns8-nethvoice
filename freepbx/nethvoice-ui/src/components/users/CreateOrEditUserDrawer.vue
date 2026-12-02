@@ -267,7 +267,7 @@ const otherDevicesCount = computed(
 
 const title = computed(() =>
   readOnly
-    ? t('common.details')
+    ? t('common.details_of', { name: user?.username ?? '' })
     : isEdit.value
       ? t('users.edit_user_name', { name: user?.username ?? '' })
       : t('users.create_user'),
@@ -892,10 +892,14 @@ const extensionChangeWarning = computed(
           <NeToggle
             v-model="accountEnabled"
             :label="accountEnabled ? t('common.enabled') : t('common.disabled')"
-            :disabled="saving || statusLocked || isCreationBlocked"
+            :disabled="saving || readOnly || statusLocked || isCreationBlocked"
             data-testid="user-status-toggle"
           />
-          <p class="text-secondary-neutral mt-2 text-sm" data-testid="user-status-helper">
+          <p
+            v-if="!readOnly"
+            class="text-secondary-neutral mt-2 text-sm"
+            data-testid="user-status-helper"
+          >
             {{
               statusLocked
                 ? t(`users.${accountRestriction}_restricted`)
@@ -909,14 +913,14 @@ const extensionChangeWarning = computed(
             v-model="name"
             :label="t('users.name')"
             :invalid-message="issue('name')"
-            :disabled="saving || identityLocked"
+            :disabled="saving || readOnly || identityLocked"
           />
           <NeTextInput
             ref="surnameRef"
             v-model="surname"
             :label="t('users.surname')"
             :invalid-message="issue('surname')"
-            :disabled="saving || identityLocked"
+            :disabled="saving || readOnly || identityLocked"
             optional
             :optional-label="t('common.optional')"
           />
@@ -929,7 +933,7 @@ const extensionChangeWarning = computed(
             :invalid-message="issue('email')"
             optional
             :optional-label="t('common.optional')"
-            :disabled="saving || identityLocked"
+            :disabled="saving || readOnly || identityLocked"
             autocomplete="off"
           />
         </template>
@@ -1011,7 +1015,7 @@ const extensionChangeWarning = computed(
             :invalid-message="issue('extension')"
             :optional="isSetup || !isEdit"
             :optional-label="t('common.optional')"
-            :disabled="saving"
+            :disabled="saving || readOnly"
             inputmode="numeric"
           />
           <NeInlineNotification
@@ -1033,7 +1037,7 @@ const extensionChangeWarning = computed(
           "
           optional
           :optional-label="t('common.optional')"
-          :disabled="saving || !mobileAvailable"
+          :disabled="saving || readOnly || !mobileAvailable"
           inputmode="tel"
         />
         <template v-if="!isSetup || isEdit">
@@ -1043,7 +1047,11 @@ const extensionChangeWarning = computed(
               v-model="voicemail"
               :label="voicemail ? t('common.enabled') : t('common.disabled')"
               :disabled="
-                saving || needsSavedExtension || effectiveExtension === '' || !voicemailAvailable
+                saving ||
+                readOnly ||
+                needsSavedExtension ||
+                effectiveExtension === '' ||
+                !voicemailAvailable
               "
             />
             <p v-if="!voicemailAvailable" class="text-secondary-neutral mt-2 text-sm">
@@ -1060,7 +1068,7 @@ const extensionChangeWarning = computed(
               profilesAvailable ? t('users.profile_helper') : t('users.cannot_load_profiles')
             "
             :invalid-message="issue('profileId')"
-            :disabled="saving || !profilesAvailable"
+            :disabled="saving || readOnly || !profilesAvailable"
             :no-results-label="t('ne_combobox.no_results')"
             :limited-options-label="t('ne_combobox.limited_options_label')"
             :no-options-label="t('ne_combobox.no_options_label')"
@@ -1078,6 +1086,7 @@ const extensionChangeWarning = computed(
             "
             optional
             :disabled="saving || !groupsAvailable"
+            :read-only="readOnly"
             :no-results-label="t('ne_combobox.no_results')"
             :limited-options-label="t('ne_combobox.limited_options_label')"
             :no-options-label="t('users.no_groups_available')"
@@ -1097,6 +1106,7 @@ const extensionChangeWarning = computed(
             "
             optional
             :disabled="saving || needsSavedExtension || effectiveExtension === ''"
+            :read-only="readOnly"
             :no-results-label="t('ne_combobox.no_results')"
             :limited-options-label="t('ne_combobox.limited_options_label')"
             :no-options-label="t('ne_combobox.no_options_label')"
@@ -1113,6 +1123,7 @@ const extensionChangeWarning = computed(
             :phones-without-mac="phonesWithoutMac"
             :disabled="saving || effectiveExtension === ''"
             :disabled-reason="effectiveExtension === '' ? t('users.phones_need_extension') : ''"
+            :read-only="readOnly"
           />
         </template>
       </fieldset>

@@ -396,9 +396,11 @@ function showDeletePhoneModal(phone: Phone) {
       v-if="isEmptyStateShown"
       :title="$t('phones.inventory.no_phones')"
       :description="
-        isDefaultAdminPasswordInUse
-          ? `${$t('phones.inventory.no_phones_description')} ${$t('phones.inventory.default_admin_password_in_use')}`
-          : $t('phones.inventory.no_phones_description')
+        readOnly
+          ? $t('phones.inventory.no_phones_description_read_only')
+          : isDefaultAdminPasswordInUse
+            ? `${$t('phones.inventory.no_phones_description')} ${$t('phones.inventory.default_admin_password_in_use')}`
+            : $t('phones.inventory.no_phones_description')
       "
       :icon="faOfficePhone"
     >
@@ -424,7 +426,11 @@ function showDeletePhoneModal(phone: Phone) {
     <template v-else-if="!error || hasPhones">
       <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
         <p class="text-secondary-neutral max-w-2xl">
-          {{ $t('phones.inventory.description') }}
+          {{
+            readOnly
+              ? $t('phones.inventory.description_read_only')
+              : $t('phones.inventory.description')
+          }}
         </p>
         <div
           v-if="!readOnly"

@@ -22,6 +22,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
+import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 import {
   getAddedProviderCodecs,
   getEmptyVoipTrunkForm,
@@ -123,7 +124,7 @@ const isDirty = computed(() => !readOnly && JSON.stringify(form.value) !== initi
 
 const title = computed(() => {
   if (readOnly) {
-    return t('common.details')
+    return t('common.details_of', { name: form.value.name })
   }
   return isEditing.value ? t('trunks.voip.edit_trunk') : t('trunks.voip.add_voip_trunk')
 })
@@ -429,7 +430,7 @@ function issue(field: VoipTrunkField): string {
           v-if="isEditing"
           :label="t('trunks.voip.provider')"
           :model-value="currentProviderLabel || '-'"
-          :helper-text="t('trunks.voip.provider_cannot_be_changed')"
+          :helper-text="readOnly ? '' : t('trunks.voip.provider_cannot_be_changed')"
           disabled
         />
         <NeCombobox
@@ -452,7 +453,7 @@ function issue(field: VoipTrunkField): string {
           ref="nameRef"
           v-model="form.name"
           :label="t('trunks.voip.trunk_name')"
-          :helper-text="nameHelperText"
+          :helper-text="readOnly ? '' : nameHelperText"
           :placeholder="t('trunks.voip.trunk_name_placeholder')"
           :invalid-message="issue('name')"
           :disabled="saving || isEditing"
@@ -466,7 +467,7 @@ function issue(field: VoipTrunkField): string {
           :helper-text="t('trunks.voip.phone_number_helper')"
           :placeholder="t('trunks.voip.phone_number_placeholder')"
           :invalid-message="issue('phoneNumber')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           @blur="normalizePhoneNumberField"
         />
         <NeTextInput
@@ -474,10 +475,10 @@ function issue(field: VoipTrunkField): string {
           ref="usernameRef"
           v-model="form.username"
           :label="t('trunks.voip.username')"
-          :helper-text="t('trunks.voip.username_helper')"
+          :helper-text="readOnly ? '' : t('trunks.voip.username_helper')"
           :placeholder="t('trunks.voip.username_placeholder')"
           :invalid-message="issue('username')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
           autocomplete="off"
           @blur="form.username = form.username.trim()"
         />
@@ -498,7 +499,14 @@ function issue(field: VoipTrunkField): string {
           :disabled="saving"
           autocomplete="new-password"
         />
+        <ReadOnlyListField
+          v-if="readOnly"
+          :values="selectedCodecs.map((codec) => codec.label)"
+          :label="t('trunks.voip.allowed_codecs')"
+          :helper-text="t('trunks.voip.allowed_codecs_helper')"
+        />
         <NeMultiselectCombobox
+          v-else
           ref="codecsRef"
           v-model="selectedCodecs"
           :label="t('trunks.voip.allowed_codecs')"
@@ -521,7 +529,7 @@ function issue(field: VoipTrunkField): string {
           :aria-label="t('trunks.voip.force_codec')"
           :top-label="t('trunks.voip.force_codec')"
           :label="form.forceCodec ? t('common.enabled') : t('common.disabled')"
-          :disabled="saving"
+          :disabled="saving || readOnly"
         >
           <template #topTooltip>
             <NeTooltip trigger-event="mouseenter focus">

@@ -29,6 +29,7 @@ const mountField = (
     options?: NeMultiselectComboboxOption[]
     modelValue?: NeMultiselectComboboxOption[]
     disabled?: boolean
+    readOnly?: boolean
     groups?: OptionGroup[]
   } = {},
 ) => {
@@ -78,6 +79,27 @@ afterEach(() => {
 })
 
 describe('MultiselectWithSelectAll', () => {
+  it('should show the selected options as disabled text without edit controls when read-only', () => {
+    const { field } = mountField({
+      modelValue: [OPTIONS[0], OPTIONS[2]],
+      readOnly: true,
+      groups: [{ id: 'support', label: 'Support', optionIds: ['a'] }],
+    })
+    const textarea = field.find('textarea')
+
+    expect(textarea.element.value).toBe('Alpha, Gamma')
+    expect(textarea.attributes('disabled')).toBeDefined()
+    expect(field.find('label').text()).toContain('Users')
+    expect(field.findAll('button')).toHaveLength(0)
+  })
+
+  it('should show None when nothing is selected and the field is read-only', () => {
+    const { field } = mountField({ readOnly: true })
+
+    expect(field.find('textarea').element.value).toBe('')
+    expect(field.find('textarea').attributes('placeholder')).toBe('None')
+  })
+
   it('should select every option when nothing is selected', async () => {
     const { field, updates } = mountField()
 

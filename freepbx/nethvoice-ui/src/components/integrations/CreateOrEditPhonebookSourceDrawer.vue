@@ -382,7 +382,7 @@ const isDirty = computed(() => !readOnly && snapshot() !== initialSnapshot.value
 
 const title = computed(() => {
   if (readOnly) {
-    return t('common.details')
+    return t('common.details_of', { name: form.value.name })
   }
   return isEdit.value
     ? t('integrations.phonebook.edit_source')
@@ -859,7 +859,7 @@ function discardChanges() {
           :placeholder="t('integrations.phonebook.name_placeholder')"
           :helper-text="t('integrations.phonebook.name_helper')"
           :invalid-message="issues.name ? t(issues.name, { max: PHONEBOOK_TEXT_MAX_LENGTH }) : ''"
-          :disabled="busy"
+          :disabled="busy || readOnly"
           @update:model-value="clearIssue('name')"
           @blur="form.name = form.name.trim()"
         />
@@ -867,7 +867,7 @@ function discardChanges() {
           v-model="kind"
           :label="t('integrations.phonebook.type')"
           :options="kindOptions"
-          :disabled="busy || isEdit"
+          :disabled="busy || readOnly || isEdit"
           :no-results-label="t('ne_combobox.no_results')"
           :limited-options-label="t('ne_combobox.limited_options_label')"
           :no-options-label="t('ne_combobox.no_options_label')"
@@ -882,7 +882,7 @@ function discardChanges() {
             :label="t('integrations.phonebook.database_name')"
             :placeholder="t('integrations.cards.database_name_placeholder')"
             :invalid-message="issues.database ? t(issues.database) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.database = form.database.trim()"
           />
           <NeTextInput
@@ -892,7 +892,7 @@ function discardChanges() {
             :placeholder="t('integrations.cards.database_address_placeholder')"
             :helper-text="t('integrations.cards.database_address_helper')"
             :invalid-message="issues.host ? t(issues.host) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.host = form.host.trim()"
           />
           <NeTextInput
@@ -901,16 +901,18 @@ function discardChanges() {
             :label="t('integrations.port')"
             :placeholder="t('integrations.cards.database_port_placeholder', { port: defaultPort })"
             :helper-text="
-              t('integrations.cards.database_port_helper', {
-                type: t(`integrations.phonebook.kind_${form.kind}`),
-                port: defaultPort,
-              })
+              readOnly
+                ? ''
+                : t('integrations.cards.database_port_helper', {
+                    type: t(`integrations.phonebook.kind_${form.kind}`),
+                    port: defaultPort,
+                  })
             "
             inputmode="numeric"
             optional
             :optional-label="t('common.optional')"
             :invalid-message="issues.port ? t(issues.port, PORT_RANGE) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.port = form.port.trim()"
           />
           <NeTextInput
@@ -919,7 +921,7 @@ function discardChanges() {
             :label="t('integrations.cards.database_username')"
             autocomplete="off"
             :invalid-message="issues.user ? t(issues.user) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.user = form.user.trim()"
           />
         </template>
@@ -928,7 +930,7 @@ function discardChanges() {
             v-model="csvFrom"
             :label="t('integrations.phonebook.file')"
             :options="csvFromOptions"
-            :disabled="busy"
+            :disabled="busy || readOnly"
           />
           <NeTextInput
             v-if="form.csvFrom === 'url'"
@@ -938,11 +940,11 @@ function discardChanges() {
             :placeholder="t('integrations.phonebook.csv_url_placeholder')"
             :helper-text="t('integrations.phonebook.csv_url_helper')"
             :invalid-message="issues.url ? t(issues.url) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.url = form.url.trim()"
           />
           <NeFileInput
-            v-else
+            v-else-if="!readOnly"
             ref="fileRef"
             v-model="csvFile"
             :label="t('integrations.phonebook.csv_file')"
@@ -960,7 +962,7 @@ function discardChanges() {
             :placeholder="t('integrations.phonebook.infinity_url_placeholder')"
             :helper-text="t('integrations.phonebook.infinity_url_helper')"
             :invalid-message="issues.url ? t(issues.url) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.url = form.url.trim()"
           />
           <NeTextInput
@@ -969,7 +971,7 @@ function discardChanges() {
             :label="t('integrations.phonebook.username')"
             autocomplete="off"
             :invalid-message="issues.username ? t(issues.username) : ''"
-            :disabled="busy"
+            :disabled="busy || readOnly"
             @blur="form.username = form.username.trim()"
           />
         </template>
@@ -993,9 +995,9 @@ function discardChanges() {
           :label="t('integrations.query')"
           :rows="4"
           class="[&_textarea]:font-mono"
-          :helper-text="t('integrations.phonebook.query_helper')"
+          :helper-text="readOnly ? '' : t('integrations.phonebook.query_helper')"
           :invalid-message="issues.query ? t(issues.query) : ''"
-          :disabled="busy"
+          :disabled="busy || readOnly"
         />
         <template v-if="isEdit && !readOnly">
           <div>
@@ -1049,7 +1051,7 @@ function discardChanges() {
           </NeTable>
         </template>
         <template v-else-if="mappingColumns.length > 0">
-          <p class="text-secondary-neutral text-sm">
+          <p v-if="!readOnly" class="text-secondary-neutral text-sm">
             {{ t('integrations.phonebook.mapping_description') }}
           </p>
           <NeInlineNotification
@@ -1065,7 +1067,7 @@ function discardChanges() {
             :fields="fields"
             :with-owner="withOwner"
             :issues="mappingIssues"
-            :disabled="busy || fieldsState.status !== 'success'"
+            :disabled="busy || readOnly || fieldsState.status !== 'success'"
             @change="setMapping"
           />
         </template>
@@ -1093,13 +1095,14 @@ function discardChanges() {
             issues.groups ? t(issues.groups, { max: PHONEBOOK_TEXT_MAX_LENGTH }) : ''
           "
           :disabled="busy"
+          :read-only="readOnly"
         />
         <NeHeading v-if="isEdit" tag="h6">{{ t('integrations.phonebook.sync') }}</NeHeading>
         <NeToggle
           v-model="form.enabled"
           :top-label="t('integrations.phonebook.automatic_sync')"
           :label="form.enabled ? t('common.enabled') : t('common.disabled')"
-          :disabled="busy"
+          :disabled="busy || readOnly"
         />
       </div>
       <NeInlineNotification

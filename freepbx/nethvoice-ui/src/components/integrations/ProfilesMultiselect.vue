@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { NeMultiselectCombobox, type NeMultiselectComboboxOption } from '@nethesis/vue-components'
 import type { Focusable } from '@/lib/common'
 import type { ProfileOption } from '@/lib/integrations/lookups'
+import ReadOnlyListField from '@/components/common/ReadOnlyListField.vue'
 
 const {
   profiles,
@@ -17,6 +18,7 @@ const {
   helperText = '',
   invalidMessage = '',
   disabled = false,
+  readOnly = false,
   loading = false,
 } = defineProps<{
   profiles: ProfileOption[]
@@ -25,6 +27,7 @@ const {
   helperText?: string
   invalidMessage?: string
   disabled?: boolean
+  readOnly?: boolean
   loading?: boolean
 }>()
 
@@ -60,7 +63,14 @@ defineExpose({ focus: () => comboboxRef.value?.focus() })
 </script>
 
 <template>
+  <ReadOnlyListField
+    v-if="readOnly"
+    :values="selectedOptions.map((option) => option.label)"
+    :label="t('integrations.profiles')"
+    :helper-text="helperText"
+  />
   <NeMultiselectCombobox
+    v-else
     ref="comboboxRef"
     v-model="selectedOptions"
     :label="t('integrations.profiles')"
