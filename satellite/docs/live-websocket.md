@@ -76,4 +76,4 @@ same NethVoice build revision. Drain calls before an upgrade. Rollback restores 
 verified image; never restore an old configuration database over operator edits.
 Test helpers and provider budgets belong only in controlled staging, not images.
 
-See [validation](voice-agents-validation.md) for evidence and remaining checks.
+See [validation](../../docs/voice-agents-validation.md) for evidence and remaining checks.

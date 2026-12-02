@@ -112,7 +112,7 @@ Diagnostics remain in the source tree and are excluded from production images.
 Use exact image/source provenance, a protected backup and a zero-call gate for
 staging. Rollback across the alpha reset needs matching pre-reset databases,
 secrets and images. Deployment-specific receipts stay outside published docs.
-See [validation](voice-agents-validation.md) for evidence and remaining gaps.
+See [validation](../../docs/voice-agents-validation.md) for evidence and remaining gaps.
 
 ## CleverAI is executed outside this runtime
 

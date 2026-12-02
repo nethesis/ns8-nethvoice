@@ -722,9 +722,10 @@ This project incorporates a number of royalty-free, creative commons licensed mu
 
 * [reno_project-system] - Reno Project, renoproject@hotmail.com
 
-## Voice agents alpha
+## Voice agents preview
 
-Voice agents support fresh v8 installations and opt-in v9 consultations with matching NethVoice/Satellite
-images. Configuration is PHP/MariaDB-owned and activation happens on publication.
+Enable the preview in Integrations to configure and publish GPT-Live agents.
+NethVoice builds FreePBX and Satellite together. The runtime accepts v8 and v9
+publications, including opt-in attended transfers.
 See [architecture, installation and operations](docs/voice-agents.md) and
 [validation and acceptance gaps](docs/voice-agents-validation.md).

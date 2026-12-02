@@ -28,25 +28,21 @@ The process no longer supervises or restarts component subprocesses. A fatal
 process failure still affects both components; systemd restarts the application.
 
 From the module root, run `BUILD_IMAGES=satellite bash build-images.sh` to build
-`nethvoice-satellite` from this directory. The module build and CI use the same
+`nethvoice-satellite` from this directory. See the [voice agents guide](../docs/voice-agents.md) for configuration and routing.
+The module build and CI use the same
 checkout for Satellite and the FreePBX contracts. The published image follows the
 NethVoice module tag. The application runs as UID/GID 65532 with the existing
 service credentials and event volume.
 
-Satellite stays enabled for agent webhooks and readiness even when no agent is
-enabled. An inactive built-in agent never admits a call. Keeping the listener
-available allows PHP-owned publication and enablement without giving PHP host
-service-management privileges. MQTT, recordings cleanup and transcription itself
-remain conditional on the transcription flags; PostgreSQL stays available for
-historical reads after transcription is disabled.
+With the preview enabled, Satellite serves readiness even before the first
+agent is published. With the preview off, NS8 runs Satellite only when call or
+voicemail transcription is enabled. PostgreSQL can stay available for
+historical transcripts.
 
-The `configure-module/94voice_agents` and `set-integrations/50manage_service`
-action steps compare the unit, selected environment, filtered credentials and
-image identity before making changes. An unchanged settings save leaves the
-service and calls untouched. A changed configuration waits for no active calls;
-an unavailable Asterisk query refuses the restart. FreePBX restarts do not stop
-Satellite, which reconnects through ARI. Runtime account provisioning runs on
-configuration changes instead of every Satellite start.
+Configuration and Integrations saves queue a background apply. The reconciler
+reads the desired settings, provisions the runtime accounts and waits for
+active work to drain before replacing a running Satellite. Integrations
+reports whether the apply is pending, applied or failed.
 
 Upgrades disable and remove the former `voice-agent` container while retaining
 its event volume. The `:U` mount repairs legacy volume ownership for UID 65532;
@@ -186,10 +182,3 @@ export $(grep SATELLITE_MQTT_PASSWORD passwords.env); podman exec -it satellite-
 ```
 export $(grep SATELLITE_API_TOKEN passwords.env);curl "http://127.0.0.1:${SATELLITE_HTTP_PORT}/api/get_transcription" --show-error --request POST --form "multichannel=false" --form "encoding=linear16" --form "sample_rate=8000" --form "channels=1" --form "persist=false" --form "summary=false" --header "Authorization: Bearer ${SATELLITE_API_TOKEN}" --form "file=@test.wav;type=audio/wav"
 ```
-
-## Voice agents alpha
-
-Use the matching v8 runtime and fresh database baseline. See the maintained
-[voice agents guide](../docs/voice-agents.md). Configuration and tool permissions
-belong to each agent. Publishing activates the saved configuration. CI tests
-Satellite and the FreePBX contracts from the same checkout.

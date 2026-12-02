@@ -10,8 +10,7 @@ as FreePBX. Live acceptance gaps are listed below.
 ## Enable it for Receptionist
 
 1. For chat consultations, enable NethVoice chat and verify the gateway is running.
-   In **Agents**, open the built-in **Consultation assistant**. Fresh installs
-   and upgrades create this internal draft automatically. Select its own
+   In **Agents**, open the built-in **Consultation assistant**. The first preview enable creates this internal draft. Select its own
    provider trunk, voice model, language, voice and instructions. For chat, enter
    a text model supported by that provider, or use a GPT-Live backend model.
    Save, publish and enable this assistant. It has no public VisualPlan destination,

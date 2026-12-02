@@ -37,8 +37,7 @@ affects both components. Integrations tracks whether Satellite settings are
 pending, applied or failed. An inactive runtime starts when enabled. Changes to
 a running runtime wait for its work to drain. PHP and Satellite use the applied
 provider credentials.
-The pinned published image includes the shared lifecycle. NethVoice checks its
-imports and tests the matching source revision; older images are rejected.
+NethVoice builds and tests Satellite from the same checkout as FreePBX.
 
 ## Configuration and activation
 
@@ -68,9 +67,9 @@ Synchronization status records native configuration and the reload request, not
 verified reload completion. Publication and routing still require a ready native
 trunk. Reload failures require PBX-wide diagnosis; Agents does not check them.
 
-The current tools are `pbx.find_destinations` v1, `pbx.transfer` v2,
-`pbx.find_recent_callers` v1 and `telephony.hangup` v1. The catalog's filename remains
-`tools-v5.json`; its version numbers and wire names have not been renumbered.
+The v8 tools are `pbx.find_destinations` v1, `pbx.transfer` v2,
+`pbx.find_recent_callers` v1 and `telephony.hangup` v1. The v8 catalog is `tools-v5.json`.
+Attended transfer uses v9 publications and transfer v3 from `tools-v6.json`.
 Each agent owns its own enabled bindings, configuration and grants.
 
 | Setting | Fresh default |
@@ -86,9 +85,9 @@ Directory names and descriptions are untrusted data. Deleted targets fail closed
 renames preserve stable permissions. Agent routing supports extensions, queues
 and verified recent callbacks; IVR routing has been removed from the product and
 roadmap. Native VisualPlan fallback destinations remain administrator-controlled.
-An enabled callback can reach an extension that
-is denied for direct transfer only with short-lived evidence bound to this caller,
-agent, publication and live session. Lookup uses the PBX's inbound caller identity,
+A callback requires a published allowlisted extension outside the recent-caller
+exclusions and short-lived evidence bound to the caller, agent, publication
+and live session. Direct extension dialing can stay disabled. Lookup uses the PBX's inbound caller identity,
 not a number supplied by a model or caller. Caller ID is spoofable and is not strong
 authentication. CDR queries are bounded and use narrow read-only views.
 
@@ -198,7 +197,7 @@ setup, Receptionist permissions, private service dependencies and acceptance gat
 
 ## Verification and limits
 
-See [testing](voice-agents-testing.md), [v8 contract](voice-agents-contract-v8.md)
+See [testing](voice-agents-testing.md), [publication contracts](voice-agents-contract-v8.md)
 and [validation record](voice-agents-validation.md). These checks do not replace
 live acceptance. Duplication, caller admission policies, richer graph workflows and
 custom connectors remain roadmap work; IVR discovery, menu context and transfers

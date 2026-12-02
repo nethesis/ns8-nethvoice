@@ -28,7 +28,7 @@ reports or fixtures. Save sanitized measurements outside published docs and
 verify final outcomes independently after monitoring delivery flushes.
 
 See [runtime operations](../docs/voice-agents.md) and
-[validation limits](../docs/voice-agents-validation.md).
+[validation limits](../../docs/voice-agents-validation.md).
 
 ## Local bridge load comparison
 
