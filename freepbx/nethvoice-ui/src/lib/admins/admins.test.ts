@@ -43,7 +43,7 @@ const GROUPS = {
   trunks: 'nethvoice3-trunks',
   routes: 'nethvoice3-routes',
   phones: 'nethvoice3-phones',
-  agents: 'nethvoice3-agents',
+  agents: 'nethvoice3-voiceagents',
   integrations: 'nethvoice3-integrations',
 }
 

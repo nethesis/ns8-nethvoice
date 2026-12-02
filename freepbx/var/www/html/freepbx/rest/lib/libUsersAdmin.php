@@ -20,8 +20,9 @@ const USERS_ADMIN_SYNC_WAIT_MICROSECONDS = 6000000;
 const USERS_ADMIN_SYNC_STEP_MICROSECONDS = 250000;
 const USERS_ADMIN_DISPLAY_NAME_MAX_LENGTH = 50;
 const USERS_ADMIN_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
+const USERS_ADMIN_SECTION_GROUP_SUFFIXES = ['agents' => 'voiceagents'];
 const USERS_ADMIN_GROUP_PREFIX_PATTERN = '/^nethvoice([a-z0-9-]{0,22}[a-z0-9])?$/D';
-const USERS_ADMIN_NETHVOICE_GROUP_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:admins|dashboard|users|trunks|routes|phones|agents|integrations|settings|readonly)$/D';
+const USERS_ADMIN_NETHVOICE_GROUP_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:admins|dashboard|users|trunks|routes|phones|voiceagents|integrations|settings|readonly)$/D';
 const USERS_ADMIN_POLICY_ERRORS = [
     'error_password_complexity' => 'password_complexity',
     'error_password_history' => 'password_history',
@@ -421,7 +422,7 @@ function usersAdminOwnGroups(?string $prefix): array
     }
     $groups = ['full_access' => $prefix . '-admins'];
     foreach (USERS_ADMIN_SECTIONS as $section) {
-        $groups[$section] = $prefix . '-' . $section;
+        $groups[$section] = $prefix . '-' . (USERS_ADMIN_SECTION_GROUP_SUFFIXES[$section] ?? $section);
     }
     $groups['read_only'] = $prefix . '-readonly';
     return $groups;
