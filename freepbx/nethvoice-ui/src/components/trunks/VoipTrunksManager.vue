@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import {
   NeButton,
   NeDropdown,
@@ -23,6 +24,7 @@ import {
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
+  faArrowRight,
   faCirclePlus,
   faEye,
   faLock,
@@ -56,6 +58,7 @@ import { PAGE_SIZES } from '@/lib/common'
 import { useTrunkProviders, useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
 import { useGateways } from '@/queries/trunks/gateways'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
+import { useAgentsAvailability } from '@/queries/agents/agents'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
 import { usePolling } from '@/composables/usePolling'
@@ -78,6 +81,16 @@ const {
 } = useTrunksLiveState()
 
 const { can, permissions } = usePermissions()
+const { state: agentsAvailability } = useAgentsAvailability()
+const router = useRouter()
+
+const agentsAvailable = computed(
+  () => variant === 'admin' && agentsAvailability.value.data === true,
+)
+
+function goToAgentTrunks() {
+  router.push({ name: 'agents', params: { tab: 'trunks' } })
+}
 const readOnly = useSectionReadOnly('trunks')
 
 const canCallTrunks = computed(() => canCallThroughTrunks(permissions.value))
@@ -414,7 +427,22 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
                 </NeTableCell>
               </template>
               <NeTableCell :data-label="t('common.actions')">
-                <div v-if="getTrunkManagement(item) !== 'editable'" class="flex 2xl:justify-end">
+                <div
+                  v-if="getTrunkManagement(item) === 'voice_agents' && agentsAvailable"
+                  class="-ml-2.5 flex 2xl:ml-0 2xl:justify-end"
+                >
+                  <NeButton kind="tertiary" @click="goToAgentTrunks">
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faArrowRight" class="h-4 w-4" aria-hidden="true" />
+                    </template>
+                    {{ t('trunks.voip.go_to_voice_agents') }}
+                    <span class="sr-only">{{ item.name }}</span>
+                  </NeButton>
+                </div>
+                <div
+                  v-else-if="getTrunkManagement(item) !== 'editable'"
+                  class="flex 2xl:justify-end"
+                >
                   <NeTooltip>
                     <template #trigger>
                       <span

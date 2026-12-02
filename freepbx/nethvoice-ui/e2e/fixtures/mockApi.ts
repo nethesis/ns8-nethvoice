@@ -214,6 +214,7 @@ export const test = base.extend<Fixtures>({
       })
       .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: {} })
       .on('GET', '/freepbx/rest/me/avatar', { status: 204 })
+      .on('GET', '/freepbx/rest/agents/access', { status: 404, json: { error: 'Not found' } })
     mockWizardState(mockApi, 13, false)
     mockPermissions(mockApi, ['superadmin'])
     mockSignIn(mockApi)

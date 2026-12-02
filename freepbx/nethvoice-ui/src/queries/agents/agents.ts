@@ -1,0 +1,96 @@
+//  Copyright (C) 2026 Nethesis S.r.l.
+//  SPDX-License-Identifier: GPL-3.0-or-later
+
+import { defineQuery, useQuery } from '@pinia/colada'
+import { AGENTS_KEY, getAgentsAvailability, request } from '@/lib/agents/api'
+import type { Agent, Catalog, Trunk } from '@/lib/agents/types'
+import { usePermissions } from '@/queries/permissions/me'
+import { useLoginStore } from '@/stores/login'
+
+export const AGENTS_ACCESS_KEY = [AGENTS_KEY, 'access'] as const
+export const AGENT_PROFILES_KEY = [AGENTS_KEY, 'profiles'] as const
+export const AGENT_PROFILE_KEY = [AGENTS_KEY, 'profile'] as const
+export const AGENT_TRUNKS_KEY = [AGENTS_KEY, 'trunks'] as const
+export const AGENTS_CATALOG_KEY = [AGENTS_KEY, 'catalog'] as const
+export const AGENT_DESTINATIONS_KEY = [AGENTS_KEY, 'destinations'] as const
+export const AGENT_RUNS_KEY = [AGENTS_KEY, 'runs'] as const
+export const AGENT_MONITORING_KEY = [AGENTS_KEY, 'monitoring'] as const
+
+export const AGENTS_STALE_TIME = 10_000
+
+export const useAgentsAvailability = defineQuery(() => {
+  const loginStore = useLoginStore()
+  const { isSuperadmin } = usePermissions()
+
+  const { state, asyncStatus, ...rest } = useQuery({
+    key: () => [...AGENTS_ACCESS_KEY, loginStore.username],
+    enabled: () => loginStore.isAuthenticated && isSuperadmin.value,
+    query: ({ signal }) => getAgentsAvailability(signal),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  })
+
+  return { state, asyncStatus, ...rest }
+})
+
+export const loadAgentsAvailability = async (): Promise<boolean> => {
+  const { state, refresh } = useAgentsAvailability()
+  const refreshed = await refresh().catch(() => state.value)
+  return refreshed.data === true
+}
+
+export const useAgentProfiles = defineQuery(() => {
+  const loginStore = useLoginStore()
+
+  const { state, asyncStatus, ...rest } = useQuery({
+    key: () => [...AGENT_PROFILES_KEY],
+    enabled: () => loginStore.isAuthenticated,
+    query: ({ signal }) =>
+      request<{ items: Agent[] }>('GET', '/profiles', undefined, undefined, signal),
+    staleTime: AGENTS_STALE_TIME,
+  })
+
+  return { state, asyncStatus, ...rest }
+})
+
+export const useAgentTrunks = defineQuery(() => {
+  const loginStore = useLoginStore()
+
+  const { state, asyncStatus, ...rest } = useQuery({
+    key: () => [...AGENT_TRUNKS_KEY],
+    enabled: () => loginStore.isAuthenticated,
+    query: ({ signal }) =>
+      request<{ items: Trunk[] }>('GET', '/trunks', undefined, undefined, signal),
+    staleTime: AGENTS_STALE_TIME,
+  })
+
+  return { state, asyncStatus, ...rest }
+})
+
+export const useAgentsCatalog = defineQuery(() => {
+  const loginStore = useLoginStore()
+
+  const { state, asyncStatus, ...rest } = useQuery({
+    key: () => [...AGENTS_CATALOG_KEY],
+    enabled: () => loginStore.isAuthenticated,
+    query: ({ signal }) => request<Catalog>('GET', '/catalog', undefined, undefined, signal),
+    staleTime: AGENTS_STALE_TIME,
+  })
+
+  return { state, asyncStatus, ...rest }
+})
+
+export const agentProfileKey = (id: string) => [...AGENT_PROFILE_KEY, id]
+
+export const useAgentProfile = (id: () => string) => {
+  const loginStore = useLoginStore()
+
+  return useQuery({
+    key: () => agentProfileKey(id()),
+    enabled: () => loginStore.isAuthenticated && !!id(),
+    query: ({ signal }) =>
+      request<Agent>('GET', `/profiles/${encodeURIComponent(id())}`, undefined, undefined, signal),
+    staleTime: AGENTS_STALE_TIME,
+    refetchOnWindowFocus: false,
+  })
+}

@@ -72,7 +72,18 @@ export default defineConfig(({ mode }) => {
         ? Object.fromEntries(
             PROXIED_PATHS.map((path) => [
               path,
-              { target: pbxUrl, changeOrigin: true, secure: true },
+              {
+                target: pbxUrl,
+                changeOrigin: true,
+                secure: true,
+                configure: (proxy) => {
+                  proxy.on('proxyReq', (request) => {
+                    if (request.getHeader('origin')) {
+                      request.setHeader('origin', new URL(pbxUrl).origin)
+                    }
+                  })
+                },
+              },
             ]),
           )
         : undefined,
