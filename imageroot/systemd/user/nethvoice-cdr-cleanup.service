@@ -4,7 +4,9 @@ Description=Daily CDR cleanup service
 [Service]
 Type=simple
 ExecCondition=systemctl --user -q is-active mariadb.service
-ExecStart=runagent mysql asteriskcdrdb -e "DELETE FROM daily_cdr WHERE calldate < DATE_SUB(NOW(), INTERVAL 24 HOUR)"
+# Refresh the index statistics after the cleanup: without them the CTI
+# queue recall query scans the whole table
+ExecStart=runagent mysql asteriskcdrdb -e "DELETE FROM daily_cdr WHERE calldate < DATE_SUB(NOW(), INTERVAL 24 HOUR); ANALYZE TABLE daily_cdr"
 SyslogIdentifier=%u/%N
 
 [Install]

@@ -104,6 +104,13 @@ if $migrate; then
     if [[ -n "$cel_appdata_attributes" ]]; then
         db -e "ALTER TABLE asteriskcdrdb.cel MODIFY COLUMN appdata VARCHAR(1024) $cel_appdata_attributes"
     fi
+    # daily_cdr was MyISAM: a long read locked the whole table and Asterisk
+    # waited to write new CDRs. InnoDB locks rows and keeps index statistics
+    # up to date by itself (the MyISAM ones were never computed).
+    daily_cdr_engine=$(db -N -B -e "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'asteriskcdrdb' AND TABLE_NAME = 'daily_cdr'")
+    if [[ "$daily_cdr_engine" == "MyISAM" ]]; then
+        db -e "ALTER TABLE asteriskcdrdb.daily_cdr ENGINE=InnoDB"
+    fi
     db < /docker-entrypoint-initdb.d/85_asterisk.clean_legacy_sip_nat.sql
     # VoIP Providers
     db < /docker-entrypoint-initdb.d/10_asterisk.rest_pjsip_trunks_custom_flags.sql

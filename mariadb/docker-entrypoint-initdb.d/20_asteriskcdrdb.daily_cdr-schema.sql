@@ -40,4 +40,4 @@ CREATE TABLE `daily_cdr` (
   KEY `recordingfile` (`recordingfile`(191)),
   KEY `clid` (`clid`),
   KEY `cnum` (`cnum`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
