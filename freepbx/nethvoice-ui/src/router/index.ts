@@ -18,6 +18,7 @@ import {
   type Permission,
 } from '@/lib/permissions/permissions'
 import { loadPermissions } from '@/queries/permissions/me'
+import { loadAgentsAvailability } from '@/queries/agents/agents'
 import { forgetScrollPositions, rememberScrollPosition, scrollBehavior } from '@/lib/scrollRestore'
 
 declare module 'vue-router' {
@@ -49,6 +50,18 @@ const setupStepRoutes: RouteRecordRaw[] = SETUP_STEPS.map((step) => ({
   meta: { layout: 'blank', titleKey: `setup.${step.i18n}.title`, section: SUPERADMIN },
   ...(setupStepChildRoutes[step.id] ? { children: setupStepChildRoutes[step.id] } : {}),
 }))
+
+let deniedSectionPending = false
+
+let agentsUnavailablePending = false
+
+const requireAgents = async () => {
+  if (await loadAgentsAvailability()) {
+    return true
+  }
+  agentsUnavailablePending = true
+  return { name: 'dashboard' }
+}
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: { name: 'dashboard' } },
@@ -115,6 +128,27 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/IntegrationsView.vue'),
     meta: { titleKey: 'integrations.title', section: 'integrations' },
   },
+  {
+    path: '/agents/:tab(agents|trunks|activity)?',
+    name: 'agents',
+    component: () => import('@/views/AgentsView.vue'),
+    meta: { titleKey: 'agents.title', section: SUPERADMIN },
+    beforeEnter: requireAgents,
+  },
+  {
+    path: '/agents/agents/:id',
+    name: 'agent',
+    component: () => import('@/views/AgentView.vue'),
+    meta: { titleKey: 'agents.title', section: SUPERADMIN },
+    beforeEnter: requireAgents,
+  },
+  {
+    path: '/agents/activity/:id',
+    name: 'agent-run',
+    component: () => import('@/views/AgentRunView.vue'),
+    meta: { titleKey: 'agents.title', section: SUPERADMIN },
+    beforeEnter: requireAgents,
+  },
   { path: '/settings/api-keys', redirect: { name: 'account', params: { tab: 'api-keys' } } },
   {
     path: '/settings',
@@ -169,8 +203,6 @@ router.beforeEach((to, from) => {
   rememberScrollPosition(from)
 })
 
-let deniedSectionPending = false
-
 router.beforeEach(async (to) => {
   const loginStore = useLoginStore()
 
@@ -201,6 +233,18 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((_to, _from, failure) => {
+  const agentsUnavailable = agentsUnavailablePending
+
+  agentsUnavailablePending = false
+
+  if (agentsUnavailable && !failure) {
+    useNotificationsStore().createNotification({
+      kind: 'info',
+      title: i18n.global.t('agents.unavailable_title'),
+      description: i18n.global.t('agents.unavailable_description'),
+    })
+  }
+
   if (!deniedSectionPending || failure) {
     return
   }

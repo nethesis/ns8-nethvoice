@@ -18,7 +18,10 @@ import {
   faShieldHalved as fasShieldHalved,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
-import { faOfficePhone as fasOfficePhone } from '@nethesis/nethesis-solid-svg-icons'
+import {
+  faAiSpark as fasAiSpark,
+  faOfficePhone as fasOfficePhone,
+} from '@nethesis/nethesis-solid-svg-icons'
 import {
   faHouse as falHouse,
   faUserGroup as falUserGroup,
@@ -30,7 +33,9 @@ import {
   faShieldHalved as falShieldHalved,
 } from '@nethesis/nethesis-light-svg-icons'
 import { SUPERADMIN, type Permission } from '@/lib/permissions/permissions'
+import { faAiSparkLight as falAiSpark } from '@/lib/agents/icons'
 import { usePermissions } from '@/queries/permissions/me'
+import { useAgentsAvailability } from '@/queries/agents/agents'
 
 type MenuItem = {
   name: string
@@ -39,11 +44,13 @@ type MenuItem = {
   permission: Permission
   solidIcon: IconDefinition
   lightIcon: IconDefinition
+  available?: () => boolean
 }
 
 const { t } = useI18n()
 const route = useRoute()
 const { can } = usePermissions()
+const { state: agentsAvailability } = useAgentsAvailability()
 
 const navigation: MenuItem[] = [
   {
@@ -86,6 +93,15 @@ const navigation: MenuItem[] = [
     lightIcon: falOfficePhone,
   },
   {
+    name: 'agents.title',
+    to: 'agents',
+    section: 'telephony',
+    permission: SUPERADMIN,
+    solidIcon: fasAiSpark,
+    lightIcon: falAiSpark,
+    available: () => agentsAvailability.value.data === true,
+  },
+  {
     name: 'integrations.title',
     to: 'integrations',
     section: 'telephony',
@@ -116,7 +132,9 @@ const SECTIONS = [
   { id: 'administration', label: 'shell.administration' },
 ] as const
 
-const allowedNavigation = computed(() => navigation.filter((item) => can(item.permission)))
+const allowedNavigation = computed(() =>
+  navigation.filter((item) => can(item.permission) && (item.available?.() ?? true)),
+)
 
 const topItems = computed(() => allowedNavigation.value.filter((item) => !item.section))
 
