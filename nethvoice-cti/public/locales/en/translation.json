@@ -879,7 +879,8 @@
     "Open announcement menu": "Open announcement menu",
     "Activate announcement + voicemail": "Activate announcement + voicemail",
     "Activate announcement": "Activate announcement",
-    "Activate forward": "Activate forward"
+    "Activate forward": "Activate forward",
+    "Cannot save announcement": "Cannot save announcement"
   },
   "SpeedDial": {
     "Create": "Create",
@@ -1487,5 +1488,24 @@
     "Your password expires in {{count}} days_other": "Your password expires in {{count}} days",
     "Your password is no longer expired": "Your password is no longer expired: sign in with your current password.",
     "Password change is not available right now": "Password change is not available right now. Try again later."
+  },
+  "TextToSpeech": {
+    "Generate from text": "Generate from text",
+    "Requires the Deepgram integration": "Requires the Deepgram integration",
+    "Create announcement from text": "Create announcement from text",
+    "Create message from text": "Create message from text",
+    "Text": "Text",
+    "Type the text to read aloud": "Type the text to read aloud",
+    "{{count}} of {{max}} characters": "{{count}} of {{max}} characters",
+    "Text must contain at most {{max}} characters": "Text must contain at most {{max}} characters",
+    "Language": "Language",
+    "Voice": "Voice",
+    "Generate audio": "Generate audio",
+    "Generating audio…": "Generating audio…",
+    "Preview": "Preview",
+    "Cannot generate audio": "Cannot generate audio",
+    "Text to speech is not available": "Text to speech is not available. Contact your administrator.",
+    "Something went wrong": "Something went wrong.",
+    "Generation may take up to a minute": "Generation may take up to a minute."
   }
 }

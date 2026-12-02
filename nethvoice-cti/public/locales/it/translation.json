@@ -759,7 +759,8 @@
     "Cannot retrieve announcement": "Impossibile recuperare gli annunci",
     "Insert number": "Inserisci numero",
     "Open announcement menu": "Apri menu annuncio",
-    "Activate announcement + voicemail": "Attiva annuncio + casella vocale"
+    "Activate announcement + voicemail": "Attiva annuncio + casella vocale",
+    "Cannot save announcement": "Impossibile salvare l'annuncio"
   },
   "SpeedDial": {
     "Create": "Crea",
@@ -1482,5 +1483,24 @@
     "Your password expires in {{count}} days_other": "La tua password scade tra {{count}} giorni",
     "Your password is no longer expired": "La password non è più scaduta: accedi con la password attuale.",
     "Password change is not available right now": "Il cambio password non è disponibile al momento. Riprova più tardi."
+  },
+  "TextToSpeech": {
+    "Generate from text": "Genera da testo",
+    "Requires the Deepgram integration": "Richiede l'integrazione con Deepgram",
+    "Create announcement from text": "Crea annuncio da testo",
+    "Create message from text": "Crea messaggio da testo",
+    "Text": "Testo",
+    "Type the text to read aloud": "Scrivi il testo da leggere ad alta voce",
+    "{{count}} of {{max}} characters": "{{count}} di {{max}} caratteri",
+    "Text must contain at most {{max}} characters": "Il testo deve contenere al massimo {{max}} caratteri",
+    "Language": "Lingua",
+    "Voice": "Voce",
+    "Generate audio": "Genera audio",
+    "Generating audio…": "Generazione audio…",
+    "Preview": "Anteprima",
+    "Cannot generate audio": "Impossibile generare l'audio",
+    "Text to speech is not available": "La sintesi vocale non è disponibile. Contatta l'amministratore.",
+    "Something went wrong": "Si è verificato un errore.",
+    "Generation may take up to a minute": "La generazione può richiedere fino a un minuto."
   }
 }

@@ -30,7 +30,9 @@ import {
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store'
 import { useTranslation } from 'react-i18next'
-import { openCreateAnnouncementDrawer } from '../../lib/lines'
+import { openCreateAnnouncementDrawer, openCreateTtsAnnouncementDrawer } from '../../lib/lines'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
+import { TextToSpeechMenuItem } from '../tts/TextToSpeechMenuItem'
 import { savePreference } from '../../lib/storage'
 import { DEFAULT_SORT_BY_ANNOUNCEMENT, getFilterAnnouncementValues } from '../../lib/lines'
 import { recordingAnnouncement } from '../../lib/lines'
@@ -52,6 +54,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
     const textFilterRef = useRef() as React.MutableRefObject<HTMLInputElement>
     const [open, setOpen] = useState(false)
     const profile: any = useSelector((state: RootState) => state.user)
+    const tts = useTextToSpeech()
 
     const sortFilter = {
       id: 'sort',
@@ -353,6 +356,12 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                         />
                         {t('Lines.Upload announcement')}
                       </Dropdown.Item>
+
+                      <TextToSpeechMenuItem
+                        tts={tts}
+                        onClick={openCreateTtsAnnouncementDrawer}
+                        iconClassName='mr-2'
+                      />
                     </>
                   }
                 >
