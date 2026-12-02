@@ -154,7 +154,7 @@ function updatePhoneKeyLabels($extension, $oldLabel, $newLabel, $client) {
             }
         }
         foreach ($client->get('models') as $model) {
-            if (is_array($model) && isset($model['name']) && is_string($model['name']) && isCustomPhoneModelName($model['name'])) {
+            if (is_array($model) && isset($model['name']) && is_string($model['name']) && (isCustomPhoneModelName($model['name']) || !empty($model['last_edit_time']))) {
                 $paths[] = 'models/'.rawurlencode($model['name']);
             }
         }

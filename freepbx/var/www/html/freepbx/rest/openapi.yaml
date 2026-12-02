@@ -3608,7 +3608,7 @@ paths:
         the account without an extension. The new user keeps its CTI profile, or gets
         the one of the previous owner when it has none. Display names and the voicemail
         owner are updated and a reload is triggered. Line and expansion keys of phones
-        and custom models that point to the extension and whose label is the display
+        and phone models (built-in and custom) that point to the extension and whose label is the display
         name of the previous owner get the display name of the new user; phones load
         the new labels at their next provisioning.
       operationId: post_mainextensions_extension_reassign
