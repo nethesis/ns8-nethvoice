@@ -37,8 +37,10 @@ import {
   type AdvancedBulkIssues,
 } from '@/lib/users/bulk'
 import { focusUnlessFocusedWithin } from '@/lib/common'
+import { buildUserOptionGroups } from '@/lib/users/groupSelection'
 import { hasMainExtension, type User } from '@/lib/users/users'
 import { useInvalidateUsers } from '@/queries/users/users'
+import { useUsersDirectory } from '@/queries/users/usersDirectory'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useFocusReturn } from '@/composables/useFocusReturn'
 
@@ -74,7 +76,13 @@ const ringtimeRef = useTemplateRef<{ focus(): void }>('ringtimeRef')
 const outboundcidRef = useTemplateRef<{ focus(): void }>('outboundcidRef')
 const digitsRef = useTemplateRef<{ focus(): void }>('digitsRef')
 
+const { state: directoryState } = useUsersDirectory()
+
 const selectableUsers = computed(() => users.filter(hasMainExtension))
+
+const userGroups = computed(() =>
+  buildUserOptionGroups(directoryState.value.data?.groups ?? [], users),
+)
 
 const userOptions = computed<NeMultiselectComboboxOption[]>(() =>
   selectableUsers.value.map((user) => ({
@@ -278,6 +286,7 @@ const comboboxLabels = computed(() => ({
         v-model="selectedUsers"
         :label="t('users.users')"
         :options="userOptions"
+        :groups="userGroups"
         :placeholder="t('users.choose_users')"
         :helper-text="t('users.voicemail_needs_extension')"
         :invalid-message="usersIssue"

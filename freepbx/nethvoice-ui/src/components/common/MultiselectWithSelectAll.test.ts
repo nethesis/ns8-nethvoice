@@ -2,10 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import type { NeMultiselectComboboxOption } from '@nethesis/vue-components'
 import i18n, { loadLocaleMessages } from '@/i18n'
 import MultiselectWithSelectAll from './MultiselectWithSelectAll.vue'
+import type { OptionGroup } from '@/lib/users/groupSelection'
 
 const OPTIONS: NeMultiselectComboboxOption[] = [
   { id: 'a', label: 'Alpha' },
@@ -28,6 +29,7 @@ const mountField = (
     options?: NeMultiselectComboboxOption[]
     modelValue?: NeMultiselectComboboxOption[]
     disabled?: boolean
+    groups?: OptionGroup[]
   } = {},
 ) => {
   const updates: NeMultiselectComboboxOption[][] = []
@@ -154,5 +156,142 @@ describe('MultiselectWithSelectAll', () => {
     } finally {
       i18n.global.locale.value = 'en'
     }
+  })
+
+  describe('groups', () => {
+    const GROUPS: OptionGroup[] = [
+      { id: '1', label: 'Sales', optionIds: ['a', 'c'] },
+      { id: '2', label: 'Support', optionIds: ['b', 'x', 'y'] },
+      { id: '3', label: 'Outside', optionIds: ['z'] },
+    ]
+
+    const menuButton = (field: VueWrapper, name: string) => {
+      const button = field.findAll('button').find((candidate) => candidate.text().startsWith(name))
+
+      if (!button) {
+        throw new Error(`${name} control not found`)
+      }
+      return button
+    }
+
+    const pick = async (field: VueWrapper, menu: string, group: string) => {
+      await menuButton(field, menu).trigger('click')
+      await flushPromises()
+      const item = [...document.body.querySelectorAll('[role="menuitem"]')].find(
+        (candidate) => candidate.textContent?.trim() === group,
+      )
+
+      if (!(item instanceof HTMLElement)) {
+        throw new Error(`${group} menu item not found`)
+      }
+      item.click()
+      await flushPromises()
+    }
+
+    const status = (field: VueWrapper) => field.get('[role="status"]').text()
+
+    it('should not show the group controls without groups', () => {
+      const { field } = mountField()
+
+      expect(field.text()).not.toContain('Add group')
+      expect(field.find('[role="status"]').exists()).toBe(false)
+    })
+
+    it('should name the field in the accessible name of the group menus', () => {
+      const { field } = mountField({ groups: GROUPS, modelValue: [OPTIONS[0]] })
+
+      expect(menuButton(field, 'Add group to Users').exists()).toBe(true)
+      expect(menuButton(field, 'Remove group from Users').exists()).toBe(true)
+    })
+
+    it('should add the members of a group and keep the selected options', async () => {
+      const { field, updates } = mountField({ groups: GROUPS, modelValue: [OPTIONS[1]] })
+
+      await pick(field, 'Add group', 'Sales')
+
+      expect(ids(updates.at(-1))).toEqual(['b', 'a', 'c'])
+      expect(status(field)).toBe('2 users of Sales have been added.')
+    })
+
+    it('should say how many members are not listed', async () => {
+      const { field, updates } = mountField({ groups: GROUPS })
+
+      await pick(field, 'Add group', 'Support')
+
+      expect(ids(updates.at(-1))).toEqual(['b'])
+      expect(status(field)).toBe("1 user of Support has been added. 2 users aren't listed.")
+    })
+
+    it('should say when no member can be added', async () => {
+      const { field, updates } = mountField({ groups: GROUPS })
+
+      await pick(field, 'Add group', 'Outside')
+
+      expect(updates).toHaveLength(0)
+      expect(status(field)).toBe("No user of Outside has been added. 1 user isn't listed.")
+    })
+
+    it('should say when the members are already selected', async () => {
+      const { field } = mountField({ groups: GROUPS, modelValue: [OPTIONS[0], OPTIONS[2]] })
+
+      await pick(field, 'Add group', 'Sales')
+
+      expect(status(field)).toBe('The users of Sales are already selected.')
+    })
+
+    it('should remove the members of a group and list only groups with selected members', async () => {
+      const { field, updates } = mountField({ groups: GROUPS, modelValue: [...OPTIONS] })
+
+      await menuButton(field, 'Remove group').trigger('click')
+      await flushPromises()
+      expect(
+        [...document.body.querySelectorAll('[role="menuitem"]')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      ).toEqual(['Sales', 'Support'])
+      await menuButton(field, 'Remove group').trigger('click')
+      await flushPromises()
+
+      await pick(field, 'Remove group', 'Sales')
+
+      expect(ids(updates.at(-1))).toEqual(['b'])
+      expect(status(field)).toBe('2 users of Sales have been removed.')
+    })
+
+    it('should hide the result once the selection changes in another way', async () => {
+      const { field } = mountField({ groups: GROUPS })
+
+      await pick(field, 'Add group', 'Sales')
+      expect(status(field)).not.toBe('')
+      await toggle(field).trigger('click')
+
+      expect(status(field)).toBe('')
+    })
+
+    it('should move the focus to Add group when no group is left to remove', async () => {
+      const { field } = mountField({ groups: GROUPS, modelValue: [OPTIONS[0]] })
+
+      await pick(field, 'Remove group', 'Sales')
+      await flushPromises()
+
+      expect(field.text()).not.toContain('Remove group')
+      expect(document.activeElement).toBe(menuButton(field, 'Add group').element)
+    })
+
+    it('should show the Italian group texts', async () => {
+      i18n.global.locale.value = 'it'
+      try {
+        const { field } = mountField({ groups: GROUPS })
+
+        await pick(field, 'Aggiungi gruppo', 'Support')
+
+        expect(menuButton(field, 'Aggiungi gruppo a Users').exists()).toBe(true)
+        expect(status(field)).toBe(
+          '1 utente di Support è stato aggiunto. 2 utenti non sono elencati.',
+        )
+      } finally {
+        i18n.global.locale.value = 'en'
+      }
+    })
   })
 })
