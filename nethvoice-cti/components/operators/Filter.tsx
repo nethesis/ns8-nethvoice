@@ -407,7 +407,7 @@ export const Filter = forwardRef<HTMLButtonElement, FilterProps>(
             <div className='mx-auto text-center'>
               <section aria-labelledby='filter-heading' className='pb-8'>
                 <h2 id='filter-heading' className='sr-only'>
-                  Operators filters
+                  {t('Operators.Operators filters')}
                 </h2>
 
                 <div className='flex items-center space-x-8'>
