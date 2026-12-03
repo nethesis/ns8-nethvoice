@@ -226,7 +226,9 @@ test.describe('voice agents: list', () => {
 
     await page.getByRole('button', { name: 'Open the menu of Receptionist' }).click()
     await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+    await expect(page.getByRole('menu')).toBeFocused()
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Open the menu of Front desk' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()

@@ -424,16 +424,21 @@ test.describe('voice agents activity in Italian', () => {
         name: 'Filtra per numero, agente o ID esecuzione',
       })
       await expect(search).toBeVisible()
-      const fits = await search.evaluate((element: HTMLInputElement) => {
+      const spare = await search.evaluate(async (element: HTMLInputElement) => {
         const style = getComputedStyle(element)
-        const context = document.createElement('canvas').getContext('2d')
-        if (!context) return false
-        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        const font = getComputedStyle(element, '::placeholder').font
+        await document.fonts.load(font, element.placeholder)
+        const context = document.createElement('canvas').getContext('2d')!
+        context.font = font
         const room =
-          element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-        return context.measureText(element.placeholder).width <= room
+          element.getBoundingClientRect().width -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth) -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight)
+        return room - context.measureText(element.placeholder).width
       })
-      expect(fits).toBe(true)
+      expect(spare).toBeGreaterThanOrEqual(0)
     })
   }
 })
