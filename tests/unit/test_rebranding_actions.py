@@ -375,6 +375,13 @@ class SetRebrandingSchemaTest(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(self.errors(**{name: value for name in names}), names)
 
+    def test_names_reject_angle_brackets(self):
+        names = ['rebranding_brand_name', 'rebranding_nethlink_company_name', 'rebranding_reports_brand_name',
+                 'rebranding_wizard_brand_name']
+        for value in ('<b>Acme', 'Acme</script>', 'Acme > Voice', 'Acme" onerror="alert(1)<'):
+            with self.subTest(value=value):
+                self.assertEqual(self.errors(**{name: value for name in names}), names)
+
     def test_names_reject_control_characters_and_long_values(self):
         self.assertEqual(self.errors(rebranding_brand_name='Acme\tVoice'), ['rebranding_brand_name'])
         self.assertEqual(self.errors(rebranding_wizard_brand_name='Acme\x7fVoice'), ['rebranding_wizard_brand_name'])

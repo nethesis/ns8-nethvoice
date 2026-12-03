@@ -310,10 +310,10 @@ var customConfig = {
 EOF
 
 # Share only public branding with the standalone Agents UI. These are the same
-# resolved values used by the Wizard navbar, including legacy fallbacks and
+# resolved values used by the Wizard navbar and the administration UI, including legacy fallbacks and
 # explicit empty Wizard overrides. Do not expose the rest of customConfig.
-php -r 'echo json_encode(["BRAND_NAME" => $argv[1], "NAVBAR_LOGO_URL" => $argv[2]], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);' \
-	"${wizard_brand_name}" "${wizard_navbar_logo_url}" \
+php -r 'echo json_encode(["BRAND_NAME" => $argv[1], "NAVBAR_LOGO_URL" => $argv[2], "LOGO_LIGHT_URL" => $argv[3]], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);' \
+	"${wizard_brand_name}" "${wizard_navbar_logo_url}" "${wizard_logo_light_url}" \
 	> /var/www/html/freepbx/wizard/branding.json
 
 cat > /var/www/html/freepbx/rest/config.inc.php <<EOF
@@ -673,7 +673,26 @@ url_encode() {
 sed_replacement() {
 	printf '%s' "$1" | tr -d '\r\n' | sed -e 's/[\/&\\]/\\&/g'
 }
-sed 's/FreePBX/'"$(sed_replacement "${BRAND_NAME}")"'/' -i /etc/asterisk/voicemail.conf*
+voicemail_brand="${BRAND_NAME:-NethVoice}"
+voicemail_brand="${voicemail_brand//[$'\r\n']/}"
+voicemail_escaped_semicolon='\;'
+voicemail_brand="${voicemail_brand//;/"${voicemail_escaped_semicolon}"}"
+voicemail_brand_marker=/etc/asterisk/voicemail.brand
+voicemail_previous_brand="$(cat "${voicemail_brand_marker}" 2>/dev/null || true)"
+for voicemail_conf in /etc/asterisk/voicemail.conf*; do
+	[[ -f "${voicemail_conf}" ]] || continue
+	BRAND="${voicemail_brand}" PREVIOUS_BRAND="${voicemail_previous_brand}" awk '
+		function stock(current, suffix) {
+			return current == "FreePBX" suffix || current == "NethVoice" suffix ||
+				(ENVIRON["PREVIOUS_BRAND"] != "" && current == ENVIRON["PREVIOUS_BRAND"] suffix)
+		}
+		/^emailsubject=/ && stock(substr($0, 14), " Voicemail Notification") { $0 = "emailsubject=" ENVIRON["BRAND"] " Voicemail Notification" }
+		/^fromstring=/ && stock(substr($0, 12), " Phone System") { $0 = "fromstring=" ENVIRON["BRAND"] " Phone System" }
+		{ print }
+	' "${voicemail_conf}" > "${voicemail_conf}.branding" && cat "${voicemail_conf}.branding" > "${voicemail_conf}"
+	rm -f "${voicemail_conf}.branding"
+done
+printf '%s' "${voicemail_brand}" > "${voicemail_brand_marker}"
 sed 's/http:\/\/AMPWEBADDRESS\/ucp/https:\/\/'"$(sed_replacement "${NETHCTI_UI_HOST}")"'\/history/' -i /etc/asterisk/voicemail.conf*
 
 # translate FREEPBX_LOG_LEVEL into the supervisord level

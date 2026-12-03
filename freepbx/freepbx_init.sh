@@ -191,11 +191,14 @@ $set = function($keyword, $value) use ($db) {
 	$sth = $db->prepare("UPDATE freepbx_settings SET value = :value WHERE keyword = :keyword");
 	$sth->execute([":value" => $value, ":keyword" => $keyword]);
 };
-$set("BRAND_TITLE", $brand . " Administration");
-$set("DASHBOARD_FREEPBX_BRAND", $brand);
-$set("BRAND_FREEPBX_ALT_LEFT", $brand);
-$set("BRAND_IMAGE_TANGO_LEFT", ($logo !== false && $logo !== "") ? $logo : "brand/nethvoice.png");
-$set("BRAND_IMAGE_FAVICON", ($favicon !== false && $favicon !== "") ? $favicon : "brand/nethvoice.ico");
+$html = fn($value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+$text = fn($value) => strtr(preg_replace("/[\\x00-\\x1f\\x7f]/", "", $value),
+	["\"" => "&quot;", "<" => "&lt;", ">" => "&gt;", "\\" => "&#92;"]);
+$set("BRAND_TITLE", $html($brand . " Administration"));
+$set("DASHBOARD_FREEPBX_BRAND", $text($brand));
+$set("BRAND_FREEPBX_ALT_LEFT", $html($brand));
+$set("BRAND_IMAGE_TANGO_LEFT", $html(($logo !== false && $logo !== "") ? $logo : "brand/nethvoice.png"));
+$set("BRAND_IMAGE_FAVICON", $html(($favicon !== false && $favicon !== "") ? $favicon : "brand/nethvoice.ico"));
 '
 
 php /apply-instance-bindings.php || exit $?

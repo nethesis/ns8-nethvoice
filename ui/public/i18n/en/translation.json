@@ -364,7 +364,7 @@
     "rebranding_check_failed_description": "The subscription server cannot be reached, so the rebranding status is unknown. Try again later.",
     "rebranding_not_active": "Rebranding is not active for this subscription.",
     "invalid_image_url": "Must be a URL starting with http:// or https://, without spaces, quotes or the $ sign",
-    "invalid_name": "Too long, starts with a quote or contains backslashes or control characters",
+    "invalid_name": "Too long, starts with a quote or contains backslashes, angle brackets or control characters",
     "custom_branding_still_applied": "Custom branding still applied",
     "custom_branding_still_applied_description": "Rebranding isn't active for this subscription, but the interfaces still show your brand. Remove it to go back to the NethVoice name, logos and images.",
     "remove_branding": "Remove branding",

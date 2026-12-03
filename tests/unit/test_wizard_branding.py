@@ -27,8 +27,9 @@ class WizardBrandingTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, 'branding generation failed')
             public = (root / "branding.json").read_text()
             self.assertNotIn('synthetic-private-auth-canary', public)
+            self.raw = public
             data = json.loads(public)
-            self.assertEqual(set(data), {'BRAND_NAME', 'NAVBAR_LOGO_URL'})
+            self.assertEqual(set(data), {'BRAND_NAME', 'NAVBAR_LOGO_URL', 'LOGO_LIGHT_URL'})
             return data
 
     def test_uses_wizard_overrides_and_never_cti_navbar_logo(self):
@@ -38,20 +39,26 @@ class WizardBrandingTest(unittest.TestCase):
             'BRAND_NAME': 'Legacy Voice',
             'LOGIN_LOGO_URL': 'https://example.test/legacy.svg',
             'NAVBAR_LOGO_URL': 'https://example.test/cti.svg',
-        }), {'BRAND_NAME': 'Example Voice', 'NAVBAR_LOGO_URL': 'https://example.test/wizard.svg'})
+            'WIZARD_LOGO_LIGHT_URL': 'https://example.test/wizard-light.svg',
+        }), {'BRAND_NAME': 'Example Voice', 'NAVBAR_LOGO_URL': 'https://example.test/wizard.svg',
+             'LOGO_LIGHT_URL': 'https://example.test/wizard-light.svg'})
 
     def test_legacy_fallback_and_fresh_defaults(self):
         self.assertEqual(self.render({'BRAND_NAME': 'Legacy Voice', 'LOGIN_LOGO_URL': 'images/legacy.svg'}),
-                         {'BRAND_NAME': 'Legacy Voice', 'NAVBAR_LOGO_URL': 'images/legacy.svg'})
-        self.assertEqual(self.render({}), {'BRAND_NAME': 'NethVoice', 'NAVBAR_LOGO_URL': ''})
+                         {'BRAND_NAME': 'Legacy Voice', 'NAVBAR_LOGO_URL': 'images/legacy.svg', 'LOGO_LIGHT_URL': ''})
+        self.assertEqual(self.render({}), {'BRAND_NAME': 'NethVoice', 'NAVBAR_LOGO_URL': '', 'LOGO_LIGHT_URL': ''})
 
     def test_empty_wizard_overrides_do_not_restore_legacy_branding(self):
         self.assertEqual(self.render({'WIZARD_BRAND_NAME': '', 'WIZARD_LOGIN_LOGO_URL': '',
                                       'BRAND_NAME': 'Legacy Voice', 'LOGIN_LOGO_URL': 'images/legacy.svg'}),
-                         {'BRAND_NAME': '', 'NAVBAR_LOGO_URL': ''})
+                         {'BRAND_NAME': '', 'NAVBAR_LOGO_URL': '', 'LOGO_LIGHT_URL': ''})
 
     def test_serializes_operator_strings_as_data(self):
         values = {'WIZARD_BRAND_NAME': 'Example "Voice" </script> & partners',
-                  'WIZARD_LOGIN_LOGO_URL': 'https://example.test/logo.svg?label="Voice"&color=green'}
+                  'WIZARD_LOGIN_LOGO_URL': 'https://example.test/logo.svg?label="Voice"&color=green',
+                  'WIZARD_LOGO_LIGHT_URL': "https://example.test/light.svg?label='Voice'</script>"}
         self.assertEqual(self.render(values), {'BRAND_NAME': values['WIZARD_BRAND_NAME'],
-                                               'NAVBAR_LOGO_URL': values['WIZARD_LOGIN_LOGO_URL']})
+                                               'NAVBAR_LOGO_URL': values['WIZARD_LOGIN_LOGO_URL'],
+                                               'LOGO_LIGHT_URL': values['WIZARD_LOGO_LIGHT_URL']})
+        for character in '<>&\'':
+            self.assertNotIn(character, self.raw)
