@@ -1,5 +1,5 @@
 # Runtime dependency versions verified by the M0 standalone image build.
-annotated-doc==0.0.5
+annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.15.1
 attrs==26.1.0
