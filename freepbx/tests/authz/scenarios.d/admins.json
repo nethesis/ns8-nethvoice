@@ -1,0 +1,53 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the admins section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "a trunks administrator cannot list the administrators through v2",
+      "as": "trunker",
+      "method": "GET",
+      "path": "/v2/admins",
+      "expect": 403
+    },
+    {
+      "name": "all the sections do not grant Access control through v2",
+      "as": "allsections",
+      "method": "PUT",
+      "path": "/v2/admins/alice",
+      "body": {
+        "permissions": [
+          "trunks"
+        ]
+      },
+      "expect": 403
+    },
+    {
+      "name": "the superadmin lists the administrators through v2",
+      "as": "boss",
+      "method": "GET",
+      "path": "/v2/admins",
+      "expect": 200
+    },
+    {
+      "name": "the local admin of the previous wizard cannot remove administrators through v2",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/v2/admins/alice",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    },
+    {
+      "name": "a write API key of the superadmin cannot create administrators through v2",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/v2/admins",
+      "body": {
+        "username": "eve"
+      },
+      "expect": 403
+    }
+  ]
+}

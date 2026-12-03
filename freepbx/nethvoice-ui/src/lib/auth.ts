@@ -14,16 +14,6 @@ export const LoginSchema = v.object({
 
 export type LoginForm = v.InferOutput<typeof LoginSchema>
 
-const TestAuthResponseSchema = v.object({
-  result: v.pipe(v.string(), v.nonEmpty()),
-})
-
-export const postTestAuth = async (username: string, password: string): Promise<string> => {
-  const { data } = await api.POST('/testauth', { body: { username, password } })
-
-  return v.parse(TestAuthResponseSchema, data).result
-}
-
 export const SIGN_IN_FAILURES = [
   'invalid_credentials',
   'password_expired',

@@ -1,9 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { E2E_CREDENTIALS, expect, mockPermissions, test } from '../fixtures/mockApi'
-
-const REST = '/freepbx/rest'
+import { E2E_CREDENTIALS, expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
 
 const readLocale = (user: string) =>
   JSON.parse(localStorage.getItem(`preferences-${user}`) ?? '{}').locale ?? null
@@ -15,8 +13,8 @@ test.describe('account, general', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', `${REST}/me/2fa`, { json: { enabled: false } })
-      .on('GET', `${REST}/me/password`, { json: { manageable: true, reason: null } })
+      .on('GET', `${REST_V2}/me/two-factor`, v2({ two_factor: { enabled: false } }))
+      .on('GET', `${REST_V2}/me/password`, v2({ password: { manageable: true, reason: null } }))
   })
 
   test('shows the interface language first and applies a new one at once', async ({ page }) => {

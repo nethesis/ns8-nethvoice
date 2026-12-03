@@ -1,6 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
+import { v2 } from '../fixtures/mockApi'
 import type { MockApi, MockRequest, MockResponse } from '../fixtures/mockApi'
 import { AGENTS_PATH, mockAgents, profile } from './agents-data'
 
@@ -204,24 +205,25 @@ export function mockActivity(mockApi: MockApi, options: ActivityOptions = {}): A
         seen.summary.push(request.query)
         return typeof options.summary === 'function'
           ? options.summary(request)
-          : { json: options.summary ?? SUMMARY }
+          : v2({ summary: options.summary ?? SUMMARY })
       },
-      'GET /monitoring/health': () => ({ json: options.health ?? HEALTH }),
+      'GET /monitoring/health': () => v2({ health: options.health ?? HEALTH }),
       'GET /runs': (request) => {
         seen.runs.push(request.query)
-        return options.runsPage?.(request) ?? { json: { items: runs, has_more: false } }
+        return options.runsPage?.(request) ?? v2({ runs: { items: runs, has_more: false } })
       },
       'POST /runs/search': (request) => {
         const body = request.body as Json
         seen.searches.push(body)
         seen.searchCsrf.push(request.headers['x-agents-csrf'] ?? '')
         return (
-          options.search?.(body) ?? {
-            json: {
+          options.search?.(body) ??
+          v2({
+            runs: {
               items: String(body.query).includes('333') ? [FALLBACK_RUN] : [],
               has_more: false,
             },
-          }
+          })
         )
       },
     },
@@ -231,8 +233,8 @@ export function mockActivity(mockApi: MockApi, options: ActivityOptions = {}): A
 
 export function mockRun(mockApi: MockApi, run: () => Json, trace: Json[] = TRACE) {
   mockApi
-    .on('GET', `${AGENTS_PATH}/runs/:id`, () => ({ json: run() }))
-    .on('GET', `${AGENTS_PATH}/runs/:id/trace`, () => ({
-      json: { items: trace, next_cursor: null },
-    }))
+    .on('GET', `${AGENTS_PATH}/runs/:id`, () => v2({ run: run() }))
+    .on('GET', `${AGENTS_PATH}/runs/:id/trace`, () =>
+      v2({ trace: { items: trace, next_cursor: null } }),
+    )
 }

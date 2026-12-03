@@ -240,7 +240,7 @@ const {
   reset: resetDelete,
 } = useMutation({
   mutation: (agent: Agent) =>
-    request('DELETE', `/profiles/${encodeURIComponent(agent.agent_id)}`, {
+    request('DELETE', `/profiles/${encodeURIComponent(agent.agent_id)}`, undefined, {
       expected_revision: agent.revision,
     }),
   onSuccess(_data, agent) {

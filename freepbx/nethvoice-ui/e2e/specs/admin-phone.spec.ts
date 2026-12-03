@@ -2,11 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test, type MockApi } from '../fixtures/mockApi'
+import { expect, REST_V2, test, type MockApi, v2, v2Error } from '../fixtures/mockApi'
 import { asV2, LIVE_EXTENSIONS, LIVE_USERS } from './dashboard-data'
 import { mockGroupsApi } from './groups-data'
 
-const SESSION_PATH = '/freepbx/rest/adminphone/session'
+const SESSION_PATH = `${REST_V2}/admin-phone/sessions`
 
 const SESSION = {
   extension: '770000',
@@ -84,10 +84,7 @@ test.describe('administrator phone', () => {
   })
 
   test('explains why the phone cannot connect', async ({ page, mockApi }) => {
-    mockOverview(mockApi).on('POST', SESSION_PATH, {
-      status: 500,
-      json: { message: 'Cannot prepare the administrator phone' },
-    })
+    mockOverview(mockApi).on('POST', SESSION_PATH, v2Error(500, 'internal_error'))
     await page.goto('./users/overview')
 
     await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()
@@ -122,9 +119,10 @@ test.describe('administrator phone', () => {
     let sessions = 0
     mockOverview(mockApi).on('POST', SESSION_PATH, () => {
       sessions += 1
-      return {
-        json: { ...SESSION, secret: sessions === 1 ? SESSION.secret : 'e2e-renewed-secret' },
-      }
+      return v2(
+        { session: { ...SESSION, secret: sessions === 1 ? SESSION.secret : 'e2e-renewed-secret' } },
+        201,
+      )
     })
     await page.goto('./users/overview')
 
@@ -189,7 +187,7 @@ test.describe('administrator phone', () => {
   })
 
   test('takes the phone back and calls from a number in another tab', async ({ page, mockApi }) => {
-    mockOverview(mockApi).on('POST', SESSION_PATH, { json: SESSION })
+    mockOverview(mockApi).on('POST', SESSION_PATH, v2({ session: SESSION }, 201))
     await page.goto('./users/overview')
     await expect(island(page)).toHaveCount(1)
 
@@ -206,7 +204,7 @@ test.describe('administrator phone', () => {
   })
 
   test('does not take the phone from a tab in a call', async ({ page, mockApi }) => {
-    mockOverview(mockApi).on('POST', SESSION_PATH, { json: SESSION })
+    mockOverview(mockApi).on('POST', SESSION_PATH, v2({ session: SESSION }, 201))
     await page.goto('./users/overview')
     await page.getByRole('button', { name: 'Call 300', exact: true }).click()
     await expect(island(page)).toHaveAttribute('data-calls', '300')
@@ -271,7 +269,7 @@ test.describe('administrator phone', () => {
           },
         }),
       )
-      .on('POST', SESSION_PATH, { json: SESSION })
+      .on('POST', SESSION_PATH, v2({ session: SESSION }, 201))
     await page.goto('./users/overview')
     await page.getByRole('button', { name: 'Call 300', exact: true }).click()
     await expect(island(page)).toHaveAttribute('data-calls', '300')
@@ -307,7 +305,7 @@ test.describe('administrator phone', () => {
   })
 
   test('keeps the phone usable while the operator details are open', async ({ page, mockApi }) => {
-    mockOverview(mockApi).on('POST', SESSION_PATH, { json: SESSION })
+    mockOverview(mockApi).on('POST', SESSION_PATH, v2({ session: SESSION }, 201))
     await page.goto('./users/overview')
 
     await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()
@@ -356,7 +354,7 @@ test.describe('administrator phone', () => {
           },
         }),
       )
-      .on('POST', SESSION_PATH, { json: SESSION })
+      .on('POST', SESSION_PATH, v2({ session: SESSION }, 201))
     await page.goto('./users/overview')
 
     await expect(page.getByRole('button', { name: /92300/ })).toHaveCount(0)
@@ -402,7 +400,7 @@ test.describe('administrator phone', () => {
           },
         }),
       )
-      .on('POST', SESSION_PATH, { json: SESSION })
+      .on('POST', SESSION_PATH, v2({ session: SESSION }, 201))
     await page.goto('./users/overview')
 
     await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()

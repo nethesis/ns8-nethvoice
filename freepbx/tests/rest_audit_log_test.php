@@ -48,6 +48,11 @@ foreach (['alice', 'bob'] as $name) {
 }
 FreePBX::$db = $db;
 
+nethvoiceV2RegisterRoutes('shell', [
+    ['DELETE', '/sessions/current', 'nethvoiceV2SignOut', ['access' => 'lookup', 'session_only' => true]],
+    ['POST', '/admin-phone/sessions', 'nethvoiceV2OpenAdminPhoneSession', ['access' => 'lookup', 'session_only' => true]],
+]);
+
 function buildApp(callable $writer, ?string $moduleId = 'nethvoice3') {
     $app = AppFactory::create();
     $audit = new AuditLogMiddleware($writer, $moduleId);
@@ -74,6 +79,8 @@ function buildApp(callable $writer, ?string $moduleId = 'nethvoice3') {
     $app->post('/cti/sources/test', fn($request, $response) => $json($response, ['reachable' => true], 200));
     $app->post('/adminphone/session', fn($request, $response) => $json($response, ['extension' => '770000'], 200));
     $app->delete('/adminphone', fn($request, $response) => $response->withStatus(204));
+    $app->delete('/v2/sessions/current', fn($request, $response) => $json($response, ['code' => 200, 'message' => 'signed out', 'data' => null], 200));
+    $app->post('/v2/admin-phone/sessions', fn($request, $response) => $json($response, ['code' => 201, 'message' => 'administrator phone session opened', 'data' => ['session' => ['extension' => '770000']]], 201));
     $app->add(new PermissionMiddleware($app->getResponseFactory()));
     $app->add($audit->capture());
     $app->addRoutingMiddleware();
@@ -165,6 +172,10 @@ check($entry['result'] === 'failure' && $entry['user'] === null, 'a password typ
 
 $entry = run($app, $lines, request('GET', '/logout', session('alice', 'bbbb')), 200);
 check($entry['event'] === 'logout' && $entry['user'] === 'alice' && $entry['auth'] === 'domain_admin', 'logout not recorded: ' . json_encode($entry));
+
+$entry = run($app, $lines, request('DELETE', '/v2/sessions/current', session('alice', 'bbbb')), 200);
+check($entry['event'] === 'logout' && $entry['user'] === 'alice' && $entry['auth'] === 'domain_admin' && $entry['route'] === '/v2/sessions/current', 'v2 logout not recorded as a logout: ' . json_encode($entry));
+check(run($app, $lines, request('POST', '/v2/admin-phone/sessions', session('alice', 'bbbb')), 201) === null, 'the automatic admin phone session of v2 must not be recorded');
 
 check(run($app, $lines, request('GET', '/trunks', session('admin', 'aaaa')), 200) === null, 'read request recorded');
 check(run($app, $lines, request('POST', '/cti/sources/test', session('admin', 'aaaa'), ['url' => 'rtsp://192.0.2.30/live']), 200) === null, 'a connection test changes nothing and must not be recorded');

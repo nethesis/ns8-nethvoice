@@ -21,9 +21,9 @@
       "callers": [
         "ui:admin-control"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /admins/{username}",
+      "note": "Idempotent in v2: a user that is not an administrator answers 200 (administrator already removed)."
     },
     {
       "v1": "DELETE /admins/{username}/2fa",
@@ -31,9 +31,8 @@
       "callers": [
         "ui:admin-control"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /admins/{username}/two-factor"
     },
     {
       "v1": "DELETE /agents/profiles/{id}",
@@ -42,9 +41,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /agents/profiles/{id}",
+      "note": "expected_revision moves to the query; no body. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "DELETE /agents/trunks/{id}",
@@ -53,9 +52,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /agents/trunks/{id}",
+      "note": "expected_revision moves to the query; no body. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "DELETE /cti/customer_card/template/{name}",
@@ -223,9 +222,9 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PATCH /me/api-keys/{id}",
+      "note": "Revoking is PATCH {\"revoked\": true}; DELETE /me/api-keys/{id} removes a revoked or expired key (409 key_active otherwise), keeping its audit events. v1 DELETE still only revokes."
     },
     {
       "v1": "DELETE /me/avatar",
@@ -233,9 +232,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /me/avatar"
     },
     {
       "v1": "DELETE /mobileapp/{extension}",
@@ -424,9 +422,8 @@
       "callers": [
         "ui:shell"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /admin-phone"
     },
     {
       "v1": "GET /admins",
@@ -434,9 +431,8 @@
       "callers": [
         "ui:admin-control"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /admins"
     },
     {
       "v1": "GET /agents/access",
@@ -445,9 +441,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/access",
+      "note": "data.access with the CSRF token; 404 while the Agents preview is off, also used to show the menu. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/catalog",
@@ -456,9 +452,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/catalog",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/destinations",
@@ -467,9 +463,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/destinations",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/monitoring/health",
@@ -478,9 +474,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/monitoring/health",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/monitoring/summary",
@@ -489,9 +485,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/monitoring/summary",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/profiles",
@@ -500,9 +496,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/profiles",
+      "note": "data.profiles instead of items. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/profiles/{id}",
@@ -511,9 +507,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/profiles/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/runs",
@@ -522,9 +518,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/runs",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/runs/{id}",
@@ -533,9 +529,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/runs/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/runs/{id}/trace",
@@ -544,9 +540,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/runs/{id}/trace",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/trunks",
@@ -555,9 +551,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/trunks",
+      "note": "data.trunks instead of items. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /agents/trunks/{id}/voices",
@@ -566,9 +562,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /agents/trunks/{id}/voices",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "GET /bulk/{mainextensions}",
@@ -765,8 +761,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /configuration/wizard",
+      "status": "done",
+      "v2": "GET /setup",
       "audit": {
         "new": "GET /configuration/wizard",
         "changes": [
@@ -776,7 +772,8 @@
         "consumers": [
           "ConfigService.getWizard (services/configservice.js)"
         ]
-      }
+      },
+      "note": "Same row as the previous wizard, read as {step, in_progress}. lib/auth.ts still probes the v1 route with stored credentials to recognize a session of the previous wizard, on purpose."
     },
     {
       "v1": "GET /contexts",
@@ -1192,7 +1189,7 @@
       ],
       "status": "done",
       "v2": "GET /live/trunks",
-      "note": "Used by the dashboard; lib/trunks/liveState.ts (trunks screen, notifications) still calls the v1 route: owned by the trunks section."
+      "note": "Used by the dashboard, the trunks screen and the trunk alerts of the notifications (lib/trunks/liveState.ts), all on v2."
     },
     {
       "v1": "GET /dashboard/live/users",
@@ -1532,7 +1529,7 @@
           "LoginService.login (services/loginservice.js)"
         ]
       },
-      "note": "Superadmin, session only. The shell (stores/login.ts) still calls GET /login at sign in: to move with the shell."
+      "note": "Superadmin, session only. The shell (stores/login.ts) opens it through v2 at sign in."
     },
     {
       "v1": "GET /logout",
@@ -1541,7 +1538,7 @@
         "ui:shell",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "DELETE /sessions/current",
       "audit": {
         "new": "DELETE /sessions/current",
@@ -1555,7 +1552,8 @@
         "consumers": [
           "LoginService.removeCredentials (services/loginservice.js)"
         ]
-      }
+      },
+      "note": "Recorded as a logout event by the audit log like the v1 route."
     },
     {
       "v1": "GET /mainextensions",
@@ -1632,9 +1630,8 @@
       "callers": [
         "ui:shell"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /me"
     },
     {
       "v1": "GET /me/2fa",
@@ -1642,9 +1639,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /me/two-factor"
     },
     {
       "v1": "GET /me/api-keys",
@@ -1652,9 +1648,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /me/api-keys"
     },
     {
       "v1": "GET /me/avatar",
@@ -1663,9 +1658,9 @@
         "ui:shell",
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /me/avatar",
+      "note": "The picture is base64 in the envelope (data.avatar, null when there is none) instead of the image bytes."
     },
     {
       "v1": "GET /me/password",
@@ -1673,9 +1668,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /me/password"
     },
     {
       "v1": "GET /migration/cdr",
@@ -2547,9 +2541,9 @@
       "callers": [
         "ui:shell"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /admin-phone/sessions",
+      "note": "Returns the SIP secret of the browser phone of the signed-in administrator, as v1: the phone cannot register without it."
     },
     {
       "v1": "POST /admins",
@@ -2557,9 +2551,8 @@
       "callers": [
         "ui:admin-control"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /admins"
     },
     {
       "v1": "POST /admins/{username}/convert",
@@ -2567,9 +2560,8 @@
       "callers": [
         "ui:admin-control"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /admins/{username}/convert"
     },
     {
       "v1": "POST /agents/profiles",
@@ -2578,9 +2570,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/profiles",
+      "note": "201 with id and profile. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /agents/profiles/{id}/publish",
@@ -2589,9 +2581,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/profiles/{id}/publish",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /agents/runs/search",
@@ -2600,9 +2592,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/runs/search",
+      "note": "read_access: a read for the permissions. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /agents/synchronize",
@@ -2611,9 +2603,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/sync",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /agents/trunks",
@@ -2622,9 +2614,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/trunks",
+      "note": "201 with id and trunk. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /agents/trunks/models",
@@ -2633,9 +2625,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/trunks/models",
+      "note": "A write: it can send a new key to the provider. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /agents/trunks/{id}/configure-webhook",
@@ -2644,9 +2636,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /agents/trunks/{id}/webhook",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "POST /bulk/{mainextensions}",
@@ -2747,8 +2739,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PUT /configuration/wizard + POST /configuration/wizard/actions/complete",
+      "status": "done",
+      "v2": "PUT /setup + POST /setup/complete",
       "audit": {
         "new": "PUT /configuration/wizard + POST /configuration/wizard/actions/complete",
         "changes": [
@@ -2763,7 +2755,8 @@
         "consumers": [
           "ConfigService.setWizard (services/configservice.js)"
         ]
-      }
+      },
+      "note": "Same row as the previous wizard: PUT saves steps 0-12 without side effects, only POST /setup/complete stores step 13 and restarts Asterisk and the CTI services."
     },
     {
       "v1": "POST /csv/csvimport",
@@ -3433,9 +3426,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /me/two-factor"
     },
     {
       "v1": "POST /me/2fa/enable",
@@ -3443,9 +3435,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /me/two-factor"
     },
     {
       "v1": "POST /me/2fa/setup",
@@ -3453,9 +3444,9 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /me/two-factor/setup",
+      "note": "The only v2 answer with the authenticator secret, returned to its owner before two-factor authentication is enabled."
     },
     {
       "v1": "POST /me/api-keys",
@@ -3463,9 +3454,9 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /me/api-keys",
+      "note": "The token is returned once, as in v1."
     },
     {
       "v1": "POST /me/change-password",
@@ -3473,9 +3464,9 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /me/password",
+      "note": "Validation of every field first; the wrong current password is a field error of current_password."
     },
     {
       "v1": "POST /migration/announcements",
@@ -4050,7 +4041,7 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "PUT /settings/language",
       "audit": {
         "new": "PUT /settings/language",
@@ -4065,7 +4056,8 @@
         "consumers": [
           "ConfigService.setDefaultPBXLang (services/configservice.js)"
         ]
-      }
+      },
+      "note": "Only the available languages (GET /settings/language) are accepted, for every caller."
     },
     {
       "v1": "POST /settings/language",
@@ -4094,17 +4086,16 @@
       ],
       "status": "planned",
       "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "note": "Kept in v1 on purpose: it is the only unauthenticated route of the new UI, while every v2 route is authenticated, domain-only and fail-closed; a public v2 sign-in needs a public access level in the route registry, AuthMiddleware, PermissionMiddleware and the audit log. Proposal if wanted: POST /sessions."
     },
     {
       "v1": "POST /testauth",
-      "section": "shell",
+      "section": "legacy",
       "callers": [
-        "ui:shell",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /auth/login",
+      "status": "legacy-only",
+      "v2": null,
       "audit": {
         "new": "POST /auth/login",
         "changes": [
@@ -4115,7 +4106,8 @@
           "sicurezza"
         ],
         "effort": "L · 9.0h (dev 6.0 + test 3.0)"
-      }
+      },
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
     },
     {
       "v1": "POST /trunks",
@@ -4295,9 +4287,8 @@
       "callers": [
         "ui:admin-control"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /admins/{username}"
     },
     {
       "v1": "PUT /agents/profiles/{id}",
@@ -4306,9 +4297,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /agents/profiles/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "PUT /agents/trunks/{id}",
@@ -4317,9 +4308,9 @@
         "ui:agents",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /agents/trunks/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
     },
     {
       "v1": "PUT /cti/customer_card/template/{name}",
@@ -4472,9 +4463,8 @@
       "callers": [
         "ui:account"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /me/avatar"
     },
     {
       "v1": "PUT /users/{username}/account/password",

@@ -1,0 +1,164 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the agents section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "a voice agents administrator opens the v2 voice agents pages",
+      "as": "agenter",
+      "method": "GET",
+      "path": "/v2/agents/access",
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator creates an agent through v2",
+      "as": "agenter",
+      "method": "POST",
+      "path": "/v2/agents/profiles",
+      "body": {
+        "profile": {
+          "name": "Front desk"
+        },
+        "expected_revision": 0
+      },
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator publishes an agent through v2",
+      "as": "agenter",
+      "method": "POST",
+      "path": "/v2/agents/profiles/front_desk/publish",
+      "body": {
+        "expected_revision": 1
+      },
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator removes a provider trunk through v2",
+      "as": "agenter",
+      "method": "DELETE",
+      "path": "/v2/agents/trunks/openai?expected_revision=1",
+      "expect": 200
+    },
+    {
+      "name": "a voice agents administrator tests the credentials of a provider through v2",
+      "as": "agenter",
+      "method": "POST",
+      "path": "/v2/agents/trunks/models",
+      "body": {
+        "provider": "openai",
+        "api_key": "sk-test"
+      },
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator reads the v2 agents",
+      "as": "readagenter",
+      "method": "GET",
+      "path": "/v2/agents/profiles",
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator searches the v2 activity",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/v2/agents/runs/search",
+      "body": {
+        "query": "200"
+      },
+      "expect": 200
+    },
+    {
+      "name": "a read-only voice agents administrator cannot save an agent through v2",
+      "as": "readagenter",
+      "method": "PUT",
+      "path": "/v2/agents/profiles/front_desk",
+      "body": {
+        "profile": {
+          "name": "Front desk"
+        },
+        "expected_revision": 1
+      },
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "a read-only voice agents administrator cannot test provider credentials through v2",
+      "as": "readagenter",
+      "method": "POST",
+      "path": "/v2/agents/trunks/models",
+      "body": {
+        "provider": "openai",
+        "api_key": "sk-test"
+      },
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "a trunks administrator with read-only agents cannot change a voice agents trunk through v2",
+      "as": "trunksreadagents",
+      "method": "PUT",
+      "path": "/v2/agents/trunks/openai",
+      "body": {
+        "trunk": {
+          "name": "OpenAI"
+        },
+        "expected_revision": 1
+      },
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "an administrator of every other section cannot open the v2 voice agents pages",
+      "as": "allbutagents",
+      "method": "GET",
+      "path": "/v2/agents/access",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "a write key of a voice agents administrator cannot reach the v2 voice agents",
+      "as": "agenterwritekey",
+      "method": "GET",
+      "path": "/v2/agents/profiles",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "a write key of the superadmin cannot change a voice agent through v2",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/v2/agents/profiles",
+      "body": {
+        "profile": {
+          "name": "Front desk"
+        },
+        "expected_revision": 0
+      },
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "the FreePBX admin account of the previous wizard cannot reach the v2 voice agents",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/agents/access",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    }
+  ]
+}

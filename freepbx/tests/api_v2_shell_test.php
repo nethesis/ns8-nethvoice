@@ -1,0 +1,69 @@
+<?php
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Runs the REST API v2 routes of the shell (signed-in administrator, sign-out, administrator phone) through the permission and envelope middleware against recording fakes and SQLite.
+
+require __DIR__ . '/characterization/sandbox.php';
+
+[$sandbox, $run] = characterizationSandbox('api_v2_shell', [], true);
+require_once __DIR__ . '/characterization/domain-admins.stubs.php';
+domainAdminsSandbox($sandbox);
+require_once "$sandbox/rest/api-v2/bootstrap.php";
+$app = domainAdminsTestApp($sandbox);
+
+const BOSS = ['permissions' => ['superadmin'], 'username' => 'boss'];
+const READER = ['permissions' => ['users', 'trunks'], 'read_only' => ['trunks'], 'username' => 'alice'];
+const READER_KEY = ['permissions' => ['users', 'trunks'], 'read_only' => ['trunks'], 'username' => 'alice', 'api_key' => 'read'];
+
+function phoneCase(): array
+{
+    $settings = adminPhoneDesiredSettings() + ['secret' => 'stored-sip-secret'];
+    return [
+        'env' => ['ASTERISK_SIP_UDP_PORT' => '5060', 'NETHCTI_UI_HOST' => 'cti.example.org'],
+        'returns' => [
+            'Nethcti3' => ['getConfig' => fn($key) => $key === 'extension' ? '770000' : 'Admin (test)', 'setExtensionsDisplayName' => false],
+            'astman' => ['database_get' => fn($family, $key) => $family === 'AMPUSER' ? ADMINPHONE_ACCOUNTCODE : false, 'database_put' => true, 'database_show' => []],
+        ],
+        'rows' => [['/SELECT `keyword`, `data` FROM `sip` WHERE `id` = \?/', array_map(fn($keyword, $data) => ['keyword' => $keyword, 'data' => $data], array_keys($settings), array_values($settings))]],
+    ];
+}
+
+$tests = [];
+
+$tests['the signed-in administrator is read by every administrator, never by API keys'] = function () {
+    [$status, $json] = v2Call('GET', '/me', null, READER);
+    check($status === 200 && $json['data'] === ['me' => ['username' => 'alice', 'permissions' => ['users', 'trunks'], 'read_only' => ['trunks']]], 'unexpected me: ' . json_encode($json));
+    expectV2Error(v2Call('GET', '/me', null, READER_KEY), 403, 'forbidden', null, 'API key');
+    expectV2Error(v2Call('GET', '/me?x=1', null, READER), 400, 'validation_error', ['x:unknown_field'], 'unknown parameter');
+};
+
+$tests['signing out revokes the session key'] = function () {
+    ini_set('session.save_path', $GLOBALS['run']);
+    ini_set('session.use_cookies', '0');
+    expectV2Error(v2Call('DELETE', '/sessions/current', null, READER_KEY), 403, 'forbidden', null, 'API key');
+    [$status, $json] = @v2Call('DELETE', '/sessions/current', null, BOSS);
+    check($status === 200 && $json['data'] === null, 'sign-out expected: ' . json_encode($json));
+    $row = World::rows('SELECT a.password_sha1, d.key_issued_at FROM ampusers a JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?', ['boss'])[0];
+    check($row['password_sha1'] !== str_repeat('a', 40) && $row['key_issued_at'] === null, 'the session key must be revoked: ' . json_encode($row));
+    check(!isset($_SESSION['AMP_user']), 'the FreePBX session must be closed');
+    session_destroy();
+};
+
+$tests['the administrator phone status is read'] = function () {
+    [$status, $json] = v2Call('GET', '/admin-phone', null, READER, [], phoneCase());
+    check($status === 200 && $json['data'] === ['admin_phone' => ['enabled' => true, 'extension' => '770000']], 'unexpected status: ' . json_encode($json));
+    [$status, $json] = v2Call('GET', '/admin-phone', null, READER, [], ['returns' => ['Nethcti3' => ['getConfig' => null]]]);
+    check($status === 200 && $json['data'] === ['admin_phone' => ['enabled' => false, 'extension' => null]], 'unexpected empty status: ' . json_encode($json));
+    expectV2Error(v2Call('GET', '/admin-phone', null, READER_KEY), 403, 'forbidden', null, 'API key');
+};
+
+$tests['an administrator phone session is opened with its WebRTC credentials'] = function () {
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['display_name' => str_repeat('x', 51)], READER, [], phoneCase()), 400, 'validation_error', ['display_name:too_long'], 'long name');
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['display_name' => 5], READER, [], phoneCase()), 400, 'validation_error', ['display_name:invalid_format'], 'not a string');
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['extension' => '201'], READER, [], phoneCase()), 400, 'validation_error', ['extension:unknown_field'], 'unknown field');
+    [$status, $json, , $effects] = v2Call('POST', '/admin-phone/sessions', null, READER, [], phoneCase());
+    $session = $json['data']['session'] ?? [];
+    check($status === 201 && $session['extension'] === '770000' && $session['sip_port'] === 5060 && $session['cti_host'] === 'cti.example.org' && is_string($session['secret']), 'session expected: ' . json_encode($json));
+    check(in_array(['system', '/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &'], $effects, true), 'a changed phone must be applied');
+};
+
+runV2Tests('API v2 shell section', $tests);

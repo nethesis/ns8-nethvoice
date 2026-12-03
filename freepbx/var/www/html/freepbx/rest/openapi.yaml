@@ -1,8 +1,18 @@
 openapi: 3.0.3
 info:
-  title: NethVoice FreePBX REST API
+  title: NethVoice FreePBX REST API v1 (previous wizard)
   version: 1.0.0
-  description: 'Simple REST API framework for NethVoice based on Slim framework.
+  description: 'REST API v1 of NethVoice, served at `/freepbx/rest`: the API of the
+    previous wizard (`/freepbx/wizard`), built on the Slim framework.
+
+
+    Version 1 is frozen: its paths, request and response formats and status codes
+    stay as they are while the previous wizard exists, and they are not uniform (plain
+    JSON bodies, `{ "error": ... }` or `{ "message": ... }` errors, 422 for some
+    validation errors). New integrations should use the REST API v2 (`/freepbx/rest/v2`,
+    version `v2` of this documentation), the API of the new administration UI (`/nethvoice/`),
+    which has resource names, a `{ code, message, data }` envelope and permissions per
+    route.
 
 
     ## Authentication
@@ -8367,7 +8377,7 @@ components:
           type: string
         phone:
           type: string
-          example: '0721405516'
+          example: '0000000000'
         codecs:
           type: array
           items:

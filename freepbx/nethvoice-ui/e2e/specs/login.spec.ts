@@ -9,14 +9,22 @@ import {
   mockSignIn,
   mockWizardState,
   REST_V2,
+  SETUP_PATH,
   SIGN_IN_PATH,
   test,
+  v2,
   v2Error,
 } from '../fixtures/mockApi'
 import type { Page } from '@playwright/test'
 import { mockPhonesApi, TANCREDI } from './phones-data'
 import { v2OutboundRouteTemplates } from './routes-data'
 import { v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
+
+const LOGOUT_PATH = `${REST_V2}/sessions/current`
+
+const SESSION_PATH = `${REST_V2}/freepbx-session`
+
+const INVALID_USER = v2Error(403, 'forbidden', [], 'Forbidden: invalid user')
 
 const DEFAULT_CONFIG = {
   BRAND_NAME: 'NethVoice',
@@ -147,7 +155,7 @@ test.describe('login', () => {
       ),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/nethvoice\/login$/)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(0)
   })
 
   test('opens the FreePBX session only for a superadmin', async ({ page, mockApi }) => {
@@ -161,7 +169,7 @@ test.describe('login', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(0)
   })
 
   test('opens the FreePBX session after a superadmin signs in', async ({ page, mockApi }) => {
@@ -173,7 +181,7 @@ test.describe('login', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(1)
   })
 
   test('remembers the username after sign out and a reload', async ({ page, mockApi }) => {
@@ -199,9 +207,9 @@ test.describe('login', () => {
     mockApi.allowUnmockedCalls()
     let headers: Record<string, string> = {}
 
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', (request) => {
+    mockApi.on('GET', SETUP_PATH, (request) => {
       headers = request.headers
-      return { json: [{ step: 13, status: 'false' }] }
+      return v2({ setup: { step: 13, in_progress: false } })
     })
 
     await page.goto('./login')
@@ -261,7 +269,8 @@ test.describe('login', () => {
   }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/me', { status: 403, json: { error: 'Forbidden: invalid user' } })
+      .on('GET', `${REST_V2}/me`, INVALID_USER)
+      .on('GET', SETUP_PATH, INVALID_USER)
       .on('GET', '/freepbx/rest/configuration/wizard', {
         status: 403,
         json: { error: 'Forbidden: invalid user' },
@@ -272,7 +281,7 @@ test.describe('login', () => {
     await expect(page).toHaveURL(/\/nethvoice\/login/)
     await expect(page.getByText('Session expired')).toBeVisible()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
-    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/logout').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('DELETE', LOGOUT_PATH).length).toBe(1)
   })
 
   test('signs in a domain administrator with the username of the account provider', async ({
@@ -302,7 +311,7 @@ test.describe('login', () => {
       credentials: { user: 'a.miller', hash: E2E_SIGN_IN_KEY },
       remembered: 'a.miller',
     })
-    expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(0)
     await expect(page.getByRole('link', { name: 'Access control' })).toHaveCount(0)
   })
 
@@ -373,7 +382,7 @@ test.describe('login', () => {
   test('resumes the setup wizard when it is still in progress', async ({ page, mockApi }) => {
     mockApi.allowUnmockedCalls()
     mockApi
-      .on('GET', '/freepbx/rest/configuration/wizard', { json: [{ step: 3, status: 'true' }] })
+      .on('GET', SETUP_PATH, v2({ setup: { step: 3, in_progress: true } }))
       .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
       .on('GET', `${REST_V2}/providers`, v2Providers([]))
 
@@ -389,7 +398,7 @@ test.describe('login', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', { json: [] })
+    mockApi.on('GET', SETUP_PATH, v2({ setup: { step: null, in_progress: true } }))
 
     await page.goto('./login')
     await page.getByRole('textbox', { name: 'Username' }).fill('admin')
@@ -420,7 +429,7 @@ test.describe('login', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/login/)
     await expect(page.getByText('Session expired')).toBeVisible()
-    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/logout').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('DELETE', LOGOUT_PATH).length).toBe(1)
   })
 
   test('signs out when the key of a domain administrator has expired', async ({
@@ -478,13 +487,19 @@ test.describe('login', () => {
         }
       }, E2E_CREDENTIALS)
       let rejected = true
-      mockApi.on('GET', '/freepbx/rest/me', () =>
+      const refusal = {
+        status,
+        json: { code: status, message: json.error, data: { type: json.code ?? 'forbidden' } },
+      }
+      mockApi.on('GET', `${REST_V2}/me`, () =>
         rejected
-          ? { status, json }
-          : { json: { username: E2E_CREDENTIALS.user, permissions: ['superadmin'] } },
+          ? refusal
+          : v2({
+              me: { username: E2E_CREDENTIALS.user, permissions: ['superadmin'], read_only: [] },
+            }),
       )
-      mockApi.on('GET', '/freepbx/rest/configuration/wizard', () =>
-        rejected ? { status, json } : { json: [{ step: 13, status: 'false' }] },
+      mockApi.on('GET', SETUP_PATH, () =>
+        rejected ? refusal : v2({ setup: { step: 13, in_progress: false } }),
       )
 
       await page.goto(`.${path}`)
@@ -530,8 +545,8 @@ test.describe('login', () => {
   }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/me/2fa', { json: { enabled: false } })
-      .on('GET', '/freepbx/rest/me/password', { json: { manageable: true, reason: null } })
+      .on('GET', `${REST_V2}/me/two-factor`, v2({ two_factor: { enabled: false } }))
+      .on('GET', `${REST_V2}/me/password`, v2({ password: { manageable: true, reason: null } }))
 
     await page.goto('./login?redirect=/account')
 
@@ -554,7 +569,7 @@ test.describe('login', () => {
     mockApi,
   }) => {
     mockApi.allowUnmockedCalls()
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', { status: 500 })
+    mockApi.on('GET', SETUP_PATH, v2Error(500, 'internal_error'))
 
     await page.goto('./login')
     await page.getByRole('textbox', { name: 'Username' }).fill('admin')

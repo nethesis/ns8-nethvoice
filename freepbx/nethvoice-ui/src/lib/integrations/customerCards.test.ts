@@ -201,9 +201,9 @@ describe('payloads', () => {
     expect(
       buildCustomerCardPreviewPayload(
         form({ query: "select * from c where a like '%$NUMBER' or b = '$NUMBER'" }),
-        ' 0721405516 ',
+        ' 0000000000 ',
       ).query,
-    ).toBe(encodeBase64Utf8("select * from c where a like '%0721405516' or b = '0721405516'"))
+    ).toBe(encodeBase64Utf8("select * from c where a like '%0000000000' or b = '0000000000'"))
     expect(buildCustomerCardPreviewPayload(form({ query: "a = '$NUMBER'" }), ' ').query).toBe(
       encodeBase64Utf8("a = '$NUMBER'"),
     )

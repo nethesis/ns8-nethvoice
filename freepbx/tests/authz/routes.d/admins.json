@@ -1,0 +1,62 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the admins section (api-v2/routes/admins.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/admins": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Lists the administrators and the user domain groups that grant their permissions; it decides who manages the PBX.",
+      "domain_only": true
+    },
+    "POST /v2/admins": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Creates an account in the user domain and grants it permissions by changing the NethVoice groups: only a superadmin grants access.",
+      "domain_only": true
+    },
+    "PUT /v2/admins/{username}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Grants permissions by changing the NethVoice groups of the user domain: only a superadmin grants access.",
+      "domain_only": true
+    },
+    "DELETE /v2/admins/{username}": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Removes the permissions of an administrator, or deletes a local administrator created by an earlier build of the new UI.",
+      "domain_only": true
+    },
+    "POST /v2/admins/{username}/convert": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Replaces a local administrator created by an earlier build of the new UI with a user of the user domain.",
+      "domain_only": true
+    },
+    "DELETE /v2/admins/{username}/two-factor": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Resets the two-factor authentication of another administrator who lost the device.",
+      "domain_only": true
+    }
+  }
+}

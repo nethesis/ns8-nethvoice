@@ -5,8 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api/errors'
 import { getQrCode, getTwoFactorFailure, validateOtp, validatePassword } from './twoFactor'
 
+const invalid = (key: string, message: string) => ({
+  code: 400,
+  message: 'validation failed',
+  data: { type: 'validation_error', errors: [{ key, message }] },
+})
+
+const failure = (code: number, type: string) => ({ code, message: type, data: { type } })
+
 const apiError = (status: number, body: unknown) =>
-  new ApiError({ status, method: 'POST', url: '/freepbx/rest/me/2fa/enable', body })
+  new ApiError({ status, method: 'POST', url: '/freepbx/rest/v2/me/two-factor', body })
 
 describe('two-factor authentication', () => {
   it('draws the QR code as one path of dark modules', () => {
@@ -25,25 +33,23 @@ describe('two-factor authentication', () => {
   })
 
   it('maps the errors of the server', () => {
-    expect(getTwoFactorFailure(apiError(400, { code: 'invalid_otp', field: 'otp' }))).toEqual({
+    expect(getTwoFactorFailure(apiError(400, invalid('otp', 'invalid_otp')))).toEqual({
       kind: 'field',
       field: 'otp',
       message: 'account.two_factor.invalid_otp',
     })
-    expect(
-      getTwoFactorFailure(apiError(400, { code: 'incorrect_password', field: 'password' })),
-    ).toEqual({
+    expect(getTwoFactorFailure(apiError(400, invalid('password', 'incorrect_password')))).toEqual({
       kind: 'field',
       field: 'password',
       message: 'account.two_factor.incorrect_password',
     })
-    expect(getTwoFactorFailure(apiError(429, { code: 'too_many_attempts' }))).toEqual({
+    expect(getTwoFactorFailure(apiError(429, failure(429, 'too_many_attempts')))).toEqual({
       kind: 'locked',
     })
-    expect(getTwoFactorFailure(apiError(409, { code: 'setup_required' }))).toEqual({
+    expect(getTwoFactorFailure(apiError(409, failure(409, 'setup_required')))).toEqual({
       kind: 'setup_required',
     })
-    expect(getTwoFactorFailure(apiError(400, { code: 'invalid_request' }))).toEqual({
+    expect(getTwoFactorFailure(apiError(400, failure(400, 'bad_request')))).toEqual({
       kind: 'other',
     })
     expect(getTwoFactorFailure(new TypeError('Failed to fetch'))).toEqual({ kind: 'other' })

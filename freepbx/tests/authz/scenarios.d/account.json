@@ -1,0 +1,64 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the account section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "the local admin of the previous wizard cannot read its API keys through v2",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/me/api-keys",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    },
+    {
+      "name": "a read-only administrator lists its own API keys through v2",
+      "as": "readall",
+      "method": "GET",
+      "path": "/v2/me/api-keys",
+      "expect": 200
+    },
+    {
+      "name": "a read-only administrator revokes its own API key through v2",
+      "as": "readall",
+      "method": "PATCH",
+      "path": "/v2/me/api-keys/00000000-0000-4000-8000-000000000000",
+      "body": {
+        "revoked": true
+      },
+      "expect": 200
+    },
+    {
+      "name": "a write API key cannot create API keys through v2",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/v2/me/api-keys",
+      "body": {
+        "name": "CI",
+        "mode": "read",
+        "password": "x"
+      },
+      "expect": 403
+    },
+    {
+      "name": "a write API key cannot change the password through v2",
+      "as": "bosswritekey",
+      "method": "PUT",
+      "path": "/v2/me/password",
+      "body": {
+        "current_password": "x",
+        "new_password": "y"
+      },
+      "expect": 403
+    },
+    {
+      "name": "a read API key cannot read the two-factor status through v2",
+      "as": "bossreadkey",
+      "method": "GET",
+      "path": "/v2/me/two-factor",
+      "expect": 403
+    }
+  ]
+}

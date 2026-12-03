@@ -17,8 +17,6 @@ import {
   useNotificationsStore,
 } from './notifications'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
-
 vi.mock('@/lib/api/client', () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
   configureApiClient: vi.fn(),

@@ -2,9 +2,15 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, REST_V2, test, v2, type MockApi } from '../fixtures/mockApi'
-
-const REST = '/freepbx/rest'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  type MockApi,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 
 const GROUPS = {
   full_access: 'nethvoice3-admins',
@@ -121,18 +127,20 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
   mockApi
     .on('GET', `${REST_V2}/user-domain`, v2({ manageable: true, reason: null }))
     .on('GET', `${REST_V2}/user-domain/accounts`, v2({ accounts: ACCOUNTS }))
-    .on('GET', `${REST}/admins`, () => ({
-      json: {
-        prefix: options.prefix ?? 'nethvoice3',
-        groups: options.groups ?? GROUPS,
-        manageable: options.manageable ?? true,
-        reason: options.reason ?? null,
-        admins,
-        domain_groups: options.domainGroups ?? DOMAIN_GROUPS,
-        local_admins: localAdmins,
-      },
-    }))
-    .on('POST', `${REST}/admins/:username/convert`, (request) => {
+    .on('GET', `${REST_V2}/admins`, () =>
+      v2({
+        access_control: {
+          prefix: options.prefix ?? 'nethvoice3',
+          groups: options.groups ?? GROUPS,
+          manageable: options.manageable ?? true,
+          reason: options.reason ?? null,
+          admins,
+          domain_groups: options.domainGroups ?? DOMAIN_GROUPS,
+          local_admins: localAdmins,
+        },
+      }),
+    )
+    .on('POST', `${REST_V2}/admins/:username/convert`, (request) => {
       const local = decodeURIComponent(request.path.split('/').at(-2) ?? '')
       const { username, display_name, permissions } = request.body as {
         username: string
@@ -147,9 +155,9 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
       )
       localAdmins = localAdmins.filter((admin) => admin.username !== local)
       admins = [...admins.filter((admin) => admin.username !== username), converted]
-      return { status: display_name === undefined ? 200 : 201, json: converted }
+      return v2({ admin: converted }, display_name === undefined ? 200 : 201)
     })
-    .on('PUT', `${REST}/admins/:username`, (request) => {
+    .on('PUT', `${REST_V2}/admins/:username`, (request) => {
       const username = decodeURIComponent(request.path.split('/').at(-1) ?? '')
       const { permissions, read_only } = request.body as {
         permissions: string[]
@@ -163,9 +171,9 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
       admins = admins.some((admin) => admin.username === username)
         ? admins.map((admin) => (admin.username === username ? updated : admin))
         : [...admins, updated]
-      return { json: updated }
+      return v2({ admin: updated })
     })
-    .on('POST', `${REST}/admins`, (request) => {
+    .on('POST', `${REST_V2}/admins`, (request) => {
       const { username, display_name, permissions, read_only } = request.body as {
         username: string
         display_name: string
@@ -176,13 +184,13 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
         read_only: read_only === true,
       })
       admins = [...admins, created]
-      return { status: 201, json: created }
+      return v2({ admin: created }, 201)
     })
-    .on('DELETE', `${REST}/admins/:username`, (request) => {
+    .on('DELETE', `${REST_V2}/admins/:username`, (request) => {
       const username = decodeURIComponent(request.path.split('/').at(-1) ?? '')
       admins = admins.filter((admin) => admin.username !== username)
       localAdmins = localAdmins.filter((admin) => admin.username !== username)
-      return { status: 204 }
+      return v2()
     })
   return mockApi
 }
@@ -325,7 +333,7 @@ test.describe('admin control', () => {
     await expect(
       toasts(page).getByText('Local account operator has been replaced by operator.'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/admins/operator/convert`)[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/admins/operator/convert`)[0].body).toEqual({
       username: 'operator',
       permissions: ['dashboard'],
     })
@@ -353,7 +361,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Convert', exact: true }).click()
 
     await expect(toasts(page).getByText('Local account converted')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/admins/qa_boss/convert`)[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/admins/qa_boss/convert`)[0].body).toEqual({
       username: 'qa_boss',
       display_name: 'Quinn Boss',
       password: NEW_PASSWORD,
@@ -367,10 +375,11 @@ test.describe('admin control', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', `${REST}/admins/:username/convert`, {
-      status: 403,
-      json: { code: 'domain_admin', message: 'invented server detail' },
-    })
+    mockApi.on(
+      'POST',
+      `${REST_V2}/admins/:username/convert`,
+      v2Error(403, 'domain_admin', [], 'invented server detail'),
+    )
     await page.goto('./admin-control')
     await localRow(page, 'operator')
       .getByRole('button', { name: 'Convert to a domain user operator' })
@@ -397,7 +406,7 @@ test.describe('admin control', () => {
     await pickUser(page, 'c.davis')
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
     await expect(drawer.getByText('Choose at least one section')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/:username`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/:username`)).toHaveLength(0)
 
     await drawer.getByRole('checkbox', { name: /^Trunks/ }).check()
     await drawer.getByRole('checkbox', { name: /^Routes/ }).check()
@@ -405,7 +414,7 @@ test.describe('admin control', () => {
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
     await expect(toasts(page).getByText('c.davis can now access the administration.')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[0].body).toEqual({
       permissions: ['trunks', 'routes'],
     })
     await expect(row(page, 'c.davis')).toContainText('Trunks')
@@ -431,7 +440,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[0].body).toEqual({
       permissions: ['agents'],
       read_only: true,
     })
@@ -455,7 +464,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[0].body).toEqual({
       permissions: ['dashboard', 'users', 'trunks', 'routes', 'phones', 'integrations'],
       read_only: true,
     })
@@ -465,7 +474,7 @@ test.describe('admin control', () => {
     await edit.getByRole('checkbox', { name: /^Voice agents/ }).check()
     await edit.getByRole('button', { name: 'Save' }).click()
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[1].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[1].body).toEqual({
       permissions: ['full_access'],
       read_only: true,
     })
@@ -483,7 +492,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/f.green`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/f.green`)[0].body).toEqual({
       permissions: ['full_access'],
     })
     await expect(row(page, 'f.green')).toContainText('Administrator')
@@ -499,14 +508,14 @@ test.describe('admin control', () => {
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
     await expect(toasts(page).getByText('z.hart can now access the administration.')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/admins`)[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/admins`)[0].body).toEqual({
       username: 'z.hart',
       display_name: 'Zoe Hart',
       password: NEW_PASSWORD,
       mail: 'zoe@example.org',
       permissions: ['dashboard', 'routes'],
     })
-    expect(mockApi.callsTo('PUT', `${REST}/admins/:username`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/:username`)).toHaveLength(0)
     await expect(row(page, 'z.hart')).toContainText('Zoe Hart')
     await expect(row(page, 'z.hart')).toContainText('Routes')
   })
@@ -554,14 +563,15 @@ test.describe('admin control', () => {
     await add.click()
     await expect(drawer.getByText('The passwords do not match')).toBeVisible()
     await expect(drawer.getByLabel('Confirm password')).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/admins`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/admins`)).toHaveLength(0)
   })
 
   test('shows a username taken meanwhile on its field', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/admins`, {
-      status: 409,
-      json: { code: 'username_taken', message: 'invented server detail' },
-    })
+    mockApi.on(
+      'POST',
+      `${REST_V2}/admins`,
+      v2Error(409, 'username_taken', [], 'invented server detail'),
+    )
     const drawer = await openNewUser(page)
     await fillNewUser(drawer)
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
@@ -577,7 +587,7 @@ test.describe('admin control', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', `${REST}/admins`, { status: 502, json: { code: 'account_created' } })
+    mockApi.on('POST', `${REST_V2}/admins`, v2Error(502, 'account_created'))
     const drawer = await openNewUser(page)
     await fillNewUser(drawer)
     await drawer.getByText('Administrator', { exact: true }).click()
@@ -670,7 +680,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/a.miller`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/a.miller`)[0].body).toEqual({
       permissions: ['integrations'],
     })
     await expect(row(page, 'a.miller')).toContainText('Integrations')
@@ -687,7 +697,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/a.miller`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/a.miller`)[0].body).toEqual({
       permissions: ['full_access'],
     })
     await expect(row(page, 'a.miller')).toContainText('Administrator')
@@ -709,7 +719,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[0].body).toEqual({
       permissions: ['users', 'phones'],
       read_only: true,
     })
@@ -726,7 +736,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/admins`)[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/admins`)[0].body).toEqual({
       username: 'z.hart',
       display_name: 'Zoe Hart',
       password: NEW_PASSWORD,
@@ -770,7 +780,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[0].body).toEqual({
       permissions: ['routes'],
     })
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
@@ -806,7 +816,7 @@ test.describe('admin control', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/admins/c.davis`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/c.davis`)[0].body).toEqual({
       permissions: ['full_access'],
       read_only: true,
     })
@@ -844,19 +854,21 @@ test.describe('admin control', () => {
     const released = new Promise<void>((resolve) => (release = resolve))
     let loads = 0
     mockAdminsApi(mockApi)
-    mockApi.on('GET', `${REST}/admins`, async () => {
+    mockApi.on('GET', `${REST_V2}/admins`, async () => {
       loads++
       if (loads === 1) {
-        return { json: control(readOnlyAdmin, { full_access: ['b.smith', 'c.davis'] }) }
+        return v2({
+          access_control: control(readOnlyAdmin, { full_access: ['b.smith', 'c.davis'] }),
+        })
       }
       await released
-      return {
-        json: control(domainAdmin('c.davis', 'Christopher Davis', ['users', 'routes']), {
+      return v2({
+        access_control: control(domainAdmin('c.davis', 'Christopher Davis', ['users', 'routes']), {
           users: ['a.miller', 'c.davis'],
           routes: ['c.davis'],
           read_only: [],
         }),
-      }
+      })
     })
     await page.goto('./admin-control')
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toBeVisible()
@@ -890,16 +902,17 @@ test.describe('admin control', () => {
     expect(loads).toBe(2)
 
     release()
-    await expect.poll(() => mockApi.callsTo('GET', `${REST}/admins`).length).toBe(2)
+    await expect.poll(() => mockApi.callsTo('GET', `${REST_V2}/admins`).length).toBe(2)
     await expect(row(page, 'c.davis')).toContainText('Routes')
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
   })
 
   test('shows why the server refused a change in the drawer', async ({ page, mockApi }) => {
-    mockApi.on('PUT', `${REST}/admins/:username`, {
-      status: 403,
-      json: { code: 'domain_admin', message: 'invented server detail' },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/admins/:username`,
+      v2Error(403, 'domain_admin', [], 'invented server detail'),
+    )
     await page.goto('./admin-control')
     await row(page, 'a.miller').getByRole('button', { name: 'Edit a.miller' }).click()
 
@@ -931,7 +944,7 @@ test.describe('admin control', () => {
     await modal.getByRole('button', { name: 'Revoke', exact: true }).click()
 
     await expect(toasts(page).getByText('Access revoked')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${REST}/admins/a.miller`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/admins/a.miller`)).toHaveLength(1)
     await expect(row(page, 'a.miller')).toHaveCount(0)
   })
 
@@ -947,14 +960,11 @@ test.describe('admin control', () => {
 
     await expect(toasts(page).getByText('Local account deleted')).toBeVisible()
     await expect(localRow(page, 'operator')).toHaveCount(0)
-    expect(mockApi.callsTo('DELETE', `${REST}/admins/operator`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/admins/operator`)).toHaveLength(1)
   })
 
   test('shows a failed removal in the modal', async ({ page, mockApi }) => {
-    mockApi.on('DELETE', `${REST}/admins/:username`, {
-      status: 503,
-      json: { code: 'domain_unavailable' },
-    })
+    mockApi.on('DELETE', `${REST_V2}/admins/:username`, v2Error(503, 'domain_unavailable'))
     await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Actions for a.miller' }).click()
     await page.getByRole('menuitem', { name: 'Revoke' }).click()
@@ -1125,7 +1135,7 @@ test.describe('admin control without a manageable account provider', () => {
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(localRow(page, 'operator')).toHaveCount(0)
-    expect(mockApi.callsTo('DELETE', `${REST}/admins/operator`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/admins/operator`)).toHaveLength(1)
   })
 
   test('shows when the groups cannot be read', async ({ page, mockApi }) => {
@@ -1169,18 +1179,18 @@ test.describe('admin control without a manageable account provider', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let fail = true
     mockAdminsApi(mockApi)
-    mockApi.on('GET', `${REST}/admins`, () =>
+    mockApi.on('GET', `${REST_V2}/admins`, () =>
       fail
-        ? { status: 500, json: { message: 'invented failure' } }
-        : {
-            json: {
+        ? v2Error(500, 'internal_error', [], 'invented failure')
+        : v2({
+            access_control: {
               prefix: 'nethvoice3',
               groups: GROUPS,
               manageable: true,
               reason: null,
               admins: ADMINS,
             },
-          },
+          }),
     )
     await page.goto('./admin-control')
 
@@ -1193,18 +1203,18 @@ test.describe('admin control without a manageable account provider', () => {
   test('keeps the administrators on screen when a refresh fails', async ({ page, mockApi }) => {
     let fail = false
     mockAdminsApi(mockApi)
-    mockApi.on('GET', `${REST}/admins`, () =>
+    mockApi.on('GET', `${REST_V2}/admins`, () =>
       fail
-        ? { status: 500, json: { message: 'invented failure' } }
-        : {
-            json: {
+        ? v2Error(500, 'internal_error', [], 'invented failure')
+        : v2({
+            access_control: {
               prefix: 'nethvoice3',
               groups: GROUPS,
               manageable: true,
               reason: null,
               admins: ADMINS,
             },
-          },
+          }),
     )
     await page.goto('./admin-control')
     await expect(row(page, 'a.miller')).toBeVisible()
@@ -1249,7 +1259,7 @@ test.describe('admin control for a limited administrator', () => {
     await page.goto('./admin-control')
     await expect(page).toHaveURL(/\/nethvoice\/integrations(\/[a-z-]+)?$/)
     await expect(toasts(page).getByText('Section not available')).toBeVisible()
-    expect(mockApi.callsTo('GET', `${REST}/admins`)).toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/admins`)).toHaveLength(0)
   })
 })
 

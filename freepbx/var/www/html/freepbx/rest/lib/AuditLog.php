@@ -18,6 +18,7 @@ const NETHVOICE_AUDIT_CONTEXT_ATTRIBUTE = 'nethvoice_audit_context';
 const NETHVOICE_AUDIT_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 const NETHVOICE_AUDIT_LOGINS = ['/freepbx/rest/testauth' => 'session', '/freepbx/rest/signin' => 'domain_admin'];
 const NETHVOICE_AUDIT_LOGOUT = '/freepbx/rest/logout';
+const NETHVOICE_AUDIT_LOGOUT_V2 = '/freepbx/rest/v2/sessions/current';
 const NETHVOICE_AUDIT_MAX_TEXT = 256;
 const NETHVOICE_AUDIT_SKIPPED_ROUTES = [
     '/cti/customer_card/preview',
@@ -28,6 +29,7 @@ const NETHVOICE_AUDIT_SKIPPED_ROUTES = [
     '/phonebook/test',
     '/provisioning/connectivitycheck',
     '/adminphone/session',
+    '/v2/admin-phone/sessions',
 ];
 
 class AuditLogContext
@@ -102,7 +104,7 @@ class AuditLogMiddleware implements MiddlewareInterface
             }
             $entry['user'] = $this->attemptedUser($seen);
             $entry['auth'] = $login;
-        } elseif ($path === NETHVOICE_AUDIT_LOGOUT && $method === 'GET') {
+        } elseif (($path === NETHVOICE_AUDIT_LOGOUT && $method === 'GET') || ($path === NETHVOICE_AUDIT_LOGOUT_V2 && $method === 'DELETE')) {
             $entry = ['event' => 'logout'] + $this->identity($seen);
         } elseif (in_array($method, NETHVOICE_AUDIT_METHODS, true)) {
             $pattern = $seen->getAttribute(RouteContext::ROUTE)?->getPattern();

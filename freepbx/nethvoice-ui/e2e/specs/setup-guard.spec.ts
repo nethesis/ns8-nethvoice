@@ -1,9 +1,18 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, mockWizardState, test } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  mockWizardState,
+  REST_V2,
+  SETUP_PATH,
+  test,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 
-const WIZARD = '/freepbx/rest/configuration/wizard'
+const WIZARD = SETUP_PATH
 
 test.describe('setup wizard: navigation guard', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
@@ -18,7 +27,7 @@ test.describe('setup wizard: navigation guard', () => {
     }
 
     await expect(page.getByRole('button', { name: 'Start setup' })).toHaveCount(0)
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
     expect(mockApi.callsTo('GET', WIZARD)).toHaveLength(3)
   })
 
@@ -63,7 +72,7 @@ test.describe('setup wizard: navigation guard', () => {
 
       await page.goto('./setup/inbound-routes')
       await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
-      expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+      expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
     })
   }
 
@@ -134,7 +143,7 @@ test.describe('setup wizard: navigation guard', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeFocused()
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
   test('signs out from the setup', async ({ page, mockApi }) => {
@@ -144,7 +153,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.getByRole('button', { name: 'Sign out' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/login$/)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/logout')).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`)).toHaveLength(1)
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
     expect(await page.evaluate(() => localStorage.getItem('nethvoiceSetupCountry'))).toBe('')
   })
@@ -166,8 +175,8 @@ test.describe('setup wizard: navigation guard', () => {
     let failing = true
     mockApi.on('GET', WIZARD, () =>
       failing
-        ? { status: 500, json: { message: 'db down' } }
-        : { json: [{ step: 13, status: 'false' }] },
+        ? v2Error(500, 'internal_error', [], 'db down')
+        : v2({ setup: { step: 13, in_progress: false } }),
     )
 
     await page.goto('./setup')
@@ -180,7 +189,7 @@ test.describe('setup wizard: navigation guard', () => {
     await error.getByRole('button', { name: 'Retry' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
   test('sends superadmin to the setup status error when the wizard state cannot be read', async ({
@@ -190,8 +199,8 @@ test.describe('setup wizard: navigation guard', () => {
     let failing = true
     mockApi.on('GET', WIZARD, () =>
       failing
-        ? { status: 500, json: { message: 'db down' } }
-        : { json: [{ step: 13, status: 'false' }] },
+        ? v2Error(500, 'internal_error', [], 'db down')
+        : v2({ setup: { step: 13, in_progress: false } }),
     )
 
     for (const path of ['./dashboard', './users/users', './no-access']) {
@@ -209,14 +218,14 @@ test.describe('setup wizard: navigation guard', () => {
 
     await page.getByRole('link', { name: 'Users' }).first().click()
     await expect(page).toHaveURL(/\/nethvoice\/users/)
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
   test('translates the setup status warning when the status fails before the texts load', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', WIZARD, { status: 500, json: { message: 'db down' } })
+    mockApi.on('GET', WIZARD, v2Error(500, 'internal_error', [], 'db down'))
     await page.route('**/src/i18n/en/translation.json*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1500))
       await route.continue()
@@ -240,8 +249,8 @@ test.describe('setup wizard: navigation guard', () => {
     let failing = true
     mockApi.on('GET', WIZARD, () =>
       failing
-        ? { status: 500, json: { message: 'db down' } }
-        : { json: [{ step: 13, status: 'false' }] },
+        ? v2Error(500, 'internal_error', [], 'db down')
+        : v2({ setup: { step: 13, in_progress: false } }),
     )
 
     await page.goto('./dashboard')
@@ -261,12 +270,12 @@ test.describe('setup wizard: navigation guard', () => {
 
     await page.goto('./setup')
     await expect(page.getByRole('button', { name: 'Start setup' })).toBeVisible()
-    mockApi.on('GET', WIZARD, { json: [{ step: 13, status: 'false' }] })
+    mockApi.on('GET', WIZARD, v2({ setup: { step: 13, in_progress: false } }))
     await page.getByRole('button', { name: 'Start setup' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
   test('does not post from the welcome page when the status cannot be read', async ({
@@ -277,12 +286,12 @@ test.describe('setup wizard: navigation guard', () => {
 
     await page.goto('./setup')
     await expect(page.getByRole('button', { name: 'Start setup' })).toBeVisible()
-    mockApi.on('GET', WIZARD, { status: 500, json: { message: 'db down' } })
+    mockApi.on('GET', WIZARD, v2Error(500, 'internal_error', [], 'db down'))
     await page.getByRole('button', { name: 'Start setup' }).click()
 
     await expect(page.getByText('Cannot check the setup status').first()).toBeVisible()
     await expect(page).toHaveURL(/\/nethvoice\/setup$/)
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
   test('never shows the app or starts the phone while a setup page loads', async ({
@@ -296,7 +305,7 @@ test.describe('setup wizard: navigation guard', () => {
 
     mockApi.on('GET', WIZARD, async () => {
       await stateRead
-      return { json: [{ step: 3, status: 'true' }] }
+      return v2({ setup: { step: 3, in_progress: true } })
     })
 
     await page.goto('./setup/trunks')
@@ -306,8 +315,8 @@ test.describe('setup wizard: navigation guard', () => {
 
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
     await expect(page.getByTestId('phone-island-host')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/adminphone/session')).toHaveLength(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/adminphone')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/admin-phone/sessions`)).toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/admin-phone`)).toHaveLength(0)
   })
 
   test('opens the app from the pending page once the setup is completed', async ({
@@ -323,7 +332,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.getByRole('button', { name: 'Check again' }).click()
     await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
 
-    mockApi.on('GET', WIZARD, { json: [{ step: 13, status: 'false' }] })
+    mockApi.on('GET', WIZARD, v2({ setup: { step: 13, in_progress: false } }))
     await page.getByRole('button', { name: 'Check again' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
@@ -337,7 +346,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.goto('./dashboard')
     await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
 
-    mockApi.on('GET', WIZARD, { json: [{ step: 13, status: 'false' }] })
+    mockApi.on('GET', WIZARD, v2({ setup: { step: 13, in_progress: false } }))
     await page.clock.runFor(30_000)
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)

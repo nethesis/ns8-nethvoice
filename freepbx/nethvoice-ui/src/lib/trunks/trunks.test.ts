@@ -55,7 +55,7 @@ const trunk: Trunk = {
 const filledForm: VoipTrunkForm = {
   provider: 'twt',
   name: 'main_trunk',
-  phoneNumber: '0721405516',
+  phoneNumber: '0000000000',
   username: 'account_98765',
   password: 'Secret,1234',
   codecs: ['g729'],
@@ -301,7 +301,7 @@ describe('validateVoipTrunkForm', () => {
   })
 
   it('should keep an unchanged phone number of an existing trunk as it is', () => {
-    const existing = { ...trunk, phoneNumber: '"Company" <0721405516>' }
+    const existing = { ...trunk, phoneNumber: '"Company" <0000000000>' }
 
     expect(
       validateVoipTrunkForm(getVoipTrunkForm(existing), { trunk: existing, existingNames: [] }),
@@ -329,7 +329,7 @@ describe('toCreateTrunkRequest', () => {
         name: 'main_trunk',
         username: 'account_98765',
         password: 'Secret,1234',
-        phone_number: '0721405516',
+        phone_number: '0000000000',
         codecs: ['g729'],
         force_codecs: true,
       },

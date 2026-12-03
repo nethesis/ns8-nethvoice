@@ -4,6 +4,508 @@
  */
 
 export interface paths {
+  '/admin-phone': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Read whether the administrator phone exists */
+    get: operations['getAdminPhone']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admin-phone/sessions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Open a session of the administrator phone
+     * @description Creates the shared administrator phone when it is missing, rotates its SIP secret and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator.
+     */
+    post: operations['openAdminPhoneSession']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the administrators, the local administrators and the groups of the user domain */
+    get: operations['getAccessControl']
+    put?: never
+    /**
+     * Create an account in the user domain and grant it permissions
+     * @description Validation codes: `mail` `invalid_mail`, `password` `password_rejected`. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     */
+    post: operations['createAdmin']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins/{username}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Replace the permissions of an administrator
+     * @description `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     */
+    put: operations['setAdminPermissions']
+    post?: never
+    /**
+     * Revoke the access of an administrator
+     * @description Removes the user from the NethVoice groups, or deletes a local administrator created by an earlier build. Idempotent: a user that is not an administrator answers 200 with message `administrator already removed`. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     */
+    delete: operations['removeAdmin']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins/{username}/convert': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Replace a local administrator with an account of the user domain
+     * @description With `password` a new account is created (201), otherwise the permissions are granted to an existing user (200); the local administrator is deleted on success. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     */
+    post: operations['convertLocalAdmin']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins/{username}/two-factor': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Reset the two-factor authentication of another administrator
+     * @description `data.type`: `own_account` (403), `two_factor_unavailable` (503).
+     */
+    delete: operations['resetAdminTwoFactor']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/access': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Voice agents access envelope and CSRF token
+     * @description Opens the voice agents pages: binds a CSRF token to the session of the signed-in administrator. The UI shows the Voice agents menu only when it answers 200. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsAccess']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/catalog': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Voice agents catalog
+     * @description Tools, agent types, default drafts, providers, languages, extensions and whether a provider key is available in the environment. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsCatalog']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/destinations': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Transfer destinations of the voice agents
+     * @description Extensions and queues, filtered and paginated. Codes: `invalid_page`, `invalid_destination`, `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsDestinations']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/monitoring/health': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Freshness of the voice agents monitoring data
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsMonitoringHealth']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/monitoring/summary': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Voice agents monitoring rollups of a period
+     * @description Codes: `invalid_monitoring_filter`, `invalid_monitoring_timezone`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsMonitoringSummary']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/profiles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List the voice agents
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['listAgentsProfiles']
+    put?: never
+    /**
+     * Create a voice agent
+     * @description The draft is validated by the agents service; field codes such as `invalid_field`, `invalid_configuration`, `model_required` name the field in `data.errors[].key` (`name`, `draft.conversation.voice`). Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    post: operations['createAgentsProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/profiles/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read a voice agent
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsProfile']
+    /**
+     * Save the draft of a voice agent
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     */
+    put: operations['updateAgentsProfile']
+    post?: never
+    /**
+     * Delete a voice agent
+     * @description Built-in agents answer 409 `builtin_protected`, agents used by routes or by other agents 409 `agent_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     */
+    delete: operations['deleteAgentsProfile']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/profiles/{id}/publish': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Publish the draft of a voice agent
+     * @description Codes: `provider_required`, `model_required`, `conversation_required`, `external_agent_not_publishable`, `trunk_not_ready`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     */
+    post: operations['publishAgentsProfile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/runs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Calls handled by the voice agents
+     * @description Codes: `invalid_page` (field `page`), `invalid_monitoring_filter`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['listAgentsRuns']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/runs/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read a call handled by a voice agent
+     * @description With events and the transcript while it is retained. Codes: `run_not_found`, `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsRun']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/runs/{id}/trace': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Trace of a call handled by a voice agent
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['getAgentsRunTrace']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/runs/search': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Search the calls handled by the voice agents
+     * @description A read for the permissions: a POST so that the phone numbers searched stay out of URLs and request logs. The body has the filters of `GET /agents/runs` as strings. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    post: operations['searchAgentsRuns']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/sync': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Apply the pending voice agents changes to the PBX again
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    post: operations['syncAgents']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/trunks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List the provider trunks of the voice agents
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['listAgentsTrunks']
+    put?: never
+    /**
+     * Create a provider trunk
+     * @description Secrets are stored encrypted and never returned. Codes: `invalid_provider`, `credentials_required`, `invalid_secret`, `invalid_provider_configuration`, `provider_credentials_rejected`, `sip_lab_required`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    post: operations['createAgentsTrunk']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/trunks/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Change a provider trunk
+     * @description An omitted or empty secret keeps the stored one. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     */
+    put: operations['updateAgentsTrunk']
+    post?: never
+    /**
+     * Delete a provider trunk
+     * @description Trunks used by an agent answer 409 `trunk_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     */
+    delete: operations['deleteAgentsTrunk']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/trunks/{id}/voices': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Voices of the provider of a trunk
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    get: operations['listAgentsTrunkVoices']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/trunks/{id}/webhook': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create or reuse the OpenAI webhook of a trunk
+     * @description Uses the stored key; the signing secret is stored encrypted. Codes: `webhook_unsupported`, `webhook_secret_recovery_required`, `webhook_creation_uncertain`, `webhook_endpoint_conflict`, `sip_lab_required`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     */
+    post: operations['configureAgentsTrunkWebhook']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/agents/trunks/models': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Test provider credentials and list the models
+     * @description A write: it can send a new API key to the provider, so a read-only section is refused. The key travels only in the body and is never returned. Rejected credentials answer 400 with the code (`provider_credentials_rejected`, `provider_permission_denied`, `provider_project_unverified`, `provider_credentials_unavailable`) as a field error of `api_key` or `openai_project_id` when the request tests an OpenAI project, with `data.details.webhook_check`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     */
+    post: operations['listAgentsTrunkModels']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/codecs': {
     parameters: {
       query?: never
@@ -705,6 +1207,174 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/me': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read the signed-in administrator and the sections it holds
+     * @description Local FreePBX accounts get 403 `Forbidden: invalid user`: the UI uses it to recognize an account of the previous wizard.
+     */
+    get: operations['getMe']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/api-keys': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List the API keys of the signed-in administrator
+     * @description Never the secrets. Refused to API keys.
+     */
+    get: operations['listOwnApiKeys']
+    put?: never
+    /**
+     * Create an API key for the signed-in administrator
+     * @description The token is returned once and never again. Validation codes: `mode` `write_not_allowed` (read-only administrators), `password` `incorrect_password`. `data.type` `max_keys_reached` (409) with the limit in `data.details.limit`. Refused to API keys.
+     */
+    post: operations['createApiKey']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/api-keys/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Remove a revoked or expired API key of the signed-in administrator
+     * @description The key disappears from the list; its audit events stay. `data.type` `key_active` (409) for a key that is still valid: revoke it first. Refused to API keys.
+     */
+    delete: operations['deleteApiKey']
+    options?: never
+    head?: never
+    /**
+     * Revoke an API key of the signed-in administrator
+     * @description Revoking a revoked key changes nothing. A key cannot be restored. Refused to API keys.
+     */
+    patch: operations['revokeApiKey']
+    trace?: never
+  }
+  '/me/avatar': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Read the profile picture of the signed-in administrator
+     * @description The picture is base64 in the envelope, null when there is none. Refused to API keys.
+     */
+    get: operations['getOwnAvatar']
+    /**
+     * Replace the profile picture of the signed-in administrator
+     * @description Validation code `image_invalid`; `image_too_large` answers 413. Refused to API keys.
+     */
+    put: operations['saveOwnAvatar']
+    post?: never
+    /**
+     * Remove the profile picture of the signed-in administrator
+     * @description Refused to API keys.
+     */
+    delete: operations['deleteOwnAvatar']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Tell whether the signed-in administrator can change the password here
+     * @description `reason` is `external` when the user domain is managed outside NethVoice. Refused to API keys.
+     */
+    get: operations['getOwnPasswordStatus']
+    /**
+     * Change the password of the signed-in administrator in the user domain
+     * @description Validation codes: `current_password` `incorrect_password`; `new_password` `password_same`, `password_complexity`, `password_history`, `password_minimum_age`, `password_rejected`. `data.type`: `domain_not_manageable` (409), `too_many_attempts` (429, shared with the sign-in limits), `domain_unavailable` and `throttle_unavailable` (503). Refused to API keys.
+     */
+    put: operations['changeOwnPassword']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/two-factor': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Tell whether two-factor authentication is enabled for the signed-in administrator
+     * @description `data.type` `two_factor_unavailable` (503). Refused to API keys.
+     */
+    get: operations['getOwnTwoFactor']
+    /**
+     * Enable two-factor authentication with a code of the authenticator
+     * @description Validation code `otp` `invalid_otp`. `data.type`: `setup_required`, `already_enabled` (409), `too_many_attempts` (429), `two_factor_unavailable` (503). Refused to API keys.
+     */
+    put: operations['enableTwoFactor']
+    post?: never
+    /**
+     * Disable two-factor authentication with the password and a code
+     * @description Validation codes: `password` `incorrect_password`, `otp` `invalid_otp`. `data.type`: `not_enabled`, `setup_required` (409), `too_many_attempts` (429), `two_factor_unavailable`, `domain_unavailable` (503). Refused to API keys.
+     */
+    delete: operations['disableTwoFactor']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/me/two-factor/setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Start the setup of two-factor authentication
+     * @description The only answer with the authenticator secret: it is returned to its owner while two-factor authentication is not enabled yet, to configure the authenticator. `data.type`: `already_enabled` (409), `two_factor_unavailable` (503). Refused to API keys.
+     */
+    post: operations['startTwoFactorSetup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/outbound-routes': {
     parameters: {
       query?: never
@@ -1194,6 +1864,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/sessions/current': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Sign out
+     * @description Revokes the session key and closes the FreePBX session. Sign-in is POST /freepbx/rest/signin of version 1.
+     */
+    delete: operations['signOut']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/settings/language': {
     parameters: {
       query?: never
@@ -1203,8 +1893,53 @@ export interface paths {
     }
     /** Read the default and the available languages of the PBX */
     get: operations['getPbxLanguage']
-    put?: never
+    /**
+     * Set the default language and tone zone of the PBX
+     * @description Superadmin only. Validation code `language` `not_found` for a language that is not available.
+     */
+    put: operations['setPbxLanguage']
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Read the progress of the first configuration */
+    get: operations['getSetupState']
+    /**
+     * Save the step of the first configuration in progress
+     * @description Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration.
+     */
+    put: operations['saveSetupStep']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/setup/complete': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Complete the first configuration
+     * @description Superadmin only. Restarts Asterisk when convenient and the CTI server and middleware.
+     */
+    post: operations['completeSetup']
     delete?: never
     options?: never
     head?: never
@@ -1739,6 +2474,393 @@ export interface components {
       code: number
       message: string
       data: components['schemas']['ErrorData']
+    }
+    V2AccountApiKey: {
+      /** Format: uuid */
+      id: string
+      name: string
+      /** @description Public part of the key, shown to recognize it. */
+      key_public: string
+      /** @enum {string} */
+      mode: 'read' | 'write'
+      /** Format: date-time */
+      expires_at: string | null
+      /** Format: date-time */
+      last_used_at: string | null
+      last_used_ip: string | null
+      /** Format: date-time */
+      revoked_at: string | null
+      /** Format: date-time */
+      created_at: string | null
+    }
+    V2AccountApiKeyCreate: {
+      name: string
+      /** @enum {string} */
+      mode: 'read' | 'write'
+      /** @description 90 when absent. */
+      expires_in_days?: number
+      /**
+       * Format: password
+       * @description Password of the signed-in administrator.
+       */
+      password: string
+    }
+    V2AccountAvatar: {
+      /** @enum {string} */
+      mime: 'image/png' | 'image/jpeg' | 'image/webp'
+      /** Format: byte */
+      image: string
+    }
+    V2AccountPasswordChange: {
+      /** Format: password */
+      current_password: string
+      /** Format: password */
+      new_password: string
+    }
+    V2AccountPasswordStatus: {
+      manageable: boolean
+      /** @enum {string|null} */
+      reason: 'external' | null
+    }
+    V2AdminsAccessControl: {
+      prefix: string
+      /** @description Group of the user domain of each permission and of read_only. */
+      groups: {
+        [key: string]: string
+      }
+      manageable: boolean
+      /** @enum {string|null} */
+      reason: 'external' | 'unavailable' | null
+      admins: components['schemas']['V2AdminsAdmin'][]
+      domain_groups: {
+        permission: string
+        group: string
+        exists: boolean | null
+        members: string[] | null
+      }[]
+      local_admins: {
+        username: string
+        permissions: string[]
+        read_only: boolean
+      }[]
+    }
+    V2AdminsAdmin: {
+      username: string
+      display_name: string | null
+      /** @enum {string} */
+      source: 'domain' | 'domain_admin'
+      permissions: string[]
+      read_only: boolean
+      groups: string[]
+      locked: boolean | null
+      editable: boolean
+      removable: boolean
+      /** @enum {string|null} */
+      reason: 'builtin' | 'own_account' | 'domain_admin' | 'domain_not_manageable' | null
+      /** @description Only in the list; null when unknown. */
+      two_factor?: boolean | null
+    }
+    V2AdminsAdminCreate: {
+      username: string
+      display_name: string
+      /** Format: password */
+      password: string
+      /** Format: email */
+      mail?: string
+      /** @description `full_access` alone, or one or more sections. */
+      permissions: (
+        | 'full_access'
+        | 'dashboard'
+        | 'users'
+        | 'trunks'
+        | 'routes'
+        | 'phones'
+        | 'agents'
+        | 'integrations'
+      )[]
+      /** @description False when absent. */
+      read_only?: boolean
+    }
+    V2AdminsGrant: {
+      username: string
+      /** @description `full_access` alone, or one or more sections. */
+      permissions: (
+        | 'full_access'
+        | 'dashboard'
+        | 'users'
+        | 'trunks'
+        | 'routes'
+        | 'phones'
+        | 'agents'
+        | 'integrations'
+      )[]
+      /** @description False when absent. */
+      read_only?: boolean
+    }
+    V2AdminsPermissions: {
+      /** @description `full_access` alone, or one or more sections. */
+      permissions: (
+        | 'full_access'
+        | 'dashboard'
+        | 'users'
+        | 'trunks'
+        | 'routes'
+        | 'phones'
+        | 'agents'
+        | 'integrations'
+      )[]
+      /** @description False when absent. */
+      read_only?: boolean
+    }
+    V2AgentsAccess: {
+      contract_version: number
+      milestone: string
+      capabilities: string[]
+      /** @description Anti-CSRF token bound to the session, to send in X-Agents-CSRF; not a credential. */
+      csrf: string
+    }
+    V2AgentsCatalog: {
+      sip_lab_enabled?: boolean
+      openai_webhook_url?: string | null
+      grok_webhook_url?: string | null
+      agent_types?: {
+        [key: string]: unknown
+      }[]
+      tools?: {
+        [key: string]: unknown
+      }[]
+      draft_defaults?: {
+        [key: string]: unknown
+      }
+      consultation_defaults?: {
+        [key: string]: unknown
+      }
+      chat_enabled?: boolean
+      consultation_assistants?: {
+        [key: string]: unknown
+      }[]
+      providers?: string[]
+      extensions?: {
+        [key: string]: unknown
+      }[]
+      default_language?: string
+      languages?: {
+        [key: string]: unknown
+      }[]
+      provider_credentials?: {
+        [key: string]: {
+          environment_available: boolean
+        }
+      }
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsDestinationPage: {
+      items: ({
+        id?: string
+        /** @enum {string} */
+        type?: 'extension' | 'queue'
+        name?: string
+        description?: string
+        available?: boolean
+        permitted?: boolean
+        recent_callback_eligible?: boolean
+      } & {
+        [key: string]: unknown
+      })[]
+      next_offset: number | null
+      total: number
+      modules: {
+        [key: string]: boolean
+      }
+      unavailable_ids: string[]
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsModelCatalog: {
+      items: {
+        [key: string]: unknown
+      }[]
+      backend_models?: {
+        [key: string]: unknown
+      }[]
+      default_model?: string
+      source: string
+      project_checked?: boolean
+      discovery_error?: string
+      /** @enum {string} */
+      webhook_check?:
+        'not_required' | 'not_configured' | 'verified_by_call' | 'signed_call_required'
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsModelsRequest: {
+      provider: string
+      /** @description Saved trunk whose stored key is used when api_key is empty. */
+      binding_id?: string
+      /** @description Key to test; never stored by this route. */
+      api_key?: string
+      /** @enum {string} */
+      credential_mode?: 'inherit' | 'dedicated'
+      test?: boolean
+      openai_project_id?: string
+      /** @description Webhook secret to check with an OpenAI project. */
+      webhook_secret?: string
+    }
+    V2AgentsMonitoringHealth: {
+      stale: boolean
+      observed_at: string | null
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsMonitoringSummary: {
+      monitoring_version?: number
+      from?: string
+      to?: string
+      /** @enum {string} */
+      resolution?: 'day' | 'month'
+    } & {
+      [key: string]: unknown
+    }
+    /** @description Voice agent with its draft and published version; no secrets. */
+    V2AgentsProfile: {
+      agent_id: string
+      /** @enum {string} */
+      agent_type?: 'basic_voice' | 'consultation' | 'cleverai'
+      draft_version?: number | null
+      name: string
+      kind?: string
+      destination_id?: string | null
+      enabled?: boolean
+      revision: number
+      workflow_version?: number | null
+      sync_status?: string
+      routable?: boolean
+      draft: {
+        [key: string]: unknown
+      }
+      published?: {
+        [key: string]: unknown
+      } | null
+      /** @description Used by an inbound route or the visual plan; null when the PBX could not be read. Only in the list. */
+      in_use?: boolean | null
+      /** @description Only on a single agent with an extension fallback. */
+      fallback_extension_registered?: boolean | null
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsProfileRequest: {
+      /** @description 0 to create, the current revision to change. */
+      expected_revision: number
+      profile: {
+        name: string
+        draft: {
+          [key: string]: unknown
+        }
+      }
+    }
+    V2AgentsRevisionRequest: {
+      expected_revision: number
+    }
+    V2AgentsRun: {
+      run_id?: string
+      agent_id?: string | null
+      events: {
+        [key: string]: unknown
+      }[]
+      transcripts: ({
+        /** @enum {string} */
+        role?: 'caller' | 'assistant'
+        text?: string
+        interrupted?: boolean
+        truncated?: boolean
+        occurred_at?: string
+      } & {
+        [key: string]: unknown
+      })[]
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsRunPage: {
+      items: {
+        [key: string]: unknown
+      }[]
+      page: number
+      page_size: number
+      has_more: boolean
+      total: number
+    } & {
+      [key: string]: unknown
+    }
+    /**
+     * @description Result of applying the changes to the PBX.
+     * @enum {string|null}
+     */
+    V2AgentsSyncStatus: 'synced' | 'error' | null
+    V2AgentsTrace: {
+      items: {
+        [key: string]: unknown
+      }[]
+      next_cursor: string | null
+    } & {
+      [key: string]: unknown
+    }
+    /** @description Provider trunk: tells whether keys and secrets are configured, never returns them. */
+    V2AgentsTrunk: {
+      binding_id: string
+      name: string
+      /** @enum {string} */
+      provider: 'openai' | 'grok' | 'cleverai'
+      runtime_owner?: string
+      revision: number
+      sync_status: string
+      freepbx_trunk_id?: number | null
+      api_key_configured: boolean
+      /** @enum {string} */
+      api_key_source?: 'stored' | 'environment' | 'missing'
+      webhook_secret_configured: boolean
+      webhook_status?: string
+      openai_project_id?: string
+      grok_phone_number?: string
+      /** @enum {string} */
+      sip_auth_mode?: 'none' | 'digest'
+      sip_auth_username?: string
+      project_validation?: string
+    } & {
+      [key: string]: unknown
+    }
+    V2AgentsTrunkRequest: {
+      /** @description 0 to create, the current revision to change. */
+      expected_revision: number
+      trunk: {
+        name: string
+        /** @enum {string} */
+        provider: 'openai' | 'grok' | 'cleverai'
+        openai_project_id?: string
+        grok_phone_number?: string
+        /** @enum {string} */
+        sip_auth_mode?: 'none' | 'digest'
+        sip_auth_username?: string
+        /** @description SIP digest password; empty keeps the stored one. */
+        sip_password?: string
+        /** @description Provider API key; empty keeps the stored one. */
+        api_key?: string
+        /** @description Webhook signing secret; empty keeps the stored one. */
+        webhook_secret?: string
+        /** @enum {string} */
+        credential_mode?: 'inherit' | 'dedicated'
+      }
+    }
+    V2AgentsVoices: {
+      items: ({
+        id: string
+        label: string
+      } & {
+        [key: string]: unknown
+      })[]
+      source?: string
+    } & {
+      [key: string]: unknown
     }
     /** @description Values shared by every selected main extension; a setting is null when they differ. */
     V2BulkSettings: {
@@ -2446,6 +3568,22 @@ export interface components {
       id: number
       name: string
     }
+    V2SetupState: {
+      /** @description Step of the first configuration, shared with the previous wizard; null when it never started. */
+      step: number | null
+      in_progress: boolean
+    }
+    V2ShellAdminPhoneSession: {
+      extension: string
+      /** @description SIP secret of the browser phone, rotated at every session. */
+      secret: string
+      display_name: string
+      sip_host: string
+      sip_port: number
+      cti_host: string
+      reloading: boolean
+      trunk_calls: boolean
+    }
     V2Trunk: {
       id: number
       name: string
@@ -2677,6 +3815,17 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
+    /** @description Too many failed attempts: retry after the seconds of the Retry-After header. */
+    TooManyRequests: {
+      headers: {
+        /** @description Seconds to wait. */
+        'Retry-After'?: number
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
     /** @description Missing, wrong or expired credentials. */
     Unauthorized: {
       headers: {
@@ -2696,13 +3845,1211 @@ export interface components {
       }
     }
   }
-  parameters: never
+  parameters: {
+    /** @description CSRF token of GET /agents/access. */
+    V2AgentsCsrf: string
+  }
   requestBodies: never
   headers: never
   pathItems: never
 }
 export type $defs = Record<string, never>
 export interface operations {
+  getAdminPhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              admin_phone: {
+                enabled: boolean
+                extension: string | null
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  openAdminPhoneSession: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          display_name?: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              session: components['schemas']['V2ShellAdminPhoneSession']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getAccessControl: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              access_control: components['schemas']['V2AdminsAccessControl']
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createAdmin: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AdminsAdminCreate']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              admin: components['schemas']['V2AdminsAdmin']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  setAdminPermissions: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Username of the administrator. */
+        username: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AdminsPermissions']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              admin: components['schemas']['V2AdminsAdmin']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  removeAdmin: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Username of the administrator. */
+        username: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  convertLocalAdmin: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Username of the local administrator. */
+        username: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json':
+          components['schemas']['V2AdminsAdminCreate'] | components['schemas']['V2AdminsGrant']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              admin: components['schemas']['V2AdminsAdmin']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  resetAdminTwoFactor: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Username of the administrator. */
+        username: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsAccess: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              access: components['schemas']['V2AgentsAccess']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsCatalog: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              catalog: components['schemas']['V2AgentsCatalog']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsDestinations: {
+    parameters: {
+      query?: {
+        /** @description Text searched in id, name and description, at most 100 characters. */
+        query?: string
+        /** @description First item, 0 to 100000. */
+        offset?: string
+        /** @description Items per page, 1 to 100. */
+        limit?: string
+        /** @description extension or queue. */
+        type?: 'extension' | 'queue'
+        /** @description Agent whose transfer permissions and descriptions are applied. */
+        agent_id?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              destinations: components['schemas']['V2AgentsDestinationPage']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsMonitoringHealth: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              health: components['schemas']['V2AgentsMonitoringHealth']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsMonitoringSummary: {
+    parameters: {
+      query?: {
+        /** @description Start of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the retention start. */
+        from?: string
+        /** @description End of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the next hour. */
+        to?: string
+        /** @description Comma separated agent ids. */
+        agent_id?: string
+        /** @description Comma separated providers: openai, grok, unknown. */
+        provider?: string
+        /** @description Comma separated adapters: realtime, live, live_ws, unknown. */
+        adapter?: string
+        /** @description IANA time zone of the day buckets. */
+        timezone?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              summary: components['schemas']['V2AgentsMonitoringSummary']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listAgentsProfiles: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              profiles: components['schemas']['V2AgentsProfile'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  createAgentsProfile: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsProfileRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+              profile: components['schemas']['V2AgentsProfile']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsProfile: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Agent id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              profile: components['schemas']['V2AgentsProfile']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  updateAgentsProfile: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path: {
+        /** @description Agent id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsProfileRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              profile: components['schemas']['V2AgentsProfile']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  deleteAgentsProfile: {
+    parameters: {
+      query: {
+        /** @description Revision the change is based on. */
+        expected_revision: number
+      }
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path: {
+        /** @description Agent id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  publishAgentsProfile: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path: {
+        /** @description Agent id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsRevisionRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              profile: components['schemas']['V2AgentsProfile']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listAgentsRuns: {
+    parameters: {
+      query?: {
+        /** @description Page, from 1. */
+        page?: string
+        /** @description Start of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the retention start. */
+        from?: string
+        /** @description End of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the next hour. */
+        to?: string
+        /** @description Comma separated agent ids. */
+        agent_id?: string
+        /** @description Comma separated providers: openai, grok, unknown. */
+        provider?: string
+        /** @description Comma separated adapters: realtime, live, live_ws, unknown. */
+        adapter?: string
+        /** @description Comma separated outcomes. */
+        outcome?: string
+        /** @description Error code. */
+        error_code?: string
+        /** @description Tool id. */
+        tool_id?: string
+        /** @description Phase. */
+        phase?: string
+        /** @description Items per page. */
+        page_size?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              runs: components['schemas']['V2AgentsRunPage']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsRun: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Run id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              run: components['schemas']['V2AgentsRun']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getAgentsRunTrace: {
+    parameters: {
+      query?: {
+        /** @description Cursor of the next page. */
+        cursor?: string
+      }
+      header?: never
+      path: {
+        /** @description Run id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              trace: components['schemas']['V2AgentsTrace']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  searchAgentsRuns: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': {
+          [key: string]: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              runs: components['schemas']['V2AgentsRunPage']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  syncAgents: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': {
+          retry?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              sync_status: components['schemas']['V2AgentsSyncStatus']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listAgentsTrunks: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              trunks: components['schemas']['V2AgentsTrunk'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  createAgentsTrunk: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsTrunkRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+              trunk: components['schemas']['V2AgentsTrunk']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  updateAgentsTrunk: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path: {
+        /** @description Trunk id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsTrunkRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              trunk: components['schemas']['V2AgentsTrunk']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  deleteAgentsTrunk: {
+    parameters: {
+      query: {
+        /** @description Revision the change is based on. */
+        expected_revision: number
+      }
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path: {
+        /** @description Trunk id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              sync_status: components['schemas']['V2AgentsSyncStatus']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listAgentsTrunkVoices: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Trunk id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              voices: components['schemas']['V2AgentsVoices']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  configureAgentsTrunkWebhook: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path: {
+        /** @description Trunk id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsRevisionRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              trunk: components['schemas']['V2AgentsTrunk']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listAgentsTrunkModels: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF token of GET /agents/access. */
+        'X-Agents-CSRF': components['parameters']['V2AgentsCsrf']
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AgentsModelsRequest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              models: components['schemas']['V2AgentsModelCatalog']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
   listCodecs: {
     parameters: {
       query?: never
@@ -4441,6 +6788,497 @@ export interface operations {
       500: components['responses']['ServerError']
     }
   }
+  getMe: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              me: {
+                username: string
+                permissions: string[]
+                /** @description Sections held with read-only access. */
+                read_only: string[]
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listOwnApiKeys: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              api_keys: components['schemas']['V2AccountApiKey'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createApiKey: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AccountApiKeyCreate']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              api_key: {
+                /** @description nvk_<public>.<secret>, returned only here. */
+                token: string
+              } & components['schemas']['V2AccountApiKey']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      429: components['responses']['TooManyRequests']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  deleteApiKey: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description API key id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  revokeApiKey: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description API key id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {boolean} */
+          revoked: true
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              api_key: components['schemas']['V2AccountApiKey']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  getOwnAvatar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              avatar: components['schemas']['V2AccountAvatar'] | null
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  saveOwnAvatar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * Format: byte
+           * @description PNG, JPEG or WebP image, base64, at most 200 KiB and 512x512 pixels.
+           */
+          image: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteOwnAvatar: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getOwnPasswordStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              password: components['schemas']['V2AccountPasswordStatus']
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  changeOwnPassword: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2AccountPasswordChange']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      429: components['responses']['TooManyRequests']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getOwnTwoFactor: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              two_factor: {
+                enabled: boolean
+              }
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  enableTwoFactor: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          otp: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              /** @description Shown once. */
+              recovery_codes: string[]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      429: components['responses']['TooManyRequests']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  disableTwoFactor: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: password */
+          password: string
+          otp: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      429: components['responses']['TooManyRequests']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  startTwoFactorSetup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              setup: {
+                /** @description otpauth:// URL for the QR code. */
+                url: string
+                /** @description Authenticator secret to type by hand. */
+                key: string
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
   listOutboundRoutes: {
     parameters: {
       query?: never
@@ -5641,6 +8479,35 @@ export interface operations {
       500: components['responses']['ServerError']
     }
   }
+  signOut: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
   getPbxLanguage: {
     parameters: {
       query?: never
@@ -5667,6 +8534,138 @@ export interface operations {
           }
         }
       }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  setPbxLanguage: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description One of the languages of GET /settings/language. */
+          language: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              language: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getSetupState: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              setup: components['schemas']['V2SetupState']
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  saveSetupStep: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          step: number
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              setup: components['schemas']['V2SetupState']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  completeSetup: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              setup: components['schemas']['V2SetupState']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']

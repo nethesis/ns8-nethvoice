@@ -1,10 +1,29 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { E2E_SIGN_IN_KEY, expect, mockSignIn, test } from '../fixtures/mockApi'
+import {
+  E2E_SIGN_IN_KEY,
+  REST_V2,
+  SETUP_PATH,
+  expect,
+  mockSignIn,
+  test,
+  v2,
+} from '../fixtures/mockApi'
 import type { Page } from '@playwright/test'
 
 const LOCAL_ADMIN = { user: 'admin', hash: 'f'.repeat(40) }
+
+const ME_PATH = `${REST_V2}/me`
+
+const LOGOUT_PATH = `${REST_V2}/sessions/current`
+
+const PROBE_PATH = '/freepbx/rest/configuration/wizard'
+
+const INVALID_USER = {
+  status: 403,
+  json: { code: 403, message: 'Forbidden: invalid user', data: { type: 'forbidden' } },
+}
 
 const storeOnce = async (page: Page, credentials: { user: string; hash: string }) => {
   await page.addInitScript((stored) => {
@@ -34,10 +53,10 @@ test.describe('login next to the previous interface', () => {
     mockApi,
   }) => {
     await storeOnce(page, LOCAL_ADMIN)
-    mockApi.on('GET', '/freepbx/rest/me', {
-      status: 403,
-      json: { error: 'Forbidden: invalid user' },
-    })
+    mockApi
+      .on('GET', ME_PATH, INVALID_USER)
+      .on('GET', SETUP_PATH, INVALID_USER)
+      .on('GET', PROBE_PATH, { json: [{ step: 13, status: 'false' }] })
 
     await page.goto('./dashboard')
 
@@ -52,13 +71,13 @@ test.describe('login next to the previous interface', () => {
     ).toHaveAttribute('href', '/')
     await expect(page.getByText('Session expired')).toHaveCount(0)
     expect(await storedCredentials(page)).toEqual(LOCAL_ADMIN)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/logout')).toHaveLength(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/configuration/wizard').length).toBeGreaterThan(0)
+    expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
+    expect(mockApi.callsTo('GET', PROBE_PATH).length).toBeGreaterThan(0)
 
     await page.reload()
     await expect(page.getByTestId('previous-interface-session')).toBeVisible()
     expect(await storedCredentials(page)).toEqual(LOCAL_ADMIN)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/logout')).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
   })
 
   test('replaces the session of the previous interface when a domain account signs in', async ({
@@ -67,11 +86,16 @@ test.describe('login next to the previous interface', () => {
   }) => {
     await storeOnce(page, LOCAL_ADMIN)
     let local = true
-    mockApi.on('GET', '/freepbx/rest/me', () =>
-      local
-        ? { status: 403, json: { error: 'Forbidden: invalid user' } }
-        : { json: { username: 'a.miller', permissions: ['superadmin'], read_only: [] } },
-    )
+    mockApi
+      .on('GET', ME_PATH, () =>
+        local
+          ? INVALID_USER
+          : v2({ me: { username: 'a.miller', permissions: ['superadmin'], read_only: [] } }),
+      )
+      .on('GET', SETUP_PATH, () =>
+        local ? INVALID_USER : v2({ setup: { step: 13, in_progress: false } }),
+      )
+      .on('GET', PROBE_PATH, { json: [{ step: 13, status: 'false' }] })
     mockSignIn(mockApi, ['superadmin'], 'domain', 'a.miller')
     mockApi.allowUnmockedCalls()
 
@@ -85,18 +109,20 @@ test.describe('login next to the previous interface', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     expect(await storedCredentials(page)).toEqual({ user: 'a.miller', hash: E2E_SIGN_IN_KEY })
-    expect(mockApi.callsTo('GET', '/freepbx/rest/logout')).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
   })
 
   test('still reports the expired session of a domain administrator', async ({ page, mockApi }) => {
     await storeOnce(page, { user: 'a.miller', hash: 'e'.repeat(40) })
     const expired = {
       status: 401,
-      json: { error: 'Unauthorized: session expired', code: 'session_expired' },
+      json: {
+        code: 401,
+        message: 'Unauthorized: session expired',
+        data: { type: 'session_expired' },
+      },
     }
-    mockApi
-      .on('GET', '/freepbx/rest/me', expired)
-      .on('GET', '/freepbx/rest/configuration/wizard', expired)
+    mockApi.on('GET', ME_PATH, expired).on('GET', SETUP_PATH, expired)
 
     await page.goto('./dashboard')
 
@@ -104,6 +130,6 @@ test.describe('login next to the previous interface', () => {
     await expect(page.getByText('Session expired')).toBeVisible()
     await expect(page.getByTestId('previous-interface-session')).toHaveCount(0)
     await expect.poll(() => storedCredentials(page)).toBeNull()
-    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/logout').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('DELETE', LOGOUT_PATH).length).toBe(1)
   })
 })

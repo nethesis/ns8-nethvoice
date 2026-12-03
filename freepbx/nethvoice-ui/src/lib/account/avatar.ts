@@ -1,7 +1,8 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { api } from '@/lib/api/client'
+import * as v from 'valibot'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { isApiError } from '@/lib/api/errors'
 
 export const AVATAR_KEY = 'accountAvatar'
@@ -100,22 +101,33 @@ export const toBase64 = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob)
   })
 
-export const getAvatar = async (signal?: AbortSignal): Promise<Blob | null> => {
-  const { data, response } = await api.GET('/me/avatar', {
-    signal,
-    parseAs: 'blob',
-    headers: { Accept: PICTURE_TYPES.join(', ') },
-  })
+const AvatarSchema = v.nullable(
+  v.object({
+    mime: v.picklist(PICTURE_TYPES),
+    image: v.pipe(v.string(), v.nonEmpty()),
+  }),
+)
 
-  return response.status === 204 || !data || data.size === 0 ? null : data
+export const decodeAvatar = (raw: unknown): Blob | null => {
+  const avatar = v.parse(AvatarSchema, raw)
+
+  if (!avatar) {
+    return null
+  }
+  const bytes = Uint8Array.from(atob(avatar.image), (character) => character.charCodeAt(0))
+
+  return new Blob([bytes], { type: avatar.mime })
 }
 
+export const getAvatar = async (signal?: AbortSignal): Promise<Blob | null> =>
+  decodeAvatar(unwrap(await apiV2.GET('/me/avatar', { signal })).avatar)
+
 export const putAvatar = async (picture: Blob): Promise<void> => {
-  await api.PUT('/me/avatar', { body: { image: await toBase64(picture) }, parseAs: 'text' })
+  await apiV2.PUT('/me/avatar', { body: { image: await toBase64(picture) } })
 }
 
 export const deleteAvatar = async (): Promise<void> => {
-  await api.DELETE('/me/avatar', { parseAs: 'text' })
+  await apiV2.DELETE('/me/avatar')
 }
 
 export const isPictureRefused = (error: unknown): boolean =>

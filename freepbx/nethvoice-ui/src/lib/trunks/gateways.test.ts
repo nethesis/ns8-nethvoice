@@ -13,6 +13,7 @@ import {
   getGatewayDisplayName,
   getGatewayForm,
   getGatewayLabel,
+  getGatewayServerIssues,
   getGatewayStatus,
   getGatewayTrunkIds,
   getManufacturers,
@@ -536,7 +537,7 @@ describe('validateGatewayForm', () => {
   it('should check the numbers of the analog lines', () => {
     expect(
       validateGatewayForm(
-        { ...filledForm, fxoNumbers: ['0721405516', 'line two'] },
+        { ...filledForm, fxoNumbers: ['0000000000', 'line two'] },
         { model: fxoModel, existingMacAddresses: [] },
       ).fxoNumbers,
     ).toEqual({ 1: 'trunks.physical.line_number_invalid' })
@@ -651,6 +652,45 @@ describe('configuration file', () => {
 
   it('should reject an unexpected shape', () => {
     expect(() => parseGatewayConfigFile(btoa('cli version 4.00'))).toThrow()
+  })
+})
+
+describe('getGatewayServerIssues', () => {
+  const invalid = (errors: { key: string; message: string }[]) =>
+    new ApiError({
+      status: 400,
+      method: 'POST',
+      url: '/freepbx/rest/v2/gateways',
+      body: { code: 400, message: 'validation failed', data: { type: 'validation_error', errors } },
+    })
+
+  it('should put the field errors of the server on the fields of the form', () => {
+    expect(
+      getGatewayServerIssues(
+        invalid([
+          { key: 'mac', message: 'already_exists' },
+          { key: 'network_gateway', message: 'invalid_format' },
+          { key: 'fxo_ports.1.number', message: 'invalid_format' },
+          { key: 'fxs_ports.0.extension', message: 'not_found' },
+          { key: 'fxs_ports.2.extension', message: 'already_exists' },
+        ]),
+      ),
+    ).toEqual({
+      macAddress: 'trunks.physical.mac_address_already_used',
+      networkGateway: 'trunks.physical.ip_address_invalid',
+      fxoNumbers: { 1: 'trunks.physical.line_number_invalid' },
+      fxsExtensions: {
+        0: 'trunks.physical.fxs_user_not_found',
+        2: 'trunks.physical.fxs_user_already_assigned',
+      },
+    })
+  })
+
+  it('should ignore the errors that belong to no field', () => {
+    expect(
+      getGatewayServerIssues(invalid([{ key: 'isdn_ports', message: 'invalid_format' }])),
+    ).toEqual({})
+    expect(getGatewayServerIssues(new Error('network'))).toEqual({})
   })
 })
 

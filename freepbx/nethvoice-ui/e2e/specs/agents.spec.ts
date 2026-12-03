@@ -2,9 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, test, v2, v2Error } from '../fixtures/mockApi'
 import {
   AGENTS_CSRF,
+  AGENTS_PATH,
+  agentsError,
   consultationDraft,
   emptyDraft,
   mockAgents,
@@ -82,7 +84,7 @@ test.describe('voice agents: menu and access', () => {
 
     await expect(sideMenu(page).getByRole('link', { name: 'Integrations' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Voice agents' })).toHaveCount(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/agents/access').length).toBeGreaterThan(0)
+    expect(mockApi.callsTo('GET', `${AGENTS_PATH}/access`).length).toBeGreaterThan(0)
 
     await page.goto('./agents/trunks')
 
@@ -132,14 +134,11 @@ test.describe('voice agents: menu and access', () => {
 
     await expect(page).toHaveURL(/\/dashboard$/)
     await expect(page.getByText('Section not available')).toBeVisible()
-    expect(mockApi.callsTo('GET', '/freepbx/rest/agents/access')).toEqual([])
+    expect(mockApi.callsTo('GET', `${AGENTS_PATH}/access`)).toEqual([])
   })
 
   test('keeps the shell working when the access check fails', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/agents/access', {
-      status: 503,
-      json: { error: 'access_unavailable' },
-    })
+    mockApi.on('GET', `${AGENTS_PATH}/access`, agentsError(503, 'access_unavailable'))
     await page.goto('./dashboard')
 
     await expect(sideMenu(page).getByRole('link', { name: 'Integrations' })).toBeVisible()
@@ -210,10 +209,7 @@ test.describe('voice agents: list', () => {
     await expect(page.getByRole('button', { name: 'Create agent' })).toHaveCount(1)
 
     mock.profiles = { receptionist: profile() }
-    mockApi.on('GET', '/freepbx/rest/agents/profiles', {
-      status: 503,
-      json: { error: 'request_unavailable' },
-    })
+    mockApi.on('GET', `${AGENTS_PATH}/profiles`, agentsError(503, 'request_unavailable'))
     await page.reload()
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
   })
@@ -237,9 +233,8 @@ test.describe('voice agents: list', () => {
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByText('Agent deleted', { exact: true })).toBeVisible()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/agents/profiles/front_desk')[0]?.body).toEqual({
-      expected_revision: 1,
-    })
+    expect(mockApi.callsTo('DELETE', `${AGENTS_PATH}/profiles/front_desk`)).toHaveLength(1)
+    expect(mock.deletedRevisions).toEqual(['1'])
     expect(mock.csrfHeaders).toEqual([AGENTS_CSRF])
     await expect(page.getByRole('grid', { name: 'Agents' }).getByRole('row')).toHaveCount(2)
   })
@@ -283,10 +278,8 @@ test.describe('voice agents: create', () => {
 
     await expect(page).toHaveURL(/\/agents\/agents$/)
     await expect(page.getByText('Agent published', { exact: true })).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles')).toHaveLength(1)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles/agent_new/publish')).toHaveLength(
-      1,
-    )
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles/agent_new/publish`)).toHaveLength(1)
     expect(mock.csrfHeaders.every((header) => header === AGENTS_CSRF)).toBe(true)
     expect(mock.profiles.agent_new?.draft.conversation).toMatchObject({
       model: 'gpt-live-1',
@@ -320,7 +313,7 @@ test.describe('voice agents: create', () => {
     await expect(page).toHaveURL(/\/agents\/agents$/)
     await expect(drawer(page)).toHaveCount(0)
     expect(mock.profiles.agent_new?.name).toBe('Night service')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles')[0]?.body).toMatchObject({
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles`)[0]?.body).toMatchObject({
       expected_revision: 0,
     })
     expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
@@ -340,7 +333,7 @@ test.describe('voice agents: create', () => {
 
     await expect(page).toHaveURL(/\/agents\/agents$/)
     await expect(drawer(page)).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles')).toEqual([])
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles`)).toEqual([])
   })
 })
 
@@ -442,10 +435,8 @@ test.describe('voice agents: agent page', () => {
       mockApi,
       { profiles: { front_desk: ready() } },
       {
-        'PUT /profiles/:id': () => ({
-          status: 422,
-          json: { error: 'invalid_configuration', field: 'draft.max_call_duration_seconds' },
-        }),
+        'PUT /profiles/:id': () =>
+          agentsError(422, 'invalid_configuration', 'draft.max_call_duration_seconds'),
       },
     )
     await page.goto('./agents/agents/front_desk')
@@ -487,7 +478,7 @@ test.describe('voice agents: agent page', () => {
             return undefined
           }
           expired = false
-          return { status: 401, json: { error: 'Unauthorized: session expired' } }
+          return v2Error(401, 'session_expired', [], 'Unauthorized: session expired')
         },
       },
     )
@@ -512,10 +503,7 @@ test.describe('voice agents: agent page', () => {
       mockApi,
       { profiles: { front_desk: ready({ draft_version: 2 }) } },
       {
-        'POST /trunks/models': () => ({
-          status: 422,
-          json: { error: 'provider_credentials_rejected' },
-        }),
+        'POST /trunks/models': () => agentsError(422, 'provider_credentials_rejected'),
       },
     )
     await page.goto('./agents/agents/front_desk')
@@ -525,7 +513,7 @@ test.describe('voice agents: agent page', () => {
       'The provider rejected the API key of the trunk. Fix the trunk before publishing.',
     )
     await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles/front_desk/publish')).toEqual([])
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles/front_desk/publish`)).toEqual([])
 
     await page.getByRole('button', { name: 'Agents', exact: true }).click()
     await tabs(page).filter({ hasText: 'Trunks' }).click()
@@ -556,7 +544,7 @@ test.describe('voice agents: agent page', () => {
       mockApi,
       { profiles: { front_desk: ready({ draft_version: 2 }) } },
       {
-        'POST /trunks/models': () => ({ status: 503, json: { error: 'request_unavailable' } }),
+        'POST /trunks/models': () => agentsError(503, 'request_unavailable'),
       },
     )
     await page.goto('./agents/agents/front_desk')
@@ -566,7 +554,7 @@ test.describe('voice agents: agent page', () => {
     const dialog = page.getByRole('dialog', { name: 'Publish without checking the provider?' })
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles/front_desk/publish')).toEqual([])
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles/front_desk/publish`)).toEqual([])
 
     await page.getByRole('button', { name: 'Publish', exact: true }).click()
     await dialog.getByRole('button', { name: 'Publish anyway' }).click()
@@ -599,7 +587,7 @@ test.describe('voice agents: agent page', () => {
 
   test('creates a trunk from the agent page', async ({ page, mockApi }) => {
     const mock = mockAgents(mockApi, { trunks: [], profiles: { receptionist: profile() } })
-    mockApi.on('POST', '/freepbx/rest/agents/trunks', (request) => {
+    mockApi.on('POST', `${AGENTS_PATH}/trunks`, (request) => {
       const trunk = {
         binding_id: 'trunk_new',
         revision: 1,
@@ -610,7 +598,7 @@ test.describe('voice agents: agent page', () => {
         ...(request.body as { trunk: Record<string, unknown> }).trunk,
       }
       mock.trunks.push(trunk)
-      return { json: trunk }
+      return v2({ id: trunk.binding_id, trunk }, 201)
     })
     await page.goto('./agents/agents/receptionist')
 

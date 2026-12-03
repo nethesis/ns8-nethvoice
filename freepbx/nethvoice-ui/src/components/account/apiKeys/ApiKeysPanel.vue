@@ -32,6 +32,7 @@ import {
   faClock,
   faKey,
   faMagnifyingGlass,
+  faTrash,
 } from '@fortawesome/free-solid-svg-icons'
 import DeleteObjectModal from '@/components/common/DeleteObjectModal.vue'
 import LoadError from '@/components/common/LoadError.vue'
@@ -43,9 +44,11 @@ import { paginationFields, textField, useViewState, valueField } from '@/composa
 import { PAGE_SIZES } from '@/lib/common'
 import {
   API_KEYS_KEY,
+  canRemoveApiKey,
   filterApiKeys,
   getApiKeyStatus,
   maskApiKey,
+  removeApiKey,
   revokeApiKey,
   sortApiKeys,
   type ApiKey,
@@ -65,6 +68,7 @@ const { state, asyncStatus, refetch } = useApiKeys()
 
 const isShownCreateDrawer = ref(false)
 const keyToRevoke = ref<ApiKey | null>(null)
+const keyToRemove = ref<ApiKey | null>(null)
 const textFilter = ref('')
 const sortKey = ref<ApiKeySortKey>('status')
 const sortDescending = ref(false)
@@ -165,8 +169,41 @@ const {
 })
 
 function confirmRevoke() {
-  if (keyToRevoke.value) {
+  if (keyToRevoke.value && !revoking.value) {
     revokeMutate(keyToRevoke.value)
+  }
+}
+
+function askRemove(key: ApiKey) {
+  removeReset()
+  keyToRemove.value = key
+}
+
+const {
+  mutate: removeMutate,
+  isLoading: removing,
+  error: removeError,
+  reset: removeReset,
+} = useMutation({
+  mutation: (key: ApiKey) => removeApiKey(key.id),
+  onSuccess(_data, key) {
+    keyToRemove.value = null
+    setTimeout(() => {
+      notificationsStore.createNotification({
+        kind: 'success',
+        title: t('settings.api_keys.key_removed'),
+        description: t('settings.api_keys.key_removed_description', { name: key.name }),
+      })
+    }, 500)
+  },
+  onSettled: () => {
+    queryCache.invalidateQueries({ key: [API_KEYS_KEY] })
+  },
+})
+
+function confirmRemove() {
+  if (keyToRemove.value && !removing.value) {
+    removeMutate(keyToRemove.value)
   }
 }
 </script>
@@ -324,6 +361,17 @@ function confirmRevoke() {
                     {{ t('settings.api_keys.revoke') }}
                     <span class="sr-only">{{ key.name }}</span>
                   </NeButton>
+                  <NeButton
+                    v-else-if="canRemoveApiKey(key)"
+                    kind="tertiary"
+                    @click="askRemove(key)"
+                  >
+                    <template #prefix>
+                      <FontAwesomeIcon :icon="faTrash" class="size-4" aria-hidden="true" />
+                    </template>
+                    {{ t('common.remove') }}
+                    <span class="sr-only">{{ key.name }}</span>
+                  </NeButton>
                 </div>
               </NeTableCell>
             </NeTableRow>
@@ -351,6 +399,19 @@ function confirmRevoke() {
       :error-description="revokeError ? describeError(revokeError) : ''"
       @close="keyToRevoke = null"
       @primary-click="confirmRevoke"
+    />
+    <DeleteObjectModal
+      :visible="keyToRemove !== null"
+      :title="t('settings.api_keys.remove_api_key')"
+      :primary-label="t('common.remove')"
+      :deleting="removing"
+      :confirmation-message="
+        t('settings.api_keys.remove_confirmation', { name: keyToRemove?.name ?? '' })
+      "
+      :error-title="removeError ? t('settings.api_keys.cannot_remove') : ''"
+      :error-description="removeError ? describeError(removeError) : ''"
+      @close="keyToRemove = null"
+      @primary-click="confirmRemove"
     />
   </div>
 </template>

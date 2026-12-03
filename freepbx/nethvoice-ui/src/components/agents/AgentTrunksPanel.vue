@@ -175,7 +175,7 @@ const {
 } = useMutation({
   mutation: (trunk: Trunk) => {
     configuring.value = trunk.binding_id
-    return request('POST', `/trunks/${encodeURIComponent(trunk.binding_id)}/configure-webhook`, {
+    return request('POST', `/trunks/${encodeURIComponent(trunk.binding_id)}/webhook`, {
       expected_revision: trunk.revision,
     })
   },
@@ -196,7 +196,7 @@ const {
   isLoading: synchronizing,
   error: synchronizeError,
 } = useMutation({
-  mutation: () => request('POST', '/synchronize', { retry: true }),
+  mutation: () => request('POST', '/sync', { retry: true }),
   onSuccess() {
     notify(t('agents.success'))
   },
@@ -212,7 +212,7 @@ const {
   reset: resetDelete,
 } = useMutation({
   mutation: (trunk: Trunk) =>
-    request('DELETE', `/trunks/${encodeURIComponent(trunk.binding_id)}`, {
+    request('DELETE', `/trunks/${encodeURIComponent(trunk.binding_id)}`, undefined, {
       expected_revision: trunk.revision,
     }),
   onSuccess(_data, trunk) {

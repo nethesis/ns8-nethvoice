@@ -20,3 +20,18 @@ function settingsPbxLanguages(): array
     }
     return $res;
 }
+
+function settingsSetPbxLanguage($lang): void
+{
+    global $amp_conf;
+    FreePBX::create()->Soundlang->setLanguage($lang);
+    switch ($lang) {
+        case 'en':
+            $tonescheme = 'us';
+        break;
+        default:
+            $tonescheme = $lang;
+        break;
+    }
+    FreePBX::create()->Core->config->set_conf_values(array('TONEZONE'=>$tonescheme),true,$amp_conf['AS_OVERRIDE_READONLY']);
+}

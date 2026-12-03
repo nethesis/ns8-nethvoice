@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures/mockApi'
-import { AGENTS_CSRF } from './agents-data'
+import { expect, test, v2 } from '../fixtures/mockApi'
+import { AGENTS_CSRF, AGENTS_PATH, agentsError } from './agents-data'
 import {
   CALLED,
   CALLER,
@@ -166,24 +166,24 @@ test.describe('voice agents activity', () => {
       summary: { ...SUMMARY_PAGED },
       runsPage: (request) =>
         request.query.get('page') === '2'
-          ? {
-              json: {
+          ? v2({
+              runs: {
                 items: Array.from({ length: 3 }, (_, i) => ({
                   ...COMPLETED_RUN,
                   run_id: `p2-${i}`,
                 })),
                 has_more: false,
               },
-            }
-          : {
-              json: {
+            })
+          : v2({
+              runs: {
                 items: Array.from({ length: 25 }, (_, i) => ({
                   ...COMPLETED_RUN,
                   run_id: `p1-${i}`,
                 })),
                 has_more: true,
               },
-            },
+            }),
     })
     await page.goto('./agents/activity')
 
@@ -197,12 +197,13 @@ test.describe('voice agents activity', () => {
 
   test('keeps Previous and Next when a search has no total', async ({ page, mockApi }) => {
     mockActivity(mockApi, {
-      search: () => ({
-        json: {
-          items: Array.from({ length: 25 }, (_, i) => ({ ...COMPLETED_RUN, run_id: `s-${i}` })),
-          has_more: true,
-        },
-      }),
+      search: () =>
+        v2({
+          runs: {
+            items: Array.from({ length: 25 }, (_, i) => ({ ...COMPLETED_RUN, run_id: `s-${i}` })),
+            has_more: true,
+          },
+        }),
     })
     await page.goto('./agents/activity')
     await page.getByPlaceholder(SEARCH_PLACEHOLDER).fill('Receptionist')
@@ -229,7 +230,7 @@ test.describe('voice agents activity', () => {
 
   test('shows load errors rather than zero counts', async ({ page, mockApi }) => {
     mockActivity(mockApi, {
-      summary: () => ({ status: 503, json: { error: 'request_failed' } }),
+      summary: () => agentsError(503, 'request_failed'),
       health: { stale: true, observed_at: null },
     })
     await page.goto('./agents/activity')
@@ -368,10 +369,7 @@ test.describe('voice agent call details', () => {
 
   test('treats a malformed call ID as a missing call', async ({ page, mockApi }) => {
     mockActivity(mockApi)
-    mockApi.on('GET', '/freepbx/rest/agents/runs/:id', {
-      status: 422,
-      json: { error: 'invalid_identifier' },
-    })
+    mockApi.on('GET', `${AGENTS_PATH}/runs/:id`, agentsError(422, 'invalid_identifier'))
     await page.goto('./agents/activity/run_doesnotexist')
 
     await expect(page.getByRole('heading', { name: 'Call details' })).toBeVisible()
@@ -381,10 +379,7 @@ test.describe('voice agent call details', () => {
 
   test('shows a load error for a missing call', async ({ page, mockApi }) => {
     mockActivity(mockApi)
-    mockApi.on('GET', '/freepbx/rest/agents/runs/:id', {
-      status: 404,
-      json: { error: 'run_not_found' },
-    })
+    mockApi.on('GET', `${AGENTS_PATH}/runs/:id`, agentsError(404, 'run_not_found'))
     await page.goto(`./agents/activity/${RUN_ID}`)
 
     await expect(page.getByRole('heading', { name: 'Call details' })).toBeVisible()

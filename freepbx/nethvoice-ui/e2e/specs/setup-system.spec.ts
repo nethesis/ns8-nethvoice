@@ -3,17 +3,21 @@
 
 import {
   expect,
-  type MockApi,
-  type MockResponse,
   mockWizardState,
   REST_V2,
+  SETUP_PATH,
   test,
+  type MockApi,
+  type MockResponse,
+  v2,
   v2Error,
 } from '../fixtures/mockApi'
 import { v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
 import { v2OutboundRoutes } from './trunks-data'
 
-const WIZARD_PATH = '/freepbx/rest/configuration/wizard'
+const WIZARD_PATH = SETUP_PATH
+
+const LANGUAGE_PATH = `${REST_V2}/settings/language`
 
 const LANGUAGES = { it: { default: false }, en: { default: true } }
 
@@ -26,11 +30,11 @@ const failFirstReadAfterSave = (
   let saves = 0
 
   return mockApi.on('GET', readPath, () => {
-    const current = mockApi.callsTo('POST', savePath).length
+    const current = mockApi.callsTo('PUT', savePath).length
 
     if (current > saves) {
       saves = current
-      return { status: 500, json: { message: 'busy' } }
+      return v2Error(500, 'internal_error', [], 'busy')
     }
     return read()
   })
@@ -38,8 +42,8 @@ const failFirstReadAfterSave = (
 
 const failFirstWizardReadAfterSave = (mockApi: MockApi) =>
   failFirstReadAfterSave(mockApi, WIZARD_PATH, WIZARD_PATH, () => {
-    const saved = mockApi.callsTo('POST', WIZARD_PATH).at(-1)
-    return { json: saved ? [saved.body] : [] }
+    const saved = mockApi.callsTo('PUT', WIZARD_PATH).at(-1)?.body as { step: number } | undefined
+    return v2({ setup: { step: saved?.step ?? null, in_progress: true } })
   })
 
 test.describe('setup wizard: welcome and system settings', () => {
@@ -54,7 +58,7 @@ test.describe('setup wizard: welcome and system settings', () => {
         v2OutboundRouteTemplates(['it', 'en', 'de', 'es', 'fr']),
       )
       .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
-      .on('POST', '/freepbx/rest/settings/defaultlanguage', { status: 200 })
+      .on('PUT', LANGUAGE_PATH, (request) => v2(request.body))
   })
 
   test('welcome page starts the wizard at the first step', async ({ page, mockApi }) => {
@@ -75,9 +79,8 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.getByRole('button', { name: 'Start setup' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 0,
-      status: 'true',
     })
   })
 
@@ -159,7 +162,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/configuration/wizard', { status: 500 })
+    mockApi.on('PUT', SETUP_PATH, v2Error(500, 'internal_error'))
 
     await page.goto('./setup')
     await page.getByRole('button', { name: 'Start setup' }).click()
@@ -312,12 +315,9 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/settings/defaultlanguage')[0].body).toEqual({
-      lang: 'it',
-    })
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard').at(-1)?.body).toEqual({
+    expect(mockApi.callsTo('PUT', LANGUAGE_PATH)[0].body).toEqual({ language: 'it' })
+    expect(mockApi.callsTo('PUT', SETUP_PATH).at(-1)?.body).toEqual({
       step: 1,
-      status: 'true',
     })
     expect(await page.evaluate(() => localStorage.getItem('nethvoiceSetupCountry'))).toBe('it')
   })
@@ -328,11 +328,8 @@ test.describe('setup wizard: welcome and system settings', () => {
   }) => {
     mockApi.allowUnmockedCalls()
     failFirstWizardReadAfterSave(mockApi)
-    failFirstReadAfterSave(
-      mockApi,
-      `${REST_V2}/settings/language`,
-      '/freepbx/rest/settings/defaultlanguage',
-      () => v2PbxLanguage(LANGUAGES),
+    failFirstReadAfterSave(mockApi, `${REST_V2}/settings/language`, LANGUAGE_PATH, () =>
+      v2PbxLanguage(LANGUAGES),
     )
 
     await page.goto('./setup/system')
@@ -342,7 +339,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
     await expect(page.getByText('Cannot save the setup progress')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', WIZARD_PATH).at(-1)?.body).toEqual({ step: 1, status: 'true' })
+    expect(mockApi.callsTo('PUT', WIZARD_PATH).at(-1)?.body).toEqual({ step: 1 })
   })
 
   test('does not write the language when it did not change', async ({ page, mockApi }) => {
@@ -353,11 +350,11 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/settings/defaultlanguage')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', LANGUAGE_PATH)).toHaveLength(0)
   })
 
   test('stays on the step when saving the language fails', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/settings/defaultlanguage', { status: 500 })
+    mockApi.on('PUT', LANGUAGE_PATH, v2Error(500, 'internal_error'))
 
     await page.goto('./setup/system')
     await page.getByRole('combobox', { name: 'PBX language' }).click()
@@ -367,14 +364,14 @@ test.describe('setup wizard: welcome and system settings', () => {
     await expect(page.getByRole('main').getByText('Cannot save PBX language')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
     await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('stays on the step and shows the error when saving the progress fails', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/configuration/wizard', { status: 500 })
+    mockApi.on('PUT', SETUP_PATH, v2Error(500, 'internal_error'))
 
     await page.goto('./setup/system')
     await page.getByRole('button', { name: 'Next' }).click()
@@ -449,9 +446,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup$/)
     await expect(page.getByRole('button', { name: 'Start setup' })).toBeVisible()
-    expect(mockApi.callsTo('POST', WIZARD_PATH).map((call) => call.body)).toEqual([
-      { step: 0, status: 'true' },
-    ])
+    expect(mockApi.callsTo('PUT', WIZARD_PATH).map((call) => call.body)).toEqual([{ step: 0 }])
   })
 
   test('moves the focus to the first field that is not valid', async ({ page, mockApi }) => {
@@ -464,7 +459,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await expect(page.getByText('Choose a country')).toBeVisible()
     await expect(country).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('does not pick a country when Tab leaves the emptied field', async ({ page, mockApi }) => {
@@ -478,7 +473,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await expect(country).toHaveValue('')
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page.getByText('Choose a country')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('moves the focus to the title of the step', async ({ page }) => {

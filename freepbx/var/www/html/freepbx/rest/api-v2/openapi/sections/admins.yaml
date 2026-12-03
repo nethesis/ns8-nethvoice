@@ -1,0 +1,476 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Admins
+  description: 'Access control: administrators of the user domain and the NethVoice groups that grant their permissions. Superadmin only, refused to API keys.'
+paths:
+  /admins:
+    get:
+      summary: List the administrators, the local administrators and the groups of the user domain
+      operationId: getAccessControl
+      tags:
+      - Admins
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      access_control:
+                        $ref: '#/components/schemas/V2AdminsAccessControl'
+                    required:
+                    - access_control
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create an account in the user domain and grant it permissions
+      operationId: createAdmin
+      tags:
+      - Admins
+      description: 'Validation codes: `mail` `invalid_mail`, `password` `password_rejected`. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin:
+                        $ref: '#/components/schemas/V2AdminsAdmin'
+                    required:
+                    - admin
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AdminsAdminCreate'
+  /admins/{username}:
+    put:
+      summary: Replace the permissions of an administrator
+      operationId: setAdminPermissions
+      tags:
+      - Admins
+      description: '`data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin:
+                        $ref: '#/components/schemas/V2AdminsAdmin'
+                    required:
+                    - admin
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - &id001
+        name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._@-]+$
+        description: Username of the administrator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AdminsPermissions'
+    delete:
+      summary: Revoke the access of an administrator
+      operationId: removeAdmin
+      tags:
+      - Admins
+      description: 'Removes the user from the NethVoice groups, or deletes a local administrator created by an earlier build. Idempotent: a user that is not an administrator answers 200 with message `administrator already removed`. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: &id002
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id001
+  /admins/{username}/convert:
+    post:
+      summary: Replace a local administrator with an account of the user domain
+      operationId: convertLocalAdmin
+      tags:
+      - Admins
+      description: 'With `password` a new account is created (201), otherwise the permissions are granted to an existing user (200); the local administrator is deleted on success. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin:
+                        $ref: '#/components/schemas/V2AdminsAdmin'
+                    required:
+                    - admin
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._@-]+$
+        description: Username of the local administrator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/V2AdminsAdminCreate'
+              - $ref: '#/components/schemas/V2AdminsGrant'
+  /admins/{username}/two-factor:
+    delete:
+      summary: Reset the two-factor authentication of another administrator
+      operationId: resetAdminTwoFactor
+      tags:
+      - Admins
+      description: '`data.type`: `own_account` (403), `two_factor_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id002
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id001
+components:
+  schemas:
+    V2AdminsAdmin:
+      type: object
+      properties:
+        username:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+        source:
+          type: string
+          enum:
+          - domain
+          - domain_admin
+        permissions:
+          type: array
+          items:
+            type: string
+        read_only:
+          type: boolean
+        groups:
+          type: array
+          items:
+            type: string
+        locked:
+          type: boolean
+          nullable: true
+        editable:
+          type: boolean
+        removable:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          enum:
+          - builtin
+          - own_account
+          - domain_admin
+          - domain_not_manageable
+          - null
+        two_factor:
+          type: boolean
+          nullable: true
+          description: Only in the list; null when unknown.
+      required:
+      - username
+      - display_name
+      - source
+      - permissions
+      - read_only
+      - groups
+      - locked
+      - editable
+      - removable
+      - reason
+    V2AdminsPermissions:
+      type: object
+      properties:
+        permissions: &id003
+          type: array
+          items:
+            type: string
+            enum:
+            - full_access
+            - dashboard
+            - users
+            - trunks
+            - routes
+            - phones
+            - agents
+            - integrations
+          minItems: 1
+          description: '`full_access` alone, or one or more sections.'
+        read_only:
+          type: boolean
+          description: False when absent.
+      required:
+      - permissions
+    V2AdminsGrant:
+      type: object
+      properties:
+        username:
+          type: string
+        permissions: *id003
+        read_only:
+          type: boolean
+          description: False when absent.
+      required:
+      - username
+      - permissions
+    V2AdminsAdminCreate:
+      type: object
+      properties:
+        username:
+          type: string
+          pattern: ^[a-z][a-z0-9._-]{0,31}$
+        display_name:
+          type: string
+          maxLength: 50
+        password:
+          type: string
+          format: password
+          maxLength: 256
+        mail:
+          type: string
+          format: email
+        permissions: *id003
+        read_only:
+          type: boolean
+          description: False when absent.
+      required:
+      - username
+      - display_name
+      - password
+      - permissions
+    V2AdminsAccessControl:
+      type: object
+      properties:
+        prefix:
+          type: string
+        groups:
+          type: object
+          additionalProperties:
+            type: string
+          description: Group of the user domain of each permission and of read_only.
+        manageable:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          enum:
+          - external
+          - unavailable
+          - null
+        admins:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2AdminsAdmin'
+        domain_groups:
+          type: array
+          items:
+            type: object
+            properties:
+              permission:
+                type: string
+              group:
+                type: string
+              exists:
+                type: boolean
+                nullable: true
+              members:
+                type: array
+                items:
+                  type: string
+                nullable: true
+            required:
+            - permission
+            - group
+            - exists
+            - members
+        local_admins:
+          type: array
+          items:
+            type: object
+            properties:
+              username:
+                type: string
+              permissions:
+                type: array
+                items:
+                  type: string
+              read_only:
+                type: boolean
+            required:
+            - username
+            - permissions
+            - read_only
+      required:
+      - prefix
+      - groups
+      - manageable
+      - reason
+      - admins
+      - domain_groups
+      - local_admins

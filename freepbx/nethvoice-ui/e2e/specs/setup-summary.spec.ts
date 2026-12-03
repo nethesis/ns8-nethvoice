@@ -6,10 +6,13 @@ import {
   expect,
   mockWizardState,
   REST_V2,
+  SETUP_COMPLETE_PATH,
+  SETUP_PATH,
   test,
+  type MockApi,
+  v2,
   v2Error,
   v2Users,
-  type MockApi,
 } from '../fixtures/mockApi'
 import {
   DASHBOARD_COUNTERS,
@@ -346,9 +349,9 @@ test.describe('setup wizard: summary', () => {
     })
 
     mockDashboard(mockApi)
-    mockApi.on('POST', '/freepbx/rest/configuration/wizard', async () => {
+    mockApi.on('POST', SETUP_COMPLETE_PATH, async () => {
       await completed
-      return { status: 200 }
+      return v2({ setup: { step: 13, in_progress: false } })
     })
 
     await page.goto('./setup/summary')
@@ -362,17 +365,12 @@ test.describe('setup wizard: summary', () => {
     await modal.getByRole('button', { name: 'Finish', exact: true }).click()
     await expect(page.getByText('Applying the configuration to NethVoice…')).toBeVisible()
     await finish.click({ force: true })
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', {
-      json: [{ step: 13, status: 'false' }],
-    })
+    mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
     release()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(1)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
-      step: 13,
-      status: 'false',
-    })
+    expect(mockApi.callsTo('POST', SETUP_COMPLETE_PATH)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
     expect(await page.evaluate(() => localStorage.getItem('nethvoiceSetupCountry'))).toBe('')
   })
 
@@ -383,14 +381,14 @@ test.describe('setup wizard: summary', () => {
     let reads = 0
 
     mockDashboard(mockApi)
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', () => {
-      const saved = mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard').at(-1)
-
-      if (!saved) {
-        return { json: [{ step: 12, status: 'true' }] }
+    mockApi.on('GET', SETUP_PATH, () => {
+      if (mockApi.callsTo('POST', SETUP_COMPLETE_PATH).length === 0) {
+        return v2({ setup: { step: 12, in_progress: true } })
       }
       reads += 1
-      return reads === 1 ? { status: 500, json: { message: 'busy' } } : { json: [saved.body] }
+      return reads === 1
+        ? v2Error(500, 'internal_error', [], 'busy')
+        : v2({ setup: { step: 13, in_progress: false } })
     })
 
     await page.goto('./setup/summary')
@@ -410,9 +408,7 @@ test.describe('setup wizard: summary', () => {
 
     await page.goto('./setup/summary')
     await expect(section(page, '5. Outbound routes')).toContainText('National')
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', {
-      json: [{ step: 13, status: 'false' }],
-    })
+    mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
 
     await page.getByRole('button', { name: 'Finish setup' }).click()
     await page
@@ -422,17 +418,14 @@ test.describe('setup wizard: summary', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SETUP_COMPLETE_PATH)).toHaveLength(0)
   })
 
   test('stays on the summary and shows the error when completion fails', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/configuration/wizard', {
-      status: 500,
-      json: 'Unable to create notification',
-    })
+    mockApi.on('POST', SETUP_COMPLETE_PATH, v2Error(500, 'internal_error'))
 
     await page.goto('./setup/summary')
     await page.getByRole('button', { name: 'Finish setup' }).click()
@@ -456,7 +449,7 @@ test.describe('setup wizard: summary', () => {
 
     await expect(modal).toBeHidden()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SETUP_COMPLETE_PATH)).toHaveLength(0)
   })
 
   for (const width of [1440, 390]) {

@@ -132,8 +132,8 @@ foreach ($modules as $module) {
     $helpers = substr_count(file_get_contents("$rest/modules/$module"), "system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');");
     $patch("$sandbox/rest/modules/$module", "system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');", 'null;', $helpers);
 }
-$patch("$sandbox/rest/modules/configuration.php", 'system("/usr/sbin/asterisk -rx', 'recordSystem("/usr/sbin/asterisk -rx', 1);
-$patch("$sandbox/rest/modules/configuration.php", "'/notify/'.\$notification", var_export("$notify/", true) . '.$notification', 1);
+$patch("$sandbox/rest/lib/libSetupWizard.php", 'system("/usr/sbin/asterisk -rx', 'recordSystem("/usr/sbin/asterisk -rx', 1);
+$patch("$sandbox/rest/lib/libSetupWizard.php", "'/notify/'.\$notification", var_export("$notify/", true) . '.$notification', 1);
 $patch("$sandbox/rest/modules/provisioning-v2.php", "require_once '/var/www/html/freepbx/rest/vendor/autoload.php';", '', 1);
 $patch("$sandbox/rest/modules/provisioning-v2.php", 'setFalconieriRPS(', 'recordRps(', 1);
 $patch("$sandbox/rest/modules/provisioning-v2.php", 'new TancrediKeyLabelsClient()', 'new FakeTancredi()', 1);

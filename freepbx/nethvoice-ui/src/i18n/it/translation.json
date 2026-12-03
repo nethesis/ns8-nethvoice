@@ -805,7 +805,8 @@
       "delete_trunk": "Elimina trunk fisico",
       "trunk_created": "Trunk fisico creato",
       "trunk_updated": "Trunk fisico aggiornato",
-      "trunk_deleted": "Trunk fisico eliminato"
+      "trunk_deleted": "Trunk fisico eliminato",
+      "fxs_user_not_found": "Questo utente non esiste più, scegline un altro"
     },
     "cannot_check_outbound_routes": "Impossibile verificare quali rotte in uscita usano questo trunk",
     "routes_left_without_trunks": "Alcune rotte in uscita resteranno senza trunk",
@@ -1741,8 +1742,6 @@
       "all_profiles_used": "Tutti i profili hanno già un URL parametrizzato",
       "queue_calls_only_info": "Informazioni su {label}",
       "queue_calls_only_tooltip": "Apri l'URL solo per le chiamate che squillano in una coda",
-      "shared_url": "Altri profili usano questo URL",
-      "shared_url_description": "{setting} cambierà anche per {profiles}.",
       "duplicate": "Duplica",
       "url_updated": "URL parametrizzato aggiornato",
       "name_placeholder": "es. Contatto CRM",
@@ -1996,7 +1995,12 @@
       "key_created_warning_title": "Non vedrai più questa key",
       "key_created_warning_description": "Per sicurezza, la key completa viene mostrata una sola volta. Se la perdi, revocala e creane una nuova.",
       "write_not_allowed": "Il tuo accesso è in sola lettura, quindi puoi creare solo key in sola lettura",
-      "revoked_on": "Revocata il {date}"
+      "revoked_on": "Revocata il {date}",
+      "remove_api_key": "Rimuovi API key",
+      "remove_confirmation": "L'API key {name} verrà rimossa dall'elenco. Non funziona più: la sua attività resta nel registro di audit.",
+      "key_removed": "API key rimossa",
+      "key_removed_description": "L'API key {name} è stata rimossa",
+      "cannot_remove": "Impossibile rimuovere l'API key"
     },
     "title": "Impostazioni",
     "description": "Impostazioni generali del centralino, valide per tutto il sistema.",
@@ -3637,7 +3641,7 @@
       "project_placeholder": "es. proj_A1b2C3d4",
       "project_help": "Nella piattaforma OpenAI, in Settings > Project > General.",
       "project_sip_help": "Necessario per i modelli vocali SIP e per il webhook. Nella piattaforma OpenAI, in Settings > Project > General.",
-      "number_placeholder": "es. +390721405516",
+      "number_placeholder": "es. +390000000000",
       "number_help": "In formato internazionale, senza spazi.",
       "test_failed": "Credenziale non verificata",
       "webhook_check": {

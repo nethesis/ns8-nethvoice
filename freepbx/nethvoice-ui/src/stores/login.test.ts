@@ -5,14 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { PiniaColada, useQueryCache } from '@pinia/colada'
-import { api, configureApiClient } from '@/lib/api/client'
+import { configureApiClient } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { checkStoredAccount, postSignIn, SignInError, type SignInResult } from '@/lib/auth'
 import { ME_KEY } from '@/lib/permissions/permissions'
 import { useLoginStore } from './login'
 
 vi.mock('@/lib/api/client', () => ({
-  api: { GET: vi.fn(), POST: vi.fn(), use: vi.fn() },
   configureApiClient: vi.fn(),
+}))
+
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
 }))
 
 vi.mock('@/lib/auth', async (importOriginal) => ({
@@ -37,17 +41,28 @@ const signIn = (overrides: Partial<SignInResult> = {}): SignInResult => ({
 })
 
 const sessionCalls = () =>
-  (vi.mocked(api.GET).mock.calls as unknown[][]).filter(([path]) => path === '/login')
+  (vi.mocked(apiV2.PUT).mock.calls as unknown[][]).filter(([path]) => path === '/freepbx-session')
 
 const logoutCalls = () =>
-  (vi.mocked(api.GET).mock.calls as unknown[][]).filter(([path]) => path === '/logout')
+  (vi.mocked(apiV2.DELETE).mock.calls as unknown[][]).filter(
+    ([path]) => path === '/sessions/current',
+  )
+
+const resetServer = () => {
+  vi.mocked(apiV2.PUT)
+    .mockReset()
+    .mockResolvedValue({ data: {}, response: new Response() } as never)
+  vi.mocked(apiV2.DELETE)
+    .mockReset()
+    .mockResolvedValue({ data: {}, response: new Response() } as never)
+}
 
 const clientHooks = () => vi.mocked(configureApiClient).mock.calls.at(-1)?.[0]
 
 describe('useLoginStore login', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.mocked(api.GET).mockReset().mockResolvedValue({ data: {}, response: new Response() })
+    resetServer()
     vi.mocked(postSignIn).mockReset()
   })
 
@@ -116,7 +131,7 @@ describe('useLoginStore login', () => {
 describe('useLoginStore storage', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.mocked(api.GET).mockReset().mockResolvedValue({ data: {}, response: new Response() })
+    resetServer()
     vi.mocked(postSignIn).mockReset().mockResolvedValue(signIn())
   })
 
@@ -174,14 +189,14 @@ describe('useLoginStore storage', () => {
 describe('useLoginStore session', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.mocked(api.GET).mockReset().mockResolvedValue({ data: {}, response: new Response() })
+    resetServer()
     vi.mocked(postSignIn).mockReset().mockResolvedValue(signIn())
   })
 
   it('should end the FreePBX session with the expired credentials when the session expires', async () => {
     const store = createStore()
     await store.login('admin', 'Password,1', false)
-    vi.mocked(api.GET).mockClear().mockRejectedValue(new Error('forbidden'))
+    vi.mocked(apiV2.DELETE).mockClear().mockRejectedValue(new Error('forbidden'))
 
     store.handleAuthenticationFailure()
     await Promise.resolve()
@@ -190,7 +205,7 @@ describe('useLoginStore session', () => {
     expect(store.sessionExpired).toBe(true)
     expect(localStorage.getItem('secretkey')).toBeNull()
     expect(logoutCalls()).toEqual([
-      ['/logout', { headers: { User: 'admin', Secretkey: 'a'.repeat(40) } }],
+      ['/sessions/current', { headers: { User: 'admin', Secretkey: 'a'.repeat(40) } }],
     ])
   })
 
@@ -201,7 +216,7 @@ describe('useLoginStore session', () => {
     const cancel = vi.spyOn(queryCache, 'cancelQueries')
     const invalidate = vi.spyOn(queryCache, 'invalidateQueries')
     const signedInAtLogout: boolean[] = []
-    vi.mocked(api.GET)
+    vi.mocked(apiV2.DELETE)
       .mockClear()
       .mockImplementation(async () => {
         signedInAtLogout.push(store.isAuthenticated)
@@ -214,14 +229,14 @@ describe('useLoginStore session', () => {
     expect(invalidate).toHaveBeenCalledWith(undefined, false)
     expect(signedInAtLogout).toEqual([false])
     expect(logoutCalls()).toEqual([
-      ['/logout', { headers: { User: 'admin', Secretkey: 'a'.repeat(40) } }],
+      ['/sessions/current', { headers: { User: 'admin', Secretkey: 'a'.repeat(40) } }],
     ])
   })
 
   it('should end the FreePBX session once, even when more calls fail together', async () => {
     const store = createStore()
     await store.login('admin', 'Password,1', false)
-    vi.mocked(api.GET).mockClear()
+    vi.mocked(apiV2.DELETE).mockClear()
 
     store.handleAuthenticationFailure()
     store.handleAuthenticationFailure()
@@ -255,7 +270,7 @@ describe('useLoginStore account of the previous interface', () => {
   beforeEach(() => {
     localStorage.clear()
     localStorage.setItem('secretkey', JSON.stringify(localAdmin))
-    vi.mocked(api.GET).mockReset().mockResolvedValue({ data: {}, response: new Response() })
+    resetServer()
     vi.mocked(postSignIn)
       .mockReset()
       .mockResolvedValue(signIn({ user: 'a.miller', source: 'domain' }))
@@ -301,7 +316,7 @@ describe('useLoginStore account of the previous interface', () => {
     expect(store.previousInterfaceUser).toBe('')
     expect(localStorage.getItem('secretkey')).toBeNull()
     expect(logoutCalls()).toEqual([
-      ['/logout', { headers: { User: 'admin', Secretkey: 'b'.repeat(40) } }],
+      ['/sessions/current', { headers: { User: 'admin', Secretkey: 'b'.repeat(40) } }],
     ])
   })
 

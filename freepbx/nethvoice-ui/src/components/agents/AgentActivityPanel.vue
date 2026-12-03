@@ -243,7 +243,7 @@ const TIMEZONE_ERRORS = ['invalid_monitoring_timezone', 'monitoring_timezone_una
 async function loadSummary(signal: AbortSignal) {
   if (timeZone) {
     try {
-      const data = await request<MonitoringSummary>(
+      const { summary: data } = await request<{ summary: MonitoringSummary }>(
         'GET',
         '/monitoring/summary',
         undefined,
@@ -257,7 +257,7 @@ async function loadSummary(signal: AbortSignal) {
       }
     }
   }
-  const data = await request<MonitoringSummary>(
+  const { summary: data } = await request<{ summary: MonitoringSummary }>(
     'GET',
     '/monitoring/summary',
     undefined,
@@ -284,8 +284,16 @@ const {
 } = useQuery({
   key: () => [...AGENT_MONITORING_KEY, 'health'],
   enabled: () => loginStore.isAuthenticated,
-  query: ({ signal }) =>
-    request<MonitoringHealth>('GET', '/monitoring/health', undefined, undefined, signal),
+  query: async ({ signal }) =>
+    (
+      await request<{ health: MonitoringHealth }>(
+        'GET',
+        '/monitoring/health',
+        undefined,
+        undefined,
+        signal,
+      )
+    ).health,
 })
 
 const {
@@ -295,10 +303,17 @@ const {
 } = useQuery({
   key: () => [...AGENT_RUNS_KEY, runFilters.value],
   enabled: () => loginStore.isAuthenticated && validRange.value,
-  query: ({ signal }) =>
-    runFilters.value.query
-      ? request<RunPage>('POST', '/runs/search', runFilters.value, undefined, signal)
-      : request<RunPage>('GET', '/runs', undefined, runFilters.value, signal),
+  query: async ({ signal }) =>
+    (runFilters.value.query
+      ? await request<{ runs: RunPage }>(
+          'POST',
+          '/runs/search',
+          runFilters.value,
+          undefined,
+          signal,
+        )
+      : await request<{ runs: RunPage }>('GET', '/runs', undefined, runFilters.value, signal)
+    ).runs,
 })
 
 const summary = computed(() => summaryState.value.data)

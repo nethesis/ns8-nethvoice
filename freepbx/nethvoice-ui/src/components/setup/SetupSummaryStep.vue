@@ -35,8 +35,7 @@ import {
 import { sortInboundRoutes, type InboundRoute } from '@/lib/routes/inbound'
 import { getRouteTrunkState, isOutboundTrunk } from '@/lib/routes/outbound'
 import { getLanguageName, getSummaryWarnings } from '@/lib/setup/summary'
-import { LEGACY_FINAL_STEP } from '@/lib/setup/steps'
-import { postWizardState, WIZARD_STATE_KEY } from '@/lib/setup/wizard'
+import { completeWizard, WIZARD_STATE_KEY } from '@/lib/setup/wizard'
 import { useSetupStore } from '@/stores/setup'
 import { usePbxCountry } from '@/queries/setup/pbxCountry'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
@@ -138,7 +137,7 @@ const {
       }
       throw error
     }
-    await postWizardState(LEGACY_FINAL_STEP, false)
+    await completeWizard()
     setupStore.reset()
     await queryCache.invalidateQueries({ key: [WIZARD_STATE_KEY] }).catch(() => undefined)
     await router.replace({ name: 'dashboard' })

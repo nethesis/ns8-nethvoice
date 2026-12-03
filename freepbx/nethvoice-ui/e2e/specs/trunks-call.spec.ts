@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
 import {
   BACKUP_TRUNK,
   FXS_GATEWAY,
@@ -256,20 +256,23 @@ test.describe('trunks: call through a trunk', () => {
   }) => {
     let sessions = 0
     mockTrunksApi(mockApi)
-    mockApi.on('POST', '/freepbx/rest/adminphone/session', () => {
+    mockApi.on('POST', `${REST_V2}/admin-phone/sessions`, () => {
       sessions += 1
-      return {
-        json: {
-          extension: '770000',
-          secret: `e2e-sip-secret-${sessions}`,
-          display_name: 'Admin (test)',
-          sip_host: '127.0.0.1',
-          sip_port: 5060,
-          cti_host: 'cti.example.org',
-          reloading: false,
-          trunk_calls: sessions > 1,
+      return v2(
+        {
+          session: {
+            extension: '770000',
+            secret: `e2e-sip-secret-${sessions}`,
+            display_name: 'Admin (test)',
+            sip_host: '127.0.0.1',
+            sip_port: 5060,
+            cti_host: 'cti.example.org',
+            reloading: false,
+            trunk_calls: sessions > 1,
+          },
         },
-      }
+        201,
+      )
     })
     await page.goto('./trunks/voip')
     await expect(island(page)).toHaveAttribute(
@@ -286,6 +289,6 @@ test.describe('trunks: call through a trunk', () => {
       'data-config',
       Buffer.from('cti.example.org:::770000:e2e-sip-secret-2:127.0.0.1:5060').toString('base64'),
     )
-    expect(mockApi.callsTo('POST', '/freepbx/rest/adminphone/session')).toHaveLength(2)
+    expect(mockApi.callsTo('POST', `${REST_V2}/admin-phone/sessions`)).toHaveLength(2)
   })
 })

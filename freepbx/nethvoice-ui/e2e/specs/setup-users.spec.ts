@@ -6,10 +6,11 @@ import {
   expect,
   mockWizardState,
   REST_V2,
+  SETUP_PATH,
   test,
+  type MockApi,
   v2,
   v2Error,
-  type MockApi,
 } from '../fixtures/mockApi'
 import { mockTrunksApi } from './trunks-data'
 import {
@@ -193,7 +194,7 @@ test.describe('setup: users and extensions', () => {
     ).toBeVisible()
     await expect(extensionInput(page, 'Anna Miller')).toBeFocused()
     expect(mainExtensionCalls(mockApi)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
 
     await extensionInput(page, 'Daniel Jones').fill('302')
     await expect(page.getByText('Assign at least one extension to continue')).toHaveCount(0)
@@ -232,9 +233,8 @@ test.describe('setup: users and extensions', () => {
       profile_id: 1,
     })
     expect(enabledDevices(mockApi, 'webrtc')).toEqual([{ extension: '302' }])
-    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 2,
-      status: 'true',
     })
   })
 
@@ -252,9 +252,8 @@ test.describe('setup: users and extensions', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`).at(-1)?.body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH).at(-1)?.body).toEqual({
       step: 3,
-      status: 'true',
     })
   })
 
@@ -268,7 +267,7 @@ test.describe('setup: users and extensions', () => {
 
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
     await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
-    mockApi.on('GET', `${REST}/configuration/wizard`, { json: [{ step: 13, status: 'false' }] })
+    mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
     mockApi.allowUnmockedCalls()
     const writesBefore = mockApi.calls.filter((call) => call.method !== 'GET').length
 
@@ -299,7 +298,7 @@ test.describe('setup: users and extensions', () => {
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
     expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/profile`)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('keeps the extension of a configured user and removes it only from the menu', async ({
@@ -318,7 +317,7 @@ test.describe('setup: users and extensions', () => {
 
     await expect(extensionInput(page, 'Christopher Davis')).toBeFocused()
     expect(mainExtensionCalls(mockApi)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
 
     await page.getByRole('button', { name: 'Actions for d.jones' }).click()
     await expect(page.getByRole('menuitem', { name: 'Remove extension' })).toBeDisabled()
@@ -487,7 +486,7 @@ test.describe('setup: users and extensions', () => {
     await expect(extensionInput(page, 'Daniel Jones')).toHaveValue('302')
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
-    expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('marks the extension that the server could not assign and does not count it', async ({
@@ -562,7 +561,7 @@ test.describe('setup: users and extensions', () => {
 
   test('shows a toast when the step cannot be saved after the users', async ({ page, mockApi }) => {
     mockStep(mockApi)
-    mockWrites(mockApi).on('POST', `${REST}/configuration/wizard`, {
+    mockWrites(mockApi).on('PUT', SETUP_PATH, {
       status: 500,
       json: { message: 'boom' },
     })
@@ -678,7 +677,7 @@ test.describe('setup: users and extensions', () => {
 })
 
 test.describe('setup: Previous moves the saved progress back', () => {
-  const WIZARD = `${REST}/configuration/wizard`
+  const WIZARD = SETUP_PATH
 
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
@@ -694,9 +693,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
     await expect(page.getByText('Step 2/6')).toBeVisible()
-    expect(mockApi.callsTo('POST', WIZARD).map((call) => call.body)).toEqual([
-      { step: 1, status: 'true' },
-    ])
+    expect(mockApi.callsTo('PUT', WIZARD).map((call) => call.body)).toEqual([{ step: 1 }])
 
     await page.goto('./setup/trunks')
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
@@ -708,7 +705,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
     await expect(
       page.getByRole('heading', { name: 'Users and extensions', level: 1 }),
     ).toBeFocused()
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(1)
   })
 
   test('does not go back once the setup was completed in another session', async ({
@@ -724,7 +721,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    expect(mockApi.callsTo('POST', WIZARD)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
   test('stays on the step and shows the error when the progress cannot be saved', async ({
@@ -735,7 +732,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
     const saved = new Promise<void>((resolve) => {
       release = resolve
     })
-    mockApi.on('POST', WIZARD, async () => {
+    mockApi.on('PUT', WIZARD, async () => {
       await saved
       return { status: 500, json: { message: 'boom' } }
     })
@@ -753,6 +750,6 @@ test.describe('setup: Previous moves the saved progress back', () => {
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled()
     await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
-    expect(mockApi.callsTo('POST', WIZARD)[0].body).toEqual({ step: 1, status: 'true' })
+    expect(mockApi.callsTo('PUT', WIZARD)[0].body).toEqual({ step: 1 })
   })
 })

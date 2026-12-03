@@ -25,6 +25,7 @@ export const configureApiClient = (clientHooks: ClientHooks) => {
 type AuthMiddlewareOptions = {
   unauthenticatedPaths: string[]
   permissionsPath: string | null
+  domainOnly?: boolean
 }
 
 const readBody = async (response: Response): Promise<unknown> => {
@@ -44,6 +45,7 @@ const readBody = async (response: Response): Promise<unknown> => {
 export const createAuthMiddleware = ({
   unauthenticatedPaths,
   permissionsPath,
+  domainOnly = false,
 }: AuthMiddlewareOptions): Middleware => ({
   onRequest({ request, schemaPath }) {
     if (unauthenticatedPaths.includes(schemaPath)) {
@@ -79,7 +81,7 @@ export const createAuthMiddleware = ({
 
     if (!unauthenticatedPaths.includes(schemaPath)) {
       if (
-        schemaPath === permissionsPath &&
+        (domainOnly || schemaPath === permissionsPath) &&
         hooks.onUnsupportedAccount &&
         isUnsupportedAccount(response.status, body)
       ) {

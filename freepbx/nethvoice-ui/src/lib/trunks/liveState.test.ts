@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   getProviderStatus,
   getRegistrationStatus,
@@ -14,7 +14,10 @@ import {
   type TrunksLiveState,
 } from './liveState'
 
-vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/v2')>()),
+  apiV2: { GET: vi.fn() },
+}))
 
 const liveState: TrunksLiveState = {
   online: { status: 'online', registration: 'registered' },
@@ -116,15 +119,21 @@ describe('getTrunkProviderStatus', () => {
 
 describe('getTrunksLiveState', () => {
   it('should read the trunks from the live trunks route', async () => {
-    vi.mocked(api.GET).mockResolvedValue({
+    vi.mocked(apiV2.GET).mockResolvedValue({
       data: {
-        Provider: {
-          name: 'Provider',
-          status: 'online',
-          registration: 'registered',
-          conversations: {},
+        code: 200,
+        message: 'live trunks',
+        data: {
+          trunks: {
+            Provider: {
+              name: 'Provider',
+              status: 'online',
+              registration: 'registered',
+              conversations: {},
+            },
+            Unmonitored: { name: 'Unmonitored', status: null, conversations: {} },
+          },
         },
-        Unmonitored: { name: 'Unmonitored', status: null, conversations: {} },
       },
       response: new Response(),
     } as never)
@@ -133,6 +142,6 @@ describe('getTrunksLiveState', () => {
       Provider: { status: 'online', registration: 'registered' },
       Unmonitored: { status: 'unmonitored', registration: 'unmonitored' },
     })
-    expect(api.GET).toHaveBeenCalledWith('/dashboard/live/trunks', { signal: undefined })
+    expect(apiV2.GET).toHaveBeenCalledWith('/live/trunks', { signal: undefined })
   })
 })

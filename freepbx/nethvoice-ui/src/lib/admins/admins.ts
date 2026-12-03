@@ -2,14 +2,14 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
+import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
 import { compareNatural } from '@/lib/common'
 import { SECTIONS, SUPERADMIN, type Section } from '@/lib/permissions/permissions'
 import { EmailSchema, type UserAccount } from '@/lib/users/accounts'
 import { getFullName, NEW_ACCOUNT_ENTRIES } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, hasControlCharacters } from '@/lib/users/csv'
-import type { components } from '@/lib/api/schema'
+import type { components } from '@/lib/api/schema-v2'
 
 export const ADMINS_KEY = 'admins'
 
@@ -223,57 +223,57 @@ export const canResetTwoFactor = (admin: AdminAccount): boolean =>
   admin.twoFactor === true && admin.reason !== 'own_account'
 
 export const resetAdminTwoFactor = async (username: string): Promise<void> => {
-  await api.DELETE('/admins/{username}/2fa', { params: { path: { username } } })
+  await apiV2.DELETE('/admins/{username}/two-factor', { params: { path: { username } } })
 }
 
-export const getAdminControl = async (): Promise<AdminControl> => {
-  const { data } = await api.GET('/admins')
-  return parseAdminControl(data)
-}
+export const getAdminControl = async (): Promise<AdminControl> =>
+  parseAdminControl(unwrap(await apiV2.GET('/admins')).access_control)
 
 export const setAdminPermissions = async (
   username: string,
   permissions: AdminGrant[],
   readOnly = false,
 ): Promise<void> => {
-  await api.PUT('/admins/{username}', {
+  await apiV2.PUT('/admins/{username}', {
     params: { path: { username } },
     body: { permissions, ...(readOnly ? { read_only: true } : {}) },
   })
 }
 
-export type AdminConversion = components['schemas']['AdminConvert']
+export type AdminConversion =
+  components['schemas']['V2AdminsAdminCreate'] | components['schemas']['V2AdminsGrant']
 
 export const convertLocalAdmin = async (
   localUsername: string,
   conversion: AdminConversion,
 ): Promise<void> => {
-  await api.POST('/admins/{username}/convert', {
+  await apiV2.POST('/admins/{username}/convert', {
     params: { path: { username: localUsername } },
     body: conversion,
   })
 }
 
-export type NewAdmin = components['schemas']['AdminCreate']
+export type NewAdmin = components['schemas']['V2AdminsAdminCreate']
 
 export const createAdmin = async (newAdmin: NewAdmin): Promise<void> => {
-  await api.POST('/admins', { body: newAdmin })
+  await apiV2.POST('/admins', { body: newAdmin })
 }
 
 export const removeAdmin = async (username: string): Promise<void> => {
-  await api.DELETE('/admins/{username}', { params: { path: { username } } })
+  await apiV2.DELETE('/admins/{username}', { params: { path: { username } } })
 }
 
 export const getAdminErrorCode = (error: unknown): AdminErrorCode | null => {
   if (!isApiError(error) || error.status < 400) {
     return null
   }
-  const body = error.body
-  const code =
-    typeof body === 'object' && body !== null && 'code' in body
-      ? (body as { code: unknown }).code
-      : null
-  return ADMIN_ERROR_CODES.find((known) => known === code) ?? null
+  const type = getApiErrorType(error)
+  const codes = [
+    ...Object.values(getFieldErrors(error)),
+    type === 'bad_request' || type === 'validation_error' ? 'invalid_request' : type,
+  ]
+  const known = codes.find((code) => ADMIN_ERROR_CODES.some((item) => item === code))
+  return (known as AdminErrorCode | undefined) ?? null
 }
 
 export const isSuperadminAccess = (permissions: readonly AdminPermission[]): boolean =>

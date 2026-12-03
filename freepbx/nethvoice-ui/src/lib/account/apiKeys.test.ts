@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api/errors'
 import {
+  canRemoveApiKey,
   emptyApiKeyForm,
   filterApiKeys,
   getApiKeyCreateFailure,
@@ -30,8 +31,14 @@ const key = (name: string, overrides: Partial<ApiKey> = {}): ApiKey => ({
   ...overrides,
 })
 
+const invalid = (key: string, message: string) => ({
+  code: 400,
+  message: 'validation failed',
+  data: { type: 'validation_error', errors: [{ key, message }] },
+})
+
 const apiError = (status: number, body: unknown) =>
-  new ApiError({ status, method: 'POST', url: '/freepbx/rest/me/api-keys', body })
+  new ApiError({ status, method: 'POST', url: '/freepbx/rest/v2/me/api-keys', body })
 
 describe('getApiKeyStatus', () => {
   it('tells active, expired and revoked keys apart', () => {
@@ -120,25 +127,32 @@ describe('the create form', () => {
 
   it('maps the errors of the server', () => {
     expect(
-      getApiKeyCreateFailure(apiError(400, { code: 'incorrect_password', field: 'password' })),
+      getApiKeyCreateFailure(apiError(400, invalid('password', 'incorrect_password'))),
     ).toEqual({ fields: { password: 'settings.api_keys.incorrect_password' }, limit: null })
     expect(
-      getApiKeyCreateFailure(
-        apiError(400, { code: 'expires_in_days_invalid', field: 'expires_in_days' }),
-      ),
+      getApiKeyCreateFailure(apiError(400, invalid('expires_in_days', 'out_of_range'))),
     ).toEqual({
       fields: { expiresInDays: 'settings.api_keys.expires_in_days_invalid' },
       limit: null,
     })
-    expect(
-      getApiKeyCreateFailure(apiError(400, { code: 'write_not_allowed', field: 'mode' })),
-    ).toEqual({ fields: { mode: 'settings.api_keys.write_not_allowed' }, limit: null })
+    expect(getApiKeyCreateFailure(apiError(400, invalid('mode', 'write_not_allowed')))).toEqual({
+      fields: { mode: 'settings.api_keys.write_not_allowed' },
+      limit: null,
+    })
+    expect(getApiKeyCreateFailure(apiError(400, invalid('name', 'too_long')))).toEqual({
+      fields: { name: 'settings.api_keys.name_too_long' },
+      limit: null,
+    })
     expect(
       getApiKeyCreateFailure(
-        apiError(409, { code: 'max_keys_reached', field: 'limit', value: '5' }),
+        apiError(409, {
+          code: 409,
+          message: 'You have reached the maximum number of API keys',
+          data: { type: 'max_keys_reached', details: { limit: 5 } },
+        }),
       ),
     ).toEqual({ fields: {}, limit: 5 })
-    expect(getApiKeyCreateFailure(apiError(400, { code: 'unknown', field: 'name' }))).toEqual({
+    expect(getApiKeyCreateFailure(apiError(400, invalid('name', 'unknown')))).toEqual({
       fields: {},
       limit: null,
     })
@@ -146,5 +160,13 @@ describe('the create form', () => {
       fields: {},
       limit: null,
     })
+  })
+})
+
+describe('removing keys', () => {
+  it('removes only the keys that are no longer valid', () => {
+    expect(canRemoveApiKey(key('active'), NOW)).toBe(false)
+    expect(canRemoveApiKey(key('expired', { expires_at: '2026-11-01T00:00:00Z' }), NOW)).toBe(true)
+    expect(canRemoveApiKey(key('revoked', { revoked_at: '2026-11-20T00:00:00Z' }), NOW)).toBe(true)
   })
 })

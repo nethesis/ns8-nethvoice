@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
+import { getFieldErrors } from '@/lib/api/errors'
 import { parseUsersDomain, type UsersDomain } from '@/lib/users/accounts'
 import { isValidPassword, PASSWORD_MIN_LENGTH, PASSWORD_RULES } from '@/lib/users/password'
 
@@ -78,36 +78,26 @@ export const getChangeOwnPasswordIssues = (
 }
 
 export const getChangeOwnPasswordFailure = (error: unknown): ChangeOwnPasswordFailure => {
-  if (!isApiError(error)) {
-    return { kind: 'other' }
-  }
-  const body =
-    typeof error.body === 'object' && error.body !== null
-      ? (error.body as Record<string, unknown>)
-      : {}
-  const code = typeof body.code === 'string' ? body.code : ''
+  const fields = getFieldErrors(error)
 
-  if (error.status === 400 && code === 'incorrect_password') {
+  if (fields.current_password === 'incorrect_password') {
     return {
       kind: 'field',
       field: 'currentPassword',
       message: 'account.current_password_incorrect_password',
     }
   }
-  if (error.status === 422 && NEW_PASSWORD_CODES.includes(code)) {
-    return { kind: 'field', field: 'newPassword', message: `account.new_${code}` }
+  if (fields.new_password && NEW_PASSWORD_CODES.includes(fields.new_password)) {
+    return { kind: 'field', field: 'newPassword', message: `account.new_${fields.new_password}` }
   }
   return { kind: 'other' }
 }
 
-export const getOwnPasswordStatus = async (signal?: AbortSignal): Promise<UsersDomain> => {
-  const { data } = await api.GET('/me/password', { signal })
-
-  return parseUsersDomain(data)
-}
+export const getOwnPasswordStatus = async (signal?: AbortSignal): Promise<UsersDomain> =>
+  parseUsersDomain(unwrap(await apiV2.GET('/me/password', { signal })).password)
 
 export const changeOwnPassword = async (form: ChangeOwnPasswordForm): Promise<void> => {
-  await api.POST('/me/change-password', {
+  await apiV2.PUT('/me/password', {
     body: { current_password: form.currentPassword, new_password: form.newPassword },
   })
 }

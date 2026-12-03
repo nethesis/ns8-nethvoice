@@ -2,7 +2,6 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
 import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import { getExtensionOptions } from '@/lib/integrations/lookups'
@@ -54,12 +53,15 @@ const SESSION: AdminPhoneSession = {
 }
 
 const mockGet = (responses: Record<string, unknown>) =>
-  vi.mocked(api.GET).mockImplementation(async (path: string) => {
+  vi.mocked(apiV2.GET).mockImplementation((async (path: string) => {
     if (!(path in responses)) {
       throw new ApiError({ status: 404, method: 'GET', url: path, body: null })
     }
-    return { data: responses[path], response: new Response() }
-  })
+    return {
+      data: { code: 200, message: 'success', data: responses[path] },
+      response: new Response(),
+    }
+  }) as never)
 
 describe('admin phone session', () => {
   it('parses the session returned by the server', () => {
@@ -161,7 +163,7 @@ describe('Phone Island events', () => {
 
 describe('service extension', () => {
   beforeEach(() => {
-    vi.mocked(api.GET).mockReset()
+    vi.mocked(apiV2.GET).mockReset()
     forgetServiceExtension()
   })
 
@@ -184,11 +186,11 @@ describe('service extension', () => {
   })
 
   it('reads the service extension once', async () => {
-    mockGet({ '/adminphone': { enabled: true, extension: '770002' } })
+    mockGet({ '/admin-phone': { admin_phone: { enabled: true, extension: '770002' } } })
 
     await expect(getServiceExtension()).resolves.toBe('770002')
     await expect(getServiceExtension()).resolves.toBe('770002')
-    expect(api.GET).toHaveBeenCalledTimes(1)
+    expect(apiV2.GET).toHaveBeenCalledTimes(1)
   })
 
   it('filters nothing when the server has no administrator phone', async () => {
@@ -201,48 +203,35 @@ describe('service extension', () => {
     rememberServiceExtension('770003')
 
     await expect(getServiceExtension()).resolves.toBe('770003')
-    expect(api.GET).not.toHaveBeenCalled()
+    expect(apiV2.GET).not.toHaveBeenCalled()
   })
 
   it('hides the service extension from the extension options', async () => {
     mockGet({
-      '/adminphone': { enabled: true, extension: '770000' },
-    })
-    vi.mocked(apiV2.GET).mockResolvedValue({
-      data: {
-        code: 200,
-        message: 'extensions listed',
-        data: {
-          extensions: [
-            { extension: '770000', name: 'Admin (test)' },
-            { extension: '201', name: 'Andrea' },
-          ],
-        },
+      '/admin-phone': { admin_phone: { enabled: true, extension: '770000' } },
+      '/extensions': {
+        extensions: [
+          { extension: '770000', name: 'Admin (test)' },
+          { extension: '201', name: 'Andrea' },
+        ],
       },
-    } as never)
+    })
 
     await expect(getExtensionOptions()).resolves.toEqual([{ extension: '201', name: 'Andrea' }])
   })
 
   it('hides the service extension from the destinations', async () => {
     mockGet({
-      '/adminphone': { enabled: true, extension: '770000' },
-    })
-    vi.mocked(apiV2.GET).mockResolvedValue({
-      data: {
-        code: 200,
-        message: 'success',
-        data: {
-          destinations: {
-            Extensions: [
-              { destination: 'from-did-direct,201,1', description: '<201> Andrea' },
-              { destination: 'from-did-direct,770000,1', description: '<770000> Admin (test)' },
-            ],
-          },
+      '/admin-phone': { admin_phone: { enabled: true, extension: '770000' } },
+      '/destinations': {
+        destinations: {
+          Extensions: [
+            { destination: 'from-did-direct,201,1', description: '<201> Andrea' },
+            { destination: 'from-did-direct,770000,1', description: '<770000> Admin (test)' },
+          ],
         },
       },
-      response: new Response(),
-    } as never)
+    })
 
     await expect(getDestinations()).resolves.toEqual([
       { id: 'from-did-direct,201,1', label: '<201> Andrea', category: 'Extensions' },

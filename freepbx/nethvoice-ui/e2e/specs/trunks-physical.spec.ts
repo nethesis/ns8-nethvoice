@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { REST_V2, expect, mockPermissions, test, v2, v2Error } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { ISDN_GATEWAY, mockTrunksApi, v2Gateways } from './trunks-data'
 
@@ -76,10 +76,11 @@ test.describe('trunks: physical', () => {
 
   test('keeps the gateways when the live status cannot be loaded', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/trunks', {
-      status: 503,
-      json: { message: 'The CTI server is not reachable' },
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/live/trunks`,
+      v2Error(503, 'service_unavailable', [], 'the CTI server is not reachable'),
+    )
     await page.goto('./trunks/physical')
 
     await expect(page.getByTestId('live-data-unavailable')).toContainText('Live data not available')
@@ -288,10 +289,11 @@ test.describe('trunks: physical', () => {
     await page.getByRole('textbox', { name: 'Network gateway' }).fill('192.168.10.1')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
-    await expect(page.getByText('Cannot create the trunk')).toBeVisible()
     await expect(
       page.getByText('Another gateway already uses this MAC address', { exact: true }),
     ).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'MAC address' })).toBeFocused()
+    await expect(page.getByText('Cannot create the trunk')).toHaveCount(0)
     expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)[0].body).toEqual({
       model_id: 19,
       mac: '00:A0:BA:0B:1C:EE',
@@ -414,10 +416,11 @@ test.describe('trunks: physical', () => {
     await page.getByRole('textbox', { name: 'MAC address' }).fill('02:2a:3b:4c:5d:6f')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
 
-    await expect(page.getByText('Cannot save the trunk')).toBeVisible()
     await expect(
       page.getByText('Another gateway already uses this MAC address', { exact: true }),
     ).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'MAC address' })).toBeFocused()
+    await expect(page.getByText('Cannot save the trunk')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Edit physical trunk' })).toBeVisible()
 
     mockApi.on('PUT', `${REST_V2}/gateways/:id`, v2Error(500, 'internal_error'))
@@ -487,10 +490,14 @@ test.describe('trunks: physical', () => {
     page,
     mockApi,
   }) => {
-    const livePath = '/freepbx/rest/dashboard/live/trunks'
+    const livePath = `${REST_V2}/live/trunks`
     mockTrunksApi(mockApi)
     mockApi
-      .on('GET', livePath, { status: 503, json: { message: 'The CTI server is not reachable' } })
+      .on(
+        'GET',
+        livePath,
+        v2Error(503, 'service_unavailable', [], 'the CTI server is not reachable'),
+      )
       .on('POST', `${REST_V2}/gateways`, v2({ id: 8 }, 201))
       .on('DELETE', `${REST_V2}/gateways/:id`, v2())
     await page.goto('./trunks/physical')
@@ -668,11 +675,9 @@ test.describe('trunks: physical, read-only access', () => {
 
     mockPermissions(mockApi, ['trunks'], 'operator', ['trunks'])
     await page.clock.runFor(61_000)
-    const calls = mockApi.callsTo('GET', '/freepbx/rest/me').length
+    const calls = mockApi.callsTo('GET', `${REST_V2}/me`).length
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await expect
-      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/me').length)
-      .toBeGreaterThan(calls)
+    await expect.poll(() => mockApi.callsTo('GET', `${REST_V2}/me`).length).toBeGreaterThan(calls)
     await expect(page.getByTestId('read-only-notice')).toBeVisible()
 
     await expect(drawer.getByRole('heading', { name: 'Edit physical trunk' })).toBeVisible()

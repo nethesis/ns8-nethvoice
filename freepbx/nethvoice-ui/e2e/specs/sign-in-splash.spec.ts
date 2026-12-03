@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures/mockApi'
+import { expect, SETUP_PATH, test, v2 } from '../fixtures/mockApi'
 
 const SPLASH_MS = 1100
 
@@ -49,7 +49,6 @@ const signIn = async (page: Page) => {
 test.describe('sign-in splash', () => {
   test.beforeEach(async ({ page, mockApi }) => {
     mockApi.allowUnmockedCalls()
-    mockApi.on('POST', '/freepbx/rest/testauth', { json: { result: 'shared-secret' } })
     await recordSplash(page)
   })
 
@@ -133,9 +132,9 @@ test.describe('sign-in splash', () => {
     const wizardGate = new Promise<void>((resolve) => {
       releaseWizard = resolve
     })
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', async () => {
+    mockApi.on('GET', SETUP_PATH, async () => {
       await wizardGate
-      return { json: [{ step: 13, status: 'false' }] }
+      return v2({ setup: { step: 13, in_progress: false } })
     })
     await freezeClock(page)
     await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: DEFAULT_CONFIG }))

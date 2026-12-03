@@ -52,7 +52,7 @@ export const VISUAL_PLAN = {
   ...EMPTY_VISUAL_PLAN,
   inboundRoutes: [
     {
-      extension: '0721405516',
+      extension: '0000000000',
       cidnum: '',
       description: 'Main number',
       alertinfo: '',

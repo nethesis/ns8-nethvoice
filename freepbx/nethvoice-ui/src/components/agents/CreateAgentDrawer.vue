@@ -150,13 +150,14 @@ let creating = false
 async function create(): Promise<Agent> {
   creating = true
   try {
-    return await request<Agent>('POST', '/profiles', {
+    const { profile } = await request<{ profile: Agent }>('POST', '/profiles', {
       profile: {
         name: form.name.value.trim(),
         draft: form.configuration.value,
       },
       expected_revision: 0,
     })
+    return profile
   } catch (error) {
     if (errorCode(error) === 'request_uncertain') uncertain.value = true
     throw error
@@ -227,7 +228,7 @@ async function publish() {
     return
   }
   try {
-    const value = await request<Agent>(
+    const { profile: value } = await request<{ profile: Agent }>(
       'POST',
       '/profiles/' + encodeURIComponent(agent.agent_id) + '/publish',
       { expected_revision: agent.revision },

@@ -106,7 +106,7 @@ describe('parseBulkSettings', () => {
         noanswerdest: '',
         busydest: 'ext-queues,401,1',
         notreachabledest: null,
-        outboundcid: '0721405516',
+        outboundcid: '0000000000',
       }),
     ).toEqual({
       callwaiting: 'disabled',
@@ -116,7 +116,7 @@ describe('parseBulkSettings', () => {
       noanswerdest: DEFAULT_DESTINATION,
       busydest: 'ext-queues,401,1',
       notreachabledest: '',
-      outboundcid: '0721405516',
+      outboundcid: '0000000000',
       outboundcidDigits: '',
     })
   })
@@ -201,7 +201,7 @@ describe('validateAdvancedBulk', () => {
       outboundcid: 'users.bulk_outboundcid_invalid',
     })
     expect(
-      validateAdvancedBulk({ ...EMPTY_ADVANCED_BULK_FORM, outboundcid: '"Office" <0721405516>' }),
+      validateAdvancedBulk({ ...EMPTY_ADVANCED_BULK_FORM, outboundcid: '"Office" <0000000000>' }),
     ).toEqual({})
   })
 

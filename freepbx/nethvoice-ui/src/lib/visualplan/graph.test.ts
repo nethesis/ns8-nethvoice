@@ -44,7 +44,7 @@ const DATA: VisualPlanData = parseVisualPlanData({
   ...empty,
   inboundRoutes: [
     {
-      extension: '0721405516',
+      extension: '0000000000',
       cidnum: '',
       description: 'Main',
       alertinfo: '',
@@ -119,12 +119,12 @@ describe('destinations', () => {
 
 describe('loadFlow', () => {
   it('walks every destination from the inbound route, cycles included', () => {
-    const { state } = loadFlow(DATA, '0721405516/')
+    const { state } = loadFlow(DATA, '0000000000/')
 
-    expect(state.rootId).toBe('inboundRoute:0721405516/')
+    expect(state.rootId).toBe('inboundRoute:0000000000/')
     expect(Object.keys(state.nodes).sort()).toEqual(
       [
-        'inboundRoute:0721405516/',
+        'inboundRoute:0000000000/',
         'timeCondition:1',
         'ivr:4',
         'voicemail:vmu201',
@@ -149,12 +149,12 @@ describe('loadFlow', () => {
 
 describe('buildChanges', () => {
   it('sends nothing when the flow did not change', () => {
-    const { state, baseline } = loadFlow(DATA, '0721405516/')
+    const { state, baseline } = loadFlow(DATA, '0000000000/')
     expect(buildChanges(state, baseline, DATA)).toEqual([])
   })
 
   it('sends only the changed objects, with new references and mailboxes', () => {
-    const { state, baseline } = loadFlow(DATA, '0721405516/')
+    const { state, baseline } = loadFlow(DATA, '0000000000/')
     const announcement = createNode(state, 'announcement', {
       id: null,
       description: 'Closed',
@@ -187,7 +187,7 @@ describe('buildChanges', () => {
   })
 
   it('keeps the menu entries of an IVR in order', () => {
-    const { state, baseline } = loadFlow(DATA, '0721405516/')
+    const { state, baseline } = loadFlow(DATA, '0000000000/')
     const ivr = state.nodes['ivr:4']
     if (ivr?.type !== 'ivr') throw new Error('missing ivr')
     ivr.data.entries.push({ id: 'x', value: '9' })
@@ -205,7 +205,7 @@ describe('buildChanges', () => {
 
 describe('graph edits', () => {
   it('removes a node and unlinks its sources', () => {
-    const { state } = loadFlow(DATA, '0721405516/')
+    const { state } = loadFlow(DATA, '0000000000/')
     removeNode(state, 'queue:401')
 
     expect(state.nodes['queue:401']).toBeUndefined()
@@ -268,8 +268,8 @@ describe('validateFlow', () => {
   })
 
   it('accepts the loaded flow and warns about unknown destinations only', () => {
-    const { state } = loadFlow(DATA, '0721405516/')
-    const issues = validateFlow(state, DATA, '0721405516/')
+    const { state } = loadFlow(DATA, '0000000000/')
+    const issues = validateFlow(state, DATA, '0000000000/')
 
     expect(hasErrors(issues)).toBe(false)
     expect(issues['other:ext-trunk,1,1']).toBeUndefined()
@@ -279,7 +279,7 @@ describe('validateFlow', () => {
     const { state } = loadFlow(DATA, null)
     const root = state.nodes[state.rootId]
     if (root?.type !== 'inboundRoute') throw new Error('missing root')
-    root.data.extension = '0721405516'
+    root.data.extension = '0000000000'
 
     expect(validateFlow(state, DATA, null)[state.rootId]).toContainEqual({
       level: 'error',
@@ -291,7 +291,7 @@ describe('validateFlow', () => {
 
 describe('hiddenByCollapse', () => {
   it('hides only what is reached through the collapsed node', () => {
-    const { state } = loadFlow(DATA, '0721405516/')
+    const { state } = loadFlow(DATA, '0000000000/')
     const hidden = hiddenByCollapse(state, ['ivr:4'])
 
     expect(hidden.has('queue:401')).toBe(true)
@@ -305,7 +305,7 @@ describe('hiddenByCollapse', () => {
 
 describe('reference nodes', () => {
   it('does not reuse an extension node whose target was changed', () => {
-    const { state, catalog } = loadFlow(DATA, '0721405516/')
+    const { state, catalog } = loadFlow(DATA, '0000000000/')
     const mailbox = state.nodes['voicemail:vmu201']
     if (mailbox?.type !== 'voicemail') throw new Error('missing mailbox')
     mailbox.data.extension = '202'
@@ -324,7 +324,7 @@ describe('reference nodes', () => {
   })
 
   it('does not send new time groups that no time condition uses', () => {
-    const { state, baseline } = loadFlow(DATA, '0721405516/')
+    const { state, baseline } = loadFlow(DATA, '0000000000/')
     state.timeGroups.push({ ref: 'tg-1', data: { id: null, description: 'Unused', times: [] } })
     expect(buildChanges(state, baseline, DATA)).toEqual([])
   })
@@ -404,7 +404,7 @@ describe('analysis of untouched and new objects', () => {
   })
 
   it('does not create new items that are not connected to the flow', () => {
-    const { state, baseline } = loadFlow(DATA, '0721405516/')
+    const { state, baseline } = loadFlow(DATA, '0000000000/')
     createNode(state, 'announcement', { id: null, description: 'Alone', recording: 1 })
     expect(buildChanges(state, baseline, DATA)).toEqual([])
   })

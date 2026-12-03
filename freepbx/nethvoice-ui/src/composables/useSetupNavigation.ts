@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import { useMutation, useQueryCache } from '@pinia/colada'
 import { getNextStep, getPreviousStep, type SetupStepId } from '@/lib/setup/steps'
 import { getLegacyStepToSave, getPreviousLegacyStepToSave } from '@/lib/setup/guard'
-import { postWizardState, WIZARD_STATE_KEY } from '@/lib/setup/wizard'
+import { saveWizardStep, WIZARD_STATE_KEY } from '@/lib/setup/wizard'
 import { useSetupGuard, withoutSetupCompletedError } from '@/composables/useSetupGuard'
 
 type BeforeAdvance = () => Promise<boolean | void>
@@ -38,7 +38,7 @@ export function useSetupNavigation(stepId: SetupStepId) {
       if (beforeAdvance && (await beforeAdvance()) === false) {
         return null
       }
-      await postWizardState(getLegacyStepToSave(nextStep.legacyStep, savedState), true)
+      await saveWizardStep(getLegacyStepToSave(nextStep.legacyStep, savedState))
       return nextStep
     },
     async onSuccess(nextStep) {
@@ -75,7 +75,7 @@ export function useSetupPreviousNavigation(stepId: SetupStepId) {
   } = useMutation({
     mutation: async () => {
       await readSetupInProgress()
-      await postWizardState(getPreviousLegacyStepToSave(stepId), true)
+      await saveWizardStep(getPreviousLegacyStepToSave(stepId))
       return getPreviousStep(stepId)
     },
     async onSuccess(previousStep) {

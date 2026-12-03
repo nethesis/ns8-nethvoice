@@ -369,9 +369,9 @@ function post_outboundcid($mainextensions,$data) {
         return true;
     }
     // Only wrap with <> if the value doesn't already contain <>
-    // "3333" <0721405516> -> stays as is
-    // <0721405516> -> stays as is
-    // 0721405516 -> becomes <0721405516>
+    // "3333" <0000000000> -> stays as is
+    // <0000000000> -> stays as is
+    // 0000000000 -> becomes <0000000000>
     if (strpos($data, '<') === false) {
         $outboundcid = '<'.$data.'>';
     } else {

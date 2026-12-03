@@ -72,7 +72,7 @@ function requestClose() {
 }
 
 function confirmRemove() {
-  if (admin) {
+  if (admin && !isLoading.value) {
     mutate(admin)
   }
 }

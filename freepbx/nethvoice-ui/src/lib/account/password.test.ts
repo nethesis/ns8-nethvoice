@@ -5,8 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api/errors'
 import { getChangeOwnPasswordFailure, getChangeOwnPasswordIssues } from './password'
 
+const invalid = (key: string, message: string) => ({
+  code: 400,
+  message: 'validation failed',
+  data: { type: 'validation_error', errors: [{ key, message }] },
+})
+
+const failure = (code: number, type: string) => ({ code, message: type, data: { type } })
+
 const apiError = (status: number, body: unknown) =>
-  new ApiError({ status, method: 'POST', url: '/freepbx/rest/me/change-password', body })
+  new ApiError({ status, method: 'POST', url: '/freepbx/rest/v2/me/password', body })
 
 const form = (currentPassword: string, newPassword: string, confirmPassword = newPassword) => ({
   currentPassword,
@@ -43,9 +51,7 @@ describe('own password change', () => {
 
   it('puts the errors of the server on their fields', () => {
     expect(
-      getChangeOwnPasswordFailure(
-        apiError(400, { code: 'incorrect_password', field: 'current_password' }),
-      ),
+      getChangeOwnPasswordFailure(apiError(400, invalid('current_password', 'incorrect_password'))),
     ).toEqual({
       kind: 'field',
       field: 'currentPassword',
@@ -58,16 +64,18 @@ describe('own password change', () => {
       'password_minimum_age',
       'password_rejected',
     ]) {
-      expect(getChangeOwnPasswordFailure(apiError(422, { code, field: 'new_password' }))).toEqual({
+      expect(getChangeOwnPasswordFailure(apiError(400, invalid('new_password', code)))).toEqual({
         kind: 'field',
         field: 'newPassword',
         message: `account.new_${code}`,
       })
     }
-    expect(getChangeOwnPasswordFailure(apiError(409, { code: 'domain_not_manageable' }))).toEqual({
+    expect(
+      getChangeOwnPasswordFailure(apiError(409, failure(409, 'domain_not_manageable'))),
+    ).toEqual({
       kind: 'other',
     })
-    expect(getChangeOwnPasswordFailure(apiError(429, { code: 'too_many_attempts' }))).toEqual({
+    expect(getChangeOwnPasswordFailure(apiError(429, failure(429, 'too_many_attempts')))).toEqual({
       kind: 'other',
     })
     expect(getChangeOwnPasswordFailure(new TypeError('Failed to fetch'))).toEqual({ kind: 'other' })

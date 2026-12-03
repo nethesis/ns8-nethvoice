@@ -2,17 +2,15 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { LEGACY_NOT_STARTED_STEP } from '@/lib/setup/steps'
 
 export const WIZARD_STATE_KEY = 'wizardState'
 
-const WizardRowSchema = v.object({
-  step: v.pipe(v.union([v.number(), v.string()]), v.transform(Number)),
-  status: v.nullable(v.union([v.string(), v.boolean(), v.number()])),
+const SetupStateSchema = v.object({
+  step: v.nullable(v.pipe(v.number(), v.integer())),
+  in_progress: v.boolean(),
 })
-
-const WizardRowsSchema = v.array(WizardRowSchema)
 
 export type WizardState = {
   inProgress: boolean
@@ -20,26 +18,21 @@ export type WizardState = {
 }
 
 export const parseWizardState = (raw: unknown): WizardState => {
-  const rows = v.parse(WizardRowsSchema, raw)
-
-  if (rows.length === 0) {
-    return { inProgress: true, legacyStep: LEGACY_NOT_STARTED_STEP }
-  }
-  const [row] = rows
+  const { step, in_progress } = v.parse(SetupStateSchema, raw)
 
   return {
-    inProgress: row.status === true || row.status === 'true' || row.status === 1,
-    legacyStep: Number.isFinite(row.step) ? row.step : 0,
+    inProgress: in_progress,
+    legacyStep: step ?? LEGACY_NOT_STARTED_STEP,
   }
 }
 
-export const getWizardState = async (): Promise<WizardState> => {
-  const { data } = await api.GET('/configuration/wizard')
-  return parseWizardState(data)
+export const getWizardState = async (): Promise<WizardState> =>
+  parseWizardState(unwrap(await apiV2.GET('/setup')).setup)
+
+export const saveWizardStep = async (legacyStep: number): Promise<void> => {
+  await apiV2.PUT('/setup', { body: { step: legacyStep } })
 }
 
-export const postWizardState = async (legacyStep: number, inProgress: boolean): Promise<void> => {
-  await api.POST('/configuration/wizard', {
-    body: { step: legacyStep, status: inProgress ? 'true' : 'false' },
-  })
+export const completeWizard = async (): Promise<void> => {
+  await apiV2.POST('/setup/complete')
 }

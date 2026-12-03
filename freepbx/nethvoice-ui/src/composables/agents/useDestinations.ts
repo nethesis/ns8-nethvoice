@@ -16,7 +16,7 @@ async function inventory(type: string, signal?: AbortSignal): Promise<Destinatio
   let offset: number | null = 0
 
   while (offset !== null) {
-    const page: DestinationPage = await request<DestinationPage>(
+    const { destinations: page }: { destinations: DestinationPage } = await request(
       'GET',
       '/destinations',
       undefined,

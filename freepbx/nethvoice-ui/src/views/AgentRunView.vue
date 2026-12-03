@@ -77,8 +77,16 @@ const {
 } = useQuery({
   key: () => [...AGENT_RUNS_KEY, 'detail', runId.value],
   enabled: () => loginStore.isAuthenticated && !!runId.value,
-  query: ({ signal }) =>
-    request<Run>('GET', `/runs/${encodeURIComponent(runId.value)}`, undefined, undefined, signal),
+  query: async ({ signal }) =>
+    (
+      await request<{ run: Run }>(
+        'GET',
+        `/runs/${encodeURIComponent(runId.value)}`,
+        undefined,
+        undefined,
+        signal,
+      )
+    ).run,
 })
 
 const run = computed(() => runState.value.data)
@@ -93,14 +101,16 @@ const {
   key: () => [...AGENT_RUNS_KEY, 'trace', runId.value],
   enabled: () => loginStore.isAuthenticated && !!run.value,
   initialPageParam: null as string | null,
-  query: ({ pageParam, signal }) =>
-    request<TracePage>(
-      'GET',
-      `/runs/${encodeURIComponent(runId.value)}/trace`,
-      undefined,
-      pageParam ? { cursor: pageParam } : {},
-      signal,
-    ),
+  query: async ({ pageParam, signal }) =>
+    (
+      await request<{ trace: TracePage }>(
+        'GET',
+        `/runs/${encodeURIComponent(runId.value)}/trace`,
+        undefined,
+        pageParam ? { cursor: pageParam } : {},
+        signal,
+      )
+    ).trace,
   getNextPageParam: (last) => last.next_cursor || null,
 })
 

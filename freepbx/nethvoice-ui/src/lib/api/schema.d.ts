@@ -4286,7 +4286,7 @@ export interface components {
       name?: string
       username: string
       password: string
-      /** @example 0721405516 */
+      /** @example 0000000000 */
       phone: string
       /** @description Preferred codecs. An empty list keeps the provider defaults. */
       codecs: string[]

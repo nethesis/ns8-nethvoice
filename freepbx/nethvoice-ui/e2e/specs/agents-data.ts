@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { readFileSync } from 'node:fs'
+import { REST_V2, v2, v2Error } from '../fixtures/mockApi'
 import type { MockApi, MockRequest, MockResponse } from '../fixtures/mockApi'
 
 const CONTRACTS = new URL(
@@ -16,7 +17,28 @@ const capabilities = readContract('provider-models-v2.json')
 export const TOOLS: { id: string; version: number; defaults: unknown }[] =
   readContract('tools-v5.json')
 
-export const AGENTS_PATH = '/freepbx/rest/agents'
+export const AGENTS_PATH = `${REST_V2}/agents`
+
+export const agentsError = (
+  status: number,
+  code: string,
+  field?: string,
+  webhookCheck?: string,
+): MockResponse => {
+  if (status === 422 && field) {
+    const response = v2Error(400, 'validation_error', [{ key: field, message: code }])
+    const json = response.json as { data: Json }
+    if (webhookCheck) json.data.details = { webhook_check: webhookCheck }
+    return response
+  }
+  const response = v2Error(status === 422 ? 400 : status, code)
+  const details = {
+    ...(field ? { field } : {}),
+    ...(webhookCheck ? { webhook_check: webhookCheck } : {}),
+  }
+  if (Object.keys(details).length) (response.json as { data: Json }).data.details = details
+  return response
+}
 
 export const AGENTS_CSRF = 'e2e-agents-csrf'
 
@@ -138,6 +160,7 @@ export type AgentsMock = {
   assistants: Json[]
   runs: Json[]
   csrfHeaders: string[]
+  deletedRevisions: (string | null)[]
 }
 
 type Override = (request: MockRequest, mock: AgentsMock) => MockResponse | undefined
@@ -154,6 +177,7 @@ export function mockAgents(
     assistants: [],
     runs: [],
     csrfHeaders: [],
+    deletedRevisions: [],
     ...options,
   }
   let created = 0
@@ -167,32 +191,34 @@ export function mockAgents(
     })
   }
 
-  on('GET', '/access', () => ({ json: { contract_version: 8, csrf: AGENTS_CSRF } }))
-  on('GET', '/catalog', () => ({
-    json: {
-      sip_lab_enabled: mock.sipLab,
-      agent_types: [
-        { id: 'basic_voice', name: 'Basic Voice' },
-        { id: 'consultation', name: 'Internal consultation assistant' },
-        { id: 'cleverai', name: 'CleverAI' },
-      ],
-      tools: TOOLS,
-      draft_defaults: emptyDraft(),
-      consultation_defaults: consultationDraft(),
-      consultation_assistants: mock.assistants,
-      extensions: [],
-      providers: mock.sipLab ? ['openai', 'grok', 'cleverai'] : ['openai'],
-      default_language: 'it',
-      languages: [
-        { id: 'it', label: 'Italiano (it)' },
-        { id: 'en', label: 'English (en)' },
-      ],
-      provider_credentials: { openai: { environment_available: true } },
-    },
-  }))
-  on('GET', '/trunks', () => ({ json: { items: mock.trunks } }))
-  on('POST', '/trunks/models', () => ({ json: MODEL_CATALOG }))
-  on('GET', '/trunks/:id/voices', () => ({ json: { items: [{ id: 'ara', label: 'Ara' }] } }))
+  on('GET', '/access', () => v2({ access: { contract_version: 8, csrf: AGENTS_CSRF } }))
+  on('GET', '/catalog', () =>
+    v2({
+      catalog: {
+        sip_lab_enabled: mock.sipLab,
+        agent_types: [
+          { id: 'basic_voice', name: 'Basic Voice' },
+          { id: 'consultation', name: 'Internal consultation assistant' },
+          { id: 'cleverai', name: 'CleverAI' },
+        ],
+        tools: TOOLS,
+        draft_defaults: emptyDraft(),
+        consultation_defaults: consultationDraft(),
+        consultation_assistants: mock.assistants,
+        extensions: [],
+        providers: mock.sipLab ? ['openai', 'grok', 'cleverai'] : ['openai'],
+        default_language: 'it',
+        languages: [
+          { id: 'it', label: 'Italiano (it)' },
+          { id: 'en', label: 'English (en)' },
+        ],
+        provider_credentials: { openai: { environment_available: true } },
+      },
+    }),
+  )
+  on('GET', '/trunks', () => v2({ trunks: mock.trunks }))
+  on('POST', '/trunks/models', () => v2({ models: MODEL_CATALOG }))
+  on('GET', '/trunks/:id/voices', () => v2({ voices: { items: [{ id: 'ara', label: 'Ara' }] } }))
   on('GET', '/destinations', (request) => {
     const items =
       request.query.get('type') === 'queue'
@@ -204,11 +230,17 @@ export function mockAgents(
             { id: 'extension:201', name: 'Alice', type: 'extension', available: true },
             { id: 'extension:202', name: 'Bob', type: 'extension', available: true },
           ]
-    return {
-      json: { items, next_offset: null, total: items.length, modules: {}, unavailable_ids: [] },
-    }
+    return v2({
+      destinations: {
+        items,
+        next_offset: null,
+        total: items.length,
+        modules: {},
+        unavailable_ids: [],
+      },
+    })
   })
-  on('GET', '/profiles', () => ({ json: { items: Object.values(mock.profiles) } }))
+  on('GET', '/profiles', () => v2({ profiles: Object.values(mock.profiles) }))
   on('POST', '/profiles', (request) => {
     const body = request.body as ProfileBody
     created += 1
@@ -227,11 +259,11 @@ export function mockAgents(
       draft_version: external ? null : 1,
       draft: body.profile.draft,
     })
-    return { json: mock.profiles[id] }
+    return v2({ id, profile: mock.profiles[id] }, 201)
   })
   on('GET', '/profiles/:id', (request) => {
     const record = mock.profiles[request.path.split('/').pop() ?? '']
-    return record ? { json: record } : { status: 404, json: { error: 'agent_not_found' } }
+    return record ? v2({ profile: record }) : agentsError(404, 'agent_not_found')
   })
   on('PUT', '/profiles/:id', (request) => {
     const id = request.path.split('/').pop() ?? ''
@@ -239,11 +271,11 @@ export function mockAgents(
     const body = request.body as ProfileBody
 
     if (!record) {
-      return { status: 404, json: { error: 'agent_not_found' } }
+      return agentsError(404, 'agent_not_found')
     }
 
     if (body.expected_revision !== record.revision) {
-      return { status: 409, json: { error: 'revision_conflict' } }
+      return agentsError(409, 'revision_conflict')
     }
     mock.profiles[id] = {
       ...record,
@@ -252,7 +284,7 @@ export function mockAgents(
       revision: record.revision + 1,
       draft_version: (record.workflow_version || 0) + 1,
     }
-    return { json: mock.profiles[id] }
+    return v2({ profile: mock.profiles[id] })
   })
   on('POST', '/profiles/:id/publish', (request) => {
     const id = request.path.split('/').at(-2) ?? ''
@@ -260,11 +292,11 @@ export function mockAgents(
     const body = request.body as RevisionBody
 
     if (!record) {
-      return { status: 404, json: { error: 'agent_not_found' } }
+      return agentsError(404, 'agent_not_found')
     }
 
     if (body.expected_revision !== record.revision) {
-      return { status: 409, json: { error: 'revision_conflict' } }
+      return agentsError(409, 'revision_conflict')
     }
     const version = (record.workflow_version || 0) + 1
 
@@ -277,32 +309,35 @@ export function mockAgents(
       routable: true,
       published: { ...record.draft, workflow_version: version },
     }
-    return { json: mock.profiles[id] }
+    return v2({ profile: mock.profiles[id] })
   })
   on('DELETE', '/profiles/:id', (request) => {
     const id = request.path.split('/').pop() ?? ''
+    mock.deletedRevisions.push(request.query.get('expected_revision'))
     delete mock.profiles[id]
-    return { json: { deleted: true } }
+    return v2(null)
   })
-  on('POST', '/synchronize', () => ({ json: { synchronized: true } }))
-  on('GET', '/runs', () => ({ json: { items: mock.runs, next_page: null } }))
-  on('POST', '/runs/search', () => ({ json: { items: mock.runs, next_page: null } }))
-  on('GET', '/monitoring/summary', () => ({
-    json: {
-      resolution: 'day',
-      from: '2026-11-25',
-      to: '2026-12-01',
-      coverage: { total_runs: 0, instrumented_runs: 0, partial_runs: 0, incomplete_runs: 0 },
-      outcomes: [],
-      trends: [],
-      latencies: {},
-      phases: [],
-      tools: [],
-      errors: [],
-    },
-  }))
-  on('GET', '/monitoring/health', () => ({
-    json: { stale: false, observed_at: '2026-12-01T10:00:00Z', active_calls: 0 },
-  }))
+  on('POST', '/sync', () => v2({ sync_status: 'synced' }))
+  on('GET', '/runs', () => v2({ runs: { items: mock.runs, next_page: null } }))
+  on('POST', '/runs/search', () => v2({ runs: { items: mock.runs, next_page: null } }))
+  on('GET', '/monitoring/summary', () =>
+    v2({
+      summary: {
+        resolution: 'day',
+        from: '2026-11-25',
+        to: '2026-12-01',
+        coverage: { total_runs: 0, instrumented_runs: 0, partial_runs: 0, incomplete_runs: 0 },
+        outcomes: [],
+        trends: [],
+        latencies: {},
+        phases: [],
+        tools: [],
+        errors: [],
+      },
+    }),
+  )
+  on('GET', '/monitoring/health', () =>
+    v2({ health: { stale: false, observed_at: '2026-12-01T10:00:00Z', active_calls: 0 } }),
+  )
   return mock
 }

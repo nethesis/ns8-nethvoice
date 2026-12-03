@@ -143,7 +143,7 @@ test.describe('integrations: video sources', () => {
     signingOut = true
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible()
-    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/logout').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`).length).toBe(1)
     await page.waitForTimeout(500)
 
     expect(pageErrors).toEqual([])

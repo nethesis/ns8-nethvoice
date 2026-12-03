@@ -335,7 +335,7 @@ export const mockTrunksApi = (mockApi: MockApi, data: TrunksMockData = {}) =>
     .on('GET', `${REST_V2}/gateway-models`, v2GatewayModels())
     .on('GET', `${REST_V2}/host-networks`, v2({ networks: [] }))
     .on('GET', `${REST_V2}/users`, v2Users(USERS))
-    .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: data.liveState ?? LIVE_STATE })
+    .on('GET', `${REST_V2}/live/trunks`, v2({ trunks: data.liveState ?? LIVE_STATE }))
     .on(
       'GET',
       `${REST_V2}/outbound-routes`,

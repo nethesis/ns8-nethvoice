@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Setup
+  description: Progress of the first configuration, stored in the same place as the previous wizard.
+paths:
+  /setup:
+    get:
+      summary: Read the progress of the first configuration
+      operationId: getSetupState
+      tags:
+      - Setup
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      setup:
+                        $ref: '#/components/schemas/V2SetupState'
+                    required:
+                    - setup
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    put:
+      summary: Save the step of the first configuration in progress
+      operationId: saveSetupStep
+      tags:
+      - Setup
+      description: 'Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      setup:
+                        $ref: '#/components/schemas/V2SetupState'
+                    required:
+                    - setup
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                step:
+                  type: integer
+                  minimum: 0
+                  maximum: 12
+              required:
+              - step
+  /setup/complete:
+    post:
+      summary: Complete the first configuration
+      operationId: completeSetup
+      tags:
+      - Setup
+      description: Superadmin only. Restarts Asterisk when convenient and the CTI server and middleware.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      setup:
+                        $ref: '#/components/schemas/V2SetupState'
+                    required:
+                    - setup
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  schemas:
+    V2SetupState:
+      type: object
+      properties:
+        step:
+          type: integer
+          nullable: true
+          description: Step of the first configuration, shared with the previous wizard; null when it never started.
+        in_progress:
+          type: boolean
+      required:
+      - step
+      - in_progress
