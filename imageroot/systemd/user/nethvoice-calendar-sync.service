@@ -5,7 +5,8 @@ After=freepbx.service
 [Service]
 Type=oneshot
 ExecCondition=/usr/bin/systemctl --user --quiet is-active freepbx.service
-ExecStart=/usr/bin/podman exec freepbx fwconsole calendar --sync
+# Skip the FreePBX bootstrap when no calendar needs a sync
+ExecStart=/usr/bin/podman exec freepbx sh -c 'php /var/lib/asterisk/bin/calendar_sync_skip.php || exec fwconsole calendar --sync'
 SyslogIdentifier=%u/%N
 StandardOutput=null
 StandardError=null

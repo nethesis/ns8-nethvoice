@@ -3,6 +3,11 @@ Description=Synchronize external FreePBX calendars every minute
 
 [Timer]
 OnCalendar=*-*-* *:*:00
+# Run at a fixed second of the minute that differs between instances and
+# timers: the FreePBX jobs of the node do not start all together
+RandomizedDelaySec=45
+FixedRandomDelay=true
+AccuracySec=1s
 Persistent=true
 Unit=nethvoice-calendar-sync.service
 
