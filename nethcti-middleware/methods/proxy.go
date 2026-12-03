@@ -77,6 +77,10 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 		}
 	}
 
+	if _, ok := c.Get(v1ResponseFilterKey); ok {
+		req.Header.Del("Accept-Encoding")
+	}
+
 	// Check if this is a FreePBX API call (has Authorization-User header)
 	authorizationUser := c.GetHeader("Authorization-User")
 	isFreePBXCall := authorizationUser != ""
@@ -189,6 +193,20 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 			"message": "Failed to process V1 API response",
 		})
 		return
+	}
+
+	if filter, ok := c.Get(v1ResponseFilterKey); ok {
+		c.Writer.Header().Del("Content-Length")
+		filtered, err := filter.(func([]byte) ([]byte, error))(body)
+		if resp.StatusCode != http.StatusOK || err != nil {
+			c.Writer.Header().Del("Content-Type")
+			c.JSON(http.StatusBadGateway, gin.H{
+				"code":    502,
+				"message": "Failed to process V1 API response",
+			})
+			return
+		}
+		body = filtered
 	}
 
 	// Write response body

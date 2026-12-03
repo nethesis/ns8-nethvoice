@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -297,6 +298,12 @@ func createRouter() *gin.Engine {
 		} else if isFreePBXAdmin && isFreePBXAPI {
 			// Handle FreePBX API call - add authorization_user header and forward directly
 			c.Request.Header.Set("Authorization-User", "admin")
+			methods.ProxyV1Request(c, path, false)
+		} else if isFreePBXAPI && methods.IsDomainAdminFreePBXRequest(c) {
+			if status := methods.AuthorizeDomainAdminFreePBXRequest(c, path); status != http.StatusOK {
+				c.JSON(status, gin.H{"code": status, "message": http.StatusText(status)})
+				return
+			}
 			methods.ProxyV1Request(c, path, false)
 		} else {
 			// Apply JWT middleware for regular APIs
