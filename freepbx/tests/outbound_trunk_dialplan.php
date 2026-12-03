@@ -33,6 +33,7 @@ class FreePBX {
 const ROUTE_TRUNKS = [
     101 => [1, 4], 102 => [3, 4], 103 => [1, 2], 104 => [1, 2, 4],
     105 => [5, 4], 106 => [6, 4], 107 => [7, 4], 108 => [8, 4],
+    109 => [5, 9],
 ];
 const TRUNKS = [
     1 => ['disabled' => 'on', 'continue' => 'off', 'failscript' => 'unexpected.agi'],
@@ -43,13 +44,15 @@ const TRUNKS = [
     6 => ['disabled' => 'off', 'continue' => 'off', 'failscript' => ''],
     7 => ['disabled' => 'off', 'continue' => 'on', 'failscript' => ''],
     8 => ['disabled' => 'on', 'continue' => 'off', 'failscript' => '', 'tech' => 'dundi'],
+    9 => ['disabled' => 'off', 'continue' => 'off', 'failscript' => ''],
 ];
 
 class TestOutboundRouting {
     public function getRouteTrunksById($routeId) { return ROUTE_TRUNKS[$routeId]; }
     public function getRoutePatternsById($routeId) {
-        return [['match_pattern_prefix' => '', 'match_pattern_pass' => (string)$routeId,
-            'match_cid' => '', 'prepend_digits' => '']];
+        $patterns = $routeId === 109 ? ['*1', '*2', '*23'] : [(string)$routeId];
+        return array_map(fn($pattern) => ['match_pattern_prefix' => '', 'match_pattern_pass' => $pattern,
+            'match_cid' => '', 'prepend_digits' => ''], $patterns);
     }
 }
 class_alias(TestOutboundRouting::class, 'FreePBX\\modules\\Core\\Components\\Outboundrouting');
@@ -76,7 +79,7 @@ $amp_conf['NOOPTRACE'] = '1';
 foreach (TRUNKS as $id => $trunk) {
     $ext->addGlobal("OUTDISABLE_$id", $trunk['disabled']);
     $ext->addGlobal("OUTFAIL_$id", $trunk['failscript']);
-    $ext->addGlobal("OUTPREFIX_$id", $id);
+    $ext->addGlobal("OUTPREFIX_$id", $id === 9 ? '' : $id);
     $ext->addGlobal("OUT_$id", 'PJSIP');
     $ext->addGlobal("OUT_${id}_SUFFIX", $id === 5 ? '@unreachable' : '@test-peer');
     $ext->addGlobal("OUTCID_$id", '555010' . $id);
