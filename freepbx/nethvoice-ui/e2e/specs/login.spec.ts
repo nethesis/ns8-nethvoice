@@ -214,7 +214,7 @@ test.describe('login', () => {
     mockApi.on('POST', SIGN_IN_PATH, { status: 401, json: { code: 'invalid_credentials' } })
 
     await page.goto('./login')
-    await page.getByRole('textbox', { name: 'Username' }).fill('admin')
+    await page.getByRole('textbox', { name: 'Username' }).fill('a.miller')
     await page.getByRole('textbox', { name: 'Password' }).fill('wrong')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
@@ -224,7 +224,7 @@ test.describe('login', () => {
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
   })
 
-  test('refuses the FreePBX admin account with the answer of wrong credentials', async ({
+  test('refuses the FreePBX admin account and points to the previous interface', async ({
     page,
     mockApi,
   }) => {
@@ -238,30 +238,37 @@ test.describe('login', () => {
     await expect(page.locator('form').getByText('Cannot sign in', { exact: true })).toBeVisible()
     await expect(
       page.getByText(
-        "Username or password is not correct, or the account can't access the administration.",
+        'The admin account can only sign in to the previous interface. Sign in with an account of the user domain, or go to the previous interface.',
       ),
     ).toBeVisible()
+    await expect(
+      page.locator('form').getByRole('link', { name: 'Go to the previous interface' }),
+    ).toHaveAttribute('href', '/')
     await expect(page.locator('form')).not.toContainText('local')
     await expect(page).toHaveURL(/\/nethvoice\/login$/)
     expect(mockApi.callsTo('POST', '/freepbx/rest/testauth')).toHaveLength(0)
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
   })
 
-  test('signs out a stored session of a local account that the new UI no longer accepts', async ({
+  test('signs out stored credentials that no interface accepts any more', async ({
     page,
     mockApi,
     signedIn,
   }) => {
     void signedIn
-    mockApi.on('GET', '/freepbx/rest/me', {
-      status: 403,
-      json: { error: 'Forbidden: invalid user' },
-    })
+    mockApi
+      .on('GET', '/freepbx/rest/me', { status: 403, json: { error: 'Forbidden: invalid user' } })
+      .on('GET', '/freepbx/rest/configuration/wizard', {
+        status: 403,
+        json: { error: 'Forbidden: invalid user' },
+      })
 
     await page.goto('./dashboard')
 
     await expect(page).toHaveURL(/\/nethvoice\/login/)
-    expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
+    await expect(page.getByText('Session expired')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
+    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/logout').length).toBe(1)
   })
 
   test('signs in a domain administrator with the username of the account provider', async ({

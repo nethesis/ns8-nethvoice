@@ -6,7 +6,7 @@ import { createApp } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { PiniaColada, useQueryCache } from '@pinia/colada'
 import { api, configureApiClient } from '@/lib/api/client'
-import { postSignIn, SignInError, type SignInResult } from '@/lib/auth'
+import { checkStoredAccount, postSignIn, SignInError, type SignInResult } from '@/lib/auth'
 import { ME_KEY } from '@/lib/permissions/permissions'
 import { useLoginStore } from './login'
 
@@ -18,6 +18,7 @@ vi.mock('@/lib/api/client', () => ({
 vi.mock('@/lib/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth')>()),
   postSignIn: vi.fn(),
+  checkStoredAccount: vi.fn(),
 }))
 
 const createStore = () => {
@@ -245,5 +246,97 @@ describe('useLoginStore session', () => {
     clientHooks()?.onPermissionDenied?.()
 
     expect(invalidate).not.toHaveBeenCalled()
+  })
+})
+
+describe('useLoginStore account of the previous interface', () => {
+  const localAdmin = { user: 'admin', hash: 'b'.repeat(40) }
+
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('secretkey', JSON.stringify(localAdmin))
+    vi.mocked(api.GET).mockReset().mockResolvedValue({ data: {}, response: new Response() })
+    vi.mocked(postSignIn)
+      .mockReset()
+      .mockResolvedValue(signIn({ user: 'a.miller', source: 'domain' }))
+    vi.mocked(checkStoredAccount).mockReset()
+  })
+
+  it('should keep the session of the previous interface and name its account', async () => {
+    vi.mocked(checkStoredAccount).mockResolvedValue('previous_interface')
+    const store = createStore()
+
+    clientHooks()?.onUnsupportedAccount?.()
+
+    expect(store.isAuthenticated).toBe(false)
+    await vi.waitFor(() => expect(store.previousInterfaceUser).toBe('admin'))
+    expect(checkStoredAccount).toHaveBeenCalledWith(localAdmin)
+    expect(store.sessionExpired).toBe(false)
+    expect(JSON.parse(localStorage.getItem('secretkey') ?? 'null')).toEqual(localAdmin)
+    expect(logoutCalls()).toEqual([])
+  })
+
+  it('should replace the session of the previous interface when another account signs in', async () => {
+    vi.mocked(checkStoredAccount).mockResolvedValue('previous_interface')
+    const store = createStore()
+    clientHooks()?.onUnsupportedAccount?.()
+    await vi.waitFor(() => expect(store.previousInterfaceUser).toBe('admin'))
+
+    await store.login('a.miller', 'Password,1', false)
+
+    expect(store.previousInterfaceUser).toBe('')
+    expect(JSON.parse(localStorage.getItem('secretkey') ?? 'null')).toEqual({
+      user: 'a.miller',
+      hash: 'a'.repeat(40),
+    })
+  })
+
+  it('should sign out credentials that no interface accepts', async () => {
+    vi.mocked(checkStoredAccount).mockResolvedValue('rejected')
+    const store = createStore()
+
+    clientHooks()?.onUnsupportedAccount?.()
+
+    await vi.waitFor(() => expect(store.sessionExpired).toBe(true))
+    expect(store.previousInterfaceUser).toBe('')
+    expect(localStorage.getItem('secretkey')).toBeNull()
+    expect(logoutCalls()).toEqual([
+      ['/logout', { headers: { User: 'admin', Secretkey: 'b'.repeat(40) } }],
+    ])
+  })
+
+  it('should leave the stored session alone when the check cannot answer', async () => {
+    vi.mocked(checkStoredAccount).mockResolvedValue('unknown')
+    const store = createStore()
+
+    clientHooks()?.onUnsupportedAccount?.()
+    await vi.waitFor(() => expect(checkStoredAccount).toHaveBeenCalled())
+    await Promise.resolve()
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(store.sessionExpired).toBe(false)
+    expect(store.previousInterfaceUser).toBe('')
+    expect(JSON.parse(localStorage.getItem('secretkey') ?? 'null')).toEqual(localAdmin)
+    expect(logoutCalls()).toEqual([])
+  })
+
+  it('should not touch a session signed in while the check was running', async () => {
+    let answer: (result: 'rejected') => void = () => undefined
+    vi.mocked(checkStoredAccount).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const store = createStore()
+
+    clientHooks()?.onUnsupportedAccount?.()
+    await store.login('a.miller', 'Password,1', false)
+    answer('rejected')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(store.isAuthenticated).toBe(true)
+    expect(store.sessionExpired).toBe(false)
+    expect(JSON.parse(localStorage.getItem('secretkey') ?? 'null')).toEqual({
+      user: 'a.miller',
+      hash: 'a'.repeat(40),
+    })
+    expect(logoutCalls()).toEqual([])
   })
 })
