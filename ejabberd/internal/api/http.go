@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /push/web/{node}", s.webUnsubscribe)
 	mux.HandleFunc("GET /push/mobile", s.mobile)
 	mux.HandleFunc("GET /users/inactive", s.inactive)
+	mux.HandleFunc("GET /users/chat", s.chatUsers)
 	mux.HandleFunc("GET /conversations", s.conversations)
 	mux.HandleFunc("DELETE /conversations/{peer}", s.deleteConversation)
 	mux.HandleFunc("GET /search", s.search)
@@ -899,6 +900,11 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		} else if _, ok := users.byUser[to]; ok {
 			known = true
 		}
+	}
+	// An operator whose profile has no chat would never read it: the app shows the message as not sent.
+	if known && s.withoutChat(to) {
+		fail(w, 403, "the recipient has no chat")
+		return
 	}
 	dest, group := to+"@"+s.Host, false
 	if !known {
