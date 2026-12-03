@@ -68,18 +68,22 @@ To change a dependency by hand, edit `requirements-agent.in` and run the
 commands from the file headers in this directory:
 
 ```sh
-uv pip compile --python-version=3.12 --generate-hashes \
+uv pip compile --python-version=3.12 --exclude-newer=P5D --generate-hashes \
   --output-file=requirements-agent.hashes.txt requirements-agent.in
-uv pip compile --python-version=3.12 \
+uv pip compile --python-version=3.12 --exclude-newer=P5D \
   --output-file=requirements-agent.lock requirements-agent.in
 python3 tools/verify-agent-lock.py
 ```
 
 Keep the default header and the `--option=value` form: Renovate reads the
 command from the header and refuses `--no-header`, `--no-annotate` and `-o`.
-Add `--upgrade-package <name>` to update an indirect dependency.
+`--exclude-newer=P5D` ignores releases younger than five days, the same
+minimum release age Renovate applies to the direct pins, so indirect
+dependencies follow it too. Add `--upgrade-package <name>` to update an
+indirect dependency.
 
-CI and both image builds verify that the lock files agree and install
+CI and both image builds verify that the two lock files agree and that they
+carry every pin of `requirements-agent.in`, and install
 voice-agent wheels with their checked-in hashes. The combined image then
 resolves transcription dependencies under the same version constraints.
 
