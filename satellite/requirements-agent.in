@@ -1,7 +1,7 @@
 # Direct runtime dependencies of the voice agent. Renovate updates the pins
 # here and regenerates requirements-agent.lock and
 # requirements-agent.hashes.txt with uv pip compile (see README.md).
-aiohttp==3.14.4
+aiohttp==3.14.5
 fastapi==0.143.5
 jsonschema==4.26.0
 mysql-connector-python==9.7.0

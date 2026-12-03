@@ -2,7 +2,7 @@
 #    uv pip compile --python-version=3.12 --exclude-newer=P5D --output-file=requirements-agent.lock requirements-agent.in
 aiohappyeyeballs==2.7.1
     # via aiohttp
-aiohttp==3.14.4
+aiohttp==3.14.5
     # via -r requirements-agent.in
 aiosignal==1.4.0
     # via aiohttp
