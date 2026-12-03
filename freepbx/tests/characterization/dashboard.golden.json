@@ -1,0 +1,79 @@
+{
+    "calls of today": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"total\":3,\"answered\":1,\"missed\":1,\"invalid\":1,\"calls_by_hour\":[3]}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT\n        MAX(disposition = 'ANSWERED') AS answered,\n        MAX(disposition IN ('NO ANSWER', 'BUSY')) AS missed,\n        HOUR(MIN(calldate)) AS hour\n    FROM asteriskcdrdb.cdr\n    WHERE calldate >= ? AND calldate < ? AND dst NOT LIKE '*%'\n    GROUP BY COALESCE(NULLIF(linkedid, ''), uniqueid)\n    HAVING MAX(accountcode = ? OR peeraccount = ?) = 0"
+            ],
+            [
+                "execute",
+                "SELECT\n        MAX(disposition = 'ANSWERED') AS answered,\n        MAX(disposition IN ('NO ANSWER', 'BUSY')) AS missed,\n        HOUR(MIN(calldate)) AS hour\n    FROM asteriskcdrdb.cdr\n    WHERE calldate >= ? AND calldate < ? AND dst NOT LIKE '*%'\n    GROUP BY COALESCE(NULLIF(linkedid, ''), uniqueid)\n    HAVING MAX(accountcode = ? OR peeraccount = ?) = 0",
+                [
+                    "DATE",
+                    "DATE",
+                    "nv-admin",
+                    "nv-admin"
+                ]
+            ]
+        ]
+    },
+    "calls of an unknown range": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"range must be one of 24h, 7d, 15d\"}",
+        "effects": []
+    },
+    "calls with the history of a range": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"total\":3,\"answered\":1,\"missed\":1,\"invalid\":1,\"calls_by_hour\":[3],\"range\":\"24h\",\"source\":\"cdr\",\"history_start\":null,\"series\":[]}",
+        "effects": []
+    },
+    "system information": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"release\":\"1.2.3\",\"uptime_seconds\":0,\"load_average\":0,\"memory_used_percent\":0}",
+        "effects": []
+    },
+    "phones summary without tancredi": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "\"An error occurred\"",
+        "effects": [
+            [
+                "execute",
+                "SELECT `password_sha1` FROM `ampusers` WHERE `username` = 'admin'",
+                []
+            ]
+        ]
+    },
+    "users count": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "2",
+        "effects": [
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ]
+        ]
+    },
+    "users count without users": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "0",
+        "effects": [
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ]
+        ]
+    }
+}

@@ -33,7 +33,8 @@ import {
   hasGatewayValidationIssues,
   postGateway,
   putGateway,
-  toGatewaySaveRequest,
+  toGatewayCreateRequest,
+  toGatewayUpdateRequest,
   validateGatewayForm,
   withModelPorts,
   type Gateway,
@@ -197,12 +198,10 @@ const {
     gatewayId?: number
   }) => {
     await ensureSetupInProgress()
-    const request = toGatewaySaveRequest(values, model)
-
     if (gatewayId === undefined) {
-      await postGateway(request)
+      await postGateway(toGatewayCreateRequest(values, model))
     } else {
-      await putGateway(gatewayId, request)
+      await putGateway(gatewayId, toGatewayUpdateRequest(values, model))
     }
   },
   onSuccess(_data, { model, gatewayId }) {

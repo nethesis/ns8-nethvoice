@@ -64,7 +64,7 @@ import {
   useVideoSourceChecks,
   useVideoSources,
 } from '@/queries/integrations/videoSources'
-import { useSectionReadOnly } from '@/queries/permissions/me'
+import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
@@ -73,6 +73,7 @@ const STATUS_FILTER_IDS: VideoSourceStatus[] = ['connected', 'notConnected']
 
 const { t } = useI18n()
 const readOnly = useSectionReadOnly('integrations')
+const { isSuperadmin } = usePermissions()
 const notificationsStore = useNotificationsStore()
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state, asyncStatus, refetch } = useVideoSources()
@@ -559,7 +560,7 @@ async function deleteCurrentSource() {
               <NeTableCell :data-label="t('common.actions')">
                 <div class="-ml-2.5 flex gap-2 xl:ml-0 xl:justify-end">
                   <NeButton
-                    v-if="!source.pbxServer"
+                    v-if="isSuperadmin || !source.pbxServer"
                     kind="tertiary"
                     @click="showEditDrawer(source)"
                   >

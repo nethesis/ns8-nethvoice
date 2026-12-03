@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { getFieldErrors, isApiError } from '@/lib/api/errors'
+import { getFieldErrors, isApiError, isValidationError } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema-v2'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
@@ -173,16 +173,15 @@ export const getProfileNameIssue = (error: unknown): string | null => {
     return null
   }
 
-  switch (error.status) {
-    case 409:
-      return 'profiles.name_already_exists'
-    case 422: {
-      const fields = Object.keys(getFieldErrors(error))
-      return fields.length === 0 || fields.includes('name') ? 'profiles.name_not_allowed' : null
-    }
-    default:
-      return null
+  if (error.status === 409) {
+    return 'profiles.name_already_exists'
   }
+
+  if (isValidationError(error)) {
+    const fields = Object.keys(getFieldErrors(error))
+    return fields.length === 0 || fields.includes('name') ? 'profiles.name_not_allowed' : null
+  }
+  return null
 }
 
 export const getProfileSaveErrorKey = (error: unknown): string | null =>

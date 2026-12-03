@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   CALLS_RANGE_HOURS,
   CALLS_RANGES,
@@ -15,7 +15,10 @@ import {
   saveCallsRange,
 } from './calls'
 
-vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 describe('parseCallsSummary', () => {
   it('should read the outcomes and the incoming calls by hour', () => {
@@ -86,11 +89,12 @@ describe('parseCallsHistory', () => {
 
 describe('getDashboardCallsHistory', () => {
   it('should always request the last 15 days', async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: HISTORY } as never)
+    vi.mocked(apiV2.GET).mockResolvedValue({
+      data: { code: 200, message: 'calls of today', data: { calls: HISTORY } },
+    } as never)
 
-    await getDashboardCallsHistory()
-
-    expect(api.GET).toHaveBeenCalledWith('/dashboard/calls', {
+    await expect(getDashboardCallsHistory()).resolves.toMatchObject({ range: '24h' })
+    expect(apiV2.GET).toHaveBeenCalledWith('/dashboard/calls', {
       params: { query: { range: '15d' } },
       signal: undefined,
     })

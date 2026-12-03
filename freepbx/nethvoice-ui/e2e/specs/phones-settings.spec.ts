@@ -1,9 +1,9 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
-import { DEFAULTS, mockStoredDefaults, REST, TANCREDI } from './phones-data'
+import { DEFAULTS, mockStoredDefaults, TANCREDI } from './phones-data'
 
 test.describe('physical phones: settings', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
@@ -92,7 +92,7 @@ test.describe('physical phones: settings', () => {
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)[0].body).toEqual({
       userpw: 'Desk-phone-9',
     })
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions/adminpw`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/admin-password`)).toHaveLength(0)
   })
 
   test('shows a save error next to the form', async ({ page, mockApi }) => {

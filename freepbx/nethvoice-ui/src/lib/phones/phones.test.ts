@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/errors'
+import { apiV2 } from '@/lib/api/v2'
 import { parseUsers } from '@/lib/users/users'
 import { parsePhoneModels } from './models'
 import {
@@ -30,10 +30,9 @@ import {
 import { PhoneSettingsNotSavedError } from './persistence'
 import { tancredi } from './tancrediClient'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
-
-vi.mock('@/lib/api/client', () => ({
-  api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
 }))
 
 vi.mock('./tancrediClient', async (importOriginal) => ({
@@ -41,8 +40,13 @@ vi.mock('./tancrediClient', async (importOriginal) => ({
   tancredi: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
-const serverError = (url: string) =>
-  new ApiError({ status: 500, method: 'POST', url, body: { status: 'failed' } })
+const serverError = (url: string, type = 'internal_error') =>
+  new ApiError({
+    status: type === 'phone_defaults_unavailable' ? 503 : 500,
+    method: 'PUT',
+    url,
+    body: { code: 500, message: 'failed', data: { type } },
+  })
 
 const users = parseUsers({
   users: [
@@ -233,22 +237,24 @@ describe('phone writes', () => {
       calls.push(name)
       return result
     }
+  const answer = (data: unknown = null) => ({
+    data: { code: 200, message: 'success', data },
+    response: new Response(),
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
     calls.length = 0
-    vi.mocked(api.POST).mockImplementation(async (path) => {
-      calls.push(`POST ${path}`)
-      return { data: undefined, response: new Response() }
-    })
-    vi.mocked(api.PATCH).mockImplementation(async (path) => {
-      calls.push(`PATCH ${path}`)
-      return { data: undefined, response: new Response() }
-    })
-    vi.mocked(api.DELETE).mockImplementation(async (path) => {
-      calls.push(`DELETE ${path}`)
-      return { data: undefined, response: new Response() }
-    })
+    for (const method of ['POST', 'PATCH', 'DELETE'] as const) {
+      vi.mocked(apiV2[method]).mockImplementation((async (path: string) => {
+        calls.push(`${method} ${path}`)
+        return answer()
+      }) as never)
+    }
+    vi.mocked(apiV2.PUT).mockImplementation((async (path: string) => {
+      calls.push(`PUT ${path}`)
+      return answer(path.endsWith('/assignment') ? { extension: '91301' } : null)
+    }) as never)
     vi.mocked(tancredi.patch).mockImplementation(record('tancredi PATCH'))
     vi.mocked(tancredi.post).mockImplementation(record('tancredi POST'))
     vi.mocked(tancredi.delete).mockImplementation(record('tancredi DELETE'))
@@ -262,18 +268,32 @@ describe('phone writes', () => {
     })
   })
 
-  it('should assign the new user before removing the extension of the previous one', async () => {
+  it('should move a phone to another user with one assignment', async () => {
     await updatePhone(
       assigned,
       { model: assigned.model, mainExtension: '301', encrypted: true },
       'Secret-1x',
     )
 
-    expect(calls).toEqual(['POST /physicalextensions', 'DELETE /physicalextensions/{id}'])
+    expect(calls).toEqual(['PUT /phones/{mac}/assignment'])
+    expect(apiV2.PUT).toHaveBeenCalledWith('/phones/{mac}/assignment', {
+      params: { path: { mac: '00-15-65-AB-CD-01' } },
+      body: { main_extension: '301', encrypted: true },
+    })
   })
 
-  it('should keep the previous extension when the new assignment fails', async () => {
-    vi.mocked(api.POST).mockRejectedValueOnce(serverError('/physicalextensions'))
+  it('should release a phone from its user', async () => {
+    await updatePhone(
+      assigned,
+      { model: assigned.model, mainExtension: '', encrypted: true },
+      'Secret-1x',
+    )
+
+    expect(calls).toEqual(['DELETE /phones/{mac}/assignment'])
+  })
+
+  it('should report a failed assignment as it is', async () => {
+    vi.mocked(apiV2.PUT).mockRejectedValueOnce(serverError('/phones/mac/assignment'))
 
     await expect(
       updatePhone(
@@ -282,11 +302,12 @@ describe('phone writes', () => {
         'Secret-1x',
       ),
     ).rejects.toThrow(ApiError)
-    expect(api.DELETE).not.toHaveBeenCalled()
   })
 
   it('should report a reassignment completed with errors', async () => {
-    vi.mocked(api.DELETE).mockRejectedValueOnce(serverError('/physicalextensions/93300'))
+    vi.mocked(apiV2.PUT).mockRejectedValueOnce(
+      serverError('/phones/mac/assignment', 'extension_not_released'),
+    )
 
     await expect(
       updatePhone(
@@ -310,6 +331,20 @@ describe('phone writes', () => {
     expect(calls).toEqual([])
   })
 
+  it('should report the missing phone defaults of the PBX like a missing password', async () => {
+    vi.mocked(apiV2.PUT).mockRejectedValueOnce(
+      serverError('/phones/mac/assignment', 'phone_defaults_unavailable'),
+    )
+
+    await expect(
+      updatePhone(
+        phones[1],
+        { model: phones[1].model, mainExtension: '301', encrypted: true },
+        null,
+      ),
+    ).rejects.toBeInstanceOf(MissingWebPasswordError)
+  })
+
   it('should let the PBX choose the admin password when the caller cannot read it', async () => {
     await updatePhone(
       phones[1],
@@ -317,21 +352,27 @@ describe('phone writes', () => {
       null,
     )
 
-    expect(calls).toEqual(['POST /physicalextensions'])
-    expect(api.POST).toHaveBeenCalledWith('/physicalextensions', {
-      body: {
-        mainextension: '301',
-        mac: phones[1].mac,
-        model: phones[1].model,
-        clear_temporary: true,
-        line: null,
-        web_user: 'admin',
-      },
+    expect(apiV2.PUT).toHaveBeenCalledWith('/phones/{mac}/assignment', {
+      params: { path: { mac: phones[1].mac } },
+      body: { main_extension: '301', encrypted: false },
+    })
+  })
+
+  it('should change only the encryption of an assigned phone', async () => {
+    await updatePhone(
+      assigned,
+      { model: assigned.model, mainExtension: '300', encrypted: !assigned.encrypted },
+      'Secret-1x',
+    )
+
+    expect(apiV2.PATCH).toHaveBeenCalledWith('/phones/{mac}', {
+      params: { path: { mac: '00-15-65-AB-CD-01' } },
+      body: { encrypted: !assigned.encrypted },
     })
   })
 
   it('should restore the Tancredi model when the PBX rejects it', async () => {
-    vi.mocked(api.PATCH).mockRejectedValueOnce(serverError('/physicalextensions/mac'))
+    vi.mocked(apiV2.PATCH).mockRejectedValueOnce(serverError('/phones/mac'))
 
     await expect(
       updatePhone(
@@ -356,7 +397,7 @@ describe('phone writes', () => {
         'Secret-1x',
       ),
     ).rejects.toBeInstanceOf(PhoneSettingsNotSavedError)
-    expect(api.PATCH).not.toHaveBeenCalled()
+    expect(apiV2.PATCH).not.toHaveBeenCalled()
   })
 
   it('should change the PBX model after Tancredi stored it', async () => {
@@ -367,34 +408,58 @@ describe('phone writes', () => {
     )
 
     expect(tancredi.get).toHaveBeenCalledWith('/phones/00-15-65-AB-CD-01')
-    expect(calls).toEqual(['tancredi PATCH', 'PATCH /physicalextensions/{mac}'])
+    expect(calls).toEqual(['tancredi PATCH', 'PATCH /phones/{mac}'])
+    expect(apiV2.PATCH).toHaveBeenCalledWith('/phones/{mac}', {
+      params: { path: { mac: '00-15-65-AB-CD-01' } },
+      body: { model: 'yealink-T54' },
+    })
   })
 
   it('should delete a phone from the PBX before Tancredi', async () => {
     await deletePhone(assigned)
-    expect(calls).toEqual(['DELETE /physicalextensions/{id}', 'tancredi DELETE'])
+    expect(calls).toEqual(['DELETE /phones/{mac}', 'tancredi DELETE'])
   })
 
-  it('should let the server send the first access URL of a new phone to the redirect service', async () => {
+  it('should add a phone to the inventory, register it and assign it', async () => {
     await expect(
-      addPhone({ mac: '00:15:65:00:00:09', model: 'yealink-T46', mainExtension: '' }, 'Yealink', {
-        webPassword: 'Secret-1x',
-        encrypted: true,
-      }),
+      addPhone(
+        { mac: '00:15:65:00:00:09', model: 'yealink-T46', mainExtension: '301' },
+        'Yealink',
+        {
+          webPassword: 'Secret-1x',
+          encrypted: true,
+        },
+      ),
     ).resolves.toEqual({ mac: '00-15-65-00-00-09', rpsFailed: false })
-    expect(api.POST).toHaveBeenCalledWith('/phones/rps/{mac}', {
+    expect(calls).toEqual([
+      'tancredi POST',
+      'POST /phones',
+      'PUT /phones/{mac}/remote-provisioning',
+      'PUT /phones/{mac}/assignment',
+    ])
+    expect(apiV2.POST).toHaveBeenCalledWith('/phones', {
+      body: { mac: '00-15-65-00-00-09', model: 'yealink-T46' },
+    })
+    expect(apiV2.PUT).toHaveBeenCalledWith('/phones/{mac}/remote-provisioning', {
       params: { path: { mac: '00-15-65-00-00-09' } },
     })
     expect(tancredi.get).not.toHaveBeenCalled()
   })
 
+  it('should remove the phone from Tancredi when the PBX refuses it', async () => {
+    vi.mocked(apiV2.POST).mockRejectedValueOnce(serverError('/phones'))
+
+    await expect(
+      addPhone({ mac: '00:15:65:00:00:09', model: 'yealink-T46', mainExtension: '' }, 'Yealink', {
+        webPassword: 'Secret-1x',
+        encrypted: true,
+      }),
+    ).rejects.toThrow(ApiError)
+    expect(calls).toEqual(['tancredi POST', 'tancredi DELETE'])
+  })
+
   it('should warn about remote provisioning only for the vendors that support it', async () => {
-    vi.mocked(api.POST).mockImplementation(async (path) => {
-      if (path === '/phones/rps/{mac}') {
-        throw serverError('/phones/rps/mac')
-      }
-      return { data: undefined, response: new Response() }
-    })
+    vi.mocked(apiV2.PUT).mockRejectedValue(serverError('/phones/mac/remote-provisioning'))
     const options = { webPassword: 'Secret-1x', encrypted: true }
 
     await expect(
@@ -416,33 +481,37 @@ describe('phone writes', () => {
   it('should run the provisioning of a few phones at a time and count the results', async () => {
     const targets = Array.from({ length: 10 }, (_, index) => ({
       ...assigned,
+      mac: `00-15-65-00-00-1${index}`,
       extension: String(91300 + index),
     }))
     let running = 0
     let maxRunning = 0
 
-    vi.mocked(api.POST).mockImplementation(async (_path, init) => {
+    vi.mocked(apiV2.POST).mockImplementation((async (_path: string, init: unknown) => {
       running += 1
       maxRunning = Math.max(maxRunning, running)
       await Promise.resolve()
       running -= 1
-      const extension = (init as { body: { extension: string } }).body.extension
+      const mac = (init as { params: { path: { mac: string } } }).params.path.mac
 
-      if (extension.endsWith('3') || extension.endsWith('7')) {
-        throw serverError('/phones/reconfigure')
+      if (mac.endsWith('3') || mac.endsWith('7')) {
+        throw serverError('/phones/mac/reconfigure')
       }
-      return { data: undefined, response: new Response() }
-    })
+      return answer()
+    }) as never)
 
     const result = runProvisioning([...targets, { ...assigned, extension: '' }])
 
     await expect(result).resolves.toEqual({ started: 8, failed: 2 })
     expect(maxRunning).toBe(PROVISIONING_CONCURRENCY)
-    expect(api.POST).toHaveBeenCalledTimes(10)
+    expect(apiV2.POST).toHaveBeenCalledTimes(10)
+    expect(apiV2.POST).toHaveBeenCalledWith('/phones/{mac}/reconfigure', {
+      params: { path: { mac: '00-15-65-00-00-10' } },
+    })
   })
 
   it('should keep the phone in Tancredi when the PBX deletion fails', async () => {
-    vi.mocked(api.DELETE).mockRejectedValueOnce(serverError('/physicalextensions/mac'))
+    vi.mocked(apiV2.DELETE).mockRejectedValueOnce(serverError('/phones/mac'))
 
     await expect(deletePhone(assigned)).rejects.toThrow(ApiError)
     expect(tancredi.delete).not.toHaveBeenCalled()

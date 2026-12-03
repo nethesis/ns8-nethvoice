@@ -209,6 +209,19 @@ function getUserID($username) {
     return ($data === false) ? null : $data;
 }
 
+function countUsers() {
+    $blacklist = ['admin', 'administrator', 'guest', 'krbtgt','ldapservice'];
+    $users = FreePBX::create()->Userman->getAllUsers();
+    $i = 0;
+    foreach ($users as $user) {
+        if (in_array(strtolower($users[$i]['username']), $blacklist)) {
+            unset($users[$i]);
+        }
+        $i++;
+    }
+    return count(array_values($users));
+}
+
 function getAllUsers($all = "true") {
     global $astman;
     $blacklist = ['admin', 'administrator', 'guest', 'krbtgt','ldapservice'];

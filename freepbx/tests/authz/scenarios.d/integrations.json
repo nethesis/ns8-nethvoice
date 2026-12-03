@@ -1,0 +1,105 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the integrations section; same format as the rest entries of scenarios.json. The checks on the PBX database and node addresses run in the handlers and are covered by api_v2_integrations_test.php."
+  ],
+  "rest": [
+    {
+      "name": "an integrations administrator lists the v2 database connections",
+      "as": "integrator",
+      "method": "GET",
+      "path": "/v2/db-connections",
+      "expect": 200
+    },
+    {
+      "name": "an administrator without the integrations section cannot list the v2 customer cards",
+      "as": "userer",
+      "method": "GET",
+      "path": "/v2/customer-cards",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
+    },
+    {
+      "name": "an integrations administrator cannot write a v2 customer card template",
+      "as": "integrator",
+      "method": "POST",
+      "path": "/v2/customer-card-templates",
+      "body": {
+        "name": "orders",
+        "html": "PHA+PC9wPg=="
+      },
+      "expect": 403
+    },
+    {
+      "name": "an integrations administrator cannot render a v2 template preview",
+      "as": "integrator",
+      "method": "POST",
+      "path": "/v2/customer-card-templates/preview",
+      "body": {
+        "html": "PHA+PC9wPg==",
+        "results": [
+          {
+            "name": "Anna"
+          }
+        ]
+      },
+      "expect": 403
+    },
+    {
+      "name": "the superadmin writes a v2 customer card template",
+      "as": "boss",
+      "method": "PUT",
+      "path": "/v2/customer-card-templates/orders_custom",
+      "body": {
+        "html": "PHA+PC9wPg=="
+      },
+      "expect": 200
+    },
+    {
+      "name": "a read-only administrator of every section cannot delete a v2 phonebook source",
+      "as": "readall",
+      "method": "DELETE",
+      "path": "/v2/phonebook-sources/custom_1",
+      "expect": 403
+    },
+    {
+      "name": "a read-only administrator of every section reads the v2 phonebook sources",
+      "as": "readall",
+      "method": "GET",
+      "path": "/v2/phonebook-sources",
+      "expect": 200
+    },
+    {
+      "name": "every administrator reads the v2 extensions lookup",
+      "as": "userer",
+      "method": "GET",
+      "path": "/v2/extensions",
+      "expect": 200
+    },
+    {
+      "name": "the FreePBX admin account of the previous wizard cannot use the v2 video sources",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/video-sources",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    },
+    {
+      "name": "a read key cannot test a v2 database connection",
+      "as": "bossreadkey",
+      "method": "POST",
+      "path": "/v2/db-connections/test",
+      "body": {
+        "name": "crm",
+        "type": "mysql",
+        "host": "192.0.2.10",
+        "port": "3306",
+        "user": "crm"
+      },
+      "expect": 403
+    }
+  ]
+}

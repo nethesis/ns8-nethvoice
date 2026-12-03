@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import {
   deleteInboundRoute,
@@ -64,12 +64,45 @@ const RESPONSE = {
   ],
 }
 
+type LegacyResponse = {
+  destinations:
+    | Record<
+        string,
+        { description?: string; category?: string; name?: string; [key: string]: unknown }
+      >
+    | []
+  routes: {
+    extension?: string | null
+    cidnum?: string | null
+    description?: string | null
+    destination?: string | null
+  }[]
+}
+
+const toV2Response = (legacy: LegacyResponse) => ({
+  routes: legacy.routes.map((route) => ({
+    did: route.extension ?? '',
+    cid: route.cidnum ?? '',
+    description: route.description ?? '',
+    destination: route.destination ?? '',
+  })),
+  destinations: Object.entries(Array.isArray(legacy.destinations) ? {} : legacy.destinations).map(
+    ([destination, item]) => ({
+      destination,
+      description: item.description ?? '',
+      category: item.category || item.name || '',
+    }),
+  ),
+})
+
+const parseRoutes = (legacy: LegacyResponse) => parseInboundRoutes(toV2Response(legacy))
+
 const describeDestination = (destination: RouteDestination) =>
   destination.kind ? `${destination.kind}: ${destination.description}` : destination.description
 
 describe('parseInboundRoutes', () => {
   it('should map routes and resolve their destination', () => {
-    const [queueRoute, ivrRoute, emptyRoute] = parseInboundRoutes(RESPONSE)
+    const [queueRoute, ivrRoute, emptyRoute] = parseRoutes(RESPONSE)
 
     expect(queueRoute).toEqual({
       id: '0212345670/',
@@ -95,7 +128,7 @@ describe('parseInboundRoutes', () => {
   })
 
   it('should move the number of an extension after its name', () => {
-    const [route] = parseInboundRoutes({
+    const [route] = parseRoutes({
       ...RESPONSE,
       routes: [{ extension: '1', cidnum: '', destination: 'from-did-direct,300,1' }],
     })
@@ -108,7 +141,7 @@ describe('parseInboundRoutes', () => {
   })
 
   it('should drop the redundant prefix of an AI agent', () => {
-    const [route] = parseInboundRoutes({
+    const [route] = parseRoutes({
       ...RESPONSE,
       routes: [{ extension: '1', cidnum: '', destination: 'voice-agent-receptionist,s,1' }],
     })
@@ -117,7 +150,7 @@ describe('parseInboundRoutes', () => {
   })
 
   it('should keep the category of a destination of an unknown kind', () => {
-    const [route] = parseInboundRoutes({
+    const [route] = parseRoutes({
       ...RESPONSE,
       routes: [{ extension: '1', cidnum: '', destination: 'custom-thing,s,1' }],
     })
@@ -131,7 +164,7 @@ describe('parseInboundRoutes', () => {
   })
 
   it('should show the raw target of a destination that does not exist anymore', () => {
-    const [route] = parseInboundRoutes({
+    const [route] = parseRoutes({
       ...RESPONSE,
       routes: [{ extension: '1', cidnum: '', destination: 'ext-queues,999,1' }],
     })
@@ -145,7 +178,7 @@ describe('parseInboundRoutes', () => {
   })
 
   it('should format a voicemail like an extension and keep its mode in the kind', () => {
-    const [route] = parseInboundRoutes({
+    const [route] = parseRoutes({
       destinations: {
         'ext-local,vmb200,1': {
           destination: 'ext-local,vmb200,1',
@@ -164,7 +197,7 @@ describe('parseInboundRoutes', () => {
   })
 
   it('should recognise languages and custom contexts', () => {
-    const [language, context] = parseInboundRoutes({
+    const [language, context] = parseRoutes({
       destinations: {
         'app-languages,1,1': {
           destination: 'app-languages,1,1',
@@ -190,13 +223,14 @@ describe('parseInboundRoutes', () => {
     })
   })
 
-  it('should accept the empty array PHP sends for an empty destinations map', () => {
+  it('should accept empty lists', () => {
     expect(parseInboundRoutes({ destinations: [], routes: [] })).toEqual([])
   })
 
   it('should reject an unexpected shape', () => {
     expect(() => parseInboundRoutes({ routes: {} })).toThrow()
     expect(() => parseInboundRoutes([])).toThrow()
+    expect(() => parseInboundRoutes({ destinations: {}, routes: [] })).toThrow()
   })
 })
 
@@ -235,7 +269,7 @@ describe('getInboundRouteName', () => {
 
 describe('isInvalidDestination', () => {
   it('should flag only a target that does not exist anymore', () => {
-    const [valid, missing, empty] = parseInboundRoutes({
+    const [valid, missing, empty] = parseRoutes({
       ...RESPONSE,
       routes: [
         { extension: '1', cidnum: '', destination: 'ext-queues,400,1' },
@@ -304,31 +338,48 @@ describe('describeInboundDestination', () => {
 })
 
 describe('deleteInboundRoute', () => {
-  const route = parseInboundRoutes(RESPONSE)[0]
+  const route = parseRoutes(RESPONSE)[0]
 
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
+  const failure = (status: number, type: string) =>
+    new ApiError({
+      status,
+      method: 'DELETE',
+      url: '/inbound-routes',
+      body: { code: status, message: type, data: { type } },
+    })
+
+  it('should delete the route by number and caller id', async () => {
+    const remove = vi
+      .spyOn(apiV2, 'DELETE')
+      .mockResolvedValue({ data: undefined, response: new Response() } as never)
+
+    await expect(deleteInboundRoute(route)).resolves.toBe('deleted')
+    expect(remove).toHaveBeenCalledWith('/inbound-routes', {
+      params: { query: { did: route.number, cid: route.cid } },
+    })
+  })
+
   it('should report a route deleted in the meantime', async () => {
-    vi.spyOn(api, 'POST').mockRejectedValue(
-      new ApiError({ status: 404, method: 'POST', url: '/inboundroutes/delete', body: null }),
-    )
+    vi.spyOn(apiV2, 'DELETE').mockRejectedValue(failure(404, 'route_not_found'))
 
     await expect(deleteInboundRoute(route)).resolves.toBe('not_found')
   })
 
   it('should rethrow any other error', async () => {
-    vi.spyOn(api, 'POST').mockRejectedValue(
-      new ApiError({ status: 500, method: 'POST', url: '/inboundroutes/delete', body: null }),
-    )
+    vi.spyOn(apiV2, 'DELETE').mockRejectedValue(failure(404, 'not_found'))
+    await expect(deleteInboundRoute(route)).rejects.toThrow()
 
+    vi.spyOn(apiV2, 'DELETE').mockRejectedValue(failure(500, 'internal_error'))
     await expect(deleteInboundRoute(route)).rejects.toThrow()
   })
 })
 
 describe('filterInboundRoutes', () => {
-  const routes = parseInboundRoutes(RESPONSE)
+  const routes = parseRoutes(RESPONSE)
 
   it('should match number, caller ID, description and destination label', () => {
     const filter = (text: string) =>

@@ -2,9 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
-import type { components } from '@/lib/api/schema'
+import { getApiErrorType, isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { decodeBase64Utf8, encodeBase64Utf8 } from './base64'
 import { type FieldIssues, requiredText, validateForm } from './validation'
@@ -20,7 +19,7 @@ export const DEFAULT_TEMPLATE_CODE =
   '  <%= results[i].name %> <strong><%= results[i].lastname %></strong>\n' +
   '<% } %>\n'
 
-type CardTemplateInput = components['schemas']['IntegrationsCardTemplateInput']
+type CardTemplateInput = { name: string; html: string }
 
 export type SampleRow = Record<string, unknown>
 
@@ -42,11 +41,14 @@ export const CARD_PREVIEW_STYLESHEET =
 
 const PreviewResponseSchema = v.object({ html: v.string() })
 
+const getErrorDetail = (body: unknown): unknown =>
+  (body as { data?: { details?: { error?: unknown } } } | null)?.data?.details?.error
+
 const CardTemplatesResponseSchema = v.array(
   v.object({
     name: v.string(),
-    custom: v.nullish(v.boolean(), false),
-    html: v.nullish(v.string(), ''),
+    custom: v.boolean(),
+    html: v.string(),
     color: v.nullish(v.string(), ''),
   }),
 )
@@ -143,7 +145,6 @@ export const buildCardTemplateColorPayload = (
   color: string,
 ): CardTemplateInput => ({
   name: template.name,
-  custom: false,
   html: encodeBase64Utf8(setCardTemplateColor(template.code, color)),
 })
 
@@ -175,13 +176,11 @@ export const validateCardTemplateForm = (
 
 export const buildCardTemplatePayload = (form: CardTemplateForm): CardTemplateInput => ({
   name: normalizeTemplateName(form.name),
-  custom: true,
   html: encodeBase64Utf8(form.code),
 })
 
 export const getCardTemplates = async (): Promise<CardTemplate[]> => {
-  const { data } = await api.GET('/cti/customer_card/template')
-  return parseCardTemplates(data)
+  return parseCardTemplates(unwrap(await apiV2.GET('/customer-card-templates')).templates)
 }
 
 export const saveCardTemplate = async (
@@ -189,17 +188,17 @@ export const saveCardTemplate = async (
   existing?: CardTemplate,
 ): Promise<void> => {
   if (existing) {
-    await api.PUT('/cti/customer_card/template/{name}', {
-      params: { path: { name: existing.name } },
-      body: payload,
+    await apiV2.PUT('/customer-card-templates/{id}', {
+      params: { path: { id: existing.id } },
+      body: { html: payload.html },
     })
   } else {
-    await api.POST('/cti/customer_card/template', { body: payload })
+    await apiV2.POST('/customer-card-templates', { body: payload })
   }
 }
 
-export const deleteCardTemplate = async (name: string): Promise<void> => {
-  await api.DELETE('/cti/customer_card/template/{name}', { params: { path: { name } } })
+export const deleteCardTemplate = async (id: string): Promise<void> => {
+  await apiV2.DELETE('/customer-card-templates/{id}', { params: { path: { id } } })
 }
 
 export const formatSampleResults = (rows: SampleRow[]): string =>
@@ -248,18 +247,18 @@ export const previewCardTemplate = async (
   results: SampleRow[],
   signal?: AbortSignal,
 ): Promise<string> => {
-  const { data } = await api.POST('/cti/customer_card/template/preview', {
+  const result = await apiV2.POST('/customer-card-templates/preview', {
     body: { html: encodeBase64Utf8(code), results },
     signal,
   })
-  return decodeBase64Utf8(v.parse(PreviewResponseSchema, data).html)
+  return decodeBase64Utf8(v.parse(PreviewResponseSchema, unwrap(result)).html)
 }
 
 export const getTemplateRenderError = (error: unknown): string => {
-  if (!isApiError(error) || error.status !== 422 || !isRow(error.body)) {
+  if (!isApiError(error) || getApiErrorType(error) !== 'template_render_failed') {
     return ''
   }
-  const message = error.body.error
+  const message = getErrorDetail(error.body)
 
   return typeof message === 'string' ? message.trim() : ''
 }

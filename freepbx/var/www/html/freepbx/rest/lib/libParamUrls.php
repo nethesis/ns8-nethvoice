@@ -105,3 +105,61 @@ function nethvoiceParamUrlNamesByProfile($db): array
 
     return $names;
 }
+
+const NETHVOICE_PARAMURL_URL_MAX_LENGTH = 255;
+
+function nethvoiceParamUrlRows($db): array
+{
+    $sth = $db->prepare('SELECT id, profile_id, url, only_queues, name FROM rest_cti_profiles_paramurl ORDER BY id');
+    $sth->execute();
+
+    return array_map(fn($row) => [
+        'id' => (int) $row['id'],
+        'profile_id' => (int) $row['profile_id'],
+        'url' => (string) $row['url'],
+        'only_queues' => (bool) (int) $row['only_queues'],
+        'name' => (string) $row['name'],
+    ], $sth->fetchAll(PDO::FETCH_ASSOC) ?: []);
+}
+
+function nethvoiceParamUrlRow($db, int $id): ?array
+{
+    foreach (nethvoiceParamUrlRows($db) as $row) {
+        if ($row['id'] === $id) {
+            return $row;
+        }
+    }
+
+    return null;
+}
+
+function nethvoiceIsValidParamUrl($url): bool
+{
+    if (!is_string($url) || $url === '' || trim($url) !== $url || mb_strlen($url) > NETHVOICE_PARAMURL_URL_MAX_LENGTH
+        || preg_match('/[\x00-\x20\x7F]/', $url) === 1) {
+        return false;
+    }
+    $scheme = parse_url($url, PHP_URL_SCHEME);
+    $host = parse_url($url, PHP_URL_HOST);
+
+    return in_array(strtolower((string) $scheme), ['http', 'https'], true) && is_string($host) && $host !== '';
+}
+
+function nethvoiceCreateParamUrl($db, int $profileId, string $url, bool $onlyQueues, string $name): int
+{
+    $db->prepare('INSERT INTO rest_cti_profiles_paramurl (profile_id, url, only_queues, name) VALUES (?, ?, ?, ?)')
+        ->execute([$profileId, $url, $onlyQueues ? 1 : 0, $name]);
+
+    return (int) $db->lastInsertId();
+}
+
+function nethvoiceUpdateParamUrl($db, int $id, int $profileId, string $url, bool $onlyQueues, string $name): void
+{
+    $db->prepare('UPDATE rest_cti_profiles_paramurl SET profile_id = ?, url = ?, only_queues = ?, name = ? WHERE id = ?')
+        ->execute([$profileId, $url, $onlyQueues ? 1 : 0, $name, $id]);
+}
+
+function nethvoiceDeleteParamUrl($db, int $id): void
+{
+    $db->prepare('DELETE FROM rest_cti_profiles_paramurl WHERE id = ?')->execute([$id]);
+}

@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockWizardState, test } from '../fixtures/mockApi'
+import { REST_V2, expect, mockWizardState, test, v2 } from '../fixtures/mockApi'
 import { mockTrunksApi } from './trunks-data'
 
 const LIVE_PATH = '/freepbx/rest/dashboard/live/trunks'
@@ -75,7 +75,7 @@ test.describe('setup: trunks', () => {
 
   test('can be skipped without opening the physical trunks', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi, { trunks: [], gateways: [] })
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, v2({ routes: [], destinations: [] }))
     await page.goto('./setup/trunks')
 
     await expect(
@@ -92,7 +92,7 @@ test.describe('setup: trunks', () => {
 
   test('moves on from the physical trunks tab too', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi, { gateways: [] })
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, v2({ routes: [], destinations: [] }))
     await page.goto('./setup/trunks/physical')
 
     await expect(page.getByText('No physical trunks configured')).toBeVisible()
@@ -115,7 +115,7 @@ test.describe('setup: trunks', () => {
     mockApi.allowUnmockedCalls()
     mockWizardState(mockApi, 2)
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, v2({ routes: [], destinations: [] }))
     const saved = () =>
       mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard').map((call) => call.body)
 
@@ -213,7 +213,7 @@ test.describe('setup: trunks', () => {
     mockApi,
   }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, v2({ routes: [], destinations: [] }))
     await page.goto('./setup/trunks')
 
     const filter = page.getByRole('textbox', { name: 'Filter VoIP trunks' })
@@ -270,7 +270,7 @@ test.describe('setup: trunks', () => {
 
   test('does not query the live status of the VoIP trunks', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', LIVE_PATH, CTI_DOWN).on('POST', '/freepbx/rest/trunks', { status: 200 })
+    mockApi.on('GET', LIVE_PATH, CTI_DOWN).on('POST', `${REST_V2}/trunks`, v2({ id: 9 }, 201))
     await page.clock.install()
     await page.goto('./setup/trunks')
 
@@ -301,7 +301,7 @@ test.describe('setup: trunks', () => {
   }) => {
     mockApi.allowUnmockedCalls()
     mockTrunksApi(mockApi)
-    mockApi.on('DELETE', '/freepbx/rest/trunks/:trunkid', { status: 200 })
+    mockApi.on('DELETE', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./setup/trunks')
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
@@ -312,13 +312,13 @@ test.describe('setup: trunks', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/trunks/:trunkid')).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/trunks/:id`)).toHaveLength(0)
   })
 
   test('still deletes a trunk from the trunks page after the setup', async ({ page, mockApi }) => {
     mockWizardState(mockApi, 13, false)
     mockTrunksApi(mockApi)
-    mockApi.on('DELETE', '/freepbx/rest/trunks/:trunkid', { status: 200 })
+    mockApi.on('DELETE', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()

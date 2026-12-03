@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { REST_V2, v2Users, type MockApi } from '../fixtures/mockApi'
+import { REST_V2, v2, v2Users, type MockApi } from '../fixtures/mockApi'
 
 export const TANCREDI = '/tancredi/api/v1'
 export const REST = '/freepbx/rest'
@@ -126,14 +126,13 @@ export const mockPhonesApi = (mockApi: MockApi, options: PhonesApiOptions = {}) 
     .on('GET', `${TANCREDI}/models`, { json: TANCREDI_MODELS })
     .on('GET', `${TANCREDI}/defaults`, { json: DEFAULTS })
     .on('GET', `${TANCREDI}/macvendors`, { json: MAC_VENDORS })
-    .on('GET', `${REST}/users/:all`, { json: USERS })
     .on('GET', `${REST_V2}/users`, v2Users(USERS))
     .on('GET', `${TANCREDI}/firmware`, { json: [] })
     .on('GET', `${TANCREDI}/templates`, { json: [] })
     .on('GET', `${TANCREDI}/backgrounds`, {
       json: [{ name: 'company-logo.png', size: 2048, mtime: 1767225600 }],
     })
-    .on('GET', `${REST}/dashboard/live/extensions`, { json: EXTENSIONS })
+    .on('GET', `${REST_V2}/live/extensions`, v2({ extensions: EXTENSIONS }))
 
 const applyPatch = (stored: Record<string, unknown>, patch: unknown) => {
   if (typeof patch !== 'object' || patch === null) {

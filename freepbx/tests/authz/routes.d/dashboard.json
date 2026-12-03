@@ -1,0 +1,77 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the dashboard section (api-v2/routes/dashboard.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/dashboard/counters": {
+      "intent": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "reason": "Numbers of users, trunks, inbound and outbound routes shown by the counters of the dashboard.",
+      "domain_only": true
+    },
+    "GET /v2/dashboard/calls": {
+      "intent": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "reason": "Call statistics of today and the calls per hour of the dashboard chart.",
+      "domain_only": true
+    },
+    "GET /v2/dashboard/system": {
+      "intent": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "reason": "System card of the dashboard.",
+      "domain_only": true
+    },
+    "GET /v2/dashboard/phones": {
+      "intent": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "reason": "Phone provisioning counters of the dashboard.",
+      "domain_only": true
+    },
+    "GET /v2/live/extensions": {
+      "intent": [
+        "dashboard",
+        "users",
+        "phones"
+      ],
+      "callers": [
+        "ui:dashboard",
+        "ui:users",
+        "ui:phones"
+      ],
+      "reason": "Live state of the extensions for the calls in progress and devices of the dashboard, the users overview and the phone registration status; only allow-listed fields, never credentials.",
+      "domain_only": true
+    },
+    "GET /v2/live/trunks": {
+      "intent": [
+        "dashboard",
+        "trunks"
+      ],
+      "callers": [
+        "ui:dashboard"
+      ],
+      "reason": "Live state of the trunks for the calls in progress of the dashboard; only allow-listed fields.",
+      "domain_only": true
+    },
+    "GET /v2/live/users": {
+      "intent": [
+        "dashboard",
+        "users"
+      ],
+      "callers": [
+        "ui:dashboard",
+        "ui:users"
+      ],
+      "reason": "Presence and endpoint types of the users for the dashboard and the users overview; never the WebRTC secret or the endpoint usernames.",
+      "domain_only": true
+    }
+  }
+}

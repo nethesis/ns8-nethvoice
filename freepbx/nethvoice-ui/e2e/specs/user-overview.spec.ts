@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import { asV2, LIVE_EXTENSIONS, LIVE_USERS } from './dashboard-data'
 import { mockGroupsApi } from './groups-data'
 
 const extension = (status: string, extra: Record<string, unknown> = {}) => ({
@@ -30,7 +31,7 @@ const endpointUser = (
 ) => ({
   name,
   username,
-  mainPresence,
+  main_presence: mainPresence,
   endpoints: { mainextension: main ? [{ id: main }] : [], extension: extensions },
 })
 
@@ -47,8 +48,8 @@ const ENDPOINTS = {
 
 const mockOverview = (mockApi: MockApi, endpoints: object = ENDPOINTS) =>
   mockGroupsApi(mockApi)
-    .on('GET', '/freepbx/rest/dashboard/live/extensions', { json: EXTENSIONS })
-    .on('GET', '/freepbx/rest/dashboard/live/users', { json: endpoints })
+    .on('GET', LIVE_EXTENSIONS, asV2('extensions', { json: EXTENSIONS }))
+    .on('GET', LIVE_USERS, asV2('users', { json: endpoints }))
     .on('GET', '/tancredi/api/v1/models', {
       json: [{ name: 'fanvil-X4U', display_name: 'Fanvil X4U Pro' }],
     })
@@ -175,10 +176,14 @@ test.describe('user overview', () => {
   test('shows a load error and retries', async ({ page, mockApi }) => {
     let fail = true
 
-    mockOverview(mockApi).on('GET', '/freepbx/rest/dashboard/live/extensions', () =>
-      fail
-        ? { status: 503, json: { message: 'The CTI server is not reachable' } }
-        : { json: EXTENSIONS },
+    mockOverview(mockApi).on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', () =>
+        fail
+          ? { status: 503, json: { message: 'The CTI server is not reachable' } }
+          : { json: EXTENSIONS },
+      ),
     )
     await page.goto('./users/overview')
 
@@ -191,10 +196,14 @@ test.describe('user overview', () => {
   test('keeps the users on screen when a refresh fails', async ({ page, mockApi }) => {
     let fail = false
 
-    mockOverview(mockApi).on('GET', '/freepbx/rest/dashboard/live/extensions', () =>
-      fail
-        ? { status: 503, json: { message: 'The CTI server is not reachable' } }
-        : { json: EXTENSIONS },
+    mockOverview(mockApi).on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', () =>
+        fail
+          ? { status: 503, json: { message: 'The CTI server is not reachable' } }
+          : { json: EXTENSIONS },
+      ),
     )
     await page.goto('./users/overview')
     await expect(page.locator('[data-user]')).toHaveCount(3)
@@ -285,10 +294,10 @@ test.describe('user overview', () => {
     await webPhone.click({ position: { x: 8, y: 8 } })
     await expect(webPhone).toHaveAttribute('aria-expanded', 'true')
 
-    const refreshes = mockApi.callsTo('GET', '/freepbx/rest/dashboard/live/extensions').length
+    const refreshes = mockApi.callsTo('GET', LIVE_EXTENSIONS).length
     await page.clock.runFor(25000)
     await expect
-      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/dashboard/live/extensions').length)
+      .poll(() => mockApi.callsTo('GET', LIVE_EXTENSIONS).length)
       .toBeGreaterThan(refreshes)
 
     await expect(webPhone).toHaveAttribute('aria-expanded', 'true')
@@ -604,7 +613,7 @@ test.describe('registration of the physical phones', () => {
       ip: '192.0.2.20',
       port: 5062,
       sipuseragent: 'Fanvil X4U 2.12.1',
-      chanType: 'pjsip',
+      chan_type: 'pjsip',
     }),
   }
 
@@ -629,9 +638,13 @@ test.describe('registration of the physical phones', () => {
     page,
     mockApi,
   }) => {
-    mockOverview(mockApi).on('GET', '/freepbx/rest/dashboard/live/extensions', {
-      json: REGISTERED,
-    })
+    mockOverview(mockApi).on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', {
+        json: REGISTERED,
+      }),
+    )
     const drawer = await openPhoneDetails(page)
 
     const details = drawer.getByTestId('device-details').nth(2)
@@ -676,9 +689,13 @@ test.describe('registration of the physical phones', () => {
       localStorage.setItem('secretkey', JSON.stringify({ user: 'operator', hash: 'e2e-secret' }))
     })
     mockPermissions(mockApi, ['users'], 'operator')
-    mockOverview(mockApi).on('GET', '/freepbx/rest/dashboard/live/extensions', {
-      json: REGISTERED,
-    })
+    mockOverview(mockApi).on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', {
+        json: REGISTERED,
+      }),
+    )
     const drawer = await openPhoneDetails(page)
 
     const details = drawer.getByTestId('device-details').nth(2)

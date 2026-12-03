@@ -22,6 +22,8 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once('lib/libSettings.php');
+
 // TODO remove
 $app->post('/settings/language', function (Request $request, Response $response, $args) {
 	return $response->withStatus(200);
@@ -62,16 +64,7 @@ $app->post('/settings/defaultlanguage', function (Request $request, Response $re
 */
 $app->get('/settings/languages', function (Request $request, Response $response, $args) {
     try {
-        $defaultLanguage = FreePBX::create()->Soundlang->getLanguage();
-        $res = array();
-        foreach (['it','en'] as $lang) {
-            if ($lang == $defaultLanguage) {
-                $res[$lang] = array('default' => true);
-            } else {
-                $res[$lang] = array('default' => false);
-            }
-        }
-        return jsonResponse($response, $res,200);
+        return jsonResponse($response, settingsPbxLanguages(),200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);

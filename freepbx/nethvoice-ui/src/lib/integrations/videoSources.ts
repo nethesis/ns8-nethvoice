@@ -2,11 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
 import { isApiError } from '@/lib/api/errors'
-import type { components } from '@/lib/api/schema'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
-import { getLegacyStatusMessage } from './errors'
+import { getLegacyStatusMessage, getServerErrorField } from './errors'
 import { type ExtensionOption, type ProfileOption, toProfileIdNumbers } from './lookups'
 import type { FieldIssues } from './validation'
 
@@ -36,8 +36,8 @@ const EXTENSION_PATTERN = /^\d{1,10}$/
 const TLS_URL_PATTERN = /^(rtsps|https):\/\//i
 const DEFAULT_PORTS: Record<string, number> = { http: 80, https: 443, rtsp: 554, rtsps: 322 }
 
-type VideoSourceInput = components['schemas']['VideoSourceInput'] & { currentDescr?: string }
-type VideoSourceGateInput = components['schemas']['VideoSourceGate']
+type VideoSourceInput = components['schemas']['V2IntegrationsVideoSourceInput']
+type VideoSourceGateInput = components['schemas']['V2IntegrationsVideoGateInput']
 
 export type VideoSourceType = 'image' | 'rtsp'
 export type GateType = 'dtmf' | 'url'
@@ -959,11 +959,7 @@ const credentialsPayload = (form: VideoSourceForm) => {
   }
 }
 
-export const buildVideoSourcePayload = (
-  form: VideoSourceForm,
-  existing?: Pick<VideoSource, 'name'>,
-): VideoSourceInput => ({
-  ...(existing ? { currentDescr: existing.name } : {}),
+export const buildVideoSourcePayload = (form: VideoSourceForm): VideoSourceInput => ({
   descr: form.name.trim(),
   url: form.url.trim(),
   ...credentialsPayload(form),
@@ -978,7 +974,6 @@ export type CheckPayload = {
   user: string
   secret: string
   tls_skip_verify: boolean
-  details: true
   descr?: string
   door_phone?: string
   door_phone_confirm_address?: boolean
@@ -991,7 +986,6 @@ export const buildCheckPayload = (
   url: form.url.trim(),
   ...credentialsPayload(form),
   tls_skip_verify: isTlsUrl(form.url) && form.tlsSkipVerify,
-  details: true,
   ...(existing ? { descr: existing.name } : {}),
 })
 
@@ -1000,7 +994,6 @@ export const buildStoredCheckPayload = (source: VideoSource): CheckPayload => ({
   user: source.user,
   secret: '',
   tls_skip_verify: source.tlsSkipVerify,
-  details: true,
   descr: source.name,
   ...(source.doorPhone ? { door_phone: source.doorPhone } : {}),
 })
@@ -1123,12 +1116,8 @@ export const mapSaveError = (error: unknown, gates: GateForm[]): SaveErrorMappin
     return { issues: { name: 'integrations.video.name_already_used' }, message: '' }
   }
   const status = getLegacyStatusMessage(error)
-  const body: unknown = error.body
-  const field =
-    typeof body === 'object' && body !== null && 'field' in body && typeof body.field === 'string'
-      ? body.field
-      : ''
-  const gateMatch = /^gates\[(\d+)\](?:\.(\w+))?$/.exec(field)
+  const field = getServerErrorField(error)
+  const gateMatch = /^gates\.(\d+)(?:\.(\w+))?$/.exec(field)
   const formField = FIELD_NAMES[field]
   const text =
     MESSAGE_KEYS.find(([pattern]) => pattern.test(status))?.[1] ??
@@ -1195,46 +1184,42 @@ export const createLimitedQueue = (limit: number) => {
   }
 }
 
-export const getVideoSources = async (): Promise<VideoSource[]> => {
-  const { data } = await api.GET('/cti/streaming')
-  return parseVideoSources(data)
-}
+export const getVideoSources = async (): Promise<VideoSource[]> =>
+  parseVideoSources(unwrap(await apiV2.GET('/video-sources')).video_sources)
 
-export const getDoorPhones = async (): Promise<DoorPhone[]> => {
-  const { data } = await api.GET('/cti/streaming/doorphones')
-  return parseDoorPhones(data)
-}
+export const getDoorPhones = async (): Promise<DoorPhone[]> =>
+  parseDoorPhones(unwrap(await apiV2.GET('/video-sources/door-phones')).door_phones)
 
-export const prepareDoorPhone = async (mac: string): Promise<DoorPhonePrefill> => {
-  const { data } = await api.POST('/cti/streaming/doorphones/{mac}', {
-    params: { path: { mac } },
-  })
-  return parseDoorPhonePrefill(data)
-}
+export const prepareDoorPhone = async (mac: string): Promise<DoorPhonePrefill> =>
+  parseDoorPhonePrefill(
+    unwrap(
+      await apiV2.POST('/video-sources/door-phones/{mac}/credentials', {
+        params: { path: { mac } },
+      }),
+    ).video_source,
+  )
 
-export const getGateway = async (): Promise<GatewayInfo> => {
-  const { data } = await api.GET('/cti/sources/gateway')
-  return parseGateway(data)
-}
+export const getGateway = async (): Promise<GatewayInfo> =>
+  parseGateway(unwrap(await apiV2.GET('/video-sources/gateway')).gateway)
 
 export const checkReachability = async (
   url: string,
   doorPhone: string,
   signal?: AbortSignal,
 ): Promise<Reachability> => {
-  const { data } = await api.POST('/cti/streaming/reachability', {
+  const result = await apiV2.POST('/video-sources/reachability', {
     body: { url: url.trim(), ...(doorPhone ? { door_phone: doorPhone } : {}) },
     signal,
   })
-  return parseReachability(data)
+  return parseReachability(unwrap(result).reachability)
 }
 
 export const testVideoSource = async (
   payload: CheckPayload,
   signal?: AbortSignal,
 ): Promise<VideoSourceCheck> => {
-  const { data } = await api.POST('/cti/sources/test', { body: payload, signal })
-  return parseVideoSourceCheck(data)
+  const result = await apiV2.POST('/video-sources/test', { body: payload, signal })
+  return parseVideoSourceCheck(unwrap(result).check)
 }
 
 export const checkStoredVideoSource = async (
@@ -1256,15 +1241,15 @@ export const saveVideoSource = async (
   existing?: Pick<VideoSource, 'name'>,
 ): Promise<void> => {
   if (existing) {
-    await api.PUT('/cti/streaming/{descr}', {
-      params: { path: { descr: existing.name } },
+    await apiV2.PUT('/video-sources/{name}', {
+      params: { path: { name: existing.name } },
       body: payload,
     })
   } else {
-    await api.POST('/cti/streaming', { body: payload })
+    await apiV2.POST('/video-sources', { body: payload })
   }
 }
 
 export const deleteVideoSource = async (name: string): Promise<void> => {
-  await api.DELETE('/cti/streaming/{name}', { params: { path: { name } } })
+  await apiV2.DELETE('/video-sources/{name}', { params: { path: { name } } })
 }

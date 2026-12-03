@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
 import { ApiError } from '@/lib/api/errors'
+import { apiV2 } from '@/lib/api/v2'
 import {
   applyDeviceType,
   applyQuality,
@@ -54,9 +54,10 @@ import {
   type VideoSourceForm,
 } from './videoSources'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
-
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn() } }))
+vi.mock('@/lib/api/v2', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/v2')>()),
+  apiV2: { POST: vi.fn() },
+}))
 
 const RAW_SOURCES = [
   {
@@ -242,8 +243,7 @@ describe('payload mapping', () => {
 
     expect(sourceForm.password).toBe('')
     expect(sourceForm.deviceType).toBe('other')
-    expect(buildVideoSourcePayload(sourceForm, warehouse)).toEqual({
-      currentDescr: 'Warehouse',
+    expect(buildVideoSourcePayload(sourceForm)).toEqual({
       descr: 'Warehouse',
       url: 'rtsp://192.0.2.52:554/stream1',
       user: 'viewer',
@@ -350,7 +350,7 @@ describe('payload mapping', () => {
     expect(sourceForm.password).toBe('')
     expect(sourceForm.gates[1]).toMatchObject({ hasPassword: true, password: '' })
     expect(JSON.stringify(parseVideoSources(RAW_SOURCES))).not.toContain('secret"')
-    expect(buildVideoSourcePayload(sourceForm, warehouse).secret).toBe('')
+    expect(buildVideoSourcePayload(sourceForm).secret).toBe('')
     expect(buildCheckPayload(sourceForm, warehouse).secret).toBe('')
   })
 
@@ -362,7 +362,6 @@ describe('payload mapping', () => {
       user: 'admin',
       secret: 'pw',
       tls_skip_verify: false,
-      details: true,
     })
     expect(buildCheckPayload(toVideoSourceForm(warehouse!), warehouse)).toMatchObject({
       descr: 'Warehouse',
@@ -373,7 +372,6 @@ describe('payload mapping', () => {
       user: '',
       secret: '',
       tls_skip_verify: false,
-      details: true,
       descr: 'Front door',
       door_phone: '0C-38-3E-32-6B-84',
     })
@@ -652,10 +650,17 @@ describe('connection check', () => {
     const error = new ApiError({
       status: 400,
       method: 'POST',
-      url: '/cti/sources/test',
-      body: { status: 'invalid door phone', field: 'door_phone' },
+      url: '/freepbx/rest/v2/video-sources/test',
+      body: {
+        code: 400,
+        message: 'invalid door phone',
+        data: {
+          type: 'validation_error',
+          errors: [{ key: 'door_phone', message: 'invalid_format' }],
+        },
+      },
     })
-    vi.mocked(api.POST).mockRejectedValueOnce(error)
+    vi.mocked(apiV2.POST).mockRejectedValueOnce(error)
 
     await expect(testVideoSource(buildCheckPayload(form()))).rejects.toBe(error)
   })
@@ -663,12 +668,19 @@ describe('connection check', () => {
   it('turns the request errors of a stored source check into a failed check and keeps aborts', async () => {
     const [front] = parseVideoSources(RAW_SOURCES)
 
-    vi.mocked(api.POST).mockRejectedValueOnce(
+    vi.mocked(apiV2.POST).mockRejectedValueOnce(
       new ApiError({
         status: 400,
         method: 'POST',
-        url: '/cti/sources/test',
-        body: { status: 'Invalid source URL' },
+        url: '/freepbx/rest/v2/video-sources/test',
+        body: {
+          code: 400,
+          message: 'Invalid source URL',
+          data: {
+            type: 'validation_error',
+            errors: [{ key: 'url', message: 'invalid_format' }],
+          },
+        },
       }),
     )
     await expect(checkStoredVideoSource(front!)).resolves.toMatchObject({
@@ -677,8 +689,13 @@ describe('connection check', () => {
       message: 'Invalid source URL',
     })
 
-    vi.mocked(api.POST).mockRejectedValueOnce(
-      new ApiError({ status: 500, method: 'POST', url: '/cti/sources/test', body: null }),
+    vi.mocked(apiV2.POST).mockRejectedValueOnce(
+      new ApiError({
+        status: 500,
+        method: 'POST',
+        url: '/freepbx/rest/v2/video-sources/test',
+        body: { code: 500, message: 'internal server error', data: { type: 'internal_error' } },
+      }),
     )
     await expect(checkStoredVideoSource(front!)).resolves.toMatchObject({
       success: false,
@@ -687,25 +704,32 @@ describe('connection check', () => {
 
     const controller = new AbortController()
     controller.abort()
-    vi.mocked(api.POST).mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
+    vi.mocked(apiV2.POST).mockRejectedValueOnce(new DOMException('aborted', 'AbortError'))
     await expect(checkStoredVideoSource(front!, controller.signal)).rejects.toThrow('aborted')
   })
 
-  it('posts the check with details', async () => {
-    vi.mocked(api.POST).mockResolvedValueOnce({
-      data: { success: true, type: 'image', image: 'iVBORw0KGgo=', mime: 'image/png' },
+  it('posts the check and reads it from the envelope', async () => {
+    vi.mocked(apiV2.POST).mockResolvedValueOnce({
+      data: {
+        code: 200,
+        message: 'video source checked',
+        data: {
+          check: { success: true, type: 'image', image: 'iVBORw0KGgo=', mime: 'image/png' },
+        },
+      },
       response: new Response(),
-    })
+    } as never)
 
-    await testVideoSource(buildCheckPayload(form({ url: 'http://192.0.2.10/snap.png' })))
+    await expect(
+      testVideoSource(buildCheckPayload(form({ url: 'http://192.0.2.10/snap.png' }))),
+    ).resolves.toMatchObject({ success: true, type: 'image' })
 
-    expect(api.POST).toHaveBeenLastCalledWith('/cti/sources/test', {
+    expect(apiV2.POST).toHaveBeenLastCalledWith('/video-sources/test', {
       body: {
         url: 'http://192.0.2.10/snap.png',
         user: '',
         secret: '',
         tls_skip_verify: false,
-        details: true,
       },
       signal: undefined,
     })
@@ -976,8 +1000,27 @@ describe('devices and door phones', () => {
 
 describe('mapSaveError', () => {
   const gates = [gate(), gate()]
-  const apiError = (status: number, body: unknown) =>
-    new ApiError({ status, method: 'POST', url: '/cti/streaming', body })
+  const apiError = (status: number, body: { status: string; field?: string }) =>
+    new ApiError({
+      status,
+      method: 'POST',
+      url: '/freepbx/rest/v2/video-sources',
+      body: {
+        code: status,
+        message: body.status,
+        data: body.field
+          ? {
+              type: 'validation_error',
+              errors: [
+                {
+                  key: body.field.replace(/\[(\d+)\]/g, '.$1'),
+                  message: 'invalid_format',
+                },
+              ],
+            }
+          : { type: status === 429 ? 'too_many_requests' : 'conflict' },
+      },
+    })
 
   it('maps a conflict to the name', () => {
     expect(mapSaveError(apiError(409, { status: 'video source x already exists' }), gates)).toEqual(
@@ -1123,7 +1166,10 @@ describe('mapSaveError', () => {
   })
 
   it('leaves server errors to the generic text', () => {
-    expect(mapSaveError(apiError(500, null), gates)).toEqual({ issues: {}, message: '' })
+    expect(mapSaveError(apiError(500, { status: 'internal server error' }), gates)).toEqual({
+      issues: {},
+      message: '',
+    })
     expect(mapSaveError(apiError(404, { status: 'video source x not found' }), gates)).toEqual({
       issues: {},
       message: '',

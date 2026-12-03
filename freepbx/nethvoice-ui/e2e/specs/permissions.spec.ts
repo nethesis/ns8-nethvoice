@@ -1,8 +1,20 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, mockWizardState, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, mockWizardState, test, v2 } from '../fixtures/mockApi'
+import {
+  asV2,
+  DASHBOARD_COUNTERS,
+  DASHBOARD_PHONES,
+  GROUPS,
+  LIVE_EXTENSIONS,
+  LIVE_USERS,
+  v2Counters,
+  v2Groups,
+} from './dashboard-data'
 import { mockPhonesApi, TANCREDI } from './phones-data'
+import { v2InboundRoutes } from './routes-data'
+import { v2Trunks } from './trunks-data'
 import { mockUsersApi, REST_V2 } from './users-data'
 
 const MENU_SECTIONS = [
@@ -39,15 +51,16 @@ test.describe('section permissions', () => {
     test.beforeEach(({ mockApi }) => {
       mockPermissions(mockApi, ['dashboard'], 'viewer')
       mockApi
-        .on('GET', '/freepbx/rest/dashboard/live/extensions', { json: {} })
-        .on('GET', '/freepbx/rest/dashboard/live/users', { json: {} })
-        .on('GET', '/freepbx/rest/trunks', { json: [] })
-        .on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
-        .on('GET', '/freepbx/rest/users/count', { json: 0 })
-        .on('GET', '/freepbx/rest/cti/groups', { json: [] })
-        .on('GET', '/freepbx/rest/trunks/count', { json: 0 })
-        .on('GET', '/freepbx/rest/inboundroutes/count', { json: 0 })
-        .on('GET', '/freepbx/rest/outboundroutes/count', { json: 0 })
+        .on('GET', LIVE_EXTENSIONS, asV2('extensions', { json: {} }))
+        .on('GET', LIVE_USERS, asV2('users', { json: {} }))
+        .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+        .on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes({ destinations: {}, routes: [] }))
+        .on(
+          'GET',
+          DASHBOARD_COUNTERS,
+          v2Counters({ users: 0, trunks: 0, inboundRoutes: 0, outboundRoutes: 0 }),
+        )
+        .on('GET', GROUPS, v2Groups([]))
     })
 
     test('shows only the dashboard in the side menu', async ({ page }) => {
@@ -81,26 +94,34 @@ test.describe('section permissions', () => {
 
     test('shows the live data cards', async ({ page, mockApi }) => {
       mockApi
-        .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-          json: {
-            '300': { exten: '300', name: 'Anna Miller', status: 'online', conversations: {} },
-          },
-        })
-        .on('GET', '/freepbx/rest/dashboard/live/users', {
-          json: {
-            'a.miller': {
-              name: 'Anna Miller',
-              username: 'a.miller',
-              mainPresence: 'online',
-              endpoints: {
-                mainextension: [{ id: '300' }],
-                extension: [{ id: '300', type: 'webrtc' }],
+        .on(
+          'GET',
+          LIVE_EXTENSIONS,
+          asV2('extensions', {
+            json: {
+              '300': { exten: '300', name: 'Anna Miller', status: 'online', conversations: {} },
+            },
+          }),
+        )
+        .on(
+          'GET',
+          LIVE_USERS,
+          asV2('users', {
+            json: {
+              'a.miller': {
+                name: 'Anna Miller',
+                username: 'a.miller',
+                main_presence: 'online',
+                endpoints: {
+                  mainextension: [{ id: '300' }],
+                  extension: [{ id: '300', type: 'webrtc' }],
+                },
               },
             },
-          },
-        })
-        .on('GET', '/freepbx/rest/trunks', { json: [] })
-        .on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+          }),
+        )
+        .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+        .on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes({ destinations: {}, routes: [] }))
       await page.goto('./dashboard')
 
       await expect(page.getByTestId('presence-card').getByTestId('breakdown-online')).toHaveText(
@@ -123,9 +144,13 @@ test.describe('section permissions', () => {
           status: 403,
           json: { type: 'https://nethesis.github.io/tancredi/problems#forbidden' },
         })
-        .on('GET', '/freepbx/rest/dashboard/phones', {
-          json: { provisioned: 2, pending: 0, unassigned: 1, failed: 0, unknown: 0, total: 3 },
-        })
+        .on(
+          'GET',
+          DASHBOARD_PHONES,
+          asV2('phones', {
+            json: { provisioned: 2, pending: 0, unassigned: 1, failed: 0, unknown: 0, total: 3 },
+          }),
+        )
       await page.goto('./dashboard')
 
       await expect(
@@ -158,13 +183,13 @@ test.describe('section permissions', () => {
 
       await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
       await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
-      expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
+      expect(mockApi.callsTo('GET', `${REST_V2}/settings/language`)).toHaveLength(0)
 
       for (const path of ['./settings', './settings/general']) {
         await page.goto(path)
         await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
       }
-      expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
+      expect(mockApi.callsTo('GET', `${REST_V2}/settings/language`)).toHaveLength(0)
     })
 
     test('blocks the app while the setup is not completed', async ({ page, mockApi }) => {
@@ -235,7 +260,7 @@ test.describe('section permissions', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['routes', 'trunks'], 'viewer', ['routes', 'trunks'])
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: {} })
+    mockApi.on('GET', `${REST_V2}/outbound-routes`, v2({ routes: [] }))
     await page.goto('./trunks')
 
     await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
@@ -266,12 +291,14 @@ test.describe('section permissions', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['routes'], 'operator')
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', {
-      json: {
+    mockApi.on(
+      'GET',
+      `${REST_V2}/inbound-routes`,
+      v2InboundRoutes({
         destinations: {},
         routes: [{ extension: '0211111', cidnum: '', description: 'Main', destination: '' }],
-      },
-    })
+      }),
+    )
     await page.goto('./routes/inbound')
 
     const rows = page.getByRole('grid', { name: 'Inbound routes' }).getByRole('row')
@@ -283,6 +310,7 @@ test.describe('section permissions', () => {
     await page.goto('./routes/outbound')
     await expect(page.getByRole('button', { name: 'Advanced settings' })).toHaveCount(0)
     expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/freepbx-session`)).toHaveLength(0)
   })
 
   test('keeps a phones administrator signed in when Tancredi denies a call', async ({

@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { REST_V2, expect, mockPermissions, test, v2, v2Error } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   AI_AGENT_TRUNK,
@@ -11,6 +11,8 @@ import {
   mockTrunksApi,
   PROVIDERS,
   VOIP_TRUNK,
+  v2Providers,
+  v2Trunks,
 } from './trunks-data'
 
 test.describe('trunks: VoIP', () => {
@@ -158,7 +160,7 @@ test.describe('trunks: VoIP', () => {
     await page.goto('./trunks/voip')
     await expect(page.getByRole('row', { name: /main_trunk/ })).toBeVisible()
 
-    mockApi.on('GET', '/freepbx/rest/trunks', { status: 500, json: 'An error occurred' })
+    mockApi.on('GET', `${REST_V2}/trunks`, v2Error(500, 'internal_error'))
     await page.clock.runFor(10_000)
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 
@@ -182,14 +184,14 @@ test.describe('trunks: VoIP', () => {
     await expect(page.getByRole('row', { name: /main_trunk/ })).toBeVisible()
     await page.clock.pauseAt(Date.now() + 10_000)
 
-    mockApi.on('GET', '/freepbx/rest/trunks', async () => {
+    mockApi.on('GET', `${REST_V2}/trunks`, async () => {
       await released
-      return { json: [VOIP_TRUNK, BACKUP_TRUNK, GATEWAY_TRUNK] }
+      return v2Trunks([VOIP_TRUNK, BACKUP_TRUNK, GATEWAY_TRUNK])
     })
-    const calls = mockApi.callsTo('GET', '/freepbx/rest/trunks').length
+    const calls = mockApi.callsTo('GET', `${REST_V2}/trunks`).length
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect
-      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/trunks').length)
+      .poll(() => mockApi.callsTo('GET', `${REST_V2}/trunks`).length)
       .toBeGreaterThan(calls)
     await expect(page.getByText('Updating…')).toHaveCount(0)
 
@@ -289,8 +291,8 @@ test.describe('trunks: VoIP', () => {
   test('shows a load error and retries', async ({ page, mockApi }) => {
     let failing = true
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/trunks', () =>
-      failing ? { status: 500, json: 'An error occurred' } : { json: [VOIP_TRUNK] },
+    mockApi.on('GET', `${REST_V2}/trunks`, () =>
+      failing ? v2Error(500, 'internal_error') : v2Trunks([VOIP_TRUNK]),
     )
     await page.goto('./trunks/voip')
 
@@ -352,7 +354,7 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page.getByText('Another trunk already uses this name')).toBeVisible()
 
-    expect(mockApi.callsTo('POST', '/freepbx/rest/trunks')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/trunks`)).toHaveLength(0)
   })
 
   test('clears the error of a field as soon as it changes', async ({ page, mockApi }) => {
@@ -425,7 +427,7 @@ test.describe('trunks: VoIP', () => {
 
   test('creates a VoIP trunk', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('POST', '/freepbx/rest/trunks', { status: 200 })
+    mockApi.on('POST', `${REST_V2}/trunks`, v2({ id: 9 }, 201))
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
@@ -441,14 +443,14 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByText('VoIP trunk office_trunk has been created.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/trunks')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/trunks`)[0].body).toEqual({
       provider: 'messagenet',
       name: 'office_trunk',
       username: 'office_user',
       password: 'Secret,1234',
-      phone: '+390212345679',
+      phone_number: '+390212345679',
       codecs: ['g729'],
-      forceCodec: false,
+      force_codecs: false,
     })
   })
 
@@ -460,9 +462,9 @@ test.describe('trunks: VoIP', () => {
     mockTrunksApi(mockApi)
     mockApi
       .on('GET', livePath, { status: 503, json: { message: 'The CTI server is not reachable' } })
-      .on('POST', '/freepbx/rest/trunks', { status: 200 })
-      .on('PATCH', '/freepbx/rest/trunks/:trunkid', { status: 204 })
-      .on('DELETE', '/freepbx/rest/trunks/:trunkid', { status: 200 })
+      .on('POST', `${REST_V2}/trunks`, v2({ id: 9 }, 201))
+      .on('PATCH', `${REST_V2}/trunks/:id`, v2())
+      .on('DELETE', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
     await expect(page.getByText('Cannot retrieve the live status of the trunks')).toBeVisible()
 
@@ -499,7 +501,7 @@ test.describe('trunks: VoIP', () => {
 
   test('shows the error of a failed creation inside the drawer', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('POST', '/freepbx/rest/trunks', { status: 500 })
+    mockApi.on('POST', `${REST_V2}/trunks`, v2Error(500, 'internal_error'))
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
@@ -520,10 +522,7 @@ test.describe('trunks: VoIP', () => {
     mockApi,
   }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('POST', '/freepbx/rest/trunks', {
-      status: 400,
-      json: { error: 'codecs must contain strings' },
-    })
+    mockApi.on('POST', `${REST_V2}/trunks`, v2Error(400, 'bad_request', [], 'invalid request body'))
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
@@ -536,12 +535,12 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByText('Cannot create the trunk')).toBeVisible()
-    await expect(page.getByText('codecs must contain strings')).toBeVisible()
+    await expect(page.getByText('invalid request body')).toBeVisible()
   })
 
   test('edits a trunk sending only what changed', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('PATCH', '/freepbx/rest/trunks/:trunkid', { status: 204 })
+    mockApi.on('PATCH', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
 
     await page
@@ -556,14 +555,14 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('VoIP trunk main_trunk has been updated.')).toBeVisible()
-    const [call] = mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')
-    expect(call.path).toBe('/freepbx/rest/trunks/2')
-    expect(call.body).toEqual({ username: 'account_98765', phone: '0212345699' })
+    const [call] = mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)
+    expect(call.path).toBe(`${REST_V2}/trunks/2`)
+    expect(call.body).toEqual({ username: 'account_98765', phone_number: '0212345699' })
   })
 
   test('changes the password and stops forcing the codecs', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('PATCH', '/freepbx/rest/trunks/:trunkid', { status: 204 })
+    mockApi.on('PATCH', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
 
     await page
@@ -586,16 +585,16 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('VoIP trunk main_trunk has been updated.')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)[0].body).toEqual({
       password: 'New,5678',
       codecs: ['g729'],
-      forceCodec: false,
+      force_codecs: false,
     })
   })
 
   test('keeps the codecs forced when they change', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('PATCH', '/freepbx/rest/trunks/:trunkid', { status: 204 })
+    mockApi.on('PATCH', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
 
     await page
@@ -608,9 +607,9 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('VoIP trunk main_trunk has been updated.')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)[0].body).toEqual({
       codecs: ['g729', 'alaw'],
-      forceCodec: true,
+      force_codecs: true,
     })
   })
 
@@ -624,14 +623,18 @@ test.describe('trunks: VoIP', () => {
       details: { ...VOIP_TRUNK.details, sip_server: 'sip.messagenet.it', codecs: 'g729' },
     }
     mockTrunksApi(mockApi, { trunks: [legacyTrunk] })
-      .on('GET', '/freepbx/rest/providers', {
-        json: PROVIDERS.map((provider) =>
-          provider.provider === 'messagenet'
-            ? { ...provider, sip_server: 'sip.messagenet.it' }
-            : { ...provider, sip_server: `sip.${provider.provider}.example.org` },
+      .on(
+        'GET',
+        `${REST_V2}/providers`,
+        v2Providers(
+          PROVIDERS.map((provider) =>
+            provider.provider === 'messagenet'
+              ? { ...provider, sip_server: 'sip.messagenet.it' }
+              : { ...provider, sip_server: `sip.${provider.provider}.example.org` },
+          ),
         ),
-      })
-      .on('PATCH', '/freepbx/rest/trunks/:trunkid', { status: 204 })
+      )
+      .on('PATCH', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
 
     const row = page.getByRole('row', { name: /legacy_trunk/ })
@@ -648,9 +651,9 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('VoIP trunk legacy_trunk has been updated.')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)[0].body).toEqual({
       codecs: ['g729', 'alaw'],
-      forceCodec: true,
+      force_codecs: true,
     })
   })
 
@@ -686,12 +689,12 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByRole('heading', { name: 'Edit VoIP trunk' })).toBeHidden()
-    expect(mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)).toHaveLength(0)
   })
 
   test('deletes a trunk', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('DELETE', '/freepbx/rest/trunks/:trunkid', { status: 200 })
+    mockApi.on('DELETE', `${REST_V2}/trunks/:id`, v2())
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
@@ -717,14 +720,12 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('VoIP trunk backup_trunk has been deleted.')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/trunks/:trunkid')[0].path).toBe(
-      '/freepbx/rest/trunks/3',
-    )
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/trunks/:id`)[0].path).toBe(`${REST_V2}/trunks/3`)
   })
 
   test('shows the error of a failed deletion inside the modal', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('DELETE', '/freepbx/rest/trunks/:trunkid', { status: 500, json: { status: false } })
+    mockApi.on('DELETE', `${REST_V2}/trunks/:id`, v2Error(500, 'internal_error'))
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Open the menu of backup_trunk' }).click()
@@ -771,7 +772,7 @@ test.describe('trunks: VoIP, special cases', () => {
 
   test('lists the trunks when the gateways cannot be loaded', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/devices/gateways/list/:id', { status: 500 })
+    mockApi.on('GET', `${REST_V2}/gateways`, v2Error(500, 'internal_error'))
     await page.goto('./trunks/voip')
 
     await expect(
@@ -792,7 +793,7 @@ test.describe('trunks: VoIP, special cases', () => {
 
   test('cleans the phone number and checks name and password', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('POST', '/freepbx/rest/trunks', { status: 200 })
+    mockApi.on('POST', `${REST_V2}/trunks`, v2({ id: 9 }, 201))
     await page.goto('./trunks/voip')
 
     await page.getByRole('button', { name: 'Create VoIP trunk' }).click()
@@ -813,8 +814,8 @@ test.describe('trunks: VoIP, special cases', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByText('VoIP trunk office_trunk has been created.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/trunks')[0].body).toMatchObject({
-      phone: '+39021234567',
+    expect(mockApi.callsTo('POST', `${REST_V2}/trunks`)[0].body).toMatchObject({
+      phone_number: '+39021234567',
     })
   })
 
@@ -822,9 +823,9 @@ test.describe('trunks: VoIP, special cases', () => {
     let release: () => void = () => {}
     const pending = new Promise<void>((resolve) => (release = resolve))
     mockTrunksApi(mockApi)
-    mockApi.on('PATCH', '/freepbx/rest/trunks/:trunkid', async () => {
+    mockApi.on('PATCH', `${REST_V2}/trunks/:id`, async () => {
       await pending
-      return { status: 204 }
+      return v2()
     })
     await page.goto('./trunks/voip')
 
@@ -901,7 +902,7 @@ test.describe('trunks: VoIP, read-only access', () => {
     await expect(drawer.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
     await drawer.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(drawer).toBeHidden()
-    expect(mockApi.callsTo('PATCH', '/freepbx/rest/trunks/:trunkid')).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)).toHaveLength(0)
   })
 
   test('shows the empty state without the create button', async ({ page, mockApi }) => {

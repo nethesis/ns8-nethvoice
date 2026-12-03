@@ -3,13 +3,19 @@
 
 import * as v from 'valibot'
 import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const PBX_LANGUAGES_KEY = 'pbxLanguages'
 export const PBX_COUNTRIES_KEY = 'pbxCountries'
 
-const LanguagesResponseSchema = v.record(v.string(), v.object({ default: v.boolean() }))
+const LanguagesResponseSchema = v.object({
+  language: v.nullish(v.string(), null),
+  languages: v.array(v.string()),
+})
 
-const CountriesResponseSchema = v.array(v.string())
+const CountriesResponseSchema = v.object({
+  templates: v.array(v.object({ locale: v.string() })),
+})
 
 export type PbxLanguages = {
   languages: string[]
@@ -24,27 +30,26 @@ export const SystemSettingsSchema = v.object({
 export type SystemSettings = v.InferOutput<typeof SystemSettingsSchema>
 
 export const parsePbxLanguages = (raw: unknown): PbxLanguages => {
-  const entries = Object.entries(v.parse(LanguagesResponseSchema, raw))
+  const { language, languages } = v.parse(LanguagesResponseSchema, raw)
 
   return {
-    languages: entries.map(([language]) => language),
-    defaultLanguage: entries.find(([, value]) => value.default)?.[0] ?? '',
+    languages,
+    defaultLanguage: language && languages.includes(language) ? language : '',
   }
 }
 
-export const getPbxLanguages = async (): Promise<PbxLanguages> => {
-  const { data } = await api.GET('/settings/languages')
-  return parsePbxLanguages(data)
-}
+export const getPbxLanguages = async (): Promise<PbxLanguages> =>
+  parsePbxLanguages(unwrap(await apiV2.GET('/settings/language')))
 
 export const postPbxDefaultLanguage = async (language: string): Promise<void> => {
   await api.POST('/settings/defaultlanguage', { body: { lang: language } })
 }
 
-export const getPbxCountries = async (): Promise<string[]> => {
-  const { data } = await api.GET('/outboundroutes/supportedLocales')
-  return v.parse(CountriesResponseSchema, data)
-}
+export const parsePbxCountries = (raw: unknown): string[] =>
+  v.parse(CountriesResponseSchema, raw).templates.map((template) => template.locale)
+
+export const getPbxCountries = async (): Promise<string[]> =>
+  parsePbxCountries(unwrap(await apiV2.GET('/outbound-routes/templates')))
 
 const COUNTRY_REGION_BY_LOCALE: Record<string, string> = {
   en: 'US',

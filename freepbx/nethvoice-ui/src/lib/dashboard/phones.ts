@@ -9,7 +9,7 @@ import {
   faLinkSlash,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import type { ChartBar } from './chart'
 
 export const DASHBOARD_PHONES_KEY = 'dashboardPhones'
@@ -53,8 +53,7 @@ export const parsePhoneStatusSummary = (raw: unknown): PhoneStatusSummary =>
   v.parse(PhoneStatusSummarySchema, raw)
 
 export const getDashboardPhones = async (signal?: AbortSignal): Promise<PhoneStatusSummary> => {
-  const { data } = await api.GET('/dashboard/phones', { signal })
-  return parsePhoneStatusSummary(data)
+  return parsePhoneStatusSummary(unwrap(await apiV2.GET('/dashboard/phones', { signal })).phones)
 }
 
 export const getPhoneStatusBars = (

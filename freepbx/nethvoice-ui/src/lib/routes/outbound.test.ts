@@ -1,11 +1,13 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '@/lib/api/errors'
+import { apiV2 } from '@/lib/api/v2'
 import * as v from 'valibot'
 import {
   buildCreateDefaultsRequest,
-  buildUpdateTrunksRequest,
+  buildRouteTrunkIds,
   DefaultRoutesSchema,
   filterOutboundRoutes,
   getAvailableTrunks,
@@ -16,10 +18,13 @@ import {
   getRoutesLocale,
   hasActiveTrunk,
   haveSameTrunks,
+  isOutboundRouteError,
   moveItem,
   parseOutboundRouteDefaults,
   parseOutboundRoutes,
   parseRouteName,
+  postOutboundRouteTrunks,
+  refreshFreepbxSession,
   sortOutboundRoutes,
   type OutboundRoute,
 } from './outbound'
@@ -56,35 +61,24 @@ const TRUNKS: Trunk[] = [
 ]
 
 const ROUTES_RESPONSE = [
+  { id: 4, name: 'toll_it', trunks: [] },
   {
-    route_id: 4,
-    name: 'toll_it',
-    outcid: '',
-    mohclass: 'default',
-    seq: 0,
-    trunks: [],
-  },
-  {
-    route_id: '1',
+    id: 1,
     name: 'national_it',
-    seq: 1,
     trunks: [
-      { trunkid: 2, name: 'TWT-0212345678' },
-      { trunkid: '3', name: 'TIM-0114455667' },
+      { id: 2, name: 'TWT-0212345678' },
+      { id: 3, name: 'TIM-0114455667' },
     ],
   },
-  { route_id: 9, name: 'Emergency calls', seq: 2, trunks: [{ trunkid: 5, name: null }] },
+  { id: 9, name: 'Emergency calls', trunks: [{ id: 5, name: null }] },
 ]
 
-const DEFAULTS_RESPONSE = {
-  en: [
-    { name: 'national_en', trunks: [{ trunkid: 2, name: 'TWT-0212345678' }] },
-    { name: 'cellphone_en', trunks: [{ trunkid: 2, name: 'TWT-0212345678' }] },
+const TEMPLATES_RESPONSE = {
+  templates: [
+    { locale: 'en', routes: ['national_en', 'cellphone_en'] },
+    { locale: 'it', routes: ['national_it', 'cellphone_it'] },
   ],
-  it: [
-    { name: 'national_it', trunks: [{ trunkid: 2, name: 'TWT-0212345678' }] },
-    { name: 'cellphone_it', trunks: [{ trunkid: 2, name: 'TWT-0212345678' }] },
-  ],
+  trunks: [{ id: 2, name: 'TWT-0212345678' }],
 }
 
 describe('parseRouteName', () => {
@@ -117,13 +111,14 @@ describe('parseOutboundRoutes', () => {
 
   it('should reject an unexpected shape', () => {
     expect(() => parseOutboundRoutes({})).toThrow()
-    expect(() => parseOutboundRoutes([{ route_id: 'abc', name: 'x', trunks: [] }])).toThrow()
+    expect(() => parseOutboundRoutes([{ id: '1', name: 'x', trunks: [] }])).toThrow()
+    expect(() => parseOutboundRoutes([{ route_id: 1, name: 'x', trunks: [] }])).toThrow()
   })
 })
 
 describe('parseOutboundRouteDefaults', () => {
   it('should list locales, route names and the available trunks', () => {
-    expect(parseOutboundRouteDefaults(DEFAULTS_RESPONSE)).toEqual({
+    expect(parseOutboundRouteDefaults(TEMPLATES_RESPONSE)).toEqual({
       locales: ['en', 'it'],
       routeNamesByLocale: {
         en: ['national_en', 'cellphone_en'],
@@ -133,8 +128,8 @@ describe('parseOutboundRouteDefaults', () => {
     })
   })
 
-  it('should accept the empty array PHP sends when no locale is installed', () => {
-    expect(parseOutboundRouteDefaults([])).toEqual({
+  it('should accept a PBX without templates', () => {
+    expect(parseOutboundRouteDefaults({ templates: [], trunks: [] })).toEqual({
       locales: [],
       routeNamesByLocale: {},
       trunks: [],
@@ -155,91 +150,34 @@ describe('getRoutesLocale', () => {
 
 describe('buildCreateDefaultsRequest', () => {
   it('should create the routes of the locale with every available trunk', () => {
-    const defaults = parseOutboundRouteDefaults(DEFAULTS_RESPONSE)
+    const defaults = parseOutboundRouteDefaults(TEMPLATES_RESPONSE)
 
     expect(buildCreateDefaultsRequest('it', defaults, TRUNKS)).toEqual({
-      it: [
-        { name: 'national_it', trunks: [{ trunkid: 2, name: 'TWT-0212345678' }] },
-        { name: 'cellphone_it', trunks: [{ trunkid: 2, name: 'TWT-0212345678' }] },
-      ],
+      locale: 'it',
+      trunk_ids: [2],
     })
   })
 
   it('should leave out the trunks of the AI agents and the disabled trunks', () => {
-    const toDefaultTrunk = (trunk: { id: number; name: string }) => ({
-      trunkid: trunk.id,
-      name: trunk.name,
-    })
     const defaults = parseOutboundRouteDefaults({
-      it: [
-        {
-          name: 'national_it',
-          trunks: [AGENT, TWT, BACKUP, TIM].map(toDefaultTrunk),
-        },
-      ],
+      templates: [{ locale: 'it', routes: ['national_it'] }],
+      trunks: [AGENT, TWT, BACKUP, TIM],
     })
 
     expect(buildCreateDefaultsRequest('it', defaults, TRUNKS)).toEqual({
-      it: [
-        {
-          name: 'national_it',
-          trunks: [
-            { trunkid: 2, name: 'TWT-0212345678' },
-            { trunkid: 3, name: 'TIM-0114455667' },
-          ],
-        },
-      ],
+      locale: 'it',
+      trunk_ids: [2, 3],
     })
-  })
-
-  it('should build an empty list for an unknown locale', () => {
-    const defaults = parseOutboundRouteDefaults(DEFAULTS_RESPONSE)
-
-    expect(buildCreateDefaultsRequest('pt', defaults, TRUNKS)).toEqual({ pt: [] })
   })
 })
 
-describe('buildUpdateTrunksRequest', () => {
-  const routes = parseOutboundRoutes(ROUTES_RESPONSE)
-
-  it('should send every route in its current order and replace the trunks of one', () => {
-    expect(buildUpdateTrunksRequest(routes, 4, [VODAFONE, TWT])).toEqual({
-      it: [
-        {
-          route_id: 4,
-          name: 'toll_it',
-          trunks: [
-            { trunkid: 5, name: 'Vodafone-0698765432' },
-            { trunkid: 2, name: 'TWT-0212345678' },
-          ],
-        },
-        {
-          route_id: 1,
-          name: 'national_it',
-          trunks: [
-            { trunkid: 2, name: 'TWT-0212345678' },
-            { trunkid: 3, name: 'TIM-0114455667' },
-          ],
-        },
-        { route_id: 9, name: 'Emergency calls', trunks: [{ trunkid: 5, name: '5' }] },
-      ],
-    })
+describe('buildRouteTrunkIds', () => {
+  it('should keep the order of the trunks', () => {
+    expect(buildRouteTrunkIds([VODAFONE, TWT])).toEqual([5, 2])
   })
 
   it('should drop the trunks that do not exist anymore', () => {
-    const request = buildUpdateTrunksRequest(routes, 4, [VODAFONE, TWT], [toTrunk(TWT)])
-
-    expect(request.it.map((route) => route.trunks)).toEqual([
-      [{ trunkid: 2, name: 'TWT-0212345678' }],
-      [{ trunkid: 2, name: 'TWT-0212345678' }],
-      [],
-    ])
-  })
-
-  it('should fall back to a locale key when every route is custom', () => {
-    const custom = routes.filter((route) => route.kind === null)
-
-    expect(Object.keys(buildUpdateTrunksRequest(custom, 9, []))).toEqual(['en'])
+    expect(buildRouteTrunkIds([VODAFONE, TWT], [toTrunk(TWT)])).toEqual([2])
   })
 })
 
@@ -372,5 +310,48 @@ describe('DefaultRoutesSchema', () => {
     expect(result.success).toBe(false)
     expect(result.issues?.[0].message).toBe('routes.country_required')
     expect(v.safeParse(DefaultRoutesSchema, { country: 'it' }).success).toBe(true)
+  })
+})
+
+describe('REST API v2 calls', () => {
+  const envelope = (data: unknown) =>
+    ({ data: { code: 200, message: 'ok', data }, response: new Response() }) as never
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('should replace the trunks of one route, leaving out the deleted trunks', async () => {
+    vi.spyOn(apiV2, 'GET').mockResolvedValue(envelope({ trunks: [] }))
+    const put = vi.spyOn(apiV2, 'PUT').mockResolvedValue(envelope(null))
+
+    await postOutboundRouteTrunks(4, [VODAFONE, TWT])
+    expect(put).toHaveBeenCalledWith('/outbound-routes/{id}/trunks', {
+      params: { path: { id: 4 } },
+      body: { trunk_ids: [] },
+    })
+  })
+
+  it('should report a route deleted in the meantime', async () => {
+    vi.spyOn(apiV2, 'GET').mockResolvedValue(envelope({ trunks: [] }))
+    vi.spyOn(apiV2, 'PUT').mockRejectedValue(
+      new ApiError({
+        status: 404,
+        method: 'PUT',
+        url: '/outbound-routes/4/trunks',
+        body: { code: 404, message: 'outbound route not found', data: { type: 'route_not_found' } },
+      }),
+    )
+
+    const error = await postOutboundRouteTrunks(4, [TWT]).catch((reason: unknown) => reason)
+
+    expect(isOutboundRouteError(error) && error.code).toBe('route_not_found')
+  })
+
+  it('should open the FreePBX session without failing', async () => {
+    const put = vi.spyOn(apiV2, 'PUT').mockRejectedValue(new Error('offline'))
+
+    await expect(refreshFreepbxSession()).resolves.toBeUndefined()
+    expect(put).toHaveBeenCalledWith('/freepbx-session')
   })
 })

@@ -112,6 +112,7 @@ register_shutdown_function(function () use ($sandbox, $lock) {
     rmdir($sandbox);
 });
 require "$sandbox/libCTIProfiles.php";
+require $rest . '/lib/libCTIIntegrations.php';
 $cwd = getcwd();
 chdir(sys_get_temp_dir());
 $level = error_reporting(E_ALL & ~E_WARNING);

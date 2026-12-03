@@ -27,8 +27,6 @@ import { describeIntegrationError } from '@/lib/integrations/errors'
 import {
   emptyParameterizedUrlForm,
   getAvailableProfiles,
-  getProfileName,
-  getRowsSharingUrl,
   PARAMETERIZED_URL_EXAMPLE,
   PARAMETERIZED_URL_MAX_LENGTH,
   PARAMETERIZED_URL_NAME_MAX_LENGTH,
@@ -97,12 +95,6 @@ const placeholdersText = computed(() =>
   new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(PARAMETERIZED_URL_PLACEHOLDERS),
 )
 
-const changedSharingProfiles = computed(() =>
-  getRowsSharingUrl(urls, form.value.url, editing.value)
-    .filter((row) => row.onlyQueues !== form.value.onlyQueues)
-    .map((row) => getProfileName(row.profileId, profiles.value)),
-)
-
 const isDirty = computed(() => JSON.stringify(form.value) !== initialSnapshot.value)
 
 const {
@@ -111,7 +103,7 @@ const {
   reset: saveReset,
   error: saveError,
 } = useMutation({
-  mutation: (urlForm: ParameterizedUrlForm) => saveParameterizedUrl(urlForm, urls, editing.value),
+  mutation: (urlForm: ParameterizedUrlForm) => saveParameterizedUrl(urlForm, editing.value),
   onSuccess(_data, urlForm) {
     const edited = !!editing.value
 
@@ -323,17 +315,6 @@ function save() {
             </NeTooltip>
           </template>
         </NeToggle>
-        <NeInlineNotification
-          v-if="changedSharingProfiles.length > 0"
-          kind="info"
-          :title="t('integrations.param_urls.shared_url')"
-          :description="
-            t('integrations.param_urls.shared_url_description', {
-              setting: t('integrations.param_urls.queue_calls_only'),
-              profiles: changedSharingProfiles.join(', '),
-            })
-          "
-        />
         <NeInlineNotification
           v-if="saveError"
           kind="error"

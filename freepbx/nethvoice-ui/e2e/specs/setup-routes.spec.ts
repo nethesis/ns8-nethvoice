@@ -2,8 +2,29 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockWizardState, REST_V2, test, v2Users, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockWizardState,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+  v2Users,
+  type MockApi,
+} from '../fixtures/mockApi'
+import { v2InboundRoutes, v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
+import { v2Gateways, v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
 import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
+
+const OUTBOUND = `${REST_V2}/outbound-routes`
+const TEMPLATES = `${OUTBOUND}/templates`
+const CREATE_DEFAULTS = `${OUTBOUND}/defaults`
+const ROUTE_TRUNKS = `${OUTBOUND}/:id/trunks`
+const INBOUND = `${REST_V2}/inbound-routes`
+const LANGUAGE = `${REST_V2}/settings/language`
+const PLAN = `${REST_V2}/visual-plan`
+const CHANGES = `${PLAN}/changes`
+const LAYOUT = `${PLAN}/layout`
 
 const TWT = { trunkid: 2, name: 'TWT-0212345678' }
 const VODAFONE = { trunkid: 5, name: 'Vodafone-0698765432' }
@@ -50,10 +71,10 @@ const INBOUND_ROUTES = {
 
 const mockSummary = (mockApi: MockApi) =>
   mockApi
-    .on('GET', '/freepbx/rest/settings/languages', { json: { it: { default: true } } })
+    .on('GET', LANGUAGE, v2PbxLanguage({ it: { default: true } }))
     .on('GET', `${REST_V2}/users`, v2Users([]))
-    .on('GET', '/freepbx/rest/trunks', { json: [] })
-    .on('GET', '/freepbx/rest/devices/gateways/list/all', { json: [] })
+    .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+    .on('GET', `${REST_V2}/gateways`, v2Gateways([]))
 
 const setCountry = (page: Page, country: string) =>
   page.addInitScript((value) => localStorage.setItem('nethvoiceSetupCountry', value), country)
@@ -63,13 +84,12 @@ test.describe('setup wizard: inbound routes', () => {
     void signedIn
     mockWizardState(mockApi, 4)
     mockApi
-      .on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
-      .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', { json: ['it'] })
-      .on('GET', '/freepbx/rest/settings/languages', { json: { it: { default: true } } })
-      .on('GET', '/freepbx/rest/outboundroutes', { json: ROUTES })
-      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: DEFAULTS })
-      .on('GET', '/freepbx/rest/trunks', { json: [] })
-      .on('GET', '/freepbx/rest/providers', { json: [] })
+      .on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
+      .on('GET', LANGUAGE, v2PbxLanguage({ it: { default: true } }))
+      .on('GET', OUTBOUND, v2OutboundRoutes(ROUTES))
+      .on('GET', TEMPLATES, v2OutboundRouteTemplates(DEFAULTS))
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
   })
 
   test('lists the inbound routes and moves to the outbound routes', async ({ page, mockApi }) => {
@@ -150,7 +170,7 @@ test.describe('setup wizard: inbound routes', () => {
   })
 
   test('shows an empty state when there are no inbound routes', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, v2InboundRoutes({ destinations: {}, routes: [] }))
 
     await page.goto('./setup/inbound-routes')
 
@@ -181,9 +201,9 @@ test.describe('setup wizard: inbound routes', () => {
   })
 })
 
-const REST = '/freepbx/rest'
+type InboundRoute = { extension: string; cidnum: string; description: string; destination: string }
 
-const MAIN_NUMBER = {
+const MAIN_NUMBER: InboundRoute = {
   extension: '0721405516',
   cidnum: '',
   description: 'Main number',
@@ -217,18 +237,16 @@ const editNameOfMainMenu = async (page: Page, name: string) => {
 }
 
 test.describe('setup wizard: inbound route editor', () => {
-  let inboundRoutes: unknown[]
+  let inboundRoutes: InboundRoute[]
 
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     inboundRoutes = [MAIN_NUMBER]
     mockWizardState(mockApi, 4)
     mockApi
-      .on('GET', `${REST}/inboundroutes`, () => ({
-        json: { destinations: {}, routes: inboundRoutes },
-      }))
-      .on('GET', `${REST}/visualplan`, { json: VISUAL_PLAN })
-      .on('POST', `${REST}/visualplan/layout`, { status: 204 })
+      .on('GET', INBOUND, () => v2InboundRoutes({ destinations: {}, routes: inboundRoutes }))
+      .on('GET', PLAN, v2({ visual_plan: VISUAL_PLAN }))
+      .on('PUT', LAYOUT, v2())
   })
 
   test('creates a route full screen over the wizard and comes back to the updated list', async ({
@@ -236,9 +254,9 @@ test.describe('setup wizard: inbound route editor', () => {
     mockApi,
   }) => {
     inboundRoutes = []
-    mockApi.on('POST', `${REST}/visualplan`, () => {
+    mockApi.on('POST', CHANGES, () => {
       inboundRoutes = [{ ...MAIN_NUMBER, extension: '0721999', description: 'Holiday line' }]
-      return { json: { refs: { 'new-1': '0721999/' } } }
+      return v2({ refs: { 'new-1': '0721999/' } })
     })
     await page.goto('./setup/inbound-routes')
     await recordEditorTransition(page)
@@ -280,9 +298,9 @@ test.describe('setup wizard: inbound route editor', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', `${REST}/visualplan`, () => {
+    mockApi.on('POST', CHANGES, () => {
       inboundRoutes = [{ ...MAIN_NUMBER, description: 'Main line' }]
-      return { json: { refs: { '4': '4' } } }
+      return v2({ refs: { '4': '4' } })
     })
     await page.goto('./setup/inbound-routes')
 
@@ -295,14 +313,14 @@ test.describe('setup wizard: inbound route editor', () => {
     ).toHaveText(['Setup wizard', 'Inbound routes', 'Main number'])
     await editNameOfMainMenu(page, 'Main menu 2')
     await expect(page.getByText('Unsaved changes')).toHaveCount(0)
-    const listCalls = mockApi.callsTo('GET', `${REST}/inboundroutes`).length
+    const listCalls = mockApi.callsTo('GET', INBOUND).length
     await editor.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Inbound route updated')).toBeVisible()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
     await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText('Main line')
-    expect(mockApi.callsTo('GET', `${REST}/inboundroutes`).length).toBeGreaterThan(listCalls)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(1)
+    expect(mockApi.callsTo('GET', INBOUND).length).toBeGreaterThan(listCalls)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(1)
   })
 
   test('goes back to the step without changes when saving an unchanged route', async ({
@@ -318,7 +336,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
     await page.waitForTimeout(700)
     expect(await page.getByText('Inbound route updated').count()).toBe(0)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('goes back to the step with Escape once nothing is selected', async ({ page }) => {
@@ -358,7 +376,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await page.keyboard.press('Escape')
     await expect(modal).toHaveCount(0)
     await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('opens with the whole flow in view on a laptop screen', async ({ page }) => {
@@ -407,7 +425,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
     await expect(editor).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Edit route Main number/ })).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('keeps the editor on the inbound routes step after a reload', async ({ page }) => {
@@ -432,8 +450,8 @@ test.describe('setup wizard: inbound route editor', () => {
   }) => {
     mockWizardState(mockApi, 2)
     mockApi
-      .on('GET', `${REST}/trunks`, { json: [] })
-      .on('GET', `${REST}/providers`, { json: [] })
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
       .allowUnmockedCalls()
 
     await page.goto('./setup/inbound-routes/editor')
@@ -461,7 +479,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Discard changes' })).toHaveCount(0)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('opens and closes the editor without animation when motion is reduced', async ({ page }) => {
@@ -486,13 +504,13 @@ test.describe('setup wizard: outbound routes', () => {
     void signedIn
     mockWizardState(mockApi, 5)
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', { json: ROUTES })
-      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: DEFAULTS })
-      .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', { json: ['it', 'en'] })
-      .on('GET', '/freepbx/rest/settings/languages', { json: { it: { default: true } } })
-      .on('POST', '/freepbx/rest/outboundroutes', { status: 200 })
-      .on('GET', '/freepbx/rest/trunks', { json: TRUNKS })
-      .on('GET', '/freepbx/rest/providers', { json: [] })
+      .on('GET', OUTBOUND, v2OutboundRoutes(ROUTES))
+      .on('GET', TEMPLATES, v2OutboundRouteTemplates(DEFAULTS))
+      .on('GET', LANGUAGE, v2PbxLanguage({ it: { default: true } }))
+      .on('POST', CREATE_DEFAULTS, v2({ names: [] }, 201))
+      .on('PUT', ROUTE_TRUNKS, v2())
+      .on('GET', `${REST_V2}/trunks`, v2Trunks(TRUNKS))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
   })
 
   test('creates the default routes only when the admin asks for them', async ({
@@ -502,10 +520,10 @@ test.describe('setup wizard: outbound routes', () => {
     let created = false
 
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', () => ({ json: created ? ROUTES : [] }))
-      .on('POST', '/freepbx/rest/outboundroutes', () => {
+      .on('GET', OUTBOUND, () => v2OutboundRoutes(created ? ROUTES : []))
+      .on('POST', CREATE_DEFAULTS, () => {
         created = true
-        return { status: 200 }
+        return v2({ names: KINDS.map((kind) => `${kind}_it`) }, 201)
       })
     await setCountry(page, 'it')
 
@@ -514,7 +532,7 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(page.getByText('No outbound routes')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
     await expect(page.locator('main button.bg-primary-700')).toHaveText(['Next'])
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
 
     await page.getByRole('button', { name: 'Create default routes' }).click()
     const modal = page.getByRole('dialog', { name: 'Create default routes' })
@@ -522,9 +540,10 @@ test.describe('setup wizard: outbound routes', () => {
     await modal.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByText('Calls within the country')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(1)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')[0].body).toEqual({
-      it: KINDS.map((kind) => ({ name: `${kind}_it`, trunks: [TWT, VODAFONE] })),
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)[0].body).toEqual({
+      locale: 'it',
+      trunk_ids: [TWT.trunkid, VODAFONE.trunkid],
     })
   })
 
@@ -533,7 +552,7 @@ test.describe('setup wizard: outbound routes', () => {
     mockApi,
   }) => {
     mockApi.allowUnmockedCalls()
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+    mockApi.on('GET', OUTBOUND, v2OutboundRoutes([]))
     await setCountry(page, 'it')
     await page.goto('./setup/outbound-routes')
 
@@ -545,13 +564,13 @@ test.describe('setup wizard: outbound routes', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
   })
 
   test('moves on without routes when the admin does not create them', async ({ page, mockApi }) => {
     await setCountry(page, 'it')
-    mockSummary(mockApi).on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+    mockSummary(mockApi).on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
+    mockApi.on('GET', OUTBOUND, v2OutboundRoutes([]))
 
     await page.goto('./setup/outbound-routes')
 
@@ -559,12 +578,12 @@ test.describe('setup wizard: outbound routes', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
   })
 
   test('keeps the existing routes', async ({ page, mockApi }) => {
     await setCountry(page, 'en')
-    mockSummary(mockApi).on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+    mockSummary(mockApi).on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
 
     await page.goto('./setup/outbound-routes')
 
@@ -576,7 +595,7 @@ test.describe('setup wizard: outbound routes', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
     expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
       step: 12,
       status: 'true',
@@ -587,7 +606,7 @@ test.describe('setup wizard: outbound routes', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+    mockApi.on('GET', OUTBOUND, v2OutboundRoutes([]))
 
     await page.goto('./setup/outbound-routes')
 
@@ -596,14 +615,14 @@ test.describe('setup wizard: outbound routes', () => {
 
     const modal = page.getByRole('dialog', { name: 'Create default routes' })
     await expect(modal.getByRole('combobox', { name: 'PBX country' })).toHaveValue('Italy')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
     expect(await page.evaluate(() => localStorage.getItem('nethvoiceSetupCountry'))).toBe('it')
   })
 
   test('reports a failure to create the default routes', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', { json: [] })
-      .on('POST', '/freepbx/rest/outboundroutes', { status: 500, json: 'An error occurred' })
+      .on('GET', OUTBOUND, v2OutboundRoutes([]))
+      .on('POST', CREATE_DEFAULTS, v2Error(500, 'internal_error'))
     await setCountry(page, 'it')
 
     await page.goto('./setup/outbound-routes')
@@ -612,15 +631,13 @@ test.describe('setup wizard: outbound routes', () => {
     await modal.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(modal.getByText('Cannot create default outbound routes')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(1)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(1)
   })
 
   test('tells that outbound calls need a VoIP trunk', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/trunks', { json: [] })
-      .on('GET', '/freepbx/rest/outboundroutes', {
-        json: ROUTES.map((route) => ({ ...route, trunks: [] })),
-      })
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', OUTBOUND, v2OutboundRoutes(ROUTES.map((route) => ({ ...route, trunks: [] }))))
     await setCountry(page, 'it')
     await page.goto('./setup/outbound-routes')
 
@@ -660,11 +677,9 @@ test.describe('setup wizard: outbound routes', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Outbound route National has been updated.')).toBeVisible()
-    const body = mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')[0].body as Record<
-      string,
-      { route_id: number; trunks: unknown[] }[]
-    >
-    expect(body.it[0].trunks).toEqual([VODAFONE, TWT])
+    const [call] = mockApi.callsTo('PUT', ROUTE_TRUNKS)
+    expect(call.path).toBe(`${OUTBOUND}/1/trunks`)
+    expect(call.body).toEqual({ trunk_ids: [VODAFONE.trunkid, TWT.trunkid] })
   })
 
   test('edits the trunks of a route from the wizard', async ({ page, mockApi }) => {
@@ -683,14 +698,11 @@ test.describe('setup wizard: outbound routes', () => {
 
     await drawer.getByRole('button', { name: 'Remove TWT-0212345678' }).click()
     await drawer.getByRole('button', { name: 'Save' }).click()
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/outboundroutes').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('PUT', ROUTE_TRUNKS).length).toBe(1)
     await expect(drawer).toBeHidden()
 
-    const body = mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')[0].body as Record<
-      string,
-      { route_id: number; trunks: unknown[] }[]
-    >
-    expect(body.it.map((route) => route.route_id)).toEqual([1, 2, 3, 4])
-    expect(body.it[2].trunks).toEqual([VODAFONE])
+    const [call] = mockApi.callsTo('PUT', ROUTE_TRUNKS)
+    expect(call.path).toBe(`${OUTBOUND}/3/trunks`)
+    expect(call.body).toEqual({ trunk_ids: [VODAFONE.trunkid] })
   })
 })

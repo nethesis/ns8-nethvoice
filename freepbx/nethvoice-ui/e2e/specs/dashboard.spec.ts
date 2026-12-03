@@ -2,7 +2,33 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Locator, Page } from '@playwright/test'
-import { expect, mockPermissions, test, type MockApi, type MockRequest } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+  type MockApi,
+  type MockRequest,
+} from '../fixtures/mockApi'
+import {
+  asV2,
+  DASHBOARD_CALLS,
+  DASHBOARD_COUNTERS,
+  DASHBOARD_PHONES,
+  DASHBOARD_SYSTEM,
+  GROUPS,
+  LIVE_EXTENSIONS,
+  LIVE_TRUNKS,
+  LIVE_USERS,
+  USER_LIMITS,
+  v2Counters,
+  v2Groups,
+  v2UserLimits,
+} from './dashboard-data'
+import { v2InboundRoutes } from './routes-data'
+import { v2Trunks } from './trunks-data'
 
 const extension = (exten: string, name: string, status: string, conversations = {}) => ({
   exten,
@@ -14,7 +40,7 @@ const extension = (exten: string, name: string, status: string, conversations = 
 const ctiUser = (mainPresence: string, extensions: { id: string; type: string }[]) => ({
   name: 'Anna Miller',
   username: 'a.miller',
-  mainPresence,
+  main_presence: mainPresence,
   endpoints: { mainextension: [], extension: extensions },
 })
 
@@ -22,25 +48,25 @@ const EXTENSIONS = {
   '300': extension('300', 'Anna Miller', 'busy', {
     c1: {
       id: 'PJSIP/300-01>PJSIP/301-02',
-      linkedId: '1700000000.1',
+      linked_id: '1700000000.1',
       duration: 65,
       direction: 'out',
-      throughTrunk: false,
-      throughQueue: false,
-      counterpartNum: '301',
-      counterpartName: 'Bob Smith',
+      through_trunk: false,
+      through_queue: false,
+      counterpart_num: '301',
+      counterpart_name: 'Bob Smith',
     },
   }),
   '301': extension('301', 'Bob Smith', 'busy', {
     c2: {
       id: 'PJSIP/301-02>PJSIP/300-01',
-      linkedId: '1700000000.1',
+      linked_id: '1700000000.1',
       duration: 64,
       direction: 'in',
-      throughTrunk: false,
-      throughQueue: false,
-      counterpartNum: '300',
-      counterpartName: 'Anna Miller',
+      through_trunk: false,
+      through_queue: false,
+      counterpart_num: '300',
+      counterpart_name: 'Anna Miller',
     },
   }),
   '302': extension('302', 'Carla Rossi', 'online'),
@@ -59,11 +85,11 @@ const TRUNKS = {
         id: 'PJSIP/Provider-03>PJSIP/302-04',
         duration: 723,
         direction: 'in',
-        internalNum: '302',
-        internalName: 'Carla Rossi',
-        externalNum: '0612345678',
-        externalName: '',
-        throughQueue: true,
+        internal_num: '302',
+        internal_name: 'Carla Rossi',
+        external_num: '0612345678',
+        external_name: '',
+        through_queue: true,
       },
     },
   },
@@ -125,7 +151,6 @@ const callsHistory = (range: string, historyStart: number | null = LAST_HOUR - 4
 
   return {
     range,
-    source: 'cdr',
     history_start: historyStart,
     series: Array.from({ length: hours }, (_, index) => {
       const time = LAST_HOUR - (hours - 1 - index) * HOUR
@@ -169,35 +194,30 @@ const SYSTEM = {
   memory_used_percent: 38.2,
 }
 
+const COUNTERS = v2Counters({ users: 5, trunks: 1, inboundRoutes: 6, outboundRoutes: 7 })
+
 const mockDashboard = (mockApi: MockApi) =>
   mockApi
-    .on('GET', '/freepbx/rest/users/count', { json: 5 })
-    .on('GET', '/freepbx/rest/cti/groups', {
-      json: [
+    .on('GET', DASHBOARD_COUNTERS, COUNTERS)
+    .on(
+      'GET',
+      GROUPS,
+      v2Groups([
         { id: 1, name: 'Sales' },
         { id: 2, name: 'Support' },
-      ],
-    })
-    .on('GET', '/freepbx/rest/trunks/count', { json: 1 })
-    .on('GET', '/freepbx/rest/trunks', { json: FREEPBX_TRUNKS })
-    .on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
-    .on('GET', '/freepbx/rest/inboundroutes/count', { json: 6 })
-    .on('GET', '/freepbx/rest/outboundroutes/count', { json: 7 })
-    .on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 5, limit: false, configurable: false },
-    })
-    .on('GET', '/freepbx/rest/dashboard/live/extensions', { json: EXTENSIONS })
-    .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: TRUNKS })
-    .on('GET', '/freepbx/rest/dashboard/live/users', { json: USERS })
-    .on('GET', '/freepbx/rest/dashboard/calls', callsResponse())
-    .on('GET', '/freepbx/rest/dashboard/system', { json: SYSTEM })
-    .on('GET', '/freepbx/rest/dashboard/phones', { json: PHONE_STATUS })
+      ]),
+    )
+    .on('GET', `${REST_V2}/trunks`, v2Trunks(FREEPBX_TRUNKS))
+    .on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes(INBOUND_ROUTES))
+    .on('GET', USER_LIMITS, v2UserLimits(5, null))
+    .on('GET', LIVE_EXTENSIONS, asV2('extensions', { json: EXTENSIONS }))
+    .on('GET', LIVE_TRUNKS, asV2('trunks', { json: TRUNKS }))
+    .on('GET', LIVE_USERS, asV2('users', { json: USERS }))
+    .on('GET', DASHBOARD_CALLS, asV2('calls', callsResponse()))
+    .on('GET', DASHBOARD_SYSTEM, asV2('system', { json: SYSTEM }))
+    .on('GET', DASHBOARD_PHONES, asV2('phones', { json: PHONE_STATUS }))
 
-const LIVE_PATHS = [
-  '/freepbx/rest/dashboard/live/extensions',
-  '/freepbx/rest/dashboard/live/trunks',
-  '/freepbx/rest/dashboard/live/users',
-]
+const LIVE_PATHS = [LIVE_EXTENSIONS, LIVE_TRUNKS, LIVE_USERS]
 
 const counterValue = (page: import('@playwright/test').Page, id: string) =>
   page.getByTestId(`counter-${id}`).getByTestId('counter-value')
@@ -318,7 +338,7 @@ test.describe('dashboard', () => {
     await expect(
       page.getByTestId('phone-status-card').getByTestId('breakdown-provisioned'),
     ).toHaveText('116')
-    expect(mockApi.callsTo('GET', '/freepbx/rest/dashboard/phones')).toHaveLength(1)
+    expect(mockApi.callsTo('GET', DASHBOARD_PHONES)).toHaveLength(1)
 
     await expect(page.getByTestId('subscription-plan')).toHaveText('Enterprise')
     await expect(page.getByTestId('extensions-usage')).toHaveCount(0)
@@ -442,7 +462,11 @@ test.describe('dashboard', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/users/count', { json: 12345 })
+    mockApi.on(
+      'GET',
+      DASHBOARD_COUNTERS,
+      v2Counters({ users: 12345, trunks: 1, inboundRoutes: 6, outboundRoutes: 7 }),
+    )
     await page.goto('./dashboard')
 
     const card = page.getByTestId('counter-users')
@@ -497,16 +521,22 @@ test.describe('dashboard', () => {
     const names = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7']
 
     mockApi
-      .on('GET', '/freepbx/rest/trunks', {
-        json: names.map((name, index) => ({
-          trunkid: index + 1,
-          tech: 'pjsip',
-          name,
-          disabled: 'off',
-        })),
-      })
-      .on('GET', '/freepbx/rest/inboundroutes', {
-        json: {
+      .on(
+        'GET',
+        `${REST_V2}/trunks`,
+        v2Trunks(
+          names.map((name, index) => ({
+            trunkid: index + 1,
+            tech: 'pjsip',
+            name,
+            disabled: 'off',
+          })),
+        ),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/inbound-routes`,
+        v2InboundRoutes({
           destinations: INBOUND_ROUTES.destinations,
           routes: Array.from({ length: 6 }, (_, index) => ({
             extension: `061234560${index}`,
@@ -514,8 +544,8 @@ test.describe('dashboard', () => {
             description: `Route ${index}`,
             destination: 'ext-queues,400,1',
           })),
-        },
-      })
+        }),
+      )
 
     await page.goto('./dashboard')
 
@@ -547,20 +577,22 @@ test.describe('dashboard', () => {
           id: `PJSIP/Provider-1${index}>PJSIP/31${index}-2${index}`,
           duration: 700 - index * 10,
           direction: 'in',
-          internalNum: `31${index}`,
-          internalName: `Agent ${index}`,
-          externalNum: `061234500${index}`,
-          externalName: '',
-          throughQueue: false,
+          internal_num: `31${index}`,
+          internal_name: `Agent ${index}`,
+          external_num: `061234500${index}`,
+          external_name: '',
+          through_queue: false,
         },
       ]),
     )
 
-    mockApi
-      .on('GET', '/freepbx/rest/dashboard/live/extensions', { json: {} })
-      .on('GET', '/freepbx/rest/dashboard/live/trunks', {
+    mockApi.on('GET', LIVE_EXTENSIONS, asV2('extensions', { json: {} })).on(
+      'GET',
+      LIVE_TRUNKS,
+      asV2('trunks', {
         json: { Provider: { ...TRUNKS.Provider, conversations } },
-      })
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -578,26 +610,35 @@ test.describe('dashboard', () => {
 
   test('puts an offline provider before the trunk registration', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/trunks', {
-        json: [...FREEPBX_TRUNKS, { trunkid: 3, tech: 'pjsip', name: 'Fallback', disabled: 'off' }],
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/trunks', {
-        json: {
-          Provider: { ...TRUNKS.Provider, status: 'offline' },
-          Backup: {
-            name: 'Backup',
-            status: 'online',
-            registration: 'unregistered',
-            conversations: {},
+      .on(
+        'GET',
+        `${REST_V2}/trunks`,
+        v2Trunks([
+          ...FREEPBX_TRUNKS,
+          { trunkid: 3, tech: 'pjsip', name: 'Fallback', disabled: 'off' },
+        ]),
+      )
+      .on(
+        'GET',
+        LIVE_TRUNKS,
+        asV2('trunks', {
+          json: {
+            Provider: { ...TRUNKS.Provider, status: 'offline' },
+            Backup: {
+              name: 'Backup',
+              status: 'online',
+              registration: 'unregistered',
+              conversations: {},
+            },
+            Fallback: {
+              name: 'Fallback',
+              status: 'online',
+              registration: 'rejected',
+              conversations: {},
+            },
           },
-          Fallback: {
-            name: 'Fallback',
-            status: 'online',
-            registration: 'rejected',
-            conversations: {},
-          },
-        },
-      })
+        }),
+      )
 
     await page.goto('./dashboard')
 
@@ -608,9 +649,11 @@ test.describe('dashboard', () => {
   })
 
   test('shows the disabled trunks after the active ones', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/trunks', {
-      json: [{ trunkid: 3, tech: 'pjsip', name: 'Archive', disabled: 'on' }, ...FREEPBX_TRUNKS],
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/trunks`,
+      v2Trunks([{ trunkid: 3, tech: 'pjsip', name: 'Archive', disabled: 'on' }, ...FREEPBX_TRUNKS]),
+    )
 
     await page.goto('./dashboard')
 
@@ -625,15 +668,17 @@ test.describe('dashboard', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', {
-      json: {
+    mockApi.on(
+      'GET',
+      `${REST_V2}/inbound-routes`,
+      v2InboundRoutes({
         destinations: INBOUND_ROUTES.destinations,
         routes: [
           { extension: '', cidnum: '', description: 'Any', destination: 'ext-queues,400,1' },
           { extension: '0698765432', cidnum: '', description: 'Old', destination: 'ivr-99,s,1' },
         ],
-      },
-    })
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -654,8 +699,8 @@ test.describe('dashboard', () => {
     await expect(trunkRows).toHaveCount(2)
 
     mockApi
-      .on('GET', '/freepbx/rest/trunks', { status: 500, json: 'An error occurred' })
-      .on('GET', '/freepbx/rest/inboundroutes', { status: 500, json: 'An error occurred' })
+      .on('GET', `${REST_V2}/trunks`, v2Error(500, 'internal_error'))
+      .on('GET', `${REST_V2}/inbound-routes`, v2Error(500, 'internal_error'))
     await page.clock.runFor(61000)
 
     const trunksCard = page.getByTestId('trunks-card')
@@ -672,8 +717,8 @@ test.describe('dashboard', () => {
 
   test('shows empty states without trunks and inbound routes', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/trunks', { json: [] })
-      .on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: [], routes: [] } })
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes({ destinations: [], routes: [] }))
 
     await page.goto('./dashboard')
 
@@ -684,10 +729,14 @@ test.describe('dashboard', () => {
   test('sends the administrator credentials to the live data routes', async ({ page, mockApi }) => {
     let headers: Record<string, string> = {}
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/trunks', (request) => {
-      headers = request.headers
-      return { json: TRUNKS }
-    })
+    mockApi.on(
+      'GET',
+      LIVE_TRUNKS,
+      asV2('trunks', (request) => {
+        headers = request.headers
+        return { json: TRUNKS }
+      }),
+    )
 
     await page.goto('./dashboard')
     await expect(counterValue(page, 'callsInProgress')).toHaveText('2')
@@ -697,9 +746,7 @@ test.describe('dashboard', () => {
   })
 
   test('shows the community limit', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 4, limit: 8, configurable: 4 },
-    })
+    mockApi.on('GET', USER_LIMITS, v2UserLimits(4, 8))
 
     await page.goto('./dashboard')
 
@@ -716,16 +763,14 @@ test.describe('dashboard', () => {
     await expect(counterValue(page, 'outboundRoutes')).toHaveText('7')
     await expect(page.getByTestId('dashboard-cards')).toHaveCount(0)
     await expect(page.getByTestId('drag-handle')).toHaveCount(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/dashboard/calls')).toHaveLength(0)
+    expect(mockApi.callsTo('GET', DASHBOARD_CALLS)).toHaveLength(0)
     await expect(page.getByTestId('phone-status-card')).toHaveCount(0)
   })
 
   test('does not report the live users on Community', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/mainextensions/userlimits', {
-        json: { configured: 4, limit: 8, configurable: 4 },
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/users', { status: 500, json: { message: 'busy' } })
+      .on('GET', USER_LIMITS, v2UserLimits(4, 8))
+      .on('GET', LIVE_USERS, asV2('users', { status: 500, json: { message: 'busy' } }))
 
     await page.goto('./dashboard')
 
@@ -737,10 +782,14 @@ test.describe('dashboard', () => {
     let fail = true
     const respond = callsResponse()
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/calls', (request) =>
-      fail && !request.query.has('range')
-        ? { status: 500, json: 'An error occurred' }
-        : respond(request),
+    mockApi.on(
+      'GET',
+      DASHBOARD_CALLS,
+      asV2('calls', (request) =>
+        fail && !request.query.has('range')
+          ? { status: 500, json: 'An error occurred' }
+          : respond(request),
+      ),
     )
 
     await page.goto('./dashboard')
@@ -763,10 +812,14 @@ test.describe('dashboard', () => {
     let fail = true
     const respond = callsResponse()
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/calls', (request) =>
-      fail && request.query.has('range')
-        ? { status: 500, json: 'Prometheus query failed' }
-        : respond(request),
+    mockApi.on(
+      'GET',
+      DASHBOARD_CALLS,
+      asV2('calls', (request) =>
+        fail && request.query.has('range')
+          ? { status: 500, json: 'Prometheus query failed' }
+          : respond(request),
+      ),
     )
 
     await page.goto('./dashboard')
@@ -790,8 +843,12 @@ test.describe('dashboard', () => {
   test('reports the phone status when it cannot be loaded', async ({ page, mockApi }) => {
     let fail = true
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/phones', () =>
-      fail ? { status: 500, json: 'An error occurred' } : { json: PHONE_STATUS },
+    mockApi.on(
+      'GET',
+      DASHBOARD_PHONES,
+      asV2('phones', () =>
+        fail ? { status: 500, json: 'An error occurred' } : { json: PHONE_STATUS },
+      ),
     )
 
     await page.goto('./dashboard')
@@ -816,9 +873,13 @@ test.describe('dashboard', () => {
   })
 
   test('replaces the phone status chart with a text without phones', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/dashboard/phones', {
-      json: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
-    })
+    mockApi.on(
+      'GET',
+      DASHBOARD_PHONES,
+      asV2('phones', {
+        json: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -831,8 +892,10 @@ test.describe('dashboard', () => {
   test('reports the system information when it cannot be loaded', async ({ page, mockApi }) => {
     let fail = true
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/system', () =>
-      fail ? { status: 500, json: 'An error occurred' } : { json: SYSTEM },
+    mockApi.on(
+      'GET',
+      DASHBOARD_SYSTEM,
+      asV2('system', () => (fail ? { status: 500, json: 'An error occurred' } : { json: SYSTEM })),
     )
 
     await page.goto('./dashboard')
@@ -842,24 +905,23 @@ test.describe('dashboard', () => {
     await expect(page.getByTestId('system-hostname')).toBeVisible()
     await expect(page.getByTestId('subscription-plan')).toHaveText('Enterprise')
 
-    const subscriptionCalls = mockApi.callsTo(
-      'GET',
-      '/freepbx/rest/mainextensions/userlimits',
-    ).length
+    const subscriptionCalls = mockApi.callsTo('GET', USER_LIMITS).length
     fail = false
     await page.getByRole('button', { name: 'Retry' }).click()
 
     await expect(page.getByTestId('system-uptime')).toHaveText('14 days 6 hours 12 minutes')
     await expect(page.getByText('Cannot retrieve system information')).toHaveCount(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/mainextensions/userlimits')).toHaveLength(
-      subscriptionCalls,
-    )
+    expect(mockApi.callsTo('GET', USER_LIMITS)).toHaveLength(subscriptionCalls)
   })
 
   test('shows a short uptime and hides an unknown release', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/dashboard/system', {
-      json: { ...SYSTEM, release: null, uptime_seconds: 3600 + 59, memory_used_percent: 100 },
-    })
+    mockApi.on(
+      'GET',
+      DASHBOARD_SYSTEM,
+      asV2('system', {
+        json: { ...SYSTEM, release: null, uptime_seconds: 3600 + 59, memory_used_percent: 100 },
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -871,11 +933,14 @@ test.describe('dashboard', () => {
   test('explains the hourly chart without calls in the period', async ({ page, mockApi }) => {
     mockApi.on(
       'GET',
-      '/freepbx/rest/dashboard/calls',
-      callsResponse((range) => ({
-        ...callsHistory(range),
-        series: callsHistory(range).series.map((point) => ({ ...point, calls: 0 })),
-      })),
+      DASHBOARD_CALLS,
+      asV2(
+        'calls',
+        callsResponse((range) => ({
+          ...callsHistory(range),
+          series: callsHistory(range).series.map((point) => ({ ...point, calls: 0 })),
+        })),
+      ),
     )
 
     await page.goto('./dashboard')
@@ -886,7 +951,7 @@ test.describe('dashboard', () => {
 
   test('always requests the last 15 days and shows the saved period', async ({ page, mockApi }) => {
     const ranges: string[] = []
-    mockApi.on('GET', '/freepbx/rest/dashboard/calls', callsResponse(callsHistory, ranges))
+    mockApi.on('GET', DASHBOARD_CALLS, asV2('calls', callsResponse(callsHistory, ranges)))
     await page.addInitScript(() =>
       localStorage.setItem('preferences-admin', JSON.stringify({ dashboardCallsRange: '24h' })),
     )
@@ -905,7 +970,7 @@ test.describe('dashboard', () => {
 
   test('chooses the period with the keyboard and remembers it', async ({ page, mockApi }) => {
     const ranges: string[] = []
-    mockApi.on('GET', '/freepbx/rest/dashboard/calls', callsResponse(callsHistory, ranges))
+    mockApi.on('GET', DASHBOARD_CALLS, asV2('calls', callsResponse(callsHistory, ranges)))
     await page.goto('./dashboard')
 
     const card = page.getByTestId('hourly-calls-card')
@@ -1221,7 +1286,7 @@ test.describe('dashboard', () => {
     }
     await expect(visiblePeriod).toHaveText(period('Nov 10, 01:00', 'Nov 11, 22:00'))
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/calls', callsResponse(shiftedBy(1), ranges))
+    mockApi.on('GET', DASHBOARD_CALLS, asV2('calls', callsResponse(shiftedBy(1), ranges)))
     await page.clock.runFor(6 * 60 * 1000)
 
     await expect.poll(() => ranges).toEqual(['15d'])
@@ -1235,7 +1300,7 @@ test.describe('dashboard', () => {
       await page.keyboard.press('+')
     }
     await expect(visiblePeriod).toHaveCount(1)
-    mockApi.on('GET', '/freepbx/rest/dashboard/calls', callsResponse(shiftedBy(216), ranges))
+    mockApi.on('GET', DASHBOARD_CALLS, asV2('calls', callsResponse(shiftedBy(216), ranges)))
     await page.clock.runFor(6 * 60 * 1000)
 
     await expect.poll(() => ranges).toEqual(['15d', '15d'])
@@ -1276,8 +1341,11 @@ test.describe('dashboard', () => {
   test('explains that no calls have been recorded yet', async ({ page, mockApi }) => {
     mockApi.on(
       'GET',
-      '/freepbx/rest/dashboard/calls',
-      callsResponse((range) => callsHistory(range, null)),
+      DASHBOARD_CALLS,
+      asV2(
+        'calls',
+        callsResponse((range) => callsHistory(range, null)),
+      ),
     )
 
     await page.goto('./dashboard')
@@ -1291,8 +1359,11 @@ test.describe('dashboard', () => {
   test('shows when a partial history starts', async ({ page, mockApi }) => {
     mockApi.on(
       'GET',
-      '/freepbx/rest/dashboard/calls',
-      callsResponse((range) => callsHistory(range, LAST_HOUR - 9 * HOUR)),
+      DASHBOARD_CALLS,
+      asV2(
+        'calls',
+        callsResponse((range) => callsHistory(range, LAST_HOUR - 9 * HOUR)),
+      ),
     )
 
     await page.goto('./dashboard')
@@ -1546,9 +1617,7 @@ test.describe('dashboard', () => {
   })
 
   test('warns when the community limit is exceeded', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 10, limit: 8, configurable: 0 },
-    })
+    mockApi.on('GET', USER_LIMITS, v2UserLimits(10, 8))
 
     await page.goto('./dashboard')
 
@@ -1561,10 +1630,14 @@ test.describe('dashboard', () => {
 
   test('shows an empty state when no call is in progress', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-        json: { '300': extension('300', 'Anna Miller', 'online') },
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: {} })
+      .on(
+        'GET',
+        LIVE_EXTENSIONS,
+        asV2('extensions', {
+          json: { '300': extension('300', 'Anna Miller', 'online') },
+        }),
+      )
+      .on('GET', LIVE_TRUNKS, asV2('trunks', { json: {} }))
 
     await page.goto('./dashboard')
 
@@ -1576,8 +1649,12 @@ test.describe('dashboard', () => {
   test('reports a live data error and retries', async ({ page, mockApi }) => {
     let fail = true
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/trunks', () =>
-      fail ? { status: 500, json: { message: 'astproxy not ready' } } : { json: TRUNKS },
+    mockApi.on(
+      'GET',
+      LIVE_TRUNKS,
+      asV2('trunks', () =>
+        fail ? { status: 500, json: { message: 'astproxy not ready' } } : { json: TRUNKS },
+      ),
     )
 
     await page.goto('./dashboard')
@@ -1606,35 +1683,36 @@ test.describe('dashboard', () => {
   test('reports a counter error and retries', async ({ page, mockApi }) => {
     let fail = true
 
-    mockApi.on('GET', '/freepbx/rest/trunks/count', () =>
-      fail ? { status: 500, json: 'An error occurred' } : { json: 1 },
+    mockApi.on('GET', GROUPS, () =>
+      fail ? v2Error(500, 'internal_error') : v2Groups([{ id: 1, name: 'Sales' }]),
     )
 
     await page.goto('./dashboard')
 
     await expect(page.getByText('Cannot retrieve some counters')).toBeVisible()
-    await expect(counterValue(page, 'trunks')).toHaveCount(0)
+    await expect(counterValue(page, 'groups')).toHaveCount(0)
     await expect(counterValue(page, 'users')).toHaveText('5')
+    await expect(counterValue(page, 'trunks')).toHaveText('1')
 
     fail = false
     await page.getByRole('button', { name: 'Retry' }).click()
 
-    await expect(counterValue(page, 'trunks')).toHaveText('1')
+    await expect(counterValue(page, 'groups')).toHaveText('1')
     await expect(page.getByText('Cannot retrieve some counters')).toHaveCount(0)
   })
 
   test('summarizes the unreachable services in one notification', async ({ page, mockApi }) => {
     let fail = true
     const responses: Record<string, unknown> = {
-      '/freepbx/rest/dashboard/system': SYSTEM,
-      '/freepbx/rest/cti/groups': [{ id: 1, name: 'Sales' }],
+      [DASHBOARD_SYSTEM]: { system: SYSTEM },
+      [GROUPS]: { groups: [{ id: 1, name: 'Sales' }] },
     }
 
     for (const [path, json] of Object.entries(responses)) {
       mockApi.on('GET', path, () =>
         fail
           ? { status: 502, contentType: 'text/html', body: '<html><h1>502 Bad Gateway</h1></html>' }
-          : { json },
+          : v2(json),
       )
     }
 
@@ -1649,19 +1727,23 @@ test.describe('dashboard', () => {
     await expect(page.getByText('Bad Gateway')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(1)
 
-    const usersCalls = mockApi.callsTo('GET', '/freepbx/rest/users/count').length
+    const usersCalls = mockApi.callsTo('GET', DASHBOARD_COUNTERS).length
     fail = false
     await page.getByRole('button', { name: 'Retry' }).click()
 
     await expect(loadError).toHaveCount(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/users/count')).toHaveLength(usersCalls)
+    expect(mockApi.callsTo('GET', DASHBOARD_COUNTERS)).toHaveLength(usersCalls)
   })
 
   test('keeps the presence and the trunks when the extensions fail', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/extensions', {
-      status: 500,
-      json: { message: 'busy' },
-    })
+    mockApi.on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', {
+        status: 500,
+        json: { message: 'busy' },
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -1677,9 +1759,13 @@ test.describe('dashboard', () => {
   })
 
   test('counts an unknown presence as offline', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/users', {
-      json: { ...USERS, 'f.neri': ctiUser('away', []) },
-    })
+    mockApi.on(
+      'GET',
+      LIVE_USERS,
+      asV2('users', {
+        json: { ...USERS, 'f.neri': ctiUser('away', []) },
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -1693,49 +1779,57 @@ test.describe('dashboard', () => {
     mockApi,
   }) => {
     mockApi
-      .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-        json: {
-          ...EXTENSIONS,
-          '302': extension('302', 'Carla Rossi', 'busy', {
-            c3: {
-              id: 'c3',
-              linkedId: '2.1',
-              duration: 82,
-              direction: 'out',
-              connected: true,
-              counterpartNum: '401',
-              counterpartName: 'Support queue',
-            },
-          }),
-          '303': extension('303', 'Dario Bianchi', 'ringing', {
-            c4: {
-              id: 'c4',
-              linkedId: '3.1',
-              duration: 2,
-              direction: 'out',
-              connected: false,
-              counterpartNum: '300',
-            },
-          }),
-        },
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/trunks', {
-        json: {
-          Provider: {
-            ...TRUNKS.Provider,
-            conversations: {
-              t2: {
-                id: 't2',
-                duration: 5,
-                direction: 'in',
+      .on(
+        'GET',
+        LIVE_EXTENSIONS,
+        asV2('extensions', {
+          json: {
+            ...EXTENSIONS,
+            '302': extension('302', 'Carla Rossi', 'busy', {
+              c3: {
+                id: 'c3',
+                linked_id: '2.1',
+                duration: 82,
+                direction: 'out',
+                connected: true,
+                counterpart_num: '401',
+                counterpart_name: 'Support queue',
+              },
+            }),
+            '303': extension('303', 'Dario Bianchi', 'ringing', {
+              c4: {
+                id: 'c4',
+                linked_id: '3.1',
+                duration: 2,
+                direction: 'out',
                 connected: false,
-                externalNum: '0711111111',
-                throughQueue: true,
+                counterpart_num: '300',
+              },
+            }),
+          },
+        }),
+      )
+      .on(
+        'GET',
+        LIVE_TRUNKS,
+        asV2('trunks', {
+          json: {
+            Provider: {
+              ...TRUNKS.Provider,
+              conversations: {
+                t2: {
+                  id: 't2',
+                  duration: 5,
+                  direction: 'in',
+                  connected: false,
+                  external_num: '0711111111',
+                  through_queue: true,
+                },
               },
             },
           },
-        },
-      })
+        }),
+      )
 
     await page.goto('./dashboard')
 
@@ -1751,9 +1845,13 @@ test.describe('dashboard', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/users', {
-      json: { 'e.verdi': ctiUser('offline', []) },
-    })
+    mockApi.on(
+      'GET',
+      LIVE_USERS,
+      asV2('users', {
+        json: { 'e.verdi': ctiUser('offline', []) },
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -1767,13 +1865,17 @@ test.describe('dashboard', () => {
     let inFlight = 0
     let maxInFlight = 0
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/extensions', async () => {
-      inFlight += 1
-      maxInFlight = Math.max(maxInFlight, inFlight)
-      await new Promise((resolve) => setTimeout(resolve, 7000))
-      inFlight -= 1
-      return { json: EXTENSIONS }
-    })
+    mockApi.on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', async () => {
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        await new Promise((resolve) => setTimeout(resolve, 7000))
+        inFlight -= 1
+        return { json: EXTENSIONS }
+      }),
+    )
 
     await page.goto('./dashboard')
 
@@ -1785,15 +1887,13 @@ test.describe('dashboard', () => {
     await page.clock.install()
     await page.goto('./dashboard')
     await expect(page.getByTestId('call-row')).toHaveCount(2)
-    const before = mockApi.callsTo('GET', '/freepbx/rest/dashboard/live/extensions').length
+    const before = mockApi.callsTo('GET', LIVE_EXTENSIONS).length
 
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/trunks', { json: {} })
+    mockApi.on('GET', LIVE_TRUNKS, asV2('trunks', { json: {} }))
     await page.clock.runFor(6000)
 
     await expect(page.getByTestId('call-row')).toHaveCount(1)
-    expect(
-      mockApi.callsTo('GET', '/freepbx/rest/dashboard/live/extensions').length,
-    ).toBeGreaterThan(before)
+    expect(mockApi.callsTo('GET', LIVE_EXTENSIONS).length).toBeGreaterThan(before)
   })
 
   test('shows the live data to an administrator with only the dashboard section', async ({
@@ -1859,10 +1959,14 @@ test.describe('dashboard', () => {
   })
 
   test('signs out when the live data route rejects the secret key', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/extensions', {
-      status: 403,
-      json: { error: 'Forbidden: wrong secret key' },
-    })
+    mockApi.on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', {
+        status: 403,
+        json: { error: 'Forbidden: wrong secret key' },
+      }),
+    )
 
     await page.goto('./dashboard')
 

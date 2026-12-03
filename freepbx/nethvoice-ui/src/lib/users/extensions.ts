@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
+import { getApiErrorType, getFieldErrors, isApiError, isValidationError } from '@/lib/api/errors'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { hasMainExtension, type User } from '@/lib/users/users'
@@ -187,11 +187,12 @@ export const getExtensionErrorKind = (error: unknown): ExtensionErrorKind => {
     return 'unknown'
   }
 
+  if (isValidationError(error)) {
+    const issue = getFieldErrors(error).extension
+    return issue === undefined || issue === 'in_use' ? 'in_use' : 'unknown'
+  }
+
   switch (error.status) {
-    case 422: {
-      const issue = getFieldErrors(error).extension
-      return issue === undefined || issue === 'in_use' ? 'in_use' : 'unknown'
-    }
     case 403:
       return getApiErrorType(error) === 'not_instance_user' ? 'not_instance_user' : 'users_limit'
     case 404:

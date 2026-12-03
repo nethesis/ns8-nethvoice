@@ -2,8 +2,26 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockWizardState, REST_V2, test, v2Users, type MockApi } from '../fixtures/mockApi'
-import { ISDN_GATEWAY } from './trunks-data'
+import {
+  expect,
+  mockWizardState,
+  REST_V2,
+  test,
+  v2Error,
+  v2Users,
+  type MockApi,
+} from '../fixtures/mockApi'
+import {
+  DASHBOARD_COUNTERS,
+  DASHBOARD_PHONES,
+  GROUPS,
+  LIVE_EXTENSIONS,
+  LIVE_TRUNKS,
+  LIVE_USERS,
+  USER_LIMITS,
+} from './dashboard-data'
+import { v2InboundRoutes, v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
+import { ISDN_GATEWAY, v2Gateways, v2OutboundRoutes, v2Trunks } from './trunks-data'
 
 const USERS = [
   { id: '1', username: 'a.miller', displayname: 'Anna Miller', default_extension: '300' },
@@ -25,7 +43,7 @@ const TRUNKS = [
 ]
 
 const INBOUND_ROUTES = {
-  destinations: [],
+  destinations: {},
   routes: [
     { extension: '+39 02 1234567', cidnum: '', description: 'Main office number' },
     { extension: '+39 02 1234580', cidnum: '', description: 'Sales department' },
@@ -43,30 +61,29 @@ const OUTBOUND_ROUTES = [
 
 const mockSummary = (mockApi: MockApi) =>
   mockApi
-    .on('GET', '/freepbx/rest/settings/languages', {
-      json: { it: { default: true }, en: { default: false } },
-    })
+    .on(
+      'GET',
+      `${REST_V2}/settings/language`,
+      v2PbxLanguage({ it: { default: true }, en: { default: false } }),
+    )
     .on('GET', `${REST_V2}/users`, v2Users(USERS))
-    .on('GET', '/freepbx/rest/trunks', { json: TRUNKS })
-    .on('GET', '/freepbx/rest/devices/gateways/list/all', { json: [] })
-    .on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
-    .on('GET', '/freepbx/rest/outboundroutes', { json: OUTBOUND_ROUTES })
-    .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', { json: ['it', 'en'] })
+    .on('GET', `${REST_V2}/trunks`, v2Trunks(TRUNKS))
+    .on('GET', `${REST_V2}/gateways`, v2Gateways([]))
+    .on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes(INBOUND_ROUTES))
+    .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes(OUTBOUND_ROUTES))
+    .on('GET', `${REST_V2}/outbound-routes/templates`, v2OutboundRouteTemplates(['it', 'en']))
 
 const mockDashboard = (mockApi: MockApi) => {
   for (const path of [
-    '/freepbx/rest/users/count',
-    '/freepbx/rest/cti/groups',
-    '/freepbx/rest/dashboard/phones',
-    '/freepbx/rest/trunks/count',
-    '/freepbx/rest/inboundroutes/count',
-    '/freepbx/rest/outboundroutes/count',
-    '/freepbx/rest/mainextensions/userlimits',
-    '/freepbx/rest/dashboard/live/extensions',
-    '/freepbx/rest/dashboard/live/trunks',
-    '/freepbx/rest/dashboard/live/users',
+    DASHBOARD_COUNTERS,
+    GROUPS,
+    DASHBOARD_PHONES,
+    USER_LIMITS,
+    LIVE_EXTENSIONS,
+    LIVE_TRUNKS,
+    LIVE_USERS,
   ]) {
-    mockApi.on('GET', path, { status: 503 })
+    mockApi.on('GET', path, v2Error(503, 'service_unavailable'))
   }
 }
 
@@ -123,7 +140,7 @@ test.describe('setup wizard: summary', () => {
   })
 
   test('names the physical trunks by manufacturer and model', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/devices/gateways/list/all', { json: [ISDN_GATEWAY] })
+    mockApi.on('GET', `${REST_V2}/gateways`, v2Gateways([ISDN_GATEWAY]))
     await page.goto('./setup/summary')
 
     const physical = physicalTrunks(page)
@@ -144,7 +161,7 @@ test.describe('setup wizard: summary', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+    mockApi.on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
     await page.addInitScript(() => localStorage.setItem('nethvoiceSetupCountry', 'en'))
     await page.goto('./setup/summary')
 
@@ -155,11 +172,13 @@ test.describe('setup wizard: summary', () => {
   test('warns about missing pieces', async ({ page, mockApi }) => {
     mockApi
       .on('GET', `${REST_V2}/users`, v2Users([USERS[2]]))
-      .on('GET', '/freepbx/rest/trunks', { json: [] })
-      .on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: [], routes: [] } })
-      .on('GET', '/freepbx/rest/outboundroutes', {
-        json: [{ route_id: 1, name: 'national_it', trunks: [] }],
-      })
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes({ destinations: [], routes: [] }))
+      .on(
+        'GET',
+        `${REST_V2}/outbound-routes`,
+        v2OutboundRoutes([{ route_id: 1, name: 'national_it', trunks: [] }]),
+      )
 
     await page.goto('./setup/summary')
 
@@ -179,31 +198,38 @@ test.describe('setup wizard: summary', () => {
     const PATTON = { trunkid: 5, name: 'Patton_106ca3_isdn_1' }
 
     mockApi
-      .on('GET', '/freepbx/rest/trunks', {
-        json: [
+      .on(
+        'GET',
+        `${REST_V2}/trunks`,
+        v2Trunks([
           { ...TRUNKS[0], disabled: 'on' },
           { trunkid: 5, tech: 'dahdi', name: PATTON.name, disabled: 'on' },
-        ],
-      })
-      .on('GET', '/freepbx/rest/devices/gateways/list/all', {
-        json: [
+        ]),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/gateways`,
+        v2Gateways([
           {
             id: 1,
             model: 3,
             manufacturer: 'Patton',
             name: 'Patton SN4141',
+            mac: '00:A0:BA:10:6C:A3',
             ipv4_new: '192.168.1.50',
             trunks_isdn: [{ name: 5, type: 'pp' }],
           },
-        ],
-      })
-      .on('GET', '/freepbx/rest/outboundroutes', {
-        json: [
+        ]),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/outbound-routes`,
+        v2OutboundRoutes([
           { route_id: 1, name: 'national_it', trunks: [PATTON] },
           { route_id: 2, name: 'cellphone_it', trunks: [TWT, PATTON] },
           { route_id: 3, name: 'international_it', trunks: [] },
-        ],
-      })
+        ]),
+      )
 
     await page.goto('./setup/summary')
 
@@ -221,8 +247,10 @@ test.describe('setup wizard: summary', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/trunks', {
-      json: [
+    mockApi.on(
+      'GET',
+      `${REST_V2}/trunks`,
+      v2Trunks([
         { ...TRUNKS[0], disabled: 'on' },
         {
           trunkid: 3,
@@ -234,8 +262,8 @@ test.describe('setup wizard: summary', () => {
           username: '',
           details: { codecs: 'alaw', sip_server: 'agents.example.com' },
         },
-      ],
-    })
+      ]),
+    )
 
     await page.goto('./setup/summary')
 
@@ -246,15 +274,17 @@ test.describe('setup wizard: summary', () => {
   })
 
   test('lists the inbound routes in the order of the routes table', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', {
-      json: {
+    mockApi.on(
+      'GET',
+      `${REST_V2}/inbound-routes`,
+      v2InboundRoutes({
         destinations: [],
         routes: [
           { extension: '0211223344', cidnum: '', description: 'Second' },
           { extension: '7777', cidnum: '', description: 'First' },
         ],
-      },
-    })
+      }),
+    )
 
     await page.goto('./setup/summary')
 
@@ -270,22 +300,22 @@ test.describe('setup wizard: summary', () => {
     let release: () => void = () => undefined
     const released = new Promise<void>((resolve) => (release = resolve))
 
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', async () => {
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, async () => {
       if (held) {
         await released
       }
-      return failing ? { status: 500, json: 'An error occurred' } : { json: INBOUND_ROUTES }
+      return failing ? v2Error(500, 'internal_error') : v2InboundRoutes(INBOUND_ROUTES)
     })
 
     await page.goto('./setup/summary')
     await expect(section(page, '4. Inbound routes')).toContainText('Cannot load data')
-    const failedCalls = mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length
+    const failedCalls = mockApi.callsTo('GET', `${REST_V2}/inbound-routes`).length
 
     held = true
     failing = false
     await section(page, '4. Inbound routes').getByRole('button', { name: 'Retry' }).click()
     await expect
-      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length)
+      .poll(() => mockApi.callsTo('GET', `${REST_V2}/inbound-routes`).length)
       .toBeGreaterThan(failedCalls)
     release()
 
@@ -295,8 +325,8 @@ test.describe('setup wizard: summary', () => {
   test('keeps a section when reading it again fails', async ({ page, mockApi }) => {
     let failing = false
 
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', () =>
-      failing ? { status: 500, json: 'An error occurred' } : { json: INBOUND_ROUTES },
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, () =>
+      failing ? v2Error(500, 'internal_error') : v2InboundRoutes(INBOUND_ROUTES),
     )
 
     await page.goto('./setup/summary')

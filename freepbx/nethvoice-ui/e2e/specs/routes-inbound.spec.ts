@@ -2,7 +2,17 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+  type MockRequest,
+} from '../fixtures/mockApi'
+import { v2InboundRoutes, v2OutboundRouteTemplates } from './routes-data'
+import { v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
 import { EMPTY_VISUAL_PLAN } from './visual-plan-data'
 
 const INBOUND_ROUTES = {
@@ -48,6 +58,13 @@ const ANY_DID_ROUTES = {
   ],
 }
 
+const INBOUND = `${REST_V2}/inbound-routes`
+
+const deleteQuery = (request: MockRequest) => ({
+  did: request.query.get('did'),
+  cid: request.query.get('cid'),
+})
+
 const savedViewState = (page: Page, id: string) =>
   page.evaluate(
     (preference) =>
@@ -59,7 +76,7 @@ const savedViewState = (page: Page, id: string) =>
 test.describe('routes: inbound', () => {
   test.beforeEach(async ({ signedIn, mockApi }) => {
     void signedIn
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+    mockApi.on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
   })
 
   test('shows Updating only when a refresh takes more than half a second', async ({
@@ -77,15 +94,13 @@ test.describe('routes: inbound', () => {
     await expect(rows).toHaveCount(3)
     await page.clock.pauseAt(Date.now() + 10_000)
 
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', async () => {
+    mockApi.on('GET', INBOUND, async () => {
       await released
-      return { json: INBOUND_ROUTES }
+      return v2InboundRoutes(INBOUND_ROUTES)
     })
-    const calls = mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length
+    const calls = mockApi.callsTo('GET', INBOUND).length
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await expect
-      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length)
-      .toBeGreaterThan(calls)
+    await expect.poll(() => mockApi.callsTo('GET', INBOUND).length).toBeGreaterThan(calls)
     await expect(page.getByText('Updating…')).toHaveCount(0)
 
     await page.clock.runFor(600)
@@ -100,12 +115,18 @@ test.describe('routes: inbound', () => {
     mockApi,
   }) => {
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', {
-        json: [{ route_id: 1, name: 'Emergency', seq: 0, trunks: [] }],
-      })
-      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: { en: [], it: [] } })
-      .on('GET', '/freepbx/rest/trunks', { json: [] })
-      .on('GET', '/freepbx/rest/providers', { json: [] })
+      .on(
+        'GET',
+        `${REST_V2}/outbound-routes`,
+        v2OutboundRoutes([{ route_id: 1, name: 'Emergency', trunks: [] }]),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/outbound-routes/templates`,
+        v2OutboundRouteTemplates({ en: [], it: [] }),
+      )
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
     await page.goto('./routes/inbound')
 
     await expect(page.getByRole('heading', { name: 'Routes', level: 1 })).toBeVisible()
@@ -134,8 +155,10 @@ test.describe('routes: inbound', () => {
   })
 
   test('names the way a call is terminated as the Visual Plan does', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', {
-      json: {
+    mockApi.on(
+      'GET',
+      INBOUND,
+      v2InboundRoutes({
         destinations: {
           'app-blackhole,hangup,1': {
             destination: 'app-blackhole,hangup,1',
@@ -151,8 +174,8 @@ test.describe('routes: inbound', () => {
             destination: 'app-blackhole,hangup,1',
           },
         ],
-      },
-    })
+      }),
+    )
 
     await page.goto('./routes/inbound')
 
@@ -165,8 +188,8 @@ test.describe('routes: inbound', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: ANY_DID_ROUTES })
-    mockApi.on('POST', '/freepbx/rest/inboundroutes/delete', { status: 200 })
+    mockApi.on('GET', INBOUND, v2InboundRoutes(ANY_DID_ROUTES))
+    mockApi.on('DELETE', INBOUND, v2())
 
     await page.goto('./routes/inbound')
 
@@ -240,7 +263,7 @@ test.describe('routes: inbound', () => {
   })
 
   test('shows an empty state', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: [], routes: [] } })
+    mockApi.on('GET', INBOUND, v2InboundRoutes({ destinations: [], routes: [] }))
 
     await page.goto('./routes/inbound')
 
@@ -256,8 +279,8 @@ test.describe('routes: inbound', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
 
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', () =>
-      failing ? { status: 500, json: 'An error occurred' } : { json: INBOUND_ROUTES },
+    mockApi.on('GET', INBOUND, () =>
+      failing ? v2Error(500, 'internal_error') : v2InboundRoutes(INBOUND_ROUTES),
     )
 
     await page.goto('./routes/inbound')
@@ -270,7 +293,7 @@ test.describe('routes: inbound', () => {
   })
 
   test('opens the Visual Plan to create and to edit a route', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/visualplan', { json: EMPTY_VISUAL_PLAN })
+    mockApi.on('GET', `${REST_V2}/visual-plan`, v2({ visual_plan: EMPTY_VISUAL_PLAN }))
     await page.goto('./routes/inbound')
 
     await page.getByRole('button', { name: /Create route/ }).click()
@@ -282,7 +305,12 @@ test.describe('routes: inbound', () => {
   })
 
   test('deletes a route after confirmation', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/inboundroutes/delete', { status: 200 })
+    const deleted: ReturnType<typeof deleteQuery>[] = []
+
+    mockApi.on('DELETE', INBOUND, (request) => {
+      deleted.push(deleteQuery(request))
+      return v2()
+    })
 
     await page.goto('./routes/inbound')
     await page.getByRole('button', { name: 'Open the menu of route Test' }).click()
@@ -291,18 +319,13 @@ test.describe('routes: inbound', () => {
     const modal = page.getByRole('dialog')
 
     await expect(modal).toContainText('Inbound route Test will be permanently deleted.')
-    const listCalls = mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length
+    const listCalls = mockApi.callsTo('GET', INBOUND).length
 
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/inboundroutes/delete')[0].body).toEqual({
-      extension: '123',
-      cid: '345',
-    })
-    await expect
-      .poll(() => mockApi.callsTo('GET', '/freepbx/rest/inboundroutes').length)
-      .toBeGreaterThan(listCalls)
+    expect(deleted).toEqual([{ did: '123', cid: '345' }])
+    await expect.poll(() => mockApi.callsTo('GET', INBOUND).length).toBeGreaterThan(listCalls)
     await expect(page.getByText('Inbound route deleted')).toBeVisible()
   })
 
@@ -312,9 +335,9 @@ test.describe('routes: inbound', () => {
       release = resolve
     })
 
-    mockApi.on('POST', '/freepbx/rest/inboundroutes/delete', async () => {
+    mockApi.on('DELETE', INBOUND, async () => {
       await pending
-      return { status: 200 }
+      return v2()
     })
 
     await page.goto('./routes/inbound')
@@ -332,7 +355,7 @@ test.describe('routes: inbound', () => {
   })
 
   test('closes the modal when the route was already deleted', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/inboundroutes/delete', { status: 404 })
+    mockApi.on('DELETE', INBOUND, v2Error(404, 'route_not_found'))
 
     await page.goto('./routes/inbound')
     await page.getByRole('button', { name: 'Open the menu of route Main office number' }).click()
@@ -347,9 +370,11 @@ test.describe('routes: inbound', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/inboundroutes/delete', {
-      status: 500,
-      json: 'An error occurred',
+    const deleted: ReturnType<typeof deleteQuery>[] = []
+
+    mockApi.on('DELETE', INBOUND, (request) => {
+      deleted.push(deleteQuery(request))
+      return v2Error(500, 'internal_error')
     })
 
     await page.goto('./routes/inbound')
@@ -358,10 +383,7 @@ test.describe('routes: inbound', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByRole('dialog')).toContainText('Cannot delete route')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/inboundroutes/delete')[0].body).toEqual({
-      extension: '0212345670',
-      cid: '',
-    })
+    expect(deleted).toEqual([{ did: '0212345670', cid: '' }])
   })
 })
 
@@ -369,11 +391,11 @@ test.describe('routes: inbound, limited access', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockPermissions(mockApi, ['routes'], 'limited')
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+    mockApi.on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
   })
 
   test('opens the Visual Plan read-only and keeps the other actions', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/visualplan', { json: EMPTY_VISUAL_PLAN })
+    mockApi.on('GET', `${REST_V2}/visual-plan`, v2({ visual_plan: EMPTY_VISUAL_PLAN }))
     await page.goto('./routes/inbound')
 
     await expect(page.getByRole('button', { name: /^Edit route/ })).toHaveCount(0)
@@ -390,14 +412,14 @@ test.describe('routes: inbound, read-only access', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+    mockApi.on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
   })
 
   test('shows the routes and opens the Visual Plan without changing them', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/visualplan', { json: EMPTY_VISUAL_PLAN })
+    mockApi.on('GET', `${REST_V2}/visual-plan`, v2({ visual_plan: EMPTY_VISUAL_PLAN }))
     await page.goto('./routes/inbound')
 
     await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
@@ -411,7 +433,7 @@ test.describe('routes: inbound, read-only access', () => {
   })
 
   test('shows the empty state without the create button', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: [], routes: [] } })
+    mockApi.on('GET', INBOUND, v2InboundRoutes({ destinations: [], routes: [] }))
     await page.goto('./routes/inbound')
 
     await expect(page.getByText('No inbound routes configured')).toBeVisible()

@@ -2,7 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { getApiErrorType } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import { OUTBOUND_ROUTE_ADVANCED_URL } from '@/lib/config'
 import { getTrunkManagement, getTrunks, type Trunk } from '@/lib/trunks/trunks'
@@ -36,40 +37,28 @@ export class OutboundRouteError extends Error {
 export const isOutboundRouteError = (error: unknown): error is OutboundRouteError =>
   error instanceof OutboundRouteError
 
-const FALLBACK_LOCALE = 'en'
-
 const DEFAULT_ROUTE_NAME = new RegExp(`^(${OUTBOUND_ROUTE_KINDS.join('|')})_([a-z]{2,})$`)
-
-const integer = v.pipe(v.union([v.number(), v.string()]), v.transform(Number), v.integer())
 
 const TrunkSchema = v.pipe(
   v.object({
-    trunkid: integer,
+    id: v.pipe(v.number(), v.integer()),
     name: v.nullish(v.string(), ''),
   }),
-  v.transform(({ trunkid, name }) => ({ id: trunkid, name: name || String(trunkid) })),
+  v.transform(({ id, name }) => ({ id, name: name || String(id) })),
 )
 
 const RouteSchema = v.object({
-  route_id: integer,
+  id: v.pipe(v.number(), v.integer()),
   name: v.string(),
-  trunks: v.nullish(v.array(TrunkSchema), []),
+  trunks: v.array(TrunkSchema),
 })
 
 const RoutesResponseSchema = v.array(RouteSchema)
 
-const DefaultRouteSchema = v.object({
-  name: v.string(),
-  trunks: v.nullish(v.array(TrunkSchema), []),
+const TemplatesResponseSchema = v.object({
+  templates: v.array(v.object({ locale: v.string(), routes: v.array(v.string()) })),
+  trunks: v.array(TrunkSchema),
 })
-
-const DefaultsResponseSchema = v.union([
-  v.record(v.string(), v.array(DefaultRouteSchema)),
-  v.pipe(
-    v.array(v.unknown()),
-    v.transform((): Record<string, v.InferOutput<typeof DefaultRouteSchema>[]> => ({})),
-  ),
-])
 
 export const DefaultRoutesSchema = v.object({
   country: v.pipe(v.string(), v.nonEmpty('routes.country_required')),
@@ -94,10 +83,7 @@ export type OutboundRouteDefaults = {
   trunks: RouteTrunk[]
 }
 
-type SaveRequest = Record<
-  string,
-  { route_id?: number; name: string; trunks: { trunkid: number; name: string }[] }[]
->
+type CreateDefaultsRequest = { locale: string; trunk_ids: number[] }
 
 export const parseRouteName = (
   name: string,
@@ -110,30 +96,26 @@ export const parseRouteName = (
 
 export const parseOutboundRoutes = (raw: unknown): OutboundRoute[] =>
   v.parse(RoutesResponseSchema, raw).map((route) => ({
-    id: route.route_id,
+    id: route.id,
     name: route.name,
     ...parseRouteName(route.name),
     trunks: route.trunks,
   }))
 
 export const parseOutboundRouteDefaults = (raw: unknown): OutboundRouteDefaults => {
-  const defaults = v.parse(DefaultsResponseSchema, raw)
-  const locales = Object.keys(defaults)
+  const { templates, trunks } = v.parse(TemplatesResponseSchema, raw)
 
   return {
-    locales,
+    locales: templates.map((template) => template.locale),
     routeNamesByLocale: Object.fromEntries(
-      locales.map((locale) => [locale, defaults[locale].map((route) => route.name)]),
+      templates.map((template) => [template.locale, template.routes]),
     ),
-    trunks: Object.values(defaults)[0]?.[0]?.trunks ?? [],
+    trunks,
   }
 }
 
 export const getRoutesLocale = (routes: Pick<OutboundRoute, 'locale'>[]): string =>
   routes.find((route) => route.locale)?.locale ?? ''
-
-const toRequestTrunks = (trunks: RouteTrunk[]) =>
-  trunks.map((trunk) => ({ trunkid: trunk.id, name: trunk.name }))
 
 export const isOutboundTrunk = (trunk: Trunk): boolean =>
   !trunk.disabled && getTrunkManagement(trunk) !== 'voice_agents'
@@ -165,32 +147,16 @@ export const buildCreateDefaultsRequest = (
   locale: string,
   defaults: OutboundRouteDefaults,
   trunks: Trunk[],
-): SaveRequest => ({
-  [locale]: (defaults.routeNamesByLocale[locale] ?? []).map((name) => ({
-    name,
-    trunks: toRequestTrunks(getOutboundTrunks(defaults.trunks, trunks)),
-  })),
+): CreateDefaultsRequest => ({
+  locale,
+  trunk_ids: getOutboundTrunks(defaults.trunks, trunks).map((trunk) => trunk.id),
 })
 
-export const buildUpdateTrunksRequest = (
-  routes: OutboundRoute[],
-  routeId: number,
-  trunks: RouteTrunk[],
-  existingTrunks?: Trunk[],
-): SaveRequest => {
-  const keepExisting = (items: RouteTrunk[]) =>
-    existingTrunks
-      ? items.filter((item) => existingTrunks.some((trunk) => trunk.id === item.id))
-      : items
-
-  return {
-    [getRoutesLocale(routes) || FALLBACK_LOCALE]: routes.map((route) => ({
-      route_id: route.id,
-      name: route.name,
-      trunks: toRequestTrunks(keepExisting(route.id === routeId ? trunks : route.trunks)),
-    })),
-  }
-}
+export const buildRouteTrunkIds = (trunks: RouteTrunk[], existingTrunks?: Trunk[]): number[] =>
+  (existingTrunks
+    ? trunks.filter((item) => existingTrunks.some((trunk) => trunk.id === item.id))
+    : trunks
+  ).map((trunk) => trunk.id)
 
 export const getAvailableTrunks = (
   allTrunks: RouteTrunk[],
@@ -267,43 +233,52 @@ export const sortOutboundRoutes = (
 export const getOutboundRouteAdvancedUrl = (route: Pick<OutboundRoute, 'id'>): string =>
   `${OUTBOUND_ROUTE_ADVANCED_URL}${encodeURIComponent(route.id)}`
 
-export const getOutboundRoutes = async (): Promise<OutboundRoute[]> => {
-  const { data } = await api.GET('/outboundroutes')
-  return parseOutboundRoutes(data)
-}
+export const getOutboundRoutes = async (): Promise<OutboundRoute[]> =>
+  parseOutboundRoutes(unwrap(await apiV2.GET('/outbound-routes')).routes)
 
-export const getOutboundRouteDefaults = async (): Promise<OutboundRouteDefaults> => {
-  const { data } = await api.GET('/outboundroutes/defaults')
-  return parseOutboundRouteDefaults(data)
-}
+export const getOutboundRouteDefaults = async (): Promise<OutboundRouteDefaults> =>
+  parseOutboundRouteDefaults(unwrap(await apiV2.GET('/outbound-routes/templates')))
 
 export const postDefaultOutboundRoutes = async (locale: string): Promise<void> => {
   if ((await getOutboundRoutes()).length > 0) {
     throw new OutboundRouteError('routes_already_exist')
   }
   const [defaults, trunks] = await Promise.all([getOutboundRouteDefaults(), getTrunks()])
-  const body = buildCreateDefaultsRequest(locale, defaults, trunks)
 
-  if (body[locale].length === 0) {
+  if ((defaults.routeNamesByLocale[locale] ?? []).length === 0) {
     throw new OutboundRouteError('no_default_routes')
   }
-  await api.POST('/outboundroutes', { body })
+  try {
+    await apiV2.POST('/outbound-routes/defaults', {
+      body: buildCreateDefaultsRequest(locale, defaults, trunks),
+    })
+  } catch (error) {
+    if (getApiErrorType(error) === 'routes_already_exist') {
+      throw new OutboundRouteError('routes_already_exist')
+    }
+    throw error
+  }
 }
 
 export const postOutboundRouteTrunks = async (
   routeId: number,
   trunks: RouteTrunk[],
 ): Promise<void> => {
-  const [routes, existingTrunks] = await Promise.all([getOutboundRoutes(), getTrunks()])
+  const existingTrunks = await getTrunks()
 
-  if (!routes.some((route) => route.id === routeId)) {
-    throw new OutboundRouteError('route_not_found')
+  try {
+    await apiV2.PUT('/outbound-routes/{id}/trunks', {
+      params: { path: { id: routeId } },
+      body: { trunk_ids: buildRouteTrunkIds(trunks, existingTrunks) },
+    })
+  } catch (error) {
+    if (getApiErrorType(error) === 'route_not_found') {
+      throw new OutboundRouteError('route_not_found')
+    }
+    throw error
   }
-  await api.POST('/outboundroutes', {
-    body: buildUpdateTrunksRequest(routes, routeId, trunks, existingTrunks),
-  })
 }
 
 export const refreshFreepbxSession = async (): Promise<void> => {
-  await api.GET('/login').catch(() => undefined)
+  await apiV2.PUT('/freepbx-session').catch(() => undefined)
 }

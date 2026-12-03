@@ -323,7 +323,7 @@ function nethvoiceV2UsersMainExtensionFailure(array $result): never
     [$payload, $status] = $result;
     $text = is_array($payload) && is_string($payload['message'] ?? null) ? $payload['message'] : null;
     if ($status === 422) {
-        throw new NethvoiceV2Error(422, $text ?? NETHVOICE_V2_MESSAGES[422], ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('extension', 'in_use')]]);
+        throw new NethvoiceV2Error(400, $text ?? NETHVOICE_V2_VALIDATION_MESSAGE, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('extension', 'in_use')]]);
     }
     if ($status === 404) {
         nethvoiceV2Fail(404, 'user not found', 'user_not_found');
@@ -488,7 +488,7 @@ function nethvoiceV2ReassignMainExtension(Request $request, Response $response, 
         $status = $result[1] ?? 500;
         $text = (string) ($result[0]['message'] ?? '');
         if ($status === 422) {
-            throw new NethvoiceV2Error(422, $text, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('username', 'invalid')]]);
+            throw new NethvoiceV2Error(400, $text, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('username', 'invalid')]]);
         }
         nethvoiceV2Fail($status, $text);
     }
@@ -685,7 +685,7 @@ function nethvoiceV2UsersGroupNameFailure(int $status, string $message): never
     if ($code === null) {
         nethvoiceV2Fail($status, $message);
     }
-    throw new NethvoiceV2Error(422, $message, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('name', $code)]]);
+    throw new NethvoiceV2Error(400, $message, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('name', $code)]]);
 }
 
 function nethvoiceV2UsersGroupFailure(int $status, $body): never
@@ -829,7 +829,7 @@ function nethvoiceV2UsersProfileBody(Request $request): array
 function nethvoiceV2UsersProfileCheck(?int $status, ?string $message): void
 {
     if ($status === 422) {
-        throw new NethvoiceV2Error(422, (string) $message, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('name', 'invalid')]]);
+        throw new NethvoiceV2Error(400, (string) $message, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('name', 'invalid')]]);
     }
     if ($status === 404) {
         nethvoiceV2Fail(404, 'profile not found');

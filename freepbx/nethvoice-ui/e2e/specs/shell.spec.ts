@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { USER_LIMITS, v2UserLimits } from './dashboard-data'
 
 test.describe('shell', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
@@ -141,9 +142,7 @@ test.describe('shell', () => {
     await page.route('**/nethvoice/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org', INSTANCE_NAME: 'Milan office' } }),
     )
-    mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 5, limit: false, configurable: false },
-    })
+    mockApi.on('GET', USER_LIMITS, v2UserLimits(5, null))
     await page.goto('./dashboard')
 
     const subscription = page.getByTestId('topbar-subscription')
@@ -156,9 +155,7 @@ test.describe('shell', () => {
     await page.route('**/nethvoice/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org' } }),
     )
-    mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 5, limit: false, configurable: false },
-    })
+    mockApi.on('GET', USER_LIMITS, v2UserLimits(5, null))
     await page.goto('./dashboard')
 
     await expect(page.getByTestId('topbar-subscription')).toHaveText(
@@ -167,9 +164,7 @@ test.describe('shell', () => {
   })
 
   test('hides the subscription in the top bar on Community', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 5, limit: 8, configurable: 3 },
-    })
+    mockApi.on('GET', USER_LIMITS, v2UserLimits(5, 8))
     await page.goto('./dashboard')
 
     await expect(page.getByTestId('extensions-usage')).toBeVisible()

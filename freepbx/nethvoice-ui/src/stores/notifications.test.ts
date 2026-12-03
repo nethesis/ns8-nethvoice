@@ -55,6 +55,15 @@ describe('describeError', () => {
     expect(
       describeError(apiError(400, { message: 'Bad extension' }), { serverDetail: false }),
     ).toBe('Bad extension')
+    expect(
+      describeError(
+        apiError(400, {
+          code: 400,
+          message: 'validation failed',
+          data: { type: 'validation_error', errors: [{ key: 'extension', message: 'in_use' }] },
+        }),
+      ),
+    ).toBe('Some values are not valid. Check them and try again. Server message: validation failed')
     expect(describeError(apiError(422, { message: 'Extension 201 is already used' }))).toBe(
       'Some values are not valid. Check them and try again. Server message: Extension 201 is already used',
     )

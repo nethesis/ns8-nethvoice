@@ -2,7 +2,15 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, type MockRequest, REST_V2, test, v2 } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  type MockRequest,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
 const b64 = (text: string) => Buffer.from(text, 'utf-8').toString('base64')
@@ -20,10 +28,10 @@ const CONNECTIONS = [
     port: '3306',
     type: 'mysql',
     user: 'ctiuser',
-    pass: 'stored-password',
     has_password: true,
+    builtin: true,
+    pbx_server: true,
     name: 'phonebook',
-    creation: '2026-01-10 09:00:00',
   },
   {
     id: 5,
@@ -32,8 +40,9 @@ const CONNECTIONS = [
     type: 'postgres',
     user: 'reader',
     has_password: true,
+    builtin: false,
+    pbx_server: false,
     name: 'crm',
-    creation: '2026-02-01 10:00:00',
   },
   {
     id: 6,
@@ -42,44 +51,47 @@ const CONNECTIONS = [
     type: 'mssql:7_4',
     user: 'erp',
     has_password: true,
+    builtin: false,
+    pbx_server: false,
     name: 'erp',
-    creation: '2026-02-02 10:00:00',
   },
 ]
 
-const TYPES = {
-  mysql: 'MySQL',
-  postgres: 'PostgreSQL',
-  'mssql:7_4': 'SQL Server 2012/2014',
-}
+const TYPES = [
+  { id: 'mysql', label: 'MySQL' },
+  { id: 'postgres', label: 'PostgreSQL' },
+  { id: 'mssql:7_4', label: 'SQL Server 2012/2014' },
+]
 
 const TABLE_CODE = '<!-- color: red -->\n<thead class="bg-red-600"></thead>'
 
 const TEMPLATES = [
-  { name: 'table', custom: false, html: b64(TABLE_CODE), color: 'red' },
-  { name: 'invoices', custom: true, html: b64('<p><%= results[0].total %></p>'), color: null },
-  { name: 'notes', custom: true, html: b64('<p>notes</p>'), color: null },
+  { id: 'table', name: 'table', custom: false, html: b64(TABLE_CODE), color: 'red' },
+  {
+    id: 'invoices_custom',
+    name: 'invoices',
+    custom: true,
+    html: b64('<p><%= results[0].total %></p>'),
+    color: null,
+  },
+  { id: 'notes_custom', name: 'notes', custom: true, html: b64('<p>notes</p>'), color: null },
 ]
 
 const CARDS = [
   {
     id: 4,
     name: 'Open invoices',
-    creation: '2026-02-01 10:00:00',
     query: b64('SELECT * FROM invoices'),
-    template: { name: 'invoices', custom: true },
+    template: 'invoices_custom',
     dbconn_id: 5,
-    permission_id: 31,
     profiles: [3],
   },
   {
     id: 8,
     name: 'Late payments',
-    creation: '2026-02-03 10:00:00',
     query: b64('SELECT * FROM payments'),
-    template: { name: 'table', custom: false },
+    template: 'table',
     dbconn_id: 6,
-    permission_id: 32,
     profiles: [],
   },
 ]
@@ -97,7 +109,19 @@ const drawer = (page: Page) => page.getByRole('dialog')
 const createButton = (page: Page) =>
   drawer(page).getByRole('button', { name: 'Create', exact: true })
 
-const TEMPLATE_PREVIEW = '/freepbx/rest/cti/customer_card/template/preview'
+const DBCONN = `${REST_V2}/db-connections`
+const DBCONN_ID = `${REST_V2}/db-connections/:id`
+const DBCONN_TEST = `${REST_V2}/db-connections/test`
+const CARDS_PATH = `${REST_V2}/customer-cards`
+const CARD_ID = `${REST_V2}/customer-cards/:id`
+const CARD_PREVIEW = `${REST_V2}/customer-cards/preview`
+const TEMPLATES_PATH = `${REST_V2}/customer-card-templates`
+const TEMPLATE_ID = `${REST_V2}/customer-card-templates/:id`
+const TEMPLATE_PREVIEW = `${REST_V2}/customer-card-templates/preview`
+
+const connectionsList = (connections: unknown[]) => v2({ db_connections: connections })
+const cardsList = (cards: unknown[]) => v2({ customer_cards: cards })
+const templatesList = (templates: unknown[]) => v2({ templates })
 
 const EXAMPLE_RESULTS = [
   { order: 'SO-1042', date: '12/11/2026', total: '€ 1,250.00' },
@@ -109,7 +133,7 @@ const renderTemplate = (request: MockRequest) => {
   const body = request.body as { html: string; results: Record<string, unknown>[] }
   const code = Buffer.from(body.html, 'base64').toString('utf-8')
   const rows = body.results.map((row) => Object.values(row).join(' ')).join(', ')
-  return { json: { html: b64(`<p>${code.length} characters: ${rows}</p>`) } }
+  return v2({ html: b64(`<p>${code.length} characters: ${rows}</p>`) })
 }
 
 const templatePreview = (page: Page, name: string) =>
@@ -123,8 +147,8 @@ const lastPreview = (calls: { body: unknown }[]) => {
 }
 
 const connectionTest = (request: MockRequest) => {
-  const body = request.body as { id?: string; user?: string }
-  return { json: { status: body.id !== '6' && body.user !== 'wrong' } }
+  const body = request.body as { id?: number; user?: string }
+  return v2({ connected: body.id !== 6 && body.user !== 'wrong' })
 }
 
 test.describe('integrations: customer cards', () => {
@@ -132,11 +156,11 @@ test.describe('integrations: customer cards', () => {
     void signedIn
     mockApi
       .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
-      .on('GET', '/freepbx/rest/cti/dbconn', { json: CONNECTIONS })
-      .on('GET', '/freepbx/rest/cti/dbconn/type', { json: TYPES })
-      .on('GET', '/freepbx/rest/cti/customer_card/template', { json: TEMPLATES })
-      .on('GET', '/freepbx/rest/cti/customer_card', { json: CARDS })
-      .on('POST', '/freepbx/rest/cti/dbconn/test', connectionTest)
+      .on('GET', DBCONN, connectionsList(CONNECTIONS))
+      .on('GET', `${REST_V2}/db-connections/types`, v2({ types: TYPES }))
+      .on('GET', TEMPLATES_PATH, templatesList(TEMPLATES))
+      .on('GET', CARDS_PATH, cardsList(CARDS))
+      .on('POST', DBCONN_TEST, connectionTest)
       .on('POST', TEMPLATE_PREVIEW, renderTemplate)
   })
 
@@ -199,7 +223,7 @@ test.describe('integrations: customer cards', () => {
 
     await rows.nth(1).getByText('Database erp is not connected').locator('..').hover()
     await expect(page.getByText('Database not connected', { exact: true })).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(3)
+    expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(3)
   })
 
   test('waits for the profiles before listing the customer cards', async ({ page, mockApi }) => {
@@ -300,7 +324,7 @@ test.describe('integrations: customer cards', () => {
     await expect(page.getByRole('button', { name: 'Edit phonebook' })).toHaveCount(0)
     await expect(page.getByText('stored-password')).toHaveCount(0)
 
-    const tests = mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')
+    const tests = mockApi.callsTo('POST', DBCONN_TEST)
     expect(tests.map((call) => call.body)).toContainEqual({
       type: 'mysql',
       name: 'phonebook',
@@ -308,13 +332,13 @@ test.describe('integrations: customer cards', () => {
       port: '3306',
       user: 'ctiuser',
       pass: '',
-      id: '1',
+      id: 1,
     })
 
     await page.getByRole('button', { name: 'Open the menu of crm' }).click()
     await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Test connection'])
     await page.getByRole('menuitem', { name: 'Test connection' }).click()
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').length).toBe(4)
+    await expect.poll(() => mockApi.callsTo('POST', DBCONN_TEST).length).toBe(4)
     await expect(rows.nth(1).getByRole('gridcell').nth(4)).toHaveText(cell('Connected'))
   })
 
@@ -325,17 +349,17 @@ test.describe('integrations: customer cards', () => {
     await page.clock.install()
     await page.goto('./integrations/customer-cards')
     await expect(databasesGrid(page).getByRole('row').nth(1)).toContainText('Connected')
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').length).toBe(3)
+    await expect.poll(() => mockApi.callsTo('POST', DBCONN_TEST).length).toBe(3)
 
     await page.clock.runFor(60_000)
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    await expect.poll(() => mockApi.callsTo('GET', '/freepbx/rest/cti/dbconn').length).toBe(2)
+    await expect.poll(() => mockApi.callsTo('GET', DBCONN).length).toBe(2)
     await expect(databasesGrid(page).getByRole('row').nth(1)).toContainText('Connected')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(3)
+    expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(3)
   })
 
   test('shows the connection test in progress', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/dbconn/test', () => new Promise(() => {}))
+    mockApi.on('POST', DBCONN_TEST, () => new Promise(() => {}))
 
     await page.goto('./integrations/customer-cards')
 
@@ -343,10 +367,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('shows an unknown status when the test cannot run', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/dbconn/test', {
-      status: 502,
-      json: { message: 'Cannot reach the CTI server' },
-    })
+    mockApi.on('POST', DBCONN_TEST, v2Error(502, 'bad_gateway', [], 'Cannot reach the CTI server'))
 
     await page.goto('./integrations/customer-cards')
 
@@ -356,9 +377,9 @@ test.describe('integrations: customer cards', () => {
 
   test('shows the empty state of a fresh install', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/cti/dbconn', { json: CONNECTIONS.slice(0, 1) })
-      .on('GET', '/freepbx/rest/cti/customer_card/template', { json: TEMPLATES.slice(0, 1) })
-      .on('GET', '/freepbx/rest/cti/customer_card', { json: [] })
+      .on('GET', DBCONN, connectionsList(CONNECTIONS.slice(0, 1)))
+      .on('GET', TEMPLATES_PATH, templatesList(TEMPLATES.slice(0, 1)))
+      .on('GET', CARDS_PATH, cardsList([]))
 
     await page.goto('./integrations/customer-cards')
 
@@ -373,7 +394,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('shows the loading state', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/cti/customer_card', () => new Promise(() => {}))
+    mockApi.on('GET', CARDS_PATH, () => new Promise(() => {}))
 
     await page.goto('./integrations/customer-cards')
 
@@ -384,8 +405,8 @@ test.describe('integrations: customer cards', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
 
-    mockApi.on('GET', '/freepbx/rest/cti/customer_card', () =>
-      failing ? { status: 500 } : { json: CARDS },
+    mockApi.on('GET', CARDS_PATH, () =>
+      failing ? v2Error(500, 'internal_error') : cardsList(CARDS),
     )
 
     await page.goto('./integrations/customer-cards')
@@ -399,10 +420,8 @@ test.describe('integrations: customer cards', () => {
 
   test('validates, previews and creates a customer card', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/cti/customer_card/preview', {
-        json: { html: b64('<p>Anna Miller</p>') },
-      })
-      .on('POST', '/freepbx/rest/cti/customer_card', { status: 200 })
+      .on('POST', CARD_PREVIEW, v2({ html: b64('<p>Anna Miller</p>') }))
+      .on('POST', CARDS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Create customer card' }).click()
@@ -429,13 +448,13 @@ test.describe('integrations: customer cards', () => {
     await expect(drawer(page).getByText('Select a template')).toBeVisible()
     await expect(drawer(page).getByText('Enter the query')).toBeVisible()
     await expect(drawer(page).getByText('Enter the name')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/preview')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CARD_PREVIEW)).toHaveLength(0)
 
     await createButton(page).click()
     await expect(drawer(page).getByText('Enter the name')).toBeVisible()
     await expect(drawer(page).getByText('Select at least one profile')).toBeVisible()
     await expect(name).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CARDS_PATH)).toHaveLength(0)
 
     await name.fill(' open invoices ')
     await createButton(page).click()
@@ -472,8 +491,8 @@ test.describe('integrations: customer cards', () => {
     await expect(
       drawer(page).getByRole('navigation', { name: /Tabs of the customer card/ }),
     ).toHaveText('Orders')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/preview')[0].body).toEqual({
-      dbconn_id: '5',
+    expect(mockApi.callsTo('POST', CARD_PREVIEW)[0].body).toEqual({
+      dbconn_id: 5,
       template: 'table',
       query: b64("SELECT * FROM orders WHERE phone = '$NUMBER'"),
     })
@@ -483,11 +502,9 @@ test.describe('integrations: customer cards', () => {
     await expect(drawer(page).getByText('Use digits only, optionally preceded by +')).toBeVisible()
     await drawer(page).getByRole('textbox', { name: 'Test number' }).fill('0123456789')
     await drawer(page).getByRole('button', { name: 'Show preview' }).click()
-    await expect
-      .poll(() => mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/preview').length)
-      .toBe(2)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/preview')[1].body).toEqual({
-      dbconn_id: '5',
+    await expect.poll(() => mockApi.callsTo('POST', CARD_PREVIEW).length).toBe(2)
+    expect(mockApi.callsTo('POST', CARD_PREVIEW)[1].body).toEqual({
+      dbconn_id: 5,
       template: 'table',
       query: b64("SELECT * FROM orders WHERE phone = '0123456789'"),
     })
@@ -502,7 +519,7 @@ test.describe('integrations: customer cards', () => {
     await createButton(page).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', CARDS_PATH)[0].body).toEqual({
       name: 'Orders',
       query: b64('SELECT * FROM orders'),
       template: 'table',
@@ -514,7 +531,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('edits a customer card', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/customer_card/:id', { status: 200 })
+    mockApi.on('PATCH', CARD_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -529,8 +546,8 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    const put = mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/:id')
-    expect(put[0].path).toBe('/freepbx/rest/cti/customer_card/4')
+    const put = mockApi.callsTo('PATCH', CARD_ID)
+    expect(put[0].path).toBe(`${REST_V2}/customer-cards/4`)
     expect(put[0].body).toEqual({
       name: 'Open invoices',
       query: b64('SELECT * FROM invoices WHERE open'),
@@ -545,7 +562,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('duplicates a customer card', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card', { status: 200 })
+    mockApi.on('POST', CARDS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Open the menu of Open invoices' }).click()
@@ -559,7 +576,7 @@ test.describe('integrations: customer cards', () => {
     await createButton(page).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', CARDS_PATH)[0].body).toEqual({
       name: 'Open invoices (copy)',
       query: b64('SELECT * FROM invoices'),
       template: 'invoices_custom',
@@ -569,7 +586,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('keeps the drawer open when saving a card fails', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/customer_card/:id', { status: 500 })
+    mockApi.on('PATCH', CARD_ID, v2Error(500, 'internal_error'))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -582,7 +599,7 @@ test.describe('integrations: customer cards', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/preview', { status: 401 })
+    mockApi.on('POST', CARD_PREVIEW, v2Error(401, 'unauthorized'))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -592,10 +609,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('explains a query that the server cannot run', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/preview', {
-      status: 500,
-      json: { message: 'ERROR 1064' },
-    })
+    mockApi.on('POST', CARD_PREVIEW, v2Error(500, 'internal_error', [], 'ERROR 1064'))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -614,9 +628,13 @@ test.describe('integrations: customer cards', () => {
     const shortError = "ER_PARSE_ERROR: syntax error near 'FORM invoices'"
     const longError = `ER_BAD_FIELD_ERROR: Unknown column 'totale' in 'field list'\n${'at line 1 '.repeat(20)}`
     let error = shortError
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/preview', () => ({
-      status: 422,
-      json: { message: 'The query cannot be run', error },
+    mockApi.on('POST', CARD_PREVIEW, () => ({
+      status: 400,
+      json: {
+        code: 400,
+        message: 'The query cannot be run',
+        data: { type: 'query_failed', details: { error } },
+      },
     }))
 
     await page.goto('./integrations/customer-cards')
@@ -644,13 +662,15 @@ test.describe('integrations: customer cards', () => {
     const header = ['Order', 'Customer', 'Date', 'Total', 'Status', 'Agent']
       .map((name) => `<th class="py-3.5 px-3 whitespace-nowrap">${name} column</th>`)
       .join('')
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/preview', {
-      json: {
+    mockApi.on(
+      'POST',
+      CARD_PREVIEW,
+      v2({
         html: b64(
           `<div class="overflow-hidden rounded-lg"><table class="min-w-full"><thead><tr>${header}</tr></thead></table></div>`,
         ),
-      },
-    })
+      }),
+    )
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -672,10 +692,16 @@ test.describe('integrations: customer cards', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/customer_card/:id', {
-      status: 409,
-      json: { message: 'Customer card name already in use', field: 'name' },
-    })
+    mockApi.on(
+      'PATCH',
+      CARD_ID,
+      v2Error(
+        409,
+        'conflict',
+        [{ key: 'name', message: 'already_exists' }],
+        'Customer card name already in use',
+      ),
+    )
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -689,7 +715,7 @@ test.describe('integrations: customer cards', () => {
     await expect(
       drawer(page).getByText('Remove emoji and other symbols that the PBX cannot store'),
     ).toBeVisible()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', CARD_ID)).toHaveLength(0)
 
     await name.fill('Invoices 2026')
     await drawer(page).getByRole('button', { name: 'Save' }).click()
@@ -723,7 +749,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('deletes a customer card', async ({ page, mockApi }) => {
-    mockApi.on('DELETE', '/freepbx/rest/cti/customer_card/:id', { status: 200 })
+    mockApi.on('DELETE', CARD_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Open the menu of Open invoices' }).click()
@@ -737,9 +763,7 @@ test.describe('integrations: customer cards', () => {
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/cti/customer_card/:id')[0].path).toBe(
-      '/freepbx/rest/cti/customer_card/4',
-    )
+    expect(mockApi.callsTo('DELETE', CARD_ID)[0].path).toBe(`${REST_V2}/customer-cards/4`)
     await expect(toasts(page).getByText('Customer card deleted')).toBeVisible()
     await expect(
       toasts(page).getByText('Customer card Open invoices has been deleted.'),
@@ -747,7 +771,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('validates and creates a template', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/template', { status: 200 })
+    mockApi.on('POST', TEMPLATES_PATH, v2({ id: 'orders2_custom' }, 201))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Create template' }).click()
@@ -781,16 +805,15 @@ test.describe('integrations: customer cards', () => {
     await createButton(page).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/template')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', TEMPLATES_PATH)[0].body).toEqual({
       name: 'orders2',
-      custom: true,
       html: b64('<p>città</p>'),
     })
     await expect(toasts(page).getByText('Template orders2 has been created.')).toBeVisible()
   })
 
   test('duplicates a built-in template', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/template', { status: 200 })
+    mockApi.on('POST', TEMPLATES_PATH, v2({ id: 'orders2_custom' }, 201))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Open the menu of table' }).click()
@@ -803,15 +826,14 @@ test.describe('integrations: customer cards', () => {
     await createButton(page).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/template')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', TEMPLATES_PATH)[0].body).toEqual({
       name: 'tablecopy',
-      custom: true,
       html: b64(TABLE_CODE),
     })
   })
 
   test('changes the color of a built-in template', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/customer_card/template/:name', { status: 200 })
+    mockApi.on('PUT', TEMPLATE_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit table' }).click()
@@ -825,11 +847,9 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    const put = mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/template/:name')
-    expect(put[0].path).toBe('/freepbx/rest/cti/customer_card/template/table')
+    const put = mockApi.callsTo('PUT', TEMPLATE_ID)
+    expect(put[0].path).toBe(`${REST_V2}/customer-card-templates/table`)
     expect(put[0].body).toEqual({
-      name: 'table',
-      custom: false,
       html: b64('<!-- color: blue -->\n<thead class="bg-blue-600"></thead>'),
     })
     await expect(toasts(page).getByText('Template updated')).toBeVisible()
@@ -837,10 +857,20 @@ test.describe('integrations: customer cards', () => {
 
   test('preselects Indigo for a built-in template that has no color', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/cti/customer_card/template', {
-        json: [{ name: 'statistics', custom: false, html: b64('<dl></dl>'), color: null }],
-      })
-      .on('PUT', '/freepbx/rest/cti/customer_card/template/:name', { status: 200 })
+      .on(
+        'GET',
+        TEMPLATES_PATH,
+        templatesList([
+          {
+            id: 'statistics',
+            name: 'statistics',
+            custom: false,
+            html: b64('<dl></dl>'),
+            color: null,
+          },
+        ]),
+      )
+      .on('PUT', TEMPLATE_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await expect(
@@ -854,9 +884,9 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(
-      mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/template/:name')[0].body,
-    ).toEqual({ name: 'statistics', custom: false, html: b64('<!-- color: indigo -->\n<dl></dl>') })
+    expect(mockApi.callsTo('PUT', TEMPLATE_ID)[0].body).toEqual({
+      html: b64('<!-- color: indigo -->\n<dl></dl>'),
+    })
   })
 
   test('previews a built-in template with example results and the chosen color', async ({
@@ -929,22 +959,26 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('shows why a template cannot be previewed', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/customer_card/template/:name', { status: 200 })
+    mockApi.on('PUT', TEMPLATE_ID, v2())
     mockApi.on('POST', TEMPLATE_PREVIEW, (request) => {
       const { html } = request.body as PreviewBody
       const code = Buffer.from(html, 'base64').toString('utf-8')
 
       if (code.includes('missing')) {
         return {
-          status: 422,
+          status: 400,
           json: {
+            code: 400,
             message: 'The template cannot be rendered with these results',
-            error: 'ejs:1\n >> 1| <%= missing %>\n\nmissing is not defined',
+            data: {
+              type: 'template_render_failed',
+              details: { error: 'ejs:1\n >> 1| <%= missing %>\n\nmissing is not defined' },
+            },
           },
         }
       }
       if (code.includes('offline')) {
-        return { status: 503, json: { message: 'The CTI server is not reachable' } }
+        return v2Error(503, 'service_unavailable', [], 'The CTI server is not reachable')
       }
       return renderTemplate(request)
     })
@@ -976,7 +1010,7 @@ test.describe('integrations: customer cards', () => {
   })
 
   test('edits a custom template', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/customer_card/template/:name', { status: 200 })
+    mockApi.on('PUT', TEMPLATE_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit invoices' }).click()
@@ -989,17 +1023,13 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    const put = mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/template/:name')
-    expect(put[0].path).toBe('/freepbx/rest/cti/customer_card/template/invoices')
-    expect(put[0].body).toEqual({
-      name: 'invoices',
-      custom: true,
-      html: b64('<p>new invoices</p>'),
-    })
+    const put = mockApi.callsTo('PUT', TEMPLATE_ID)
+    expect(put[0].path).toBe(`${REST_V2}/customer-card-templates/invoices_custom`)
+    expect(put[0].body).toEqual({ html: b64('<p>new invoices</p>') })
   })
 
   test('deletes an unused template', async ({ page, mockApi }) => {
-    mockApi.on('DELETE', '/freepbx/rest/cti/customer_card/template/:name', { status: 200 })
+    mockApi.on('DELETE', TEMPLATE_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Open the menu of notes' }).click()
@@ -1011,9 +1041,9 @@ test.describe('integrations: customer cards', () => {
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(modal).toBeHidden()
-    expect(
-      mockApi.callsTo('DELETE', '/freepbx/rest/cti/customer_card/template/:name')[0].path,
-    ).toBe('/freepbx/rest/cti/customer_card/template/notes')
+    expect(mockApi.callsTo('DELETE', TEMPLATE_ID)[0].path).toBe(
+      `${REST_V2}/customer-card-templates/notes_custom`,
+    )
     await expect(toasts(page).getByText('Template notes has been deleted.')).toBeVisible()
   })
 
@@ -1021,10 +1051,11 @@ test.describe('integrations: customer cards', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('DELETE', '/freepbx/rest/cti/customer_card/template/:name', {
-      status: 409,
-      json: { message: 'The template is used by customer cards', field: 'name' },
-    })
+    mockApi.on(
+      'DELETE',
+      TEMPLATE_ID,
+      v2Error(409, 'template_in_use', [], 'The template is used by customer cards'),
+    )
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Open the menu of notes' }).click()
@@ -1047,7 +1078,7 @@ test.describe('integrations: customer cards', () => {
   }) => {
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Add database' }).click()
-    const testsBefore = mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').length
+    const testsBefore = mockApi.callsTo('POST', DBCONN_TEST).length
 
     await drawer(page).getByRole('textbox', { name: 'Name', exact: true }).fill('crm')
     await drawer(page).getByRole('combobox', { name: 'Type' }).click()
@@ -1066,7 +1097,7 @@ test.describe('integrations: customer cards', () => {
       drawer(page).getByText('Another database has the same address, port, username and name'),
     ).toBeVisible()
     await expect(drawer(page).getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(testsBefore)
+    expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(testsBefore)
   })
 
   test('saves a database only into the drawer that started the save', async ({ page, mockApi }) => {
@@ -1075,13 +1106,13 @@ test.describe('integrations: customer cards', () => {
       release = resolve
     })
     mockApi
-      .on('POST', '/freepbx/rest/cti/dbconn/test', async (request) => {
+      .on('POST', DBCONN_TEST, async (request) => {
         if ((request.body as { user?: string }).user === 'slow') {
           await held
         }
         return connectionTest(request)
       })
-      .on('PUT', '/freepbx/rest/cti/dbconn/:id', { status: 200 })
+      .on('PATCH', DBCONN_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit crm' }).click()
@@ -1098,7 +1129,7 @@ test.describe('integrations: customer cards', () => {
     release()
     await page.waitForTimeout(1000)
 
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/dbconn/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', DBCONN_ID)).toHaveLength(0)
     await expect(drawer(page).getByRole('textbox', { name: 'Username' })).toHaveValue('erp')
   })
 
@@ -1106,7 +1137,7 @@ test.describe('integrations: customer cards', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/dbconn', { status: 200 })
+    mockApi.on('POST', DBCONN, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Add database' }).click()
@@ -1149,7 +1180,7 @@ test.describe('integrations: customer cards', () => {
     await port.fill('')
     await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
     await expect(drawer(page).getByText('Cannot connect to the database')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', DBCONN)).toHaveLength(0)
 
     await drawer(page).getByRole('textbox', { name: 'Username' }).fill('reader')
     await expect(drawer(page).getByText('Cannot connect to the database')).toHaveCount(0)
@@ -1168,17 +1199,17 @@ test.describe('integrations: customer cards', () => {
     }
     expect(
       mockApi
-        .callsTo('POST', '/freepbx/rest/cti/dbconn/test')
+        .callsTo('POST', DBCONN_TEST)
         .filter((call) => (call.body as { name: string }).name === 'orders')
         .at(-1)?.body,
     ).toEqual(body)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn')[0].body).toEqual(body)
+    expect(mockApi.callsTo('POST', DBCONN)[0].body).toEqual(body)
     await expect(toasts(page).getByText('Database added')).toBeVisible()
     await expect(toasts(page).getByText('Database orders has been added.')).toBeVisible()
   })
 
   test('tests before saving and keeps the stored password', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/dbconn/:id', { status: 200 })
+    mockApi.on('PATCH', DBCONN_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit crm' }).click()
@@ -1188,21 +1219,21 @@ test.describe('integrations: customer cards', () => {
     await expect(drawer(page).getByLabel('Password', { exact: true })).toHaveValue('')
     await expect(drawer(page).getByText('Leave empty to keep the current password.')).toBeVisible()
     await drawer(page).getByRole('textbox', { name: 'Username' }).fill('writer')
-    const testsBefore = mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').length
+    const testsBefore = mockApi.callsTo('POST', DBCONN_TEST).length
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')[testsBefore].body).toEqual({
+    expect(mockApi.callsTo('POST', DBCONN_TEST)[testsBefore].body).toEqual({
       type: 'postgres',
       name: 'crm',
       host: 'crm.example.com',
       port: '5432',
       user: 'writer',
       pass: '',
-      id: '5',
+      id: 5,
     })
-    const put = mockApi.callsTo('PUT', '/freepbx/rest/cti/dbconn/:id')
-    expect(put[0].path).toBe('/freepbx/rest/cti/dbconn/5')
+    const put = mockApi.callsTo('PATCH', DBCONN_ID)
+    expect(put[0].path).toBe(`${REST_V2}/db-connections/5`)
     expect(put[0].body).toEqual({
       type: 'postgres',
       name: 'crm',
@@ -1221,25 +1252,23 @@ test.describe('integrations: customer cards', () => {
     await expect(
       drawer(page).getByText('Enter the password again to connect to a different server.'),
     ).toBeVisible()
-    const testsBefore = mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').length
+    const testsBefore = mockApi.callsTo('POST', DBCONN_TEST).length
     await drawer(page).getByRole('button', { name: 'Test connection' }).click()
 
     await expect(drawer(page).getByText('Enter the password', { exact: true })).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(testsBefore)
+    expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(testsBefore)
 
     await drawer(page).getByLabel('Password', { exact: true }).fill('crm2-secret')
     await drawer(page).getByRole('button', { name: 'Test connection' }).click()
 
     await expect(drawer(page).getByText('Connection verified')).toBeVisible()
-    const body = mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').at(-1)?.body
+    const body = mockApi.callsTo('POST', DBCONN_TEST).at(-1)?.body
     expect(body).toMatchObject({ host: 'crm2.example.com', pass: 'crm2-secret' })
     expect(body).not.toHaveProperty('id')
   })
 
   test('deletes an unused database and hides Delete for a used one', async ({ page, mockApi }) => {
-    mockApi
-      .on('GET', '/freepbx/rest/cti/customer_card', { json: CARDS.slice(0, 1) })
-      .on('DELETE', '/freepbx/rest/cti/dbconn/:id', { json: true })
+    mockApi.on('GET', CARDS_PATH, cardsList(CARDS.slice(0, 1))).on('DELETE', DBCONN_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Open the menu of crm' }).click()
@@ -1262,14 +1291,12 @@ test.describe('integrations: customer cards', () => {
     await modal.getByRole('button', { name: 'Remove' }).click()
 
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/cti/dbconn/:id')[0].path).toBe(
-      '/freepbx/rest/cti/dbconn/6',
-    )
+    expect(mockApi.callsTo('DELETE', DBCONN_ID)[0].path).toBe(`${REST_V2}/db-connections/6`)
     await expect(toasts(page).getByText('Database erp has been removed.')).toBeVisible()
   })
 
   test('works with the keyboard only', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card', { status: 200 })
+    mockApi.on('POST', CARDS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/customer-cards')
     const create = page.getByRole('button', { name: 'Create customer card' })
@@ -1315,12 +1342,10 @@ test.describe('integrations: customer cards', () => {
     await createButton(page).focus()
     await page.keyboard.press('Enter')
 
-    await expect
-      .poll(() => mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card').length)
-      .toBe(1)
+    await expect.poll(() => mockApi.callsTo('POST', CARDS_PATH).length).toBe(1)
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', CARDS_PATH)[0].body).toEqual({
       name: 'Orders',
       query: b64('SELECT 1'),
       template: 'notes_custom',
@@ -1360,7 +1385,7 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card', { status: 200 })
+    mockApi.on('POST', CARDS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/customer-cards')
 
@@ -1376,7 +1401,7 @@ test.describe('integrations: customer cards', () => {
     await page.getByRole('option', { name: /^table/ }).click()
     await createButton(page).click()
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card')).toHaveLength(1)
+    expect(mockApi.callsTo('POST', CARDS_PATH)).toHaveLength(1)
   })
 
   test('treats another database on the PBX server as built-in for an administrator with only Integrations', async ({
@@ -1384,8 +1409,10 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('GET', '/freepbx/rest/cti/dbconn', {
-      json: [
+    mockApi.on(
+      'GET',
+      DBCONN,
+      connectionsList([
         ...CONNECTIONS,
         {
           id: 8,
@@ -1394,11 +1421,12 @@ test.describe('integrations: customer cards', () => {
           type: 'mysql',
           user: 'orders_reader',
           has_password: true,
+          builtin: false,
+          pbx_server: true,
           name: 'orders',
-          creation: '2026-02-03 10:00:00',
         },
-      ],
-    })
+      ]),
+    )
 
     await page.goto('./integrations/customer-cards')
 
@@ -1407,10 +1435,8 @@ test.describe('integrations: customer cards', () => {
     await expect(orders.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
     await expect(orders).not.toContainText('Built-in')
     expect(
-      mockApi
-        .callsTo('POST', '/freepbx/rest/cti/dbconn/test')
-        .map((call) => (call.body as { id?: string }).id),
-    ).not.toContain('8')
+      mockApi.callsTo('POST', DBCONN_TEST).map((call) => (call.body as { id?: number }).id),
+    ).not.toContain(8)
 
     await page.getByRole('button', { name: 'Create customer card' }).click()
     await drawer(page).getByRole('combobox', { name: 'Database' }).click()
@@ -1425,9 +1451,9 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('POST', '/freepbx/rest/cti/dbconn/test', (request: MockRequest) =>
-      (request.body as { id?: string }).id === '1'
-        ? { status: 403, json: { status: 'Forbidden' } }
+    mockApi.on('POST', DBCONN_TEST, (request: MockRequest) =>
+      (request.body as { id?: number }).id === 1
+        ? v2Error(403, 'forbidden', [{ key: 'host', message: 'forbidden' }])
         : connectionTest(request),
     )
 
@@ -1438,13 +1464,13 @@ test.describe('integrations: customer cards', () => {
     await expect(databasesGrid(page).getByRole('row').filter({ hasText: 'crm' })).toContainText(
       'Connected',
     )
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test').length).toBe(2)
+    await expect.poll(() => mockApi.callsTo('POST', DBCONN_TEST).length).toBe(2)
     expect(
       mockApi
-        .callsTo('POST', '/freepbx/rest/cti/dbconn/test')
-        .map((call) => (call.body as { id?: string }).id)
+        .callsTo('POST', DBCONN_TEST)
+        .map((call) => (call.body as { id?: number }).id)
         .sort(),
-    ).toEqual(['5', '6'])
+    ).toEqual([5, 6])
   })
 
   test('shows the templates read only to an administrator with only Integrations', async ({
@@ -1496,18 +1522,14 @@ test.describe('integrations: customer cards', () => {
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', TEMPLATE_PREVIEW)).toHaveLength(0)
 
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/template')).toHaveLength(0)
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/template/:name')).toHaveLength(0)
-    expect(
-      mockApi.callsTo('DELETE', '/freepbx/rest/cti/customer_card/template/:name'),
-    ).toHaveLength(0)
+    expect(mockApi.callsTo('POST', TEMPLATES_PATH)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', TEMPLATE_ID)).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', TEMPLATE_ID)).toHaveLength(0)
   })
 
   test('previews a card for an administrator with only Integrations', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('POST', '/freepbx/rest/cti/customer_card/preview', {
-      json: { html: b64('<p>Anna Miller</p>') },
-    })
+    mockApi.on('POST', CARD_PREVIEW, v2({ html: b64('<p>Anna Miller</p>') }))
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
@@ -1518,8 +1540,8 @@ test.describe('integrations: customer cards', () => {
         .frameLocator('iframe[title="Preview of Open invoices"]')
         .getByText('Anna Miller'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/customer_card/preview')[0].body).toEqual({
-      dbconn_id: '5',
+    expect(mockApi.callsTo('POST', CARD_PREVIEW)[0].body).toEqual({
+      dbconn_id: 5,
       template: 'invoices_custom',
       query: b64('SELECT * FROM invoices'),
     })
@@ -1533,21 +1555,21 @@ test.describe('integrations: customer cards', () => {
 
     mockPermissions(mockApi, ['integrations'], 'integrator')
     mockApi
-      .on('GET', '/freepbx/rest/cti/customer_card', {
-        json: [
+      .on(
+        'GET',
+        CARDS_PATH,
+        cardsList([
           {
             id: 1,
             name: 'Identity',
-            creation: '2026-01-10 09:00:00',
             query: b64(query),
-            template: { name: 'table', custom: false },
+            template: 'table',
             dbconn_id: 1,
-            permission_id: 30,
             profiles: [1],
           },
-        ],
-      })
-      .on('PUT', '/freepbx/rest/cti/customer_card/:id', { status: 200 })
+        ]),
+      )
+      .on('PATCH', CARD_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Identity' }).click()
@@ -1555,7 +1577,7 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/:id')[0].body).toMatchObject({
+    expect(mockApi.callsTo('PATCH', CARD_ID)[0].body).toMatchObject({
       name: 'Caller identity',
       query: b64(query),
       dbconn_id: 1,
@@ -1567,9 +1589,14 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('POST', '/freepbx/rest/cti/dbconn/test', (request) =>
+    mockApi.on('POST', DBCONN_TEST, (request) =>
       (request.body as { host?: string }).host === 'pbx.example.com'
-        ? { status: 403, json: { message: 'Forbidden: missing permission', field: 'host' } }
+        ? v2Error(
+            403,
+            'forbidden',
+            [{ key: 'host', message: 'forbidden' }],
+            'Forbidden: missing permission',
+          )
         : connectionTest(request),
     )
 
@@ -1592,13 +1619,13 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('GET', '/freepbx/rest/cti/dbconn', {
-      json: CONNECTIONS.map((connection) => ({
-        ...connection,
-        pass: undefined,
-        pbx_server: connection.id !== 6,
-      })),
-    })
+    mockApi.on(
+      'GET',
+      DBCONN,
+      connectionsList(
+        CONNECTIONS.map((connection) => ({ ...connection, pbx_server: connection.id !== 6 })),
+      ),
+    )
 
     await page.goto('./integrations/customer-cards')
 
@@ -1618,21 +1645,21 @@ test.describe('integrations: customer cards', () => {
     const stored = 'SELECT * FROM phonebook'
     mockPermissions(mockApi, ['integrations'], 'integrator')
     mockApi
-      .on('GET', '/freepbx/rest/cti/customer_card', {
-        json: [
+      .on(
+        'GET',
+        CARDS_PATH,
+        cardsList([
           {
             id: 1,
             name: 'Identity',
-            creation: '2026-01-10 09:00:00',
             query: b64(stored),
-            template: { name: 'table', custom: false },
+            template: 'table',
             dbconn_id: 1,
-            permission_id: 30,
             profiles: [1],
           },
-        ],
-      })
-      .on('PUT', '/freepbx/rest/cti/customer_card/:id', { status: 200 })
+        ]),
+      )
+      .on('PATCH', CARD_ID, v2())
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Edit Identity' }).click()
@@ -1650,7 +1677,7 @@ test.describe('integrations: customer cards', () => {
     await expect(query).toHaveValue(stored)
     await drawer(page).getByRole('button', { name: 'Save' }).click()
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/:id')[0].body).toMatchObject({
+    expect(mockApi.callsTo('PATCH', CARD_ID)[0].body).toMatchObject({
       query: b64(stored),
       dbconn_id: 1,
     })
@@ -1661,21 +1688,21 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
-    mockApi.on('GET', '/freepbx/rest/cti/customer_card', {
-      json: [
+    mockApi.on(
+      'GET',
+      CARDS_PATH,
+      cardsList([
         ...CARDS,
         {
           id: 1,
           name: 'Identity',
-          creation: '2026-01-10 09:00:00',
           query: b64('SELECT * FROM phonebook'),
-          template: { name: 'table', custom: false },
+          template: 'table',
           dbconn_id: 1,
-          permission_id: 30,
           profiles: [1],
         },
-      ],
-    })
+      ]),
+    )
 
     await page.goto('./integrations/customer-cards')
     await page.getByRole('button', { name: 'Create customer card' }).click()
@@ -1731,7 +1758,7 @@ test.describe('integrations: customer cards', () => {
       await expect(page.getByRole('button', { name: 'Details Open invoices' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Details crm' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Details table' })).toBeVisible()
-      expect(mockApi.callsTo('POST', '/freepbx/rest/cti/dbconn/test')).toHaveLength(0)
+      expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(0)
     })
 
     test('opens a customer card in a drawer that cannot change it', async ({ page, mockApi }) => {
@@ -1757,7 +1784,7 @@ test.describe('integrations: customer cards', () => {
       await expect(details.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
       await details.getByRole('button', { name: 'Close', exact: true }).click()
       await expect(details).toBeHidden()
-      expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/customer_card/:id')).toHaveLength(0)
+      expect(mockApi.callsTo('PATCH', CARD_ID)).toHaveLength(0)
     })
 
     test('opens a database in a drawer without its password and the connection test', async ({

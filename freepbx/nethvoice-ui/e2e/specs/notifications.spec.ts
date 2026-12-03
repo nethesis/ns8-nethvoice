@@ -2,7 +2,16 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test, type MockApi, type MockResponse } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  type MockApi,
+  type MockResponse,
+} from '../fixtures/mockApi'
+import { v2PbxLanguage } from './routes-data'
+import { USER_LIMITS, v2UserLimits } from './dashboard-data'
 
 const LIVE_TRUNKS_PATH = '/freepbx/rest/dashboard/live/trunks'
 
@@ -48,9 +57,13 @@ test.describe('system alerts', () => {
     void signedIn
     await page.addInitScript(() => Reflect.set(window, 'e2eSystemAlerts', true))
     await page.clock.install()
-    mockApi.allowUnmockedCalls().on('GET', '/freepbx/rest/settings/languages', {
-      json: { it: { default: false }, en: { default: true } },
-    })
+    mockApi
+      .allowUnmockedCalls()
+      .on(
+        'GET',
+        `${REST_V2}/settings/language`,
+        v2PbxLanguage({ it: { default: false }, en: { default: true } }),
+      )
   })
 
   test('alerts when a trunk goes down and when it recovers', async ({ page, mockApi }) => {
@@ -183,9 +196,7 @@ test.describe('system alerts', () => {
 
   test('warns once when the extension limit is reached', async ({ page, mockApi }) => {
     mockLiveTrunks(mockApi, { json: ONLINE })
-    mockApi.on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 8, limit: 8, configurable: 0 },
-    })
+    mockApi.on('GET', USER_LIMITS, v2UserLimits(8, 8))
     await page.goto('./account')
 
     await expect(toasts(page).getByText('Extension limit reached')).toBeVisible()

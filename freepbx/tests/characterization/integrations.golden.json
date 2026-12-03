@@ -1,0 +1,1102 @@
+{
+    "db connections listed to the superadmin": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":\"1\",\"host\":\"localhost\",\"port\":\"3306\",\"type\":\"mysql\",\"user\":\"pbx\",\"pass\":\"Builtin-Pass\",\"name\":\"asteriskcdrdb\",\"creation\":\"2026-01-01 10:00:00\",\"has_password\":true},{\"id\":\"3\",\"host\":\"192.0.2.10\",\"port\":\"3306\",\"type\":\"mysql\",\"user\":\"crm\",\"pass\":\"Crm-Pass\",\"name\":\"crm\",\"creation\":\"2026-02-01 10:00:00\",\"has_password\":true},{\"id\":\"4\",\"host\":\"192.0.2.11\",\"port\":\"1433\",\"type\":\"mssql:7_4\",\"user\":\"erp\",\"pass\":\"\",\"name\":\"erp\",\"creation\":\"2026-03-01 10:00:00\",\"has_password\":false}]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn",
+                []
+            ]
+        ]
+    },
+    "db connections listed to a limited administrator": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":\"1\",\"host\":\"localhost\",\"port\":\"3306\",\"type\":\"mysql\",\"user\":\"pbx\",\"name\":\"asteriskcdrdb\",\"creation\":\"2026-01-01 10:00:00\",\"has_password\":true,\"pbx_server\":true},{\"id\":\"3\",\"host\":\"192.0.2.10\",\"port\":\"3306\",\"type\":\"mysql\",\"user\":\"crm\",\"name\":\"crm\",\"creation\":\"2026-02-01 10:00:00\",\"has_password\":true,\"pbx_server\":false},{\"id\":\"4\",\"host\":\"192.0.2.11\",\"port\":\"1433\",\"type\":\"mssql:7_4\",\"user\":\"erp\",\"name\":\"erp\",\"creation\":\"2026-03-01 10:00:00\",\"has_password\":false,\"pbx_server\":false}]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn",
+                []
+            ]
+        ]
+    },
+    "db connection types": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"mysql\":\"MySQL\",\"postgres\":\"PostgreSQL\",\"mssql:7_4\":\"SQL Server 2012\\/2014\",\"mssql:7_3_A\":\"SQL Server 2008 R2\",\"mssql:7_3_B\":\"SQL Server 2008\",\"mssql:7_2\":\"SQL Server 2005\",\"mssql:7_1\":\"SQL Server 2000\"}",
+        "effects": []
+    },
+    "db connection created": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?",
+                [
+                    "192.0.2.12",
+                    "5432",
+                    "crm",
+                    "leads",
+                    0
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO user_dbconn(host, port, type, user, pass, name, creation) VALUES (?, ?, ?, ?, ?, ?, NOW())"
+            ],
+            [
+                "execute",
+                "INSERT INTO user_dbconn(host, port, type, user, pass, name, creation) VALUES (?, ?, ?, ?, ?, ?, NOW())",
+                [
+                    "192.0.2.12",
+                    "5432",
+                    "postgres",
+                    "crm",
+                    "New-Pass",
+                    "leads"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "db connection with a field too long": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Value too long or invalid: host\",\"field\":\"host\"}",
+        "effects": []
+    },
+    "db connection duplicated": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"A database connection with the same server, user and database already exists\",\"field\":\"name\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?",
+                [
+                    "192.0.2.10",
+                    "3306",
+                    "crm",
+                    "crm",
+                    0
+                ]
+            ]
+        ]
+    },
+    "db connection update with an unknown field": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid database connection fields\"}",
+        "effects": []
+    },
+    "db connection renamed keeping the password": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?",
+                [
+                    "192.0.2.10",
+                    "3306",
+                    "crm",
+                    "crm2",
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE user_dbconn SET host = ?, port = ?, type = ?, user = ?, name = ?, pass = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE user_dbconn SET host = ?, port = ?, type = ?, user = ?, name = ?, pass = ? WHERE id = ?",
+                [
+                    "192.0.2.10",
+                    "3306",
+                    "mysql",
+                    "crm",
+                    "crm2",
+                    "Crm-Pass",
+                    "3"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "db connection moved without a password": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Enter the password to connect to a different server\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?",
+                [
+                    "192.0.2.20",
+                    "3306",
+                    "crm",
+                    "crm",
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ]
+        ]
+    },
+    "db connection moved with a password": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?",
+                [
+                    "192.0.2.20",
+                    "3306",
+                    "crm",
+                    "crm",
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE user_dbconn SET host = ?, pass = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE user_dbconn SET host = ?, pass = ? WHERE id = ?",
+                [
+                    "192.0.2.20",
+                    "Moved-Pass",
+                    "3"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "db connection update duplicated": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"A database connection with the same server, user and database already exists\",\"field\":\"name\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM user_dbconn WHERE host = ? AND port = ? AND user = ? AND name = ? AND id != ?",
+                [
+                    "192.0.2.10",
+                    "3306",
+                    "crm",
+                    "erp",
+                    3
+                ]
+            ]
+        ]
+    },
+    "db connection deleted": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "true",
+        "effects": [
+            [
+                "prepare",
+                "DELETE FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM user_dbconn WHERE id = ?",
+                [
+                    "3"
+                ]
+            ]
+        ]
+    },
+    "db connection test with a missing field": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Missing value: name\"}",
+        "effects": []
+    },
+    "db connection test of a missing connection": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Database connection not found\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    9
+                ]
+            ]
+        ]
+    },
+    "db connection test without the CTI server": {
+        "status": 502,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Cannot reach the CTI server\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM user_dbconn WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM user_dbconn WHERE id = ?",
+                [
+                    3
+                ]
+            ]
+        ]
+    },
+    "customer cards listed": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":\"5\",\"name\":\"Orders\",\"creation\":\"2026-04-01 10:00:00\",\"query\":\"U0VMRUNUICogRlJPTSBvcmRlcnMgV0hFUkUgcGhvbmUgPSAnJE5VTUJFUic=\",\"template\":{\"name\":\"identity\",\"custom\":false},\"dbconn_id\":\"3\",\"permission_id\":\"40\",\"profiles\":[\"1\",\"3\"]},{\"id\":\"6\",\"name\":\"Invoices\",\"creation\":\"2026-04-02 10:00:00\",\"query\":\"U0VMRUNUIDE=\",\"template\":{\"name\":\"invoices\",\"custom\":true},\"dbconn_id\":\"4\",\"permission_id\":\"41\",\"profiles\":[]}]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM customer_card"
+            ],
+            [
+                "execute",
+                "SELECT * FROM customer_card",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT pp.profile_id FROM rest_cti_profiles_permissions pp JOIN rest_cti_permissions p ON p.id = pp.permission_id WHERE p.id = ?"
+            ],
+            [
+                "execute",
+                "SELECT pp.profile_id FROM rest_cti_profiles_permissions pp JOIN rest_cti_permissions p ON p.id = pp.permission_id WHERE p.id = ?",
+                [
+                    "40"
+                ]
+            ],
+            [
+                "execute",
+                "SELECT pp.profile_id FROM rest_cti_profiles_permissions pp JOIN rest_cti_permissions p ON p.id = pp.permission_id WHERE p.id = ?",
+                [
+                    "41"
+                ]
+            ]
+        ]
+    },
+    "customer cards filtered": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":\"6\",\"name\":\"Invoices\",\"creation\":\"2026-04-02 10:00:00\",\"query\":\"U0VMRUNUIDE=\",\"template\":{\"name\":\"invoices\",\"custom\":true},\"dbconn_id\":\"4\",\"permission_id\":\"41\",\"profiles\":[]}]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM customer_card WHERE dbconn_id = ? AND template = ?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM customer_card WHERE dbconn_id = ? AND template = ?",
+                [
+                    "4",
+                    "invoices_custom"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT pp.profile_id FROM rest_cti_profiles_permissions pp JOIN rest_cti_permissions p ON p.id = pp.permission_id WHERE p.id = ?"
+            ],
+            [
+                "execute",
+                "SELECT pp.profile_id FROM rest_cti_profiles_permissions pp JOIN rest_cti_permissions p ON p.id = pp.permission_id WHERE p.id = ?",
+                [
+                    "41"
+                ]
+            ]
+        ]
+    },
+    "customer cards with an invalid filter": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid customer card filter\"}",
+        "effects": []
+    },
+    "customer card created": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?",
+                [
+                    "Leads list",
+                    0
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_leads_list"
+                ]
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_leads_list_2"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)",
+                [
+                    "cc_leads_list_2",
+                    "Leads list",
+                    "Enable the customer card for this profile"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT id FROM rest_cti_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "SELECT id FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_leads_list_2"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_macro_permissions_permissions SELECT id, ? FROM rest_cti_macro_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_macro_permissions_permissions SELECT id, ? FROM rest_cti_macro_permissions WHERE name = ?",
+                [
+                    42,
+                    "customer_card"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)",
+                [
+                    1,
+                    42
+                ]
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)",
+                [
+                    3,
+                    42
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO customer_card(name, creation, query, template, dbconn_id, permission_id) VALUES (?, NOW(), ?, ?, ?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO customer_card(name, creation, query, template, dbconn_id, permission_id) VALUES (?, NOW(), ?, ?, ?, ?)",
+                [
+                    "Leads list",
+                    "SELECT 2",
+                    "identity",
+                    3,
+                    42
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "customer card without a name": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Missing value: name\",\"field\":\"name\"}",
+        "effects": []
+    },
+    "customer card name in use": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Customer card name already in use\",\"field\":\"name\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?",
+                [
+                    "orders",
+                    0
+                ]
+            ]
+        ]
+    },
+    "customer card without a stored permission": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?",
+                [
+                    "Leads",
+                    0
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_leads"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)",
+                [
+                    "cc_leads",
+                    "Leads",
+                    "Enable the customer card for this profile"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT id FROM rest_cti_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "SELECT id FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_leads"
+                ]
+            ]
+        ]
+    },
+    "customer card to update not found": {
+        "status": 404,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "9"
+                ]
+            ]
+        ]
+    },
+    "customer card renamed with profiles": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE customer_card SET name = ?, query = ?, template = ?, dbconn_id = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE customer_card SET name = ?, query = ?, template = ?, dbconn_id = ? WHERE id = ?",
+                [
+                    "Orders 2026",
+                    "SELECT 3",
+                    "invoices_custom",
+                    4,
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_cti_permissions SET displayname = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_cti_permissions SET displayname = ? WHERE id = ?",
+                [
+                    "Orders 2026",
+                    "40"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM rest_cti_profiles_permissions WHERE permission_id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM rest_cti_profiles_permissions WHERE permission_id = ?",
+                [
+                    "40"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)",
+                [
+                    2,
+                    "40"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "customer card rename in use for a limited administrator": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Customer card name already in use\",\"field\":\"name\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM customer_card WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) AND id != ?",
+                [
+                    "Invoices",
+                    5
+                ]
+            ]
+        ]
+    },
+    "customer card rename in use for the superadmin": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE customer_card SET name = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE customer_card SET name = ? WHERE id = ?",
+                [
+                    "Invoices",
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_cti_permissions SET displayname = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_cti_permissions SET displayname = ? WHERE id = ?",
+                [
+                    "Invoices",
+                    "40"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "customer card with an invalid new name": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Missing value: name\",\"field\":\"name\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "customer card without permission updated": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_orders"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)",
+                [
+                    "cc_orders",
+                    "Orders",
+                    "Enable the customer card for this profile"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT id FROM rest_cti_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "SELECT id FROM rest_cti_permissions WHERE name = ?",
+                [
+                    "cc_orders"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_macro_permissions_permissions SELECT id, ? FROM rest_cti_macro_permissions WHERE name = ?"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_macro_permissions_permissions SELECT id, ? FROM rest_cti_macro_permissions WHERE name = ?",
+                [
+                    43,
+                    "customer_card"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE customer_card SET template = ?, permission_id = ? WHERE id = ?"
+            ],
+            [
+                "execute",
+                "UPDATE customer_card SET template = ?, permission_id = ? WHERE id = ?",
+                [
+                    "identity",
+                    43,
+                    "5"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "customer card deleted": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM rest_cti_permissions WHERE id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM rest_cti_permissions WHERE id = ?",
+                [
+                    "40"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM customer_card WHERE id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "customer card to delete not found": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name, permission_id FROM customer_card WHERE id = ?",
+                [
+                    "9"
+                ]
+            ]
+        ]
+    },
+    "customer card preview with invalid fields": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid customer card preview fields\"}",
+        "effects": []
+    },
+    "customer card preview of a missing template": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid customer card preview fields\"}",
+        "effects": []
+    },
+    "card templates listed": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"name\":\"identity\",\"custom\":false,\"html\":\"PCEtLSBjb2xvcjogYmx1ZSAtLT4KPHA+PCU9IHJlc3VsdHNbMF0ubmFtZSAlPjwvcD4K\",\"color\":\"blue\"}]",
+        "effects": []
+    },
+    "card template created": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "card templates listed after a creation": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"name\":\"salesleads\",\"custom\":true,\"html\":\"PHA+c2FsZXM8L3A+\",\"color\":null}]",
+        "effects": []
+    },
+    "card template updated": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "card templates listed after an update": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"name\":\"salesleads\",\"custom\":true,\"html\":\"PHA+c2FsZXMgMjwvcD4=\",\"color\":null}]",
+        "effects": []
+    },
+    "card template to update not found": {
+        "status": 404,
+        "content_type": "",
+        "body": "",
+        "effects": []
+    },
+    "built-in card template not deleted": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Built-in templates cannot be deleted\"}",
+        "effects": []
+    },
+    "card template in use not deleted": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"The template is used by customer cards\",\"field\":\"name\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM customer_card WHERE template = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM customer_card WHERE template = ?",
+                [
+                    "salesleads_custom"
+                ]
+            ]
+        ]
+    },
+    "card template deleted": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM customer_card WHERE template = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM customer_card WHERE template = ?",
+                [
+                    "salesleads_custom"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "card templates listed after a deletion": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": []
+    },
+    "card template to delete not found": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": []
+    },
+    "card template with an invalid name for a limited administrator": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": []
+    },
+    "card template preview with invalid fields": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid template preview fields\"}",
+        "effects": []
+    },
+    "card template preview without the CTI server": {
+        "status": 503,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"The CTI server is not reachable\"}",
+        "effects": []
+    }
+}

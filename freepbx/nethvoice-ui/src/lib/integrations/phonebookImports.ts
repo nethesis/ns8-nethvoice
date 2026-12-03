@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import type { components } from '@/lib/api/schema'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { isApiError } from '@/lib/api/errors'
 import { compareNatural } from '@/lib/common'
 import { getLegacyStatusMessage } from './errors'
@@ -19,7 +19,7 @@ export const IMPORT_OWNERS_KEY = 'phonebookImportOwners'
 
 const NO_EXTENSION = 'none'
 
-type ImportInput = components['schemas']['IntegrationsPhonebookImportInput']
+type ImportInput = components['schemas']['V2IntegrationsPhonebookImportInput']
 
 const CountSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
@@ -38,20 +38,17 @@ const ImportsResponseSchema = v.array(
 )
 
 const ImportResultSchema = v.object({
-  total_rows: CountSchema,
-  imported_rows: CountSchema,
-  failed_rows: CountSchema,
-  skipped_rows: CountSchema,
+  total: CountSchema,
+  imported: CountSchema,
+  failed: CountSchema,
+  skipped: CountSchema,
 })
 
 const UsersResponseSchema = v.array(
   v.object({
     username: v.string(),
-    displayname: v.nullish(v.string(), ''),
-    default_extension: v.nullish(
-      v.pipe(v.union([v.string(), v.number()]), v.transform(String)),
-      '',
-    ),
+    display_name: v.nullish(v.string(), ''),
+    main_extension: v.nullish(v.string(), ''),
   }),
 )
 
@@ -164,11 +161,11 @@ export const parsePhonebookImports = (raw: unknown): PhonebookImport[] =>
 export const parseImportOwners = (raw: unknown): ImportOwner[] =>
   v
     .parse(UsersResponseSchema, raw)
-    .filter((user) => user.default_extension !== '' && user.default_extension !== NO_EXTENSION)
+    .filter((user) => user.main_extension !== '' && user.main_extension !== NO_EXTENSION)
     .map((user) => ({
       username: user.username,
-      name: user.displayname.trim() || user.username,
-      extension: user.default_extension,
+      name: user.display_name.trim() || user.username,
+      extension: user.main_extension,
     }))
     .sort((a, b) => compareNatural(a.name, b.name))
 
@@ -181,23 +178,27 @@ export const parseImportResult = (raw: unknown): ImportResult => {
   const result = v.parse(ImportResultSchema, raw)
 
   return {
-    total: result.total_rows,
-    imported: result.imported_rows,
-    skipped: result.skipped_rows,
-    failed: result.failed_rows,
+    total: result.total,
+    imported: result.imported,
+    skipped: result.skipped,
+    failed: result.failed,
   }
 }
 
-const ImportErrorBodySchema = v.object({ error_messages: v.array(v.string()) })
+const ImportErrorBodySchema = v.object({
+  data: v.object({ details: v.object({ error_messages: v.array(v.string()) }) }),
+})
 
 export const getImportErrorMessage = (error: unknown): string => {
-  const legacy = getLegacyStatusMessage(error)
+  if (isApiError(error) && error.status < 500) {
+    const body = v.safeParse(ImportErrorBodySchema, error.body)
+    const problem = body.success ? body.output.data.details.error_messages[0] : undefined
 
-  if (legacy || !isApiError(error) || error.status >= 500) {
-    return legacy
+    if (problem) {
+      return problem
+    }
   }
-  const body = v.safeParse(ImportErrorBodySchema, error.body)
-  return body.success ? (body.output.error_messages[0] ?? '') : ''
+  return getLegacyStatusMessage(error)
 }
 
 export const buildImportPayload = (input: {
@@ -210,24 +211,20 @@ export const buildImportPayload = (input: {
 }): ImportInput => ({
   url: input.url,
   owner: input.owner,
-  type: buildAccess(input.sharing === 'groups' ? input.groups : []),
+  access: buildAccess(input.sharing === 'groups' ? input.groups : []),
   mapping: Object.fromEntries(
     Object.entries(input.mapping).filter(([, field]) => field !== '' && field !== NOT_IMPORTED),
   ),
   filename: input.filename,
 })
 
-export const getPhonebookImports = async (): Promise<PhonebookImport[]> => {
-  const { data } = await api.GET('/phonebook/imports')
-  return parsePhonebookImports(data)
-}
+export const getPhonebookImports = async (): Promise<PhonebookImport[]> =>
+  parsePhonebookImports(unwrap(await apiV2.GET('/phonebook-imports')).imports)
 
-export const getImportOwners = async (): Promise<ImportOwner[]> => {
-  const { data } = await api.GET('/users/{all}', { params: { path: { all: 'false' } } })
-  return parseImportOwners(data)
-}
+export const getImportOwners = async (): Promise<ImportOwner[]> =>
+  parseImportOwners(
+    unwrap(await apiV2.GET('/users', { params: { query: { configured: 'true' } } })).users,
+  )
 
-export const importContacts = async (payload: ImportInput): Promise<ImportResult> => {
-  const { data } = await api.POST('/phonebook/import-cti', { body: payload })
-  return parseImportResult(data)
-}
+export const importContacts = async (payload: ImportInput): Promise<ImportResult> =>
+  parseImportResult(unwrap(await apiV2.POST('/phonebook-imports', { body: payload })).import)

@@ -1,0 +1,38 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the dashboard section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "an administrator of the phones section reads the live extensions through v2",
+      "as": "phoner",
+      "method": "GET",
+      "path": "/v2/live/extensions",
+      "expect": 200
+    },
+    {
+      "name": "an administrator of the phones section cannot read the dashboard counters through v2",
+      "as": "phoner",
+      "method": "GET",
+      "path": "/v2/dashboard/counters",
+      "expect": 403
+    },
+    {
+      "name": "a read-only dashboard reads the call statistics through v2",
+      "as": "readall",
+      "method": "GET",
+      "path": "/v2/dashboard/calls?range=24h",
+      "expect": 200
+    },
+    {
+      "name": "the FreePBX admin account of the previous wizard cannot read the dashboard through v2",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/dashboard/system",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    }
+  ]
+}

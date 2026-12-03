@@ -85,3 +85,59 @@ describe('server messages of the CTI routes', () => {
     ).not.toContain('Database connection not found')
   })
 })
+
+describe('errors of the REST API v2', () => {
+  const v2Error = (status: number, message: string, data: unknown) =>
+    new ApiError({
+      status,
+      method: 'POST',
+      url: '/freepbx/rest/v2/db-connections',
+      body: { code: status, message, data },
+    })
+
+  it('should read the message of the envelope unless it is a generic one', () => {
+    expect(
+      getLegacyStatusMessage(
+        v2Error(400, 'None of the selected sharing groups exist', {
+          type: 'validation_error',
+          errors: [{ key: 'access', message: 'not_found' }],
+        }),
+      ),
+    ).toBe('None of the selected sharing groups exist')
+    expect(
+      getLegacyStatusMessage(
+        v2Error(400, 'validation failed', {
+          type: 'validation_error',
+          errors: [{ key: 'name', message: 'required' }],
+        }),
+      ),
+    ).toBe('')
+    expect(getLegacyStatusMessage(v2Error(404, 'Not found', { type: 'not_found' }))).toBe('')
+    expect(getLegacyStatusMessage(v2Error(502, 'Cannot reach the CTI server', {}))).toBe('')
+  })
+
+  it('should read the first invalid field of the envelope', () => {
+    const duplicated = v2Error(
+      409,
+      'A database connection with the same server, user and database already exists',
+      { type: 'conflict', errors: [{ key: 'name', message: 'already_exists' }] },
+    )
+
+    expect(getServerErrorField(duplicated)).toBe('name')
+    expect(getServerMessageKey(duplicated)).toBe('integrations.cards.database_connection_duplicate')
+    expect(
+      getServerErrorField(
+        v2Error(403, 'forbidden', {
+          type: 'forbidden',
+          errors: [{ key: 'host', message: 'forbidden' }],
+        }),
+      ),
+    ).toBe('host')
+    expect(getServerErrorField(v2Error(400, 'validation failed', { type: 'bad_request' }))).toBe('')
+    expect(
+      getServerErrorField(
+        v2Error(500, 'internal server error', { errors: [{ key: 'host', message: 'x' }] }),
+      ),
+    ).toBe('')
+  })
+})

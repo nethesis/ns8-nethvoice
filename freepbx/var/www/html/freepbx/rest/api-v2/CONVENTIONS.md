@@ -44,7 +44,7 @@ A section that follows this layout touches no shared file: the route table, the 
 | `PATCH` | change some fields | 200 |
 | `DELETE` | remove; removing what is already absent may answer 200 when the UI needs idempotency (document it) | 200 |
 
-Errors: 400 malformed request (body that is not a JSON object, invalid path parameter), 401 missing or expired credentials, 403 missing permission or refused by a business rule (`data.type` tells which), 404 resource not found (and unknown routes), 405 method not allowed, 409 conflict with the state (name in use, job already running), 413 payload too large, 422 invalid fields, 423 locked by another change, 500 unexpected error, 502/503 a service the PBX depends on answered with an error or is unreachable. 204 is never used: every answer has an envelope.
+Errors: 400 invalid request, as in My Nethesis and nethcti-middleware: invalid fields (`data.type` `validation_error` with `data.errors`) or a malformed request (`bad_request`: body that is not a JSON object, invalid path parameter), 401 missing or expired credentials, 403 missing permission or refused by a business rule (`data.type` tells which), 404 resource not found (and unknown routes), 405 method not allowed, 409 conflict with the state (name in use, job already running), 413 payload too large, 423 locked by another change, 500 unexpected error, 502/503 a service the PBX depends on answered with an error or is unreachable. 204 is never used: every answer has an envelope.
 
 ## Envelope
 
@@ -62,7 +62,7 @@ Every answer, success or error, is JSON with the same three fields, as in My Net
 Errors put the reason in `data`:
 
 ```json
-{ "code": 422, "message": "validation failed", "data": { "type": "validation_error", "errors": [ { "key": "extension", "message": "in_use", "value": "201" } ] } }
+{ "code": 400, "message": "validation failed", "data": { "type": "validation_error", "errors": [ { "key": "extension", "message": "in_use", "value": "201" } ] } }
 ```
 
 - `data.type`: machine reason. Generic values follow the status (`bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `locked`, `internal_error`, `bad_gateway`, `service_unavailable`); a route can use a specific one (`users_limit`, `not_instance_user`, `import_running`, `user_not_found`).
@@ -82,9 +82,9 @@ function nethvoiceV2CreateGroup(Request $request, Response $response, array $arg
 }
 ```
 
-- Read the body with `nethvoiceV2Body($request, $allowedKeys)` and the query with `nethvoiceV2Query($request, $allowedKeys)`: they answer 400 for a malformed body and 422 `unknown_field`.
+- Read the body with `nethvoiceV2Body($request, $allowedKeys)` and the query with `nethvoiceV2Query($request, $allowedKeys)`: they answer 400 `bad_request` for a malformed body and 400 `validation_error` with `unknown_field`.
 - Validate every field before any side effect (database, shell, files, other services), for every caller: v2 has no superadmin exception to validation.
-- Stop with `nethvoiceV2Invalid([nethvoiceV2FieldError($key, $code, $value)])` (422) or `nethvoiceV2Fail($status, $message, $type)`; the error middleware turns them into the envelope. Uncaught exceptions become 500 and are logged with the route.
+- Stop with `nethvoiceV2Invalid([nethvoiceV2FieldError($key, $code, $value)])` (400 `validation_error`) or `nethvoiceV2Fail($status, $message, $type)`; the error middleware turns them into the envelope. Uncaught exceptions become 500 and are logged with the route.
 - Answer with `nethvoiceV2Ok`, `nethvoiceV2Created`, `nethvoiceV2Accepted`, or `nethvoiceV2Result($response, [$status, $payload], ...)` for library functions that return `[status, payload]` (the payload `code` becomes `data.type`, codes listed in `$fields` become field errors).
 - No business logic in the handler: call the library function used by the v1 route. When the v1 logic is inline in a v1 closure, move it to a library function first, with the v1 closure calling it and answering byte for byte as before (see Shared logic).
 - Remove secrets in the handler, not with response filters. `limited_check` and `limited_filter` route options exist for checks that must run before the handler.

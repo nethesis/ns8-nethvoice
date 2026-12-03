@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
 
 const PROFILES = [
   { id: 1, name: 'Base', macro_permissions: {} },
@@ -15,9 +15,14 @@ const CRM = 'https://crm.example.com/contacts/search?phone=$CALLER_NUMBER&name=$
 const HELPDESK = 'https://helpdesk.example.com/tickets/new?caller=$CALLER_NUMBER&call=$UNIQUEID'
 
 const URLS = [
-  { id: 4, url: CRM, profiles: '2', only_queues: false, names: { '2': 'CRM contact' } },
-  { id: 7, url: HELPDESK, profiles: '3', only_queues: true, names: { '3': 'Helpdesk ticket' } },
+  { id: 4, profile_id: 2, url: CRM, only_queues: false, name: 'CRM contact' },
+  { id: 7, profile_id: 3, url: HELPDESK, only_queues: true, name: 'Helpdesk ticket' },
 ]
+
+const URLS_PATH = `${REST_V2}/parameterized-urls`
+const URL_PATH = `${REST_V2}/parameterized-urls/:id`
+
+const list = (rows: unknown[]) => v2({ parameterized_urls: rows })
 
 const DESCRIPTION =
   'A parameterized URL opens a web page with the data of the incoming call in NethVoice CTI.'
@@ -36,7 +41,7 @@ test.describe('integrations: parameterized URLs', () => {
     void signedIn
     mockApi
       .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
-      .on('GET', '/freepbx/rest/cti/paramurls', { json: URLS })
+      .on('GET', URLS_PATH, list(URLS))
   })
 
   test('lists one row per profile with name, URL, profile and calls', async ({ page }) => {
@@ -97,18 +102,15 @@ test.describe('integrations: parameterized URLs', () => {
     await expect(table.getByRole('row').nth(1)).toContainText('Standard')
   })
 
-  test('splits a URL shared by several profiles into one row each', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/cti/paramurls', {
-      json: [
-        {
-          id: 4,
-          url: CRM,
-          profiles: '2,1',
-          only_queues: '1',
-          names: { '1': 'CRM base', '2': 'CRM standard' },
-        },
-      ],
-    })
+  test('lists one row for each profile that uses the same URL', async ({ page, mockApi }) => {
+    mockApi.on(
+      'GET',
+      URLS_PATH,
+      list([
+        { id: 4, profile_id: 2, url: CRM, only_queues: true, name: 'CRM standard' },
+        { id: 5, profile_id: 1, url: CRM, only_queues: true, name: 'CRM base' },
+      ]),
+    )
 
     await page.goto('./integrations/parameterized-urls')
 
@@ -156,7 +158,7 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('shows the empty state with the only create button', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/cti/paramurls', { json: [] })
+    mockApi.on('GET', URLS_PATH, list([]))
 
     await page.goto('./integrations/parameterized-urls')
 
@@ -176,9 +178,9 @@ test.describe('integrations: parameterized URLs', () => {
     let release = () => {}
     const pending = new Promise<void>((resolve) => (release = resolve))
 
-    mockApi.on('GET', '/freepbx/rest/cti/paramurls', async () => {
+    mockApi.on('GET', URLS_PATH, async () => {
       await pending
-      return { json: URLS }
+      return list(URLS)
     })
 
     await page.goto('./integrations/parameterized-urls')
@@ -194,9 +196,7 @@ test.describe('integrations: parameterized URLs', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
 
-    mockApi.on('GET', '/freepbx/rest/cti/paramurls', () =>
-      failing ? { status: 500 } : { json: URLS },
-    )
+    mockApi.on('GET', URLS_PATH, () => (failing ? v2Error(500, 'internal_error') : list(URLS)))
 
     await page.goto('./integrations/parameterized-urls')
     await expect(page.getByText('Cannot retrieve the parameterized URLs')).toBeVisible()
@@ -211,7 +211,7 @@ test.describe('integrations: parameterized URLs', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/paramurl', { status: 200 })
+    mockApi.on('POST', URLS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/parameterized-urls')
     await page.getByRole('button', { name: 'Create parameterized URL' }).click()
@@ -276,7 +276,7 @@ test.describe('integrations: parameterized URLs', () => {
     await urlField(page).fill(`https://crm.example.com/${'a'.repeat(240)}`)
     await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
     await expect(drawer(page).getByText('Use at most 255 characters')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/paramurl')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', URLS_PATH)).toHaveLength(0)
 
     await urlField(page).fill('https://crm.example.com/reception?caller=')
     await drawer(page).getByRole('button', { name: 'Insert placeholder $CALLER_NUMBER' }).click()
@@ -306,11 +306,11 @@ test.describe('integrations: parameterized URLs', () => {
     await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/paramurl')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', URLS_PATH)[0].body).toEqual({
+      name: 'Reception CRM',
       url: 'https://crm.example.com/reception?caller=$CALLER_NUMBER',
-      profiles: [5],
+      profile_id: 5,
       only_queues: true,
-      names: { '5': 'Reception CRM' },
     })
     await expect(toasts(page).getByText('Parameterized URL created')).toBeVisible()
     await expect(
@@ -320,7 +320,7 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('duplicates a URL for another profile', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/paramurl/:id', { status: 200 })
+    mockApi.on('POST', URLS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/parameterized-urls')
     await page.getByRole('button', { name: 'Open the menu of Helpdesk ticket' }).click()
@@ -343,26 +343,19 @@ test.describe('integrations: parameterized URLs', () => {
     await page.getByRole('option', { name: 'Base' }).click()
 
     await drawer(page).getByText('Enabled', { exact: true }).click()
-    await expect(drawer(page).getByText('Other profiles use this URL')).toBeVisible()
-    await expect(
-      drawer(page).getByText('Queue calls only will also change for Advanced.'),
-    ).toBeVisible()
-    await drawer(page).getByText('Disabled', { exact: true }).click()
+    await expect(drawer(page).getByText('Disabled', { exact: true })).toBeVisible()
     await expect(drawer(page).getByText('Other profiles use this URL')).toHaveCount(0)
 
     await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(drawer(page)).toBeHidden()
-    const put = mockApi.callsTo('PUT', '/freepbx/rest/cti/paramurl/:id')
-    expect(put[0].path).toBe('/freepbx/rest/cti/paramurl/7')
-    expect(put[0].body).toEqual({
-      id: '7',
+    expect(mockApi.callsTo('POST', URLS_PATH)[0].body).toEqual({
+      name: 'Helpdesk ticket (copy)',
       url: HELPDESK,
-      profiles: [1, 3],
-      only_queues: true,
-      names: { '1': 'Helpdesk ticket (copy)' },
+      profile_id: 1,
+      only_queues: false,
     })
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/paramurl')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', URL_PATH)).toHaveLength(0)
     await expect(toasts(page).getByText('Parameterized URL created')).toBeVisible()
     await expect(
       toasts(page).getByText('Parameterized URL Helpdesk ticket (copy) has been created.'),
@@ -389,9 +382,7 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('edits a URL and keeps the drawer in sync with the row', async ({ page, mockApi }) => {
-    mockApi
-      .on('PUT', '/freepbx/rest/cti/paramurl/:id', { status: 200 })
-      .on('POST', '/freepbx/rest/cti/paramurl/delete', { status: 200 })
+    mockApi.on('PUT', URL_PATH, v2())
 
     await page.goto('./integrations/parameterized-urls')
     const edit = page.getByRole('button', { name: 'Edit Helpdesk ticket' })
@@ -417,24 +408,20 @@ test.describe('integrations: parameterized URLs', () => {
         'A parameterized URL with this name already exists. Enter another name.',
       ),
     ).toBeVisible()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/paramurl/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', URL_PATH)).toHaveLength(0)
     await nameField(page).fill('Helpdesk v2')
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page)).toBeHidden()
-    const put = mockApi.callsTo('PUT', '/freepbx/rest/cti/paramurl/:id')
-    expect(put[0].path).toBe('/freepbx/rest/cti/paramurl/7')
+    const put = mockApi.callsTo('PUT', URL_PATH)
+    expect(put[0].path).toBe(`${REST_V2}/parameterized-urls/7`)
     expect(put[0].body).toEqual({
-      id: '7',
+      name: 'Helpdesk v2',
       url: 'https://helpdesk.example.com/v2?caller=$CALLER_NUMBER',
-      profiles: [5],
+      profile_id: 5,
       only_queues: true,
-      names: { '5': 'Helpdesk v2' },
     })
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/paramurl/delete')[0].body).toEqual({
-      url: HELPDESK,
-      profiles: [3],
-    })
+    expect(mockApi.callsTo('DELETE', URL_PATH)).toHaveLength(0)
     await expect(toasts(page).getByText('Parameterized URL updated')).toBeVisible()
     await expect(
       toasts(page).getByText('Parameterized URL Helpdesk v2 has been updated.'),
@@ -443,22 +430,31 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('shows a server error in the drawer and keeps it open', async ({ page, mockApi }) => {
-    mockApi.on('PUT', '/freepbx/rest/cti/paramurl/:id', {
-      status: 400,
-      json: { status: 'Invalid CTI profile id' },
-    })
+    mockApi.on(
+      'PUT',
+      URL_PATH,
+      v2Error(
+        409,
+        'conflict',
+        [{ key: 'profile_id', message: 'already_exists' }],
+        'the profile already has a parameterized URL',
+      ),
+    )
 
     await page.goto('./integrations/parameterized-urls')
     await page.getByRole('button', { name: 'Edit Helpdesk ticket' }).click()
     await drawer(page).getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer(page).getByText('Cannot save the parameterized URL')).toBeVisible()
-    await expect(drawer(page).getByText('Invalid CTI profile id')).toBeVisible()
+    await expect(
+      drawer(page).getByText('the profile already has a parameterized URL'),
+    ).toBeVisible()
 
-    mockApi.on('PUT', '/freepbx/rest/cti/paramurl/:id', {
-      status: 500,
-      json: { status: 'SQLSTATE[23000] internal detail' },
-    })
+    mockApi.on(
+      'PUT',
+      URL_PATH,
+      v2Error(500, 'internal_error', [], 'SQLSTATE[23000] internal detail'),
+    )
     await drawer(page).getByRole('button', { name: 'Save' }).click()
     await expect(drawer(page).getByText('Cannot save the parameterized URL')).toBeVisible()
     await expect(drawer(page).getByText('SQLSTATE[23000] internal detail')).toHaveCount(0)
@@ -487,7 +483,7 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('deletes the URL of one profile', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/paramurl/delete', { status: 200 })
+    mockApi.on('DELETE', URL_PATH, v2())
 
     await page.goto('./integrations/parameterized-urls')
     await page.getByRole('button', { name: 'Open the menu of CRM contact' }).click()
@@ -501,10 +497,7 @@ test.describe('integrations: parameterized URLs', () => {
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/paramurl/delete')[0].body).toEqual({
-      url: CRM,
-      profiles: [2],
-    })
+    expect(mockApi.callsTo('DELETE', URL_PATH)[0].path).toBe(`${REST_V2}/parameterized-urls/4`)
     await expect(toasts(page).getByText('Parameterized URL deleted')).toBeVisible()
     await expect(
       toasts(page).getByText('Parameterized URL CRM contact has been deleted.'),
@@ -512,7 +505,7 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('works with the keyboard only', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/cti/paramurl', { status: 200 })
+    mockApi.on('POST', URLS_PATH, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/parameterized-urls')
     const create = page.getByRole('button', { name: 'Create parameterized URL' })
@@ -538,11 +531,11 @@ test.describe('integrations: parameterized URLs', () => {
     await page.keyboard.press('Enter')
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/paramurl')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', URLS_PATH)[0].body).toEqual({
+      name: 'ERP call',
       url: 'https://erp.example.com/?from=$CALLER_NUMBER',
-      profiles: [5],
+      profile_id: 5,
       only_queues: false,
-      names: { '5': 'ERP call' },
     })
     await expect(create).toBeFocused()
   })
@@ -615,7 +608,7 @@ test.describe('integrations: parameterized URLs', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['integrations'], 'viewer', ['integrations'])
-    mockApi.on('GET', '/freepbx/rest/cti/paramurls', { json: [] })
+    mockApi.on('GET', URLS_PATH, list([]))
     await page.goto('./integrations/parameterized-urls')
 
     await expect(page.getByText('No parameterized URLs configured')).toBeVisible()

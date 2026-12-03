@@ -207,11 +207,19 @@ describe('service extension', () => {
   it('hides the service extension from the extension options', async () => {
     mockGet({
       '/adminphone': { enabled: true, extension: '770000' },
-      '/physicalextensions': [
-        { extension: '770000', name: 'Admin (test)' },
-        { extension: '201', name: 'Andrea' },
-      ],
     })
+    vi.mocked(apiV2.GET).mockResolvedValue({
+      data: {
+        code: 200,
+        message: 'extensions listed',
+        data: {
+          extensions: [
+            { extension: '770000', name: 'Admin (test)' },
+            { extension: '201', name: 'Andrea' },
+          ],
+        },
+      },
+    } as never)
 
     await expect(getExtensionOptions()).resolves.toEqual([{ extension: '201', name: 'Andrea' }])
   })

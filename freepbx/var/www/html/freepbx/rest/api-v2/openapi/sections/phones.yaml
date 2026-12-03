@@ -1,0 +1,397 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Phones
+  description: 'Phones section: inventory of the physical phones, their assignment to users, encryption,
+    reconfiguration, remote provisioning and web administrator password. Models and settings are served
+    by Tancredi.'
+paths:
+  /phones:
+    post:
+      summary: Add a phone to the inventory
+      operationId: addPhone
+      tags:
+      - Phones
+      description: 'The vendor is read from the MAC address. A phone already in the inventory and not
+        assigned is replaced, as in v1. data.type phone_assigned (409) when the phone is assigned to a
+        user. Field codes: mac required, invalid_format, not_unicast; model required, too_long, invalid_format.'
+      responses:
+        '201':
+          description: Phone added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      mac:
+                        type: string
+                        description: MAC address as AA-BB-CC-DD-EE-FF.
+                    required:
+                    - mac
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mac:
+                  type: string
+                model:
+                  type: string
+                  maxLength: 100
+                  description: Model name of Tancredi.
+              required:
+              - mac
+              - model
+  /phones/admin-password:
+    put:
+      summary: Set the web administrator password of every provisioned phone
+      operationId: setPhonesAdminPassword
+      tags:
+      - Phones
+      description: 'The password is stored for the phones with a MAC address and is never returned. Field
+        codes: password required, too_long, invalid_format.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: &id001
+                    type: object
+                    nullable: true
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  format: password
+                  maxLength: 255
+              required:
+              - password
+  /phones/{mac}:
+    patch:
+      summary: Change the model or the encryption of a phone
+      operationId: updatePhone
+      tags:
+      - Phones
+      description: At least one field. A null model clears it. data.type phone_not_found (404); phone_not_assigned
+        (409) when the encryption of a phone without extension is changed.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - &id002
+        name: mac
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+        description: 'MAC address of the phone, with - or : or no separators, case insensitive.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:
+                  type: string
+                  nullable: true
+                  maxLength: 100
+                encrypted:
+                  type: boolean
+                  description: SRTP on the extensions of the phone.
+    delete:
+      summary: Remove a phone from the inventory with its extension
+      operationId: deletePhone
+      tags:
+      - Phones
+      description: Removing a phone that is not in the inventory answers 200 (message phone not found),
+        so that the UI can also remove it from Tancredi. data.type extension_not_released (500) when the
+        phone left the inventory but its extension could not be deleted.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - *id002
+  /phones/{mac}/assignment:
+    put:
+      summary: Assign a phone to the main extension of a user
+      operationId: assignPhone
+      tags:
+      - Phones
+      description: 'Creates the extension of the phone with the default web credentials of the phones
+        and the requested encryption, then releases the extension of the previous user. Assigning the
+        same user again only sets the encryption. data.type phone_not_found (404), phone_defaults_unavailable
+        (503) when Tancredi has no default web password, extension_not_released (500). Field codes: main_extension
+        required, invalid_format, not_found; encrypted required, invalid_format.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extension:
+                        type: string
+                        description: Extension of the phone.
+                    required:
+                    - extension
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                main_extension:
+                  type: string
+                  pattern: ^[0-9]+$
+                encrypted:
+                  type: boolean
+              required:
+              - main_extension
+              - encrypted
+    delete:
+      summary: Release a phone from its user
+      operationId: unassignPhone
+      tags:
+      - Phones
+      description: Deletes the extensions of the phone and keeps it in the inventory; a phone without
+        extension answers 200 (message phone not assigned). data.type phone_not_found (404), extension_not_released
+        (500).
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - *id002
+  /phones/{mac}/reconfigure:
+    post:
+      summary: Send the reload notify to a phone
+      operationId: reconfigurePhone
+      tags:
+      - Phones
+      description: Asks Asterisk to send the generic reload notify to the extensions of the phone. Body
+        empty or {}. data.type phone_not_found (404), phone_not_assigned (409); 502 when Asterisk refuses.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+      parameters:
+      - *id002
+  /phones/{mac}/remote-provisioning:
+    put:
+      summary: Register a phone to the redirect service of its vendor
+      operationId: registerPhoneRemoteProvisioning
+      tags:
+      - Phones
+      description: Sends the first access URL that Tancredi has for the phone to the redirect service;
+        no caller chooses the URL (body empty or {}). data.type phone_not_found (404), provisioning_url_missing
+        (409); 400 field mac vendor_not_supported; 502 when the service refuses; 503 when Tancredi is
+        not reachable.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id001
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id002

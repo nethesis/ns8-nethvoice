@@ -1,0 +1,345 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the integrations section (api-v2/routes/integrations.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/db-connections": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Database connections of the customer cards; passwords are never returned (has_password), pbx_server marks the connections limited administrators cannot change.",
+      "domain_only": true
+    },
+    "GET /v2/db-connections/types": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Supported database types of the customer card connections.",
+      "domain_only": true
+    },
+    "POST /v2/db-connections": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Creates a database connection; limited administrators cannot target the database of the PBX.",
+      "domain_only": true
+    },
+    "POST /v2/db-connections/test": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Asks the CTI server to connect to a database with the given or stored password; changes nothing but sends credentials, so it needs the writable section.",
+      "domain_only": true
+    },
+    "PATCH /v2/db-connections/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Changes a database connection; an empty password keeps the stored one only for the same server.",
+      "domain_only": true
+    },
+    "DELETE /v2/db-connections/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes a database connection; limited administrators cannot delete the built-in ones.",
+      "domain_only": true
+    },
+    "GET /v2/customer-cards": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Customer cards with their query, template, connection and profiles.",
+      "domain_only": true
+    },
+    "POST /v2/customer-cards": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Creates a customer card and its CTI permission enabled for the given profiles.",
+      "domain_only": true
+    },
+    "POST /v2/customer-cards/preview": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Runs the query of a customer card through the CTI server and returns the rendered card; it runs SQL on the connection, so it needs the writable section.",
+      "domain_only": true
+    },
+    "PATCH /v2/customer-cards/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Changes a customer card; a new name also changes the name shown by its permission.",
+      "domain_only": true
+    },
+    "DELETE /v2/customer-cards/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes a customer card and its permission.",
+      "domain_only": true
+    },
+    "GET /v2/customer-card-templates": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Templates of the customer cards, read by the card form.",
+      "domain_only": true
+    },
+    "POST /v2/customer-card-templates": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Writes an EJS template rendered by the CTI server: reserved to the superadmin.",
+      "domain_only": true
+    },
+    "POST /v2/customer-card-templates/preview": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Renders arbitrary EJS on the CTI server: reserved to the superadmin.",
+      "domain_only": true
+    },
+    "PUT /v2/customer-card-templates/{id}": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Replaces the EJS source of a template, built-in templates included (their color): reserved to the superadmin.",
+      "domain_only": true
+    },
+    "DELETE /v2/customer-card-templates/{id}": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes a custom template not used by cards: reserved to the superadmin.",
+      "domain_only": true
+    },
+    "GET /v2/parameterized-urls": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Parameterized URLs opened by the CTI for the profiles.",
+      "domain_only": true
+    },
+    "POST /v2/parameterized-urls": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Creates the parameterized URL of a profile.",
+      "domain_only": true
+    },
+    "PUT /v2/parameterized-urls/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Replaces a parameterized URL.",
+      "domain_only": true
+    },
+    "DELETE /v2/parameterized-urls/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes a parameterized URL.",
+      "domain_only": true
+    },
+    "GET /v2/video-sources": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Video sources and their gates; passwords are never returned (has_secret, has_password).",
+      "domain_only": true
+    },
+    "POST /v2/video-sources": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Creates a video source; limited administrators cannot target the addresses of the PBX node.",
+      "domain_only": true
+    },
+    "POST /v2/video-sources/test": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Connects to a device, also with the stored password, and returns a preview; rate limited for limited administrators.",
+      "domain_only": true
+    },
+    "POST /v2/video-sources/reachability": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Opens a TCP connection to a device of a source URL; rate limited.",
+      "domain_only": true
+    },
+    "GET /v2/video-sources/gateway": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Network facts needed to publish a RTSP device to the PBX.",
+      "domain_only": true
+    },
+    "GET /v2/video-sources/door-phones": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Provisioned door phones that can become a video source; passwords are never returned.",
+      "domain_only": true
+    },
+    "POST /v2/video-sources/door-phones/{mac}/credentials": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Generates the RTSP credentials of a door phone when missing and returns the source prefill without the password.",
+      "domain_only": true
+    },
+    "PUT /v2/video-sources/{name}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Replaces a video source; empty passwords keep the stored ones only for the same device.",
+      "domain_only": true
+    },
+    "DELETE /v2/video-sources/{name}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes a video source and its permission.",
+      "domain_only": true
+    },
+    "GET /v2/phonebook-sources": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Phonebook sources with their sharing; passwords are never returned and URLs are masked.",
+      "domain_only": true
+    },
+    "POST /v2/phonebook-sources": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Creates a phonebook source; limited administrators cannot target the PBX database or arbitrary URLs.",
+      "domain_only": true
+    },
+    "POST /v2/phonebook-sources/test": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Reads the first rows of a source, also with the stored password; addresses are guarded for limited administrators.",
+      "domain_only": true
+    },
+    "GET /v2/phonebook-sources/sync-status": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Last synchronization of each phonebook source.",
+      "domain_only": true
+    },
+    "PUT /v2/phonebook-sources/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Replaces a phonebook source; masked URLs and empty passwords keep the stored values.",
+      "domain_only": true
+    },
+    "DELETE /v2/phonebook-sources/{id}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes a phonebook source with the contacts it imported and its uploaded file.",
+      "domain_only": true
+    },
+    "POST /v2/phonebook-sources/{id}/sync": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Imports the contacts of a source now.",
+      "domain_only": true
+    },
+    "GET /v2/phonebook-fields": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Phonebook contact fields a source column can be mapped to.",
+      "domain_only": true
+    },
+    "POST /v2/phonebook-uploads": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Uploads a CSV file used by a source or by a one-shot import.",
+      "domain_only": true
+    },
+    "DELETE /v2/phonebook-uploads/{name}": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Deletes an uploaded CSV file not used by a source.",
+      "domain_only": true
+    },
+    "GET /v2/phonebook-imports": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "History of the one-shot imports into the CTI phonebook.",
+      "domain_only": true
+    },
+    "POST /v2/phonebook-imports": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Imports an uploaded CSV once into the personal CTI phonebook of a user, with one sharing for every contact.",
+      "domain_only": true
+    },
+    "GET /v2/extensions": {
+      "intent": "lookup",
+      "callers": [
+        "ui:integrations",
+        "ui:phones"
+      ],
+      "reason": "Extensions with a SIP device and their names, used by the video source and door phone pickers; no secrets.",
+      "domain_only": true
+    }
+  }
+}

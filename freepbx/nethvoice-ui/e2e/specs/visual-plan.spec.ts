@@ -1,17 +1,25 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
 
-const REST = '/freepbx/rest'
+const PLAN = `${REST_V2}/visual-plan`
+const CHANGES = `${PLAN}/changes`
+const LAYOUT = `${PLAN}/layout`
+const INBOUND = `${REST_V2}/inbound-routes`
+const RECORDINGS = `${REST_V2}/recordings`
+
+const plan = (data: unknown) => v2({ visual_plan: data })
+
+const noInboundRoutes = () => v2({ routes: [], destinations: [] })
 
 test.describe('visual plan', () => {
   test.beforeEach(async ({ signedIn, mockApi }) => {
     void signedIn
-    mockApi.on('GET', `${REST}/visualplan`, { json: VISUAL_PLAN })
-    mockApi.on('POST', `${REST}/visualplan/layout`, { status: 204 })
+    mockApi.on('GET', PLAN, plan(VISUAL_PLAN))
+    mockApi.on('PUT', LAYOUT, v2())
   })
 
   test('draws the call flow of an inbound route', async ({ page }) => {
@@ -46,7 +54,7 @@ test.describe('visual plan', () => {
   })
 
   test('goes back to the list when saving without changes', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
 
@@ -54,7 +62,7 @@ test.describe('visual plan', () => {
     await expect(page).toHaveURL(/\/routes\/inbound$/)
     await page.waitForTimeout(700)
     expect(await page.getByText('Inbound route updated').count()).toBe(0)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('keeps every action of the header reachable on a phone', async ({ page }) => {
@@ -85,14 +93,12 @@ test.describe('visual plan', () => {
     mockApi,
   }) => {
     let saved = false
-    mockApi.on('POST', `${REST}/visualplan`, () => {
+    mockApi.on('POST', CHANGES, () => {
       saved = true
-      return { json: { refs: { 'new-1': '0721999/' } } }
+      return v2({ refs: { 'new-1': '0721999/' } })
     })
-    mockApi.on('GET', `${REST}/visualplan`, () =>
-      saved ? { status: 500, json: { error: 'Internal server error' } } : { json: VISUAL_PLAN },
-    )
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', PLAN, () => (saved ? v2Error(500, 'internal_error') : plan(VISUAL_PLAN)))
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan')
     const inspector = page.getByRole('complementary', { name: 'Properties' })
     await inspector.getByLabel('Name', { exact: true }).fill('Holiday line')
@@ -105,8 +111,8 @@ test.describe('visual plan', () => {
     await expect(page).toHaveURL(/\/routes\/inbound$/)
     await expect(page.getByText('Cannot save layout')).toBeVisible()
     await expect(page.getByText('Inbound route created')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(1)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan/layout`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', LAYOUT)).toHaveLength(0)
   })
 
   test('lists the items of the flow in the Existing tab', async ({ page }) => {
@@ -124,8 +130,8 @@ test.describe('visual plan', () => {
   })
 
   test('edits a node and saves only what changed', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/visualplan`, { json: { refs: { '4': '4' } } })
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('POST', CHANGES, v2({ refs: { '4': '4' } }))
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0721405516%2F')
 
     await page.locator('.vue-flow').getByText('Main menu').click()
@@ -137,13 +143,13 @@ test.describe('visual plan', () => {
     await expect(page.getByText('Inbound route updated')).toBeVisible()
     await expect(page).toHaveURL(/\/routes\/inbound$/)
 
-    const [call] = mockApi.callsTo('POST', `${REST}/visualplan`)
+    const [call] = mockApi.callsTo('POST', CHANGES)
     expect(call?.body).toEqual({
       changes: [
         {
           type: 'ivr',
           ref: '4',
-          isNew: false,
+          is_new: false,
           data: {
             id: 4,
             name: 'Reception menu',
@@ -163,10 +169,8 @@ test.describe('visual plan', () => {
   })
 
   test('creates a new route with a new announcement', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/visualplan`, {
-      json: { refs: { 'new-1': '0721999/', 'new-2': '9' } },
-    })
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('POST', CHANGES, v2({ refs: { 'new-1': '0721999/', 'new-2': '9' } }))
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan')
     await expect(page.getByRole('heading', { name: 'Create inbound route' })).toBeVisible()
 
@@ -192,13 +196,13 @@ test.describe('visual plan', () => {
     await page.getByRole('button', { name: 'Create' }).click()
     await expect(page.getByText('Inbound route created')).toBeVisible()
 
-    const [call] = mockApi.callsTo('POST', `${REST}/visualplan`)
+    const [call] = mockApi.callsTo('POST', CHANGES)
     expect(call?.body).toEqual({
       changes: [
         {
           type: 'inboundRoute',
           ref: 'new-1',
-          isNew: true,
+          is_new: true,
           data: {
             extension: '0721999',
             cidnum: '',
@@ -211,7 +215,7 @@ test.describe('visual plan', () => {
         {
           type: 'announcement',
           ref: 'new-2',
-          isNew: true,
+          is_new: true,
           data: { id: null, description: 'Holiday', recording: 5, destination: '' },
         },
       ],
@@ -219,11 +223,15 @@ test.describe('visual plan', () => {
   })
 
   test('shows the errors returned by the server', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/visualplan`, {
-      status: 422,
+    mockApi.on('POST', CHANGES, {
+      status: 400,
       json: {
-        message: 'Validation failed',
-        errors: [{ ref: '4', field: 'name', message: 'required' }],
+        code: 400,
+        message: 'validation failed',
+        data: {
+          type: 'validation_error',
+          errors: [{ key: 'name', message: 'required', ref: '4', object_type: 'ivr' }],
+        },
       },
     })
     await page.goto('./routes/visual-plan?route=0721405516%2F')
@@ -452,7 +460,7 @@ test.describe('visual plan', () => {
   })
 
   test('asks before leaving with unsaved changes', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
@@ -476,11 +484,11 @@ test.describe('visual plan', () => {
     const pending = new Promise<void>((resolve) => {
       release = resolve
     })
-    mockApi.on('POST', `${REST}/visualplan`, async () => {
+    mockApi.on('POST', CHANGES, async () => {
       await pending
-      return { json: { refs: { '4': '4' } } }
+      return v2({ refs: { '4': '4' } })
     })
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
@@ -492,14 +500,11 @@ test.describe('visual plan', () => {
     await page.keyboard.press('Control+s')
     release()
     await expect(page.getByText('Inbound route updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(1)
   })
 
   test('shows a server error and keeps the changes', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/visualplan`, {
-      status: 500,
-      json: { error: 'Internal server error' },
-    })
+    mockApi.on('POST', CHANGES, v2Error(500, 'internal_error'))
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
@@ -515,7 +520,7 @@ test.describe('visual plan', () => {
   })
 
   test('does not save when some data could not be loaded', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/visualplan`, { json: { ...VISUAL_PLAN, unavailable: ['queues'] } })
+    mockApi.on('GET', PLAN, plan({ ...VISUAL_PLAN, unavailable: ['queues'] }))
     await page.goto('./routes/visual-plan?route=0721405516%2F')
 
     await expect(page.getByText('Cannot load some data')).toBeVisible()
@@ -531,14 +536,12 @@ test.describe('visual plan', () => {
       page.getByText('Some data could not be loaded. Reload it, then save again.'),
     ).toBeVisible()
     await expect(page).toHaveURL(/visual-plan/)
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
-    mockApi.on('GET', `${REST}/visualplan`, () =>
-      failing ? { status: 500, json: { error: 'Internal server error' } } : { json: VISUAL_PLAN },
-    )
+    mockApi.on('GET', PLAN, () => (failing ? v2Error(500, 'internal_error') : plan(VISUAL_PLAN)))
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await expect(page.getByText('Cannot load call flow')).toBeVisible()
 
@@ -548,9 +551,11 @@ test.describe('visual plan', () => {
   })
 
   test('uploads a recording and selects it', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/visualplan/recordings`, {
-      json: { id: 12, name: 'holiday', description: '' },
-    })
+    mockApi.on(
+      'POST',
+      RECORDINGS,
+      v2({ recording: { id: 12, name: 'holiday', description: '' } }, 201),
+    )
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Closed').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
@@ -566,7 +571,7 @@ test.describe('visual plan', () => {
     await modal.getByRole('button', { name: 'Upload' }).click()
 
     await expect(inspector.getByRole('button', { name: /^Recording/ })).toContainText('holiday')
-    expect(mockApi.callsTo('POST', `${REST}/visualplan/recordings`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', RECORDINGS)).toHaveLength(1)
   })
 
   test('inserts an item dropped on a link', async ({ page }) => {
@@ -613,11 +618,11 @@ test.describe('visual plan', () => {
 
     await expect(page.getByRole('button', { name: /2 errors/ })).toBeVisible()
     await expect(page.getByText('Enter a name')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
   test('saves only the layout when only positions changed', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     const card = await page.locator('.vue-flow__node').filter({ hasText: 'Closed' }).boundingBox()
     if (!card) throw new Error('missing node')
@@ -628,8 +633,8 @@ test.describe('visual plan', () => {
 
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Inbound route updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/visualplan`)).toHaveLength(0)
-    const [call] = mockApi.callsTo('POST', `${REST}/visualplan/layout`)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
+    const [call] = mockApi.callsTo('PUT', LAYOUT)
     expect(call?.body).toMatchObject({ route: '0721405516/', positions: expect.any(Object) })
   })
 
@@ -637,8 +642,10 @@ test.describe('visual plan', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', `${REST}/visualplan`, {
-      json: {
+    mockApi.on(
+      'GET',
+      PLAN,
+      plan({
         ...VISUAL_PLAN,
         ringGroups: [
           ...VISUAL_PLAN.ringGroups,
@@ -651,8 +658,8 @@ test.describe('visual plan', () => {
             destination: '',
           },
         ],
-      },
-    })
+      }),
+    )
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Closed').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
@@ -693,7 +700,7 @@ test.describe('visual plan', () => {
 
   test('shows the values of an item read only under a single notice', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['routes'])
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0721405516%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
@@ -713,7 +720,7 @@ test.describe('visual plan', () => {
     mockApi,
   }) => {
     mockPermissions(mockApi, ['routes'])
-    mockApi.on('GET', `${REST}/inboundroutes`, { json: { destinations: {}, routes: [] } })
+    mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan')
 
     await expect(page.getByText("You can't create inbound routes")).toBeVisible()

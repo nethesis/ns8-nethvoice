@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, type MockApi } from '../fixtures/mockApi'
 
 const KEYS_PATH = '/freepbx/rest/me/api-keys'
 const TOKEN = `nvk_${'a1b2c3d4e5'.repeat(3)}.${'f0e1d2c3b4'.repeat(6)}`
@@ -83,7 +83,7 @@ test.describe('account, API keys', () => {
     await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'General' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/settings/languages')).toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/settings/language`)).toHaveLength(0)
   })
 
   test('opens the API keys of the account from the previous address', async ({ page, mockApi }) => {

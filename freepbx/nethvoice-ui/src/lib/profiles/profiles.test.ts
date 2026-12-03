@@ -155,7 +155,21 @@ describe('profile rename', () => {
 
   it('should map the backend errors to translated messages', () => {
     expect(getProfileNameIssue(apiError(409))).toBe('profiles.name_already_exists')
-    expect(getProfileNameIssue(apiError(422))).toBe('profiles.name_not_allowed')
+    expect(getProfileNameIssue(apiError(400))).toBeNull()
+    expect(
+      getProfileNameIssue(
+        new ApiError({
+          status: 400,
+          method: 'POST',
+          url: '/freepbx/rest/v2/profiles',
+          body: {
+            code: 400,
+            message: 'validation failed',
+            data: { type: 'validation_error', errors: [{ key: 'name', message: 'invalid' }] },
+          },
+        }),
+      ),
+    ).toBe('profiles.name_not_allowed')
     expect(getProfileNameIssue(apiError(423))).toBeNull()
     expect(getProfileNameIssue(new Error('x'))).toBeNull()
     expect(getProfileSaveErrorKey(apiError(423))).toBe('profiles.profile_change_in_progress')

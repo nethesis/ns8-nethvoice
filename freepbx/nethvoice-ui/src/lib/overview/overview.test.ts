@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   buildModelLabels,
   buildOverviewUsers,
@@ -26,7 +26,10 @@ import {
 } from './overview'
 import type { User } from '@/lib/users/users'
 
-vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 const extensionsResponse = {
   '300': { status: 'online', dnd: false, cf: '', codecs: ['opus', 'alaw'], name: 'Anna Miller' },
@@ -41,7 +44,7 @@ const extensionsResponse = {
     ip: '192.0.2.20',
     port: 5062,
     sipuseragent: ' Fanvil X4U 2.12.1 ',
-    chanType: 'pjsip',
+    chan_type: 'pjsip',
   },
 }
 
@@ -49,7 +52,7 @@ const endpointsResponse = {
   'a.miller': {
     name: 'Anna Miller',
     username: 'a.miller',
-    mainPresence: 'busy',
+    main_presence: 'busy',
     endpoints: {
       mainextension: [{ id: '300' }],
       extension: [
@@ -63,13 +66,13 @@ const endpointsResponse = {
   'b.lee': {
     name: 'Bruce Lee',
     username: 'b.lee',
-    mainPresence: 'online',
+    main_presence: 'online',
     endpoints: { mainextension: [{ id: '301' }], extension: [{ id: '301', type: 'webrtc' }] },
   },
   'no.ext': {
     name: '',
     username: 'no.ext',
-    mainPresence: 'offline',
+    main_presence: 'offline',
     endpoints: { mainextension: [], extension: [] },
   },
 }
@@ -375,37 +378,44 @@ describe('normalizeOverviewView', () => {
 
 describe('getOverviewLiveState', () => {
   it('should combine the live extensions and users routes', async () => {
-    vi.mocked(api.GET).mockImplementation(((path: string) =>
+    vi.mocked(apiV2.GET).mockImplementation(((path: string) =>
       Promise.resolve({
-        data:
-          path === '/dashboard/live/extensions'
-            ? {
-                '201': {
-                  exten: '201',
-                  name: 'Alice Example',
-                  status: 'online',
-                  conversations: {},
-                  dnd: true,
-                  cf: '0200000000',
-                  codecs: ['alaw'],
-                  ip: '192.0.2.10',
-                  port: '5060',
-                  sipuseragent: 'Yealink T46U',
-                  chanType: 'pjsip',
-                },
-              }
-            : {
-                alice: {
-                  name: 'Alice Example',
-                  username: 'alice',
-                  mainPresence: 'online',
-                  endpoints: {
-                    mainextension: [{ id: '201' }],
-                    extension: [{ id: '201', type: 'physical' }],
+        data: {
+          code: 200,
+          message: 'live',
+          data:
+            path === '/live/extensions'
+              ? {
+                  extensions: {
+                    '201': {
+                      exten: '201',
+                      name: 'Alice Example',
+                      status: 'online',
+                      conversations: {},
+                      dnd: true,
+                      cf: '0200000000',
+                      codecs: ['alaw'],
+                      ip: '192.0.2.10',
+                      port: '5060',
+                      sipuseragent: 'Yealink T46U',
+                      chan_type: 'pjsip',
+                    },
+                  },
+                }
+              : {
+                  users: {
+                    alice: {
+                      name: 'Alice Example',
+                      username: 'alice',
+                      main_presence: 'online',
+                      endpoints: {
+                        mainextension: [{ id: '201' }],
+                        extension: [{ id: '201', type: 'physical' }],
+                      },
+                    },
                   },
                 },
-              },
-        response: new Response(),
+        },
       })) as never)
 
     await expect(getOverviewLiveState()).resolves.toEqual({
@@ -431,7 +441,7 @@ describe('getOverviewLiveState', () => {
         },
       ],
     })
-    expect(api.GET).toHaveBeenCalledWith('/dashboard/live/extensions')
-    expect(api.GET).toHaveBeenCalledWith('/dashboard/live/users')
+    expect(apiV2.GET).toHaveBeenCalledWith('/live/extensions')
+    expect(apiV2.GET).toHaveBeenCalledWith('/live/users')
   })
 })

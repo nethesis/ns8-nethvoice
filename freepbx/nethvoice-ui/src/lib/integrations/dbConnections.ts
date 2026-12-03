@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import type { components } from '@/lib/api/schema'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import {
   type FieldIssues,
@@ -27,9 +27,9 @@ const LOCAL_NAMES = ['', 'localhost']
 
 const HOST_TRIM = /^[\s\0[\]]+|[\s\0[\]]+$/g
 
-type DbConnectionInput = components['schemas']['IntegrationsDbConnectionInput']
+type DbConnectionInput = components['schemas']['V2IntegrationsDbConnectionPatch']
 
-type DbConnectionTestInput = components['schemas']['IntegrationsDbConnectionTestInput']
+type DbConnectionTestInput = components['schemas']['V2IntegrationsDbConnectionTest']
 
 const DEFAULT_PORTS: Record<string, string> = {
   mysql: '3306',
@@ -44,24 +44,21 @@ const TextSchema = v.pipe(
 
 const DbConnectionsResponseSchema = v.array(
   v.object({
-    id: v.pipe(v.union([v.number(), v.string()]), v.transform(String)),
+    id: v.pipe(v.number(), v.transform(String)),
     name: TextSchema,
     type: TextSchema,
     host: TextSchema,
     port: TextSchema,
     user: TextSchema,
-    pass: TextSchema,
-    has_password: v.optional(v.boolean()),
-    pbx_server: v.optional(v.boolean()),
+    has_password: v.boolean(),
+    builtin: v.boolean(),
+    pbx_server: v.boolean(),
   }),
 )
 
-const DbConnectionTestResponseSchema = v.object({ status: v.boolean() })
+const DbConnectionTestResponseSchema = v.object({ connected: v.boolean() })
 
-const DbConnectionTypesResponseSchema = v.union([
-  v.record(v.string(), v.string()),
-  v.array(v.unknown()),
-])
+const DbConnectionTypesResponseSchema = v.array(v.object({ id: v.string(), label: v.string() }))
 
 export type DbConnection = {
   id: string
@@ -171,34 +168,24 @@ export const isLocalHost = (host: string): boolean => {
   return LOCAL_NAMES.includes(name) || name.endsWith('.localhost') || isLocalAddress(name)
 }
 
-export const parseDbConnections = (raw: unknown): DbConnection[] => {
-  const connections = v.parse(DbConnectionsResponseSchema, raw).map((connection) => ({
-    id: connection.id,
-    name: connection.name,
-    type: connection.type,
-    host: connection.host,
-    port: connection.port,
-    user: connection.user,
-    hasPassword: connection.has_password ?? connection.pass !== '',
-    builtIn: BUILT_IN_DB_CONNECTION_IDS.includes(connection.id) && isLocalHost(connection.host),
-    pbx_server: connection.pbx_server,
-  }))
-
-  return connections
-    .map(({ pbx_server, ...connection }) => ({
-      ...connection,
-      pbxServer: pbx_server ?? isLocalHost(connection.host),
+export const parseDbConnections = (raw: unknown): DbConnection[] =>
+  v
+    .parse(DbConnectionsResponseSchema, raw)
+    .map((connection) => ({
+      id: connection.id,
+      name: connection.name,
+      type: connection.type,
+      host: connection.host,
+      port: connection.port,
+      user: connection.user,
+      hasPassword: connection.has_password,
+      builtIn: connection.builtin,
+      pbxServer: connection.pbx_server,
     }))
     .sort((a, b) => compareNatural(a.name, b.name))
-}
 
-export const parseDbConnectionTypes = (raw: unknown): DbConnectionType[] => {
-  const response = v.parse(DbConnectionTypesResponseSchema, raw)
-
-  return Array.isArray(response)
-    ? []
-    : Object.entries(response).map(([id, label]) => ({ id, label }))
-}
+export const parseDbConnectionTypes = (raw: unknown): DbConnectionType[] =>
+  v.parse(DbConnectionTypesResponseSchema, raw)
 
 export const getDbConnectionDefaultPort = (type: string): string =>
   DEFAULT_PORTS[type.split(':')[0]] ?? ''
@@ -318,35 +305,37 @@ export const buildDbConnectionTestPayload = (
   port: getDbConnectionPort(form),
   user: form.user.trim(),
   pass: form.password,
-  ...(existing && !form.password ? { id: existing.id } : {}),
+  ...(existing && !form.password ? { id: Number(existing.id) } : {}),
 })
 
-export const getDbConnections = async (): Promise<DbConnection[]> => {
-  const { data } = await api.GET('/cti/dbconn')
-  return parseDbConnections(data)
-}
+export const getDbConnections = async (): Promise<DbConnection[]> =>
+  parseDbConnections(unwrap(await apiV2.GET('/db-connections')).db_connections)
 
-export const getDbConnectionTypes = async (): Promise<DbConnectionType[]> => {
-  const { data } = await api.GET('/cti/dbconn/type')
-  return parseDbConnectionTypes(data)
-}
+export const getDbConnectionTypes = async (): Promise<DbConnectionType[]> =>
+  parseDbConnectionTypes(unwrap(await apiV2.GET('/db-connections/types')).types)
 
 export const saveDbConnection = async (payload: DbConnectionInput, id?: string): Promise<void> => {
   if (id) {
-    await api.PUT('/cti/dbconn/{id}', { params: { path: { id } }, body: payload })
+    await apiV2.PATCH('/db-connections/{id}', {
+      params: { path: { id: Number(id) } },
+      body: payload,
+    })
   } else {
-    await api.POST('/cti/dbconn', { body: payload })
+    await apiV2.POST('/db-connections', {
+      body: payload as components['schemas']['V2IntegrationsDbConnectionInput'],
+    })
   }
 }
 
 export const deleteDbConnection = async (id: string): Promise<void> => {
-  await api.DELETE('/cti/dbconn/{id}', { params: { path: { id } } })
+  await apiV2.DELETE('/db-connections/{id}', { params: { path: { id: Number(id) } } })
 }
 
-export const testDbConnection = async (payload: DbConnectionTestInput): Promise<boolean> => {
-  const { data } = await api.POST('/cti/dbconn/test', { body: payload })
-  return v.parse(DbConnectionTestResponseSchema, data).status
-}
+export const testDbConnection = async (payload: DbConnectionTestInput): Promise<boolean> =>
+  v.parse(
+    DbConnectionTestResponseSchema,
+    unwrap(await apiV2.POST('/db-connections/test', { body: payload })),
+  ).connected
 
 export const getDbConnectionSignature = (connection: DbConnection): string =>
   [connection.id, connection.type, connection.host, connection.port, connection.user].join('|')

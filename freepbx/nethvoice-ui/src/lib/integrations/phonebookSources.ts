@@ -2,11 +2,12 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import type { components } from '@/lib/api/schema'
 import { isApiError } from '@/lib/api/errors'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, foldText } from '@/lib/common'
 import { isLocalHost } from './dbConnections'
+import { getServerErrorField } from './errors'
 import { type FieldIssues, isValidPort, requiredText, validateForm } from './validation'
 
 export const PHONEBOOK_SOURCES_KEY = 'phonebookSources'
@@ -110,9 +111,9 @@ const HIDDEN_SOURCE_COLUMNS = ['type']
 
 const OWNER_FIELD = 'owner_id'
 
-type PhonebookSourceInput = components['schemas']['IntegrationsPhonebookSourceInput']
+type PhonebookSourceInput = components['schemas']['V2IntegrationsPhonebookSourceInput']
 
-type PhonebookTestInput = components['schemas']['IntegrationsPhonebookTestInput']
+type PhonebookTestInput = components['schemas']['V2IntegrationsPhonebookTestInput']
 
 const TextSchema = v.pipe(
   v.nullish(v.union([v.string(), v.number()]), ''),
@@ -179,6 +180,16 @@ const UploadResponseSchema = v.object({
 })
 
 const SourceIdResponseSchema = v.object({ id: v.string() })
+
+const SourceListSchema = v.array(v.looseObject({ id: v.string() }))
+
+const V2TestResponseSchema = v.object({
+  success: v.boolean(),
+  rows: RowsSchema,
+  total: v.nullable(v.number()),
+  columns: v.array(v.string()),
+  error: v.nullable(v.object({ kind: v.string(), details: v.string() })),
+})
 
 const SyncStatusResponseSchema = v.array(
   v.object({
@@ -861,13 +872,11 @@ const buildConnection = (form: PhonebookSourceForm) => {
 export const isLocalHostRefusal = (error: unknown, form: PhonebookSourceForm): boolean =>
   isDatabaseKind(form.kind) && isApiError(error) && error.status === 403
 
-const RefusedFieldSchema = v.object({ field: v.literal('url') })
-
 export const isUrlRefusal = (error: unknown, form: PhonebookSourceForm): boolean =>
   (form.kind === 'infinity' || (form.kind === 'csv' && form.csvFrom === 'url')) &&
   isApiError(error) &&
   error.status === 400 &&
-  v.is(RefusedFieldSchema, error.body)
+  getServerErrorField(error) === 'url'
 
 export const getFieldRefusal = (
   error: unknown,
@@ -933,53 +942,61 @@ export const getLastSyncDisplay = (
   }
 }
 
-export const getPhonebookSources = async (): Promise<PhonebookSource[]> => {
-  const { data } = await api.GET('/phonebook/config')
-  return parsePhonebookSources(data)
+export const parsePhonebookSourceList = (raw: unknown): PhonebookSource[] =>
+  parsePhonebookSources(
+    Object.fromEntries(v.parse(SourceListSchema, raw).map((source) => [source.id, source])),
+  )
+
+export const parseV2PhonebookTestResult = (raw: unknown): PhonebookTestResult => {
+  const result = v.parse(V2TestResponseSchema, raw)
+
+  return parsePhonebookTestResult(
+    result.success
+      ? { rows: result.rows, total: result.total ?? result.rows.length, columns: result.columns }
+      : { status: false, ...(result.error ? { error: result.error } : {}) },
+  )
 }
 
-export const getPhonebookFields = async (): Promise<string[]> => {
-  const { data } = await api.GET('/phonebook/fields')
-  return v.parse(FieldsResponseSchema, data)
-}
+export const getPhonebookSources = async (): Promise<PhonebookSource[]> =>
+  parsePhonebookSourceList(unwrap(await apiV2.GET('/phonebook-sources')).phonebook_sources)
 
-export const getPhonebookSyncStatuses = async (): Promise<PhonebookSyncStatus[]> => {
-  const { data } = await api.GET('/phonebook/status')
-  return parsePhonebookSyncStatuses(data)
-}
+export const getPhonebookFields = async (): Promise<string[]> =>
+  v.parse(FieldsResponseSchema, unwrap(await apiV2.GET('/phonebook-fields')).fields)
+
+export const getPhonebookSyncStatuses = async (): Promise<PhonebookSyncStatus[]> =>
+  parsePhonebookSyncStatuses(unwrap(await apiV2.GET('/phonebook-sources/sync-status')).statuses)
 
 export const savePhonebookSource = async (
   payload: PhonebookSourceInput,
   id?: string,
 ): Promise<string | undefined> => {
-  const { data } = id
-    ? await api.POST('/phonebook/config/{id}', { params: { path: { id } }, body: payload })
-    : await api.POST('/phonebook/config', { body: payload })
-  const result = v.safeParse(SourceIdResponseSchema, data)
+  const result = id
+    ? await apiV2.PUT('/phonebook-sources/{id}', { params: { path: { id } }, body: payload })
+    : await apiV2.POST('/phonebook-sources', { body: payload })
 
-  return result.success ? result.output.id : id
+  return v.parse(SourceIdResponseSchema, unwrap(result)).id
 }
 
 export const deletePhonebookSource = async (id: string): Promise<void> => {
-  await api.DELETE('/phonebook/config/{id}', { params: { path: { id } } })
+  await apiV2.DELETE('/phonebook-sources/{id}', { params: { path: { id } } })
 }
 
 export const testPhonebookSource = async (
   payload: PhonebookTestInput,
-): Promise<PhonebookTestResult> => {
-  const { data } = await api.POST('/phonebook/test', { body: payload })
-  return parsePhonebookTestResult(data)
-}
+): Promise<PhonebookTestResult> =>
+  parseV2PhonebookTestResult(
+    unwrap(await apiV2.POST('/phonebook-sources/test', { body: payload })).result,
+  )
 
 export const syncPhonebookSource = async (id: string): Promise<void> => {
-  await api.POST('/phonebook/syncnow/{id}', { params: { path: { id } }, body: { force: true } })
+  await apiV2.POST('/phonebook-sources/{id}/sync', { params: { path: { id } } })
 }
 
 export const deletePhonebookUploads = async (urls: string[]): Promise<void> => {
   const names = urls.flatMap((url) => getUploadedCsvName(url) ?? [])
 
   await Promise.allSettled(
-    names.map((name) => api.DELETE('/phonebook/uploadfile/{name}', { params: { path: { name } } })),
+    names.map((name) => apiV2.DELETE('/phonebook-uploads/{name}', { params: { path: { name } } })),
   )
 }
 
@@ -987,9 +1004,9 @@ export const uploadPhonebookCsv = async (file: File): Promise<string> => {
   const formData = new FormData()
   formData.append('file', file)
 
-  const { data } = await api.POST('/phonebook/uploadfile', {
+  const result = await apiV2.POST('/phonebook-uploads', {
     body: { file: file.name },
     bodySerializer: () => formData,
   })
-  return v.parse(UploadResponseSchema, data).uri
+  return v.parse(UploadResponseSchema, unwrap(result)).uri
 }

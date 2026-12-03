@@ -143,6 +143,9 @@ export const getApiErrorType = (error: unknown): string | null => {
   return typeof data?.type === 'string' ? data.type : null
 }
 
+export const isValidationError = (error: unknown): boolean =>
+  isApiError(error) && error.status === 400 && getApiErrorType(error) === 'validation_error'
+
 export const getFieldErrors = (error: unknown): FieldErrors => {
   if (!isApiError(error)) {
     return {}

@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { getApiErrorType } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import { SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
 
@@ -79,28 +79,20 @@ const nullableText = v.pipe(
 )
 
 const DestinationSchema = v.object({
+  destination: v.string(),
   description: nullableText,
   category: nullableText,
-  name: nullableText,
 })
 
-const DestinationsSchema = v.union([
-  v.record(v.string(), DestinationSchema),
-  v.pipe(
-    v.array(v.unknown()),
-    v.transform((): Record<string, v.InferOutput<typeof DestinationSchema>> => ({})),
-  ),
-])
-
 const RouteSchema = v.object({
-  extension: nullableText,
-  cidnum: nullableText,
+  did: nullableText,
+  cid: nullableText,
   description: nullableText,
   destination: nullableText,
 })
 
 const InboundRoutesResponseSchema = v.object({
-  destinations: DestinationsSchema,
+  destinations: v.array(DestinationSchema),
   routes: v.array(RouteSchema),
 })
 
@@ -187,25 +179,26 @@ export const describeInboundDestination = (
 }
 
 export const parseInboundRoutes = (raw: unknown): InboundRoute[] => {
-  const { destinations, routes } = v.parse(InboundRoutesResponseSchema, raw)
+  const parsed = v.parse(InboundRoutesResponseSchema, raw)
+  const destinations = new Map(parsed.destinations.map((item) => [item.destination, item]))
 
-  return routes.map((route) => {
-    const known = route.destination ? destinations[route.destination] : undefined
+  return parsed.routes.map((route) => {
+    const known = route.destination ? destinations.get(route.destination) : undefined
     const kind = known
       ? (getDestinationKind(route.destination) ??
-        DESTINATION_KIND_BY_CATEGORY[known.category || known.name] ??
+        DESTINATION_KIND_BY_CATEGORY[known.category] ??
         null)
       : null
 
     return {
-      id: `${route.extension}/${route.cidnum}`,
-      number: route.extension,
-      cid: route.cidnum,
+      id: `${route.did}/${route.cid}`,
+      number: route.did,
+      cid: route.cid,
       description: route.description,
       destination: {
         target: route.destination,
         kind,
-        category: known ? known.category || known.name : '',
+        category: known ? known.category : '',
         description: known
           ? describeTarget(route.destination, known.description)
           : route.destination,
@@ -214,20 +207,18 @@ export const parseInboundRoutes = (raw: unknown): InboundRoute[] => {
   })
 }
 
-export const getInboundRoutes = async (): Promise<InboundRoute[]> => {
-  const { data } = await api.GET('/inboundroutes')
-  return parseInboundRoutes(data)
-}
+export const getInboundRoutes = async (): Promise<InboundRoute[]> =>
+  parseInboundRoutes(unwrap(await apiV2.GET('/inbound-routes')))
 
 export const deleteInboundRoute = async (
   route: InboundRoute,
 ): Promise<InboundRouteDeleteResult> => {
   try {
-    await api.POST('/inboundroutes/delete', {
-      body: { extension: route.number, cid: route.cid },
+    await apiV2.DELETE('/inbound-routes', {
+      params: { query: { did: route.number, cid: route.cid } },
     })
   } catch (error) {
-    if (isApiError(error) && error.status === 404) {
+    if (getApiErrorType(error) === 'route_not_found') {
       return 'not_found'
     }
     throw error

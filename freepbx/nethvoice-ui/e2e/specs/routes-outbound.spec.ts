@@ -2,7 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
+import { v2OutboundRouteTemplates } from './routes-data'
+import { v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
 
 const TWT = { trunkid: 2, name: 'TWT-0212345678' }
 const VODAFONE = { trunkid: 5, name: 'Vodafone-0698765432' }
@@ -33,6 +35,10 @@ const DEFAULTS = {
   en: KINDS.map((kind) => ({ name: `${kind}_en`, trunks: [AGENT, TWT, VODAFONE, TIM, BACKUP] })),
   it: KINDS.map((kind) => ({ name: `${kind}_it`, trunks: [AGENT, TWT, VODAFONE, TIM, BACKUP] })),
 }
+
+const OUTBOUND = `${REST_V2}/outbound-routes`
+const ROUTE_TRUNKS = `${OUTBOUND}/:id/trunks`
+const CREATE_DEFAULTS = `${OUTBOUND}/defaults`
 
 type OpenedWindows = { __openedUrls?: string[] }
 
@@ -68,18 +74,21 @@ test.describe('routes: outbound', () => {
   test.beforeEach(async ({ page, signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', { json: ROUTES })
-      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: DEFAULTS })
-      .on('POST', '/freepbx/rest/outboundroutes', { status: 200 })
-      .on('GET', '/freepbx/rest/trunks', { json: TRUNKS })
-      .on('GET', '/freepbx/rest/providers', { json: [] })
+      .on('GET', OUTBOUND, v2OutboundRoutes(ROUTES))
+      .on('GET', `${OUTBOUND}/templates`, v2OutboundRouteTemplates(DEFAULTS))
+      .on('PUT', ROUTE_TRUNKS, v2())
+      .on('POST', CREATE_DEFAULTS, v2({ names: [] }, 201))
+      .on('GET', `${REST_V2}/trunks`, v2Trunks(TRUNKS))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
     await recordWindowOpen(page)
   })
 
   test('labels the trunks with their name as the trunks page does', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/trunks', {
-        json: [
+      .on(
+        'GET',
+        `${REST_V2}/trunks`,
+        v2Trunks([
           {
             trunkid: 2,
             tech: 'pjsip',
@@ -88,11 +97,13 @@ test.describe('routes: outbound', () => {
             provider: 'twt',
             details: { sip_server: 'sip.example.org', codecs: 'alaw' },
           },
-        ],
-      })
-      .on('GET', '/freepbx/rest/providers', {
-        json: [{ id: 13, provider: 'twt', description: 'TWT', codecs: 'ulaw,alaw' }],
-      })
+        ]),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/providers`,
+        v2Providers([{ id: 13, provider: 'twt', description: 'TWT', codecs: 'ulaw,alaw' }]),
+      )
     await page.goto('./routes/outbound')
 
     await expect(routeRow(page, 'National')).toContainText('main_trunk')
@@ -171,15 +182,19 @@ test.describe('routes: outbound', () => {
 
   test('warns about the routes whose trunks are all disabled', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', {
-        json: [{ route_id: 1, name: 'national_it', seq: 0, trunks: [BACKUP] }],
-      })
-      .on('GET', '/freepbx/rest/trunks', {
-        json: [
+      .on(
+        'GET',
+        OUTBOUND,
+        v2OutboundRoutes([{ route_id: 1, name: 'national_it', trunks: [BACKUP] }]),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/trunks`,
+        v2Trunks([
           { ...AGENT, tech: 'pjsip', provider: 'satellite-agent' },
           { ...BACKUP, tech: 'pjsip', disabled: 'on' },
-        ],
-      })
+        ]),
+      )
     await page.goto('./routes/outbound')
 
     await expect(routeRow(page, 'National')).toContainText(
@@ -205,12 +220,14 @@ test.describe('routes: outbound', () => {
   })
 
   test('tells apart the routes of two countries', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', {
-      json: [
+    mockApi.on(
+      'GET',
+      OUTBOUND,
+      v2OutboundRoutes([
         { route_id: 1, name: 'national_it', trunks: [TWT] },
         { route_id: 2, name: 'national_en', trunks: [TWT] },
-      ],
-    })
+      ]),
+    )
     await page.goto('./routes/outbound')
 
     await expect(routeRow(page, 'National (Italy)')).toBeVisible()
@@ -233,8 +250,8 @@ test.describe('routes: outbound', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
 
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', () =>
-      failing ? { status: 500, json: 'An error occurred' } : { json: ROUTES },
+    mockApi.on('GET', OUTBOUND, () =>
+      failing ? v2Error(500, 'internal_error') : v2OutboundRoutes(ROUTES),
     )
 
     await page.goto('./routes/outbound')
@@ -253,10 +270,10 @@ test.describe('routes: outbound', () => {
     let created = false
 
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', () => ({ json: created ? ROUTES : [] }))
-      .on('POST', '/freepbx/rest/outboundroutes', () => {
+      .on('GET', OUTBOUND, () => v2OutboundRoutes(created ? ROUTES : []))
+      .on('POST', CREATE_DEFAULTS, () => {
         created = true
-        return { status: 200 }
+        return v2({ names: KINDS.map((kind) => `${kind}_it`) }, 201)
       })
 
     await page.goto('./routes/outbound')
@@ -268,16 +285,17 @@ test.describe('routes: outbound', () => {
     await modal.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(modal.getByText('Choose a country')).toBeVisible()
     await expect(modal.getByRole('combobox', { name: 'PBX country' })).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
 
     await modal.getByRole('combobox', { name: 'PBX country' }).click()
     await page.getByRole('option', { name: 'Italy' }).click()
     await modal.getByRole('button', { name: 'Create', exact: true }).click()
 
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/outboundroutes').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('POST', CREATE_DEFAULTS).length).toBe(1)
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')[0].body).toEqual({
-      it: KINDS.map((kind) => ({ name: `${kind}_it`, trunks: [TWT, VODAFONE, TIM] })),
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)[0].body).toEqual({
+      locale: 'it',
+      trunk_ids: [TWT.trunkid, VODAFONE.trunkid, TIM.trunkid],
     })
     await expect(routeRow(page, 'National')).toBeVisible()
   })
@@ -285,9 +303,9 @@ test.describe('routes: outbound', () => {
   test('explains that the routes were created in the meantime', async ({ page, mockApi }) => {
     let listed = 0
 
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', () => {
+    mockApi.on('GET', OUTBOUND, () => {
       listed += 1
-      return { json: listed === 1 ? [] : ROUTES }
+      return v2OutboundRoutes(listed === 1 ? [] : ROUTES)
     })
 
     await page.goto('./routes/outbound')
@@ -307,13 +325,13 @@ test.describe('routes: outbound', () => {
       ),
     ).toBeVisible()
     await expect(page.getByText('Outbound routes created')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
 
     await modal.getByRole('button', { name: 'Cancel' }).click()
     await expect(routeRow(page, 'National')).toBeVisible()
   })
 
-  test('reorders, removes and adds trunks, then saves every route in its order', async ({
+  test('reorders, removes and adds trunks, then saves the trunks of the route', async ({
     page,
     mockApi,
   }) => {
@@ -343,15 +361,9 @@ test.describe('routes: outbound', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')[0].body).toEqual({
-      it: [
-        { route_id: 1, name: 'national_it', trunks: [TWT, VODAFONE, TIM] },
-        { route_id: 2, name: 'cellphone_it', trunks: [VODAFONE, TIM] },
-        { route_id: 3, name: 'international_it', trunks: [TWT, VODAFONE, TIM] },
-        { route_id: 4, name: 'toll_it', trunks: [] },
-        { route_id: 8, name: 'Emergency', trunks: [VODAFONE, BACKUP] },
-      ],
-    })
+    const saved = mockApi.callsTo('PUT', ROUTE_TRUNKS)
+    expect(saved.map((call) => call.path)).toEqual([`${OUTBOUND}/2/trunks`])
+    expect(saved[0].body).toEqual({ trunk_ids: [VODAFONE.trunkid, TIM.trunkid] })
     await expect(page.getByText('Outbound route updated')).toBeVisible()
     await expect(page.getByText('Outbound route Cellphone has been updated.')).toBeVisible()
   })
@@ -380,9 +392,9 @@ test.describe('routes: outbound', () => {
       release = resolve
     })
 
-    mockApi.on('POST', '/freepbx/rest/outboundroutes', async () => {
+    mockApi.on('PUT', ROUTE_TRUNKS, async () => {
       await pending
-      return { status: 200 }
+      return v2()
     })
     await page.goto('./routes/outbound')
     await routeRow(page, 'Cellphone').getByRole('button', { name: /Edit/ }).click()
@@ -409,22 +421,17 @@ test.describe('routes: outbound', () => {
   })
 
   test('explains that the route was deleted in the meantime', async ({ page, mockApi }) => {
-    let deleted = false
-
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', () => ({
-      json: deleted ? ROUTES.filter((route) => route.route_id !== 2) : ROUTES,
-    }))
+    mockApi.on('PUT', ROUTE_TRUNKS, v2Error(404, 'route_not_found'))
     await page.goto('./routes/outbound')
     await routeRow(page, 'Cellphone').getByRole('button', { name: /Edit/ }).click()
 
     const drawer = page.getByRole('dialog')
 
     await drawer.getByRole('button', { name: 'Remove TWT-0212345678' }).click()
-    deleted = true
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer.getByText('This route no longer exists.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(1)
   })
 
   test('reorders trunks by drag and drop', async ({ page, mockApi }) => {
@@ -439,15 +446,12 @@ test.describe('routes: outbound', () => {
     await expect(trunks).toHaveText([/TIM-0114455667/, /TWT-0212345678/, /Vodafone-0698765432/])
 
     await drawer.getByRole('button', { name: 'Save' }).click()
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/outboundroutes').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('PUT', ROUTE_TRUNKS).length).toBe(1)
     await expect(drawer).toBeHidden()
 
-    const [call] = mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')
-    expect((call.body as Record<string, { trunks: unknown }[]>).it[0].trunks).toEqual([
-      TIM,
-      TWT,
-      VODAFONE,
-    ])
+    const [call] = mockApi.callsTo('PUT', ROUTE_TRUNKS)
+    expect(call.path).toBe(`${OUTBOUND}/1/trunks`)
+    expect(call.body).toEqual({ trunk_ids: [TIM.trunkid, TWT.trunkid, VODAFONE.trunkid] })
   })
 
   test('closes without saving when nothing changed', async ({ page, mockApi }) => {
@@ -458,14 +462,11 @@ test.describe('routes: outbound', () => {
 
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/outboundroutes')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(0)
   })
 
   test('keeps the drawer open and shows the error when saving fails', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/outboundroutes', {
-      status: 500,
-      json: 'An error occurred',
-    })
+    mockApi.on('PUT', ROUTE_TRUNKS, v2Error(500, 'internal_error', [], 'An error occurred'))
 
     await page.goto('./routes/outbound')
     await routeRow(page, 'Toll').getByRole('button', { name: /Edit/ }).click()
@@ -494,10 +495,10 @@ test.describe('routes: outbound, read-only access', () => {
     void signedIn
     mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
     mockApi
-      .on('GET', '/freepbx/rest/outboundroutes', { json: ROUTES })
-      .on('GET', '/freepbx/rest/outboundroutes/defaults', { json: DEFAULTS })
-      .on('GET', '/freepbx/rest/trunks', { json: TRUNKS })
-      .on('GET', '/freepbx/rest/providers', { json: [] })
+      .on('GET', OUTBOUND, v2OutboundRoutes(ROUTES))
+      .on('GET', `${OUTBOUND}/templates`, v2OutboundRouteTemplates(DEFAULTS))
+      .on('GET', `${REST_V2}/trunks`, v2Trunks(TRUNKS))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
   })
 
   test('shows the routes and their trunks without changing them', async ({ page }) => {
@@ -514,7 +515,7 @@ test.describe('routes: outbound, read-only access', () => {
   })
 
   test('shows the empty state without the create button', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+    mockApi.on('GET', OUTBOUND, v2OutboundRoutes([]))
     await page.goto('./routes/outbound')
 
     await expect(page.getByText('No outbound routes configured')).toBeVisible()

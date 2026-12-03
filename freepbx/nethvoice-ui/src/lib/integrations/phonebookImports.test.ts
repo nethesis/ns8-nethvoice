@@ -148,10 +148,9 @@ describe('imports history', () => {
 
 describe('owners', () => {
   const users = [
-    { username: 'mrossi', displayname: 'Mario Rossi', default_extension: '201' },
-    { username: 'agalli', displayname: '', default_extension: 215 },
-    { username: 'noext', displayname: 'No Extension', default_extension: 'none' },
-    { username: 'empty', displayname: 'Empty', default_extension: null },
+    { id: 5, username: 'mrossi', display_name: 'Mario Rossi', main_extension: '201' },
+    { id: 6, username: 'agalli', display_name: '', main_extension: '215' },
+    { id: 7, username: 'noext', display_name: 'No Extension', main_extension: null },
   ]
 
   it('should list only the users with an extension, by name', () => {
@@ -183,37 +182,51 @@ describe('import', () => {
     ).toEqual({
       url: 'file:///var/lib/nethvoice/phonebook/uploads/abc.csv',
       owner: 'mrossi',
-      type: 'group:Sales',
+      access: 'group:Sales',
       mapping: { Name: 'name' },
       filename: 'contacts.csv',
     })
   })
 
   it('should read the counts of the import', () => {
-    expect(
-      parseImportResult({
-        message: 'phonebook import completed',
-        total_rows: 248,
-        imported_rows: 245,
-        failed_rows: 0,
-        skipped_rows: 3,
-      }),
-    ).toEqual({ total: 248, imported: 245, skipped: 3, failed: 0 })
+    expect(parseImportResult({ total: 248, imported: 245, failed: 0, skipped: 3 })).toEqual({
+      total: 248,
+      imported: 245,
+      skipped: 3,
+      failed: 0,
+    })
   })
 
   it('should explain an import refused by the server', () => {
-    const refused = (body: unknown, status = 400) =>
-      new ApiError({ status, method: 'POST', url: '/phonebook/import-cti', body })
+    const refused = (message: string, data: unknown, status = 400) =>
+      new ApiError({
+        status,
+        method: 'POST',
+        url: '/freepbx/rest/v2/phonebook-imports',
+        body: { code: status, message, data },
+      })
 
-    expect(getImportErrorMessage(refused({ status: 'CSV separator must be a comma' }))).toBe(
-      'CSV separator must be a comma',
-    )
     expect(
       getImportErrorMessage(
-        refused({ message: 'phonebook import failed', error_messages: ['Row 2: name is empty'] }),
+        refused('CSV separator must be a comma', {
+          type: 'validation_error',
+          errors: [{ key: 'url', message: 'csv_separator' }],
+        }),
+      ),
+    ).toBe('CSV separator must be a comma')
+    expect(
+      getImportErrorMessage(
+        refused('bad request', {
+          type: 'import_failed',
+          details: { error_messages: ['Row 2: name is empty'] },
+        }),
       ),
     ).toBe('Row 2: name is empty')
-    expect(getImportErrorMessage(refused({ error_messages: ['x'] }, 502))).toBe('')
+    expect(
+      getImportErrorMessage(
+        refused('bad gateway', { type: 'import_failed', details: { error_messages: ['x'] } }, 502),
+      ),
+    ).toBe('')
     expect(getImportErrorMessage(new Error('network'))).toBe('')
   })
 })

@@ -1,9 +1,9 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { REST_V2, expect, mockPermissions, test, v2, v2Error } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
-import { ISDN_GATEWAY, mockTrunksApi } from './trunks-data'
+import { ISDN_GATEWAY, mockTrunksApi, v2Gateways } from './trunks-data'
 
 test.describe('trunks: physical', () => {
   const pageErrors: string[] = []
@@ -39,7 +39,7 @@ test.describe('trunks: physical', () => {
     const grandstream = page.getByRole('row', { name: /HT802 SIP 2 Porte FXS/ })
     await expect(grandstream).toContainText('Grandstream')
     await expect(grandstream).toContainText('Unmonitored')
-    expect(mockApi.callsTo('GET', '/freepbx/rest/devices/gateways/list/:id')).not.toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/gateways`)).not.toHaveLength(0)
   })
 
   test('keeps the gateways and shows the error above them when a refresh fails', async ({
@@ -51,10 +51,7 @@ test.describe('trunks: physical', () => {
     await page.goto('./trunks/physical')
     await expect(page.getByRole('row', { name: /TRINITY ISDN 2 Porte/ })).toBeVisible()
 
-    mockApi.on('GET', '/freepbx/rest/devices/gateways/list/:id', {
-      status: 500,
-      json: 'An error occurred',
-    })
+    mockApi.on('GET', `${REST_V2}/gateways`, v2Error(500, 'internal_error'))
     await page.clock.runFor(10_000)
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 
@@ -120,8 +117,8 @@ test.describe('trunks: physical', () => {
   test('shows a load error and retries', async ({ page, mockApi }) => {
     let failing = true
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/devices/gateways/list/:id', () =>
-      failing ? { status: 500 } : { json: [ISDN_GATEWAY] },
+    mockApi.on('GET', `${REST_V2}/gateways`, () =>
+      failing ? v2Error(500, 'internal_error') : v2Gateways([ISDN_GATEWAY]),
     )
     await page.goto('./trunks/physical')
 
@@ -170,7 +167,7 @@ test.describe('trunks: physical', () => {
     await expect(page.getByText('Another gateway already uses this MAC address')).toBeVisible()
     await expect(page.getByText('Enter a valid IPv4 address')).toBeVisible()
     await expect(page.getByText('Enter a valid subnet mask, like 255.255.255.0')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)).toHaveLength(0)
   })
 
   test('clears the error of a field as soon as it changes', async ({ page, mockApi }) => {
@@ -202,14 +199,12 @@ test.describe('trunks: physical', () => {
     await page.getByRole('combobox', { name: 'Port FXS 2' }).click()
     await page.getByRole('option', { name: /a\.miller \(300\)/ }).click()
     await expect(page.getByText('Assign the previous ports first')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)).toHaveLength(0)
   })
 
   test('creates an ISDN gateway', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('POST', '/freepbx/rest/devices/gateways', {
-      json: { status: true, errors: [], warnings: [], infos: [], id: 8 },
-    })
+    mockApi.on('POST', `${REST_V2}/gateways`, v2({ id: 8 }, 201))
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: 'Create physical trunk' }).click()
@@ -232,30 +227,22 @@ test.describe('trunks: physical', () => {
     await expect(
       page.getByText('Physical trunk Patton TRINITY ISDN 2 Porte has been created.'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')[0].body).toEqual({
-      name: 'Patton-TRINITY ISDN 2 Porte',
-      model: 17,
-      manufacturer: 'Patton',
+    expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)[0].body).toEqual({
+      model_id: 17,
       mac: '00:A0:BA:0B:1C:EE',
-      ipv4: '',
-      ipv4_new: '192.168.10.21',
-      netmask_green: '255.255.255.0',
-      gateway: '192.168.10.1',
-      ipv4_green: 'voice.example.org',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      trunks_isdn: [
-        { name: 0, type: 'pp' },
-        { name: 1, type: 'pmp' },
-      ],
-      trunks_pri: [],
-      trunks_fxo: [],
-      trunks_fxs: [],
+      ip_address: '192.168.10.21',
+      netmask: '255.255.255.0',
+      network_gateway: '192.168.10.1',
+      pbx_address: 'voice.example.org',
+      isdn_ports: [{ mode: 'pp' }, { mode: 'pmp' }],
+      fxo_ports: [],
+      fxs_ports: [],
     })
   })
 
   test('creates an FXS gateway assigning users to the ports', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi, { gateways: [ISDN_GATEWAY] })
-    mockApi.on('POST', '/freepbx/rest/devices/gateways', { json: { status: true, id: 9 } })
+    mockApi.on('POST', `${REST_V2}/gateways`, v2({ id: 9 }, 201))
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: 'Create physical trunk' }).click()
@@ -273,27 +260,22 @@ test.describe('trunks: physical', () => {
     await expect(
       page.getByText(/Physical trunk .*HT802 SIP 2 Porte FXS has been created\./),
     ).toBeVisible()
-    const { body } = mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')[0]
+    const { body } = mockApi.callsTo('POST', `${REST_V2}/gateways`)[0]
     expect(body).toMatchObject({
-      name: 'Grandstream-HT802 SIP 2 Porte FXS',
-      model: 33,
+      model_id: 33,
       mac: '02:2A:3B:4C:5D:6E',
-      trunks_isdn: [],
-      trunks_fxs: [{ name: 1, linked_extension: '301' }],
+      isdn_ports: [],
+      fxs_ports: [{ extension: '301' }],
     })
   })
 
   test('shows the errors returned by the API inside the drawer', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi, { gateways: [] })
-    mockApi.on('POST', '/freepbx/rest/devices/gateways', {
-      status: 400,
-      json: {
-        status: false,
-        errors: ['Missing gateway field mac', 'Gateway model not found'],
-        warnings: ['Ignored warning'],
-        infos: [],
-      },
-    })
+    mockApi.on(
+      'POST',
+      `${REST_V2}/gateways`,
+      v2Error(400, 'validation_error', [{ key: 'mac', message: 'already_exists' }]),
+    )
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: 'Create physical trunk' }).click()
@@ -308,11 +290,18 @@ test.describe('trunks: physical', () => {
 
     await expect(page.getByText('Cannot create the trunk')).toBeVisible()
     await expect(
-      page.getByText('Missing gateway field mac; Gateway model not found', { exact: true }),
+      page.getByText('Another gateway already uses this MAC address', { exact: true }),
     ).toBeVisible()
-    await expect(page.getByText('Ignored warning')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')[0].body).toMatchObject({
-      trunks_pri: [{ name: 0 }],
+    expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)[0].body).toEqual({
+      model_id: 19,
+      mac: '00:A0:BA:0B:1C:EE',
+      ip_address: '192.168.10.21',
+      netmask: '255.255.255.0',
+      network_gateway: '192.168.10.1',
+      pbx_address: 'voice.example.org',
+      isdn_ports: [],
+      fxo_ports: [],
+      fxs_ports: [],
     })
   })
 
@@ -321,7 +310,7 @@ test.describe('trunks: physical', () => {
     mockApi,
   }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('PUT', '/freepbx/rest/devices/gateways/:id', { json: { status: true, id: 4 } })
+    mockApi.on('PUT', `${REST_V2}/gateways/:id`, v2())
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: /Open the menu of Grandstream/ }).click()
@@ -352,30 +341,24 @@ test.describe('trunks: physical', () => {
       page.getByText('Physical trunk Grandstream HT802 SIP 2 Porte FXS has been updated.'),
     ).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Edit physical trunk' })).toBeHidden()
-    const [call] = mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')
-    expect(call.path).toBe('/freepbx/rest/devices/gateways/4')
+    const [call] = mockApi.callsTo('PUT', `${REST_V2}/gateways/:id`)
+    expect(call.path).toBe(`${REST_V2}/gateways/4`)
     expect(call.body).toEqual({
-      name: 'Grandstream-HT802 SIP 2 Porte FXS',
-      model: 33,
-      manufacturer: 'Grandstream',
       mac: '02:2A:3B:4C:5D:6E',
-      ipv4: '',
-      ipv4_new: '192.168.10.30',
-      netmask_green: '255.255.255.0',
-      gateway: '192.168.10.1',
-      ipv4_green: 'voice.example.org',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      trunks_isdn: [],
-      trunks_pri: [],
-      trunks_fxo: [],
-      trunks_fxs: [{ name: 1, linked_extension: '300' }],
+      ip_address: '192.168.10.30',
+      netmask: '255.255.255.0',
+      network_gateway: '192.168.10.1',
+      pbx_address: 'voice.example.org',
+      isdn_ports: [],
+      fxo_ports: [],
+      fxs_ports: [{ extension: '300' }],
     })
-    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)).toHaveLength(0)
   })
 
   test('edits the ISDN ports of a gateway keeping its trunks', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('PUT', '/freepbx/rest/devices/gateways/:id', { json: { status: true, id: 3 } })
+    mockApi.on('PUT', `${REST_V2}/gateways/:id`, v2())
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: /Open the menu of Patton/ }).click()
@@ -384,12 +367,12 @@ test.describe('trunks: physical', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click()
 
     await expect(page.getByText('Physical trunk updated')).toBeVisible()
-    const [call] = mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')
-    expect(call.path).toBe('/freepbx/rest/devices/gateways/3')
+    const [call] = mockApi.callsTo('PUT', `${REST_V2}/gateways/:id`)
+    expect(call.path).toBe(`${REST_V2}/gateways/3`)
     expect(call.body).toMatchObject({
       mac: '00:A0:BA:0B:1C:DD',
-      ipv4_new: '192.168.10.20',
-      trunks_isdn: [{ name: 0, type: 'pp' }],
+      ip_address: '192.168.10.20',
+      isdn_ports: [{ mode: 'pp' }],
     })
   })
 
@@ -406,12 +389,12 @@ test.describe('trunks: physical', () => {
     await expect(page.getByText('Another gateway already uses this MAC address')).toBeVisible()
     await expect(page.getByText('Enter a valid IPv4 address')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'MAC address' })).toBeFocused()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/gateways/:id`)).toHaveLength(0)
 
     await page.getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('button', { name: 'Discard changes' }).click()
     await expect(page.getByRole('heading', { name: 'Edit physical trunk' })).toBeHidden()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/gateways/:id`)).toHaveLength(0)
   })
 
   test('shows the error of a failed gateway update inside the drawer', async ({
@@ -419,15 +402,11 @@ test.describe('trunks: physical', () => {
     mockApi,
   }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('PUT', '/freepbx/rest/devices/gateways/:id', {
-      status: 409,
-      json: {
-        status: false,
-        errors: ['Another gateway already uses this MAC address'],
-        warnings: [],
-        infos: [],
-      },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/gateways/:id`,
+      v2Error(400, 'validation_error', [{ key: 'mac', message: 'already_exists' }]),
+    )
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: /Open the menu of Grandstream/ }).click()
@@ -441,7 +420,7 @@ test.describe('trunks: physical', () => {
     ).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Edit physical trunk' })).toBeVisible()
 
-    mockApi.on('PUT', '/freepbx/rest/devices/gateways/:id', { status: 500 })
+    mockApi.on('PUT', `${REST_V2}/gateways/:id`, v2Error(500, 'internal_error'))
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('Cannot save the trunk')).toBeVisible()
     await expect(page.getByText(/error 500/)).toBeVisible()
@@ -449,9 +428,15 @@ test.describe('trunks: physical', () => {
 
   test('downloads the configuration file', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/devices/gateways/download/:name/:mac', {
-      json: Buffer.from('cli version 4.00').toString('base64'),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/gateways/:id/configuration`,
+      v2({
+        filename: 'Patton-TRINITY.cfg',
+        content_type: 'application/octet-stream',
+        content: Buffer.from('cli version 4.00').toString('base64'),
+      }),
+    )
     await page.goto('./trunks/physical')
 
     const downloadPromise = page.waitForEvent('download')
@@ -462,16 +447,14 @@ test.describe('trunks: physical', () => {
     const download = await downloadPromise
 
     expect(download.suggestedFilename()).toBe('Patton-TRINITY.cfg')
-    expect(
-      mockApi.callsTo('GET', '/freepbx/rest/devices/gateways/download/:name/:mac')[0].path,
-    ).toBe(
-      '/freepbx/rest/devices/gateways/download/Patton-TRINITY%20ISDN%202%20Porte/00%3AA0%3ABA%3A0B%3A1C%3ADD',
+    expect(mockApi.callsTo('GET', `${REST_V2}/gateways/:id/configuration`)[0].path).toBe(
+      `${REST_V2}/gateways/3/configuration`,
     )
   })
 
   test('deletes a gateway', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('DELETE', '/freepbx/rest/devices/gateways/:id', { json: { status: true } })
+    mockApi.on('DELETE', `${REST_V2}/gateways/:id`, v2())
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: /Open the menu of Patton/ }).click()
@@ -495,8 +478,8 @@ test.describe('trunks: physical', () => {
     await expect(
       page.getByText('Physical trunk Patton TRINITY ISDN 2 Porte has been deleted.'),
     ).toBeVisible()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/devices/gateways/:id')[0].path).toBe(
-      '/freepbx/rest/devices/gateways/3',
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/gateways/:id`)[0].path).toBe(
+      `${REST_V2}/gateways/3`,
     )
   })
 
@@ -508,10 +491,8 @@ test.describe('trunks: physical', () => {
     mockTrunksApi(mockApi)
     mockApi
       .on('GET', livePath, { status: 503, json: { message: 'The CTI server is not reachable' } })
-      .on('POST', '/freepbx/rest/devices/gateways', {
-        json: { status: true, errors: [], warnings: [], infos: [], id: 8 },
-      })
-      .on('DELETE', '/freepbx/rest/devices/gateways/:id', { json: { status: true } })
+      .on('POST', `${REST_V2}/gateways`, v2({ id: 8 }, 201))
+      .on('DELETE', `${REST_V2}/gateways/:id`, v2())
     await page.goto('./trunks/physical')
     await expect(page.getByTestId('live-data-unavailable')).toBeVisible()
 
@@ -543,10 +524,11 @@ test.describe('trunks: physical', () => {
 
   test('shows the error of a failed deletion inside the modal', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('DELETE', '/freepbx/rest/devices/gateways/:id', {
-      status: 404,
-      json: { status: 'Gateway configuration not found' },
-    })
+    mockApi.on(
+      'DELETE',
+      `${REST_V2}/gateways/:id`,
+      v2Error(404, 'gateway_not_found', [], 'gateway not found'),
+    )
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: /Open the menu of Patton/ }).click()
@@ -555,12 +537,12 @@ test.describe('trunks: physical', () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Cannot delete the trunk')).toBeVisible()
-    await expect(page.getByText('Gateway configuration not found')).toBeVisible()
+    await expect(page.getByText('gateway not found')).toBeVisible()
   })
 
   test('lists the gateways when the models cannot be loaded', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/devices/gateways/manufacturers', { status: 500 })
+    mockApi.on('GET', `${REST_V2}/gateway-models`, v2Error(500, 'internal_error'))
     await page.goto('./trunks/physical')
 
     await expect(page.getByText('Cannot retrieve the gateway models')).toBeVisible()
@@ -569,9 +551,11 @@ test.describe('trunks: physical', () => {
 
   test('shows the errors of a gateway the API did not save', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi, { gateways: [] })
-    mockApi.on('POST', '/freepbx/rest/devices/gateways', {
-      json: { status: false, errors: ['Error creating extension'], warnings: [], infos: [] },
-    })
+    mockApi.on(
+      'POST',
+      `${REST_V2}/gateways`,
+      v2Error(500, 'internal_error', [], 'cannot save the gateway'),
+    )
     await page.goto('./trunks/physical')
 
     await page.getByRole('button', { name: 'Create physical trunk' }).click()
@@ -585,7 +569,7 @@ test.describe('trunks: physical', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByText('Cannot create the trunk')).toBeVisible()
-    await expect(page.getByText('Error creating extension', { exact: true })).toBeVisible()
+    await expect(page.getByText(/error 500/)).toBeVisible()
     await expect(page.getByText(/Invalid type/)).toHaveCount(0)
   })
 
@@ -609,7 +593,7 @@ test.describe('trunks: physical', () => {
       page.getByText('The network gateway must be in the same network as the device'),
     ).toBeVisible()
     await expect(page.getByText('Enter a valid hostname or IP address')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/devices/gateways')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/gateways`)).toHaveLength(0)
   })
 
   test('asks before discarding a new gateway', async ({ page, mockApi }) => {
@@ -663,16 +647,17 @@ test.describe('trunks: physical, read-only access', () => {
     await expect(drawer.getByRole('button', { name: 'Save' })).toHaveCount(0)
     await drawer.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(drawer).toBeHidden()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/gateways/:id`)).toHaveLength(0)
   })
 
   test('keeps an open edit drawer when the access becomes read-only', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['trunks'], 'operator')
     mockTrunksApi(mockApi)
-    mockApi.on('PUT', '/freepbx/rest/devices/gateways/:id', {
-      status: 403,
-      json: { title: 'Forbidden' },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/gateways/:id`,
+      v2Error(403, 'forbidden', [], 'Forbidden: missing permission'),
+    )
     await page.clock.install()
     await page.goto('./trunks/physical')
 
@@ -697,7 +682,7 @@ test.describe('trunks: physical, read-only access', () => {
     await expect(drawer.getByRole('textbox', { name: 'Device IP address' })).toBeEditable()
     await drawer.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(drawer.getByText('Cannot save the trunk')).toBeVisible()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/devices/gateways/:id')).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/gateways/:id`)).toHaveLength(1)
 
     await drawer.getByRole('button', { name: 'Cancel' }).click()
     await page.getByRole('button', { name: 'Discard changes' }).click()

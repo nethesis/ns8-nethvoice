@@ -467,7 +467,7 @@ test.describe('setup: users and extensions', () => {
     mockStep(mockApi)
     mockWrites(mockApi).on('PUT', `${REST_V2}/users/:username/main-extension`, async () => {
       await pending
-      return v2Error(422, 'validation_error', [{ key: 'extension', message: 'in_use' }])
+      return v2Error(400, 'validation_error', [{ key: 'extension', message: 'in_use' }])
     })
     await page.goto('./setup/users')
 

@@ -64,8 +64,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /cti/customer_card_templates/{name}",
+      "status": "done",
+      "v2": "DELETE /customer-card-templates/{id}",
       "audit": {
         "new": "DELETE /cti/customer_card_templates/{name}",
         "changes": [
@@ -79,7 +79,8 @@
         "consumers": [
           "ApplicationService.deleteTemplate (services/applicationservice.js)"
         ]
-      }
+      },
+      "note": "The path is the template id; built-in templates answer 403."
     },
     {
       "v1": "DELETE /cti/customer_card/{id}",
@@ -88,8 +89,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /cti/customer_cards/{id}",
+      "status": "done",
+      "v2": "DELETE /customer-cards/{id}",
       "audit": {
         "new": "DELETE /cti/customer_cards/{id}",
         "changes": [
@@ -111,8 +112,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /cti/db_connections/{id}",
+      "status": "done",
+      "v2": "DELETE /db-connections/{id}",
       "audit": {
         "new": "DELETE /cti/db_connections/{id}",
         "changes": [
@@ -178,8 +179,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /cti/streaming_sources/{descr}",
+      "status": "done",
+      "v2": "DELETE /video-sources/{name}",
       "audit": {
         "new": "DELETE /cti/streaming_sources/{descr}",
         "changes": [
@@ -201,7 +202,7 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "DELETE /gateways/{id}",
       "audit": {
         "new": "DELETE /gateways/{id}",
@@ -312,8 +313,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /phonebook/sources/{id}",
+      "status": "done",
+      "v2": "DELETE /phonebook-sources/{id}",
       "audit": {
         "new": "DELETE /phonebook/sources/{id}",
         "changes": [
@@ -334,9 +335,8 @@
       "callers": [
         "ui:integrations"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "DELETE /phonebook-uploads/{name}"
     },
     {
       "v1": "DELETE /physicalextensions/{id}",
@@ -346,8 +346,8 @@
         "ui:phones",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /extensions/{mainextension}/devices/{extension}",
+      "status": "done",
+      "v2": "DELETE /phones/{mac}",
       "audit": {
         "new": "DELETE /extensions/{mainextension}/devices/{extension}",
         "changes": [
@@ -360,7 +360,8 @@
           "UserService.deletePhysicalExtension (services/userservice.js)",
           "ConfigurationService.deletePhysicalExtension (services/configurationservice.js)"
         ]
-      }
+      },
+      "note": "By MAC only: DELETE /phones/{mac} removes the phone with its extension; the extension of a phone is released with DELETE /phones/{mac}/assignment."
     },
     {
       "v1": "DELETE /trunks/{trunkid}",
@@ -369,8 +370,8 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /trunks/{trunkid}",
+      "status": "done",
+      "v2": "DELETE /trunks/{id}",
       "audit": {
         "new": "DELETE /trunks/{trunkid}",
         "changes": [
@@ -382,7 +383,8 @@
         "consumers": [
           "TrunkService.deleteTrunk (services/trunkservice.js)"
         ]
-      }
+      },
+      "note": "Trunks of the voice agents and of gateways are refused (403 managed_by_agents, managed_by_gateway)."
     },
     {
       "v1": "DELETE /users/{username}/account",
@@ -597,8 +599,8 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /codecs?type=voip",
+      "status": "done",
+      "v2": "GET /codecs",
       "audit": {
         "new": "GET /codecs?type=voip",
         "changes": [
@@ -698,8 +700,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /configuration/host-networks",
+      "status": "done",
+      "v2": "GET /host-networks",
       "audit": {
         "new": "GET /configuration/host-networks",
         "changes": [
@@ -848,8 +850,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /cti/customer_cards",
+      "status": "done",
+      "v2": "GET /customer-cards",
       "audit": {
         "new": "GET /cti/customer_cards",
         "changes": [
@@ -874,8 +876,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /cti/customer_card_templates",
+      "status": "done",
+      "v2": "GET /customer-card-templates",
       "audit": {
         "new": "GET /cti/customer_card_templates",
         "changes": [
@@ -896,8 +898,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /cti/db_connections",
+      "status": "done",
+      "v2": "GET /db-connections",
       "audit": {
         "new": "GET /cti/db_connections",
         "changes": [
@@ -919,8 +921,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /cti/db_connections/types",
+      "status": "done",
+      "v2": "GET /db-connections/types",
       "audit": {
         "new": "GET /cti/db_connections/types",
         "changes": [
@@ -987,8 +989,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /cti/param_urls",
+      "status": "done",
+      "v2": "GET /parameterized-urls",
       "audit": {
         "new": "GET /cti/param_urls",
         "changes": [
@@ -1100,9 +1102,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /video-sources/gateway"
     },
     {
       "v1": "GET /cti/streaming",
@@ -1111,8 +1112,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /cti/streaming_sources",
+      "status": "done",
+      "v2": "GET /video-sources",
       "audit": {
         "new": "GET /cti/streaming_sources",
         "changes": [
@@ -1134,9 +1135,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /video-sources/door-phones"
     },
     {
       "v1": "GET /cti/users/groups/{id}",
@@ -1167,9 +1167,8 @@
       "callers": [
         "ui:dashboard"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /dashboard/calls"
     },
     {
       "v1": "GET /dashboard/live/extensions",
@@ -1179,9 +1178,9 @@
         "ui:users",
         "ui:phones"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /live/extensions",
+      "note": "Fields in snake_case; the trunks screen and the shell still read GET /dashboard/live/trunks in v1 until the trunks section moves."
     },
     {
       "v1": "GET /dashboard/live/trunks",
@@ -1191,9 +1190,9 @@
         "ui:trunks",
         "ui:shell"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /live/trunks",
+      "note": "Used by the dashboard; lib/trunks/liveState.ts (trunks screen, notifications) still calls the v1 route: owned by the trunks section."
     },
     {
       "v1": "GET /dashboard/live/users",
@@ -1202,9 +1201,9 @@
         "ui:dashboard",
         "ui:users"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /live/users",
+      "note": "Fields in snake_case."
     },
     {
       "v1": "GET /dashboard/phones",
@@ -1212,9 +1211,8 @@
       "callers": [
         "ui:dashboard"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /dashboard/phones"
     },
     {
       "v1": "GET /dashboard/system",
@@ -1222,9 +1220,8 @@
       "callers": [
         "ui:dashboard"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /dashboard/system"
     },
     {
       "v1": "GET /destinations",
@@ -1254,7 +1251,7 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /gateways/{id}/configuration",
       "audit": {
         "new": "GET /gateways/{id}/configuration",
@@ -1268,7 +1265,8 @@
         "consumers": [
           "DeviceService.downloadConfig (services/deviceservice.js)"
         ]
-      }
+      },
+      "note": "write_access: the file holds the trunk and FXS secrets."
     },
     {
       "v1": "GET /devices/gateways/list",
@@ -1296,7 +1294,7 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /gateways",
       "audit": {
         "new": "GET /gateways",
@@ -1320,7 +1318,7 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /gateway-models",
       "audit": {
         "new": "GET /gateway-models",
@@ -1472,8 +1470,8 @@
         "ui:dashboard",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /inbound-routes?page=1&page_size=50&search=",
+      "status": "done",
+      "v2": "GET /inbound-routes",
       "audit": {
         "new": "GET /inbound-routes?page=1&page_size=50&search=",
         "changes": [
@@ -1485,7 +1483,8 @@
         "consumers": [
           "RouteService.getInbounds (services/routeservice.js)"
         ]
-      }
+      },
+      "note": "Listed by the routes section (lookup); the dashboard counts through its own counters route."
     },
     {
       "v1": "GET /inboundroutes/count",
@@ -1494,8 +1493,8 @@
         "ui:dashboard",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /inbound-routes?page_size=1",
+      "status": "done",
+      "v2": "GET /dashboard/counters",
       "audit": {
         "new": "GET /inbound-routes?page_size=1",
         "changes": [
@@ -1507,7 +1506,8 @@
         "consumers": [
           "RouteService.countIn (services/routeservice.js)"
         ]
-      }
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
     },
     {
       "v1": "GET /login",
@@ -1517,8 +1517,8 @@
         "ui:shell",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /sessions",
+      "status": "done",
+      "v2": "PUT /freepbx-session",
       "audit": {
         "new": "POST /sessions",
         "changes": [
@@ -1531,7 +1531,8 @@
         "consumers": [
           "LoginService.login (services/loginservice.js)"
         ]
-      }
+      },
+      "note": "Superadmin, session only. The shell (stores/login.ts) still calls GET /login at sign in: to move with the shell."
     },
     {
       "v1": "GET /logout",
@@ -1855,7 +1856,7 @@
         "ui:settings",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /outbound-routes",
       "audit": {
         "new": "GET /outbound-routes",
@@ -1877,8 +1878,8 @@
         "ui:dashboard",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /outbound-routes?page_size=1",
+      "status": "done",
+      "v2": "GET /dashboard/counters",
       "audit": {
         "new": "GET /outbound-routes?page_size=1",
         "changes": [
@@ -1890,7 +1891,8 @@
         "consumers": [
           "RouteService.countOut (services/routeservice.js)"
         ]
-      }
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
     },
     {
       "v1": "GET /outboundroutes/defaults",
@@ -1900,8 +1902,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /outbound-routes/templates?locale=it",
+      "status": "done",
+      "v2": "GET /outbound-routes/templates",
       "audit": {
         "new": "GET /outbound-routes/templates?locale=it",
         "changes": [
@@ -1923,7 +1925,7 @@
         "ui:phones",
         "ui:setup"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /outbound-routes/templates",
       "audit": {
         "new": "GET /outbound-routes/templates",
@@ -1932,7 +1934,8 @@
           "envelope"
         ],
         "effort": "S · 2.5h (dev 1.5 + test 1.0)"
-      }
+      },
+      "note": "The countries are the locales of the templates."
     },
     {
       "v1": "GET /phonebook/config",
@@ -1941,8 +1944,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /phonebook/sources",
+      "status": "done",
+      "v2": "GET /phonebook-sources",
       "audit": {
         "new": "GET /phonebook/sources",
         "changes": [
@@ -1963,8 +1966,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /phonebook/fields",
+      "status": "done",
+      "v2": "GET /phonebook-fields",
       "audit": {
         "new": "GET /phonebook/fields",
         "changes": [
@@ -1982,9 +1985,8 @@
       "callers": [
         "ui:integrations"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /phonebook-imports"
     },
     {
       "v1": "GET /phonebook/ldap",
@@ -2032,9 +2034,8 @@
       "callers": [
         "ui:integrations"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /phonebook-sources/sync-status"
     },
     {
       "v1": "GET /phones/account/{mac}",
@@ -2079,7 +2080,7 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /extensions",
       "audit": {
         "new": "GET /extensions",
@@ -2126,7 +2127,7 @@
         "ui:routes",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /providers",
       "audit": {
         "new": "GET /providers",
@@ -2191,7 +2192,7 @@
         "ui:settings",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "GET /settings/language",
       "audit": {
         "new": "GET /settings/language",
@@ -2233,8 +2234,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /trunks?tech=pjsip&page=1&page_size=50&sort_by=name",
+      "status": "done",
+      "v2": "GET /trunks",
       "audit": {
         "new": "GET /trunks?tech=pjsip&page=1&page_size=50&sort_by=name",
         "changes": [
@@ -2248,7 +2249,8 @@
         "consumers": [
           "TrunkService.getAllTrunks (services/trunkservice.js)"
         ]
-      }
+      },
+      "note": "No secrets for any caller, the superadmin included."
     },
     {
       "v1": "GET /trunks/count",
@@ -2257,8 +2259,8 @@
         "ui:dashboard",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /trunks?page_size=1",
+      "status": "done",
+      "v2": "GET /dashboard/counters",
       "audit": {
         "new": "GET /trunks?page_size=1",
         "changes": [
@@ -2270,7 +2272,8 @@
         "consumers": [
           "TrunkService.count (services/trunkservice.js)"
         ]
-      }
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
     },
     {
       "v1": "GET /trunks/{tech}",
@@ -2302,8 +2305,8 @@
         "ui:dashboard",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "GET /users?page_size=1",
+      "status": "done",
+      "v2": "GET /dashboard/counters",
       "audit": {
         "new": "GET /users?page_size=1",
         "changes": [
@@ -2315,7 +2318,8 @@
         "consumers": [
           "UserService.count (services/userservice.js)"
         ]
-      }
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
     },
     {
       "v1": "GET /users/domain",
@@ -2411,9 +2415,9 @@
       "callers": [
         "ui:routes"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "GET /visual-plan",
+      "note": "The visual plan document keeps the field names of the editor under data.visual_plan."
     },
     {
       "v1": "GET /voicemails",
@@ -2487,7 +2491,7 @@
         "ui:phones",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "PATCH /phones/{mac}",
       "audit": {
         "new": "PATCH /phones/{mac}",
@@ -2501,7 +2505,8 @@
         "consumers": [
           "UserService.setPhoneModel (services/userservice.js)"
         ]
-      }
+      },
+      "note": "Also changes the encryption of the phone (field encrypted)."
     },
     {
       "v1": "PATCH /trunks/{trunkid}",
@@ -2510,8 +2515,8 @@
         "ui:trunks",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PATCH /trunks/{trunkid}",
+      "status": "done",
+      "v2": "PATCH /trunks/{id}",
       "audit": {
         "new": "PATCH /trunks/{trunkid}",
         "changes": [
@@ -2524,7 +2529,8 @@
         "consumers": [
           "TrunkService.changeTrunkPwd (services/trunkservice.js)"
         ]
-      }
+      },
+      "note": "An omitted password keeps the secret; an empty one is a validation error."
     },
     {
       "v1": "PATCH /users/{username}/account",
@@ -2792,8 +2798,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /cti/customer_cards",
+      "status": "done",
+      "v2": "POST /customer-cards",
       "audit": {
         "new": "POST /cti/customer_cards",
         "changes": [
@@ -2815,9 +2821,8 @@
       "callers": [
         "ui:integrations"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /customer-cards/preview"
     },
     {
       "v1": "POST /cti/customer_card/template",
@@ -2826,8 +2831,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /cti/customer_card_templates",
+      "status": "done",
+      "v2": "POST /customer-card-templates",
       "audit": {
         "new": "POST /cti/customer_card_templates",
         "changes": [
@@ -2850,9 +2855,8 @@
       "callers": [
         "ui:integrations"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /customer-card-templates/preview"
     },
     {
       "v1": "POST /cti/dbconn",
@@ -2861,8 +2865,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /cti/db_connections",
+      "status": "done",
+      "v2": "POST /db-connections",
       "audit": {
         "new": "POST /cti/db_connections",
         "changes": [
@@ -2885,9 +2889,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /db-connections/test"
     },
     {
       "v1": "POST /cti/groups",
@@ -2944,8 +2947,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /cti/param_urls",
+      "status": "done",
+      "v2": "POST /parameterized-urls",
       "audit": {
         "new": "POST /cti/param_urls",
         "changes": [
@@ -2959,7 +2962,8 @@
         "consumers": [
           "ApplicationService.createParamUrl (services/applicationservice.js)"
         ]
-      }
+      },
+      "note": "v2 has one parameterized URL per profile (the table has a unique profile_id)."
     },
     {
       "v1": "POST /cti/paramurl/delete",
@@ -2968,8 +2972,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "DELETE /cti/param_urls/{id}",
+      "status": "done",
+      "v2": "DELETE /parameterized-urls/{id}",
       "audit": {
         "new": "DELETE /cti/param_urls/{id}",
         "changes": [
@@ -2983,7 +2987,8 @@
         "consumers": [
           "ApplicationService.deleteParamUrl (services/applicationservice.js)"
         ]
-      }
+      },
+      "note": "v2 has one parameterized URL per profile (the table has a unique profile_id): PUT and DELETE address the row id, only_queues is per profile."
     },
     {
       "v1": "POST /cti/profiles",
@@ -3065,8 +3070,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /cti/streaming_sources/actions/test",
+      "status": "done",
+      "v2": "POST /video-sources/test",
       "audit": {
         "new": "POST /cti/streaming_sources/actions/test",
         "changes": [
@@ -3090,8 +3095,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /cti/streaming_sources",
+      "status": "done",
+      "v2": "POST /video-sources",
       "audit": {
         "new": "POST /cti/streaming_sources",
         "changes": [
@@ -3114,9 +3119,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /video-sources/door-phones/{mac}/credentials"
     },
     {
       "v1": "POST /cti/streaming/doorphones/{mac}/sync",
@@ -3135,9 +3139,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /video-sources/reachability"
     },
     {
       "v1": "POST /devices/gateways",
@@ -3147,7 +3150,7 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "POST /gateways",
       "audit": {
         "new": "POST /gateways",
@@ -3161,7 +3164,8 @@
         "consumers": [
           "DeviceService.saveGatewayConfig (services/deviceservice.js)"
         ]
-      }
+      },
+      "note": "Create only: a MAC address already configured is refused, so an existing gateway is never recreated with enabled trunks. Name and PRI ports come from the model."
     },
     {
       "v1": "POST /devices/gateways/push",
@@ -3317,8 +3321,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PATCH /extensions/{extension}",
+      "status": "done",
+      "v2": "PATCH /phones/{mac}",
       "audit": {
         "new": "PATCH /extensions/{extension}",
         "changes": [
@@ -3333,7 +3337,8 @@
         "consumers": [
           "ConfigurationService.setEncryption (services/configurationservice.js)"
         ]
-      }
+      },
+      "note": "Encryption is a field of the phone (encrypted) and of its assignment (PUT /phones/{mac}/assignment)."
     },
     {
       "v1": "POST /inboundroutes",
@@ -3362,7 +3367,7 @@
         "ui:routes",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "DELETE /inbound-routes?did={did}&cid={cid}",
       "audit": {
         "new": "DELETE /inbound-routes?did={did}&cid={cid}",
@@ -3763,8 +3768,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /outbound-routes/defaults + PUT /outbound-routes/order",
+      "status": "done",
+      "v2": "POST /outbound-routes/defaults + PUT /outbound-routes/{id}/trunks",
       "audit": {
         "new": "POST /outbound-routes/defaults + PUT /outbound-routes/order",
         "changes": [
@@ -3778,7 +3783,8 @@
         "consumers": [
           "RouteService.createDefaultsOutbounds (services/routeservice.js)"
         ]
-      }
+      },
+      "note": "The route order is not changed by the new UI, so there is no order route."
     },
     {
       "v1": "POST /phonebook/config[/{id}]",
@@ -3787,8 +3793,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /phonebook/sources",
+      "status": "done",
+      "v2": "POST /phonebook-sources, PUT /phonebook-sources/{id}",
       "audit": {
         "new": "POST /phonebook/sources",
         "changes": [
@@ -3800,7 +3806,8 @@
           "log"
         ],
         "effort": "M · 6.0h (dev 4.0 + test 2.0)"
-      }
+      },
+      "note": "Split into create (201) and replace."
     },
     {
       "v1": "POST /phonebook/import-cti",
@@ -3809,8 +3816,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /phonebook/imports",
+      "status": "done",
+      "v2": "POST /phonebook-imports",
       "audit": {
         "new": "POST /phonebook/imports",
         "changes": [
@@ -3849,8 +3856,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /phonebook/sources/{id}/actions/sync",
+      "status": "done",
+      "v2": "POST /phonebook-sources/{id}/sync",
       "audit": {
         "new": "POST /phonebook/sources/{id}/actions/sync",
         "changes": [
@@ -3873,8 +3880,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /phonebook/sources/actions/test",
+      "status": "done",
+      "v2": "POST /phonebook-sources/test",
       "audit": {
         "new": "POST /phonebook/sources/actions/test",
         "changes": [
@@ -3896,8 +3903,8 @@
       "callers": [
         "ui:integrations"
       ],
-      "status": "planned",
-      "v2": "POST /phonebook/uploads",
+      "status": "done",
+      "v2": "POST /phonebook-uploads",
       "audit": {
         "new": "POST /phonebook/uploads",
         "changes": [
@@ -3917,8 +3924,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /phones/{mac}/actions/reconfigure",
+      "status": "done",
+      "v2": "POST /phones/{mac}/reconfigure",
       "audit": {
         "new": "POST /phones/{mac}/actions/reconfigure",
         "changes": [
@@ -3933,7 +3940,8 @@
           "DeviceService.reconfigurePhone (services/deviceservice.js)",
           "PhoneService.setPhoneReconfigure (services/provisioning/phoneservice.js)"
         ]
-      }
+      },
+      "note": "Identified by MAC: the notify goes to the extensions of the phone."
     },
     {
       "v1": "POST /phones/rps/{mac}",
@@ -3943,8 +3951,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PUT /phones/{mac}/rps",
+      "status": "done",
+      "v2": "PUT /phones/{mac}/remote-provisioning",
       "audit": {
         "new": "PUT /phones/{mac}/rps",
         "changes": [
@@ -3959,7 +3967,8 @@
         "consumers": [
           "PhoneService.toRps (services/provisioning/phoneservice.js)"
         ]
-      }
+      },
+      "note": "No caller chooses the URL: the first access URL of Tancredi is always sent."
     },
     {
       "v1": "POST /physicalextensions",
@@ -3970,8 +3979,8 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "POST /extensions/{mainextension}/devices",
+      "status": "done",
+      "v2": "POST /phones",
       "audit": {
         "new": "POST /extensions/{mainextension}/devices",
         "changes": [
@@ -3985,7 +3994,8 @@
         "consumers": [
           "UserService.createPhysicalExtension (services/userservice.js)"
         ]
-      }
+      },
+      "note": "Split by purpose: POST /phones adds a phone to the inventory, PUT /phones/{mac}/assignment assigns it to a main extension (encryption included, web password read from the phone defaults, previous extension released), DELETE /phones/{mac}/assignment releases it."
     },
     {
       "v1": "POST /physicalextensions/adminpw",
@@ -3994,8 +4004,8 @@
         "ui:phones",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PUT /phones/admin-credentials",
+      "status": "done",
+      "v2": "PUT /phones/admin-password",
       "audit": {
         "new": "PUT /phones/admin-credentials",
         "changes": [
@@ -4115,7 +4125,7 @@
         "ui:setup",
         "legacy"
       ],
-      "status": "planned",
+      "status": "done",
       "v2": "POST /trunks",
       "audit": {
         "new": "POST /trunks",
@@ -4204,9 +4214,9 @@
       "callers": [
         "ui:routes"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /visual-plan/changes",
+      "note": "Superadmin only, as in v1."
     },
     {
       "v1": "POST /visualplan/layout",
@@ -4214,9 +4224,9 @@
       "callers": [
         "ui:routes"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /visual-plan/layout",
+      "note": "Superadmin only, as in v1."
     },
     {
       "v1": "POST /visualplan/recordings",
@@ -4224,9 +4234,9 @@
       "callers": [
         "ui:routes"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "POST /recordings",
+      "note": "Superadmin only, as in v1; multipart form data."
     },
     {
       "v1": "POST /voicemails",
@@ -4318,8 +4328,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PUT /cti/customer_card_templates/{name}",
+      "status": "done",
+      "v2": "PUT /customer-card-templates/{id}",
       "audit": {
         "new": "PUT /cti/customer_card_templates/{name}",
         "changes": [
@@ -4334,7 +4344,8 @@
         "consumers": [
           "ApplicationService.updateTemplate (services/applicationservice.js)"
         ]
-      }
+      },
+      "note": "The path is the template id (name, with _custom for custom templates): built-in templates can be changed (color), only custom ones deleted."
     },
     {
       "v1": "PUT /cti/customer_card/{id}",
@@ -4343,8 +4354,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PATCH /cti/customer_cards/{id}",
+      "status": "done",
+      "v2": "PATCH /customer-cards/{id}",
       "audit": {
         "new": "PATCH /cti/customer_cards/{id}",
         "changes": [
@@ -4369,8 +4380,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PATCH /cti/db_connections/{id}",
+      "status": "done",
+      "v2": "PATCH /db-connections/{id}",
       "audit": {
         "new": "PATCH /cti/db_connections/{id}",
         "changes": [
@@ -4403,8 +4414,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PUT /cti/param_urls/{id}",
+      "status": "done",
+      "v2": "PUT /parameterized-urls/{id}",
       "audit": {
         "new": "PUT /cti/param_urls/{id}",
         "changes": [
@@ -4418,7 +4429,8 @@
         "consumers": [
           "ApplicationService.updateParamUrl (services/applicationservice.js)"
         ]
-      }
+      },
+      "note": "v1 ignores the id and groups by URL; v2 replaces the row of one profile."
     },
     {
       "v1": "PUT /cti/streaming/{descr}",
@@ -4427,8 +4439,8 @@
         "ui:integrations",
         "legacy"
       ],
-      "status": "planned",
-      "v2": "PUT /cti/streaming_sources/{descr}",
+      "status": "done",
+      "v2": "PUT /video-sources/{name}",
       "audit": {
         "new": "PUT /cti/streaming_sources/{descr}",
         "changes": [
@@ -4450,9 +4462,9 @@
       "callers": [
         "ui:trunks"
       ],
-      "status": "planned",
-      "v2": null,
-      "note": "Not in the 9 Nov audit: name it with CONVENTIONS.md."
+      "status": "done",
+      "v2": "PUT /gateways/{id}",
+      "note": "Changes the gateway in place, keeping its trunks."
     },
     {
       "v1": "PUT /me/avatar",
