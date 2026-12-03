@@ -2,21 +2,16 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 
 export const FXS_USERS_KEY = 'fxsUsers'
 
-const NO_EXTENSION = 'none'
-
 const UsersResponseSchema = v.array(
   v.object({
     username: v.string(),
-    displayname: v.nullish(v.string(), ''),
-    default_extension: v.nullish(
-      v.pipe(v.union([v.string(), v.number()]), v.transform(String)),
-      '',
-    ),
+    display_name: v.nullish(v.string(), ''),
+    main_extension: v.nullish(v.string(), ''),
   }),
 )
 
@@ -29,18 +24,19 @@ export type FxsUser = {
 export const parseFxsUsers = (raw: unknown): FxsUser[] =>
   v
     .parse(UsersResponseSchema, raw)
-    .filter((user) => user.default_extension !== '' && user.default_extension !== NO_EXTENSION)
+    .filter((user) => user.main_extension)
     .map((user) => ({
-      extension: user.default_extension,
-      label: `${user.username} (${user.default_extension})`,
-      description: user.displayname.trim() === user.username ? '' : user.displayname.trim(),
+      extension: user.main_extension ?? '',
+      label: `${user.username} (${user.main_extension})`,
+      description:
+        (user.display_name ?? '').trim() === user.username ? '' : (user.display_name ?? '').trim(),
     }))
     .sort((a, b) => compareNatural(a.label, b.label))
 
-export const getFxsUsers = async (): Promise<FxsUser[]> => {
-  const { data } = await api.GET('/users/{all}', { params: { path: { all: 'false' } } })
-  return parseFxsUsers(data)
-}
+export const getFxsUsers = async (): Promise<FxsUser[]> =>
+  parseFxsUsers(
+    unwrap(await apiV2.GET('/users', { params: { query: { configured: 'true' } } })).users,
+  )
 
 export const getFxsUserOptions = (users: FxsUser[], assignedExtensions: string[]): FxsUser[] => [
   ...users,

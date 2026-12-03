@@ -279,8 +279,8 @@ describe('getGroupNameIssue', () => {
     ).toBe('groups.name_already_exists')
     expect(
       getGroupNameIssue(
-        failure(422, {
-          code: 422,
+        failure(400, {
+          code: 400,
           message: 'validation failed',
           data: { type: 'validation_error', errors: [{ key: 'name', message: 'required' }] },
         }),

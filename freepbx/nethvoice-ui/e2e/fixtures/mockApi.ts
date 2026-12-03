@@ -229,6 +229,7 @@ export const test = base.extend<Fixtures>({
 
     mockApi
       .on('GET', '/freepbx/rest/login', { json: { success: true } })
+      .on('PUT', `${REST_V2}/freepbx-session`, v2())
       .on('GET', '/freepbx/rest/logout', { json: { success: true } })
       .on('GET', '/freepbx/rest/adminphone', { json: { enabled: false, extension: null } })
       .on('POST', '/freepbx/rest/adminphone/session', {
@@ -268,6 +269,27 @@ export const test = base.extend<Fixtures>({
         json: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
       })
       .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: {} })
+      .on('GET', `${REST_V2}/dashboard/calls`, (request) => {
+        const today = { total: 0, answered: 0, missed: 0, invalid: 0, calls_by_hour: [] }
+        const range = request.query.get('range')
+
+        return v2({ calls: range ? { ...today, range, history_start: null, series: [] } : today })
+      })
+      .on(
+        'GET',
+        `${REST_V2}/dashboard/system`,
+        v2({
+          system: { release: null, uptime_seconds: 0, load_average: 0, memory_used_percent: 0 },
+        }),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/dashboard/phones`,
+        v2({
+          phones: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
+        }),
+      )
+      .on('GET', `${REST_V2}/live/trunks`, v2({ trunks: {} }))
       .on('GET', '/freepbx/rest/me/avatar', { status: 204 })
       .on('GET', '/freepbx/rest/agents/access', { status: 404, json: { error: 'Not found' } })
     mockWizardState(mockApi, 13, false)

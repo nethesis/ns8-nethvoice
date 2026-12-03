@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { isApiError, isValidationError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const VISUAL_PLAN_KEY = 'visualPlan'
 
@@ -253,15 +253,16 @@ export type VisualPlanChange = {
 const SaveResponseSchema = v.object({ refs: v.record(v.string(), text) })
 
 const ValidationErrorSchema = v.object({
-  message: v.optional(v.string(), ''),
-  errors: v.array(
-    v.object({
-      ref: v.string(),
-      type: v.optional(v.string(), ''),
-      field: v.string(),
-      message: v.string(),
-    }),
-  ),
+  data: v.object({
+    errors: v.array(
+      v.object({
+        key: v.string(),
+        message: v.string(),
+        ref: v.optional(v.string(), ''),
+        object_type: v.optional(v.string(), ''),
+      }),
+    ),
+  }),
 })
 
 export type SaveFieldError = { ref: string; type: string; field: string; message: string }
@@ -280,22 +281,32 @@ export const parseVisualPlanData = (raw: unknown): VisualPlanData =>
 
 export const parseSaveValidationErrors = (raw: unknown): SaveFieldError[] | null => {
   const result = v.safeParse(ValidationErrorSchema, raw)
-  return result.success ? result.output.errors : null
+
+  return result.success
+    ? result.output.data.errors.map((error) => ({
+        ref: error.ref,
+        type: error.object_type,
+        field: error.key === 'is_new' ? 'isNew' : error.key,
+        message: error.message,
+      }))
+    : null
 }
 
-export const getVisualPlanData = async (): Promise<VisualPlanData> => {
-  const { data } = await api.GET('/visualplan')
-  return parseVisualPlanData(data)
-}
+export const getVisualPlanData = async (): Promise<VisualPlanData> =>
+  parseVisualPlanData(unwrap(await apiV2.GET('/visual-plan')).visual_plan)
 
 export const saveVisualPlan = async (
   changes: VisualPlanChange[],
 ): Promise<Record<string, string>> => {
   try {
-    const { data } = await api.POST('/visualplan', { body: { changes } })
-    return v.parse(SaveResponseSchema, data).refs
+    const body = {
+      changes: changes.map(({ isNew, ...change }) => ({ ...change, is_new: isNew })),
+    }
+
+    return v.parse(SaveResponseSchema, unwrap(await apiV2.POST('/visual-plan/changes', { body })))
+      .refs
   } catch (error) {
-    if (isApiError(error) && error.status === 422) {
+    if (isApiError(error) && isValidationError(error)) {
       const errors = parseSaveValidationErrors(error.body)
       if (errors) {
         throw new VisualPlanValidationError(errors)
@@ -310,11 +321,11 @@ export const uploadRecording = async (file: File, name: string): Promise<Recordi
   body.append('file', file)
   body.append('name', name)
 
-  const { data } = await api.POST('/visualplan/recordings', {
+  const result = await apiV2.POST('/recordings', {
     body: { file: file.name, name },
     bodySerializer: () => body,
   })
-  return v.parse(RecordingSchema, data)
+  return v.parse(RecordingSchema, unwrap(result).recording)
 }
 
 export type LayoutPositions = Record<string, { x: number; y: number }>
@@ -329,5 +340,5 @@ export const saveVisualPlanLayout = async (
       { x: Math.round(point.x), y: Math.round(point.y) },
     ]),
   )
-  await api.POST('/visualplan/layout', { body: { route, positions: rounded } })
+  await apiV2.PUT('/visual-plan/layout', { body: { route, positions: rounded } })
 }

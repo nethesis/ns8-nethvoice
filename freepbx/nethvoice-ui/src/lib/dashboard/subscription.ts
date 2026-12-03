@@ -2,13 +2,13 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const DASHBOARD_SUBSCRIPTION_KEY = 'dashboardSubscription'
 
 const UserLimitsResponseSchema = v.object({
   configured: v.pipe(v.number(), v.integer(), v.minValue(0)),
-  limit: v.union([v.pipe(v.number(), v.integer(), v.minValue(0)), v.literal(false)]),
+  limit: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0))),
 })
 
 export type SubscriptionPlan = 'enterprise' | 'community'
@@ -23,9 +23,9 @@ export const parseSubscription = (raw: unknown): DashboardSubscription => {
   const { configured, limit } = v.parse(UserLimitsResponseSchema, raw)
 
   return {
-    plan: limit === false ? 'enterprise' : 'community',
+    plan: limit === null ? 'enterprise' : 'community',
     configuredExtensions: configured,
-    extensionsLimit: limit === false ? null : limit,
+    extensionsLimit: limit,
   }
 }
 
@@ -46,6 +46,5 @@ export const isExtensionsLimitReached = (subscription: DashboardSubscription): b
 export const getDashboardSubscription = async (
   signal?: AbortSignal,
 ): Promise<DashboardSubscription> => {
-  const { data } = await api.GET('/mainextensions/userlimits', { signal })
-  return parseSubscription(data)
+  return parseSubscription(unwrap(await apiV2.GET('/license/user-limits', { signal })))
 }

@@ -16,7 +16,7 @@ info:
     Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET`, a `write` key everything but `DELETE`.
 
     ## Responses
-    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: `errors` lists the invalid fields of a validation error (422), `message` of each field is a code such as `required`, `invalid_format`, `too_long`, `already_exists`, `unknown_field`.
+    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: `errors` lists the invalid fields of a validation error (400 with `type` `validation_error`, as in My Nethesis and nethcti-middleware), `message` of each field is a code such as `required`, `invalid_format`, `too_long`, `already_exists`, `unknown_field`.
 
     ## Permissions
     Each route belongs to a section of the administration menu (`users`, `trunks`, `routes`, `phones`, `integrations`, `agents`, `dashboard`), to every administrator (`lookup`) or to the superadmin. Routes that are not declared answer 403 to everyone.
@@ -98,12 +98,6 @@ components:
         data:
           $ref: '#/components/schemas/ErrorData'
   responses:
-    BadRequest:
-      description: 'Malformed request: body that is not a JSON object, invalid path parameter.'
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorEnvelope'
     Unauthorized:
       description: Missing, wrong or expired credentials.
       content:
@@ -135,7 +129,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
     ValidationFailed:
-      description: Invalid fields, listed in data.errors.
+      description: 'Invalid request: data.type is validation_error with the invalid fields in data.errors, or bad_request for a body that is not a JSON object or an invalid path parameter.'
       content:
         application/json:
           schema:

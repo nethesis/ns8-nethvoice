@@ -2,11 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import type { components } from '@/lib/api/schema'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { hasControlCharacters } from '@/lib/users/csv'
-import { type ProfileOption, parseProfileIdList, toProfileIdNumbers } from './lookups'
+import type { ProfileOption } from './lookups'
 import { type FieldIssues, HttpUrlSchema, validateForm } from './validation'
 
 export const PARAMETERIZED_URLS_KEY = 'parameterizedUrls'
@@ -24,23 +24,20 @@ export const PARAMETERIZED_URL_PLACEHOLDERS = [
 
 export const PARAMETERIZED_URL_EXAMPLE = 'https://crm.example.com/search?phone=$CALLER_NUMBER'
 
-type ParamUrlInput = components['schemas']['IntegrationsParamUrlInput']
-
-type ParamUrlDeleteInput = components['schemas']['IntegrationsParamUrlDeleteInput']
+type ParamUrlInput = components['schemas']['V2IntegrationsParameterizedUrlInput']
 
 const ParamUrlsResponseSchema = v.array(
   v.object({
-    id: v.pipe(v.union([v.number(), v.string()]), v.transform(String)),
+    id: v.number(),
+    profile_id: v.number(),
     url: v.string(),
-    profiles: v.nullish(v.string(), ''),
-    only_queues: v.nullish(v.union([v.boolean(), v.string(), v.number()]), false),
-    names: v.nullish(v.record(v.string(), v.string()), {}),
+    only_queues: v.boolean(),
+    name: v.string(),
   }),
 )
 
 export type ParameterizedUrl = {
   id: string
-  groupId: string
   name: string
   url: string
   profileId: string
@@ -54,38 +51,22 @@ export type ParameterizedUrlForm = {
   onlyQueues: boolean
 }
 
-export type ParameterizedUrlSaveRequest =
-  { method: 'POST'; body: ParamUrlInput } | { method: 'PUT'; id: string; body: ParamUrlInput }
-
-export type ParameterizedUrlSavePlan = {
-  save: ParameterizedUrlSaveRequest
-  release: ParamUrlDeleteInput | null
-}
-
-export const parseParameterizedUrls = (raw: unknown): ParameterizedUrl[] => {
-  const rows = new Map<string, ParameterizedUrl>()
-
-  for (const item of v.parse(ParamUrlsResponseSchema, raw)) {
-    for (const profileId of parseProfileIdList(item.profiles)) {
-      if (!rows.has(profileId)) {
-        rows.set(profileId, {
-          id: profileId,
-          groupId: item.id,
-          name: item.names[profileId] ?? '',
-          url: item.url,
-          profileId,
-          onlyQueues: [true, 'true', '1', 1].includes(item.only_queues),
-        })
-      }
-    }
-  }
-  return [...rows.values()].sort(
-    (a, b) =>
-      compareNatural(a.name, b.name) ||
-      compareNatural(a.url, b.url) ||
-      compareNatural(a.profileId, b.profileId),
-  )
-}
+export const parseParameterizedUrls = (raw: unknown): ParameterizedUrl[] =>
+  v
+    .parse(ParamUrlsResponseSchema, raw)
+    .map((item) => ({
+      id: String(item.id),
+      name: item.name,
+      url: item.url,
+      profileId: String(item.profile_id),
+      onlyQueues: item.only_queues,
+    }))
+    .sort(
+      (a, b) =>
+        compareNatural(a.name, b.name) ||
+        compareNatural(a.url, b.url) ||
+        compareNatural(a.profileId, b.profileId),
+    )
 
 export const getProfileName = (profileId: string, profiles: ProfileOption[]): string =>
   profiles.find((profile) => profile.id === profileId)?.name ?? `#${profileId}`
@@ -137,13 +118,6 @@ export const getAvailableProfiles = (
 export const areAllProfilesBound = (profiles: ProfileOption[], rows: ParameterizedUrl[]) =>
   profiles.length > 0 && getAvailableProfiles(profiles, rows).length === 0
 
-export const getRowsSharingUrl = (
-  rows: ParameterizedUrl[],
-  url: string,
-  editing?: ParameterizedUrl,
-): ParameterizedUrl[] =>
-  rows.filter((row) => row.url === url.trim() && row.profileId !== editing?.profileId)
-
 export const isSameParameterizedUrlName = (a: string, b: string): boolean =>
   a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase()
 
@@ -187,63 +161,32 @@ export const validateParameterizedUrlForm = (
   return issues
 }
 
-export const buildParameterizedUrlSavePlan = (
-  form: ParameterizedUrlForm,
-  rows: ParameterizedUrl[],
-  editing?: ParameterizedUrl,
-): ParameterizedUrlSavePlan => {
-  const url = form.url.trim()
-  const sharing = getRowsSharingUrl(rows, url, editing)
-  const groupId = sharing[0]?.groupId ?? editing?.groupId
-  const body: ParamUrlInput = {
-    url,
-    profiles: toProfileIdNumbers([...sharing.map((row) => row.profileId), form.profileId]),
-    only_queues: form.onlyQueues,
-    names: { [form.profileId]: form.name.trim() },
-  }
-  const release =
-    editing && editing.url !== url && editing.profileId !== form.profileId
-      ? { url: editing.url, profiles: toProfileIdNumbers([editing.profileId]) }
-      : null
-
-  return {
-    save: groupId
-      ? { method: 'PUT', id: groupId, body: { id: groupId, ...body } }
-      : { method: 'POST', body },
-    release,
-  }
-}
-
-export const buildParameterizedUrlDeletePayload = (
-  item: ParameterizedUrl,
-): ParamUrlDeleteInput => ({
-  url: item.url,
-  profiles: toProfileIdNumbers([item.profileId]),
+export const buildParameterizedUrlPayload = (form: ParameterizedUrlForm): ParamUrlInput => ({
+  name: form.name.trim(),
+  url: form.url.trim(),
+  profile_id: Number(form.profileId),
+  only_queues: form.onlyQueues,
 })
 
-export const getParameterizedUrls = async (): Promise<ParameterizedUrl[]> => {
-  const { data } = await api.GET('/cti/paramurls')
-  return parseParameterizedUrls(data)
-}
+export const getParameterizedUrls = async (): Promise<ParameterizedUrl[]> =>
+  parseParameterizedUrls(unwrap(await apiV2.GET('/parameterized-urls')).parameterized_urls)
 
 export const saveParameterizedUrl = async (
   form: ParameterizedUrlForm,
-  rows: ParameterizedUrl[],
   editing?: ParameterizedUrl,
 ): Promise<void> => {
-  const { save, release } = buildParameterizedUrlSavePlan(form, rows, editing)
+  const body = buildParameterizedUrlPayload(form)
 
-  if (save.method === 'POST') {
-    await api.POST('/cti/paramurl', { body: save.body })
+  if (editing) {
+    await apiV2.PUT('/parameterized-urls/{id}', {
+      params: { path: { id: Number(editing.id) } },
+      body,
+    })
   } else {
-    await api.PUT('/cti/paramurl/{id}', { params: { path: { id: save.id } }, body: save.body })
-  }
-
-  if (release) {
-    await api.POST('/cti/paramurl/delete', { body: release })
+    await apiV2.POST('/parameterized-urls', { body })
   }
 }
 
 export const deleteParameterizedUrl = async (item: ParameterizedUrl): Promise<void> => {
-  await api.POST('/cti/paramurl/delete', { body: buildParameterizedUrlDeletePayload(item) })
+  await apiV2.DELETE('/parameterized-urls/{id}', { params: { path: { id: Number(item.id) } } })
 }

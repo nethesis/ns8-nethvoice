@@ -81,6 +81,10 @@ class NethvoiceV2EnvelopeMiddleware implements MiddlewareInterface
         }
         $message = null;
         $data = nethvoiceV2ErrorData($status);
+        if ($status === 422) {
+            $status = 400;
+            $data = nethvoiceV2ErrorData($status, 'validation_error');
+        }
         if (is_array($decoded)) {
             foreach (['message', 'error'] as $key) {
                 if (is_string($decoded[$key] ?? null) && $decoded[$key] !== '') {

@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { tancredi } from './tancrediClient'
 import { VariablesSchema, type ModelVariables, type ModelVariablesPatch } from './models'
 import { assertVariablesSaved } from './persistence'
@@ -146,7 +146,7 @@ export const changePhonePassword = async (
   await patchPhoneDefaults({ adminpw: password })
 
   try {
-    await api.POST('/physicalextensions/adminpw', { body: { password } })
+    await apiV2.PUT('/phones/admin-password', { body: { password } })
   } catch (error) {
     if (previousPassword) {
       await patchPhoneDefaults({ adminpw: previousPassword }).catch(() => undefined)

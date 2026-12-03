@@ -2,12 +2,14 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { ApiError } from '@/lib/api/errors'
+import { apiV2 } from '@/lib/api/v2'
 import { encodeBase64Utf8 } from './base64'
 import {
   buildCustomerCardPayload,
   buildCustomerCardPreviewPayload,
   type CustomerCardForm,
+  getCustomerCardPreviewQueryError,
   getCardsUsingConnection,
   getCardsUsingTemplate,
   parseCustomerCardPreview,
@@ -18,33 +20,31 @@ import {
   validateCustomerCardForm,
 } from './customerCards'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
-
-vi.mock('@/lib/api/client', () => ({
-  api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
-  configureApiClient: vi.fn(),
-}))
-
 const identityQuery = "select * from phonebook where workphone like '%$NUMBER'"
 
 const rawCards = [
   {
     id: 4,
     name: 'Open invoices',
-    creation: '2026-02-01 10:00:00',
     query: encodeBase64Utf8('select * from invoices'),
-    template: { name: 'invoices', custom: true },
+    template: 'invoices_custom',
     dbconn_id: 5,
-    permission_id: 31,
-    profiles: [3, '1'],
+    profiles: [3, 1],
   },
   {
     id: 1,
     name: 'Identity',
     query: encodeBase64Utf8(identityQuery),
-    template: { name: 'identity', custom: false },
+    template: 'identity',
     dbconn_id: 1,
-    permission_id: null,
+    profiles: [],
+  },
+  {
+    id: 6,
+    name: 'Orphan',
+    query: encodeBase64Utf8('select 1'),
+    template: 'identity',
+    dbconn_id: null,
     profiles: [],
   },
 ]
@@ -81,6 +81,15 @@ describe('parseCustomerCards', () => {
         dbConnectionId: '5',
         profileIds: ['3', '1'],
       },
+      {
+        id: '6',
+        name: 'Orphan',
+        query: 'select 1',
+        templateId: 'identity',
+        templateName: 'identity',
+        dbConnectionId: '',
+        profileIds: [],
+      },
     ])
   })
 
@@ -97,6 +106,7 @@ describe('dependencies', () => {
     expect(getCardsUsingConnection(cards(), '9')).toEqual([])
     expect(getCardsUsingTemplate(cards(), 'identity').map((card) => card.name)).toEqual([
       'Identity',
+      'Orphan',
     ])
     expect(getCardsUsingTemplate(cards(), 'invoices')).toEqual([])
   })
@@ -179,9 +189,9 @@ describe('payloads', () => {
     expect(buildCustomerCardPayload(stored).query).toBe(encodeBase64Utf8('select * from invoices'))
   })
 
-  it('should send the connection id as a string to the preview endpoint', () => {
+  it('should send the connection id as a number to the preview endpoint', () => {
     expect(buildCustomerCardPreviewPayload(form())).toEqual({
-      dbconn_id: '5',
+      dbconn_id: 5,
       template: 'invoices_custom',
       query: encodeBase64Utf8('select * from invoices'),
     })
@@ -217,14 +227,37 @@ describe('payloads', () => {
   })
 
   it('should ask the preview to the PBX REST API', async () => {
-    const payload = { dbconn_id: '5', template: 'invoices_custom', query: encodeBase64Utf8('x') }
-    vi.mocked(api.POST).mockResolvedValueOnce({
-      data: { html: encodeBase64Utf8('<p>Anna Miller</p>') },
+    const payload = { dbconn_id: 5, template: 'invoices_custom', query: encodeBase64Utf8('x') }
+    const post = vi.spyOn(apiV2, 'POST').mockResolvedValueOnce({
+      data: {
+        code: 200,
+        message: 'customer card preview',
+        data: { html: encodeBase64Utf8('<p>Anna Miller</p>') },
+      },
     } as never)
 
     await expect(previewCustomerCard(payload)).resolves.toBe('<p>Anna Miller</p>')
-    expect(vi.mocked(api.POST)).toHaveBeenCalledWith('/cti/customer_card/preview', {
-      body: payload,
-    })
+    expect(post).toHaveBeenCalledWith('/customer-cards/preview', { body: payload })
+    post.mockRestore()
+  })
+
+  it('should read the database error of a query that cannot be run', () => {
+    const failure = (data: unknown) =>
+      new ApiError({
+        status: 400,
+        method: 'POST',
+        url: '/freepbx/rest/v2/customer-cards/preview',
+        body: { code: 400, message: 'The query cannot be run', data },
+      })
+
+    expect(
+      getCustomerCardPreviewQueryError(
+        failure({ type: 'query_failed', details: { error: ' Unknown column x ' } }),
+      ),
+    ).toBe('Unknown column x')
+    expect(
+      getCustomerCardPreviewQueryError(failure({ type: 'validation_error', errors: [] })),
+    ).toBeUndefined()
+    expect(getCustomerCardPreviewQueryError(new Error('x'))).toBeUndefined()
   })
 })

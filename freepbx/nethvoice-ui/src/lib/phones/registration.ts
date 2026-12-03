@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const PHONE_REGISTRATIONS_KEY = 'phoneRegistrations'
 
@@ -24,20 +24,24 @@ const TextSchema = v.pipe(
   v.transform((value) => String(value).trim()),
 )
 
-const ExtensionsResponseSchema = v.record(
-  v.string(),
-  v.object({
-    status: TextSchema,
-    ip: TextSchema,
-    port: TextSchema,
-    sipuseragent: TextSchema,
-  }),
-)
+const ExtensionsResponseSchema = v.object({
+  extensions: v.record(
+    v.string(),
+    v.object({
+      status: TextSchema,
+      ip: TextSchema,
+      port: TextSchema,
+      sipuseragent: TextSchema,
+    }),
+  ),
+})
 
 export const parsePhoneRegistrations = (raw: unknown): PhoneRegistrations => {
   const registrations: PhoneRegistrations = {}
 
-  for (const [extension, state] of Object.entries(v.parse(ExtensionsResponseSchema, raw))) {
+  for (const [extension, state] of Object.entries(
+    v.parse(ExtensionsResponseSchema, raw).extensions,
+  )) {
     registrations[extension] = {
       registered: !UNREGISTERED_STATUSES.includes(state.status.toLowerCase()),
       ip: state.ip,
@@ -49,6 +53,5 @@ export const parsePhoneRegistrations = (raw: unknown): PhoneRegistrations => {
 }
 
 export const getPhoneRegistrations = async (signal?: AbortSignal): Promise<PhoneRegistrations> => {
-  const { data } = await api.GET('/dashboard/live/extensions', { signal })
-  return parsePhoneRegistrations(data)
+  return parsePhoneRegistrations(unwrap(await apiV2.GET('/live/extensions', { signal })))
 }

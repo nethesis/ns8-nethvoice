@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import type { components } from '@/lib/api/schema'
+import { apiV2, unwrap } from '@/lib/api/v2'
+import type { components } from '@/lib/api/schema-v2'
 import { compareNatural, matchesText } from '@/lib/common'
 
 export const TRUNKS_KEY = 'trunks'
@@ -26,27 +26,22 @@ const VOICE_AGENT_PROVIDER = 'satellite-agent'
 
 const VOICE_AGENT_CONTEXT = 'voice-agent-trunk-hangup'
 
-const TrunkIdSchema = v.pipe(
-  v.union([v.number(), v.pipe(v.string(), v.regex(/^\d+$/))]),
-  v.transform(Number),
-  v.integer(),
+const nullableText = v.pipe(
+  v.nullish(v.string(), ''),
+  v.transform((value) => value ?? ''),
 )
 
-const TrunkDetailsSchema = v.object({
-  codecs: v.nullish(v.string(), ''),
-  sip_server: v.nullish(v.string(), ''),
-  context: v.nullish(v.string(), ''),
-})
-
 const TrunkResponseSchema = v.object({
-  trunkid: TrunkIdSchema,
-  tech: v.string(),
-  name: v.nullish(v.string(), ''),
-  outcid: v.nullish(v.string(), ''),
-  provider: v.nullish(v.string(), ''),
-  disabled: v.nullish(v.string(), 'off'),
-  username: v.nullish(v.string(), ''),
-  details: v.nullish(v.union([TrunkDetailsSchema, v.literal(false)])),
+  id: v.pipe(v.number(), v.integer()),
+  name: nullableText,
+  technology: v.string(),
+  provider: nullableText,
+  phone_number: nullableText,
+  username: nullableText,
+  sip_server: nullableText,
+  codecs: v.nullish(v.array(v.string()), []),
+  context: nullableText,
+  disabled: v.boolean(),
 })
 
 const TrunksResponseSchema = v.array(TrunkResponseSchema)
@@ -86,41 +81,29 @@ export type VoipTrunkField =
 
 export type VoipTrunkValidationIssues = Partial<Record<VoipTrunkField, string>>
 
-export type CreateTrunkRequest = components['schemas']['TrunkCreateRequest']
+export type CreateTrunkRequest = components['schemas']['V2TrunkCreate']
 
-export type UpdateTrunkRequest = components['schemas']['TrunkUpdateRequest']
-
-export const splitCodecs = (codecs: string): string[] =>
-  codecs
-    .split(',')
-    .map((codec) => codec.trim())
-    .filter((codec) => codec !== '')
+export type UpdateTrunkRequest = components['schemas']['V2TrunkUpdate']
 
 export const parseTrunks = (raw: unknown): Trunk[] =>
   v
     .parse(TrunksResponseSchema, raw)
-    .map((trunk) => {
-      const details = trunk.details || { codecs: '', sip_server: '', context: '' }
-
-      return {
-        id: trunk.trunkid,
-        name: trunk.name,
-        technology: trunk.tech.toLowerCase(),
-        phoneNumber: trunk.outcid,
-        username: trunk.username,
-        provider: trunk.provider,
-        sipServer: details.sip_server,
-        codecs: splitCodecs(details.codecs),
-        disabled: trunk.disabled === 'on',
-        context: details.context,
-      }
-    })
+    .map((trunk) => ({
+      id: trunk.id,
+      name: trunk.name,
+      technology: trunk.technology.toLowerCase(),
+      phoneNumber: trunk.phone_number,
+      username: trunk.username,
+      provider: trunk.provider,
+      sipServer: trunk.sip_server,
+      codecs: trunk.codecs,
+      disabled: trunk.disabled,
+      context: trunk.context,
+    }))
     .sort((a, b) => compareNatural(a.name, b.name))
 
-export const getTrunks = async (): Promise<Trunk[]> => {
-  const { data } = await api.GET('/trunks')
-  return parseTrunks(data)
-}
+export const getTrunks = async (): Promise<Trunk[]> =>
+  parseTrunks(unwrap(await apiV2.GET('/trunks')).trunks)
 
 export const isVoipTrunk = (trunk: Trunk): boolean => VOIP_TECHNOLOGIES.includes(trunk.technology)
 
@@ -286,9 +269,9 @@ export const toCreateTrunkRequest = (form: VoipTrunkForm): CreateTrunkRequest =>
     name,
     username: usesNameAsUsername(form.provider) ? name : form.username.trim(),
     password: form.password,
-    phone: normalizePhoneNumber(form.phoneNumber),
+    phone_number: normalizePhoneNumber(form.phoneNumber),
     codecs: form.codecs,
-    forceCodec: form.forceCodec,
+    force_codecs: form.forceCodec,
   }
 }
 
@@ -311,7 +294,7 @@ export const toUpdateTrunkRequest = (
   }
 
   if (phoneNumberChanged) {
-    request.phone = phoneNumber
+    request.phone_number = phoneNumber
   }
 
   if (
@@ -319,7 +302,7 @@ export const toUpdateTrunkRequest = (
     !hasSameCodecs(form.codecs, trunk.codecs)
   ) {
     request.codecs = form.codecs
-    request.forceCodec = form.forceCodec
+    request.force_codecs = form.forceCodec
   }
   return request
 }
@@ -327,17 +310,16 @@ export const toUpdateTrunkRequest = (
 export const isEmptyUpdateTrunkRequest = (request: UpdateTrunkRequest): boolean =>
   Object.keys(request).length === 0
 
-export const postTrunk = async (request: CreateTrunkRequest): Promise<void> => {
-  await api.POST('/trunks', { body: request })
-}
+export const postTrunk = async (request: CreateTrunkRequest): Promise<number> =>
+  unwrap(await apiV2.POST('/trunks', { body: request })).id
 
 export const patchTrunk = async (trunkId: number, request: UpdateTrunkRequest): Promise<void> => {
-  await api.PATCH('/trunks/{trunkid}', {
-    params: { path: { trunkid: String(trunkId) } },
+  await apiV2.PATCH('/trunks/{id}', {
+    params: { path: { id: trunkId } },
     body: request,
   })
 }
 
 export const deleteTrunk = async (trunkId: number): Promise<void> => {
-  await api.DELETE('/trunks/{trunkid}', { params: { path: { trunkid: String(trunkId) } } })
+  await apiV2.DELETE('/trunks/{id}', { params: { path: { id: trunkId } } })
 }

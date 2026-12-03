@@ -2,22 +2,41 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest'
-import { getCountryLabel, getLanguageLabel, parsePbxLanguages } from './system'
+import { getCountryLabel, getLanguageLabel, parsePbxCountries, parsePbxLanguages } from './system'
 
 describe('parsePbxLanguages', () => {
   it('should list languages and pick the default one', () => {
-    expect(parsePbxLanguages({ it: { default: false }, en: { default: true } })).toEqual({
+    expect(parsePbxLanguages({ language: 'en', languages: ['it', 'en'] })).toEqual({
       languages: ['it', 'en'],
       defaultLanguage: 'en',
     })
   })
 
-  it('should return an empty default when none is flagged', () => {
-    expect(parsePbxLanguages({ it: { default: false } }).defaultLanguage).toBe('')
+  it('should return an empty default when it is not an available language', () => {
+    expect(parsePbxLanguages({ language: null, languages: ['it'] }).defaultLanguage).toBe('')
+    expect(parsePbxLanguages({ language: 'de', languages: ['it'] }).defaultLanguage).toBe('')
   })
 
   it('should reject an unexpected shape', () => {
-    expect(() => parsePbxLanguages({ it: true })).toThrow()
+    expect(() => parsePbxLanguages({ it: { default: true } })).toThrow()
+  })
+})
+
+describe('parsePbxCountries', () => {
+  it('should list the countries of the outbound route templates', () => {
+    expect(
+      parsePbxCountries({
+        templates: [
+          { locale: 'it', routes: ['national_it'] },
+          { locale: 'en', routes: [] },
+        ],
+        trunks: [],
+      }),
+    ).toEqual(['it', 'en'])
+  })
+
+  it('should reject the legacy list', () => {
+    expect(() => parsePbxCountries(['it', 'en'])).toThrow()
   })
 })
 

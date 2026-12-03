@@ -2,12 +2,12 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
-import type { components } from '@/lib/api/schema'
+import { getApiErrorType, isApiError } from '@/lib/api/errors'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { decodeBase64Utf8, encodeBase64Utf8 } from './base64'
-import { getCardTemplateId } from './cardTemplates'
+import { CUSTOM_TEMPLATE_SUFFIX } from './cardTemplates'
 import { toProfileIdNumbers } from './lookups'
 import { type FieldIssues, requiredText, storableText, validateForm } from './validation'
 
@@ -15,21 +15,21 @@ export const CUSTOMER_CARDS_KEY = 'customerCards'
 
 export const CUSTOMER_CARD_NAME_MAX_LENGTH = 128
 
-type CustomerCardInput = components['schemas']['IntegrationsCustomerCardInput']
+type CustomerCardInput = components['schemas']['V2IntegrationsCustomerCardInput']
 
-const IdSchema = v.pipe(v.union([v.number(), v.string()]), v.transform(String))
+const IdSchema = v.pipe(v.number(), v.transform(String))
 
 const CustomerCardsResponseSchema = v.array(
   v.object({
     id: IdSchema,
     name: v.string(),
-    query: v.nullish(v.string(), ''),
-    template: v.object({ name: v.string(), custom: v.nullish(v.boolean(), false) }),
+    query: v.string(),
+    template: v.string(),
     dbconn_id: v.pipe(
-      v.nullish(v.union([v.number(), v.string()]), ''),
-      v.transform((id) => String(id)),
+      v.nullable(v.number()),
+      v.transform((id) => (id === null ? '' : String(id))),
     ),
-    profiles: v.nullish(v.array(IdSchema), []),
+    profiles: v.array(IdSchema),
   }),
 )
 
@@ -53,7 +53,7 @@ export type CustomerCardForm = {
   query: string
 }
 
-export type CustomerCardPreviewInput = components['schemas']['IntegrationsCustomerCardPreviewInput']
+export type CustomerCardPreviewInput = { dbconn_id: number; template: string; query: string }
 
 export const parseCustomerCards = (raw: unknown): CustomerCard[] =>
   v
@@ -62,8 +62,10 @@ export const parseCustomerCards = (raw: unknown): CustomerCard[] =>
       id: card.id,
       name: card.name,
       query: decodeBase64Utf8(card.query),
-      templateId: getCardTemplateId(card.template.name, card.template.custom),
-      templateName: card.template.name,
+      templateId: card.template,
+      templateName: card.template.endsWith(CUSTOM_TEMPLATE_SUFFIX)
+        ? card.template.slice(0, -CUSTOM_TEMPLATE_SUFFIX.length)
+        : card.template,
       dbConnectionId: card.dbconn_id,
       profileIds: card.profiles,
     }))
@@ -147,7 +149,7 @@ export const buildCustomerCardPreviewPayload = (
   const number = testNumber.trim()
 
   return {
-    dbconn_id: form.dbConnectionId,
+    dbconn_id: Number(form.dbConnectionId),
     template: form.templateId,
     query: encodeBase64Utf8(number ? query.replaceAll(CALLER_NUMBER_PLACEHOLDER, number) : query),
   }
@@ -155,13 +157,14 @@ export const buildCustomerCardPreviewPayload = (
 
 export const CUSTOMER_CARD_PREVIEW_ERROR_INLINE_LENGTH = 120
 
+const getErrorDetail = (body: unknown): unknown =>
+  (body as { data?: { details?: { error?: unknown } } } | null)?.data?.details?.error
+
 export const getCustomerCardPreviewQueryError = (error: unknown): string | undefined => {
-  if (!isApiError(error) || error.status !== 422) {
+  if (!isApiError(error) || getApiErrorType(error) !== 'query_failed') {
     return undefined
   }
-  const body = error.body
-  const message =
-    typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined
+  const message = getErrorDetail(error.body)
 
   return typeof message === 'string' ? message.trim() : undefined
 }
@@ -172,24 +175,23 @@ export const isLongPreviewError = (text: string): boolean =>
 export const parseCustomerCardPreview = (raw: unknown): string =>
   decodeBase64Utf8(v.parse(PreviewResponseSchema, raw).html)
 
-export const getCustomerCards = async (): Promise<CustomerCard[]> => {
-  const { data } = await api.GET('/cti/customer_card')
-  return parseCustomerCards(data)
-}
+export const getCustomerCards = async (): Promise<CustomerCard[]> =>
+  parseCustomerCards(unwrap(await apiV2.GET('/customer-cards')).customer_cards)
 
 export const saveCustomerCard = async (payload: CustomerCardInput, id?: string): Promise<void> => {
   if (id) {
-    await api.PUT('/cti/customer_card/{id}', { params: { path: { id } }, body: payload })
+    await apiV2.PATCH('/customer-cards/{id}', {
+      params: { path: { id: Number(id) } },
+      body: payload,
+    })
   } else {
-    await api.POST('/cti/customer_card', { body: payload })
+    await apiV2.POST('/customer-cards', { body: payload })
   }
 }
 
 export const deleteCustomerCard = async (id: string): Promise<void> => {
-  await api.DELETE('/cti/customer_card/{id}', { params: { path: { id } } })
+  await apiV2.DELETE('/customer-cards/{id}', { params: { path: { id: Number(id) } } })
 }
 
-export const previewCustomerCard = async (payload: CustomerCardPreviewInput): Promise<string> => {
-  const { data } = await api.POST('/cti/customer_card/preview', { body: payload })
-  return parseCustomerCardPreview(data)
-}
+export const previewCustomerCard = async (payload: CustomerCardPreviewInput): Promise<string> =>
+  parseCustomerCardPreview(unwrap(await apiV2.POST('/customer-cards/preview', { body: payload })))

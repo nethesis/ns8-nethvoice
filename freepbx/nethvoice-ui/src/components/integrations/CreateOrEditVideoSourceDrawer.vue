@@ -175,7 +175,7 @@ const {
   reset: saveReset,
 } = useMutation({
   mutation: (sourceForm: VideoSourceForm) =>
-    saveVideoSource(buildVideoSourcePayload(sourceForm, currentSource), currentSource),
+    saveVideoSource(buildVideoSourcePayload(sourceForm), currentSource),
   onSettled: () => {
     queryCache.invalidateQueries({ key: [VIDEO_SOURCES_KEY] })
     queryCache.invalidateQueries({ key: [VIDEO_DOOR_PHONES_KEY] })

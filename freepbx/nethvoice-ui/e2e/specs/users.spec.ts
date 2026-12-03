@@ -258,10 +258,8 @@ test.describe('users', () => {
     mockApi,
   }) => {
     mockWrites(mockApi)
-      .on('DELETE', `${REST}/physicalextensions/:ext`, { status: 200 })
-      .on('POST', `${REST}/physicalextensions`, { json: { extension: '92300' } })
-      .on('POST', `${REST}/extensions/:ext/srtp/:value`, { status: 200 })
-      .on('POST', `${REST}/phones/rps/:mac`, { status: 200 })
+      .on('DELETE', `${REST_V2}/phones/:mac/assignment`, v2())
+      .on('PUT', `${REST_V2}/phones/:mac/assignment`, v2({ extension: '92300' }))
       .on('GET', '/tancredi/api/v1/phones/:mac', { json: { mac: FREE_PHONE_MAC } })
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
@@ -298,12 +296,15 @@ test.describe('users', () => {
     })
     expect(mockApi.callsTo('DELETE', `${REST_V2}/main-extensions/300/voicemail`)).toHaveLength(1)
     expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/300/devices/mobile`)).toHaveLength(1)
-    expect(mockApi.callsTo('DELETE', `${REST}/physicalextensions/91300`)).toHaveLength(1)
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions`)[0].body).toMatchObject({
-      mainextension: '300',
-      mac: FREE_PHONE_MAC,
-      model: 'fanvil-X4U',
-    })
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/phones/:mac/assignment`)[0].path).toBe(
+      `${REST_V2}/phones/00-15-65-AB-CD-01/assignment`,
+    )
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)).toEqual([
+      expect.objectContaining({
+        path: `${REST_V2}/phones/${FREE_PHONE_MAC}/assignment`,
+        body: { main_extension: '300', encrypted: false },
+      }),
+    ])
   })
 
   test('chooses every group and device of a user with Select all', async ({ page, mockApi }) => {
@@ -520,7 +521,7 @@ test.describe('users', () => {
     mockWrites(mockApi).on(
       'PUT',
       `${REST_V2}/users/:username/main-extension`,
-      v2Error(422, 'validation_error', [{ key: 'extension', message: 'in_use' }]),
+      v2Error(400, 'validation_error', [{ key: 'extension', message: 'in_use' }]),
     )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit d.jones' }).click()
@@ -2122,8 +2123,8 @@ test.describe('user accounts', () => {
 
   test('shows why the account provider refused a password', async ({ page, mockApi }) => {
     const replies = [
-      v2Error(422, 'password_history'),
-      v2Error(422, 'password_rejected'),
+      v2Error(400, 'validation_error', [{ key: 'password', message: 'password_history' }]),
+      v2Error(400, 'validation_error', [{ key: 'password', message: 'password_rejected' }]),
       { status: 500, json: { message: 'samba-tool failed: invented internal detail' } },
     ]
     mockApi.on('PUT', `${REST_V2}/users/:username/account/password`, () => replies.shift()!)
@@ -2341,7 +2342,11 @@ test.describe('user accounts', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('PATCH', `${REST_V2}/users/:username/account`, v2Error(422, 'invalid_display_name'))
+    mockApi.on(
+      'PATCH',
+      `${REST_V2}/users/:username/account`,
+      v2Error(400, 'validation_error', [{ key: 'display_name', message: 'invalid_display_name' }]),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
@@ -2359,7 +2364,11 @@ test.describe('user accounts', () => {
   })
 
   test('reports a refused email and keeps the drawer open', async ({ page, mockApi }) => {
-    mockApi.on('PATCH', `${REST_V2}/users/:username/account`, v2Error(422, 'invalid_mail'))
+    mockApi.on(
+      'PATCH',
+      `${REST_V2}/users/:username/account`,
+      v2Error(400, 'validation_error', [{ key: 'mail', message: 'invalid_mail' }]),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
@@ -2461,10 +2470,10 @@ test.describe('user accounts', () => {
       ['POST', '/mainextensions'],
       ['POST', '/mainextensions/orphans/release'],
       ['DELETE', '/webrtc/:ext'],
-      ['DELETE', '/physicalextensions/:ext'],
     ]) {
       expect(mockApi.callsTo(method, `${REST}${path}`)).toHaveLength(0)
     }
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/phones/:mac/assignment`)).toHaveLength(0)
   })
 
   test('deletes a user without extension and reports a failure in the modal', async ({
@@ -3008,8 +3017,7 @@ test.describe('user accounts', () => {
     }) => {
       mockWrites(mockApi)
         .on('GET', '/tancredi/api/v1/defaults', { json: { language: 'it' } })
-        .on('POST', `${REST}/physicalextensions`, { json: { extension: '301' } })
-        .on('POST', `${REST}/extensions/:ext/srtp/:value`, { status: 200 })
+        .on('PUT', `${REST_V2}/phones/:mac/assignment`, v2({ extension: '301' }))
       await page.goto('./users/users')
       await page.getByRole('button', { name: 'Edit c.davis' }).click()
 
@@ -3020,15 +3028,10 @@ test.describe('user accounts', () => {
       await drawer.getByRole('button', { name: 'Save' }).click()
 
       await expect(page.getByText('User updated')).toBeVisible()
-      const assignments = mockApi.callsTo('POST', `${REST}/physicalextensions`)
+      const assignments = mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)
       expect(assignments).toHaveLength(1)
-      expect(assignments[0].body).toMatchObject({
-        mainextension: '301',
-        mac: FREE_PHONE_MAC,
-        model: 'fanvil-X4U',
-        web_user: 'admin',
-      })
-      expect(assignments[0].body).not.toHaveProperty('web_password')
+      expect(assignments[0].path).toBe(`${REST_V2}/phones/${FREE_PHONE_MAC}/assignment`)
+      expect(assignments[0].body).toEqual({ main_extension: '301', encrypted: false })
     })
 
     test('cannot act on domain administrators nor on the own account', async ({
@@ -3435,12 +3438,11 @@ test.describe('assigning physical phones', () => {
           { mac: SECOND_FREE_MAC, model: 'fanvil-X4U', display_name: 'Fanvil' },
         ],
       })
-      .on('POST', `${REST}/physicalextensions`, (request) =>
-        (request.body as { mac: string }).mac === SECOND_FREE_MAC
-          ? { status: 500, json: { error: 'boom' } }
-          : { json: { extension: '91305' } },
+      .on('PUT', `${REST_V2}/phones/:mac/assignment`, (request) =>
+        request.path.includes(SECOND_FREE_MAC)
+          ? v2Error(500, 'internal_error', [], 'cannot assign the phone')
+          : v2({ extension: '91305' }),
       )
-      .on('POST', `${REST}/extensions/:ext/srtp/:value`, { status: 200 })
   })
 
   const fillNewUser = async (page: import('@playwright/test').Page, macs: RegExp[]) => {
@@ -3471,19 +3473,13 @@ test.describe('assigning physical phones', () => {
 
     await expect(page.getByText('User created')).toBeVisible(IMPORT_TIMEOUT)
     await expect(drawer).toBeHidden()
-    const assignments = mockApi.callsTo('POST', `${REST}/physicalextensions`)
+    const assignments = mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)
     expect(assignments).toHaveLength(1)
-    expect(assignments[0].body).toMatchObject({
-      mainextension: '305',
-      mac: FREE_PHONE_MAC,
-      model: 'fanvil-X4U',
-      web_user: 'admin',
-      web_password: 'invented-admin-pw',
-    })
-    expect(mockApi.callsTo('POST', `${REST}/extensions/91305/srtp/:value`)).toHaveLength(1)
+    expect(assignments[0].path).toBe(`${REST_V2}/phones/${FREE_PHONE_MAC}/assignment`)
+    expect(assignments[0].body).toMatchObject({ main_extension: '305' })
     const order = mockApi.calls.map((call) => call.path)
     expect(order.indexOf(`${REST_V2}/main-extensions/305/devices/webrtc`)).toBeLessThan(
-      order.indexOf(`${REST}/physicalextensions`),
+      order.indexOf(`${REST_V2}/phones/${FREE_PHONE_MAC}/assignment`),
     )
   })
 
@@ -3505,10 +3501,11 @@ test.describe('assigning physical phones', () => {
       ),
     ).toBeVisible()
     expect(
-      mockApi
-        .callsTo('POST', `${REST}/physicalextensions`)
-        .map((call) => (call.body as { mac: string }).mac),
-    ).toEqual([FREE_PHONE_MAC, SECOND_FREE_MAC])
+      mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`).map((call) => call.path),
+    ).toEqual([
+      `${REST_V2}/phones/${FREE_PHONE_MAC}/assignment`,
+      `${REST_V2}/phones/${SECOND_FREE_MAC}/assignment`,
+    ])
     expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(1)
     await expect(page.getByTestId('user-e.johnson')).toBeVisible()
   })
@@ -3528,7 +3525,7 @@ test.describe('assigning physical phones', () => {
     const failure = drawer.getByTestId('user-save-error')
     await expect(failure).toContainText('Cannot assign phone Fanvil X4U (0C:38:3E:00:00:03)')
     await expect(failure).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)).toHaveLength(1)
   })
 
   test('assigns a phone as administrator of the Users section only', async ({ page, mockApi }) => {
@@ -3538,9 +3535,9 @@ test.describe('assigning physical phones', () => {
     await fillNewUser(page, [/0C:38:3E:00:00:02/])
 
     await expect(page.getByText('User created')).toBeVisible(IMPORT_TIMEOUT)
-    const assignments = mockApi.callsTo('POST', `${REST}/physicalextensions`)
+    const assignments = mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)
     expect(assignments).toHaveLength(1)
-    expect(assignments[0].body).toMatchObject({ mainextension: '305', mac: FREE_PHONE_MAC })
-    expect(assignments[0].body).not.toHaveProperty('web_password')
+    expect(assignments[0].path).toBe(`${REST_V2}/phones/${FREE_PHONE_MAC}/assignment`)
+    expect(assignments[0].body).toEqual({ main_extension: '305', encrypted: false })
   })
 })

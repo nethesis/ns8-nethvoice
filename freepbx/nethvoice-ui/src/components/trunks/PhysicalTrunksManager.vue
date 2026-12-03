@@ -42,7 +42,6 @@ import {
   filterGateways,
   formatMacAddress,
   getGatewayConfigFile,
-  getGatewayConfigFileName,
   getGatewayLabel,
   getGatewayModelDescription,
   getGatewayStatus,
@@ -220,11 +219,11 @@ async function downloadConfiguration(gateway: Gateway) {
   downloadingId.value = gateway.id
 
   try {
-    const file = await getGatewayConfigFile(gateway)
+    const { file, fileName } = await getGatewayConfigFile(gateway)
     const url = URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url
-    link.download = getGatewayConfigFileName(gateway)
+    link.download = fileName
     link.click()
     URL.revokeObjectURL(url)
   } catch (error) {

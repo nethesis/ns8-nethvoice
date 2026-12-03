@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const DASHBOARD_SYSTEM_KEY = 'dashboardSystem'
 
@@ -66,6 +66,5 @@ export const formatLoadAndMemory = (
 }
 
 export const getDashboardSystem = async (signal?: AbortSignal): Promise<DashboardSystemInfo> => {
-  const { data } = await api.GET('/dashboard/system', { signal })
-  return parseSystemInfo(data)
+  return parseSystemInfo(unwrap(await apiV2.GET('/dashboard/system', { signal })).system)
 }

@@ -45,7 +45,7 @@ import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
 import { usePhonebookServerMessage } from '@/composables/usePhonebookServerMessage'
 import { usePolling } from '@/composables/usePolling'
-import { isApiError } from '@/lib/api/errors'
+import { getApiErrorType } from '@/lib/api/errors'
 import { PAGE_SIZES } from '@/lib/common'
 import {
   deletePhonebookSource,
@@ -132,7 +132,7 @@ watch(statuses, () => {
   now.value = new Date()
 })
 
-const isSyncFailure = (error: unknown) => isApiError(error) && error.status === 500
+const isSyncFailure = (error: unknown) => getApiErrorType(error) === 'sync_failed'
 
 const getSyncStatus = (id: string) => statuses.value.find((status) => status.id === id)
 

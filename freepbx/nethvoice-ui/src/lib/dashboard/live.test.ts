@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   combineLiveCalls,
   formatCallDuration,
@@ -20,7 +20,10 @@ import {
   type CtiExtensions,
 } from './live'
 
-vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 const extension = (exten: string, name: string, status = 'online', conversations = {}) => ({
   exten,
@@ -30,7 +33,7 @@ const extension = (exten: string, name: string, status = 'online', conversations
 })
 
 const user = (mainPresence: string, extensions: { id: string; type: string }[] = []) => ({
-  mainPresence,
+  main_presence: mainPresence,
   endpoints: { extension: extensions },
 })
 
@@ -97,25 +100,25 @@ describe('listCallsInProgress', () => {
       '300': extension('300', 'Anna Miller', 'busy', {
         c1: {
           id: 'c1',
-          linkedId: '1.1',
+          linked_id: '1.1',
           duration: 30,
           direction: 'out',
-          throughTrunk: false,
-          throughQueue: false,
-          counterpartNum: '301',
-          counterpartName: 'Bob Smith',
+          through_trunk: false,
+          through_queue: false,
+          counterpart_num: '301',
+          counterpart_name: 'Bob Smith',
         },
       }),
       '301': extension('301', 'Bob Smith', 'busy', {
         c2: {
           id: 'c2',
-          linkedId: '1.1',
+          linked_id: '1.1',
           duration: 29,
           direction: 'in',
-          throughTrunk: false,
-          throughQueue: false,
-          counterpartNum: '300',
-          counterpartName: 'Anna Miller',
+          through_trunk: false,
+          through_queue: false,
+          counterpart_num: '300',
+          counterpart_name: 'Anna Miller',
         },
       }),
     })
@@ -137,11 +140,11 @@ describe('listCallsInProgress', () => {
       '300': extension('300', 'Anna Miller', 'busy', {
         c1: {
           id: 'c1',
-          linkedId: '2.1',
+          linked_id: '2.1',
           duration: 12,
           direction: 'in',
-          throughTrunk: true,
-          counterpartNum: '0612345678',
+          through_trunk: true,
+          counterpart_num: '0612345678',
         },
       }),
     })
@@ -153,20 +156,20 @@ describe('listCallsInProgress', () => {
             id: 't1',
             duration: 12,
             direction: 'in',
-            internalNum: '300',
-            internalName: 'Anna Miller',
-            externalNum: '0612345678',
-            externalName: '',
-            throughQueue: true,
+            internal_num: '300',
+            internal_name: 'Anna Miller',
+            external_num: '0612345678',
+            external_name: '',
+            through_queue: true,
           },
           t2: {
             id: 't2',
             duration: 80,
             direction: 'out',
-            internalNum: '301',
-            internalName: '',
-            externalNum: '0698765432',
-            externalName: 'Acme',
+            internal_num: '301',
+            internal_name: '',
+            external_num: '0698765432',
+            external_name: 'Acme',
           },
         },
       },
@@ -197,21 +200,21 @@ describe('listCallsInProgress', () => {
       '303': extension('303', 'Dario Bianchi', 'ringing', {
         d: {
           id: 'd',
-          linkedId: '3.1',
+          linked_id: '3.1',
           duration: 2,
           direction: 'out',
           connected: false,
-          counterpartNum: '304',
+          counterpart_num: '304',
         },
       }),
       '304': extension('304', 'Elena Neri', 'ringing', {
         e: {
           id: 'e',
-          linkedId: '3.1',
+          linked_id: '3.1',
           duration: 2,
           direction: 'in',
           connected: false,
-          counterpartNum: '303',
+          counterpart_num: '303',
         },
       }),
     })
@@ -224,23 +227,23 @@ describe('listCallsInProgress', () => {
       '302': extension('302', 'Carla Rossi', 'busy', {
         c: {
           id: 'c',
-          linkedId: '2.1',
+          linked_id: '2.1',
           duration: 45,
           direction: 'out',
           connected: true,
-          counterpartNum: '401',
-          counterpartName: 'Support queue',
+          counterpart_num: '401',
+          counterpart_name: 'Support queue',
         },
       }),
       '305': extension('305', 'Franco Gialli', 'busy', {
         f: {
           id: 'f',
-          linkedId: '4.1',
+          linked_id: '4.1',
           duration: 600,
           direction: 'out',
           connected: true,
-          counterpartNum: '*43',
-          counterpartName: '',
+          counterpart_num: '*43',
+          counterpart_name: '',
         },
       }),
     })
@@ -268,10 +271,10 @@ describe('listCallsInProgress', () => {
   it('should list an internal call once without a linked id', () => {
     const extensions = parseCtiExtensions({
       '300': extension('300', 'Anna Miller', 'busy', {
-        c1: { id: 'c1', duration: 30, direction: 'out', counterpartNum: '301' },
+        c1: { id: 'c1', duration: 30, direction: 'out', counterpart_num: '301' },
       }),
       '301': extension('301', 'Bob Smith', 'busy', {
-        c2: { id: 'c2', duration: 29, direction: 'in', counterpartNum: '300' },
+        c2: { id: 'c2', duration: 29, direction: 'in', counterpart_num: '300' },
       }),
     })
 
@@ -292,21 +295,21 @@ describe('listCallsInProgress', () => {
       '300': extension('300', 'Anna Miller', 'busy', {
         c1: {
           id: 'c1',
-          linkedId: '5.1',
+          linked_id: '5.1',
           duration: 30,
           direction: 'out',
-          counterpartNum: '401',
-          counterpartName: 'Sales',
+          counterpart_num: '401',
+          counterpart_name: 'Sales',
         },
       }),
       '301': extension('301', 'Bob Smith', 'busy', {
         c2: {
           id: 'c2',
-          linkedId: '5.1',
+          linked_id: '5.1',
           duration: 20,
           direction: 'in',
-          throughQueue: true,
-          counterpartNum: '300',
+          through_queue: true,
+          counterpart_num: '300',
         },
       }),
     })
@@ -324,7 +327,7 @@ describe('listCallsInProgress', () => {
   })
 
   it('should skip external calls that are ringing or waiting in a queue', () => {
-    const up = { channelStatus: 'up' }
+    const up = { channel_status: 'up' }
     const trunks = parseCtiTrunks({
       Provider: {
         name: 'Provider',
@@ -333,35 +336,35 @@ describe('listCallsInProgress', () => {
             id: 'answered',
             duration: 60,
             direction: 'in',
-            chSource: up,
-            chDest: up,
-            externalNum: '0612345678',
-            internalNum: '300',
+            ch_source: up,
+            ch_dest: up,
+            external_num: '0612345678',
+            internal_num: '300',
           },
           ringing: {
             id: 'ringing',
             duration: 3,
             direction: 'out',
-            chSource: { channelStatus: 'ring' },
-            chDest: { channelStatus: 'ringing' },
-            externalNum: '0698765432',
-            internalNum: '301',
+            ch_source: { channel_status: 'ring' },
+            ch_dest: { channel_status: 'ringing' },
+            external_num: '0698765432',
+            internal_num: '301',
           },
           queued: {
             id: 'queued',
             duration: 5,
             direction: 'in',
-            chSource: up,
-            chDest: null,
-            externalNum: '0711111111',
-            throughQueue: true,
+            ch_source: up,
+            ch_dest: null,
+            external_num: '0711111111',
+            through_queue: true,
           },
           flagged: {
             id: 'flagged',
             duration: 7,
             direction: 'in',
             connected: false,
-            externalNum: '0722222222',
+            external_num: '0722222222',
           },
         },
       },
@@ -383,14 +386,14 @@ describe('combineLiveCalls', () => {
   it('should align the durations of sources fetched at different times', () => {
     const extensions = parseCtiExtensions({
       '300': extension('300', 'Anna Miller', 'busy', {
-        c1: { id: 'c1', linkedId: '1.1', duration: 10, direction: 'out', counterpartNum: '301' },
+        c1: { id: 'c1', linked_id: '1.1', duration: 10, direction: 'out', counterpart_num: '301' },
       }),
     })
     const trunks = parseCtiTrunks({
       Provider: {
         name: 'Provider',
         conversations: {
-          t1: { id: 't1', duration: 20, direction: 'in', externalNum: '0612345678' },
+          t1: { id: 't1', duration: 20, direction: 'in', external_num: '0612345678' },
         },
       },
     })
@@ -461,11 +464,13 @@ describe('getElapsedCallDuration', () => {
 })
 
 describe('live data routes', () => {
-  const respond = (data: unknown) =>
-    vi.mocked(api.GET).mockResolvedValueOnce({ data, response: new Response() } as never)
+  const respond = (source: string, data: unknown) =>
+    vi.mocked(apiV2.GET).mockResolvedValueOnce({
+      data: { code: 200, message: `live ${source}`, data: { [source]: data } },
+    } as never)
 
   it('should read the extensions from the dashboard route', async () => {
-    respond({
+    respond('extensions', {
       '201': {
         exten: '201',
         name: 'Alice Example',
@@ -473,14 +478,14 @@ describe('live data routes', () => {
         conversations: {
           c1: {
             id: 'c1',
-            linkedId: '1700000000.1',
+            linked_id: '1700000000.1',
             duration: 42,
             direction: 'out',
             connected: true,
-            throughQueue: false,
-            throughTrunk: false,
-            counterpartNum: '202',
-            counterpartName: 'Bob Example',
+            through_queue: false,
+            through_trunk: false,
+            counterpart_num: '202',
+            counterpart_name: 'Bob Example',
           },
         },
         dnd: false,
@@ -495,7 +500,7 @@ describe('live data routes', () => {
 
     const snapshot = await getLiveExtensions()
 
-    expect(api.GET).toHaveBeenLastCalledWith('/dashboard/live/extensions', { signal: undefined })
+    expect(apiV2.GET).toHaveBeenLastCalledWith('/live/extensions', { signal: undefined })
     expect(listCallsInProgress(snapshot.data, {})).toEqual([
       {
         id: 'internal:1700000000.1',
@@ -509,7 +514,7 @@ describe('live data routes', () => {
   })
 
   it('should read the trunks from the dashboard route', async () => {
-    respond({
+    respond('trunks', {
       Provider: {
         name: 'Provider',
         status: 'online',
@@ -519,13 +524,13 @@ describe('live data routes', () => {
             id: 'c1',
             duration: 7,
             direction: 'in',
-            chSource: { channelStatus: 'up' },
-            chDest: { channelStatus: 'up' },
-            internalNum: '201',
-            internalName: 'Alice Example',
-            externalNum: '0200000000',
-            externalName: '',
-            throughQueue: true,
+            ch_source: { channel_status: 'up' },
+            ch_dest: { channel_status: 'up' },
+            internal_num: '201',
+            internal_name: 'Alice Example',
+            external_num: '0200000000',
+            external_name: '',
+            through_queue: true,
           },
         },
       },
@@ -534,7 +539,7 @@ describe('live data routes', () => {
 
     const snapshot = await getLiveTrunks()
 
-    expect(api.GET).toHaveBeenLastCalledWith('/dashboard/live/trunks', { signal: undefined })
+    expect(apiV2.GET).toHaveBeenLastCalledWith('/live/trunks', { signal: undefined })
     expect(summarizeTrunks(snapshot.data)).toEqual({
       Provider: { status: 'online', registration: 'registered' },
       Unmonitored: { status: 'unmonitored', registration: 'unmonitored' },
@@ -548,11 +553,11 @@ describe('live data routes', () => {
   })
 
   it('should read the users from the dashboard route', async () => {
-    respond({
+    respond('users', {
       alice: {
         name: 'Alice Example',
         username: 'alice',
-        mainPresence: 'busy',
+        main_presence: 'busy',
         endpoints: {
           mainextension: [{ id: '201' }],
           extension: [
@@ -565,7 +570,7 @@ describe('live data routes', () => {
 
     const snapshot = await getLiveUsers()
 
-    expect(api.GET).toHaveBeenLastCalledWith('/dashboard/live/users', { signal: undefined })
+    expect(apiV2.GET).toHaveBeenLastCalledWith('/live/users', { signal: undefined })
     expect(summarizePresence(snapshot.data)).toEqual({ online: 0, busy: 1, dnd: 0, offline: 0 })
     expect(snapshot.data.alice.endpoints.extension).toEqual([
       { id: '201', type: 'physical' },
@@ -574,7 +579,7 @@ describe('live data routes', () => {
   })
 
   it('should reject an answer that is not an object', async () => {
-    respond('broken')
+    respond('users', 'broken')
 
     await expect(getLiveUsers()).rejects.toThrow()
   })

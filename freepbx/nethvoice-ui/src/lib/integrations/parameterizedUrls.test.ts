@@ -1,16 +1,17 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apiV2 } from '@/lib/api/v2'
 import {
   areAllProfilesBound,
-  buildParameterizedUrlDeletePayload,
-  buildParameterizedUrlSavePlan,
+  buildParameterizedUrlPayload,
+  deleteParameterizedUrl,
   getAvailableProfiles,
   getProfileName,
-  getRowsSharingUrl,
   type ParameterizedUrlForm,
   parseParameterizedUrls,
+  saveParameterizedUrl,
   sortParameterizedUrls,
   toDuplicatedParameterizedUrlForm,
   toParameterizedUrlForm,
@@ -21,14 +22,9 @@ const CRM = 'https://crm.example.com/open?number=$CALLER_NUMBER'
 const SUPPORT = 'https://support.example.com/ticket?caller=$CALLER_NUMBER'
 
 const rawUrls = [
-  { id: 7, url: SUPPORT, profiles: '3', only_queues: true, names: { '3': 'Helpdesk ticket' } },
-  {
-    id: 4,
-    url: CRM,
-    profiles: '2,1',
-    only_queues: false,
-    names: { '1': 'CRM base', '2': 'CRM standard' },
-  },
+  { id: 17, profile_id: 3, url: SUPPORT, only_queues: true, name: 'Helpdesk ticket' },
+  { id: 14, profile_id: 2, url: CRM, only_queues: false, name: 'CRM standard' },
+  { id: 12, profile_id: 1, url: CRM, only_queues: false, name: 'CRM base' },
 ]
 
 const PROFILES = [
@@ -50,60 +46,32 @@ const form = (changes: Partial<ParameterizedUrlForm> = {}): ParameterizedUrlForm
 })
 
 describe('parseParameterizedUrls', () => {
-  it('should return one row per profile with its name, sorted by name', () => {
+  it('should return the row of each profile, sorted by name', () => {
     expect(rows()).toEqual([
-      { id: '1', groupId: '4', name: 'CRM base', url: CRM, profileId: '1', onlyQueues: false },
-      { id: '2', groupId: '4', name: 'CRM standard', url: CRM, profileId: '2', onlyQueues: false },
-      {
-        id: '3',
-        groupId: '7',
-        name: 'Helpdesk ticket',
-        url: SUPPORT,
-        profileId: '3',
-        onlyQueues: true,
-      },
+      { id: '12', name: 'CRM base', url: CRM, profileId: '1', onlyQueues: false },
+      { id: '14', name: 'CRM standard', url: CRM, profileId: '2', onlyQueues: false },
+      { id: '17', name: 'Helpdesk ticket', url: SUPPORT, profileId: '3', onlyQueues: true },
     ])
   })
 
   it('should sort by name before URL', () => {
     expect(
       parseParameterizedUrls([
-        { id: 1, url: CRM, profiles: '1', only_queues: false, names: { '1': 'Zendesk' } },
-        { id: 2, url: SUPPORT, profiles: '2', only_queues: false, names: { '2': 'Accounting' } },
+        { id: 1, profile_id: 1, url: CRM, only_queues: false, name: 'Zendesk' },
+        { id: 2, profile_id: 2, url: SUPPORT, only_queues: false, name: 'Accounting' },
       ]).map((item) => item.name),
     ).toEqual(['Accounting', 'Zendesk'])
   })
 
-  it('should accept an empty list, missing profiles and the numeric flag of older servers', () => {
+  it('should accept an empty list', () => {
     expect(parseParameterizedUrls([])).toEqual([])
-    expect(
-      parseParameterizedUrls([
-        { id: '1', url: 'https://a.example.com', profiles: null, only_queues: '1' },
-        { id: '2', url: 'https://b.example.com', profiles: '6', only_queues: 1 },
-      ]),
-    ).toEqual([
-      {
-        id: '6',
-        groupId: '2',
-        name: '',
-        url: 'https://b.example.com',
-        profileId: '6',
-        onlyQueues: true,
-      },
-    ])
-  })
-
-  it('should keep the first URL of a profile listed twice', () => {
-    expect(
-      parseParameterizedUrls([
-        { id: '1', url: 'https://a.example.com', profiles: '2', only_queues: false },
-        { id: '2', url: 'https://b.example.com', profiles: '2', only_queues: false },
-      ]).map((item) => item.url),
-    ).toEqual(['https://a.example.com'])
   })
 
   it('should reject an unexpected shape', () => {
     expect(() => parseParameterizedUrls({})).toThrow()
+    expect(() =>
+      parseParameterizedUrls([{ id: '1', url: CRM, profiles: '1', only_queues: '1' }]),
+    ).toThrow()
   })
 })
 
@@ -139,12 +107,6 @@ describe('profiles', () => {
     expect(areAllProfilesBound(PROFILES, rows())).toBe(false)
     expect(areAllProfilesBound(PROFILES.slice(0, 3), rows())).toBe(true)
     expect(areAllProfilesBound([], [])).toBe(false)
-  })
-
-  it('should list the other profiles that use the same URL', () => {
-    expect(getRowsSharingUrl(rows(), ` ${CRM} `).map((item) => item.profileId)).toEqual(['1', '2'])
-    expect(getRowsSharingUrl(rows(), CRM, row('1')).map((item) => item.profileId)).toEqual(['2'])
-    expect(getRowsSharingUrl(rows(), 'https://other.example.com')).toEqual([])
   })
 })
 
@@ -245,154 +207,51 @@ describe('validateParameterizedUrlForm', () => {
   })
 })
 
-describe('buildParameterizedUrlSavePlan', () => {
-  it('should create a new URL for one profile', () => {
+describe('saving', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('should build the body of one profile', () => {
     expect(
-      buildParameterizedUrlSavePlan(
-        form({ url: ' https://erp.example.com ', onlyQueues: true }),
-        rows(),
-      ),
+      buildParameterizedUrlPayload(form({ name: ' ERP call ', url: ' https://erp.example.com ' })),
     ).toEqual({
-      save: {
-        method: 'POST',
-        body: {
-          url: 'https://erp.example.com',
-          profiles: [5],
-          only_queues: true,
-          names: { '5': 'ERP call' },
-        },
-      },
-      release: null,
+      name: 'ERP call',
+      url: 'https://erp.example.com',
+      profile_id: 5,
+      only_queues: false,
     })
   })
 
-  it('should add a profile to a URL that other profiles use, keeping them', () => {
-    expect(buildParameterizedUrlSavePlan(form({ url: CRM, onlyQueues: true }), rows())).toEqual({
-      save: {
-        method: 'PUT',
-        id: '4',
-        body: {
-          id: '4',
-          url: CRM,
-          profiles: [1, 2, 5],
-          only_queues: true,
-          names: { '5': 'ERP call' },
-        },
-      },
-      release: null,
+  it('should create a new URL and replace an edited one by its id', async () => {
+    const post = vi
+      .spyOn(apiV2, 'POST')
+      .mockResolvedValue({ data: { code: 201, message: 'created', data: { id: 20 } } } as never)
+    const put = vi
+      .spyOn(apiV2, 'PUT')
+      .mockResolvedValue({ data: { code: 200, message: 'updated', data: null } } as never)
+
+    await saveParameterizedUrl(form())
+    await saveParameterizedUrl(form({ profileId: '3', onlyQueues: true }), row('3'))
+
+    expect(post).toHaveBeenCalledWith('/parameterized-urls', {
+      body: buildParameterizedUrlPayload(form()),
+    })
+    expect(put).toHaveBeenCalledWith('/parameterized-urls/{id}', {
+      params: { path: { id: 17 } },
+      body: buildParameterizedUrlPayload(form({ profileId: '3', onlyQueues: true })),
     })
   })
 
-  it('should keep the other profiles of the URL when editing one of them', () => {
-    expect(
-      buildParameterizedUrlSavePlan(
-        form({ name: ' CRM main ', url: CRM, profileId: '1', onlyQueues: true }),
-        rows(),
-        row('1'),
-      ),
-    ).toEqual({
-      save: {
-        method: 'PUT',
-        id: '4',
-        body: {
-          id: '4',
-          url: CRM,
-          profiles: [1, 2],
-          only_queues: true,
-          names: { '1': 'CRM main' },
-        },
-      },
-      release: null,
-    })
-  })
+  it('should delete only the URL of the row', async () => {
+    const remove = vi
+      .spyOn(apiV2, 'DELETE')
+      .mockResolvedValue({ data: { code: 200, message: 'deleted', data: null } } as never)
 
-  it('should move a profile to a new URL without touching the others', () => {
-    expect(
-      buildParameterizedUrlSavePlan(
-        form({ url: 'https://crm.example.com/v2', profileId: '1' }),
-        rows(),
-        row('1'),
-      ),
-    ).toEqual({
-      save: {
-        method: 'PUT',
-        id: '4',
-        body: {
-          id: '4',
-          url: 'https://crm.example.com/v2',
-          profiles: [1],
-          only_queues: false,
-          names: { '1': 'ERP call' },
-        },
-      },
-      release: null,
-    })
-  })
+    await deleteParameterizedUrl(row('1'))
 
-  it('should replace the profile of the URL', () => {
-    expect(
-      buildParameterizedUrlSavePlan(form({ url: SUPPORT, profileId: '5' }), rows(), row('3')),
-    ).toEqual({
-      save: {
-        method: 'PUT',
-        id: '7',
-        body: {
-          id: '7',
-          url: SUPPORT,
-          profiles: [5],
-          only_queues: false,
-          names: { '5': 'ERP call' },
-        },
-      },
-      release: null,
+    expect(remove).toHaveBeenCalledWith('/parameterized-urls/{id}', {
+      params: { path: { id: 12 } },
     })
-  })
-
-  it('should release the previous URL when both URL and profile change', () => {
-    expect(
-      buildParameterizedUrlSavePlan(
-        form({ url: 'https://erp.example.com', profileId: '5' }),
-        rows(),
-        row('3'),
-      ),
-    ).toEqual({
-      save: {
-        method: 'PUT',
-        id: '7',
-        body: {
-          id: '7',
-          url: 'https://erp.example.com',
-          profiles: [5],
-          only_queues: false,
-          names: { '5': 'ERP call' },
-        },
-      },
-      release: { url: SUPPORT, profiles: [3] },
-    })
-  })
-
-  it('should join the profiles of the new URL when the URL changes to a shared one', () => {
-    expect(
-      buildParameterizedUrlSavePlan(form({ url: CRM, profileId: '3' }), rows(), row('3')),
-    ).toEqual({
-      save: {
-        method: 'PUT',
-        id: '4',
-        body: {
-          id: '4',
-          url: CRM,
-          profiles: [1, 2, 3],
-          only_queues: false,
-          names: { '3': 'ERP call' },
-        },
-      },
-      release: null,
-    })
-  })
-})
-
-describe('buildParameterizedUrlDeletePayload', () => {
-  it('should remove the URL from its profile only', () => {
-    expect(buildParameterizedUrlDeletePayload(row('2'))).toEqual({ url: CRM, profiles: [2] })
   })
 })

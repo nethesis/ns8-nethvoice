@@ -187,7 +187,7 @@ function characterizationSandbox(string $name, array $modules, bool $withV2 = fa
     }
     $neutralize = function (string $file) use ($run) {
         $source = file_get_contents($file);
-        $source = preg_replace('#(include|require)(_once)?\s*\(?\s*([\'"])/(etc|var/www/html/freepbx/admin)/[^\'"]*\3\s*\)?\s*;#', 'null;', $source);
+        $source = preg_replace('#(include|require)(_once)?\s*\(?\s*([\'"])/(etc|var/www/html/freepbx/admin|var/www/html/freepbx/rest/vendor)/[^\'"]*\3\s*\)?\s*;#', 'null;', $source);
         $source = preg_replace('#(include|require)(_once)?\s*\(?\s*([\'"])/var/www/html/freepbx/rest/lib/([^\'"/]+)\3\s*\)?\s*;#', 'include_once(__DIR__ . \'/../lib/$4\');', $source);
         $source = preg_replace('#(include|require)(_once)?\s*\(?\s*__DIR__\s*\.\s*([\'"])/\.\./\.\./admin/[^\'"]*\3\s*\)?\s*;#', 'null;', $source);
         $source = preg_replace('/(?<![\w>$:\\\\])(system|exec|shell_exec|passthru)\s*\(/', 'characterizationProcess(\'$1\', ', $source);

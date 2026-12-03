@@ -3,6 +3,8 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockWizardState, REST_V2, test, v2 } from '../fixtures/mockApi'
+import { v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
+import { v2OutboundRoutes } from './trunks-data'
 
 const LOGO_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="24"><rect width="120" height="24"/></svg>'
@@ -325,11 +327,13 @@ test.describe('rebranding: setup wizard', () => {
     void signedIn
     mockWizardState(mockApi, null)
     mockApi
-      .on('GET', '/freepbx/rest/settings/languages', {
-        json: { it: { default: false }, en: { default: true } },
-      })
-      .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', { json: ['it', 'en'] })
-      .on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+      .on(
+        'GET',
+        `${REST_V2}/settings/language`,
+        v2PbxLanguage({ it: { default: false }, en: { default: true } }),
+      )
+      .on('GET', `${REST_V2}/outbound-routes/templates`, v2OutboundRouteTemplates(['it', 'en']))
+      .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
   })
 
   test('hides the NethVoice symbol on a rebranded instance', async ({ page }) => {
@@ -354,9 +358,9 @@ test.describe('rebranding: CTI product name', () => {
     void signedIn
     mockApi
       .on('GET', `${REST_V2}/profiles`, v2({ profiles: [] }))
-      .on('GET', '/freepbx/rest/physicalextensions', { json: [] })
-      .on('GET', '/freepbx/rest/cti/streaming', { json: [] })
-      .on('GET', '/freepbx/rest/cti/streaming/doorphones', { json: [] })
+      .on('GET', `${REST_V2}/extensions`, v2({ extensions: [] }))
+      .on('GET', `${REST_V2}/video-sources`, v2({ video_sources: [] }))
+      .on('GET', `${REST_V2}/video-sources/door-phones`, v2({ door_phones: [] }))
   })
 
   test('names the configured CTI product', async ({ page }) => {

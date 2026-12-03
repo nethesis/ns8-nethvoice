@@ -142,7 +142,17 @@ describe('planExtensionSteps', () => {
 
 describe('getExtensionErrorKind', () => {
   it('maps the status codes of POST /mainextensions', () => {
-    expect(getExtensionErrorKind(apiError(422))).toBe('in_use')
+    expect(getExtensionErrorKind(apiError(400))).toBe('unknown')
+    expect(
+      getExtensionErrorKind(
+        new ApiError({
+          status: 400,
+          method: 'PUT',
+          url: '/freepbx/rest/v2/users/a/main-extension',
+          body: { code: 400, message: 'validation failed', data: { type: 'validation_error' } },
+        }),
+      ),
+    ).toBe('in_use')
     expect(getExtensionErrorKind(apiError(403))).toBe('users_limit')
     expect(
       getExtensionErrorKind(
@@ -162,11 +172,11 @@ describe('getExtensionErrorKind', () => {
     expect(
       getExtensionErrorKind(
         new ApiError({
-          status: 422,
+          status: 400,
           method: 'PUT',
           url: '/v2/users/a/main-extension',
           body: {
-            code: 422,
+            code: 400,
             message: 'validation failed',
             data: { type: 'validation_error', errors: [{ key: 'extension', message: 'in_use' }] },
           },
@@ -176,11 +186,11 @@ describe('getExtensionErrorKind', () => {
     expect(
       getExtensionErrorKind(
         new ApiError({
-          status: 422,
+          status: 400,
           method: 'PUT',
           url: '/v2/users/a/main-extension',
           body: {
-            code: 422,
+            code: 400,
             message: 'validation failed',
             data: {
               type: 'validation_error',

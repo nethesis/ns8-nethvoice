@@ -2,9 +2,10 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { ApiError } from '@/lib/api/errors'
-import type { components } from '@/lib/api/schema'
+import i18n from '@/i18n'
+import { getFieldErrors } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
+import type { components } from '@/lib/api/schema-v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import { getClientErrorDetail } from '@/stores/notifications'
 import type { Trunk } from './trunks'
@@ -14,11 +15,7 @@ export const GATEWAYS_KEY = 'gateways'
 export const GATEWAY_MODELS_KEY = 'gatewayModels'
 export const HOST_NETWORKS_KEY = 'hostNetworks'
 
-const GATEWAYS_LIST_SCOPE = 'all'
-
 const ZERO_BASED_PORT_MANUFACTURERS = ['patton']
-
-const XML_CONFIG_MANUFACTURERS = ['grandstream']
 
 const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/
 
@@ -28,85 +25,61 @@ const LINE_NUMBER_PATTERN = /^\+?[0-9]+$/
 
 const NUMERIC_HOST_PATTERN = /^[\d.]+$/
 
-const GATEWAYS_SAVE_PATH = '/devices/gateways'
-
 const NETWORK_FIELDS = ['ipAddress', 'netmask', 'networkGateway'] as const
 
-const NumericSchema = v.pipe(
-  v.union([v.number(), v.pipe(v.string(), v.regex(/^\d+$/))]),
-  v.transform(Number),
-  v.integer(),
+const IntegerSchema = v.pipe(v.number(), v.integer())
+
+const TextSchema = v.pipe(
+  v.nullish(v.string(), ''),
+  v.transform((value) => value ?? ''),
 )
 
-const GatewayModelsResponseSchema = v.record(
-  v.string(),
-  v.array(
+const GatewayModelsResponseSchema = v.object({
+  models: v.array(
     v.object({
-      id: NumericSchema,
+      id: IntegerSchema,
       model: v.string(),
       manufacturer: v.string(),
-      description: v.nullish(v.string(), ''),
-      n_pri_trunks: v.nullish(NumericSchema, 0),
-      n_isdn_trunks: v.nullish(NumericSchema, 0),
-      n_fxo_trunks: v.nullish(NumericSchema, 0),
-      n_fxs_ext: v.nullish(NumericSchema, 0),
-      proxy: v.nullish(v.string(), ''),
-      ipv4_green: v.nullish(v.string(), ''),
+      description: TextSchema,
+      isdn_ports: IntegerSchema,
+      pri_ports: IntegerSchema,
+      fxo_ports: IntegerSchema,
+      fxs_ports: IntegerSchema,
     }),
   ),
-)
+  pbx_address: TextSchema,
+})
 
 const GatewaysResponseSchema = v.array(
   v.object({
-    id: NumericSchema,
-    model: NumericSchema,
-    manufacturer: v.nullish(v.string(), ''),
-    name: v.nullish(v.string(), ''),
-    mac: v.nullish(v.string(), ''),
-    ipv4: v.nullish(v.string(), ''),
-    ipv4_new: v.nullish(v.string(), ''),
-    netmask_green: v.nullish(v.string(), ''),
-    gateway: v.nullish(v.string(), ''),
-    ipv4_green: v.nullish(v.string(), ''),
-    trunks_isdn: v.nullish(
-      v.array(v.object({ name: NumericSchema, type: v.nullish(v.string(), 'pp') })),
-      [],
-    ),
-    trunks_pri: v.nullish(v.array(v.object({ linked_trunk: NumericSchema })), []),
-    trunks_fxo: v.nullish(
-      v.array(v.object({ linked_trunk: NumericSchema, number: v.nullish(v.string(), '') })),
-      [],
-    ),
-    trunks_fxs: v.nullish(
-      v.array(
-        v.object({
-          linked_extension: v.nullish(
-            v.pipe(v.union([v.string(), v.number()]), v.transform(String)),
-            '',
-          ),
-        }),
-      ),
-      [],
-    ),
+    id: IntegerSchema,
+    name: TextSchema,
+    model_id: IntegerSchema,
+    manufacturer: TextSchema,
+    mac: TextSchema,
+    ip_address: TextSchema,
+    netmask: TextSchema,
+    network_gateway: TextSchema,
+    pbx_address: TextSchema,
+    isdn_ports: v.array(v.object({ trunk_id: IntegerSchema, mode: v.picklist(['pp', 'pmp']) })),
+    pri_ports: v.array(v.object({ trunk_id: IntegerSchema })),
+    fxo_ports: v.array(v.object({ trunk_id: IntegerSchema, number: TextSchema })),
+    fxs_ports: v.array(v.object({ extension: TextSchema })),
   }),
 )
 
-const GatewaySaveResultSchema = v.object({
-  status: v.boolean(),
-  errors: v.nullish(v.array(v.string()), []),
-  id: v.nullish(NumericSchema),
-})
-
-const HostNetworksResponseSchema = v.nullish(
-  v.array(
-    v.object({
-      ip: v.nullish(v.string(), ''),
-      netmask: v.nullish(v.string(), ''),
-      gateway: v.nullish(v.string(), ''),
-    }),
-  ),
-  [],
+const HostNetworksResponseSchema = v.array(
+  v.object({
+    ip: TextSchema,
+    netmask: TextSchema,
+    gateway: TextSchema,
+  }),
 )
+
+const GatewayConfigurationSchema = v.object({
+  filename: v.string(),
+  content: v.string(),
+})
 
 export type IsdnPortMode = 'pp' | 'pmp'
 
@@ -119,7 +92,6 @@ export type GatewayModel = {
   priPorts: number
   fxoPorts: number
   fxsPorts: number
-  proxy: string
   defaultPbxAddress: string
 }
 
@@ -174,27 +146,36 @@ export type HostNetwork = {
   gateway: string
 }
 
-export type GatewaySaveRequest = components['schemas']['GatewaySaveRequest']
+export type GatewayCreateRequest = components['schemas']['V2GatewayCreate']
 
-const toIsdnPortMode = (value: string): IsdnPortMode => (value === 'pmp' ? 'pmp' : 'pp')
+export type GatewayUpdateRequest = components['schemas']['V2GatewayUpdate']
 
-export const parseGatewayModels = (raw: unknown): GatewayModel[] =>
-  Object.values(v.parse(GatewayModelsResponseSchema, raw)).flatMap((models) =>
+export type GatewayConfigFile = {
+  fileName: string
+  file: Blob
+}
+
+export const parseGatewayModels = (raw: unknown): GatewayModel[] => {
+  const { models, pbx_address: defaultPbxAddress } = v.parse(GatewayModelsResponseSchema, raw)
+  const manufacturers = [...new Set(models.map((model) => model.manufacturer))]
+
+  return manufacturers.flatMap((manufacturer) =>
     models
+      .filter((model) => model.manufacturer === manufacturer)
       .map((model) => ({
         id: model.id,
         manufacturer: model.manufacturer,
         model: model.model,
         description: model.description.trim() || model.model,
-        isdnPorts: model.n_isdn_trunks,
-        priPorts: model.n_pri_trunks,
-        fxoPorts: model.n_fxo_trunks,
-        fxsPorts: model.n_fxs_ext,
-        proxy: model.proxy,
-        defaultPbxAddress: model.ipv4_green,
+        isdnPorts: model.isdn_ports,
+        priPorts: model.pri_ports,
+        fxoPorts: model.fxo_ports,
+        fxsPorts: model.fxs_ports,
+        defaultPbxAddress,
       }))
       .sort((a, b) => compareNatural(a.description, b.description)),
   )
+}
 
 export const parseGateways = (raw: unknown): Gateway[] =>
   v
@@ -202,20 +183,20 @@ export const parseGateways = (raw: unknown): Gateway[] =>
     .map((gateway) => ({
       id: gateway.id,
       name: gateway.name,
-      modelId: gateway.model,
+      modelId: gateway.model_id,
       manufacturer: gateway.manufacturer,
       macAddress: gateway.mac.toUpperCase(),
-      ipAddress: gateway.ipv4_new || gateway.ipv4,
-      netmask: gateway.netmask_green,
-      networkGateway: gateway.gateway,
-      pbxAddress: gateway.ipv4_green,
-      isdnModes: gateway.trunks_isdn.map((port) => toIsdnPortMode(port.type)),
-      fxoNumbers: gateway.trunks_fxo.map((port) => port.number),
-      fxsExtensions: gateway.trunks_fxs.map((port) => port.linked_extension),
+      ipAddress: gateway.ip_address,
+      netmask: gateway.netmask,
+      networkGateway: gateway.network_gateway,
+      pbxAddress: gateway.pbx_address,
+      isdnModes: gateway.isdn_ports.map((port) => port.mode),
+      fxoNumbers: gateway.fxo_ports.map((port) => port.number),
+      fxsExtensions: gateway.fxs_ports.map((port) => port.extension),
       trunkIds: [
-        ...gateway.trunks_isdn.map((port) => port.name),
-        ...gateway.trunks_pri.map((port) => port.linked_trunk),
-        ...gateway.trunks_fxo.map((port) => port.linked_trunk),
+        ...gateway.isdn_ports.map((port) => port.trunk_id),
+        ...gateway.pri_ports.map((port) => port.trunk_id),
+        ...gateway.fxo_ports.map((port) => port.trunk_id),
       ],
     }))
     .sort(
@@ -226,22 +207,14 @@ export const parseGateways = (raw: unknown): Gateway[] =>
 export const parseHostNetworks = (raw: unknown): HostNetwork[] =>
   v.parse(HostNetworksResponseSchema, raw)
 
-export const getGatewayModels = async (): Promise<GatewayModel[]> => {
-  const { data } = await api.GET('/devices/gateways/manufacturers')
-  return parseGatewayModels(data)
-}
+export const getGatewayModels = async (): Promise<GatewayModel[]> =>
+  parseGatewayModels(unwrap(await apiV2.GET('/gateway-models')))
 
-export const getGateways = async (): Promise<Gateway[]> => {
-  const { data } = await api.GET('/devices/gateways/list/{id}', {
-    params: { path: { id: GATEWAYS_LIST_SCOPE } },
-  })
-  return parseGateways(data)
-}
+export const getGateways = async (): Promise<Gateway[]> =>
+  parseGateways(unwrap(await apiV2.GET('/gateways')).gateways)
 
-export const getHostNetworks = async (): Promise<HostNetwork[]> => {
-  const { data } = await api.GET('/configuration/networks')
-  return parseHostNetworks(data)
-}
+export const getHostNetworks = async (): Promise<HostNetwork[]> =>
+  parseHostNetworks(unwrap(await apiV2.GET('/host-networks')).networks)
 
 export const getManufacturers = (models: GatewayModel[]): string[] => [
   ...new Set(models.map((model) => model.manufacturer)),
@@ -273,9 +246,6 @@ export const getGatewayDisplayName = (gateway: Pick<Gateway, 'name' | 'manufactu
     ? `${gateway.manufacturer} ${gateway.name.slice(prefix.length)}`
     : gateway.name || gateway.manufacturer
 }
-
-export const getGatewayName = (model: GatewayModel): string =>
-  `${model.manufacturer}-${model.description}`
 
 export const getPortNumber = (manufacturer: string, index: number): number =>
   ZERO_BASED_PORT_MANUFACTURERS.includes(manufacturer.toLowerCase()) ? index : index + 1
@@ -543,88 +513,68 @@ export const validateGatewayForm = (
 export const hasGatewayValidationIssues = (issues: GatewayValidationIssues): boolean =>
   Object.keys(issues).length > 0
 
-export const toGatewaySaveRequest = (
+export const toGatewayUpdateRequest = (
   form: GatewayForm,
   model: GatewayModel,
-): GatewaySaveRequest => {
-  const ipAddress = form.ipAddress.trim()
-  const portNumber = (index: number) => getPortNumber(model.manufacturer, index)
+): GatewayUpdateRequest => ({
+  mac: normalizeMacAddress(form.macAddress),
+  ip_address: form.ipAddress.trim(),
+  netmask: form.netmask.trim(),
+  network_gateway: form.networkGateway.trim(),
+  pbx_address: form.pbxAddress.trim(),
+  isdn_ports: form.isdnModes.slice(0, model.isdnPorts).map((mode) => ({ mode })),
+  fxo_ports: form.fxoNumbers.slice(0, model.fxoPorts).map((number) => ({ number: number.trim() })),
+  fxs_ports: form.fxsExtensions
+    .slice(0, model.fxsPorts)
+    .filter((extension) => extension !== '')
+    .map((extension) => ({ extension })),
+})
 
-  return {
-    name: getGatewayName(model),
-    model: model.id,
-    manufacturer: model.manufacturer,
-    mac: normalizeMacAddress(form.macAddress),
-    ipv4: '',
-    ipv4_new: ipAddress,
-    netmask_green: form.netmask.trim(),
-    gateway: form.networkGateway.trim(),
-    ipv4_green: form.pbxAddress.trim(),
-    proxy: model.proxy,
-    trunks_isdn: form.isdnModes
-      .slice(0, model.isdnPorts)
-      .map((type, index) => ({ name: portNumber(index), type })),
-    trunks_pri: Array.from({ length: model.priPorts }, (_, index) => ({
-      name: portNumber(index),
-    })),
-    trunks_fxo: form.fxoNumbers
-      .slice(0, model.fxoPorts)
-      .map((number, index) => ({ name: portNumber(index), number: number.trim() })),
-    trunks_fxs: form.fxsExtensions
-      .slice(0, model.fxsPorts)
-      .map((extension, index) => ({ name: portNumber(index), linked_extension: extension }))
-      .filter((port) => port.linked_extension !== ''),
-  }
-}
+export const toGatewayCreateRequest = (
+  form: GatewayForm,
+  model: GatewayModel,
+): GatewayCreateRequest => ({ model_id: model.id, ...toGatewayUpdateRequest(form, model) })
 
-const checkGatewaySaveResult = (data: unknown, status: number, method: string, url: string) => {
-  const result = v.parse(GatewaySaveResultSchema, data)
+export const postGateway = async (request: GatewayCreateRequest): Promise<number> =>
+  unwrap(await apiV2.POST('/gateways', { body: request })).id
 
-  if (!result.status) {
-    throw new ApiError({ status, method, url, body: { errors: result.errors } })
-  }
-}
-
-export const postGateway = async (request: GatewaySaveRequest): Promise<void> => {
-  const { data, response } = await api.POST(GATEWAYS_SAVE_PATH, { body: request })
-  checkGatewaySaveResult(data, response.status, 'POST', GATEWAYS_SAVE_PATH)
-}
-
-export const putGateway = async (gatewayId: number, request: GatewaySaveRequest): Promise<void> => {
-  const { data, response } = await api.PUT('/devices/gateways/{id}', {
-    params: { path: { id: String(gatewayId) } },
+export const putGateway = async (
+  gatewayId: number,
+  request: GatewayUpdateRequest,
+): Promise<void> => {
+  await apiV2.PUT('/gateways/{id}', {
+    params: { path: { id: gatewayId } },
     body: request,
   })
-  checkGatewaySaveResult(data, response.status, 'PUT', `${GATEWAYS_SAVE_PATH}/${gatewayId}`)
 }
 
 export const getRemovedFxsExtensions = (previous: string[], current: string[]): string[] =>
   previous.filter((extension, index) => extension !== '' && current[index] !== extension)
 
 export const deleteGateway = async (gatewayId: number): Promise<void> => {
-  await api.DELETE('/devices/gateways/{id}', { params: { path: { id: String(gatewayId) } } })
+  await apiV2.DELETE('/gateways/{id}', { params: { path: { id: gatewayId } } })
 }
 
 export const decodeBase64 = (encoded: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
 
-export const getGatewayConfigFileName = (gateway: Gateway): string => {
-  const baseName = gateway.name.trim().split(/\s+/)[0] || 'gateway'
-  const extension = XML_CONFIG_MANUFACTURERS.includes(gateway.manufacturer.toLowerCase())
-    ? 'xml'
-    : 'cfg'
+export const parseGatewayConfigFile = (raw: unknown): GatewayConfigFile => {
+  const { filename, content } = v.parse(GatewayConfigurationSchema, raw)
 
-  return `${baseName}.${extension}`
+  return {
+    fileName: filename,
+    file: new Blob([decodeBase64(content)], { type: 'application/octet-stream' }),
+  }
 }
 
-export const getGatewayConfigFile = async (gateway: Gateway): Promise<Blob> => {
-  const { data } = await api.GET('/devices/gateways/download/{name}/{mac}', {
-    params: { path: { name: gateway.name, mac: gateway.macAddress } },
-  })
+export const getGatewayConfigFile = async (gateway: Gateway): Promise<GatewayConfigFile> =>
+  parseGatewayConfigFile(
+    unwrap(
+      await apiV2.GET('/gateways/{id}/configuration', { params: { path: { id: gateway.id } } }),
+    ),
+  )
 
-  return new Blob([decodeBase64(v.parse(v.string(), data))], {
-    type: 'application/octet-stream',
-  })
-}
-
-export const describeGatewayError = (error: unknown): string => getClientErrorDetail(error)
+export const describeGatewayError = (error: unknown): string =>
+  getFieldErrors(error).mac === 'already_exists'
+    ? i18n.global.t('trunks.physical.mac_address_already_used')
+    : getClientErrorDetail(error)

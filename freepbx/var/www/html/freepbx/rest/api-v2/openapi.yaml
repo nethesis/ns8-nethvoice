@@ -17,7 +17,7 @@ info:
     Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET`, a `write` key everything but `DELETE`.
 
     ## Responses
-    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: `errors` lists the invalid fields of a validation error (422), `message` of each field is a code such as `required`, `invalid_format`, `too_long`, `already_exists`, `unknown_field`.
+    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: `errors` lists the invalid fields of a validation error (400 with `type` `validation_error`, as in My Nethesis and nethcti-middleware), `message` of each field is a code such as `required`, `invalid_format`, `too_long`, `already_exists`, `unknown_field`.
 
     ## Permissions
     Each route belongs to a section of the administration menu (`users`, `trunks`, `routes`, `phones`, `integrations`, `agents`, `dashboard`), to every administrator (`lookup`) or to the superadmin. Routes that are not declared answer 403 to everyone.
@@ -33,9 +33,973 @@ security:
     FreePBXSecretKey: []
   - ApiKeyBearer: []
 tags:
+  - name: Dashboard
+    description: "Dashboard section: counters, calls, system, phone provisioning and the live state of extensions, trunks and users read from the CTI server."
+  - name: Integrations
+    description: "Integrations section: customer cards, templates and database connections, parameterized URLs, video sources and door phones, phonebook sources, files and imports."
+  - name: Phones
+    description: "Phones section: inventory of the physical phones, their assignment to users, encryption, reconfiguration, remote provisioning and web administrator password. Models and settings are served by Tancredi."
+  - name: Routes
+    description: "Routes section: outbound and inbound routes, visual plan, recordings and PBX language."
+  - name: Trunks
+    description: "Trunks section: VoIP trunks, providers, codecs and gateways."
   - name: Users
     description: "Users and groups section: users, domain accounts, main extensions, software devices, voicemail, bulk settings, groups and profiles."
 paths:
+  /codecs:
+    get:
+      summary: List the codecs selectable for a VoIP trunk
+      operationId: listCodecs
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      codecs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - codecs
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /customer-card-templates:
+    get:
+      summary: List the customer card templates
+      operationId: listCardTemplates
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      templates:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsCardTemplate"
+                    required:
+                      - templates
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a custom template (superadmin)
+      operationId: createCardTemplate
+      tags:
+        - Integrations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  pattern: ^[a-z0-9]{1,64}$
+                html:
+                  type: string
+              required:
+                - name
+                - html
+              additionalProperties: false
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /customer-card-templates/{id}:
+    put:
+      summary: Replace the source of a template, built-in ones included (superadmin)
+      operationId: updateCardTemplate
+      tags:
+        - Integrations
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z0-9]{1,64}(_custom)?$
+          description: "Template id: the name, with `_custom` for custom templates."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                html:
+                  type: string
+                  description: EJS source, base64, at most 256 KiB.
+              required:
+                - html
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete a custom template (superadmin)
+      operationId: deleteCardTemplate
+      tags:
+        - Integrations
+      description: 409 `template_in_use` when cards use it, 403 `built_in_template` for built-in templates.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z0-9]{1,64}(_custom)?$
+          description: "Template id: the name, with `_custom` for custom templates."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /customer-card-templates/preview:
+    post:
+      summary: Render a template with sample results (superadmin)
+      operationId: previewCardTemplate
+      tags:
+        - Integrations
+      description: A template the CTI server cannot render answers 400 with `data.type` template_render_failed and the error in `data.details.error`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                html:
+                  type: string
+                results:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+              required:
+                - html
+                - results
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/V2IntegrationsHtml"
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /customer-cards:
+    get:
+      summary: List the customer cards
+      operationId: listCustomerCards
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      customer_cards:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsCustomerCard"
+                    required:
+                      - customer_cards
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a customer card and its permission for the profiles
+      operationId: createCustomerCard
+      tags:
+        - Integrations
+      description: "Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsCustomerCardInput"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /customer-cards/{id}:
+    patch:
+      summary: Change a customer card
+      operationId: updateCustomerCard
+      tags:
+        - Integrations
+      description: "A new name also changes the name shown by the permission of the card. Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Numeric id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsCustomerCardPatch"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete a customer card and its permission
+      operationId: deleteCustomerCard
+      tags:
+        - Integrations
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Numeric id.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /customer-cards/preview:
+    post:
+      summary: Run the query of a card through the CTI server and render it
+      operationId: previewCustomerCard
+      tags:
+        - Integrations
+      description: "Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. A query the database refuses answers 400 with `data.type` query_failed and the database error in `data.details.error`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dbconn_id:
+                  type: integer
+                  minimum: 1
+                template:
+                  type: string
+                query:
+                  type: string
+                  description: base64
+              required:
+                - dbconn_id
+                - template
+                - query
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/V2IntegrationsHtml"
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /dashboard/calls:
+    get:
+      summary: Calls of today and, with a range, the calls per hour of the period
+      operationId: getDashboardCalls
+      tags:
+        - Dashboard
+      description: "Field code: range out_of_range."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      calls:
+                        $ref: "#/components/schemas/V2DashboardCalls"
+                    required:
+                      - calls
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: range
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 24h
+              - 7d
+              - 15d
+          description: Adds range, history_start and series.
+  /dashboard/counters:
+    get:
+      summary: Count users, trunks, inbound and outbound routes
+      operationId: getDashboardCounters
+      tags:
+        - Dashboard
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      counters:
+                        $ref: "#/components/schemas/V2DashboardCounters"
+                    required:
+                      - counters
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /dashboard/phones:
+    get:
+      summary: Provisioning state of the phones of the inventory
+      operationId: getDashboardPhones
+      tags:
+        - Dashboard
+      description: Cached for 30 seconds; 500 when Tancredi cannot be read.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      phones:
+                        $ref: "#/components/schemas/V2DashboardPhones"
+                    required:
+                      - phones
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /dashboard/system:
+    get:
+      summary: Release, uptime, load and memory of the system
+      operationId: getDashboardSystem
+      tags:
+        - Dashboard
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      system:
+                        $ref: "#/components/schemas/V2DashboardSystem"
+                    required:
+                      - system
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /db-connections:
+    get:
+      summary: List the database connections of the customer cards
+      operationId: listDbConnections
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      db_connections:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsDbConnection"
+                    required:
+                      - db_connections
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a database connection
+      operationId: createDbConnection
+      tags:
+        - Integrations
+      description: "Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. 409 when a connection with the same server, port, user and database exists."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsDbConnectionInput"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /db-connections/{id}:
+    patch:
+      summary: Change a database connection
+      operationId: updateDbConnection
+      tags:
+        - Integrations
+      description: "Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Numeric id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsDbConnectionPatch"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete a database connection
+      operationId: deleteDbConnection
+      tags:
+        - Integrations
+      description: "Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Numeric id.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /db-connections/test:
+    post:
+      summary: Check that the CTI server connects to a database
+      operationId: testDbConnection
+      tags:
+        - Integrations
+      description: "Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. 502 when the CTI server is not reachable."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsDbConnectionTest"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      connected:
+                        type: boolean
+                    required:
+                      - connected
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+  /db-connections/types:
+    get:
+      summary: List the database types
+      operationId: listDbConnectionTypes
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      types:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            label:
+                              type: string
+                          required:
+                            - id
+                            - label
+                    required:
+                      - types
+                required:
+                  - code
+                  - message
+                  - data
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /destinations:
     get:
       summary: Destinations offered for unanswered, busy and unreachable calls
@@ -72,6 +1036,351 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+  /extensions:
+    get:
+      summary: List the extensions with a SIP device and their names
+      operationId: listExtensions
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extensions:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsExtension"
+                    required:
+                      - extensions
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /freepbx-session:
+    put:
+      summary: Open a FreePBX GUI session for the advanced pages
+      operationId: openFreepbxSession
+      tags:
+        - Routes
+      description: "Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /gateway-models:
+    get:
+      summary: List the gateway models
+      operationId: listGatewayModels
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      models:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2GatewayModel"
+                      pbx_address:
+                        type: string
+                        nullable: true
+                        description: Address of the PBX suggested to new gateways.
+                    required:
+                      - models
+                      - pbx_address
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /gateways:
+    get:
+      summary: List the configured gateways
+      operationId: listGateways
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      gateways:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2Gateway"
+                    required:
+                      - gateways
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a gateway and its trunks
+      operationId: createGateway
+      tags:
+        - Trunks
+      description: "The name and the PRI ports come from the model; the ports must match the model. A MAC address already configured is refused (`mac`: `already_exists`), so an existing gateway is never recreated."
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                      - id
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2GatewayCreate"
+  /gateways/{id}:
+    put:
+      summary: Change a gateway in place, keeping its trunks
+      operationId: updateGateway
+      tags:
+        - Trunks
+      description: "The model and the number of ports cannot change. `data.type`: `gateway_not_found` (404)."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Gateway id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2GatewayUpdate"
+    delete:
+      summary: Delete a gateway with its trunks and FXS extensions
+      operationId: deleteGateway
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Gateway id.
+  /gateways/{id}/configuration:
+    get:
+      summary: Download the configuration file of a gateway
+      operationId: getGatewayConfiguration
+      tags:
+        - Trunks
+      description: "The file holds the secrets of the gateway trunks and FXS ports: the writable trunks section is required, also for this read."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      filename:
+                        type: string
+                      content_type:
+                        type: string
+                      content:
+                        type: string
+                        description: Base64 of the file.
+                    required:
+                      - filename
+                      - content_type
+                      - content
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Gateway id.
   /groups:
     get:
       summary: Groups of users
@@ -138,15 +1447,13 @@ paths:
                     required:
                       - id
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       requestBody:
@@ -187,7 +1494,7 @@ paths:
                     nullable: true
                     type: object
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -196,8 +1503,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -333,15 +1638,13 @@ paths:
                     required:
                       - user_ids
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -363,6 +1666,134 @@ paths:
                     type: integer
               required:
                 - user_ids
+  /host-networks:
+    get:
+      summary: List the networks of the host
+      operationId: listHostNetworks
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      networks:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2HostNetwork"
+                    required:
+                      - networks
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /inbound-routes:
+    get:
+      summary: List the inbound routes with the descriptions of the destinations
+      operationId: listInboundRoutes
+      tags:
+        - Routes
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      routes:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2InboundRoute"
+                      destinations:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2RouteDestination"
+                    required:
+                      - routes
+                      - destinations
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete the inbound route of a number and caller id
+      operationId: deleteInboundRoute
+      tags:
+        - Routes
+      description: "The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404)."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: did
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Number of the route, empty for any number.
+        - name: cid
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Caller id of the route, empty or omitted for any caller.
   /license/user-limits:
     get:
       summary: Users with a main extension and the limit of the subscription
@@ -393,6 +1824,138 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+  /live/extensions:
+    get:
+      summary: Live state of the extensions
+      operationId: getLiveExtensions
+      tags:
+        - Dashboard
+      description: Keyed by extension number; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extensions:
+                        type: object
+                        additionalProperties:
+                          $ref: "#/components/schemas/V2LiveExtension"
+                    required:
+                      - extensions
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /live/trunks:
+    get:
+      summary: Live state of the trunks
+      operationId: getLiveTrunks
+      tags:
+        - Dashboard
+      description: Keyed by trunk id; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunks:
+                        type: object
+                        additionalProperties:
+                          $ref: "#/components/schemas/V2LiveTrunk"
+                    required:
+                      - trunks
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /live/users:
+    get:
+      summary: Presence and endpoints of the users
+      operationId: getLiveUsers
+      tags:
+        - Dashboard
+      description: Keyed by username; never secrets or endpoint usernames. 503 when the CTI server is not reachable, 502 when it answers with an error.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      users:
+                        type: object
+                        additionalProperties:
+                          $ref: "#/components/schemas/V2LiveUser"
+                    required:
+                      - users
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /main-extensions/{extension}/devices/{type}:
     put:
       summary: Add the web phone, NethLink or mobile app device of a main extension; answers the existing one when present
@@ -523,15 +2086,13 @@ paths:
                   data:
                     $ref: "#/components/schemas/V2MainExtensionReassignResult"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -663,12 +2224,12 @@ paths:
                         $ref: "#/components/schemas/V2BulkSettings"
                     required:
                       - settings
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -704,13 +2265,11 @@ paths:
                     nullable: true
                     type: object
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       requestBody:
@@ -820,15 +2379,13 @@ paths:
                     nullable: true
                     type: object
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       requestBody:
@@ -846,6 +2403,1333 @@ paths:
                     pattern: ^[0-9]+$
               required:
                 - extensions
+  /outbound-routes:
+    get:
+      summary: List the outbound routes with their trunks, in dialing order
+      operationId: listOutboundRoutes
+      tags:
+        - Routes
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      routes:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2OutboundRoute"
+                    required:
+                      - routes
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /outbound-routes/{id}/trunks:
+    put:
+      summary: Replace the trunks of an outbound route
+      operationId: setOutboundRouteTrunks
+      tags:
+        - Routes
+      description: "`data.type`: `route_not_found` (404)."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Outbound route id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trunk_ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Trunks in dialing order.
+              required:
+                - trunk_ids
+              additionalProperties: false
+  /outbound-routes/defaults:
+    post:
+      summary: Create the default outbound routes of a country
+      operationId: createDefaultOutboundRoutes
+      tags:
+        - Routes
+      description: "Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. Field codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format`, `not_found`."
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      names:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - names
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale:
+                  type: string
+                  description: Country of a template.
+                trunk_ids:
+                  type: array
+                  items:
+                    type: integer
+              required:
+                - locale
+                - trunk_ids
+              additionalProperties: false
+  /outbound-routes/templates:
+    get:
+      summary: List the countries with default outbound routes and the trunks they can use
+      operationId: listOutboundRouteTemplates
+      tags:
+        - Routes
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      templates:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2OutboundRouteTemplate"
+                      trunks:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2RouteTrunk"
+                    required:
+                      - templates
+                      - trunks
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /parameterized-urls:
+    get:
+      summary: List the parameterized URLs
+      operationId: listParameterizedUrls
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      parameterized_urls:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsParameterizedUrl"
+                    required:
+                      - parameterized_urls
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create the parameterized URL of a profile
+      operationId: createParameterizedUrl
+      tags:
+        - Integrations
+      description: 409 when the profile already has one or the name is in use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsParameterizedUrlInput"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /parameterized-urls/{id}:
+    put:
+      summary: Replace a parameterized URL
+      operationId: updateParameterizedUrl
+      tags:
+        - Integrations
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Numeric id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsParameterizedUrlInput"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete a parameterized URL
+      operationId: deleteParameterizedUrl
+      tags:
+        - Integrations
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Numeric id.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-fields:
+    get:
+      summary: List the phonebook contact fields
+      operationId: listPhonebookFields
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      fields:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - fields
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-imports:
+    get:
+      summary: History of the one-shot imports
+      operationId: listPhonebookImports
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      imports:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsPhonebookImport"
+                    required:
+                      - imports
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Import an uploaded CSV once into the CTI phonebook of a user
+      operationId: importPhonebook
+      tags:
+        - Integrations
+      description: "The uploaded file is deleted after a successful import. 400 mapping: name_required when no column is mapped to name, firstname or lastname. A refused file answers 400 `import_failed` with the problems in `data.details.error_messages`, a failure of the middleware 502."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsPhonebookImportInput"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      import:
+                        $ref: "#/components/schemas/V2IntegrationsCounts"
+                    required:
+                      - import
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /phonebook-sources:
+    get:
+      summary: List the phonebook sources without passwords and with masked URLs
+      operationId: listPhonebookSources
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      phonebook_sources:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsPhonebookSource"
+                    required:
+                      - phonebook_sources
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a phonebook source
+      operationId: createPhonebookSource
+      tags:
+        - Integrations
+      description: "Limited administrators cannot target the database of the PBX (403) or URLs the PBX may not fetch (400, url: not_allowed). 400 access: not_found when a sharing group does not exist."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsPhonebookSourceInput"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-sources/{id}:
+    put:
+      summary: Replace a phonebook source
+      operationId: updatePhonebookSource
+      tags:
+        - Integrations
+      description: "Limited administrators cannot target the database of the PBX (403) or URLs the PBX may not fetch (400, url: not_allowed). 400 access: not_found when a sharing group does not exist."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+          description: Source id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsPhonebookSourceInput"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete a phonebook source with its imported contacts and uploaded file
+      operationId: deletePhonebookSource
+      tags:
+        - Integrations
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+          description: Source id.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-sources/{id}/sync:
+    post:
+      summary: Import the contacts of a source now
+      operationId: syncPhonebookSource
+      tags:
+        - Integrations
+      description: 502 `sync_failed` when the import fails.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+          description: Source id.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+  /phonebook-sources/sync-status:
+    get:
+      summary: Last synchronization of each phonebook source
+      operationId: getPhonebookSyncStatus
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      statuses:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsPhonebookSyncStatus"
+                    required:
+                      - statuses
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-sources/test:
+    post:
+      summary: Read the first rows of a phonebook source
+      operationId: testPhonebookSource
+      tags:
+        - Integrations
+      description: A source that cannot be read answers 200 with success false and the kind of error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsPhonebookTestInput"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      result:
+                        $ref: "#/components/schemas/V2IntegrationsPhonebookTest"
+                    required:
+                      - result
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-uploads:
+    post:
+      summary: Upload a CSV file for a phonebook source or import
+      operationId: uploadPhonebookFile
+      tags:
+        - Integrations
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      uri:
+                        type: string
+                    required:
+                      - name
+                      - uri
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phonebook-uploads/{name}:
+    delete:
+      summary: Delete an uploaded CSV file
+      operationId: deletePhonebookUpload
+      tags:
+        - Integrations
+      description: 409 `file_in_use` while a source uses it.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: File name returned by the upload.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /phones:
+    post:
+      summary: Add a phone to the inventory
+      operationId: addPhone
+      tags:
+        - Phones
+      description: "The vendor is read from the MAC address. A phone already in the inventory and not assigned is replaced, as in v1. data.type phone_assigned (409) when the phone is assigned to a user. Field codes: mac required, invalid_format, not_unicast; model required, too_long, invalid_format."
+      responses:
+        "201":
+          description: Phone added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      mac:
+                        type: string
+                        description: MAC address as AA-BB-CC-DD-EE-FF.
+                    required:
+                      - mac
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mac:
+                  type: string
+                model:
+                  type: string
+                  maxLength: 100
+                  description: Model name of Tancredi.
+              required:
+                - mac
+                - model
+  /phones/{mac}:
+    patch:
+      summary: Change the model or the encryption of a phone
+      operationId: updatePhone
+      tags:
+        - Phones
+      description: At least one field. A null model clears it. data.type phone_not_found (404); phone_not_assigned (409) when the encryption of a phone without extension is changed.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+          description: "MAC address of the phone, with - or : or no separators, case insensitive."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:
+                  type: string
+                  nullable: true
+                  maxLength: 100
+                encrypted:
+                  type: boolean
+                  description: SRTP on the extensions of the phone.
+    delete:
+      summary: Remove a phone from the inventory with its extension
+      operationId: deletePhone
+      tags:
+        - Phones
+      description: Removing a phone that is not in the inventory answers 200 (message phone not found), so that the UI can also remove it from Tancredi. data.type extension_not_released (500) when the phone left the inventory but its extension could not be deleted.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+          description: "MAC address of the phone, with - or : or no separators, case insensitive."
+  /phones/{mac}/assignment:
+    put:
+      summary: Assign a phone to the main extension of a user
+      operationId: assignPhone
+      tags:
+        - Phones
+      description: "Creates the extension of the phone with the default web credentials of the phones and the requested encryption, then releases the extension of the previous user. Assigning the same user again only sets the encryption. data.type phone_not_found (404), phone_defaults_unavailable (503) when Tancredi has no default web password, extension_not_released (500). Field codes: main_extension required, invalid_format, not_found; encrypted required, invalid_format."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extension:
+                        type: string
+                        description: Extension of the phone.
+                    required:
+                      - extension
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+          description: "MAC address of the phone, with - or : or no separators, case insensitive."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                main_extension:
+                  type: string
+                  pattern: ^[0-9]+$
+                encrypted:
+                  type: boolean
+              required:
+                - main_extension
+                - encrypted
+    delete:
+      summary: Release a phone from its user
+      operationId: unassignPhone
+      tags:
+        - Phones
+      description: Deletes the extensions of the phone and keeps it in the inventory; a phone without extension answers 200 (message phone not assigned). data.type phone_not_found (404), extension_not_released (500).
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+          description: "MAC address of the phone, with - or : or no separators, case insensitive."
+  /phones/{mac}/reconfigure:
+    post:
+      summary: Send the reload notify to a phone
+      operationId: reconfigurePhone
+      tags:
+        - Phones
+      description: Asks Asterisk to send the generic reload notify to the extensions of the phone. Body empty or {}. data.type phone_not_found (404), phone_not_assigned (409); 502 when Asterisk refuses.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+          description: "MAC address of the phone, with - or : or no separators, case insensitive."
+  /phones/{mac}/remote-provisioning:
+    put:
+      summary: Register a phone to the redirect service of its vendor
+      operationId: registerPhoneRemoteProvisioning
+      tags:
+        - Phones
+      description: Sends the first access URL that Tancredi has for the phone to the redirect service; no caller chooses the URL (body empty or {}). data.type phone_not_found (404), provisioning_url_missing (409); 400 field mac vendor_not_supported; 502 when the service refuses; 503 when Tancredi is not reachable.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[0-9A-Fa-f]{2}([-:]?)[0-9A-Fa-f]{2}(\1[0-9A-Fa-f]{2}){4}$
+          description: "MAC address of the phone, with - or : or no separators, case insensitive."
+  /phones/admin-password:
+    put:
+      summary: Set the web administrator password of every provisioned phone
+      operationId: setPhonesAdminPassword
+      tags:
+        - Phones
+      description: "The password is stored for the phones with a MAC address and is never returned. Field codes: password required, too_long, invalid_format."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  format: password
+                  maxLength: 255
+              required:
+                - password
   /profiles:
     get:
       summary: Profiles with their permissions
@@ -912,15 +3796,13 @@ paths:
                     required:
                       - id
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "423":
           $ref: "#/components/responses/Locked"
         "500":
@@ -999,7 +3881,7 @@ paths:
                     nullable: true
                     type: object
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1008,8 +3890,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "423":
           $ref: "#/components/responses/Locked"
         "500":
@@ -1064,6 +3944,314 @@ paths:
           required: true
           schema:
             type: integer
+  /providers:
+    get:
+      summary: List the VoIP providers
+      operationId: listProviders
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      providers:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2TrunkProvider"
+                    required:
+                      - providers
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /recordings:
+    post:
+      summary: Upload a wav or mp3 file as a new system recording
+      operationId: uploadRecording
+      tags:
+        - Routes
+      description: Superadmin only, from the editable visual plan.
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      recording:
+                        $ref: "#/components/schemas/V2Recording"
+                    required:
+                      - recording
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 50
+                file:
+                  type: string
+                  format: binary
+              required:
+                - name
+                - file
+  /settings/language:
+    get:
+      summary: Read the default and the available languages of the PBX
+      operationId: getPbxLanguage
+      tags:
+        - Routes
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      language:
+                        type: string
+                        nullable: true
+                        description: Default language, null when it is not one of the available languages.
+                      languages:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                      - language
+                      - languages
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /trunks:
+    get:
+      summary: List the trunks without their secrets
+      operationId: listTrunks
+      tags:
+        - Trunks
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunks:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2Trunk"
+                    required:
+                      - trunks
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a PJSIP trunk of a VoIP provider
+      operationId: createTrunk
+      tags:
+        - Trunks
+      description: "Every field is validated before the PBX is touched. Field codes: `required`, `invalid_format`, `too_long`, `not_found` (provider), `already_exists` (name)."
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                      - id
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2TrunkCreate"
+  /trunks/{id}:
+    patch:
+      summary: Change the username, secret, number or codecs of a PJSIP trunk
+      operationId: updateTrunk
+      tags:
+        - Trunks
+      description: "An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (403)."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Trunk id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2TrunkUpdate"
+    delete:
+      summary: Delete a trunk
+      operationId: deleteTrunk
+      tags:
+        - Trunks
+      description: "`data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway` (403)."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: Trunk id.
   /user-domain:
     get:
       summary: Whether the user domain can be managed from NethVoice
@@ -1181,12 +4369,12 @@ paths:
                           $ref: "#/components/schemas/V2User"
                     required:
                       - users
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -1229,7 +4417,7 @@ paths:
                     required:
                       - synchronized
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1238,8 +4426,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
         "502":
@@ -1345,7 +4531,7 @@ paths:
                     nullable: true
                     type: object
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1354,8 +4540,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
         "502":
@@ -1413,15 +4597,13 @@ paths:
                     required:
                       - group_ids
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -1474,18 +4656,16 @@ paths:
                     required:
                       - extension
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
-      description: 403 with data.type users_limit when the community user limit is reached, not_instance_user when the account is not a user of this NethVoice; 422 with the key extension when the number is in use.
+      description: 403 with data.type users_limit when the community user limit is reached, not_instance_user when the account is not a user of this NethVoice; 400 with the key extension when the number is in use.
       parameters:
         - name: username
           in: path
@@ -1577,15 +4757,13 @@ paths:
                     required:
                       - mobile
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -1637,15 +4815,13 @@ paths:
                     required:
                       - profile_id
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       parameters:
@@ -1739,7 +4915,7 @@ paths:
                     required:
                       - id
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/ValidationFailed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1748,8 +4924,6 @@ paths:
           $ref: "#/components/responses/Conflict"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
         "500":
           $ref: "#/components/responses/ServerError"
       requestBody:
@@ -1922,6 +5096,564 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+  /video-sources:
+    get:
+      summary: List the video sources without their passwords
+      operationId: listVideoSources
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      video_sources:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsVideoSource"
+                    required:
+                      - video_sources
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      summary: Create a video source
+      operationId: createVideoSource
+      tags:
+        - Integrations
+      description: Field errors use the keys of the body, gates as `gates.N.field`; the message is the reason. Limited administrators cannot use the addresses of the PBX node.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsVideoSourceInput"
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /video-sources/{name}:
+    put:
+      summary: Replace a video source
+      operationId: updateVideoSource
+      tags:
+        - Integrations
+      description: Field errors use the keys of the body, gates as `gates.N.field`; the message is the reason. Limited administrators cannot use the addresses of the PBX node.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Current name of the source.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsVideoSourceInput"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                      - id
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: Delete a video source
+      operationId: deleteVideoSource
+      tags:
+        - Integrations
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Current name of the source.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                  - code
+                  - message
+                  - data
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /video-sources/door-phones:
+    get:
+      summary: List the provisioned door phones
+      operationId: listDoorPhones
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      door_phones:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/V2IntegrationsDoorPhone"
+                    required:
+                      - door_phones
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /video-sources/door-phones/{mac}/credentials:
+    post:
+      summary: Generate the RTSP credentials of a door phone when missing and return the source prefill
+      operationId: prepareDoorPhoneCredentials
+      tags:
+        - Integrations
+      description: "The password is never returned: create the source with `door_phone` and an empty `secret`."
+      parameters:
+        - name: mac
+          in: path
+          required: true
+          schema:
+            type: string
+          description: MAC address of the door phone.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      video_source:
+                        $ref: "#/components/schemas/V2IntegrationsDoorPhonePrefill"
+                    required:
+                      - video_source
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /video-sources/gateway:
+    get:
+      summary: Network facts to publish a RTSP device to the PBX
+      operationId: getVideoGateway
+      tags:
+        - Integrations
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      gateway:
+                        $ref: "#/components/schemas/V2IntegrationsVideoGateway"
+                    required:
+                      - gateway
+                required:
+                  - code
+                  - message
+                  - data
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /video-sources/reachability:
+    post:
+      summary: Tell whether the PBX reaches the device of a source URL
+      operationId: checkVideoSourceReachability
+      tags:
+        - Integrations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                door_phone:
+                  type: string
+                  description: "MAC of a door phone: its public address is suggested when the URL is not reachable."
+              required:
+                - url
+              additionalProperties: false
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      reachability:
+                        $ref: "#/components/schemas/V2IntegrationsReachability"
+                    required:
+                      - reachability
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          description: Too many checks in the last minute, retry later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /video-sources/test:
+    post:
+      summary: Check a video source and return a preview
+      operationId: testVideoSource
+      tags:
+        - Integrations
+      description: A failed check answers 200 with success false and the reason. Limited administrators are rate limited (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/V2IntegrationsVideoCheckInput"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      check:
+                        $ref: "#/components/schemas/V2IntegrationsVideoCheck"
+                    required:
+                      - check
+                required:
+                  - code
+                  - message
+                  - data
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          description: Too many checks in the last minute, retry later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /visual-plan:
+    get:
+      summary: Read every call flow object of the visual plan
+      operationId: getVisualPlan
+      tags:
+        - Routes
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      visual_plan:
+                        $ref: "#/components/schemas/V2VisualPlan"
+                    required:
+                      - visual_plan
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /visual-plan/changes:
+    post:
+      summary: Create and change call flow objects, then reload the dialplan
+      operationId: saveVisualPlan
+      tags:
+        - Routes
+      description: "Superadmin only. Everything is validated before any change; each entry of `data.errors` also has `ref` and `object_type`, and `key` is the field of the object (codes: `required`, `invalid`, `not_found`, `in_use` and the other codes of the visual plan)."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      refs:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: Key assigned to each ref of the request.
+                    required:
+                      - refs
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changes:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/V2VisualPlanChange"
+              required:
+                - changes
+              additionalProperties: false
+  /visual-plan/layout:
+    put:
+      summary: Replace the canvas layout of an inbound route
+      operationId: saveVisualPlanLayout
+      tags:
+        - Routes
+      description: Superadmin only. An empty `positions` removes the layout.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        "400":
+          $ref: "#/components/responses/ValidationFailed"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                route:
+                  type: string
+                  description: Inbound route as number/caller id.
+                positions:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      x:
+                        type: integer
+                      y:
+                        type: integer
+                    required:
+                      - x
+                      - y
+              required:
+                - route
+                - positions
+              additionalProperties: false
   /voicemails:
     get:
       summary: Voicemail boxes
@@ -2123,6 +5855,354 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/V2CtiOutboundRoutePermission"
+    V2DashboardCalls:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        answered:
+          type: integer
+          minimum: 0
+        missed:
+          type: integer
+          minimum: 0
+        invalid:
+          type: integer
+          minimum: 0
+        calls_by_hour:
+          type: array
+          maxItems: 24
+          items:
+            type: integer
+            minimum: 0
+          description: Calls of each hour of today, up to the current hour.
+        range:
+          type: string
+          enum:
+            - 24h
+            - 7d
+            - 15d
+        history_start:
+          type: integer
+          nullable: true
+          description: Unix time of the oldest call record.
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              time:
+                type: integer
+                description: Unix time of the hour.
+              calls:
+                type: integer
+                minimum: 0
+                nullable: true
+                description: Null before history_start.
+            required:
+              - time
+              - calls
+      required:
+        - total
+        - answered
+        - missed
+        - invalid
+        - calls_by_hour
+    V2DashboardCounters:
+      type: object
+      properties:
+        users:
+          type: integer
+          minimum: 0
+        trunks:
+          type: integer
+          minimum: 0
+        inbound_routes:
+          type: integer
+          minimum: 0
+        outbound_routes:
+          type: integer
+          minimum: 0
+      required:
+        - users
+        - trunks
+        - inbound_routes
+        - outbound_routes
+    V2DashboardPhones:
+      type: object
+      properties:
+        provisioned:
+          type: integer
+          minimum: 0
+        pending:
+          type: integer
+          minimum: 0
+        unassigned:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        unknown:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+      required:
+        - provisioned
+        - pending
+        - unassigned
+        - failed
+        - unknown
+        - total
+    V2DashboardSystem:
+      type: object
+      properties:
+        release:
+          type: string
+          nullable: true
+        uptime_seconds:
+          type: integer
+        load_average:
+          type: number
+        memory_used_percent:
+          type: number
+      required:
+        - release
+        - uptime_seconds
+        - load_average
+        - memory_used_percent
+    V2Gateway:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        model_id:
+          type: integer
+        manufacturer:
+          type: string
+          nullable: true
+        mac:
+          type: string
+        ip_address:
+          type: string
+          nullable: true
+        netmask:
+          type: string
+          nullable: true
+        network_gateway:
+          type: string
+          nullable: true
+        pbx_address:
+          type: string
+          nullable: true
+        isdn_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              trunk_id:
+                type: integer
+              mode:
+                type: string
+                enum:
+                  - pp
+                  - pmp
+            required:
+              - trunk_id
+              - mode
+        pri_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              trunk_id:
+                type: integer
+            required:
+              - trunk_id
+        fxo_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              trunk_id:
+                type: integer
+              number:
+                type: string
+                nullable: true
+            required:
+              - trunk_id
+              - number
+        fxs_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              extension:
+                type: string
+                nullable: true
+            required:
+              - extension
+      required:
+        - id
+        - name
+        - model_id
+        - manufacturer
+        - mac
+        - ip_address
+        - netmask
+        - network_gateway
+        - pbx_address
+        - isdn_ports
+        - pri_ports
+        - fxo_ports
+        - fxs_ports
+    V2GatewayCreate:
+      type: object
+      properties:
+        model_id:
+          type: integer
+        mac:
+          type: string
+          description: MAC address, with or without separators.
+        ip_address:
+          type: string
+          description: IPv4 address of the gateway.
+        netmask:
+          type: string
+        network_gateway:
+          type: string
+          description: IPv4 default gateway of the gateway network.
+        pbx_address:
+          type: string
+          description: Host name or IPv4 address of the PBX.
+        isdn_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              mode:
+                type: string
+                enum:
+                  - pp
+                  - pmp
+            required:
+              - mode
+        fxo_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              number:
+                type: string
+                nullable: true
+                description: Line number, empty when unknown.
+        fxs_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              extension:
+                type: string
+                description: Main extension of the user of the port.
+            required:
+              - extension
+      required:
+        - model_id
+        - mac
+        - ip_address
+        - netmask
+        - network_gateway
+        - pbx_address
+      additionalProperties: false
+    V2GatewayModel:
+      type: object
+      properties:
+        id:
+          type: integer
+        manufacturer:
+          type: string
+        model:
+          type: string
+        description:
+          type: string
+          nullable: true
+        isdn_ports:
+          type: integer
+        pri_ports:
+          type: integer
+        fxo_ports:
+          type: integer
+        fxs_ports:
+          type: integer
+      required:
+        - id
+        - manufacturer
+        - model
+        - description
+        - isdn_ports
+        - pri_ports
+        - fxo_ports
+        - fxs_ports
+    V2GatewayUpdate:
+      type: object
+      properties:
+        mac:
+          type: string
+          description: MAC address, with or without separators.
+        ip_address:
+          type: string
+          description: IPv4 address of the gateway.
+        netmask:
+          type: string
+        network_gateway:
+          type: string
+          description: IPv4 default gateway of the gateway network.
+        pbx_address:
+          type: string
+          description: Host name or IPv4 address of the PBX.
+        isdn_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              mode:
+                type: string
+                enum:
+                  - pp
+                  - pmp
+            required:
+              - mode
+        fxo_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              number:
+                type: string
+                nullable: true
+                description: Line number, empty when unknown.
+        fxs_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              extension:
+                type: string
+                description: Main extension of the user of the port.
+            required:
+              - extension
+      required:
+        - mac
+        - ip_address
+        - netmask
+        - network_gateway
+        - pbx_address
+      additionalProperties: false
     V2Group:
       type: object
       properties:
@@ -2133,6 +6213,1177 @@ components:
       required:
         - id
         - name
+    V2HostNetwork:
+      type: object
+      properties:
+        network:
+          type: string
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        netmask:
+          type: string
+          nullable: true
+        gateway:
+          type: string
+          nullable: true
+      required:
+        - network
+        - ip
+        - netmask
+        - gateway
+    V2InboundRoute:
+      type: object
+      properties:
+        did:
+          type: string
+          description: Number, empty for any number.
+        cid:
+          type: string
+          description: Caller id, empty for any caller.
+        description:
+          type: string
+        destination:
+          type: string
+      required:
+        - did
+        - cid
+        - description
+        - destination
+    V2IntegrationsCardTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        custom:
+          type: boolean
+        html:
+          type: string
+          description: EJS source, base64.
+        color:
+          type: string
+          nullable: true
+      required:
+        - id
+        - name
+        - custom
+        - html
+        - color
+    V2IntegrationsCounts:
+      type: object
+      properties:
+        total:
+          type: integer
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+      required:
+        - total
+        - imported
+        - skipped
+        - failed
+    V2IntegrationsCustomerCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        query:
+          type: string
+          description: SQL query, base64.
+        template:
+          type: string
+          description: "Template id: name, with `_custom` for custom templates."
+        dbconn_id:
+          type: integer
+          nullable: true
+        profiles:
+          type: array
+          items:
+            type: integer
+      required:
+        - id
+        - name
+        - query
+        - template
+        - dbconn_id
+        - profiles
+    V2IntegrationsCustomerCardInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        query:
+          type: string
+          description: SQL query, base64; `$NUMBER` is the caller number.
+        template:
+          type: string
+          description: Id of an existing template.
+        dbconn_id:
+          type: integer
+          minimum: 1
+        profiles:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      required:
+        - name
+        - query
+        - template
+        - dbconn_id
+        - profiles
+      additionalProperties: false
+    V2IntegrationsCustomerCardPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        query:
+          type: string
+          description: SQL query, base64; `$NUMBER` is the caller number.
+        template:
+          type: string
+          description: Id of an existing template.
+        dbconn_id:
+          type: integer
+          minimum: 1
+        profiles:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      additionalProperties: false
+    V2IntegrationsDbConnection:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          description: One of the ids of GET /db-connections/types.
+        host:
+          type: string
+        port:
+          type: string
+        user:
+          type: string
+        has_password:
+          type: boolean
+          description: A password is stored; it is never returned.
+        builtin:
+          type: boolean
+          description: Built-in connection to the databases of the PBX.
+        pbx_server:
+          type: boolean
+          description: "The connection targets the PBX: limited administrators cannot change, delete or use it."
+      required:
+        - id
+        - name
+        - type
+        - host
+        - port
+        - user
+        - has_password
+        - builtin
+        - pbx_server
+    V2IntegrationsDbConnectionInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+        host:
+          type: string
+          maxLength: 128
+        port:
+          oneOf:
+            - type: string
+            - type: integer
+          description: 1-65535.
+        user:
+          type: string
+          maxLength: 64
+        pass:
+          type: string
+          maxLength: 64
+          description: Password, write-only.
+      required:
+        - name
+        - type
+        - host
+        - port
+        - user
+        - pass
+      additionalProperties: false
+    V2IntegrationsDbConnectionPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+        host:
+          type: string
+          maxLength: 128
+        port:
+          oneOf:
+            - type: string
+            - type: integer
+          description: 1-65535.
+        user:
+          type: string
+          maxLength: 64
+        pass:
+          type: string
+          maxLength: 64
+          description: New password; empty or absent keeps the stored one, which is allowed only while type, host and port do not change.
+      additionalProperties: false
+    V2IntegrationsDbConnectionTest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+        host:
+          type: string
+          maxLength: 128
+        port:
+          oneOf:
+            - type: string
+            - type: integer
+          description: 1-65535.
+        user:
+          type: string
+          maxLength: 64
+        pass:
+          type: string
+          maxLength: 64
+          description: "Empty: the stored password of `id`, only for the same type, host and port."
+        id:
+          type: integer
+          description: Stored connection whose password is used when `pass` is empty.
+      required:
+        - name
+        - type
+        - host
+        - port
+      additionalProperties: false
+    V2IntegrationsDoorPhone:
+      type: object
+      properties:
+        mac:
+          type: string
+        model:
+          type: string
+        model_name:
+          type: string
+        extension:
+          type: string
+        name:
+          type: string
+        ip:
+          type: string
+          nullable: true
+        registered:
+          type: boolean
+        url:
+          type: string
+        user:
+          type: string
+        has_secret:
+          type: boolean
+        dtmf_code:
+          type: string
+          nullable: true
+        dtmf_code_2:
+          type: string
+          nullable: true
+        door_gates:
+          type: array
+          items:
+            type: object
+            properties:
+              relay:
+                type: integer
+              code:
+                type: string
+              url:
+                type: string
+              user:
+                type: string
+        max_gates:
+          type: integer
+          nullable: true
+        streams:
+          type: object
+          nullable: true
+          properties:
+            main:
+              type: string
+            sub:
+              type: string
+            main_label:
+              type: string
+            sub_label:
+              type: string
+        sources:
+          type: array
+          items:
+            type: string
+    V2IntegrationsDoorPhonePrefill:
+      type: object
+      properties:
+        descr:
+          type: string
+        exten:
+          type: string
+        url:
+          type: string
+        user:
+          type: string
+        has_secret:
+          type: boolean
+        door_phone:
+          type: string
+        streams:
+          type: object
+          nullable: true
+          properties:
+            main:
+              type: string
+            sub:
+              type: string
+            main_label:
+              type: string
+            sub_label:
+              type: string
+        gates:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+              code:
+                type: string
+        door_gates:
+          type: array
+          items:
+            type: object
+            properties:
+              relay:
+                type: integer
+              code:
+                type: string
+              url:
+                type: string
+              user:
+                type: string
+        max_gates:
+          type: integer
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        registered:
+          type: boolean
+        credentials_generated:
+          type: boolean
+      required:
+        - descr
+        - exten
+        - url
+        - user
+        - door_phone
+        - gates
+        - registered
+        - credentials_generated
+    V2IntegrationsExtension:
+      type: object
+      properties:
+        extension:
+          type: string
+        name:
+          type: string
+      required:
+        - extension
+        - name
+    V2IntegrationsHtml:
+      type: object
+      properties:
+        html:
+          type: string
+          description: Rendered card, base64.
+      required:
+        - html
+    V2IntegrationsParameterizedUrl:
+      type: object
+      properties:
+        id:
+          type: integer
+        profile_id:
+          type: integer
+        url:
+          type: string
+        only_queues:
+          type: boolean
+        name:
+          type: string
+      required:
+        - id
+        - profile_id
+        - url
+        - only_queues
+        - name
+    V2IntegrationsParameterizedUrlInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 50
+        url:
+          type: string
+          maxLength: 255
+          description: http(s) URL with the placeholders $CALLER_NUMBER, $CALLER_NAME, $CALLED, $UNIQUEID.
+        profile_id:
+          type: integer
+          minimum: 1
+          description: A profile has at most one parameterized URL.
+        only_queues:
+          type: boolean
+      required:
+        - name
+        - url
+        - profile_id
+      additionalProperties: false
+    V2IntegrationsPhonebookImport:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          nullable: true
+        owner:
+          type: string
+        filename:
+          type: string
+          nullable: true
+        type:
+          type: string
+        total:
+          type: integer
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+      required:
+        - id
+        - created_at
+        - owner
+        - filename
+        - type
+        - total
+        - imported
+        - skipped
+        - failed
+    V2IntegrationsPhonebookImportInput:
+      type: object
+      properties:
+        owner:
+          type: string
+          description: Username of a user with a main extension.
+        filename:
+          type: string
+          description: Original file name, for the history.
+        access:
+          type: string
+          description: public or group:<name>,<name>, applied to every contact.
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        url:
+          type: string
+          description: file:// URI returned by POST /phonebook-uploads.
+      required:
+        - owner
+        - mapping
+        - url
+      additionalProperties: false
+    V2IntegrationsPhonebookSource:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          description: Name of the source.
+        dbtype:
+          type: string
+          enum:
+            - mysql
+            - mssql
+            - csv
+            - infinity
+        host:
+          type: string
+        port:
+          type: string
+        user:
+          type: string
+        has_password:
+          type: boolean
+        dbname:
+          type: string
+        query:
+          type: string
+        url:
+          type: string
+          description: Credentials and query values are masked with ***; send it back unchanged to keep the stored URL.
+        username:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        interval:
+          type: integer
+          description: Minutes between synchronizations.
+        access:
+          type: string
+          description: "Visibility of the imported contacts: public or group:<name>,<name>."
+        enabled:
+          type: boolean
+      required:
+        - id
+        - type
+        - dbtype
+        - host
+        - port
+        - user
+        - has_password
+        - dbname
+        - query
+        - url
+        - username
+        - mapping
+        - interval
+        - access
+        - enabled
+    V2IntegrationsPhonebookSourceInput:
+      type: object
+      properties:
+        type:
+          type: string
+          maxLength: 255
+          description: Name of the source.
+        dbtype:
+          type: string
+          enum:
+            - mysql
+            - mssql
+            - csv
+            - infinity
+        host:
+          type: string
+        port:
+          oneOf:
+            - type: string
+            - type: integer
+        user:
+          type: string
+        password:
+          type: string
+          description: Write-only; empty keeps the stored one while the server does not change.
+        dbname:
+          type: string
+        query:
+          type: string
+        url:
+          type: string
+        username:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        interval:
+          type: integer
+          minimum: 1
+          maximum: 525600
+          description: Minutes between synchronizations, 1440 when absent.
+        access:
+          type: string
+          maxLength: 255
+          description: public (when absent) or group:<name>,<name>.
+        enabled:
+          type: boolean
+          description: false when absent.
+      required:
+        - type
+        - dbtype
+      additionalProperties: false
+    V2IntegrationsPhonebookSyncStatus:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - running
+            - ok
+            - failed
+        started_at:
+          type: string
+        finished_at:
+          type: string
+          nullable: true
+        imported:
+          type: integer
+          nullable: true
+        message:
+          type: string
+          nullable: true
+      required:
+        - id
+        - status
+        - started_at
+        - finished_at
+        - imported
+        - message
+    V2IntegrationsPhonebookTest:
+      type: object
+      properties:
+        success:
+          type: boolean
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        total:
+          type: integer
+          nullable: true
+        columns:
+          type: array
+          items:
+            type: string
+        error:
+          type: object
+          nullable: true
+          properties:
+            kind:
+              type: string
+              enum:
+                - connection
+                - auth
+                - query
+                - file
+                - http
+                - format
+                - unknown
+            details:
+              type: string
+      required:
+        - success
+        - rows
+        - total
+        - columns
+        - error
+    V2IntegrationsPhonebookTestInput:
+      type: object
+      properties:
+        type:
+          type: string
+          maxLength: 255
+          description: Name of the source.
+        dbtype:
+          type: string
+          enum:
+            - mysql
+            - mssql
+            - csv
+            - infinity
+        host:
+          type: string
+        port:
+          oneOf:
+            - type: string
+            - type: integer
+        user:
+          type: string
+        password:
+          type: string
+          description: Write-only; empty keeps the stored one while the server does not change.
+        dbname:
+          type: string
+        query:
+          type: string
+        url:
+          type: string
+        username:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        access:
+          type: string
+          maxLength: 255
+          description: public (when absent) or group:<name>,<name>.
+        id:
+          type: string
+          description: Stored source whose password and masked URL are used.
+        with_total:
+          type: boolean
+        cti_import:
+          type: boolean
+          description: "The CSV is for a one-shot import: its separator must be a comma."
+      required:
+        - dbtype
+      additionalProperties: false
+    V2IntegrationsReachability:
+      type: object
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+        private:
+          type: boolean
+        reachable:
+          type: boolean
+        skipped:
+          type: boolean
+        public_address:
+          type: string
+          nullable: true
+        public_url:
+          type: string
+          nullable: true
+    V2IntegrationsVideoCheck:
+      type: object
+      properties:
+        success:
+          type: boolean
+        type:
+          type: string
+          enum:
+            - image
+            - rtsp
+        image:
+          type: string
+          nullable: true
+        mime:
+          type: string
+          nullable: true
+        video:
+          type: object
+          nullable: true
+          properties:
+            codec:
+              type: string
+            width:
+              type: integer
+            height:
+              type: integer
+        audio:
+          type: object
+          nullable: true
+          properties:
+            codec:
+              type: string
+            sample_rate:
+              type: integer
+        h265:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+          nullable: true
+          description: auth_failed, connection_refused, timeout, not_found, tls_error, unsupported, address_not_allowed or unknown.
+        message:
+          type: string
+        tls_fingerprint:
+          type: string
+          nullable: true
+    V2IntegrationsVideoCheckInput:
+      type: object
+      properties:
+        url:
+          type: string
+        user:
+          type: string
+        secret:
+          type: string
+        descr:
+          type: string
+          description: Stored source whose password and TLS setting are used for the same device.
+        tls_skip_verify:
+          type: boolean
+        door_phone:
+          type: string
+        door_phone_confirm_address:
+          type: boolean
+      required:
+        - url
+      additionalProperties: false
+    V2IntegrationsVideoGate:
+      type: object
+      properties:
+        id:
+          type: integer
+          nullable: true
+        position:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - dtmf
+            - url
+        code:
+          type: string
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        has_password:
+          type: boolean
+        tls_fingerprint:
+          type: string
+          nullable: true
+    V2IntegrationsVideoGateInput:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Stored gate whose password is kept when `password` is empty.
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - dtmf
+            - url
+        code:
+          type: string
+        url:
+          type: string
+        method:
+          type: string
+          enum:
+            - GET
+            - POST
+        username:
+          type: string
+        password:
+          type: string
+          description: Write-only.
+    V2IntegrationsVideoGateway:
+      type: object
+      properties:
+        public_ip:
+          type: string
+          nullable: true
+        ice_hosts:
+          type: array
+          items:
+            type: string
+        ice_udp_port:
+          type: integer
+          nullable: true
+        ice_tcp_port:
+          type: integer
+          nullable: true
+        path_prefix:
+          type: string
+      required:
+        - public_ip
+        - ice_hosts
+        - ice_udp_port
+        - ice_tcp_port
+        - path_prefix
+    V2IntegrationsVideoSource:
+      type: object
+      properties:
+        descr:
+          type: string
+        type:
+          type: string
+          enum:
+            - image
+            - rtsp
+        url:
+          type: string
+          description: URL without credentials.
+        user:
+          type: string
+        has_secret:
+          type: boolean
+        exten:
+          type: string
+          nullable: true
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/V2IntegrationsVideoGate"
+        tls_skip_verify:
+          type: boolean
+        tls_fingerprint:
+          type: string
+          nullable: true
+        tls_unpinned:
+          type: boolean
+        permission:
+          type: string
+        gateway_path:
+          type: string
+          nullable: true
+        door_phone:
+          type: string
+          nullable: true
+        profiles:
+          type: array
+          items:
+            type: integer
+        pbx_server:
+          type: boolean
+          description: "The URL or a gate URL points to the PBX node: limited administrators cannot save the source."
+      required:
+        - descr
+        - type
+        - url
+        - user
+        - has_secret
+        - exten
+        - gates
+        - tls_skip_verify
+        - profiles
+        - pbx_server
+    V2IntegrationsVideoSourceInput:
+      type: object
+      properties:
+        descr:
+          type: string
+          description: Name of the source.
+        url:
+          type: string
+        user:
+          type: string
+        secret:
+          type: string
+          description: Password, write-only; empty keeps the stored one for the same device.
+        exten:
+          type: string
+          nullable: true
+          description: Extension of the device, for the DTMF gates.
+        gates:
+          type: array
+          items:
+            $ref: "#/components/schemas/V2IntegrationsVideoGateInput"
+        tls_skip_verify:
+          type: boolean
+          description: Skip the TLS verification and pin the certificates the devices present now.
+        profiles:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        door_phone:
+          type: string
+          description: "MAC of a door phone prepared by POST /video-sources/door-phones/{mac}/credentials: its password is used when `secret` is empty."
+        door_phone_confirm_address:
+          type: boolean
+          description: "Superadmin only: the URL host is the door phone."
+      required:
+        - descr
+        - url
+      additionalProperties: false
+    V2LiveChannel:
+      type: object
+      nullable: true
+      properties:
+        channel_status:
+          type: string
+          nullable: true
+    V2LiveExtension:
+      type: object
+      properties:
+        exten:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        conversations:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/V2LiveExtensionConversation"
+        dnd:
+          type: boolean
+          nullable: true
+        cf:
+          type: string
+          nullable: true
+        codecs:
+          type: array
+          items:
+            type: string
+        ip:
+          type: string
+          nullable: true
+        port:
+          type: string
+          nullable: true
+        sipuseragent:
+          type: string
+          nullable: true
+        chan_type:
+          type: string
+          nullable: true
+    V2LiveExtensionConversation:
+      type: object
+      properties:
+        id:
+          type: string
+        linked_id:
+          type: string
+          nullable: true
+        duration:
+          type: number
+          nullable: true
+        direction:
+          type: string
+          nullable: true
+        connected:
+          type: boolean
+          nullable: true
+        through_queue:
+          type: boolean
+          nullable: true
+        through_trunk:
+          type: boolean
+          nullable: true
+        counterpart_num:
+          type: string
+          nullable: true
+        counterpart_name:
+          type: string
+          nullable: true
+    V2LiveTrunk:
+      type: object
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          nullable: true
+        registration:
+          type: string
+          nullable: true
+        conversations:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/V2LiveTrunkConversation"
+    V2LiveTrunkConversation:
+      type: object
+      properties:
+        id:
+          type: string
+        duration:
+          type: number
+          nullable: true
+        direction:
+          type: string
+          nullable: true
+        connected:
+          type: boolean
+          nullable: true
+        ch_source:
+          $ref: "#/components/schemas/V2LiveChannel"
+        ch_dest:
+          $ref: "#/components/schemas/V2LiveChannel"
+        internal_num:
+          type: string
+          nullable: true
+        internal_name:
+          type: string
+          nullable: true
+        external_num:
+          type: string
+          nullable: true
+        external_name:
+          type: string
+          nullable: true
+        through_queue:
+          type: boolean
+          nullable: true
+    V2LiveUser:
+      type: object
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+        main_presence:
+          type: string
+        endpoints:
+          type: object
+          properties:
+            mainextension:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+            extension:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  type:
+                    type: string
     V2MainExtensionOrphan:
       type: object
       required:
@@ -2185,6 +7436,181 @@ components:
         key_labels_incomplete:
           type: boolean
           description: True when some phone key labels could not be read or changed.
+    V2OutboundRoute:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        trunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/V2RouteTrunk"
+      required:
+        - id
+        - name
+        - trunks
+    V2OutboundRouteTemplate:
+      type: object
+      properties:
+        locale:
+          type: string
+        routes:
+          type: array
+          items:
+            type: string
+          description: Names of the default routes of the country.
+      required:
+        - locale
+        - routes
+    V2Recording:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+      required:
+        - id
+        - name
+        - description
+    V2RouteDestination:
+      type: object
+      properties:
+        destination:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+      required:
+        - destination
+        - description
+        - category
+    V2RouteTrunk:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
+    V2Trunk:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        technology:
+          type: string
+          description: Lowercase technology, such as pjsip.
+        provider:
+          type: string
+          nullable: true
+        phone_number:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        sip_server:
+          type: string
+          nullable: true
+        codecs:
+          type: array
+          items:
+            type: string
+        context:
+          type: string
+          nullable: true
+        disabled:
+          type: boolean
+      required:
+        - id
+        - name
+        - technology
+        - provider
+        - phone_number
+        - username
+        - sip_server
+        - codecs
+        - context
+        - disabled
+    V2TrunkCreate:
+      type: object
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+          maxLength: 50
+          pattern: ^[A-Za-z0-9_.-]+$
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        phone_number:
+          type: string
+          pattern: ^\+?[0-9]+$
+        codecs:
+          type: array
+          items:
+            type: string
+        force_codecs:
+          type: boolean
+          description: Use only the listed codecs, without the defaults of the provider.
+      required:
+        - provider
+        - name
+        - username
+        - password
+        - phone_number
+      additionalProperties: false
+    V2TrunkProvider:
+      type: object
+      properties:
+        provider:
+          type: string
+        description:
+          type: string
+          nullable: true
+        codecs:
+          type: array
+          items:
+            type: string
+        sip_server:
+          type: string
+          nullable: true
+      required:
+        - provider
+        - description
+        - codecs
+        - sip_server
+    V2TrunkUpdate:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          description: New secret; omit it to keep the current one.
+        phone_number:
+          type: string
+        codecs:
+          type: array
+          items:
+            type: string
+        force_codecs:
+          type: boolean
+      additionalProperties: false
     V2User:
       type: object
       properties:
@@ -2376,6 +7802,29 @@ components:
         - state
         - progress
         - problems
+    V2VisualPlan:
+      type: object
+      additionalProperties: true
+      description: "Document of the visual plan editor: lists of call flow objects (inboundRoutes, queues, ivrs...), layouts and unavailable lists, with the field names of the editor."
+    V2VisualPlanChange:
+      type: object
+      properties:
+        type:
+          type: string
+        ref:
+          type: string
+        is_new:
+          type: boolean
+        data:
+          type: object
+          additionalProperties: true
+          description: Fields of the object, as in the visual plan document.
+      required:
+        - type
+        - ref
+        - is_new
+        - data
+      additionalProperties: false
     V2Voicemail:
       type: object
       properties:
@@ -2408,12 +7857,6 @@ components:
   responses:
     BadGateway:
       description: A service the PBX depends on answered with an error.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-    BadRequest:
-      description: "Malformed request: body that is not a JSON object, invalid path parameter."
       content:
         application/json:
           schema:
@@ -2467,7 +7910,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
     ValidationFailed:
-      description: Invalid fields, listed in data.errors.
+      description: "Invalid request: data.type is validation_error with the invalid fields in data.errors, or bad_request for a body that is not a JSON object or an invalid path parameter."
       content:
         application/json:
           schema:

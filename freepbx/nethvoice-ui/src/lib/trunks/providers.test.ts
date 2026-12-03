@@ -28,7 +28,7 @@ const trunk: Trunk = {
   id: 2,
   name: 'main_trunk',
   technology: 'pjsip',
-  phoneNumber: '0721405516',
+  phoneNumber: '0000000001',
   username: 'account_98765',
   provider: 'twt',
   sipServer: '',
@@ -41,12 +41,11 @@ describe('parseTrunkProviders', () => {
   it('should map and sort the providers by name', () => {
     expect(
       parseTrunkProviders([
-        { id: 13, provider: 'twt', description: 'TWT', codecs: 'ulaw,alaw' },
+        { provider: 'twt', description: 'TWT', codecs: ['ulaw', 'alaw'], sip_server: null },
         {
-          id: 4,
           provider: 'messagenet',
           description: 'MessageNet',
-          codecs: 'ulaw,alaw,g729',
+          codecs: ['ulaw', 'alaw', 'g729'],
           sip_server: 'sip.messagenet.it ',
         },
       ]),
@@ -55,7 +54,9 @@ describe('parseTrunkProviders', () => {
 
   it('should fall back to the identifier and tolerate missing codecs', () => {
     expect(
-      parseTrunkProviders([{ id: 1, provider: 'custom', description: '', codecs: null }]),
+      parseTrunkProviders([
+        { provider: 'custom', description: null, codecs: [], sip_server: null },
+      ]),
     ).toEqual([{ id: 'custom', name: 'custom', defaultCodecs: [], sipServer: '' }])
   })
 
@@ -65,14 +66,12 @@ describe('parseTrunkProviders', () => {
 })
 
 describe('parseTrunkCodecs', () => {
-  it('should keep the enabled codecs in the given order', () => {
-    expect(
-      parseTrunkCodecs([
-        { codec: 'alaw', enabled: true },
-        { codec: 'ulaw', enabled: false },
-        { codec: 'g729', enabled: true },
-      ]),
-    ).toEqual(['alaw', 'g729'])
+  it('should keep the codecs in the given order', () => {
+    expect(parseTrunkCodecs(['alaw', 'g729'])).toEqual(['alaw', 'g729'])
+  })
+
+  it('should reject the legacy shape', () => {
+    expect(() => parseTrunkCodecs([{ codec: 'alaw', enabled: true }])).toThrow()
   })
 })
 

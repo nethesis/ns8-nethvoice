@@ -41,12 +41,13 @@ describe('parseExtensionOptions', () => {
     expect(
       parseExtensionOptions([
         { extension: '301', name: 'Christopher Davis', password: 'x' },
-        { extension: 300, name: null },
+        { extension: '300', name: '' },
       ]),
     ).toEqual([
       { extension: '300', name: '' },
       { extension: '301', name: 'Christopher Davis' },
     ])
+    expect(() => parseExtensionOptions([{ extension: 300, name: null }])).toThrow()
   })
 })
 

@@ -122,8 +122,8 @@ $tests['the users list is an envelope without secrets, with typed fields and fil
     check(!str_contains(json_encode($json), 'secret') && !str_contains(json_encode($json), 'Initial-Secret'), 'secrets must never be returned');
     check(array_column(call('GET', '/users?configured=true', null, $usersCase)[1]['data']['users'], 'username') === ['alice'], 'configured=true must keep the users with an extension');
     check(array_column(call('GET', '/users?configured=false', null, $usersCase)[1]['data']['users'], 'username') === ['bob'], 'configured=false must keep the users without an extension');
-    expectError(call('GET', '/users?configured=maybe', null, $usersCase), 422, 'validation_error', ['configured:invalid_format'], 'invalid filter');
-    expectError(call('GET', '/users?page=2', null, $usersCase), 422, 'validation_error', ['page:unknown_field'], 'unknown filter');
+    expectError(call('GET', '/users?configured=maybe', null, $usersCase), 400, 'validation_error', ['configured:invalid_format'], 'invalid filter');
+    expectError(call('GET', '/users?page=2', null, $usersCase), 400, 'validation_error', ['page:unknown_field'], 'unknown filter');
     check(call('GET', '/users', null, $usersCase, PHONER)[0] === 200, 'the users list is a lookup for every administrator');
 };
 
@@ -157,9 +157,9 @@ $tests['the export empties the password column for limited administrators'] = fu
 };
 
 $tests['CSV imports start once and report their state'] = function () {
-    expectError(call('POST', '/users/imports', []), 422, 'validation_error', ['file:required'], 'missing file');
-    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => 'yes']), 422, 'validation_error', ['rfc4180:invalid_format'], 'invalid flag');
-    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'other' => 1]), 422, 'validation_error', ['other:unknown_field'], 'unknown field');
+    expectError(call('POST', '/users/imports', []), 400, 'validation_error', ['file:required'], 'missing file');
+    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => 'yes']), 400, 'validation_error', ['rfc4180:invalid_format'], 'invalid flag');
+    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'other' => 1]), 400, 'validation_error', ['other:unknown_field'], 'unknown field');
     [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'data:text/csv;base64,eA==', 'rfc4180' => true], [], USERER);
     check($status === 202 && preg_match('/^[a-f0-9]{16}$/D', $json['data']['id'] ?? '') === 1, 'the import must start: ' . json_encode($json));
     $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
@@ -182,8 +182,8 @@ $tests['mobile numbers are normalized and need an existing user'] = function () 
     [$status, $json] = call('PUT', '/users/alice/mobile', ['mobile' => ''], ['rows' => [['/SELECT `id` FROM `userman_users`/', [['id' => 5]]]]]);
     check($json['data'] === ['mobile' => null], 'an empty number clears it');
     expectError(call('PUT', '/users/nobody/mobile', ['mobile' => '1']), 404, 'user_not_found', null, 'unknown user');
-    expectError(call('PUT', '/users/alice/mobile', ['mobile' => 5]), 422, 'validation_error', ['mobile:invalid_format'], 'number type');
-    expectError(call('PUT', '/users/alice/mobile', []), 422, 'validation_error', ['mobile:required'], 'missing number');
+    expectError(call('PUT', '/users/alice/mobile', ['mobile' => 5]), 400, 'validation_error', ['mobile:invalid_format'], 'number type');
+    expectError(call('PUT', '/users/alice/mobile', []), 400, 'validation_error', ['mobile:required'], 'missing number');
     [$status, $json] = call('GET', '/users/mobiles', null, ['rows' => [['/SELECT rest_users.mobile/', [['mobile' => '00390001112223', 'username' => 'alice'], ['mobile' => '', 'username' => 'bob']]]]]);
     check($json['data']['mobiles'] === [['username' => 'alice', 'mobile' => '00390001112223'], ['username' => 'bob', 'mobile' => null]], 'unexpected mobiles: ' . json_encode($json));
 };
@@ -197,17 +197,17 @@ $tests['main extensions are validated before any change'] = function () {
     [$status, $json, $effects] = call('PUT', '/users/newcomer/main-extension', ['extension' => '400'], $case);
     expectError([$status, $json], 403, 'users_limit', null, 'community limit');
     check(!wrote($effects, '/^(INSERT|UPDATE|DELETE)/'), 'the limit must stop before any change');
-    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '20a'], $case), 422, 'validation_error', ['extension:invalid_format'], 'invalid extension');
-    expectError(call('PUT', '/users/newcomer/main-extension', [], $case), 422, 'validation_error', ['extension:required'], 'missing extension');
-    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '400', 'outboundcid' => "1\n2"], $case), 422, 'validation_error', ['outboundcid:invalid_format'], 'control characters');
+    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '20a'], $case), 400, 'validation_error', ['extension:invalid_format'], 'invalid extension');
+    expectError(call('PUT', '/users/newcomer/main-extension', [], $case), 400, 'validation_error', ['extension:required'], 'missing extension');
+    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '400', 'outboundcid' => "1\n2"], $case), 400, 'validation_error', ['outboundcid:invalid_format'], 'control characters');
     [$status, $json] = call('GET', '/license/user-limits', null, ['returns' => $case['returns']], PHONER);
     check($status === 200 && $json['data'] === ['configured' => 8, 'limit' => 8, 'configurable' => 0], 'unexpected limits: ' . json_encode($json));
     [, $json] = call('GET', '/license/user-limits', null, ['returns' => $case['returns'], 'env' => ['SUBSCRIPTION_SYSTEMID' => 's', 'SUBSCRIPTION_SECRET' => 's']]);
     check($json['data'] === ['configured' => 8, 'limit' => null, 'configurable' => null], 'an enterprise subscription has no limit: ' . json_encode($json));
     expectError(call('PUT', '/main-extensions/2x1/owner', ['username' => 'bob']), 400, 'bad_request', null, 'invalid extension in the path');
-    expectError(call('PUT', '/main-extensions/201/owner', []), 422, 'validation_error', ['username:required'], 'missing owner');
-    expectError(call('POST', '/main-extensions/orphans/release', ['extensions' => []]), 422, 'validation_error', ['extensions:required'], 'nothing to release');
-    expectError(call('POST', '/main-extensions/orphans/release', ['extensions' => ['20a']]), 422, 'validation_error', ['extensions:invalid_format'], 'invalid extension to release');
+    expectError(call('PUT', '/main-extensions/201/owner', []), 400, 'validation_error', ['username:required'], 'missing owner');
+    expectError(call('POST', '/main-extensions/orphans/release', ['extensions' => []]), 400, 'validation_error', ['extensions:required'], 'nothing to release');
+    expectError(call('POST', '/main-extensions/orphans/release', ['extensions' => ['20a']]), 400, 'validation_error', ['extensions:invalid_format'], 'invalid extension to release');
 };
 
 $tests['voicemail and software devices'] = function () {
@@ -225,9 +225,9 @@ $tests['voicemail and software devices'] = function () {
 };
 
 $tests['bulk settings are validated for every administrator'] = function () {
-    expectError(call('GET', '/main-extensions/bulk-settings'), 422, 'validation_error', ['extensions:required'], 'no extensions');
-    expectError(call('GET', '/main-extensions/bulk-settings?extensions=201,x'), 422, 'validation_error', ['extensions:invalid_format'], 'invalid extensions');
-    expectError(call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ringtime' => '500', 'colour' => 'x', 'displayname' => "a\nb"]]), 422, 'validation_error', ['settings.colour:unknown_field', 'settings.displayname:invalid_format', 'settings.ringtime:out_of_range'], 'invalid settings');
+    expectError(call('GET', '/main-extensions/bulk-settings'), 400, 'validation_error', ['extensions:required'], 'no extensions');
+    expectError(call('GET', '/main-extensions/bulk-settings?extensions=201,x'), 400, 'validation_error', ['extensions:invalid_format'], 'invalid extensions');
+    expectError(call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ringtime' => '500', 'colour' => 'x', 'displayname' => "a\nb"]]), 400, 'validation_error', ['settings.colour:unknown_field', 'settings.displayname:invalid_format', 'settings.ringtime:out_of_range'], 'invalid settings');
     $case = ['returns' => ['Core' => ['getAllUsers' => [['extension' => '201']]], 'astman' => ['connected' => true]], 'rows' => [['/./', []]]];
     [$status, $json, $effects] = call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ringtime' => '25']], $case, USERER);
     check($status === 200 && applied($effects), 'valid settings must be applied: ' . json_encode($json));
@@ -242,9 +242,9 @@ $tests['groups and their members'] = function () use ($groups) {
     $listed = ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups]]];
     [$status, $json] = call('GET', '/groups', null, $listed, PHONER);
     check($status === 200 && $json['data']['groups'] === [['id' => 1, 'name' => 'Support'], ['id' => 3, 'name' => 'Sales']], 'unexpected groups: ' . json_encode($json));
-    expectError(call('POST', '/groups', ['name' => ' '], $listed), 422, 'validation_error', ['name:required'], 'empty name');
-    expectError(call('POST', '/groups', ['name' => 'sales'], $listed), 422, 'validation_error', ['name:already_exists'], 'name in use');
-    expectError(call('POST', '/groups', ['name' => 'a,b'], $listed), 422, 'validation_error', ['name:invalid_format'], 'comma');
+    expectError(call('POST', '/groups', ['name' => ' '], $listed), 400, 'validation_error', ['name:required'], 'empty name');
+    expectError(call('POST', '/groups', ['name' => 'sales'], $listed), 400, 'validation_error', ['name:already_exists'], 'name in use');
+    expectError(call('POST', '/groups', ['name' => 'a,b'], $listed), 400, 'validation_error', ['name:invalid_format'], 'comma');
     [$status, $json] = call('POST', '/groups', ['name' => 'Sales'], $listed);
     check($json['message'] === 'A group with this name already exists', 'the library sentence must be kept as the message: ' . $json['message']);
     [$status, $json, $effects] = call('POST', '/groups', ['name' => ' Night '], ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/presence_panel/', [['id' => 2]]], ['/SELECT id FROM rest_cti_permissions WHERE name = \?/', [['id' => 40]]], ['/SELECT id FROM rest_cti_groups WHERE name = \?/', fn($sql, $params) => count(Recorder::$log) > 5 ? [['id' => 9]] : []]]]);
@@ -253,28 +253,28 @@ $tests['groups and their members'] = function () use ($groups) {
     expectError(call('GET', '/groups/x/members', null, $listed), 400, 'bad_request', null, 'invalid group id');
     [$status, $json] = call('GET', '/groups/3/members', null, ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/WHERE rest_cti_users_groups.group_id = \?/', [['user_id' => '5', 'name' => 'Sales'], ['user_id' => '6', 'name' => 'Sales']]]]]);
     check($status === 200 && $json['data'] === ['user_ids' => [5, 6]], 'unexpected members: ' . json_encode($json));
-    expectError(call('PUT', '/groups/3/members', ['user_ids' => [5, 'x']], $listed), 422, 'validation_error', ['user_ids:invalid_format'], 'invalid member');
+    expectError(call('PUT', '/groups/3/members', ['user_ids' => [5, 'x']], $listed), 400, 'validation_error', ['user_ids:invalid_format'], 'invalid member');
     [$status, $json, $effects] = call('PUT', '/groups/3/members', ['user_ids' => [5, 6, 5]], $listed);
     check($status === 200 && $json['data'] === ['user_ids' => [5, 6]] && wrote($effects, '/DELETE FROM rest_cti_users_groups WHERE group_id = \?/') && applied($effects), 'the members must be replaced: ' . json_encode($json));
     expectError(call('DELETE', '/groups/9', null, ['rows' => [['/SELECT name FROM rest_cti_groups WHERE id = \?/', []]]]), 404, 'not_found', null, 'delete missing group');
     $named = ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/SELECT `id` FROM `userman_users`/', [['id' => 5]]]]];
-    expectError(call('PUT', '/users/alice/groups', ['group_ids' => [1, 9]], $named), 422, 'validation_error', ['group_ids:not_found'], 'unknown group');
+    expectError(call('PUT', '/users/alice/groups', ['group_ids' => [1, 9]], $named), 400, 'validation_error', ['group_ids:not_found'], 'unknown group');
     [$status, $json, $effects] = call('PUT', '/users/alice/groups', ['group_ids' => [1, 3]], $named);
     check($status === 200 && wrote($effects, '/DELETE FROM rest_cti_users_groups WHERE user_id = \?/') && applied($effects), 'the groups of the user must be replaced: ' . json_encode($json));
 };
 
 $tests['profiles'] = function () {
-    expectError(call('POST', '/profiles', ['name' => ' ']), 422, 'validation_error', ['name:invalid'], 'empty profile name');
+    expectError(call('POST', '/profiles', ['name' => ' ']), 400, 'validation_error', ['name:invalid'], 'empty profile name');
     expectError(call('POST', '/profiles', ['name' => 'Base'], ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles`/', [['count' => 1]]]]]), 409, 'conflict', null, 'profile name in use');
-    expectError(call('POST', '/profiles', ['name' => 'Base', 'colour' => 1]), 422, 'validation_error', ['colour:unknown_field'], 'unknown profile field');
+    expectError(call('POST', '/profiles', ['name' => 'Base', 'colour' => 1]), 400, 'validation_error', ['colour:unknown_field'], 'unknown profile field');
     [$status, $json] = call('POST', '/profiles', ['name' => 'Night'], ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles`/', [['count' => 0]]], ['/LAST_INSERT_ID/', [['id' => 12]]], ['/rest_cti_macro_permissions`$/', [['id' => 1, 'name' => 'settings']]]]], USERER);
     check($status === 201 && $json['data'] === ['id' => 12], 'the profile must be created: ' . json_encode($json));
     expectError(call('PUT', '/profiles/7', ['name' => 'Other']), 404, 'not_found', null, 'missing profile');
     expectError(call('DELETE', '/profiles/99', null, ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles` WHERE `id`/', [['count' => 0]]]]]), 404, 'not_found', null, 'delete missing profile');
     expectError(call('GET', '/profiles/0'), 400, 'bad_request', null, 'invalid profile id');
     $named = ['rows' => [['/SELECT `id` FROM `userman_users`/', [['id' => 5]]], ['/SELECT COUNT\(\*\) FROM `rest_cti_profiles` WHERE `id`/', [['count' => 0]]]]];
-    expectError(call('PUT', '/users/alice/profile', ['profile_id' => 4], $named), 422, 'validation_error', ['profile_id:not_found'], 'unknown profile');
-    expectError(call('PUT', '/users/alice/profile', ['profile_id' => '4'], $named), 422, 'validation_error', ['profile_id:invalid_format'], 'profile id type');
+    expectError(call('PUT', '/users/alice/profile', ['profile_id' => 4], $named), 400, 'validation_error', ['profile_id:not_found'], 'unknown profile');
+    expectError(call('PUT', '/users/alice/profile', ['profile_id' => '4'], $named), 400, 'validation_error', ['profile_id:invalid_format'], 'profile id type');
 };
 
 $tests['the user domain is reported without credentials'] = function () {

@@ -2,7 +2,16 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, type MockApi, mockPermissions, test } from '../fixtures/mockApi'
+import {
+  expect,
+  type MockApi,
+  type MockResponse,
+  mockPermissions,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
 const FIELDS = [
@@ -50,11 +59,52 @@ const GROUPS = [
 ]
 
 const USERS = [
-  { username: 'mrossi', displayname: 'Mario Rossi', default_extension: '201' },
-  { username: 'lbianchi', displayname: 'Laura Bianchi', default_extension: '202' },
-  { username: 'mneri', displayname: 'Marco Neri', default_extension: '210' },
-  { username: 'noext', displayname: 'No Extension', default_extension: 'none' },
-]
+  { id: 11, username: 'mrossi', display_name: 'Mario Rossi', main_extension: '201' },
+  { id: 12, username: 'lbianchi', display_name: 'Laura Bianchi', main_extension: '202' },
+  { id: 13, username: 'mneri', display_name: 'Marco Neri', main_extension: '210' },
+  { id: 14, username: 'noext', display_name: 'No Extension', main_extension: null },
+].map((user) => ({ ...user, email: '', profile_id: null, devices: [] }))
+
+const SOURCES = `${REST_V2}/phonebook-sources`
+const SOURCE = `${REST_V2}/phonebook-sources/:id`
+const SOURCE_TEST = `${REST_V2}/phonebook-sources/test`
+const SOURCE_SYNC = `${REST_V2}/phonebook-sources/:id/sync`
+const SYNC_STATUS = `${REST_V2}/phonebook-sources/sync-status`
+const UPLOADS = `${REST_V2}/phonebook-uploads`
+const UPLOAD = `${REST_V2}/phonebook-uploads/:name`
+const IMPORTS = `${REST_V2}/phonebook-imports`
+
+const sourceList = (sources: Record<string, Record<string, unknown>>) =>
+  v2({ phonebook_sources: Object.entries(sources).map(([id, source]) => ({ id, ...source })) })
+
+type TestAnswer =
+  | Record<string, unknown>[]
+  | { rows: Record<string, unknown>[]; total: number; columns?: string[] }
+  | { status: false; error?: unknown }
+
+const testResult = (answer: TestAnswer): MockResponse => {
+  if (Array.isArray(answer)) {
+    return v2({ result: { success: true, rows: answer, total: null, columns: [], error: null } })
+  }
+  if ('status' in answer) {
+    return v2({
+      result: { success: false, rows: [], total: null, columns: [], error: answer.error ?? null },
+    })
+  }
+  return v2({
+    result: {
+      success: true,
+      rows: answer.rows,
+      total: answer.total,
+      columns: answer.columns ?? [],
+      error: null,
+    },
+  })
+}
+
+const uploaded = (uri: string) => v2({ name: uri.split('/').pop(), uri }, 201)
+
+const SYNC_FAILED = v2Error(502, 'sync_failed', [], 'the phonebook synchronization failed')
 
 const UPLOADED = 'file:///var/lib/nethvoice/phonebook/uploads/abc123.csv'
 
@@ -274,12 +324,12 @@ const mockPhonebook = (mockApi: MockApi): MockState => {
   }
 
   mockApi
-    .on('GET', '/freepbx/rest/phonebook/config', () => ({ json: state.sources }))
-    .on('GET', '/freepbx/rest/phonebook/fields', { json: FIELDS })
-    .on('GET', '/freepbx/rest/phonebook/status', () => ({ json: state.statuses }))
-    .on('GET', '/freepbx/rest/phonebook/imports', () => ({ json: state.imports }))
-    .on('GET', '/freepbx/rest/cti/groups', { json: GROUPS })
-    .on('GET', '/freepbx/rest/users/false', { json: USERS })
+    .on('GET', SOURCES, () => sourceList(state.sources))
+    .on('GET', `${REST_V2}/phonebook-fields`, v2({ fields: FIELDS }))
+    .on('GET', SYNC_STATUS, () => v2({ statuses: state.statuses }))
+    .on('GET', IMPORTS, () => v2({ imports: state.imports }))
+    .on('GET', `${REST_V2}/groups`, v2({ groups: GROUPS }))
+    .on('GET', `${REST_V2}/users`, v2({ users: USERS }))
   return state
 }
 
@@ -420,8 +470,8 @@ test.describe('integrations: phonebook', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
 
-    mockApi.on('GET', '/freepbx/rest/phonebook/config', () =>
-      failing ? { status: 500 } : { json: state.sources },
+    mockApi.on('GET', SOURCES, () =>
+      failing ? v2Error(500, 'internal_error') : sourceList(state.sources),
     )
 
     await page.goto('./integrations/phonebook')
@@ -443,15 +493,15 @@ test.describe('integrations: phonebook', () => {
     })
 
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 1248 } })
-      .on('POST', '/freepbx/rest/phonebook/config', (request) => {
+      .on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 1248 }))
+      .on('POST', SOURCES, (request) => {
         state.sources = {
           ...state.sources,
           custom_6: { ...(request.body as Record<string, unknown>), has_password: true },
         }
-        return { json: { id: 'custom_6' } }
+        return v2({ id: 'custom_6' }, 201)
       })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', async () => {
+      .on('POST', SOURCE_SYNC, async () => {
         await syncGate
         state.statuses = [
           ...state.statuses,
@@ -464,7 +514,7 @@ test.describe('integrations: phonebook', () => {
             message: null,
           },
         ]
-        return { json: { status: true } }
+        return v2()
       })
 
     await page.goto('./integrations/phonebook')
@@ -490,13 +540,13 @@ test.describe('integrations: phonebook', () => {
       drawer(page).getByText('Replace [table] with the name of the table', { exact: true }),
     ).toBeVisible()
     await expect(field(page, 'Name')).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(0)
 
     await fillDatabaseStep(page)
     await button(page, 'Next').click()
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
       dbtype: 'mysql',
       host: 'crm-db.example.com',
       port: '3306',
@@ -550,7 +600,7 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Create').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCES)[0].body).toEqual({
       dbtype: 'mysql',
       host: 'crm-db.example.com',
       port: '3306',
@@ -576,9 +626,9 @@ test.describe('integrations: phonebook', () => {
       toasts(page).getByText('Phonebook source Customers has been created'),
     ).toBeVisible()
     await expect(syncing(page, 'Customers')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/syncnow/:id')[0]).toMatchObject({
-      path: '/freepbx/rest/phonebook/syncnow/custom_6',
-      body: { force: true },
+    expect(mockApi.callsTo('POST', SOURCE_SYNC)[0]).toMatchObject({
+      path: `${SOURCES}/custom_6/sync`,
+      body: null,
     })
 
     releaseSync()
@@ -590,7 +640,7 @@ test.describe('integrations: phonebook', () => {
     page,
     mockApi,
   }) => {
-    let failure: Record<string, unknown> = {
+    let failure: TestAnswer = {
       status: false,
       error: {
         kind: 'connection',
@@ -598,7 +648,7 @@ test.describe('integrations: phonebook', () => {
       },
     }
 
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', () => ({ json: failure }))
+    mockApi.on('POST', SOURCE_TEST, () => testResult(failure))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -654,9 +704,7 @@ test.describe('integrations: phonebook', () => {
   }) => {
     let rows: Record<string, string>[] = []
 
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', () => ({
-      json: { rows, total: rows.length },
-    }))
+    mockApi.on('POST', SOURCE_TEST, () => testResult({ rows, total: rows.length }))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -675,11 +723,11 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Next').click()
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
     await expect(drawer(page).getByText('Cannot read the columns')).toHaveCount(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SOURCES)).toHaveLength(0)
   })
 
   test('refuses a source name longer than 255 characters', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 3 } })
+    mockApi.on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 3 }))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -688,14 +736,14 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page).getByText('Use at most 255 characters')).toBeVisible()
     await expect(field(page, 'Name')).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(0)
   })
 
   test('validates the name, the port, the query and the MS SQL Server address', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 3 } })
+    mockApi.on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 3 }))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -730,7 +778,7 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Next').click()
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')[0].body).toMatchObject({
+    expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toMatchObject({
       dbtype: 'mssql',
       host: 'erp-db.example.com',
       port: '1433',
@@ -740,17 +788,19 @@ test.describe('integrations: phonebook', () => {
 
   test('creates a CSV source downloaded from a URL', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: {
+      .on(
+        'POST',
+        SOURCE_TEST,
+        testResult({
           rows: [
             { Name: 'Anna Miller', Phone: '300', Owner: 'x' },
             { Name: 'Grace Lee', Phone: '', Owner: '' },
           ],
           total: 2,
-        },
-      })
-      .on('POST', '/freepbx/rest/phonebook/config', { json: { id: 'custom_6' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
+        }),
+      )
+      .on('POST', SOURCES, v2({ id: 'custom_6' }, 201))
+      .on('POST', SOURCE_SYNC, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -772,7 +822,7 @@ test.describe('integrations: phonebook', () => {
     await expect(
       drawer(page).getByText('Enter a URL starting with http:// or https://, without spaces'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(0)
 
     await field(page, 'URL').fill('https://intranet.example.com/contacts.csv')
     await button(page, 'Next').click()
@@ -787,12 +837,12 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Create').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
       dbtype: 'csv',
       url: 'https://intranet.example.com/contacts.csv',
       with_total: true,
     })
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCES)[0].body).toEqual({
       dbtype: 'csv',
       url: 'https://intranet.example.com/contacts.csv',
       mapping: { Name: 'name', Phone: 'workphone' },
@@ -807,16 +857,18 @@ test.describe('integrations: phonebook', () => {
     mockApi,
   }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: [
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on(
+        'POST',
+        SOURCE_TEST,
+        testResult([
           { Name: 'Anna Miller', Company: 'Example Ltd', Phone: '300', Birthday: '' },
           { Name: 'Christopher Davis', Company: '', Phone: '301', Birthday: '' },
           { Name: '', Company: 'Nameless Inc', Phone: '302', Birthday: '' },
-        ],
-      })
-      .on('POST', '/freepbx/rest/phonebook/config', { json: { id: 'custom_6' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
+        ]),
+      )
+      .on('POST', SOURCES, v2({ id: 'custom_6' }, 201))
+      .on('POST', SOURCE_SYNC, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -848,8 +900,8 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Next').click()
 
     await expect(drawer(page).getByText('First 3 of 5 rows.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/uploadfile')).toHaveLength(1)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', UPLOADS)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
       dbtype: 'csv',
       url: UPLOADED,
       with_total: true,
@@ -860,19 +912,19 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Create').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')[0].body).toMatchObject({
+    expect(mockApi.callsTo('POST', SOURCES)[0].body).toMatchObject({
       dbtype: 'csv',
       url: UPLOADED,
       mapping: { Name: 'name', Company: 'company', Phone: 'workphone' },
     })
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name')).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', UPLOAD)).toHaveLength(0)
   })
 
   test('deletes the uploaded file of a source that is not created', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 3 } })
-      .on('DELETE', '/freepbx/rest/phonebook/uploadfile/:name', { json: { status: true } })
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 3 }))
+      .on('DELETE', UPLOAD, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -892,11 +944,9 @@ test.describe('integrations: phonebook', () => {
     await page.getByRole('button', { name: 'Discard changes' }).click()
 
     await expect(page.getByRole('button', { name: 'Discard changes' })).toHaveCount(0)
-    await expect
-      .poll(() => mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name').length)
-      .toBe(1)
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name')[0].path).toBe(
-      '/freepbx/rest/phonebook/uploadfile/abc123.csv',
+    await expect.poll(() => mockApi.callsTo('DELETE', UPLOAD).length).toBe(1)
+    expect(mockApi.callsTo('DELETE', UPLOAD)[0].path).toBe(
+      `${REST_V2}/phonebook-uploads/abc123.csv`,
     )
   })
 
@@ -912,28 +962,26 @@ test.describe('integrations: phonebook', () => {
     let uploads = 0
 
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', async () => {
+      .on('POST', UPLOADS, async () => {
         uploads++
 
         if (uploads === 1) {
           await uploadGate
-          return { json: { status: true, uri: firstUpload } }
+          return uploaded(firstUpload)
         }
-        return { json: { status: true, uri: UPLOADED } }
+        return uploaded(UPLOADED)
       })
-      .on('POST', '/freepbx/rest/phonebook/test', (request) =>
+      .on('POST', SOURCE_TEST, (request) =>
         (request.body as { url: string }).url === firstUpload
-          ? { json: { rows: [{ Supplier: 'Old Supplier' }], total: 1 } }
-          : {
-              json: {
-                rows: [{ Name: 'Anna Miller', Company: 'Example Ltd', Phone: '300', Birthday: '' }],
-                total: 5,
-              },
-            },
+          ? testResult({ rows: [{ Supplier: 'Old Supplier' }], total: 1 })
+          : testResult({
+              rows: [{ Name: 'Anna Miller', Company: 'Example Ltd', Phone: '300', Birthday: '' }],
+              total: 5,
+            }),
       )
-      .on('POST', '/freepbx/rest/phonebook/config', { json: { id: 'custom_6' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
-      .on('DELETE', '/freepbx/rest/phonebook/uploadfile/:name', { json: { status: true } })
+      .on('POST', SOURCES, v2({ id: 'custom_6' }, 201))
+      .on('POST', SOURCE_SYNC, v2())
+      .on('DELETE', UPLOAD, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -957,7 +1005,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page).getByText('Step 1/3')).toBeVisible()
     await expect(button(page, 'Next')).toBeEnabled()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(0)
     await button(page, 'Next').click()
 
     await expect(drawer(page).getByText('First 1 of 5 rows.')).toBeVisible()
@@ -969,7 +1017,7 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Create').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')[0].body).toMatchObject({
+    expect(mockApi.callsTo('POST', SOURCES)[0].body).toMatchObject({
       dbtype: 'csv',
       url: UPLOADED,
     })
@@ -977,11 +1025,11 @@ test.describe('integrations: phonebook', () => {
 
   test('deletes the uploaded file of a source closed in any way', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 3 } })
-      .on('DELETE', '/freepbx/rest/phonebook/uploadfile/:name', { json: { status: true } })
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 3 }))
+      .on('DELETE', UPLOAD, v2())
       .allowUnmockedCalls()
-    const deletes = () => mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name')
+    const deletes = () => mockApi.callsTo('DELETE', UPLOAD)
     const uploadAndRead = async () => {
       await page.getByRole('button', { name: 'Create phonebook source' }).click()
       await field(page, 'Name').fill('Resellers')
@@ -1009,13 +1057,15 @@ test.describe('integrations: phonebook', () => {
     await page.goBack()
     await expect(page).toHaveURL(/\/integrations\/video-sources$/)
     await expect.poll(() => deletes().length).toBe(2)
-    expect(deletes()[1].path).toBe('/freepbx/rest/phonebook/uploadfile/abc123.csv')
+    expect(deletes()[1].path).toBe(`${REST_V2}/phonebook-uploads/abc123.csv`)
   })
 
   test('creates an Infinity Zucchetti source with the fixed mapping', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: {
+      .on(
+        'POST',
+        SOURCE_TEST,
+        testResult({
           rows: [
             {
               name: 'Francesca Leone',
@@ -1035,10 +1085,10 @@ test.describe('integrations: phonebook', () => {
             },
           ],
           total: 57,
-        },
-      })
-      .on('POST', '/freepbx/rest/phonebook/config', { json: { id: 'custom_6' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
+        }),
+      )
+      .on('POST', SOURCES, v2({ id: 'custom_6' }, 201))
+      .on('POST', SOURCE_SYNC, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -1078,7 +1128,7 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Create').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCES)[0].body).toEqual({
       dbtype: 'infinity',
       url: 'https://example.infinity.zucchetti.com',
       username: 'nethvoice',
@@ -1090,7 +1140,7 @@ test.describe('integrations: phonebook', () => {
   })
 
   test('warns without blocking when no column holds the names', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 3 } })
+    mockApi.on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 3 }))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Create phonebook source' }).click()
@@ -1114,26 +1164,24 @@ test.describe('integrations: phonebook', () => {
     await expect(drawer(page).getByText('Step 1/3')).toBeVisible()
     await button(page, 'Next').click()
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(1)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(1)
   })
 
   test('edits a source in sections and keeps the stored password', async ({ page, mockApi }) => {
-    mockApi
-      .on('POST', '/freepbx/rest/phonebook/config/:id', { json: { id: 'custom_2' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', () => {
-        state.statuses = state.statuses.map((status) =>
-          status.id === 'custom_2'
-            ? {
-                ...status,
-                status: 'ok',
-                started_at: `${TODAY}T11:40:00Z`,
-                finished_at: `${TODAY}T11:40:00Z`,
-                message: null,
-              }
-            : status,
-        )
-        return { json: { status: true } }
-      })
+    mockApi.on('PUT', SOURCE, v2({ id: 'custom_2' })).on('POST', SOURCE_SYNC, () => {
+      state.statuses = state.statuses.map((status) =>
+        status.id === 'custom_2'
+          ? {
+              ...status,
+              status: 'ok',
+              started_at: `${TODAY}T11:40:00Z`,
+              finished_at: `${TODAY}T11:40:00Z`,
+              message: null,
+            }
+          : status,
+      )
+      return v2()
+    })
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Edit ERP suppliers' }).click()
@@ -1168,9 +1216,9 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Save').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
-    const calls = mockApi.callsTo('POST', '/freepbx/rest/phonebook/config/:id')
-    expect(calls[0].path).toBe('/freepbx/rest/phonebook/config/custom_2')
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(0)
+    const calls = mockApi.callsTo('PUT', SOURCE)
+    expect(calls[0].path).toBe(`${SOURCES}/custom_2`)
     expect(calls[0].body).toEqual({
       dbtype: 'mssql',
       host: '192.168.5.12',
@@ -1188,20 +1236,18 @@ test.describe('integrations: phonebook', () => {
     await expect(
       toasts(page).getByText('Phonebook source ERP vendors has been updated'),
     ).toBeVisible()
-    await expect
-      .poll(() => mockApi.callsTo('POST', '/freepbx/rest/phonebook/syncnow/:id').length)
-      .toBe(1)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/syncnow/:id')[0]).toMatchObject({
-      path: '/freepbx/rest/phonebook/syncnow/custom_2',
-      body: { force: true },
+    await expect.poll(() => mockApi.callsTo('POST', SOURCE_SYNC).length).toBe(1)
+    expect(mockApi.callsTo('POST', SOURCE_SYNC)[0]).toMatchObject({
+      path: `${SOURCES}/custom_2/sync`,
+      body: null,
     })
     await expect(sourceRow(page, 'ERP suppliers')).toContainText('Today at 11:40 AM')
   })
 
   test('shows the preview of an edited source and its read errors', async ({ page, mockApi }) => {
-    let response: unknown = { rows: DB_ROWS, total: 1248 }
+    let response: TestAnswer = { rows: DB_ROWS, total: 1248 }
 
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', () => ({ json: response }))
+    mockApi.on('POST', SOURCE_TEST, () => testResult(response))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Edit CRM contacts' }).click()
@@ -1209,7 +1255,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page).getByRole('grid', { name: 'Preview' })).toContainText('Laura Bianchi')
     await expect(drawer(page).getByText('First 3 of 1,248 rows.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
       dbtype: 'mysql',
       host: 'crm-db.example.com',
       port: '3306',
@@ -1238,11 +1284,16 @@ test.describe('integrations: phonebook', () => {
     mockApi,
   }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: { rows: [{ contact_name: 'Mario Rossi', phone: '300', mobile: '333' }], total: 1 },
-      })
-      .on('POST', '/freepbx/rest/phonebook/config/:id', { json: { id: 'custom_1' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
+      .on(
+        'POST',
+        SOURCE_TEST,
+        testResult({
+          rows: [{ contact_name: 'Mario Rossi', phone: '300', mobile: '333' }],
+          total: 1,
+        }),
+      )
+      .on('PUT', SOURCE, v2({ id: 'custom_1' }))
+      .on('POST', SOURCE_SYNC, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Edit CRM contacts' }).click()
@@ -1251,14 +1302,14 @@ test.describe('integrations: phonebook', () => {
 
     await expect(combobox(page, 'mobile')).toHaveValue('Not imported')
     await expect(combobox(page, 'mobile')).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SOURCE)).toHaveLength(0)
 
     await choose(page, 'mobile', 'Mobile phone')
     await button(page, 'Save').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(1)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config/:id')[0].body).toMatchObject({
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', SOURCE)[0].body).toMatchObject({
       query: 'SELECT contact_name, phone, mobile FROM contacts',
       mapping: { contact_name: 'name', phone: 'workphone', mobile: 'cellphone' },
     })
@@ -1279,7 +1330,7 @@ test.describe('integrations: phonebook', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS, total: 3 } })
+    mockApi.on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS, total: 3 }))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Edit CRM contacts' }).click()
@@ -1297,7 +1348,7 @@ test.describe('integrations: phonebook', () => {
       releaseSync = resolve
     })
 
-    mockApi.on('POST', '/freepbx/rest/phonebook/syncnow/:id', async () => {
+    mockApi.on('POST', SOURCE_SYNC, async () => {
       await syncGate
       state.statuses = state.statuses.map((status) =>
         status.id === 'custom_1'
@@ -1310,7 +1361,7 @@ test.describe('integrations: phonebook', () => {
             }
           : status,
       )
-      return { status: 500, json: { status: false } }
+      return SYNC_FAILED
     })
 
     await page.goto('./integrations/phonebook')
@@ -1336,13 +1387,13 @@ test.describe('integrations: phonebook', () => {
   })
 
   test('syncs a source with automatic sync disabled', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/syncnow/:id', () => {
+    mockApi.on('POST', SOURCE_SYNC, () => {
       state.statuses = state.statuses.map((status) =>
         status.id === 'custom_3'
           ? { ...status, started_at: `${TODAY}T11:30:00Z`, finished_at: `${TODAY}T11:30:00Z` }
           : status,
       )
-      return { json: { status: true } }
+      return v2()
     })
 
     await page.goto('./integrations/phonebook')
@@ -1351,37 +1402,34 @@ test.describe('integrations: phonebook', () => {
     await page.getByRole('menuitem', { name: 'Sync now' }).click()
 
     await expect(sourceRow(page, 'Partners')).toContainText('Today at 11:30 AM')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/syncnow/:id')[0]).toMatchObject({
-      path: '/freepbx/rest/phonebook/syncnow/custom_3',
-      body: { force: true },
+    expect(mockApi.callsTo('POST', SOURCE_SYNC)[0]).toMatchObject({
+      path: `${SOURCES}/custom_3/sync`,
+      body: null,
     })
   })
 
   test('reports a sync that cannot start', async ({ page, mockApi }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/syncnow/:id', {
-      status: 400,
-      json: { status: 'Invalid source id' },
-    })
+    mockApi.on('POST', SOURCE_SYNC, v2Error(400, 'bad_request', [], 'invalid id'))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Open the menu of HR directory' }).click()
     await page.getByRole('menuitem', { name: 'Sync now' }).click()
 
     await expect(toasts(page).getByText('Cannot sync phonebook source')).toBeVisible()
-    await expect(toasts(page).getByText('Invalid source id')).toBeVisible()
+    await expect(toasts(page).getByText('invalid id')).toBeVisible()
   })
 
   test('reports a failed sync that left no status and a source removed meanwhile', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/syncnow/:id', (request) => {
-      if (request.path.endsWith('/custom_4')) {
+    mockApi.on('POST', SOURCE_SYNC, (request) => {
+      if (request.path.endsWith('/custom_4/sync')) {
         state.sources = Object.fromEntries(
           Object.entries(state.sources).filter(([id]) => id !== 'custom_4'),
         )
       }
-      return { status: 500, json: { status: false } }
+      return SYNC_FAILED
     })
 
     await page.goto('./integrations/phonebook')
@@ -1408,9 +1456,9 @@ test.describe('integrations: phonebook', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', '/freepbx/rest/phonebook/syncnow/:id', () => {
-      mockApi.on('GET', '/freepbx/rest/phonebook/status', { status: 500, json: { status: false } })
-      return { json: { status: true } }
+    mockApi.on('POST', SOURCE_SYNC, () => {
+      mockApi.on('GET', SYNC_STATUS, v2Error(500, 'internal_error'))
+      return v2()
     })
 
     await page.goto('./integrations/phonebook')
@@ -1495,9 +1543,9 @@ test.describe('integrations: phonebook', () => {
 
     await page.getByRole('link', { name: 'Video sources' }).click()
     await expect(page).toHaveURL(/\/integrations\/video-sources$/)
-    const calls = mockApi.callsTo('GET', '/freepbx/rest/phonebook/status').length
+    const calls = mockApi.callsTo('GET', SYNC_STATUS).length
     await page.clock.runFor(180_000)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/phonebook/status')).toHaveLength(calls)
+    expect(mockApi.callsTo('GET', SYNC_STATUS)).toHaveLength(calls)
   })
 
   test('shows the cause of a failed sync in a tooltip', async ({ page }) => {
@@ -1550,17 +1598,17 @@ test.describe('integrations: phonebook', () => {
     })
 
     mockApi
-      .on('GET', '/freepbx/rest/phonebook/config', async () => {
+      .on('GET', SOURCES, async () => {
         refreshes += 1
 
         if (refreshes > 1) {
           await gate
         }
-        return { json: state.sources }
+        return sourceList(state.sources)
       })
-      .on('DELETE', '/freepbx/rest/phonebook/config/:id', () => {
+      .on('DELETE', SOURCE, () => {
         delete state.sources.custom_3
-        return { status: 200 }
+        return v2()
       })
 
     await page.goto('./integrations/phonebook')
@@ -1580,7 +1628,7 @@ test.describe('integrations: phonebook', () => {
   })
 
   test('warns when the owners of the imports cannot be retrieved', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/users/false', { status: 500 })
+    mockApi.on('GET', `${REST_V2}/users`, v2Error(500, 'internal_error'))
 
     await page.goto('./integrations/phonebook')
 
@@ -1591,9 +1639,9 @@ test.describe('integrations: phonebook', () => {
   })
 
   test('deletes a source', async ({ page, mockApi }) => {
-    mockApi.on('DELETE', '/freepbx/rest/phonebook/config/:id', () => {
+    mockApi.on('DELETE', SOURCE, () => {
       delete state.sources.custom_3
-      return { status: 200 }
+      return v2()
     })
 
     await page.goto('./integrations/phonebook')
@@ -1609,9 +1657,7 @@ test.describe('integrations: phonebook', () => {
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/config/:id')[0].path).toBe(
-      '/freepbx/rest/phonebook/config/custom_3',
-    )
+    expect(mockApi.callsTo('DELETE', SOURCE)[0].path).toBe(`${SOURCES}/custom_3`)
     await expect(toasts(page).getByText('Phonebook source deleted')).toBeVisible()
     await expect(sourceRow(page, 'Partners')).toHaveCount(0)
   })
@@ -1621,15 +1667,17 @@ test.describe('integrations: phonebook', () => {
     mockApi,
   }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: [
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on(
+        'POST',
+        SOURCE_TEST,
+        testResult([
           { Name: 'Anna Miller', Company: 'Example Ltd', Phone: '300', Birthday: '1990-01-01' },
           { Name: 'Christopher Davis', Company: '', Phone: '301', Birthday: '' },
           { Name: '', Company: 'Nameless Inc', Phone: '302', Birthday: '' },
-        ],
-      })
-      .on('POST', '/freepbx/rest/phonebook/import-cti', () => {
+        ]),
+      )
+      .on('POST', IMPORTS, () => {
         state.imports = [
           {
             id: 4,
@@ -1644,15 +1692,7 @@ test.describe('integrations: phonebook', () => {
           },
           ...state.imports,
         ]
-        return {
-          json: {
-            message: 'phonebook import completed',
-            total_rows: 5,
-            imported_rows: 4,
-            failed_rows: 0,
-            skipped_rows: 1,
-          },
-        }
+        return v2({ import: { total: 5, imported: 4, skipped: 1, failed: 0 } }, 201)
       })
 
     await page.goto('./integrations/phonebook')
@@ -1674,7 +1714,7 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Next').click()
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
       dbtype: 'csv',
       url: UPLOADED,
       cti_import: true,
@@ -1711,10 +1751,10 @@ test.describe('integrations: phonebook', () => {
     await button(page, 'Import').click()
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/import-cti')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', IMPORTS)[0].body).toEqual({
       url: UPLOADED,
       owner: 'mrossi',
-      type: 'public',
+      access: 'public',
       mapping: { Name: 'name', Company: 'company', Phone: 'workphone' },
       filename: 'contacts.csv',
     })
@@ -1731,14 +1771,14 @@ test.describe('integrations: phonebook', () => {
       'Everyone',
     ])
     await expect(first.getByRole('button', { name: '1 row skipped' })).toBeVisible()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name')).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', UPLOAD)).toHaveLength(0)
   })
 
   test('deletes the uploaded file of an import that is cancelled', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', { json: DB_ROWS })
-      .on('DELETE', '/freepbx/rest/phonebook/uploadfile/:name', { json: { status: true } })
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on('POST', SOURCE_TEST, testResult(DB_ROWS))
+      .on('DELETE', UPLOAD, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Import contacts' }).click()
@@ -1755,11 +1795,9 @@ test.describe('integrations: phonebook', () => {
     await page.getByRole('button', { name: 'Discard changes' }).click()
 
     await expect(page.getByRole('button', { name: 'Discard changes' })).toHaveCount(0)
-    await expect
-      .poll(() => mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name').length)
-      .toBe(1)
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name')[0].path).toBe(
-      '/freepbx/rest/phonebook/uploadfile/abc123.csv',
+    await expect.poll(() => mockApi.callsTo('DELETE', UPLOAD).length).toBe(1)
+    expect(mockApi.callsTo('DELETE', UPLOAD)[0].path).toBe(
+      `${REST_V2}/phonebook-uploads/abc123.csv`,
     )
   })
 
@@ -1768,9 +1806,9 @@ test.describe('integrations: phonebook', () => {
     mockApi,
   }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', { json: DB_ROWS })
-      .on('DELETE', '/freepbx/rest/phonebook/uploadfile/:name', { json: { status: true } })
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on('POST', SOURCE_TEST, testResult(DB_ROWS))
+      .on('DELETE', UPLOAD, v2())
       .allowUnmockedCalls()
 
     await page.goto('./integrations/video-sources')
@@ -1788,24 +1826,28 @@ test.describe('integrations: phonebook', () => {
     await page.goBack()
 
     await expect(page).toHaveURL(/\/integrations\/video-sources$/)
-    await expect
-      .poll(() => mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name').length)
-      .toBe(1)
+    await expect.poll(() => mockApi.callsTo('DELETE', UPLOAD).length).toBe(1)
   })
 
   test('explains the errors of a contact import', async ({ page, mockApi }) => {
-    let failure: unknown = {
+    let failure: TestAnswer = {
       status: false,
       error: { kind: 'file', details: 'Invalid byte sequence for encoding "UTF8"' },
     }
 
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', () => ({ json: failure }))
-      .on('POST', '/freepbx/rest/phonebook/import-cti', {
-        status: 400,
-        json: { status: 'None of the selected sharing groups exist' },
-      })
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on('POST', SOURCE_TEST, () => testResult(failure))
+      .on(
+        'POST',
+        IMPORTS,
+        v2Error(
+          400,
+          'validation_error',
+          [{ key: 'access', message: 'not_found' }],
+          'None of the selected sharing groups exist',
+        ),
+      )
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Import contacts' }).click()
@@ -1817,7 +1859,7 @@ test.describe('integrations: phonebook', () => {
       buffer: Buffer.from('PK'),
     })
     await expect(drawer(page).getByText('Choose a .csv or .txt file')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/uploadfile')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', UPLOADS)).toHaveLength(0)
 
     await input.setInputFiles({
       name: 'contacts.xlsx.csv',
@@ -1867,8 +1909,8 @@ test.describe('integrations: phonebook', () => {
     await expect(
       drawer(page).getByText('The selected groups no longer exist. Choose the groups again.'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/import-cti')[0].body).toMatchObject({
-      type: 'group:Sales',
+    expect(mockApi.callsTo('POST', IMPORTS)[0].body).toMatchObject({
+      access: 'group:Sales',
       owner: 'lbianchi',
       mapping: { Company: 'lastname', Phone: 'workphone' },
       filename: 'companies.csv',
@@ -1877,14 +1919,16 @@ test.describe('integrations: phonebook', () => {
 
   test('does not import a file where no row has a name', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: [
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on(
+        'POST',
+        SOURCE_TEST,
+        testResult([
           { Name: '', Phone: '300' },
           { Name: '', Phone: '301' },
-        ],
-      })
-      .on('POST', '/freepbx/rest/phonebook/import-cti', { json: {} })
+        ]),
+      )
+      .on('POST', IMPORTS, v2({ import: { total: 0, imported: 0, skipped: 0, failed: 0 } }, 201))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Import contacts' }).click()
@@ -1911,14 +1955,14 @@ test.describe('integrations: phonebook', () => {
     await expect(drawer(page).getByText('No contacts to import')).toHaveCount(0)
     await button(page, 'Next').click()
     await expect(drawer(page).getByText('Step 3/3')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/import-cti')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', IMPORTS)).toHaveLength(0)
   })
 
   test('does not import a file without contacts', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', { json: { status: true, uri: UPLOADED } })
-      .on('POST', '/freepbx/rest/phonebook/test', { json: [] })
-      .on('DELETE', '/freepbx/rest/phonebook/uploadfile/:name', { json: { status: true } })
+      .on('POST', UPLOADS, uploaded(UPLOADED))
+      .on('POST', SOURCE_TEST, testResult([]))
+      .on('DELETE', UPLOAD, v2())
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Import contacts' }).click()
@@ -1933,9 +1977,7 @@ test.describe('integrations: phonebook', () => {
     ).toBeVisible()
     await button(page, 'Next').click()
     await expect(drawer(page).getByText('Step 1/3')).toBeVisible()
-    await expect
-      .poll(() => mockApi.callsTo('DELETE', '/freepbx/rest/phonebook/uploadfile/:name').length)
-      .toBe(1)
+    await expect.poll(() => mockApi.callsTo('DELETE', UPLOAD).length).toBe(1)
   })
 
   test('shows only the read error of the file chosen last', async ({ page, mockApi }) => {
@@ -1946,18 +1988,21 @@ test.describe('integrations: phonebook', () => {
     let uploads = 0
 
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/uploadfile', async () => {
+      .on('POST', UPLOADS, async () => {
         uploads++
 
         if (uploads === 1) {
           await uploadGate
-          return { status: 400, json: { status: 'File upload error' } }
+          return v2Error(
+            400,
+            'validation_error',
+            [{ key: 'file', message: 'invalid_format' }],
+            'File upload error',
+          )
         }
-        return { json: { status: true, uri: UPLOADED } }
+        return uploaded(UPLOADED)
       })
-      .on('POST', '/freepbx/rest/phonebook/test', {
-        json: [{ Name: 'Anna Miller', Phone: '300' }],
-      })
+      .on('POST', SOURCE_TEST, testResult([{ Name: 'Anna Miller', Phone: '300' }]))
 
     await page.goto('./integrations/phonebook')
     await page.getByRole('button', { name: 'Import contacts' }).click()
@@ -1973,7 +2018,7 @@ test.describe('integrations: phonebook', () => {
       mimeType: 'text/csv',
       buffer: Buffer.from('Name,Phone\nAnna Miller,300\n'),
     })
-    await expect.poll(() => mockApi.callsTo('POST', '/freepbx/rest/phonebook/test').length).toBe(1)
+    await expect.poll(() => mockApi.callsTo('POST', SOURCE_TEST).length).toBe(1)
     releaseUpload()
     await expect.poll(() => uploads).toBe(2)
 
@@ -2009,9 +2054,9 @@ test.describe('integrations: phonebook', () => {
 
   test('creates a source with the keyboard only', async ({ page, mockApi }) => {
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/test', { json: { rows: DB_ROWS.slice(0, 1), total: 1 } })
-      .on('POST', '/freepbx/rest/phonebook/config', { json: { id: 'custom_6' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
+      .on('POST', SOURCE_TEST, testResult({ rows: DB_ROWS.slice(0, 1), total: 1 }))
+      .on('POST', SOURCES, v2({ id: 'custom_6' }, 201))
+      .on('POST', SOURCE_SYNC, v2())
 
     await page.goto('./integrations/phonebook')
     const create = page.getByRole('button', { name: 'Create phonebook source' })
@@ -2056,7 +2101,7 @@ test.describe('integrations: phonebook', () => {
     await page.keyboard.press('Enter')
 
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config')[0].body).toMatchObject({
+    expect(mockApi.callsTo('POST', SOURCES)[0].body).toMatchObject({
       type: 'Keyboard source',
       host: 'crm-db.example.com',
     })
@@ -2128,18 +2173,28 @@ test.describe('integrations: phonebook', () => {
   }) => {
     mockPermissions(mockApi, ['integrations'], 'integrator')
     mockApi
-      .on('POST', '/freepbx/rest/phonebook/test', (request) => {
+      .on('POST', SOURCE_TEST, (request) => {
         const body = request.body as { host?: string; url?: string }
 
         if (body.host === '127.0.0.1') {
-          return { status: 403, json: { message: 'Forbidden: missing permission' } }
+          return v2Error(
+            403,
+            'forbidden',
+            [{ key: 'host', message: 'forbidden' }],
+            'the database of the PBX is reserved to the superadmin',
+          )
         }
         return body.url === 'http://192.168.5.1/contacts.csv'
-          ? { status: 400, json: { status: 'Invalid source URL', field: 'url' } }
-          : { json: { rows: DB_ROWS, total: 3 } }
+          ? v2Error(
+              400,
+              'validation_error',
+              [{ key: 'url', message: 'not_allowed' }],
+              'Invalid source URL',
+            )
+          : testResult({ rows: DB_ROWS, total: 3 })
       })
-      .on('POST', '/freepbx/rest/phonebook/config/:id', { json: { id: 'custom_1' } })
-      .on('POST', '/freepbx/rest/phonebook/syncnow/:id', { json: { status: true } })
+      .on('PUT', SOURCE, v2({ id: 'custom_1' }))
+      .on('POST', SOURCE_SYNC, v2())
 
     await page.goto('./integrations/phonebook')
     await expect(sourcesGrid(page).getByRole('row')).toHaveCount(6)
@@ -2178,14 +2233,14 @@ test.describe('integrations: phonebook', () => {
     ).toBeVisible()
     await button(page, 'Save').click()
     await expect(drawer(page).getByText('Enter the password', { exact: true })).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(2)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(2)
 
     await drawer(page).getByLabel('Password', { exact: true }).fill('crm-secret')
     await button(page, 'Save').click()
     await expect(combobox(page, 'company_name')).toHaveValue('Not imported')
     await button(page, 'Save').click()
     await expect(drawer(page)).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/config/:id')[0].body).toMatchObject({
+    expect(mockApi.callsTo('PUT', SOURCE)[0].body).toMatchObject({
       password: 'crm-secret',
       query: 'SELECT * FROM other',
     })
@@ -2193,7 +2248,7 @@ test.describe('integrations: phonebook', () => {
     await page.getByRole('button', { name: 'Open the menu of CRM contacts' }).click()
     await page.getByRole('menuitem', { name: 'Sync now' }).click()
     await expect(sourceRow(page, 'CRM contacts')).toContainText('Today at 10:00 AM')
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/syncnow/:id')).toHaveLength(2)
+    expect(mockApi.callsTo('POST', SOURCE_SYNC)).toHaveLength(2)
   })
 
   test('shows the sources and the imports to a read-only administrator without write controls', async ({
@@ -2254,6 +2309,6 @@ test.describe('integrations: phonebook', () => {
     await expect(csv.getByText('Upload a file only to replace the current one.')).toHaveCount(0)
     await csv.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(csv).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/phonebook/test')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SOURCE_TEST)).toHaveLength(0)
   })
 })

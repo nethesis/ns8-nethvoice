@@ -4,6 +4,300 @@
  */
 
 export interface paths {
+  '/codecs': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the codecs selectable for a VoIP trunk */
+    get: operations['listCodecs']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/customer-card-templates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the customer card templates */
+    get: operations['listCardTemplates']
+    put?: never
+    /** Create a custom template (superadmin) */
+    post: operations['createCardTemplate']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/customer-card-templates/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Replace the source of a template, built-in ones included (superadmin) */
+    put: operations['updateCardTemplate']
+    post?: never
+    /**
+     * Delete a custom template (superadmin)
+     * @description 409 `template_in_use` when cards use it, 403 `built_in_template` for built-in templates.
+     */
+    delete: operations['deleteCardTemplate']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/customer-card-templates/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Render a template with sample results (superadmin)
+     * @description A template the CTI server cannot render answers 400 with `data.type` template_render_failed and the error in `data.details.error`.
+     */
+    post: operations['previewCardTemplate']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/customer-cards': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the customer cards */
+    get: operations['listCustomerCards']
+    put?: never
+    /**
+     * Create a customer card and its permission for the profiles
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX.
+     */
+    post: operations['createCustomerCard']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/customer-cards/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Delete a customer card and its permission */
+    delete: operations['deleteCustomerCard']
+    options?: never
+    head?: never
+    /**
+     * Change a customer card
+     * @description A new name also changes the name shown by the permission of the card. Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX.
+     */
+    patch: operations['updateCustomerCard']
+    trace?: never
+  }
+  '/customer-cards/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Run the query of a card through the CTI server and render it
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. A query the database refuses answers 400 with `data.type` query_failed and the database error in `data.details.error`.
+     */
+    post: operations['previewCustomerCard']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/dashboard/calls': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Calls of today and, with a range, the calls per hour of the period
+     * @description Field code: range out_of_range.
+     */
+    get: operations['getDashboardCalls']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/dashboard/counters': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Count users, trunks, inbound and outbound routes */
+    get: operations['getDashboardCounters']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/dashboard/phones': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Provisioning state of the phones of the inventory
+     * @description Cached for 30 seconds; 500 when Tancredi cannot be read.
+     */
+    get: operations['getDashboardPhones']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/dashboard/system': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Release, uptime, load and memory of the system */
+    get: operations['getDashboardSystem']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/db-connections': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the database connections of the customer cards */
+    get: operations['listDbConnections']
+    put?: never
+    /**
+     * Create a database connection
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. 409 when a connection with the same server, port, user and database exists.
+     */
+    post: operations['createDbConnection']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/db-connections/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Delete a database connection
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX.
+     */
+    delete: operations['deleteDbConnection']
+    options?: never
+    head?: never
+    /**
+     * Change a database connection
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX.
+     */
+    patch: operations['updateDbConnection']
+    trace?: never
+  }
+  '/db-connections/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Check that the CTI server connects to a database
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. 502 when the CTI server is not reachable.
+     */
+    post: operations['testDbConnection']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/db-connections/types': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the database types */
+    get: operations['listDbConnectionTypes']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/destinations': {
     parameters: {
       query?: never
@@ -13,6 +307,122 @@ export interface paths {
     }
     /** Destinations offered for unanswered, busy and unreachable calls */
     get: operations['listDestinations']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/extensions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the extensions with a SIP device and their names */
+    get: operations['listExtensions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/freepbx-session': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Open a FreePBX GUI session for the advanced pages
+     * @description Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI.
+     */
+    put: operations['openFreepbxSession']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/gateway-models': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the gateway models */
+    get: operations['listGatewayModels']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/gateways': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the configured gateways */
+    get: operations['listGateways']
+    put?: never
+    /**
+     * Create a gateway and its trunks
+     * @description The name and the PRI ports come from the model; the ports must match the model. A MAC address already configured is refused (`mac`: `already_exists`), so an existing gateway is never recreated.
+     */
+    post: operations['createGateway']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/gateways/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Change a gateway in place, keeping its trunks
+     * @description The model and the number of ports cannot change. `data.type`: `gateway_not_found` (404).
+     */
+    put: operations['updateGateway']
+    post?: never
+    /** Delete a gateway with its trunks and FXS extensions */
+    delete: operations['deleteGateway']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/gateways/{id}/configuration': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Download the configuration file of a gateway
+     * @description The file holds the secrets of the gateway trunks and FXS ports: the writable trunks section is required, also for this read.
+     */
+    get: operations['getGatewayConfiguration']
     put?: never
     post?: never
     delete?: never
@@ -75,6 +485,44 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/host-networks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the networks of the host */
+    get: operations['listHostNetworks']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/inbound-routes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the inbound routes with the descriptions of the destinations */
+    get: operations['listInboundRoutes']
+    put?: never
+    post?: never
+    /**
+     * Delete the inbound route of a number and caller id
+     * @description The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404).
+     */
+    delete: operations['deleteInboundRoute']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/license/user-limits': {
     parameters: {
       query?: never
@@ -84,6 +532,66 @@ export interface paths {
     }
     /** Users with a main extension and the limit of the subscription */
     get: operations['getUserLimits']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/live/extensions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Live state of the extensions
+     * @description Keyed by extension number; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
+     */
+    get: operations['getLiveExtensions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/live/trunks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Live state of the trunks
+     * @description Keyed by trunk id; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
+     */
+    get: operations['getLiveTrunks']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/live/users': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Presence and endpoints of the users
+     * @description Keyed by username; never secrets or endpoint usernames. 503 when the CTI server is not reachable, 502 when it answers with an error.
+     */
+    get: operations['getLiveUsers']
     put?: never
     post?: never
     delete?: never
@@ -197,6 +705,421 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/outbound-routes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the outbound routes with their trunks, in dialing order */
+    get: operations['listOutboundRoutes']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/outbound-routes/{id}/trunks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Replace the trunks of an outbound route
+     * @description `data.type`: `route_not_found` (404).
+     */
+    put: operations['setOutboundRouteTrunks']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/outbound-routes/defaults': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create the default outbound routes of a country
+     * @description Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. Field codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format`, `not_found`.
+     */
+    post: operations['createDefaultOutboundRoutes']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/outbound-routes/templates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the countries with default outbound routes and the trunks they can use */
+    get: operations['listOutboundRouteTemplates']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/parameterized-urls': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the parameterized URLs */
+    get: operations['listParameterizedUrls']
+    put?: never
+    /**
+     * Create the parameterized URL of a profile
+     * @description 409 when the profile already has one or the name is in use.
+     */
+    post: operations['createParameterizedUrl']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/parameterized-urls/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /** Replace a parameterized URL */
+    put: operations['updateParameterizedUrl']
+    post?: never
+    /** Delete a parameterized URL */
+    delete: operations['deleteParameterizedUrl']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-fields': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the phonebook contact fields */
+    get: operations['listPhonebookFields']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-imports': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** History of the one-shot imports */
+    get: operations['listPhonebookImports']
+    put?: never
+    /**
+     * Import an uploaded CSV once into the CTI phonebook of a user
+     * @description The uploaded file is deleted after a successful import. 400 mapping: name_required when no column is mapped to name, firstname or lastname. A refused file answers 400 `import_failed` with the problems in `data.details.error_messages`, a failure of the middleware 502.
+     */
+    post: operations['importPhonebook']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-sources': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the phonebook sources without passwords and with masked URLs */
+    get: operations['listPhonebookSources']
+    put?: never
+    /**
+     * Create a phonebook source
+     * @description Limited administrators cannot target the database of the PBX (403) or URLs the PBX may not fetch (400, url: not_allowed). 400 access: not_found when a sharing group does not exist.
+     */
+    post: operations['createPhonebookSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-sources/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Replace a phonebook source
+     * @description Limited administrators cannot target the database of the PBX (403) or URLs the PBX may not fetch (400, url: not_allowed). 400 access: not_found when a sharing group does not exist.
+     */
+    put: operations['updatePhonebookSource']
+    post?: never
+    /** Delete a phonebook source with its imported contacts and uploaded file */
+    delete: operations['deletePhonebookSource']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-sources/{id}/sync': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Import the contacts of a source now
+     * @description 502 `sync_failed` when the import fails.
+     */
+    post: operations['syncPhonebookSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-sources/sync-status': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Last synchronization of each phonebook source */
+    get: operations['getPhonebookSyncStatus']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-sources/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Read the first rows of a phonebook source
+     * @description A source that cannot be read answers 200 with success false and the kind of error.
+     */
+    post: operations['testPhonebookSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-uploads': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Upload a CSV file for a phonebook source or import */
+    post: operations['uploadPhonebookFile']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phonebook-uploads/{name}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Delete an uploaded CSV file
+     * @description 409 `file_in_use` while a source uses it.
+     */
+    delete: operations['deletePhonebookUpload']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phones': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Add a phone to the inventory
+     * @description The vendor is read from the MAC address. A phone already in the inventory and not assigned is replaced, as in v1. data.type phone_assigned (409) when the phone is assigned to a user. Field codes: mac required, invalid_format, not_unicast; model required, too_long, invalid_format.
+     */
+    post: operations['addPhone']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phones/{mac}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Remove a phone from the inventory with its extension
+     * @description Removing a phone that is not in the inventory answers 200 (message phone not found), so that the UI can also remove it from Tancredi. data.type extension_not_released (500) when the phone left the inventory but its extension could not be deleted.
+     */
+    delete: operations['deletePhone']
+    options?: never
+    head?: never
+    /**
+     * Change the model or the encryption of a phone
+     * @description At least one field. A null model clears it. data.type phone_not_found (404); phone_not_assigned (409) when the encryption of a phone without extension is changed.
+     */
+    patch: operations['updatePhone']
+    trace?: never
+  }
+  '/phones/{mac}/assignment': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Assign a phone to the main extension of a user
+     * @description Creates the extension of the phone with the default web credentials of the phones and the requested encryption, then releases the extension of the previous user. Assigning the same user again only sets the encryption. data.type phone_not_found (404), phone_defaults_unavailable (503) when Tancredi has no default web password, extension_not_released (500). Field codes: main_extension required, invalid_format, not_found; encrypted required, invalid_format.
+     */
+    put: operations['assignPhone']
+    post?: never
+    /**
+     * Release a phone from its user
+     * @description Deletes the extensions of the phone and keeps it in the inventory; a phone without extension answers 200 (message phone not assigned). data.type phone_not_found (404), extension_not_released (500).
+     */
+    delete: operations['unassignPhone']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phones/{mac}/reconfigure': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Send the reload notify to a phone
+     * @description Asks Asterisk to send the generic reload notify to the extensions of the phone. Body empty or {}. data.type phone_not_found (404), phone_not_assigned (409); 502 when Asterisk refuses.
+     */
+    post: operations['reconfigurePhone']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phones/{mac}/remote-provisioning': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Register a phone to the redirect service of its vendor
+     * @description Sends the first access URL that Tancredi has for the phone to the redirect service; no caller chooses the URL (body empty or {}). data.type phone_not_found (404), provisioning_url_missing (409); 400 field mac vendor_not_supported; 502 when the service refuses; 503 when Tancredi is not reachable.
+     */
+    put: operations['registerPhoneRemoteProvisioning']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/phones/admin-password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Set the web administrator password of every provisioned phone
+     * @description The password is stored for the phones with a MAC address and is never returned. Field codes: password required, too_long, invalid_format.
+     */
+    put: operations['setPhonesAdminPassword']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/profiles': {
     parameters: {
       query?: never
@@ -232,6 +1155,105 @@ export interface paths {
     options?: never
     head?: never
     patch?: never
+    trace?: never
+  }
+  '/providers': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the VoIP providers */
+    get: operations['listProviders']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/recordings': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Upload a wav or mp3 file as a new system recording
+     * @description Superadmin only, from the editable visual plan.
+     */
+    post: operations['uploadRecording']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/settings/language': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Read the default and the available languages of the PBX */
+    get: operations['getPbxLanguage']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/trunks': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the trunks without their secrets */
+    get: operations['listTrunks']
+    put?: never
+    /**
+     * Create a PJSIP trunk of a VoIP provider
+     * @description Every field is validated before the PBX is touched. Field codes: `required`, `invalid_format`, `too_long`, `not_found` (provider), `already_exists` (name).
+     */
+    post: operations['createTrunk']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/trunks/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Delete a trunk
+     * @description `data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway` (403).
+     */
+    delete: operations['deleteTrunk']
+    options?: never
+    head?: never
+    /**
+     * Change the username, secret, number or codecs of a PJSIP trunk
+     * @description An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (403).
+     */
+    patch: operations['updateTrunk']
     trace?: never
   }
   '/user-domain': {
@@ -347,7 +1369,7 @@ export interface paths {
     get?: never
     /**
      * Assign or change the main extension of a user
-     * @description 403 with data.type users_limit when the community user limit is reached, not_instance_user when the account is not a user of this NethVoice; 422 with the key extension when the number is in use.
+     * @description 403 with data.type users_limit when the community user limit is reached, not_instance_user when the account is not a user of this NethVoice; 400 with the key extension when the number is in use.
      */
     put: operations['setUserMainExtension']
     post?: never
@@ -494,6 +1516,196 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/video-sources': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the video sources without their passwords */
+    get: operations['listVideoSources']
+    put?: never
+    /**
+     * Create a video source
+     * @description Field errors use the keys of the body, gates as `gates.N.field`; the message is the reason. Limited administrators cannot use the addresses of the PBX node.
+     */
+    post: operations['createVideoSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/video-sources/{name}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Replace a video source
+     * @description Field errors use the keys of the body, gates as `gates.N.field`; the message is the reason. Limited administrators cannot use the addresses of the PBX node.
+     */
+    put: operations['updateVideoSource']
+    post?: never
+    /** Delete a video source */
+    delete: operations['deleteVideoSource']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/video-sources/door-phones': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** List the provisioned door phones */
+    get: operations['listDoorPhones']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/video-sources/door-phones/{mac}/credentials': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Generate the RTSP credentials of a door phone when missing and return the source prefill
+     * @description The password is never returned: create the source with `door_phone` and an empty `secret`.
+     */
+    post: operations['prepareDoorPhoneCredentials']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/video-sources/gateway': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Network facts to publish a RTSP device to the PBX */
+    get: operations['getVideoGateway']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/video-sources/reachability': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Tell whether the PBX reaches the device of a source URL */
+    post: operations['checkVideoSourceReachability']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/video-sources/test': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Check a video source and return a preview
+     * @description A failed check answers 200 with success false and the reason. Limited administrators are rate limited (429).
+     */
+    post: operations['testVideoSource']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/visual-plan': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Read every call flow object of the visual plan */
+    get: operations['getVisualPlan']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/visual-plan/changes': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create and change call flow objects, then reload the dialplan
+     * @description Superadmin only. Everything is validated before any change; each entry of `data.errors` also has `ref` and `object_type`, and `key` is the field of the object (codes: `required`, `invalid`, `not_found`, `in_use` and the other codes of the visual plan).
+     */
+    post: operations['saveVisualPlan']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/visual-plan/layout': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Replace the canvas layout of an inbound route
+     * @description Superadmin only. An empty `positions` removes the layout.
+     */
+    put: operations['saveVisualPlanLayout']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/voicemails': {
     parameters: {
       query?: never
@@ -579,9 +1791,613 @@ export interface components {
       }
       outbound_routes_permissions?: components['schemas']['V2CtiOutboundRoutePermission'][]
     }
+    V2DashboardCalls: {
+      total: number
+      answered: number
+      missed: number
+      invalid: number
+      /** @description Calls of each hour of today, up to the current hour. */
+      calls_by_hour: number[]
+      /** @enum {string} */
+      range?: '24h' | '7d' | '15d'
+      /** @description Unix time of the oldest call record. */
+      history_start?: number | null
+      series?: {
+        /** @description Unix time of the hour. */
+        time: number
+        /** @description Null before history_start. */
+        calls: number | null
+      }[]
+    }
+    V2DashboardCounters: {
+      users: number
+      trunks: number
+      inbound_routes: number
+      outbound_routes: number
+    }
+    V2DashboardPhones: {
+      provisioned: number
+      pending: number
+      unassigned: number
+      failed: number
+      unknown: number
+      total: number
+    }
+    V2DashboardSystem: {
+      release: string | null
+      uptime_seconds: number
+      load_average: number
+      memory_used_percent: number
+    }
+    V2Gateway: {
+      id: number
+      name: string
+      model_id: number
+      manufacturer: string | null
+      mac: string
+      ip_address: string | null
+      netmask: string | null
+      network_gateway: string | null
+      pbx_address: string | null
+      isdn_ports: {
+        trunk_id: number
+        /** @enum {string} */
+        mode: 'pp' | 'pmp'
+      }[]
+      pri_ports: {
+        trunk_id: number
+      }[]
+      fxo_ports: {
+        trunk_id: number
+        number: string | null
+      }[]
+      fxs_ports: {
+        extension: string | null
+      }[]
+    }
+    V2GatewayCreate: {
+      model_id: number
+      /** @description MAC address, with or without separators. */
+      mac: string
+      /** @description IPv4 address of the gateway. */
+      ip_address: string
+      netmask: string
+      /** @description IPv4 default gateway of the gateway network. */
+      network_gateway: string
+      /** @description Host name or IPv4 address of the PBX. */
+      pbx_address: string
+      isdn_ports?: {
+        /** @enum {string} */
+        mode: 'pp' | 'pmp'
+      }[]
+      fxo_ports?: {
+        /** @description Line number, empty when unknown. */
+        number?: string | null
+      }[]
+      fxs_ports?: {
+        /** @description Main extension of the user of the port. */
+        extension: string
+      }[]
+    }
+    V2GatewayModel: {
+      id: number
+      manufacturer: string
+      model: string
+      description: string | null
+      isdn_ports: number
+      pri_ports: number
+      fxo_ports: number
+      fxs_ports: number
+    }
+    V2GatewayUpdate: {
+      /** @description MAC address, with or without separators. */
+      mac: string
+      /** @description IPv4 address of the gateway. */
+      ip_address: string
+      netmask: string
+      /** @description IPv4 default gateway of the gateway network. */
+      network_gateway: string
+      /** @description Host name or IPv4 address of the PBX. */
+      pbx_address: string
+      isdn_ports?: {
+        /** @enum {string} */
+        mode: 'pp' | 'pmp'
+      }[]
+      fxo_ports?: {
+        /** @description Line number, empty when unknown. */
+        number?: string | null
+      }[]
+      fxs_ports?: {
+        /** @description Main extension of the user of the port. */
+        extension: string
+      }[]
+    }
     V2Group: {
       id: number
       name: string
+    }
+    V2HostNetwork: {
+      network: string | null
+      ip: string | null
+      netmask: string | null
+      gateway: string | null
+    }
+    V2InboundRoute: {
+      /** @description Number, empty for any number. */
+      did: string
+      /** @description Caller id, empty for any caller. */
+      cid: string
+      description: string
+      destination: string
+    }
+    V2IntegrationsCardTemplate: {
+      id: string
+      name: string
+      custom: boolean
+      /** @description EJS source, base64. */
+      html: string
+      color: string | null
+    }
+    V2IntegrationsCounts: {
+      total: number
+      imported: number
+      skipped: number
+      failed: number
+    }
+    V2IntegrationsCustomerCard: {
+      id: number
+      name: string
+      /** @description SQL query, base64. */
+      query: string
+      /** @description Template id: name, with `_custom` for custom templates. */
+      template: string
+      dbconn_id: number | null
+      profiles: number[]
+    }
+    V2IntegrationsCustomerCardInput: {
+      name: string
+      /** @description SQL query, base64; `$NUMBER` is the caller number. */
+      query: string
+      /** @description Id of an existing template. */
+      template: string
+      dbconn_id: number
+      profiles: number[]
+    }
+    V2IntegrationsCustomerCardPatch: {
+      name?: string
+      /** @description SQL query, base64; `$NUMBER` is the caller number. */
+      query?: string
+      /** @description Id of an existing template. */
+      template?: string
+      dbconn_id?: number
+      profiles?: number[]
+    }
+    V2IntegrationsDbConnection: {
+      id: number
+      name: string
+      /** @description One of the ids of GET /db-connections/types. */
+      type: string
+      host: string
+      port: string
+      user: string
+      /** @description A password is stored; it is never returned. */
+      has_password: boolean
+      /** @description Built-in connection to the databases of the PBX. */
+      builtin: boolean
+      /** @description The connection targets the PBX: limited administrators cannot change, delete or use it. */
+      pbx_server: boolean
+    }
+    V2IntegrationsDbConnectionInput: {
+      name: string
+      type: string
+      host: string
+      /** @description 1-65535. */
+      port: string | number
+      user: string
+      /** @description Password, write-only. */
+      pass: string
+    }
+    V2IntegrationsDbConnectionPatch: {
+      name?: string
+      type?: string
+      host?: string
+      /** @description 1-65535. */
+      port?: string | number
+      user?: string
+      /** @description New password; empty or absent keeps the stored one, which is allowed only while type, host and port do not change. */
+      pass?: string
+    }
+    V2IntegrationsDbConnectionTest: {
+      name: string
+      type: string
+      host: string
+      /** @description 1-65535. */
+      port: string | number
+      user?: string
+      /** @description Empty: the stored password of `id`, only for the same type, host and port. */
+      pass?: string
+      /** @description Stored connection whose password is used when `pass` is empty. */
+      id?: number
+    }
+    V2IntegrationsDoorPhone: {
+      mac?: string
+      model?: string
+      model_name?: string
+      extension?: string
+      name?: string
+      ip?: string | null
+      registered?: boolean
+      url?: string
+      user?: string
+      has_secret?: boolean
+      dtmf_code?: string | null
+      dtmf_code_2?: string | null
+      door_gates?: {
+        relay?: number
+        code?: string
+        url?: string
+        user?: string
+      }[]
+      max_gates?: number | null
+      streams?: {
+        main?: string
+        sub?: string
+        main_label?: string
+        sub_label?: string
+      } | null
+      sources?: string[]
+    }
+    V2IntegrationsDoorPhonePrefill: {
+      descr: string
+      exten: string
+      url: string
+      user: string
+      has_secret?: boolean
+      door_phone: string
+      streams?: {
+        main?: string
+        sub?: string
+        main_label?: string
+        sub_label?: string
+      } | null
+      gates: {
+        name?: string
+        type?: string
+        code?: string
+      }[]
+      door_gates?: {
+        relay?: number
+        code?: string
+        url?: string
+        user?: string
+      }[]
+      max_gates?: number | null
+      ip?: string | null
+      registered: boolean
+      credentials_generated: boolean
+    }
+    V2IntegrationsExtension: {
+      extension: string
+      name: string
+    }
+    V2IntegrationsHtml: {
+      /** @description Rendered card, base64. */
+      html: string
+    }
+    V2IntegrationsParameterizedUrl: {
+      id: number
+      profile_id: number
+      url: string
+      only_queues: boolean
+      name: string
+    }
+    V2IntegrationsParameterizedUrlInput: {
+      name: string
+      /** @description http(s) URL with the placeholders $CALLER_NUMBER, $CALLER_NAME, $CALLED, $UNIQUEID. */
+      url: string
+      /** @description A profile has at most one parameterized URL. */
+      profile_id: number
+      only_queues?: boolean
+    }
+    V2IntegrationsPhonebookImport: {
+      id: number
+      created_at: string | null
+      owner: string
+      filename: string | null
+      type: string
+      total: number
+      imported: number
+      skipped: number
+      failed: number
+    }
+    V2IntegrationsPhonebookImportInput: {
+      /** @description Username of a user with a main extension. */
+      owner: string
+      /** @description Original file name, for the history. */
+      filename?: string
+      /** @description public or group:<name>,<name>, applied to every contact. */
+      access?: string
+      /** @description Source column to phonebook field (GET /phonebook-fields). */
+      mapping: {
+        [key: string]: string
+      }
+      /** @description file:// URI returned by POST /phonebook-uploads. */
+      url: string
+    }
+    V2IntegrationsPhonebookSource: {
+      id: string
+      /** @description Name of the source. */
+      type: string
+      /** @enum {string} */
+      dbtype: 'mysql' | 'mssql' | 'csv' | 'infinity'
+      host: string
+      port: string
+      user: string
+      has_password: boolean
+      dbname: string
+      query: string
+      /** @description Credentials and query values are masked with ***; send it back unchanged to keep the stored URL. */
+      url: string
+      username: string
+      /** @description Source column to phonebook field (GET /phonebook-fields). */
+      mapping: {
+        [key: string]: string
+      }
+      /** @description Minutes between synchronizations. */
+      interval: number
+      /** @description Visibility of the imported contacts: public or group:<name>,<name>. */
+      access: string
+      enabled: boolean
+    }
+    V2IntegrationsPhonebookSourceInput: {
+      /** @description Name of the source. */
+      type: string
+      /** @enum {string} */
+      dbtype: 'mysql' | 'mssql' | 'csv' | 'infinity'
+      host?: string
+      port?: string | number
+      user?: string
+      /** @description Write-only; empty keeps the stored one while the server does not change. */
+      password?: string
+      dbname?: string
+      query?: string
+      url?: string
+      username?: string
+      /** @description Source column to phonebook field (GET /phonebook-fields). */
+      mapping?: {
+        [key: string]: string
+      }
+      /** @description Minutes between synchronizations, 1440 when absent. */
+      interval?: number
+      /** @description public (when absent) or group:<name>,<name>. */
+      access?: string
+      /** @description false when absent. */
+      enabled?: boolean
+    }
+    V2IntegrationsPhonebookSyncStatus: {
+      id: string
+      /** @enum {string} */
+      status: 'running' | 'ok' | 'failed'
+      started_at: string
+      finished_at: string | null
+      imported: number | null
+      message: string | null
+    }
+    V2IntegrationsPhonebookTest: {
+      success: boolean
+      rows: {
+        [key: string]: unknown
+      }[]
+      total: number | null
+      columns: string[]
+      error: {
+        /** @enum {string} */
+        kind?: 'connection' | 'auth' | 'query' | 'file' | 'http' | 'format' | 'unknown'
+        details?: string
+      } | null
+    }
+    V2IntegrationsPhonebookTestInput: {
+      /** @description Name of the source. */
+      type?: string
+      /** @enum {string} */
+      dbtype: 'mysql' | 'mssql' | 'csv' | 'infinity'
+      host?: string
+      port?: string | number
+      user?: string
+      /** @description Write-only; empty keeps the stored one while the server does not change. */
+      password?: string
+      dbname?: string
+      query?: string
+      url?: string
+      username?: string
+      /** @description Source column to phonebook field (GET /phonebook-fields). */
+      mapping?: {
+        [key: string]: string
+      }
+      /** @description public (when absent) or group:<name>,<name>. */
+      access?: string
+      /** @description Stored source whose password and masked URL are used. */
+      id?: string
+      with_total?: boolean
+      /** @description The CSV is for a one-shot import: its separator must be a comma. */
+      cti_import?: boolean
+    }
+    V2IntegrationsReachability: {
+      host?: string
+      port?: number
+      private?: boolean
+      reachable?: boolean
+      skipped?: boolean
+      public_address?: string | null
+      public_url?: string | null
+    }
+    V2IntegrationsVideoCheck: {
+      success?: boolean
+      /** @enum {string} */
+      type?: 'image' | 'rtsp'
+      image?: string | null
+      mime?: string | null
+      video?: {
+        codec?: string
+        width?: number
+        height?: number
+      } | null
+      audio?: {
+        codec?: string
+        sample_rate?: number
+      } | null
+      h265?: boolean
+      warnings?: string[]
+      /** @description auth_failed, connection_refused, timeout, not_found, tls_error, unsupported, address_not_allowed or unknown. */
+      reason?: string | null
+      message?: string
+      tls_fingerprint?: string | null
+    }
+    V2IntegrationsVideoCheckInput: {
+      url: string
+      user?: string
+      secret?: string
+      /** @description Stored source whose password and TLS setting are used for the same device. */
+      descr?: string
+      tls_skip_verify?: boolean
+      door_phone?: string
+      door_phone_confirm_address?: boolean
+    }
+    V2IntegrationsVideoGate: {
+      id?: number | null
+      position?: number
+      name?: string
+      /** @enum {string} */
+      type?: 'dtmf' | 'url'
+      code?: string | null
+      url?: string | null
+      method?: string | null
+      username?: string | null
+      has_password?: boolean
+      tls_fingerprint?: string | null
+    }
+    V2IntegrationsVideoGateInput: {
+      /** @description Stored gate whose password is kept when `password` is empty. */
+      id?: number
+      name?: string
+      /** @enum {string} */
+      type?: 'dtmf' | 'url'
+      code?: string
+      url?: string
+      /** @enum {string} */
+      method?: 'GET' | 'POST'
+      username?: string
+      /** @description Write-only. */
+      password?: string
+    }
+    V2IntegrationsVideoGateway: {
+      public_ip: string | null
+      ice_hosts: string[]
+      ice_udp_port: number | null
+      ice_tcp_port: number | null
+      path_prefix: string
+    }
+    V2IntegrationsVideoSource: {
+      descr: string
+      /** @enum {string} */
+      type: 'image' | 'rtsp'
+      /** @description URL without credentials. */
+      url: string
+      user: string
+      has_secret: boolean
+      exten: string | null
+      gates: components['schemas']['V2IntegrationsVideoGate'][]
+      tls_skip_verify: boolean
+      tls_fingerprint?: string | null
+      tls_unpinned?: boolean
+      permission?: string
+      gateway_path?: string | null
+      door_phone?: string | null
+      profiles: number[]
+      /** @description The URL or a gate URL points to the PBX node: limited administrators cannot save the source. */
+      pbx_server: boolean
+    }
+    V2IntegrationsVideoSourceInput: {
+      /** @description Name of the source. */
+      descr: string
+      url: string
+      user?: string
+      /** @description Password, write-only; empty keeps the stored one for the same device. */
+      secret?: string
+      /** @description Extension of the device, for the DTMF gates. */
+      exten?: string | null
+      gates?: components['schemas']['V2IntegrationsVideoGateInput'][]
+      /** @description Skip the TLS verification and pin the certificates the devices present now. */
+      tls_skip_verify?: boolean
+      profiles?: number[]
+      /** @description MAC of a door phone prepared by POST /video-sources/door-phones/{mac}/credentials: its password is used when `secret` is empty. */
+      door_phone?: string
+      /** @description Superadmin only: the URL host is the door phone. */
+      door_phone_confirm_address?: boolean
+    }
+    V2LiveChannel: {
+      channel_status?: string | null
+    } | null
+    V2LiveExtension: {
+      exten?: string
+      name?: string
+      status?: string
+      conversations?: {
+        [key: string]: components['schemas']['V2LiveExtensionConversation']
+      }
+      dnd?: boolean | null
+      cf?: string | null
+      codecs?: string[]
+      ip?: string | null
+      port?: string | null
+      sipuseragent?: string | null
+      chan_type?: string | null
+    }
+    V2LiveExtensionConversation: {
+      id?: string
+      linked_id?: string | null
+      duration?: number | null
+      direction?: string | null
+      connected?: boolean | null
+      through_queue?: boolean | null
+      through_trunk?: boolean | null
+      counterpart_num?: string | null
+      counterpart_name?: string | null
+    }
+    V2LiveTrunk: {
+      name?: string
+      status?: string | null
+      registration?: string | null
+      conversations?: {
+        [key: string]: components['schemas']['V2LiveTrunkConversation']
+      }
+    }
+    V2LiveTrunkConversation: {
+      id?: string
+      duration?: number | null
+      direction?: string | null
+      connected?: boolean | null
+      ch_source?: components['schemas']['V2LiveChannel']
+      ch_dest?: components['schemas']['V2LiveChannel']
+      internal_num?: string | null
+      internal_name?: string | null
+      external_num?: string | null
+      external_name?: string | null
+      through_queue?: boolean | null
+    }
+    V2LiveUser: {
+      name?: string
+      username?: string
+      main_presence?: string
+      endpoints?: {
+        mainextension?: {
+          id?: string
+        }[]
+        extension?: {
+          id?: string
+          type?: string
+        }[]
+      }
     }
     V2MainExtensionOrphan: {
       /** @description Username of the removed user. */
@@ -605,6 +2421,71 @@ export interface components {
       key_labels_updated: number
       /** @description True when some phone key labels could not be read or changed. */
       key_labels_incomplete: boolean
+    }
+    V2OutboundRoute: {
+      id: number
+      name: string
+      trunks: components['schemas']['V2RouteTrunk'][]
+    }
+    V2OutboundRouteTemplate: {
+      locale: string
+      /** @description Names of the default routes of the country. */
+      routes: string[]
+    }
+    V2Recording: {
+      id: number
+      name: string
+      description: string
+    }
+    V2RouteDestination: {
+      destination: string
+      description: string
+      category: string
+    }
+    V2RouteTrunk: {
+      id: number
+      name: string
+    }
+    V2Trunk: {
+      id: number
+      name: string
+      /** @description Lowercase technology, such as pjsip. */
+      technology: string
+      provider: string | null
+      phone_number: string | null
+      username: string | null
+      sip_server: string | null
+      codecs: string[]
+      context: string | null
+      disabled: boolean
+    }
+    V2TrunkCreate: {
+      provider: string
+      name: string
+      username: string
+      /** Format: password */
+      password: string
+      phone_number: string
+      codecs?: string[]
+      /** @description Use only the listed codecs, without the defaults of the provider. */
+      force_codecs?: boolean
+    }
+    V2TrunkProvider: {
+      provider: string
+      description: string | null
+      codecs: string[]
+      sip_server: string | null
+    }
+    V2TrunkUpdate: {
+      username?: string
+      /**
+       * Format: password
+       * @description New secret; omit it to keep the current one.
+       */
+      password?: string
+      phone_number?: string
+      codecs?: string[]
+      force_codecs?: boolean
     }
     V2User: {
       /** @description User id of the PBX user directory. */
@@ -695,6 +2576,19 @@ export interface components {
       error?: string | null
       problems: components['schemas']['V2UsersCsvImportProblem'][]
     }
+    /** @description Document of the visual plan editor: lists of call flow objects (inboundRoutes, queues, ivrs...), layouts and unavailable lists, with the field names of the editor. */
+    V2VisualPlan: {
+      [key: string]: unknown
+    }
+    V2VisualPlanChange: {
+      type: string
+      ref: string
+      is_new: boolean
+      /** @description Fields of the object, as in the visual plan document. */
+      data: {
+        [key: string]: unknown
+      }
+    }
     /** @description Voicemail box; the PIN is never returned. */
     V2Voicemail: {
       extension: string
@@ -713,15 +2607,6 @@ export interface components {
   responses: {
     /** @description A service the PBX depends on answered with an error. */
     BadGateway: {
-      headers: {
-        [name: string]: unknown
-      }
-      content: {
-        'application/json': components['schemas']['ErrorEnvelope']
-      }
-    }
-    /** @description Malformed request: body that is not a JSON object, invalid path parameter. */
-    BadRequest: {
       headers: {
         [name: string]: unknown
       }
@@ -801,7 +2686,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid fields, listed in data.errors. */
+    /** @description Invalid request: data.type is validation_error with the invalid fields in data.errors, or bad_request for a body that is not a JSON object or an invalid path parameter. */
     ValidationFailed: {
       headers: {
         [name: string]: unknown
@@ -818,6 +2703,712 @@ export interface components {
 }
 export type $defs = Record<string, never>
 export interface operations {
+  listCodecs: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              codecs: string[]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listCardTemplates: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              templates: components['schemas']['V2IntegrationsCardTemplate'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createCardTemplate: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string
+          html: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateCardTemplate: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Template id: the name, with `_custom` for custom templates. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description EJS source, base64, at most 256 KiB. */
+          html: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteCardTemplate: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Template id: the name, with `_custom` for custom templates. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  previewCardTemplate: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          html: string
+          results: {
+            [key: string]: unknown
+          }[]
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: components['schemas']['V2IntegrationsHtml']
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listCustomerCards: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              customer_cards: components['schemas']['V2IntegrationsCustomerCard'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createCustomerCard: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsCustomerCardInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: number
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteCustomerCard: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Numeric id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateCustomerCard: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Numeric id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsCustomerCardPatch']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  previewCustomerCard: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          dbconn_id: number
+          template: string
+          /** @description base64 */
+          query: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: components['schemas']['V2IntegrationsHtml']
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getDashboardCalls: {
+    parameters: {
+      query?: {
+        /** @description Adds range, history_start and series. */
+        range?: '24h' | '7d' | '15d'
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              calls: components['schemas']['V2DashboardCalls']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getDashboardCounters: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              counters: components['schemas']['V2DashboardCounters']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getDashboardPhones: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              phones: components['schemas']['V2DashboardPhones']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getDashboardSystem: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              system: components['schemas']['V2DashboardSystem']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listDbConnections: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              db_connections: components['schemas']['V2IntegrationsDbConnection'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createDbConnection: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsDbConnectionInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: number
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteDbConnection: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Numeric id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateDbConnection: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Numeric id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsDbConnectionPatch']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  testDbConnection: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsDbConnectionTest']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              connected: boolean
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+    }
+  }
+  listDbConnectionTypes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              types: {
+                id: string
+                label: string
+              }[]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
   listDestinations: {
     parameters: {
       query?: never
@@ -846,6 +3437,266 @@ export interface operations {
       }
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listExtensions: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              extensions: components['schemas']['V2IntegrationsExtension'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  openFreepbxSession: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listGatewayModels: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              models: components['schemas']['V2GatewayModel'][]
+              /** @description Address of the PBX suggested to new gateways. */
+              pbx_address: string | null
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listGateways: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              gateways: components['schemas']['V2Gateway'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createGateway: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2GatewayCreate']
+      }
+    }
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: number
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateGateway: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Gateway id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2GatewayUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteGateway: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Gateway id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  getGatewayConfiguration: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Gateway id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              filename: string
+              content_type: string
+              /** @description Base64 of the file. */
+              content: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
       500: components['responses']['ServerError']
     }
   }
@@ -908,11 +3759,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       409: components['responses']['Conflict']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -946,12 +3796,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1050,11 +3899,104 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
+      500: components['responses']['ServerError']
+    }
+  }
+  listHostNetworks: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              networks: components['schemas']['V2HostNetwork'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listInboundRoutes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              routes: components['schemas']['V2InboundRoute'][]
+              destinations: components['schemas']['V2RouteDestination'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteInboundRoute: {
+    parameters: {
+      query: {
+        /** @description Number of the route, empty for any number. */
+        did: string
+        /** @description Caller id of the route, empty or omitted for any caller. */
+        cid?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
       500: components['responses']['ServerError']
     }
   }
@@ -1083,6 +4025,108 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
+    }
+  }
+  getLiveExtensions: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              extensions: {
+                [key: string]: components['schemas']['V2LiveExtension']
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getLiveTrunks: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              trunks: {
+                [key: string]: components['schemas']['V2LiveTrunk']
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  getLiveUsers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              users: {
+                [key: string]: components['schemas']['V2LiveUser']
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
     }
   }
   addSoftwareDevice: {
@@ -1184,11 +4228,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1281,9 +4324,9 @@ export interface operations {
           }
         }
       }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1328,10 +4371,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1392,11 +4434,979 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
+      500: components['responses']['ServerError']
+    }
+  }
+  listOutboundRoutes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              routes: components['schemas']['V2OutboundRoute'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  setOutboundRouteTrunks: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Outbound route id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description Trunks in dialing order. */
+          trunk_ids: number[]
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  createDefaultOutboundRoutes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description Country of a template. */
+          locale: string
+          trunk_ids: number[]
+        }
+      }
+    }
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              names: string[]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  listOutboundRouteTemplates: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              templates: components['schemas']['V2OutboundRouteTemplate'][]
+              trunks: components['schemas']['V2RouteTrunk'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listParameterizedUrls: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              parameterized_urls: components['schemas']['V2IntegrationsParameterizedUrl'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createParameterizedUrl: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsParameterizedUrlInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: number
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateParameterizedUrl: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Numeric id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsParameterizedUrlInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteParameterizedUrl: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Numeric id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  listPhonebookFields: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              fields: string[]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listPhonebookImports: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              imports: components['schemas']['V2IntegrationsPhonebookImport'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  importPhonebook: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsPhonebookImportInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              import: components['schemas']['V2IntegrationsCounts']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  listPhonebookSources: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              phonebook_sources: components['schemas']['V2IntegrationsPhonebookSource'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createPhonebookSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsPhonebookSourceInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  updatePhonebookSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Source id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsPhonebookSourceInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  deletePhonebookSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Source id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  syncPhonebookSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Source id. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+    }
+  }
+  getPhonebookSyncStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              statuses: components['schemas']['V2IntegrationsPhonebookSyncStatus'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  testPhonebookSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsPhonebookTestInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              result: components['schemas']['V2IntegrationsPhonebookTest']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  uploadPhonebookFile: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          file: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              name: string
+              uri: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      413: components['responses']['PayloadTooLarge']
+      500: components['responses']['ServerError']
+    }
+  }
+  deletePhonebookUpload: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description File name returned by the upload. */
+        name: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  addPhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          mac: string
+          /** @description Model name of Tancredi. */
+          model: string
+        }
+      }
+    }
+    responses: {
+      /** @description Phone added */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              /** @description MAC address as AA-BB-CC-DD-EE-FF. */
+              mac: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  deletePhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the phone, with - or : or no separators, case insensitive. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  updatePhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the phone, with - or : or no separators, case insensitive. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          model?: string | null
+          /** @description SRTP on the extensions of the phone. */
+          encrypted?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  assignPhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the phone, with - or : or no separators, case insensitive. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          main_extension: string
+          encrypted: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              /** @description Extension of the phone. */
+              extension: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  unassignPhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the phone, with - or : or no separators, case insensitive. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  reconfigurePhone: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the phone, with - or : or no separators, case insensitive. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+    }
+  }
+  registerPhoneRemoteProvisioning: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the phone, with - or : or no separators, case insensitive. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  setPhonesAdminPassword: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: password */
+          password: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
     }
   }
@@ -1457,11 +5467,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       409: components['responses']['Conflict']
-      422: components['responses']['ValidationFailed']
       423: components['responses']['Locked']
       500: components['responses']['ServerError']
     }
@@ -1526,12 +5535,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
-      422: components['responses']['ValidationFailed']
       423: components['responses']['Locked']
       500: components['responses']['ServerError']
     }
@@ -1560,6 +5568,237 @@ export interface operations {
           }
         }
       }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  listProviders: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              providers: components['schemas']['V2TrunkProvider'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  uploadRecording: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          name: string
+          /** Format: binary */
+          file: string
+        }
+      }
+    }
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              recording: components['schemas']['V2Recording']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  getPbxLanguage: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              /** @description Default language, null when it is not one of the available languages. */
+              language: string | null
+              languages: string[]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listTrunks: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              trunks: components['schemas']['V2Trunk'][]
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createTrunk: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TrunkCreate']
+      }
+    }
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: number
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteTrunk: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Trunk id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateTrunk: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Trunk id. */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2TrunkUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -1656,9 +5895,9 @@ export interface operations {
           }
         }
       }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1734,12 +5973,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -1777,12 +6015,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -1821,11 +6058,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1863,11 +6099,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1936,11 +6171,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -1977,11 +6211,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -2052,12 +6285,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['BadRequest']
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       409: components['responses']['Conflict']
       413: components['responses']['PayloadTooLarge']
-      422: components['responses']['ValidationFailed']
       500: components['responses']['ServerError']
     }
   }
@@ -2177,6 +6409,434 @@ export interface operations {
           }
         }
       }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  listVideoSources: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              video_sources: components['schemas']['V2IntegrationsVideoSource'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  createVideoSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsVideoSourceInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  updateVideoSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Current name of the source. */
+        name: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsVideoSourceInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              id: string
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+      500: components['responses']['ServerError']
+    }
+  }
+  deleteVideoSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Current name of the source. */
+        name: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: Record<string, never> | null
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  listDoorPhones: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              door_phones: components['schemas']['V2IntegrationsDoorPhone'][]
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  prepareDoorPhoneCredentials: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description MAC address of the door phone. */
+        mac: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              video_source: components['schemas']['V2IntegrationsDoorPhonePrefill']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  getVideoGateway: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              gateway: components['schemas']['V2IntegrationsVideoGateway']
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  checkVideoSourceReachability: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          url: string
+          /** @description MAC of a door phone: its public address is suggested when the URL is not reachable. */
+          door_phone?: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              reachability: components['schemas']['V2IntegrationsReachability']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      /** @description Too many checks in the last minute, retry later. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      500: components['responses']['ServerError']
+    }
+  }
+  testVideoSource: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['V2IntegrationsVideoCheckInput']
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              check: components['schemas']['V2IntegrationsVideoCheck']
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      /** @description Too many checks in the last minute, retry later. */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope']
+        }
+      }
+      500: components['responses']['ServerError']
+    }
+  }
+  getVisualPlan: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              visual_plan: components['schemas']['V2VisualPlan']
+            }
+          }
+        }
+      }
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  saveVisualPlan: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          changes: components['schemas']['V2VisualPlanChange'][]
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              /** @description Key assigned to each ref of the request. */
+              refs: {
+                [key: string]: string
+              }
+            }
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  saveVisualPlanLayout: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description Inbound route as number/caller id. */
+          route: string
+          positions: {
+            [key: string]: {
+              x: number
+              y: number
+            }
+          }
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            /** @description Always null. */
+            data: Record<string, never> | null
+          }
+        }
+      }
+      400: components['responses']['ValidationFailed']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']

@@ -2,7 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures/mockApi'
+import { expect, REST_V2, test } from '../fixtures/mockApi'
+import { v2InboundRoutes } from './routes-data'
 import { mockTrunksApi } from './trunks-data'
 import { mockUserPhonesApi, mockUsersApi, RAW_USERS } from './users-data'
 import { seedDemo, VideoBackend } from './video-sources-data'
@@ -154,7 +155,7 @@ test.describe('view state', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
+    mockApi.on('GET', `${REST_V2}/inbound-routes`, v2InboundRoutes(INBOUND_ROUTES))
     const rows = page.getByRole('grid', { name: 'Inbound routes' }).getByRole('row')
 
     await page.goto('./routes/inbound')

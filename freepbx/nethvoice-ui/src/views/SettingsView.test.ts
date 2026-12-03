@@ -8,18 +8,22 @@ import { PiniaColada } from '@pinia/colada'
 import { NeCombobox } from '@nethesis/vue-components'
 import i18n from '@/i18n'
 import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
 import { useNotificationsStore } from '@/stores/notifications'
 import SettingsView from './SettingsView.vue'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 vi.mock('@/lib/api/client', () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
   configureApiClient: vi.fn(),
 }))
 
-const LANGUAGES = { it: { default: false }, en: { default: true } }
+const LANGUAGE = { language: 'en', languages: ['it', 'en'] }
 
 let wrapper: VueWrapper | undefined
 let pinia: Pinia
@@ -27,11 +31,15 @@ let routes: unknown[]
 
 beforeEach(() => {
   localStorage.setItem(CREDENTIALS_STORAGE_KEY, JSON.stringify({ user: 'boss', hash: 'h' }))
-  routes = [{ route_id: 1, name: 'national_it', trunks: [] }]
-  vi.mocked(api.GET).mockImplementation(((path: string) =>
+  routes = [{ id: 1, name: 'national_it', trunks: [] }]
+  vi.mocked(apiV2.GET).mockImplementation(((path: string) =>
     Promise.resolve({
-      data: path === '/settings/languages' ? LANGUAGES : routes,
-    })) as unknown as typeof api.GET)
+      data: {
+        code: 200,
+        message: 'ok',
+        data: path === '/settings/language' ? LANGUAGE : { routes },
+      },
+    })) as unknown as typeof apiV2.GET)
   vi.mocked(api.POST).mockResolvedValue({ data: undefined } as never)
   pinia = createPinia()
   setActivePinia(pinia)
@@ -74,7 +82,7 @@ describe('SettingsView', () => {
   })
 
   it('says the country is not set when there are no default outbound routes', async () => {
-    routes = [{ route_id: 4, name: 'custom', trunks: [] }]
+    routes = [{ id: 4, name: 'custom', trunks: [] }]
     const view = await mountView()
 
     expect(view.find('[data-testid="pbx-country"]').text()).toContain('Not set')

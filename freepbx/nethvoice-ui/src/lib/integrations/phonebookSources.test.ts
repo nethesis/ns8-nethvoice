@@ -29,7 +29,9 @@ import {
   parsePhonebookSources,
   parsePhonebookSyncStatuses,
   getPhonebookServerText,
+  parsePhonebookSourceList,
   parsePhonebookTestResult,
+  parseV2PhonebookTestResult,
   isSharedWithNoGroup,
   parseSharingGroups,
   PHONEBOOK_FIELD_ORDER,
@@ -90,6 +92,14 @@ const databaseForm = (changes: Partial<PhonebookSourceForm> = {}): PhonebookSour
 describe('parsePhonebookSources', () => {
   it('should return no sources for the empty array the API sends', () => {
     expect(parsePhonebookSources([])).toEqual([])
+  })
+
+  it('should read the list of the REST API v2 by id', () => {
+    const list = Object.entries(rawSources).map(([id, source]) => ({ id, ...source }))
+
+    expect(parsePhonebookSourceList(list)).toEqual(parsePhonebookSources(rawSources))
+    expect(parsePhonebookSourceList([])).toEqual([])
+    expect(() => parsePhonebookSourceList([{ dbtype: 'csv' }])).toThrow()
   })
 
   it('should normalize the sources and sort them by name', () => {
@@ -185,6 +195,47 @@ describe('isPbxDatabaseSource', () => {
     expect(isPbxDatabaseSource({ kind: 'mysql', host: 'crm-db.example.com' })).toBe(false)
     expect(isPbxDatabaseSource({ kind: 'csv', host: '' })).toBe(false)
     expect(isPbxDatabaseSource({ kind: 'infinity', host: '' })).toBe(false)
+  })
+})
+
+describe('parseV2PhonebookTestResult', () => {
+  it('should read the rows, the total and the columns of a readable source', () => {
+    expect(
+      parseV2PhonebookTestResult({
+        success: true,
+        rows: [{ full_name: 'Anna Miller' }],
+        total: 1248,
+        columns: ['full_name', 'phone'],
+        error: null,
+      }),
+    ).toEqual({
+      ok: true,
+      rows: [{ full_name: 'Anna Miller' }],
+      columns: ['full_name', 'phone'],
+      total: 1248,
+    })
+  })
+
+  it('should read the kind of error of a source that cannot be read', () => {
+    expect(
+      parseV2PhonebookTestResult({
+        success: false,
+        rows: [],
+        total: null,
+        columns: [],
+        error: { kind: 'auth', details: ' Access denied ' },
+      }),
+    ).toEqual({ ok: false, kind: 'auth', details: 'Access denied' })
+    expect(
+      parseV2PhonebookTestResult({
+        success: false,
+        rows: [],
+        total: null,
+        columns: [],
+        error: null,
+      }),
+    ).toEqual({ ok: false, kind: 'unknown', details: '' })
+    expect(() => parseV2PhonebookTestResult({ rows: [] })).toThrow()
   })
 })
 
@@ -650,12 +701,23 @@ describe('validatePhonebookSourceFields', () => {
       url: '/phonebook/test',
       body: { status: 'Invalid source URL' },
     })
+    const refusedV2 = new ApiError({
+      status: 400,
+      method: 'POST',
+      url: '/freepbx/rest/v2/phonebook-sources/test',
+      body: {
+        code: 400,
+        message: 'Invalid source URL',
+        data: { type: 'validation_error', errors: [{ key: 'url', message: 'not_allowed' }] },
+      },
+    })
     const url = { field: 'url', issue: 'integrations.phonebook.server_url_not_allowed' }
 
     expect(
       getFieldRefusal(refused, databaseForm({ kind: 'csv', url: 'http://10.0.0.1/a.csv' })),
     ).toEqual(url)
     expect(getFieldRefusal(refused, databaseForm({ kind: 'infinity' }))).toEqual(url)
+    expect(getFieldRefusal(refusedV2, databaseForm({ kind: 'infinity' }))).toEqual(url)
     expect(
       getFieldRefusal(refused, databaseForm({ kind: 'csv', csvFrom: 'upload' })),
     ).toBeUndefined()

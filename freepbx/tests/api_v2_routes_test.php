@@ -1,0 +1,277 @@
+<?php
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Runs the REST API v2 routes of the routes section (outbound and inbound routes, visual plan, recordings, PBX language, FreePBX session) through the permission and envelope middleware against recording fakes.
+
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+use Psr\Http\Server\RequestHandlerInterface;
+use Slim\Factory\AppFactory;
+use Slim\Psr7\Factory\ServerRequestFactory;
+use Slim\Psr7\Factory\StreamFactory;
+use Slim\Routing\RouteContext;
+
+require __DIR__ . '/characterization/sandbox.php';
+
+[$sandbox, $run] = characterizationSandbox('api_v2_routes', [], true);
+require_once __DIR__ . '/characterization/routes.stubs.php';
+
+require_once "$sandbox/rest/api-v2/bootstrap.php";
+
+$app = AppFactory::create();
+$app->setBasePath('/freepbx/rest');
+$app->addBodyParsingMiddleware();
+$app->add(function (Request $request, RequestHandlerInterface $handler): Response {
+    $route = $request->getAttribute(RouteContext::ROUTE);
+    if ($route !== null && $request->getAttribute('route') === null) {
+        $request = $request->withAttribute('route', $route);
+    }
+    return $handler->handle($request);
+});
+$app->add(new PermissionMiddleware($app->getResponseFactory()));
+$app->addRoutingMiddleware();
+$app->add(function (Request $request, RequestHandlerInterface $handler): Response {
+    $as = $GLOBALS['caller'];
+    return $handler->handle($request
+        ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $as['permissions'])
+        ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, $as['read_only'] ?? [])
+        ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, 'boss'));
+});
+$app->addErrorMiddleware(false, false, false);
+nethvoiceV2Mount($app, "$sandbox/rest/api-v2");
+$app->add(new NethvoiceV2EnvelopeMiddleware($app->getResponseFactory()));
+
+const SUPERADMIN = ['permissions' => ['superadmin']];
+const TRUNKER = ['permissions' => ['trunks']];
+const ROUTER = ['permissions' => ['routes']];
+const READ_ROUTER = ['permissions' => ['routes'], 'read_only' => ['routes']];
+const INVALID = 400;
+
+function call(string $method, string $path, $body = null, array $case = [], array $caller = SUPERADMIN, ?callable $build = null): array {
+    $GLOBALS['caller'] = $caller;
+    Recorder::reset($case);
+    $previous = $_ENV;
+    $_ENV = array_merge($_ENV, ['PROXY_IP' => '192.0.2.1', 'PROXY_PORT' => '5060', 'NETHVOICE_HOST' => 'pbx.example.org'], $case['env'] ?? []);
+    $request = (new ServerRequestFactory())->createServerRequest($method, '/freepbx/rest/v2' . $path);
+    if ($body !== null) {
+        $request = $request->withHeader('Content-Type', 'application/json')
+            ->withBody((new StreamFactory())->createStream(is_string($body) ? $body : json_encode($body)));
+    }
+    if ($build !== null) {
+        $request = $build($request);
+    }
+    $response = $GLOBALS['app']->handle($request);
+    $_ENV = $previous;
+    $json = json_decode((string) $response->getBody(), true);
+    check(is_array($json) && array_keys($json) === ['code', 'message', 'data'] && $json['code'] === $response->getStatusCode(), "$method $path: not an envelope: " . $response->getBody());
+    check(str_starts_with($response->getHeaderLine('Content-Type'), 'application/json'), "$method $path: not JSON");
+    return [$response->getStatusCode(), $json, Recorder::$log];
+}
+
+function expectError(array $result, int $status, string $type, ?array $fields = null, string $label = ''): void {
+    [$code, $json] = $result;
+    check($code === $status, "$label: expected $status, got $code " . json_encode($json));
+    check(($json['data']['type'] ?? null) === $type, "$label: expected type $type, got " . json_encode($json['data']));
+    if ($fields !== null) {
+        $got = array_map(fn($error) => $error['key'] . ':' . $error['message'], $json['data']['errors'] ?? []);
+        check($got === $fields, "$label: expected fields " . json_encode($fields) . ', got ' . json_encode($got));
+    }
+}
+
+function wrote(array $effects, string $pattern): bool {
+    foreach ($effects as $effect) {
+        if (in_array($effect[0], ['prepare', 'execute', 'sql', 'exec'], true) && preg_match($pattern, (string) $effect[1]) === 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function changed(array $effects): bool {
+    foreach ($effects as $effect) {
+        if (($effect[0] === 'prepare' && preg_match('/^\s*(INSERT|UPDATE|DELETE|REPLACE)/i', $effect[1]) === 1) || ($effect[0] === 'call' && preg_match('/^(add|del|delete|set|update)/', $effect[2]) === 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function applied(array $effects): bool {
+    foreach ($effects as $effect) {
+        if ($effect[0] === 'system' && str_contains($effect[1], 'retrieveHelper.sh')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function called(array $effects, string $module, string $method): array {
+    return array_values(array_map(fn($effect) => $effect[3], array_filter($effects, fn($effect) => $effect[0] === 'call' && $effect[1] === $module && $effect[2] === $method)));
+}
+
+class ampuser {
+    public function __construct(public string $username) {}
+}
+
+$routing = [
+    'Core' => [
+        'getAllRoutes' => [['route_id' => '1', 'name' => 'national_it', 'seq' => '0'], ['route_id' => '2', 'name' => 'Custom', 'seq' => '1']],
+        'listTrunks' => [
+            ['trunkid' => '1', 'name' => 'DAHDI/g0', 'tech' => 'dahdi', 'channelid' => 'g0'],
+            ['trunkid' => '3', 'name' => 'Main-Line', 'tech' => 'pjsip', 'channelid' => 'Main-Line'],
+            ['trunkid' => '4', 'name' => 'Backup', 'tech' => 'pjsip', 'channelid' => 'Backup'],
+        ],
+    ],
+    'Outboundrouting' => ['getRouteTrunksById' => fn($id) => $id === '1' ? ['3', '4'] : []],
+    'core' => ['trunks_getDetails' => fn($id) => ['trunkid' => $id, 'name' => "Trunk-$id"]],
+];
+$templates = [
+    ['/SELECT DISTINCT `locale`/', [['locale' => 'it'], ['locale' => 'en']]],
+    ['/SELECT DISTINCT `key`/', [['key' => 'national'], ['key' => 'cellphone']]],
+    ['/SELECT \* FROM `outbound_routes_locales` where locale=\?/', [['locale' => 'it', 'key' => 'national', 'prefix_value' => '', 'pattern_value' => '0ZXXX.']]],
+];
+$tests = [];
+
+$tests['outbound routes and their templates are listed'] = function () use ($routing, $templates) {
+    [$status, $json] = call('GET', '/outbound-routes', null, ['returns' => $routing], TRUNKER);
+    check($status === 200 && $json['data']['routes'] === [
+        ['id' => 1, 'name' => 'national_it', 'trunks' => [['id' => 3, 'name' => 'Trunk-3'], ['id' => 4, 'name' => 'Trunk-4']]],
+        ['id' => 2, 'name' => 'Custom', 'trunks' => []],
+    ], 'unexpected outbound routes: ' . json_encode($json));
+    [$status, $json] = call('GET', '/outbound-routes/templates', null, ['returns' => $routing, 'rows' => $templates], TRUNKER);
+    check($status === 200 && $json['data'] === [
+        'templates' => [['locale' => 'it', 'routes' => ['national_it', 'cellphone_it']], ['locale' => 'en', 'routes' => ['national_en', 'cellphone_en']]],
+        'trunks' => [['id' => 3, 'name' => 'Main-Line'], ['id' => 4, 'name' => 'Backup']],
+    ], 'unexpected templates: ' . json_encode($json));
+    check(call('GET', '/outbound-routes/templates', null, ['returns' => $routing])[1]['data'] === ['templates' => [], 'trunks' => []], 'no templates must be empty lists');
+};
+
+$tests['default outbound routes are created only when there are none'] = function () use ($routing, $templates) {
+    $locales = ['returns' => ['Core' => ['getAllRoutes' => []] + $routing['Core']] + $routing, 'rows' => $templates];
+    [$status, $json, $effects] = call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3, 4]], $locales, ROUTER);
+    check($status === 201 && $json['data'] === ['names' => ['national_it', 'cellphone_it']], 'the default routes must be created: ' . json_encode($json));
+    $added = called($effects, 'Outboundrouting', 'add');
+    check(count($added) === 2 && $added[0][0] === 'national_it' && $added[0][9] === [3, 4] && count($added[0][8]) === 1 && $added[1][8] === [] && applied($effects), 'unexpected routes: ' . json_encode($added));
+    $existing = call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], ['returns' => $routing, 'rows' => $locales['rows']]);
+    expectError($existing, 409, 'routes_already_exist', null, 'routes already exist');
+    check(called($existing[2], 'Outboundrouting', 'add') === [], 'existing routes must not be duplicated');
+    expectError(call('POST', '/outbound-routes/defaults', ['locale' => 'xx', 'trunk_ids' => [9]], $locales), INVALID, 'validation_error', ['locale:not_found', 'trunk_ids:not_found'], 'unknown locale and trunk');
+    expectError(call('POST', '/outbound-routes/defaults', ['trunk_ids' => ['3']], $locales), INVALID, 'validation_error', ['locale:required', 'trunk_ids:invalid_format'], 'missing locale');
+    expectError(call('POST', '/outbound-routes/defaults', ['it' => []], $locales), INVALID, 'validation_error', ['it:unknown_field'], 'v1 body');
+    expectError(call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], $locales, TRUNKER), 403, 'forbidden', null, 'another section');
+    expectError(call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], $locales, READ_ROUTER), 403, 'forbidden', null, 'read-only section');
+};
+
+$tests['the trunks of one outbound route are replaced'] = function () use ($routing) {
+    [$status, , $effects] = call('PUT', '/outbound-routes/2/trunks', ['trunk_ids' => [4, 3]], ['returns' => $routing], ROUTER);
+    check($status === 200 && called($effects, 'Outboundrouting', 'updateTrunks') === [[2, [4, 3], true]] && called($effects, 'Outboundrouting', 'setOrder') === [] && applied($effects), 'the trunks must be replaced without touching the order');
+    expectError(call('PUT', '/outbound-routes/9/trunks', ['trunk_ids' => []], ['returns' => $routing]), 404, 'route_not_found', null, 'missing route');
+    expectError(call('PUT', '/outbound-routes/2/trunks', ['trunk_ids' => [3, 3]], ['returns' => $routing]), INVALID, 'validation_error', ['trunk_ids:invalid_format'], 'duplicated trunk');
+    expectError(call('PUT', '/outbound-routes/2/trunks', ['trunk_ids' => [8]], ['returns' => $routing]), INVALID, 'validation_error', ['trunk_ids:not_found'], 'unknown trunk');
+    expectError(call('PUT', '/outbound-routes/2/trunks', [], ['returns' => $routing]), INVALID, 'validation_error', ['trunk_ids:required'], 'missing trunks');
+};
+
+$tests['inbound routes are listed with their destinations'] = function () {
+    $case = ['returns' => [
+        'Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '', 'description' => 'Main', 'destination' => 'ext-queues,401,1', 'grppre' => ''], ['extension' => '', 'cidnum' => null, 'description' => null, 'destination' => '']]],
+        'Modules' => ['getDestinations' => ['ext-queues,401,1' => ['description' => '401 Support', 'category' => 'Queues'], 'from-did-direct,201,1' => ['description' => 'Alice', 'name' => 'Extensions']]],
+    ]];
+    [$status, $json] = call('GET', '/inbound-routes', null, $case, TRUNKER);
+    check($status === 200 && $json['data'] === [
+        'routes' => [['did' => '0000000001', 'cid' => '', 'description' => 'Main', 'destination' => 'ext-queues,401,1'], ['did' => '', 'cid' => '', 'description' => '', 'destination' => '']],
+        'destinations' => [['destination' => 'ext-queues,401,1', 'description' => '401 Support', 'category' => 'Queues'], ['destination' => 'from-did-direct,201,1', 'description' => 'Alice', 'category' => 'Extensions']],
+    ], 'unexpected inbound routes: ' . json_encode($json));
+};
+
+$tests['an inbound route is deleted by number and caller id'] = function () {
+    $found = ['returns' => ['Core' => ['getDID' => fn($did, $cid) => $did === '0000000001' && $cid === '' ? ['extension' => $did] : false, 'getConfig' => ['n1' => ['x' => 1, 'y' => 2]]]]];
+    [$status, , $effects] = call('DELETE', '/inbound-routes?did=0000000001&cid=', null, $found, ROUTER);
+    check($status === 200 && called($effects, 'Core', 'delDID') === [['0000000001', '']] && called($effects, 'Core', 'delConfig') === [['0000000001/', 'visualplanLayout']] && applied($effects), 'the route and its layout must be deleted: ' . json_encode($effects));
+    check(call('DELETE', '/inbound-routes?did=0000000001', null, $found)[0] === 200, 'the caller id defaults to any');
+    $missing = call('DELETE', '/inbound-routes?did=0000000009&cid=1', null, $found);
+    expectError($missing, 404, 'route_not_found', null, 'missing route');
+    check(called($missing[2], 'Core', 'delDID') === [] && !applied($missing[2]), 'a missing route must not reload the PBX');
+    expectError(call('DELETE', '/inbound-routes?cid=1', null, $found), INVALID, 'validation_error', ['did:required'], 'missing number');
+    expectError(call('DELETE', '/inbound-routes?did=1&extension=1', null, $found), INVALID, 'validation_error', ['extension:unknown_field'], 'v1 field');
+    expectError(call('DELETE', '/inbound-routes?did=' . rawurlencode("1\n2"), null, $found), INVALID, 'validation_error', ['did:invalid_format'], 'control character');
+    expectError(call('DELETE', '/inbound-routes?did=1', null, $found, TRUNKER), 403, 'forbidden', null, 'another section');
+};
+
+$tests['the visual plan is read by the routes section and saved only by a superadmin'] = function () {
+    $case = ['returns' => ['Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '', 'description' => 'Main', 'destination' => 'app-blackhole,hangup,1']], 'getAll' => []]]];
+    [$status, $json] = call('GET', '/visual-plan', null, $case, READ_ROUTER);
+    check($status === 200 && $json['data']['visual_plan']['inboundRoutes'][0]['extension'] === '0000000001' && is_array($json['data']['visual_plan']['unavailable']), 'unexpected visual plan: ' . json_encode($json));
+    expectError(call('GET', '/visual-plan', null, $case, TRUNKER), 403, 'forbidden', null, 'another section');
+    expectError(call('POST', '/visual-plan/changes', ['changes' => []], $case, ROUTER), 403, 'forbidden', null, 'routes administrator');
+    [$status, $json, $effects] = call('POST', '/visual-plan/changes', ['changes' => []], $case);
+    check($status === 200 && $json['data'] === ['refs' => []] && !applied($effects), 'an empty save must not reload: ' . json_encode($json));
+    [$status, $json] = call('POST', '/visual-plan/changes', ['changes' => [['type' => 'nothing', 'ref' => 'new:1', 'is_new' => true, 'data' => ['x' => 1]], ['type' => 'queue', 'ref' => '401', 'isNew' => false, 'data' => []]]], $case);
+    check($status === INVALID && $json['data']['type'] === 'validation_error' && $json['data']['errors'] === [['key' => 'isNew', 'message' => 'unknown_field', 'ref' => '401', 'object_type' => 'queue']], 'unknown change fields must be refused: ' . json_encode($json));
+    [$status, $json] = call('POST', '/visual-plan/changes', ['changes' => [['type' => 'nothing', 'ref' => 'new:1', 'is_new' => true, 'data' => ['x' => 1]], ['type' => 'queue', 'ref' => '401', 'data' => []]]], $case);
+    check($status === INVALID && $json['data']['errors'] === [
+        ['key' => 'type', 'message' => 'invalid', 'ref' => 'new:1', 'object_type' => 'nothing'],
+        ['key' => 'is_new', 'message' => 'required', 'ref' => '401', 'object_type' => 'queue'],
+    ], 'the errors of the visual plan must name the object: ' . json_encode($json));
+    expectError(call('POST', '/visual-plan/changes', [], $case), INVALID, 'validation_error', ['changes:required'], 'missing changes');
+};
+
+$tests['the canvas layout of an inbound route'] = function () {
+    $case = ['returns' => ['Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '']], 'getConfig' => false]]];
+    [$status, $json, $effects] = call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => ['n1' => ['x' => 10, 'y' => -5]]], $case);
+    check($status === 200 && $json['data'] === null && called($effects, 'Core', 'setConfig') !== [], 'the layout must be saved: ' . json_encode($json));
+    expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000009/', 'positions' => []], $case), INVALID, 'validation_error', ['route:not_found'], 'unknown route');
+    expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => ['n1' => ['x' => 'a', 'y' => 1]]], $case), INVALID, 'validation_error', ['positions.n1.x:invalid'], 'invalid coordinate');
+    expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => []], $case, ROUTER), 403, 'forbidden', null, 'routes administrator');
+};
+
+$tests['a recording is uploaded as multipart form data'] = function () {
+    $spool = $GLOBALS['run'] . '/spool';
+    @mkdir("$spool/tmp", 0700, true);
+    $upload = function (?string $name, bool $withFile) {
+        return function ($request) use ($name, $withFile) {
+            $request = $request->withHeader('Content-Type', 'multipart/form-data; boundary=x')->withParsedBody($name === null ? [] : ['name' => $name]);
+            if ($withFile) {
+                $path = tempnam($GLOBALS['run'], 'wav');
+                file_put_contents($path, 'RIFF' . pack('V', 4) . 'WAVEfmt ');
+                $request = $request->withUploadedFiles(['file' => new \Slim\Psr7\UploadedFile($path, 'hello.wav', 'audio/wav', filesize($path), UPLOAD_ERR_OK)]);
+            }
+            return $request;
+        };
+    };
+    $case = ['returns' => ['Config' => ['get' => $spool], 'Soundlang' => ['getLanguage' => 'it'], 'Recordings' => ['convertFiles' => ['status' => true, 'name' => 'custom/hello'], 'addRecording' => 15]]];
+    [$status, $json, $effects] = call('POST', '/recordings', null, $case, SUPERADMIN, $upload('Hello', true));
+    check($status === 201 && $json['data'] === ['recording' => ['id' => 15, 'name' => 'Hello', 'description' => '']], 'the recording must be created: ' . json_encode($json));
+    check(called($effects, 'Recordings', 'addRecording')[0][2] === 'custom/hello', 'the converted file must be added');
+    expectError(call('POST', '/recordings', null, $case, SUPERADMIN, $upload(null, false)), INVALID, 'validation_error', ['name:required', 'file:required'], 'missing fields');
+    expectError(call('POST', '/recordings', null, $case, SUPERADMIN, fn($request) => $upload('Hello', false)($request)->withParsedBody(['name' => 'Hello', 'lang' => 'en'])), INVALID, 'validation_error', ['lang:unknown_field'], 'unknown field');
+    expectError(call('POST', '/recordings', ['name' => 'Hello'], $case), 400, 'bad_request', null, 'JSON body');
+    expectError(call('POST', '/recordings', null, $case, ROUTER, $upload('Hello', true)), 403, 'forbidden', null, 'routes administrator');
+};
+
+$tests['the PBX language is a lookup'] = function () {
+    [$status, $json] = call('GET', '/settings/language', null, ['returns' => ['Soundlang' => ['getLanguage' => 'it']]], TRUNKER);
+    check($status === 200 && $json['data'] === ['language' => 'it', 'languages' => ['it', 'en']], 'unexpected language: ' . json_encode($json));
+    check(call('GET', '/settings/language', null, ['returns' => ['Soundlang' => ['getLanguage' => 'de']]])[1]['data']['language'] === null, 'an unsupported default is not reported');
+};
+
+$tests['a FreePBX session is opened only for a superadmin'] = function () {
+    ini_set('session.save_path', $GLOBALS['run']);
+    ini_set('session.use_cookies', '0');
+    expectError(call('PUT', '/freepbx-session', null, [], ROUTER), 403, 'forbidden', null, 'routes administrator');
+    check(session_status() !== PHP_SESSION_ACTIVE, 'a refused request must not start a session');
+    [$status, $json] = @call('PUT', '/freepbx-session');
+    check($status === 200 && $json['data'] === null && ($_SESSION['AMP_user'] ?? null) instanceof ampuser && $_SESSION['AMP_user']->username === 'admin', 'the FreePBX session must be opened: ' . json_encode($json));
+    session_destroy();
+};
+
+$failures = [];
+foreach ($tests as $name => $test) {
+    try {
+        $test();
+        echo "ok - $name\n";
+    } catch (Throwable $e) {
+        $failures[] = "$name: " . $e->getMessage();
+        echo "not ok - $name\n";
+    }
+}
+check(!$failures, count($failures) . " API v2 routes tests failed:\n  " . implode("\n  ", $failures));
+printf("PASS: API v2 routes section, %d tests\n", count($tests));

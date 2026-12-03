@@ -25,13 +25,20 @@ import {
 
 const rawTemplates = [
   {
+    id: 'invoices_custom',
     name: 'invoices',
     custom: true,
     html: encodeBase64Utf8('<p><%= results[0].total %> €</p>'),
     color: null,
   },
-  { name: 'table', custom: false, html: encodeBase64Utf8('<!-- color: red -->'), color: 'red' },
-  { name: 'identity', custom: false, html: encodeBase64Utf8('<div></div>') },
+  {
+    id: 'table',
+    name: 'table',
+    custom: false,
+    html: encodeBase64Utf8('<!-- color: red -->'),
+    color: 'red',
+  },
+  { id: 'identity', name: 'identity', custom: false, html: encodeBase64Utf8('<div></div>') },
 ]
 
 const templates = () => parseCardTemplates(rawTemplates)
@@ -109,7 +116,6 @@ describe('forms and payload', () => {
   it('should build the body of a custom template', () => {
     expect(buildCardTemplatePayload({ name: 'Orders2', code: '<p>città</p>' })).toEqual({
       name: 'orders2',
-      custom: true,
       html: encodeBase64Utf8('<p>città</p>'),
     })
   })
@@ -158,7 +164,6 @@ describe('built-in template color', () => {
 
     expect(buildCardTemplateColorPayload(builtIn!, 'teal')).toEqual({
       name: 'table',
-      custom: false,
       html: encodeBase64Utf8('<!-- color: teal -->'),
     })
   })
@@ -230,20 +235,43 @@ describe('sample results', () => {
 
 describe('template preview', () => {
   const apiError = (status: number, body: unknown) =>
-    new ApiError({ status, method: 'POST', url: '/cti/customer_card/template/preview', body })
+    new ApiError({
+      status,
+      method: 'POST',
+      url: '/freepbx/rest/v2/customer-card-templates/preview',
+      body,
+    })
+  const envelope = (status: number, data: unknown) => ({ code: status, message: 'x', data })
 
   it('should read the EJS error of a template that cannot be rendered', () => {
     expect(
       getTemplateRenderError(
-        apiError(422, { message: 'x', error: 'ejs:1\n\nmissing is not defined\n' }),
+        apiError(
+          400,
+          envelope(400, {
+            type: 'template_render_failed',
+            details: { error: 'ejs:1\n\nmissing is not defined\n' },
+          }),
+        ),
       ),
     ).toBe('ejs:1\n\nmissing is not defined')
   })
 
   it('should ignore the other errors', () => {
-    expect(getTemplateRenderError(apiError(502, { error: 'ejs:1' }))).toBe('')
-    expect(getTemplateRenderError(apiError(422, { error: ['ejs:1'] }))).toBe('')
-    expect(getTemplateRenderError(apiError(422, 'ejs:1'))).toBe('')
+    expect(
+      getTemplateRenderError(
+        apiError(502, envelope(502, { type: 'bad_gateway', details: { error: 'ejs:1' } })),
+      ),
+    ).toBe('')
+    expect(
+      getTemplateRenderError(
+        apiError(400, envelope(400, { type: 'template_render_failed', details: { error: ['x'] } })),
+      ),
+    ).toBe('')
+    expect(getTemplateRenderError(apiError(400, envelope(400, { type: 'validation_error' })))).toBe(
+      '',
+    )
+    expect(getTemplateRenderError(apiError(400, 'ejs:1'))).toBe('')
     expect(getTemplateRenderError(new Error('ejs:1'))).toBe('')
   })
 

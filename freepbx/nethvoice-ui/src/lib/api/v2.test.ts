@@ -74,7 +74,7 @@ describe('api v2 client', () => {
   it('should throw an ApiError with the type and the field errors of a validation error', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
-        envelope(422, 'validation failed', {
+        envelope(400, 'validation failed', {
           type: 'validation_error',
           errors: [
             { key: 'name', message: 'required' },
@@ -82,14 +82,14 @@ describe('api v2 client', () => {
             { message: 'without key' },
           ],
         }),
-        422,
+        400,
       ),
     )
 
     const error = await apiV2.POST('/groups', { body: { name: '' } }).catch((caught) => caught)
 
     expect(error).toBeInstanceOf(ApiError)
-    expect(error.status).toBe(422)
+    expect(error.status).toBe(400)
     expect(getApiErrorType(error)).toBe('validation_error')
     expect(getFieldErrors(error)).toEqual({ name: 'required', extension: 'in_use' })
     expect(getApiErrorMessage(error.body)).toBe('validation failed')

@@ -1,7 +1,8 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { apiV2 } from '@/lib/api/v2'
 import {
   filterVoipTrunks,
   getAddedProviderCodecs,
@@ -11,9 +12,12 @@ import {
   getTrunkRouteUsage,
   getVoipTrunkForm,
   getVoipTrunks,
+  deleteTrunk,
+  getTrunks,
   isEmptyUpdateTrunkRequest,
   parseTrunks,
-  splitCodecs,
+  patchTrunk,
+  postTrunk,
   toCreateTrunkRequest,
   toUpdateTrunkRequest,
   usesNameAsUsername,
@@ -23,27 +27,23 @@ import {
 } from './trunks'
 
 const rawTrunk = {
-  trunkid: 2,
-  tech: 'pjsip',
-  channelid: 'main_trunk',
+  id: 2,
   name: 'main_trunk',
-  outcid: '0721405516',
-  provider: '',
-  disabled: 'off',
+  technology: 'pjsip',
+  provider: null,
+  phone_number: '0000000001',
   username: 'account_98765',
-  details: {
-    codecs: 'g729,alaw',
-    sip_server: 'sip.example.org',
-    secret: 'do-not-keep',
-    username: 'account_98765',
-  },
+  sip_server: 'sip.example.org',
+  codecs: ['g729', 'alaw'],
+  context: null,
+  disabled: false,
 }
 
 const trunk: Trunk = {
   id: 2,
   name: 'main_trunk',
   technology: 'pjsip',
-  phoneNumber: '0721405516',
+  phoneNumber: '0000000001',
   username: 'account_98765',
   provider: '',
   sipServer: 'sip.example.org',
@@ -62,25 +62,22 @@ const filledForm: VoipTrunkForm = {
   forceCodec: false,
 }
 
-describe('splitCodecs', () => {
-  it('should split a comma separated list and drop empty items', () => {
-    expect(splitCodecs('ulaw, alaw,,g729')).toEqual(['ulaw', 'alaw', 'g729'])
-    expect(splitCodecs('')).toEqual([])
-  })
-})
-
 describe('parseTrunks', () => {
-  it('should map the legacy shape to the trunk model', () => {
+  it('should map the REST API v2 shape to the trunk model', () => {
     expect(parseTrunks([rawTrunk])).toEqual([trunk])
   })
 
-  it('should never keep the SIP secret', () => {
-    expect(JSON.stringify(parseTrunks([rawTrunk]))).not.toContain('do-not-keep')
-  })
-
-  it('should accept ids as strings and missing details', () => {
+  it('should turn absent values into empty strings', () => {
     const [parsed] = parseTrunks([
-      { trunkid: '7', tech: 'PJSIP', name: 'backup', username: null, details: [] },
+      {
+        ...rawTrunk,
+        id: 7,
+        technology: 'PJSIP',
+        username: null,
+        phone_number: null,
+        sip_server: null,
+        codecs: [],
+      },
     ])
 
     expect(parsed).toMatchObject({
@@ -95,21 +92,22 @@ describe('parseTrunks', () => {
 
   it('should sort trunks by name', () => {
     const names = parseTrunks([
-      { ...rawTrunk, trunkid: 1, name: 'trunk10' },
-      { ...rawTrunk, trunkid: 2, name: 'trunk2' },
-      { ...rawTrunk, trunkid: 3, name: 'Backup' },
+      { ...rawTrunk, id: 1, name: 'trunk10' },
+      { ...rawTrunk, id: 2, name: 'trunk2' },
+      { ...rawTrunk, id: 3, name: 'Backup' },
     ]).map((item) => item.name)
 
     expect(names).toEqual(['Backup', 'trunk2', 'trunk10'])
   })
 
   it('should flag a disabled trunk', () => {
-    expect(parseTrunks([{ ...rawTrunk, disabled: 'on' }])[0].disabled).toBe(true)
+    expect(parseTrunks([{ ...rawTrunk, disabled: true }])[0].disabled).toBe(true)
   })
 
   it('should reject an unexpected shape', () => {
-    expect(() => parseTrunks({ trunkid: 1 })).toThrow()
-    expect(() => parseTrunks([{ trunkid: 'abc', tech: 'pjsip', name: 'x' }])).toThrow()
+    expect(() => parseTrunks({ id: 1 })).toThrow()
+    expect(() => parseTrunks([{ ...rawTrunk, id: '2' }])).toThrow()
+    expect(() => parseTrunks([{ ...rawTrunk, disabled: 'off' }])).toThrow()
   })
 })
 
@@ -211,7 +209,7 @@ describe('getVoipTrunkForm', () => {
     expect(getVoipTrunkForm(trunk)).toEqual({
       provider: '',
       name: 'main_trunk',
-      phoneNumber: '0721405516',
+      phoneNumber: '0000000001',
       username: 'account_98765',
       password: '',
       codecs: ['g729', 'alaw'],
@@ -331,24 +329,24 @@ describe('toCreateTrunkRequest', () => {
         name: 'main_trunk',
         username: 'account_98765',
         password: 'Secret,1234',
-        phone: '0721405516',
+        phone_number: '0721405516',
         codecs: ['g729'],
-        forceCodec: true,
+        force_codecs: true,
       },
     )
   })
 
   it('should send the phone number without separators', () => {
-    expect(toCreateTrunkRequest({ ...filledForm, phoneNumber: '+39 02-123.4567' }).phone).toBe(
-      '+39021234567',
-    )
+    expect(
+      toCreateTrunkRequest({ ...filledForm, phoneNumber: '+39 02-123.4567' }).phone_number,
+    ).toBe('+39021234567')
   })
 
-  it('should always send codecs and forceCodec, which the API requires', () => {
+  it('should always send the codecs and whether they are forced', () => {
     const request = toCreateTrunkRequest({ ...filledForm, codecs: [] })
 
     expect(request.codecs).toEqual([])
-    expect(request.forceCodec).toBe(false)
+    expect(request.force_codecs).toBe(false)
   })
 
   it('should use the trunk name as username when the provider wants it', () => {
@@ -385,7 +383,7 @@ describe('toUpdateTrunkRequest', () => {
   it('should send the username with a new phone number, to keep it as SIP user', () => {
     expect(toUpdateTrunkRequest({ ...form, phoneNumber: '0612345678' }, trunk)).toEqual({
       username: 'account_98765',
-      phone: '0612345678',
+      phone_number: '0612345678',
     })
   })
 
@@ -397,17 +395,17 @@ describe('toUpdateTrunkRequest', () => {
         { ...getVoipTrunkForm(withoutUsername), phoneNumber: '0612345678' },
         withoutUsername,
       ),
-    ).toEqual({ phone: '0612345678' })
+    ).toEqual({ phone_number: '0612345678' })
   })
 
   it('should send codecs when they change or when they are forced', () => {
     expect(toUpdateTrunkRequest({ ...form, codecs: ['alaw'] }, trunk)).toEqual({
       codecs: ['alaw'],
-      forceCodec: false,
+      force_codecs: false,
     })
     expect(toUpdateTrunkRequest({ ...form, forceCodec: true }, trunk)).toEqual({
       codecs: ['g729', 'alaw'],
-      forceCodec: true,
+      force_codecs: true,
     })
   })
 
@@ -420,11 +418,11 @@ describe('toUpdateTrunkRequest', () => {
     expect(toUpdateTrunkRequest(forcedForm, forced, defaults)).toEqual({})
     expect(toUpdateTrunkRequest({ ...forcedForm, codecs: ['g729'] }, forced, defaults)).toEqual({
       codecs: ['g729'],
-      forceCodec: true,
+      force_codecs: true,
     })
     expect(toUpdateTrunkRequest({ ...forcedForm, forceCodec: false }, forced, defaults)).toEqual({
       codecs: ['alaw'],
-      forceCodec: false,
+      force_codecs: false,
     })
   })
 
@@ -438,7 +436,7 @@ describe('toUpdateTrunkRequest', () => {
   it('should send a new phone number without separators', () => {
     expect(toUpdateTrunkRequest({ ...form, phoneNumber: '06 1234-5678' }, trunk)).toEqual({
       username: 'account_98765',
-      phone: '0612345678',
+      phone_number: '0612345678',
     })
   })
 })
@@ -483,5 +481,40 @@ describe('getSuggestedTrunkName', () => {
         { existingNames: [] },
       ).name,
     ).toBeUndefined()
+  })
+})
+
+describe('REST API v2 calls', () => {
+  const envelope = (data: unknown) =>
+    ({ data: { code: 200, message: 'ok', data }, response: new Response() }) as never
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('should read the trunks from the envelope', async () => {
+    vi.spyOn(apiV2, 'GET').mockResolvedValue(envelope({ trunks: [rawTrunk] }))
+
+    await expect(getTrunks()).resolves.toEqual([trunk])
+  })
+
+  it('should return the id of a created trunk', async () => {
+    const post = vi.spyOn(apiV2, 'POST').mockResolvedValue(envelope({ id: 9 }))
+
+    await expect(postTrunk(toCreateTrunkRequest(filledForm))).resolves.toBe(9)
+    expect(post.mock.calls[0][0]).toBe('/trunks')
+  })
+
+  it('should address a trunk by its numeric id', async () => {
+    const patch = vi.spyOn(apiV2, 'PATCH').mockResolvedValue(envelope(null))
+    const remove = vi.spyOn(apiV2, 'DELETE').mockResolvedValue(envelope(null))
+
+    await patchTrunk(2, { phone_number: '0000000002' })
+    await deleteTrunk(2)
+    expect(patch).toHaveBeenCalledWith('/trunks/{id}', {
+      params: { path: { id: 2 } },
+      body: { phone_number: '0000000002' },
+    })
+    expect(remove).toHaveBeenCalledWith('/trunks/{id}', { params: { path: { id: 2 } } })
   })
 })

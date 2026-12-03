@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   changePhonePassword,
   getPhoneWebPassword,
@@ -18,7 +18,7 @@ import {
 import { PhoneSettingsNotSavedError } from './persistence'
 import { tancredi } from './tancrediClient'
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({ apiV2: { PUT: vi.fn() }, unwrap: vi.fn() }))
 
 vi.mock('./tancrediClient', () => ({ tancredi: { get: vi.fn(), patch: vi.fn() } }))
 
@@ -114,7 +114,7 @@ describe('default settings writes', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(tancredi.patch).mockResolvedValue(null)
-    vi.mocked(api.POST).mockResolvedValue({ data: undefined, response: new Response() })
+    vi.mocked(apiV2.PUT).mockResolvedValue({ data: undefined, response: new Response() } as never)
   })
 
   it('reads the default settings back after saving them', async () => {
@@ -156,7 +156,7 @@ describe('default settings writes', () => {
     await expect(changePhonePassword('admin', 'New-secret1', 'Old-secret1')).rejects.toBeInstanceOf(
       PhoneSettingsNotSavedError,
     )
-    expect(api.POST).not.toHaveBeenCalled()
+    expect(apiV2.PUT).not.toHaveBeenCalled()
   })
 
   it('fails a user password change that was not stored', async () => {
@@ -172,7 +172,7 @@ describe('default settings writes', () => {
 
     await changePhonePassword('admin', 'New-secret1', 'Old-secret1')
 
-    expect(api.POST).toHaveBeenCalledWith('/physicalextensions/adminpw', {
+    expect(apiV2.PUT).toHaveBeenCalledWith('/phones/admin-password', {
       body: { password: 'New-secret1' },
     })
   })

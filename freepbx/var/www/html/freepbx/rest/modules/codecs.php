@@ -22,16 +22,13 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once('lib/libTrunks.php');
+
 /*
 * GET /codecs/voip return allowed codecs for VoIP trunks, ordered and enabled
 */
 
 $app->get('/codecs/voip', function (Request $request, Response $response, $args) {
-    $codecs = array(
-        array ('codec' => 'alaw', 'enabled' => true),
-        array ('codec' => 'ulaw', 'enabled' => true),
-        array ('codec' => 'g729', 'enabled' => true)
-    );
-    return jsonResponse($response, $codecs, 200);
+    return jsonResponse($response, trunksVoipCodecs(), 200);
 });
 

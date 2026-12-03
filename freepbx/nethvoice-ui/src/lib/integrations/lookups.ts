@@ -3,7 +3,7 @@
 
 import * as v from 'valibot'
 import { getServiceExtension, withoutServiceExtension } from '@/lib/adminPhone/adminPhone'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { parseGroups } from '@/lib/groups/groups'
 import type { Profile } from '@/lib/profiles/profiles'
@@ -13,11 +13,7 @@ export const INTEGRATIONS_EXTENSIONS_KEY = 'integrationsExtensions'
 
 export const LOOKUP_STALE_TIME = 60_000
 
-const IdSchema = v.pipe(v.union([v.number(), v.string()]), v.transform(String))
-
-const ExtensionsResponseSchema = v.array(
-  v.object({ extension: IdSchema, name: v.nullish(v.string(), '') }),
-)
+const ExtensionsResponseSchema = v.array(v.object({ extension: v.string(), name: v.string() }))
 
 export type ProfileOption = { id: string; name: string }
 
@@ -37,17 +33,16 @@ export const parseExtensionOptions = (raw: unknown): ExtensionOption[] =>
   v.parse(ExtensionsResponseSchema, raw).sort((a, b) => compareNatural(a.extension, b.extension))
 
 export const getGroupNames = async (): Promise<string[]> => {
-  const { data } = await api.GET('/cti/groups')
-  return parseGroupNames(data)
+  return parseGroupNames(unwrap(await apiV2.GET('/groups')).groups)
 }
 
 export const getExtensionOptions = async (): Promise<ExtensionOption[]> => {
-  const [{ data }, serviceExtension] = await Promise.all([
-    api.GET('/physicalextensions'),
+  const [result, serviceExtension] = await Promise.all([
+    apiV2.GET('/extensions'),
     getServiceExtension(),
   ])
   return withoutServiceExtension(
-    parseExtensionOptions(data),
+    parseExtensionOptions(unwrap(result).extensions),
     (option) => option.extension,
     serviceExtension,
   )

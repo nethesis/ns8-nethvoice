@@ -1,0 +1,2925 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Integrations
+  description: 'Integrations section: customer cards, templates and database connections, parameterized URLs, video
+    sources and door phones, phonebook sources, files and imports.'
+paths:
+  /db-connections:
+    get:
+      summary: List the database connections of the customer cards
+      operationId: listDbConnections
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      db_connections:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsDbConnection'
+                    required:
+                    - db_connections
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a database connection
+      operationId: createDbConnection
+      tags:
+      - Integrations
+      description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
+        PBX. 409 when a connection with the same server, port, user and database exists.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsDbConnectionInput'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /db-connections/types:
+    get:
+      summary: List the database types
+      operationId: listDbConnectionTypes
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      types:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            label:
+                              type: string
+                          required:
+                          - id
+                          - label
+                    required:
+                    - types
+                required:
+                - code
+                - message
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /db-connections/test:
+    post:
+      summary: Check that the CTI server connects to a database
+      operationId: testDbConnection
+      tags:
+      - Integrations
+      description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
+        PBX. 502 when the CTI server is not reachable.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsDbConnectionTest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      connected:
+                        type: boolean
+                    required:
+                    - connected
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+  /db-connections/{id}:
+    patch:
+      summary: Change a database connection
+      operationId: updateDbConnection
+      tags:
+      - Integrations
+      description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
+        PBX.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Numeric id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsDbConnectionPatch'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete a database connection
+      operationId: deleteDbConnection
+      tags:
+      - Integrations
+      description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
+        PBX.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Numeric id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /customer-cards:
+    get:
+      summary: List the customer cards
+      operationId: listCustomerCards
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      customer_cards:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsCustomerCard'
+                    required:
+                    - customer_cards
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a customer card and its permission for the profiles
+      operationId: createCustomerCard
+      tags:
+      - Integrations
+      description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
+        PBX.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsCustomerCardInput'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /customer-cards/preview:
+    post:
+      summary: Run the query of a card through the CTI server and render it
+      operationId: previewCustomerCard
+      tags:
+      - Integrations
+      description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
+        PBX. A query the database refuses answers 400 with `data.type` query_failed and the database error in `data.details.error`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dbconn_id:
+                  type: integer
+                  minimum: 1
+                template:
+                  type: string
+                query:
+                  type: string
+                  description: base64
+              required:
+              - dbconn_id
+              - template
+              - query
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/V2IntegrationsHtml'
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /customer-cards/{id}:
+    patch:
+      summary: Change a customer card
+      operationId: updateCustomerCard
+      tags:
+      - Integrations
+      description: 'A new name also changes the name shown by the permission of the card. Limited administrators
+        get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Numeric id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsCustomerCardPatch'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete a customer card and its permission
+      operationId: deleteCustomerCard
+      tags:
+      - Integrations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Numeric id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /customer-card-templates:
+    get:
+      summary: List the customer card templates
+      operationId: listCardTemplates
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      templates:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsCardTemplate'
+                    required:
+                    - templates
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a custom template (superadmin)
+      operationId: createCardTemplate
+      tags:
+      - Integrations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  pattern: ^[a-z0-9]{1,64}$
+                html:
+                  type: string
+              required:
+              - name
+              - html
+              additionalProperties: false
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /customer-card-templates/preview:
+    post:
+      summary: Render a template with sample results (superadmin)
+      operationId: previewCardTemplate
+      tags:
+      - Integrations
+      description: A template the CTI server cannot render answers 400 with `data.type` template_render_failed and
+        the error in `data.details.error`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                html:
+                  type: string
+                results:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+              required:
+              - html
+              - results
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/V2IntegrationsHtml'
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /customer-card-templates/{id}:
+    put:
+      summary: Replace the source of a template, built-in ones included (superadmin)
+      operationId: updateCardTemplate
+      tags:
+      - Integrations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9]{1,64}(_custom)?$
+        description: 'Template id: the name, with `_custom` for custom templates.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                html:
+                  type: string
+                  description: EJS source, base64, at most 256 KiB.
+              required:
+              - html
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete a custom template (superadmin)
+      operationId: deleteCardTemplate
+      tags:
+      - Integrations
+      description: 409 `template_in_use` when cards use it, 403 `built_in_template` for built-in templates.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9]{1,64}(_custom)?$
+        description: 'Template id: the name, with `_custom` for custom templates.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /parameterized-urls:
+    get:
+      summary: List the parameterized URLs
+      operationId: listParameterizedUrls
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      parameterized_urls:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsParameterizedUrl'
+                    required:
+                    - parameterized_urls
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create the parameterized URL of a profile
+      operationId: createParameterizedUrl
+      tags:
+      - Integrations
+      description: 409 when the profile already has one or the name is in use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsParameterizedUrlInput'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /parameterized-urls/{id}:
+    put:
+      summary: Replace a parameterized URL
+      operationId: updateParameterizedUrl
+      tags:
+      - Integrations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Numeric id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsParameterizedUrlInput'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete a parameterized URL
+      operationId: deleteParameterizedUrl
+      tags:
+      - Integrations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Numeric id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources:
+    get:
+      summary: List the video sources without their passwords
+      operationId: listVideoSources
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      video_sources:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsVideoSource'
+                    required:
+                    - video_sources
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a video source
+      operationId: createVideoSource
+      tags:
+      - Integrations
+      description: Field errors use the keys of the body, gates as `gates.N.field`; the message is the reason. Limited
+        administrators cannot use the addresses of the PBX node.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsVideoSourceInput'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources/test:
+    post:
+      summary: Check a video source and return a preview
+      operationId: testVideoSource
+      tags:
+      - Integrations
+      description: A failed check answers 200 with success false and the reason. Limited administrators are rate
+        limited (429).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsVideoCheckInput'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      check:
+                        $ref: '#/components/schemas/V2IntegrationsVideoCheck'
+                    required:
+                    - check
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Too many checks in the last minute, retry later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources/reachability:
+    post:
+      summary: Tell whether the PBX reaches the device of a source URL
+      operationId: checkVideoSourceReachability
+      tags:
+      - Integrations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                door_phone:
+                  type: string
+                  description: 'MAC of a door phone: its public address is suggested when the URL is not reachable.'
+              required:
+              - url
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      reachability:
+                        $ref: '#/components/schemas/V2IntegrationsReachability'
+                    required:
+                    - reachability
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Too many checks in the last minute, retry later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources/gateway:
+    get:
+      summary: Network facts to publish a RTSP device to the PBX
+      operationId: getVideoGateway
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      gateway:
+                        $ref: '#/components/schemas/V2IntegrationsVideoGateway'
+                    required:
+                    - gateway
+                required:
+                - code
+                - message
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources/door-phones:
+    get:
+      summary: List the provisioned door phones
+      operationId: listDoorPhones
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      door_phones:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsDoorPhone'
+                    required:
+                    - door_phones
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources/door-phones/{mac}/credentials:
+    post:
+      summary: Generate the RTSP credentials of a door phone when missing and return the source prefill
+      operationId: prepareDoorPhoneCredentials
+      tags:
+      - Integrations
+      description: 'The password is never returned: create the source with `door_phone` and an empty `secret`.'
+      parameters:
+      - name: mac
+        in: path
+        required: true
+        schema:
+          type: string
+        description: MAC address of the door phone.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      video_source:
+                        $ref: '#/components/schemas/V2IntegrationsDoorPhonePrefill'
+                    required:
+                    - video_source
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /video-sources/{name}:
+    put:
+      summary: Replace a video source
+      operationId: updateVideoSource
+      tags:
+      - Integrations
+      description: Field errors use the keys of the body, gates as `gates.N.field`; the message is the reason. Limited
+        administrators cannot use the addresses of the PBX node.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Current name of the source.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsVideoSourceInput'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete a video source
+      operationId: deleteVideoSource
+      tags:
+      - Integrations
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Current name of the source.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-sources:
+    get:
+      summary: List the phonebook sources without passwords and with masked URLs
+      operationId: listPhonebookSources
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      phonebook_sources:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsPhonebookSource'
+                    required:
+                    - phonebook_sources
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a phonebook source
+      operationId: createPhonebookSource
+      tags:
+      - Integrations
+      description: 'Limited administrators cannot target the database of the PBX (403) or URLs the PBX may not fetch
+        (400, url: not_allowed). 400 access: not_found when a sharing group does not exist.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsPhonebookSourceInput'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-sources/test:
+    post:
+      summary: Read the first rows of a phonebook source
+      operationId: testPhonebookSource
+      tags:
+      - Integrations
+      description: A source that cannot be read answers 200 with success false and the kind of error.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsPhonebookTestInput'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      result:
+                        $ref: '#/components/schemas/V2IntegrationsPhonebookTest'
+                    required:
+                    - result
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-sources/sync-status:
+    get:
+      summary: Last synchronization of each phonebook source
+      operationId: getPhonebookSyncStatus
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      statuses:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsPhonebookSyncStatus'
+                    required:
+                    - statuses
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-sources/{id}:
+    put:
+      summary: Replace a phonebook source
+      operationId: updatePhonebookSource
+      tags:
+      - Integrations
+      description: 'Limited administrators cannot target the database of the PBX (403) or URLs the PBX may not fetch
+        (400, url: not_allowed). 400 access: not_found when a sharing group does not exist.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]+$
+        description: Source id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsPhonebookSourceInput'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                    required:
+                    - id
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete a phonebook source with its imported contacts and uploaded file
+      operationId: deletePhonebookSource
+      tags:
+      - Integrations
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]+$
+        description: Source id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-sources/{id}/sync:
+    post:
+      summary: Import the contacts of a source now
+      operationId: syncPhonebookSource
+      tags:
+      - Integrations
+      description: 502 `sync_failed` when the import fails.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]+$
+        description: Source id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+  /phonebook-fields:
+    get:
+      summary: List the phonebook contact fields
+      operationId: listPhonebookFields
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      fields:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                    - fields
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-uploads:
+    post:
+      summary: Upload a CSV file for a phonebook source or import
+      operationId: uploadPhonebookFile
+      tags:
+      - Integrations
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      uri:
+                        type: string
+                    required:
+                    - name
+                    - uri
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-uploads/{name}:
+    delete:
+      summary: Delete an uploaded CSV file
+      operationId: deletePhonebookUpload
+      tags:
+      - Integrations
+      description: 409 `file_in_use` while a source uses it.
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+        description: File name returned by the upload.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /phonebook-imports:
+    get:
+      summary: History of the one-shot imports
+      operationId: listPhonebookImports
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      imports:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsPhonebookImport'
+                    required:
+                    - imports
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Import an uploaded CSV once into the CTI phonebook of a user
+      operationId: importPhonebook
+      tags:
+      - Integrations
+      description: 'The uploaded file is deleted after a successful import. 400 mapping: name_required when no column
+        is mapped to name, firstname or lastname. A refused file answers 400 `import_failed` with the problems in
+        `data.details.error_messages`, a failure of the middleware 502.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2IntegrationsPhonebookImportInput'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      import:
+                        $ref: '#/components/schemas/V2IntegrationsCounts'
+                    required:
+                    - import
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /extensions:
+    get:
+      summary: List the extensions with a SIP device and their names
+      operationId: listExtensions
+      tags:
+      - Integrations
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extensions:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2IntegrationsExtension'
+                    required:
+                    - extensions
+                required:
+                - code
+                - message
+                - data
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  schemas:
+    V2IntegrationsDbConnection:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          description: One of the ids of GET /db-connections/types.
+        host:
+          type: string
+        port:
+          type: string
+        user:
+          type: string
+        has_password:
+          type: boolean
+          description: A password is stored; it is never returned.
+        builtin:
+          type: boolean
+          description: Built-in connection to the databases of the PBX.
+        pbx_server:
+          type: boolean
+          description: 'The connection targets the PBX: limited administrators cannot change, delete or use it.'
+      required:
+      - id
+      - name
+      - type
+      - host
+      - port
+      - user
+      - has_password
+      - builtin
+      - pbx_server
+    V2IntegrationsDbConnectionInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+        host:
+          type: string
+          maxLength: 128
+        port:
+          oneOf:
+          - type: string
+          - type: integer
+          description: 1-65535.
+        user:
+          type: string
+          maxLength: 64
+        pass:
+          type: string
+          maxLength: 64
+          description: Password, write-only.
+      required:
+      - name
+      - type
+      - host
+      - port
+      - user
+      - pass
+      additionalProperties: false
+    V2IntegrationsDbConnectionPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+        host:
+          type: string
+          maxLength: 128
+        port:
+          oneOf:
+          - type: string
+          - type: integer
+          description: 1-65535.
+        user:
+          type: string
+          maxLength: 64
+        pass:
+          type: string
+          maxLength: 64
+          description: New password; empty or absent keeps the stored one, which is allowed only while type, host
+            and port do not change.
+      additionalProperties: false
+    V2IntegrationsDbConnectionTest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+        host:
+          type: string
+          maxLength: 128
+        port:
+          oneOf:
+          - type: string
+          - type: integer
+          description: 1-65535.
+        user:
+          type: string
+          maxLength: 64
+        pass:
+          type: string
+          maxLength: 64
+          description: 'Empty: the stored password of `id`, only for the same type, host and port.'
+        id:
+          type: integer
+          description: Stored connection whose password is used when `pass` is empty.
+      required:
+      - name
+      - type
+      - host
+      - port
+      additionalProperties: false
+    V2IntegrationsCustomerCard:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        query:
+          type: string
+          description: SQL query, base64.
+        template:
+          type: string
+          description: 'Template id: name, with `_custom` for custom templates.'
+        dbconn_id:
+          type: integer
+          nullable: true
+        profiles:
+          type: array
+          items:
+            type: integer
+      required:
+      - id
+      - name
+      - query
+      - template
+      - dbconn_id
+      - profiles
+    V2IntegrationsCustomerCardInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        query:
+          type: string
+          description: SQL query, base64; `$NUMBER` is the caller number.
+        template:
+          type: string
+          description: Id of an existing template.
+        dbconn_id:
+          type: integer
+          minimum: 1
+        profiles:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      required:
+      - name
+      - query
+      - template
+      - dbconn_id
+      - profiles
+      additionalProperties: false
+    V2IntegrationsCustomerCardPatch:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        query:
+          type: string
+          description: SQL query, base64; `$NUMBER` is the caller number.
+        template:
+          type: string
+          description: Id of an existing template.
+        dbconn_id:
+          type: integer
+          minimum: 1
+        profiles:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+      additionalProperties: false
+    V2IntegrationsCardTemplate:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        custom:
+          type: boolean
+        html:
+          type: string
+          description: EJS source, base64.
+        color:
+          type: string
+          nullable: true
+      required:
+      - id
+      - name
+      - custom
+      - html
+      - color
+    V2IntegrationsHtml:
+      type: object
+      properties:
+        html:
+          type: string
+          description: Rendered card, base64.
+      required:
+      - html
+    V2IntegrationsParameterizedUrl:
+      type: object
+      properties:
+        id:
+          type: integer
+        profile_id:
+          type: integer
+        url:
+          type: string
+        only_queues:
+          type: boolean
+        name:
+          type: string
+      required:
+      - id
+      - profile_id
+      - url
+      - only_queues
+      - name
+    V2IntegrationsParameterizedUrlInput:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 50
+        url:
+          type: string
+          maxLength: 255
+          description: http(s) URL with the placeholders $CALLER_NUMBER, $CALLER_NAME, $CALLED, $UNIQUEID.
+        profile_id:
+          type: integer
+          minimum: 1
+          description: A profile has at most one parameterized URL.
+        only_queues:
+          type: boolean
+      required:
+      - name
+      - url
+      - profile_id
+      additionalProperties: false
+    V2IntegrationsVideoGate:
+      type: object
+      properties:
+        id:
+          type: integer
+          nullable: true
+        position:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - dtmf
+          - url
+        code:
+          type: string
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        has_password:
+          type: boolean
+        tls_fingerprint:
+          type: string
+          nullable: true
+    V2IntegrationsVideoSource:
+      type: object
+      properties:
+        descr:
+          type: string
+        type:
+          type: string
+          enum:
+          - image
+          - rtsp
+        url:
+          type: string
+          description: URL without credentials.
+        user:
+          type: string
+        has_secret:
+          type: boolean
+        exten:
+          type: string
+          nullable: true
+        gates:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2IntegrationsVideoGate'
+        tls_skip_verify:
+          type: boolean
+        tls_fingerprint:
+          type: string
+          nullable: true
+        tls_unpinned:
+          type: boolean
+        permission:
+          type: string
+        gateway_path:
+          type: string
+          nullable: true
+        door_phone:
+          type: string
+          nullable: true
+        profiles:
+          type: array
+          items:
+            type: integer
+        pbx_server:
+          type: boolean
+          description: 'The URL or a gate URL points to the PBX node: limited administrators cannot save the source.'
+      required:
+      - descr
+      - type
+      - url
+      - user
+      - has_secret
+      - exten
+      - gates
+      - tls_skip_verify
+      - profiles
+      - pbx_server
+    V2IntegrationsVideoGateInput:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Stored gate whose password is kept when `password` is empty.
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - dtmf
+          - url
+        code:
+          type: string
+        url:
+          type: string
+        method:
+          type: string
+          enum:
+          - GET
+          - POST
+        username:
+          type: string
+        password:
+          type: string
+          description: Write-only.
+    V2IntegrationsVideoSourceInput:
+      type: object
+      properties:
+        descr:
+          type: string
+          description: Name of the source.
+        url:
+          type: string
+        user:
+          type: string
+        secret:
+          type: string
+          description: Password, write-only; empty keeps the stored one for the same device.
+        exten:
+          type: string
+          nullable: true
+          description: Extension of the device, for the DTMF gates.
+        gates:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2IntegrationsVideoGateInput'
+        tls_skip_verify:
+          type: boolean
+          description: Skip the TLS verification and pin the certificates the devices present now.
+        profiles:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+        door_phone:
+          type: string
+          description: 'MAC of a door phone prepared by POST /video-sources/door-phones/{mac}/credentials: its password
+            is used when `secret` is empty.'
+        door_phone_confirm_address:
+          type: boolean
+          description: 'Superadmin only: the URL host is the door phone.'
+      required:
+      - descr
+      - url
+      additionalProperties: false
+    V2IntegrationsVideoCheckInput:
+      type: object
+      properties:
+        url:
+          type: string
+        user:
+          type: string
+        secret:
+          type: string
+        descr:
+          type: string
+          description: Stored source whose password and TLS setting are used for the same device.
+        tls_skip_verify:
+          type: boolean
+        door_phone:
+          type: string
+        door_phone_confirm_address:
+          type: boolean
+      required:
+      - url
+      additionalProperties: false
+    V2IntegrationsVideoCheck:
+      type: object
+      properties:
+        success:
+          type: boolean
+        type:
+          type: string
+          enum:
+          - image
+          - rtsp
+        image:
+          type: string
+          nullable: true
+        mime:
+          type: string
+          nullable: true
+        video:
+          type: object
+          nullable: true
+          properties:
+            codec:
+              type: string
+            width:
+              type: integer
+            height:
+              type: integer
+        audio:
+          type: object
+          nullable: true
+          properties:
+            codec:
+              type: string
+            sample_rate:
+              type: integer
+        h265:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+          nullable: true
+          description: auth_failed, connection_refused, timeout, not_found, tls_error, unsupported, address_not_allowed
+            or unknown.
+        message:
+          type: string
+        tls_fingerprint:
+          type: string
+          nullable: true
+    V2IntegrationsReachability:
+      type: object
+      properties:
+        host:
+          type: string
+        port:
+          type: integer
+        private:
+          type: boolean
+        reachable:
+          type: boolean
+        skipped:
+          type: boolean
+        public_address:
+          type: string
+          nullable: true
+        public_url:
+          type: string
+          nullable: true
+    V2IntegrationsVideoGateway:
+      type: object
+      properties:
+        public_ip:
+          type: string
+          nullable: true
+        ice_hosts:
+          type: array
+          items:
+            type: string
+        ice_udp_port:
+          type: integer
+          nullable: true
+        ice_tcp_port:
+          type: integer
+          nullable: true
+        path_prefix:
+          type: string
+      required:
+      - public_ip
+      - ice_hosts
+      - ice_udp_port
+      - ice_tcp_port
+      - path_prefix
+    V2IntegrationsDoorPhone:
+      type: object
+      properties:
+        mac:
+          type: string
+        model:
+          type: string
+        model_name:
+          type: string
+        extension:
+          type: string
+        name:
+          type: string
+        ip:
+          type: string
+          nullable: true
+        registered:
+          type: boolean
+        url:
+          type: string
+        user:
+          type: string
+        has_secret:
+          type: boolean
+        dtmf_code:
+          type: string
+          nullable: true
+        dtmf_code_2:
+          type: string
+          nullable: true
+        door_gates:
+          type: array
+          items:
+            type: object
+            properties:
+              relay:
+                type: integer
+              code:
+                type: string
+              url:
+                type: string
+              user:
+                type: string
+        max_gates:
+          type: integer
+          nullable: true
+        streams:
+          type: object
+          nullable: true
+          properties:
+            main:
+              type: string
+            sub:
+              type: string
+            main_label:
+              type: string
+            sub_label:
+              type: string
+        sources:
+          type: array
+          items:
+            type: string
+    V2IntegrationsDoorPhonePrefill:
+      type: object
+      properties:
+        descr:
+          type: string
+        exten:
+          type: string
+        url:
+          type: string
+        user:
+          type: string
+        has_secret:
+          type: boolean
+        door_phone:
+          type: string
+        streams:
+          type: object
+          nullable: true
+          properties:
+            main:
+              type: string
+            sub:
+              type: string
+            main_label:
+              type: string
+            sub_label:
+              type: string
+        gates:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+              code:
+                type: string
+        door_gates:
+          type: array
+          items:
+            type: object
+            properties:
+              relay:
+                type: integer
+              code:
+                type: string
+              url:
+                type: string
+              user:
+                type: string
+        max_gates:
+          type: integer
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        registered:
+          type: boolean
+        credentials_generated:
+          type: boolean
+      required:
+      - descr
+      - exten
+      - url
+      - user
+      - door_phone
+      - gates
+      - registered
+      - credentials_generated
+    V2IntegrationsPhonebookSource:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          description: Name of the source.
+        dbtype:
+          type: string
+          enum:
+          - mysql
+          - mssql
+          - csv
+          - infinity
+        host:
+          type: string
+        port:
+          type: string
+        user:
+          type: string
+        has_password:
+          type: boolean
+        dbname:
+          type: string
+        query:
+          type: string
+        url:
+          type: string
+          description: Credentials and query values are masked with ***; send it back unchanged to keep the stored
+            URL.
+        username:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        interval:
+          type: integer
+          description: Minutes between synchronizations.
+        access:
+          type: string
+          description: 'Visibility of the imported contacts: public or group:<name>,<name>.'
+        enabled:
+          type: boolean
+      required:
+      - id
+      - type
+      - dbtype
+      - host
+      - port
+      - user
+      - has_password
+      - dbname
+      - query
+      - url
+      - username
+      - mapping
+      - interval
+      - access
+      - enabled
+    V2IntegrationsPhonebookSourceInput:
+      type: object
+      properties:
+        type:
+          type: string
+          maxLength: 255
+          description: Name of the source.
+        dbtype:
+          type: string
+          enum:
+          - mysql
+          - mssql
+          - csv
+          - infinity
+        host:
+          type: string
+        port:
+          oneOf:
+          - type: string
+          - type: integer
+        user:
+          type: string
+        password:
+          type: string
+          description: Write-only; empty keeps the stored one while the server does not change.
+        dbname:
+          type: string
+        query:
+          type: string
+        url:
+          type: string
+        username:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        interval:
+          type: integer
+          minimum: 1
+          maximum: 525600
+          description: Minutes between synchronizations, 1440 when absent.
+        access:
+          type: string
+          maxLength: 255
+          description: public (when absent) or group:<name>,<name>.
+        enabled:
+          type: boolean
+          description: false when absent.
+      required:
+      - type
+      - dbtype
+      additionalProperties: false
+    V2IntegrationsPhonebookTestInput:
+      type: object
+      properties:
+        type:
+          type: string
+          maxLength: 255
+          description: Name of the source.
+        dbtype:
+          type: string
+          enum:
+          - mysql
+          - mssql
+          - csv
+          - infinity
+        host:
+          type: string
+        port:
+          oneOf:
+          - type: string
+          - type: integer
+        user:
+          type: string
+        password:
+          type: string
+          description: Write-only; empty keeps the stored one while the server does not change.
+        dbname:
+          type: string
+        query:
+          type: string
+        url:
+          type: string
+        username:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        access:
+          type: string
+          maxLength: 255
+          description: public (when absent) or group:<name>,<name>.
+        id:
+          type: string
+          description: Stored source whose password and masked URL are used.
+        with_total:
+          type: boolean
+        cti_import:
+          type: boolean
+          description: 'The CSV is for a one-shot import: its separator must be a comma.'
+      required:
+      - dbtype
+      additionalProperties: false
+    V2IntegrationsPhonebookTest:
+      type: object
+      properties:
+        success:
+          type: boolean
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        total:
+          type: integer
+          nullable: true
+        columns:
+          type: array
+          items:
+            type: string
+        error:
+          type: object
+          nullable: true
+          properties:
+            kind:
+              type: string
+              enum:
+              - connection
+              - auth
+              - query
+              - file
+              - http
+              - format
+              - unknown
+            details:
+              type: string
+      required:
+      - success
+      - rows
+      - total
+      - columns
+      - error
+    V2IntegrationsPhonebookSyncStatus:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+          - running
+          - ok
+          - failed
+        started_at:
+          type: string
+        finished_at:
+          type: string
+          nullable: true
+        imported:
+          type: integer
+          nullable: true
+        message:
+          type: string
+          nullable: true
+      required:
+      - id
+      - status
+      - started_at
+      - finished_at
+      - imported
+      - message
+    V2IntegrationsPhonebookImport:
+      type: object
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          nullable: true
+        owner:
+          type: string
+        filename:
+          type: string
+          nullable: true
+        type:
+          type: string
+        total:
+          type: integer
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+      required:
+      - id
+      - created_at
+      - owner
+      - filename
+      - type
+      - total
+      - imported
+      - skipped
+      - failed
+    V2IntegrationsPhonebookImportInput:
+      type: object
+      properties:
+        owner:
+          type: string
+          description: Username of a user with a main extension.
+        filename:
+          type: string
+          description: Original file name, for the history.
+        access:
+          type: string
+          description: public or group:<name>,<name>, applied to every contact.
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Source column to phonebook field (GET /phonebook-fields).
+        url:
+          type: string
+          description: file:// URI returned by POST /phonebook-uploads.
+      required:
+      - owner
+      - mapping
+      - url
+      additionalProperties: false
+    V2IntegrationsCounts:
+      type: object
+      properties:
+        total:
+          type: integer
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+      required:
+      - total
+      - imported
+      - skipped
+      - failed
+    V2IntegrationsExtension:
+      type: object
+      properties:
+        extension:
+          type: string
+        name:
+          type: string
+      required:
+      - extension
+      - name

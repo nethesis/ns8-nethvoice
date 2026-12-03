@@ -2,9 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
-import { splitCodecs, type Trunk } from './trunks'
+import type { Trunk } from './trunks'
 
 export const TRUNK_PROVIDERS_KEY = 'trunkProviders'
 export const TRUNK_CODECS_KEY = 'trunkCodecs'
@@ -22,17 +22,12 @@ const ProvidersResponseSchema = v.array(
   v.object({
     provider: v.string(),
     description: v.nullish(v.string(), ''),
-    codecs: v.nullish(v.string(), ''),
+    codecs: v.nullish(v.array(v.string()), []),
     sip_server: v.nullish(v.string(), ''),
   }),
 )
 
-const CodecsResponseSchema = v.array(
-  v.object({
-    codec: v.string(),
-    enabled: v.nullish(v.boolean(), true),
-  }),
-)
+const CodecsResponseSchema = v.array(v.string())
 
 export type TrunkProvider = {
   id: string
@@ -46,27 +41,19 @@ export const parseTrunkProviders = (raw: unknown): TrunkProvider[] =>
     .parse(ProvidersResponseSchema, raw)
     .map((provider) => ({
       id: provider.provider,
-      name: provider.description.trim() || provider.provider,
-      defaultCodecs: splitCodecs(provider.codecs),
-      sipServer: provider.sip_server.trim(),
+      name: (provider.description ?? '').trim() || provider.provider,
+      defaultCodecs: provider.codecs ?? [],
+      sipServer: (provider.sip_server ?? '').trim(),
     }))
     .sort((a, b) => compareNatural(a.name, b.name))
 
-export const getTrunkProviders = async (): Promise<TrunkProvider[]> => {
-  const { data } = await api.GET('/providers')
-  return parseTrunkProviders(data)
-}
+export const getTrunkProviders = async (): Promise<TrunkProvider[]> =>
+  parseTrunkProviders(unwrap(await apiV2.GET('/providers')).providers)
 
-export const parseTrunkCodecs = (raw: unknown): string[] =>
-  v
-    .parse(CodecsResponseSchema, raw)
-    .filter((codec) => codec.enabled)
-    .map((codec) => codec.codec)
+export const parseTrunkCodecs = (raw: unknown): string[] => v.parse(CodecsResponseSchema, raw)
 
-export const getTrunkCodecs = async (): Promise<string[]> => {
-  const { data } = await api.GET('/codecs/voip')
-  return parseTrunkCodecs(data)
-}
+export const getTrunkCodecs = async (): Promise<string[]> =>
+  parseTrunkCodecs(unwrap(await apiV2.GET('/codecs')).codecs)
 
 export const findTrunkProvider = (
   trunk: Trunk,

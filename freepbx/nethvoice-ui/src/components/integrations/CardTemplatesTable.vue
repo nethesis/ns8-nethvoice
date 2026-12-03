@@ -122,7 +122,7 @@ function getKebabMenuItems(template: CardTemplate): NeDropdownItem[] {
 }
 
 function deleteCurrentTemplate() {
-  return currentTemplate.value ? deleteCardTemplate(currentTemplate.value.name) : Promise.resolve()
+  return currentTemplate.value ? deleteCardTemplate(currentTemplate.value.id) : Promise.resolve()
 }
 </script>
 

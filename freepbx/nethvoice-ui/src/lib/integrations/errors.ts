@@ -5,6 +5,33 @@ import i18n from '@/i18n'
 import { isApiError } from '@/lib/api/errors'
 import { describeError } from '@/stores/notifications'
 
+const GENERIC_MESSAGES = [
+  'bad request',
+  'unauthorized',
+  'forbidden',
+  'not found',
+  'method not allowed',
+  'conflict',
+  'payload too large',
+  'validation failed',
+  'locked',
+  'too many requests',
+]
+
+const envelopeOf = (error: unknown): { message: string; data: Record<string, unknown> } | null => {
+  if (!isApiError(error) || typeof error.body !== 'object' || error.body === null) {
+    return null
+  }
+  const body = error.body as Record<string, unknown>
+
+  return typeof body.code === 'number' &&
+    typeof body.message === 'string' &&
+    typeof body.data === 'object' &&
+    body.data !== null
+    ? { message: body.message, data: body.data as Record<string, unknown> }
+    : null
+}
+
 export const getLegacyStatusMessage = (error: unknown): string => {
   if (
     !isApiError(error) ||
@@ -13,6 +40,13 @@ export const getLegacyStatusMessage = (error: unknown): string => {
     error.body === null
   ) {
     return ''
+  }
+  const envelope = envelopeOf(error)
+
+  if (envelope) {
+    const message = envelope.message.trim()
+
+    return GENERIC_MESSAGES.includes(message.toLowerCase()) ? '' : message
   }
   const status: unknown = 'status' in error.body ? error.body.status : undefined
 
@@ -46,6 +80,17 @@ const errorBody = (error: unknown): Record<string, unknown> | undefined =>
     : undefined
 
 export const getServerErrorField = (error: unknown): string => {
+  if (!errorBody(error)) {
+    return ''
+  }
+  const envelope = envelopeOf(error)
+
+  if (envelope) {
+    const [first] = Array.isArray(envelope.data.errors) ? envelope.data.errors : []
+    const key: unknown = typeof first === 'object' && first !== null ? first.key : undefined
+
+    return typeof key === 'string' ? key : ''
+  }
   const field = errorBody(error)?.field
 
   return typeof field === 'string' ? field : ''

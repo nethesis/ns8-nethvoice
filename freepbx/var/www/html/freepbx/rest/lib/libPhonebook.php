@@ -450,3 +450,274 @@ function phonebookApplySharingRows(PDO $db, string $table, string $column, array
         }
     }
 }
+
+const PHONEBOOK_SOURCE_TYPES = ['mysql', 'mssql', 'csv', 'infinity'];
+const PHONEBOOK_SOURCE_REQUIRED = [
+    'mysql' => ['host', 'port', 'user', 'password', 'dbname', 'query', 'mapping'],
+    'mssql' => ['host', 'port', 'user', 'password', 'dbname', 'query', 'mapping'],
+    'csv' => ['url', 'mapping'],
+    'infinity' => ['url', 'username', 'password'],
+];
+const PHONEBOOK_TEST_REQUIRED = [
+    'mysql' => ['host', 'port', 'user', 'password', 'dbname', 'query'],
+    'mssql' => ['host', 'port', 'user', 'password', 'dbname', 'query'],
+    'csv' => ['url'],
+    'infinity' => ['url', 'username', 'password'],
+];
+const PHONEBOOK_DEFAULT_INTERVAL = 1440;
+
+function phonebookSourceIn(string $dir, string $id): ?array
+{
+    if (!nethvoiceIsValidPhonebookSourceId($id)) {
+        return null;
+    }
+    $file = $dir . '/' . $id . '.json';
+    if (!is_file($file)) {
+        return null;
+    }
+    $config = json_decode((string) file_get_contents($file), true);
+
+    return is_array($config) && is_array($config[$id] ?? null) ? $config[$id] : null;
+}
+
+function phonebookSourcesIn(string $dir): array
+{
+    $sources = [];
+    $files = glob($dir . '/*.json') ?: [];
+    sort($files);
+    foreach ($files as $file) {
+        $config = json_decode((string) file_get_contents($file), true);
+        foreach (is_array($config) ? $config : [] as $id => $source) {
+            if (is_array($source)) {
+                $sources[(string) $id] = phonebookPublicSource($source);
+            }
+        }
+    }
+
+    return $sources;
+}
+
+function phonebookPasswordTargetFields($dbtype): array
+{
+    return $dbtype === 'infinity' ? ['dbtype', 'url'] : ['dbtype', 'host', 'port'];
+}
+
+function phonebookNewSourceId(string $dir): string
+{
+    $i = 1;
+    while (file_exists($dir . '/custom_' . $i . '.json')) {
+        $i++;
+    }
+
+    return 'custom_' . $i;
+}
+
+function phonebookUploadedCsv($url, string $uploadsDir = PHONEBOOK_UPLOADS_DIR)
+{
+    if (!is_string($url) || strpos($url, 'file://' . $uploadsDir) !== 0) {
+        return false;
+    }
+    $path = realpath(substr($url, strlen('file://')));
+    $base = realpath($uploadsDir);
+    if ($path === false || $base === false || strpos($path, rtrim($base, '/') . '/') !== 0 || !is_file($path)) {
+        return false;
+    }
+
+    return $path;
+}
+
+function phonebookCsvInUse(string $path, string $sourcesDir, $excludeId = null, string $uploadsDir = PHONEBOOK_UPLOADS_DIR): bool
+{
+    foreach (phonebookSourcesIn($sourcesDir) as $id => $source) {
+        if (($excludeId !== null && (string) $id === (string) $excludeId) || ($source['dbtype'] ?? null) !== 'csv') {
+            continue;
+        }
+        if (phonebookUploadedCsv($source['url'] ?? null, $uploadsDir) === $path) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function phonebookRemoveLocalCsv($source, string $sourcesDir, $excludeId = null, string $uploadsDir = PHONEBOOK_UPLOADS_DIR): void
+{
+    if (!is_array($source) || ($source['dbtype'] ?? null) !== 'csv') {
+        return;
+    }
+    $path = phonebookUploadedCsv($source['url'] ?? null, $uploadsDir);
+    if ($path === false || phonebookCsvInUse($path, $sourcesDir, $excludeId, $uploadsDir)) {
+        return;
+    }
+    unlink($path);
+}
+
+function phonebookKnownUrls(string $sourcesDir): array
+{
+    $urls = [];
+    foreach (phonebookSourcesIn($sourcesDir) as $source) {
+        if (is_string($source['url'] ?? null)) {
+            $urls[] = $source['url'];
+        }
+    }
+
+    return $urls;
+}
+
+function phonebookUrlAllowedFor($dbtype, $url, array $knownUrls, string $uploadsDir = PHONEBOOK_UPLOADS_DIR): bool
+{
+    return nethvoicePhonebookUrlAllowed($dbtype, $url, $knownUrls, is_string($url) && phonebookUploadedCsv(trim($url), $uploadsDir) !== false);
+}
+
+function phonebookCsvCommaSeparated(string $path): bool
+{
+    $in = fopen($path, 'r');
+    if ($in === false) {
+        return false;
+    }
+    $line = fgets($in);
+    fclose($in);
+    if ($line === false) {
+        return true;
+    }
+    $commas = substr_count($line, ',');
+
+    return $commas >= substr_count($line, ';') && $commas >= substr_count($line, "\t");
+}
+
+function phonebookSharingGroups(string $sharing): array
+{
+    if (strpos($sharing, PHONEBOOK_SHARING_PREFIX) !== 0) {
+        return [];
+    }
+
+    return array_values(array_filter(array_map('trim', explode(',', substr($sharing, strlen(PHONEBOOK_SHARING_PREFIX)))), fn($group) => $group !== ''));
+}
+
+function phonebookValidSharing(array $existingGroups, string $sharing): ?string
+{
+    if (strpos($sharing, PHONEBOOK_SHARING_PREFIX) !== 0) {
+        return $sharing === 'public' ? 'public' : null;
+    }
+    $requested = phonebookSharingGroups($sharing);
+    if (!$requested || array_diff($requested, $existingGroups)) {
+        return null;
+    }
+
+    return PHONEBOOK_SHARING_PREFIX . implode(',', array_values(array_unique($requested)));
+}
+
+function phonebookWriteSource(string $sourcesDir, string $id, array $source, ?array $old, string $uploadsDir = PHONEBOOK_UPLOADS_DIR): void
+{
+    $file = $sourcesDir . '/' . $id . '.json';
+    if (file_put_contents($file, json_encode([$id => $source])) === false) {
+        throw new RuntimeException("Error writing $file");
+    }
+    if (is_array($old) && isset($old['url']) && (!isset($source['url']) || $old['url'] !== $source['url'])) {
+        phonebookRemoveLocalCsv($old, $sourcesDir, null, $uploadsDir);
+    }
+}
+
+function phonebookDeleteSource(PDO $phonebookDb, string $sourcesDir, string $id, array $source, string $uploadsDir = PHONEBOOK_UPLOADS_DIR): void
+{
+    $phonebookDb->prepare('DELETE FROM phonebook WHERE sid_imported = ?')->execute([$id]);
+    phonebookDeleteSyncStatus($phonebookDb, $id);
+    phonebookRemoveLocalCsv($source, $sourcesDir, $id, $uploadsDir);
+    $file = $sourcesDir . '/' . $id . '.json';
+    if (!unlink($file)) {
+        throw new RuntimeException("Error deleting $file");
+    }
+}
+
+function phonebookRunTest(array $source, bool $withTotal, bool $guardAddresses, string $sourcesDir, string $uploadsDir = PHONEBOOK_UPLOADS_DIR, ?string $tempDir = null): array
+{
+    $id = uniqid('phonebook_test_');
+    $file = ($tempDir ?? sys_get_temp_dir()) . '/' . $id . '.json';
+    $config = [$id => $source + ['enabled' => true]];
+    if (file_put_contents($file, json_encode($config, JSON_UNESCAPED_SLASHES)) === false) {
+        throw new RuntimeException("Error writing $file");
+    }
+    $output = [];
+    $return = 0;
+    try {
+        exec(phonebookTestCommand($file, $withTotal, $guardAddresses), $output, $return);
+    } finally {
+        unlink($file);
+    }
+    if ($return != 0) {
+        phonebookRemoveLocalCsv($source, $sourcesDir, null, $uploadsDir);
+    }
+
+    return phonebookTestResult((int) $return, $output, $withTotal);
+}
+
+function phonebookSyncSource(string $id, bool $force): bool
+{
+    $output = [];
+    $return = 0;
+    exec(phonebookSyncCommand($id, $force), $output, $return);
+
+    return $return == 0;
+}
+
+function phonebookStoreUpload($file, string $uploadsDir = PHONEBOOK_UPLOADS_DIR): string
+{
+    $path = sprintf('%s%s.csv', $uploadsDir, uniqid());
+    try {
+        $file->moveTo($path);
+    } catch (Throwable $e) {
+        if (is_file($path)) {
+            unlink($path);
+        }
+        throw $e;
+    }
+
+    return $path;
+}
+
+function phonebookImportCtiCsv(string $owner, string $path, string $sharing, array $mapping, callable $import): array
+{
+    $in = fopen($path, 'r');
+    if ($in === false) {
+        return [500, 'cannot_read'];
+    }
+    $header = fgetcsv($in);
+    if ($header === false) {
+        fclose($in);
+        return [422, 'empty_file'];
+    }
+    $destinations = [];
+    foreach ($header as $index => $column) {
+        $column = trim((string) $column);
+        if (isset($mapping[$column]) && $mapping[$column] !== '') {
+            $destinations[$index] = $mapping[$column];
+        }
+    }
+    if (!$destinations) {
+        fclose($in);
+        return [422, 'no_mapped_columns'];
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'cti_csv_');
+    $out = fopen($tmp, 'w');
+    fputcsv($out, array_merge(array_values($destinations), ['type']));
+    while (($row = fgetcsv($in)) !== false) {
+        $values = [];
+        foreach ($destinations as $index => $destination) {
+            $values[] = $row[$index] ?? '';
+        }
+        $values[] = $sharing;
+        fputcsv($out, $values);
+    }
+    fclose($in);
+    fclose($out);
+    try {
+        $result = $import($owner, $tmp);
+    } finally {
+        unlink($tmp);
+    }
+    if ($result === false) {
+        return [502, 'unreachable'];
+    }
+
+    return [(int) ($result['httpCode'] ?: 500), json_decode((string) $result['body'], true)];
+}

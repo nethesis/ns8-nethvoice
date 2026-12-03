@@ -10,11 +10,9 @@ import {
   findGatewayModel,
   formatMacAddress,
   getEmptyGatewayForm,
-  getGatewayConfigFileName,
   getGatewayDisplayName,
   getGatewayForm,
   getGatewayLabel,
-  getGatewayName,
   getGatewayStatus,
   getGatewayTrunkIds,
   getManufacturers,
@@ -28,7 +26,9 @@ import {
   parseGatewayModels,
   parseGateways,
   parseHostNetworks,
-  toGatewaySaveRequest,
+  parseGatewayConfigFile,
+  toGatewayCreateRequest,
+  toGatewayUpdateRequest,
   validateGatewayForm,
   withModelPorts,
   type GatewayForm,
@@ -36,63 +36,31 @@ import {
 } from './gateways'
 import type { Trunk } from './trunks'
 
+const rawModel = (
+  id: number,
+  model: string,
+  manufacturer: string,
+  description: string | null,
+  ports: { isdn?: number; pri?: number; fxo?: number; fxs?: number },
+) => ({
+  id,
+  model,
+  manufacturer,
+  description,
+  isdn_ports: ports.isdn ?? 0,
+  pri_ports: ports.pri ?? 0,
+  fxo_ports: ports.fxo ?? 0,
+  fxs_ports: ports.fxs ?? 0,
+})
+
 const rawModels = {
-  Patton: [
-    {
-      id: 17,
-      model: 'TRI_ISDN_2',
-      manufacturer: 'Patton',
-      tech: 'isdn',
-      n_pri_trunks: 0,
-      n_isdn_trunks: 2,
-      n_fxo_trunks: 0,
-      n_fxs_ext: 0,
-      description: 'TRINITY ISDN 2 Porte',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      ipv4_green: 'voice.example.org',
-    },
-    {
-      id: 11,
-      model: 'TRI_FXO_2',
-      manufacturer: 'Patton',
-      tech: 'fxo',
-      n_pri_trunks: '0',
-      n_isdn_trunks: '0',
-      n_fxo_trunks: '2',
-      n_fxs_ext: '0',
-      description: 'TRINITY Analogico 2 Porte FXO',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      ipv4_green: 'voice.example.org',
-    },
-    {
-      id: 19,
-      model: 'TRI_PRI_1',
-      manufacturer: 'Patton',
-      tech: 'pri',
-      n_pri_trunks: 1,
-      n_isdn_trunks: 0,
-      n_fxo_trunks: 0,
-      n_fxs_ext: 0,
-      description: 'TRINITY PRI 1 Porta',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      ipv4_green: 'voice.example.org',
-    },
+  models: [
+    rawModel(17, 'TRI_ISDN_2', 'Patton', 'TRINITY ISDN 2 Porte', { isdn: 2 }),
+    rawModel(11, 'TRI_FXO_2', 'Patton', 'TRINITY Analogico 2 Porte FXO', { fxo: 2 }),
+    rawModel(33, 'ht802', 'Grandstream', 'HT802 SIP 2 Porte FXS', { fxs: 2 }),
+    rawModel(19, 'TRI_PRI_1', 'Patton', 'TRINITY PRI 1 Porta', { pri: 1 }),
   ],
-  Grandstream: [
-    {
-      id: 33,
-      model: 'ht802',
-      manufacturer: 'Grandstream',
-      tech: 'fxs',
-      n_pri_trunks: 0,
-      n_isdn_trunks: 0,
-      n_fxo_trunks: 0,
-      n_fxs_ext: 2,
-      description: 'HT802 SIP 2 Porte FXS',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      ipv4_green: 'voice.example.org',
-    },
-  ],
+  pbx_address: 'voice.example.org',
 }
 
 const models = parseGatewayModels(rawModels)
@@ -114,40 +82,36 @@ const fxsModel = modelById(33)
 const rawGateways = [
   {
     id: 4,
-    model_id: 33,
     name: 'Grandstream-HT802 SIP 2 Porte FXS',
-    ipv4: '',
-    ipv4_new: '192.168.10.24',
-    gateway: '192.168.10.1',
-    ipv4_green: 'voice.example.org',
-    netmask_green: '255.255.255.0',
-    mac: '02:2a:3b:4c:5d:6e',
-    proxy: 'proxy.example.org',
-    model: 33,
+    model_id: 33,
     manufacturer: 'Grandstream',
-    isConfigured: true,
-    trunks_fxs: [{ linked_extension: '301' }],
-    isConnected: false,
+    mac: '02:2a:3b:4c:5d:6e',
+    ip_address: '192.168.10.24',
+    netmask: '255.255.255.0',
+    network_gateway: '192.168.10.1',
+    pbx_address: 'voice.example.org',
+    isdn_ports: [],
+    pri_ports: [],
+    fxo_ports: [],
+    fxs_ports: [{ extension: '301' }],
   },
   {
-    id: '3',
-    model_id: '17',
+    id: 3,
     name: 'Patton-TRINITY ISDN 2 Porte',
-    ipv4: '192.168.10.20',
-    ipv4_new: '192.168.10.20',
-    gateway: '192.168.10.1',
-    ipv4_green: 'voice.example.org',
-    netmask_green: '255.255.255.0',
-    mac: '00:A0:BA:0B:1C:DD',
-    proxy: 'proxy.example.org',
-    model: '17',
+    model_id: 17,
     manufacturer: 'Patton',
-    isConfigured: true,
-    trunks_isdn: [
-      { name: 5, type: 'pp' },
-      { name: '6', type: 'pmp' },
+    mac: '00:A0:BA:0B:1C:DD',
+    ip_address: '192.168.10.20',
+    netmask: '255.255.255.0',
+    network_gateway: '192.168.10.1',
+    pbx_address: 'voice.example.org',
+    isdn_ports: [
+      { trunk_id: 5, mode: 'pp' },
+      { trunk_id: 6, mode: 'pmp' },
     ],
-    isConnected: false,
+    pri_ports: [],
+    fxo_ports: [],
+    fxs_ports: [],
   },
 ]
 
@@ -189,7 +153,7 @@ describe('parseGatewayModels', () => {
     expect(models.map((model) => model.id)).toEqual([11, 17, 19, 33])
   })
 
-  it('should read port counts given as numbers or strings', () => {
+  it('should map the port counts and the default PBX address', () => {
     expect(fxoModel).toEqual({
       id: 11,
       manufacturer: 'Patton',
@@ -199,13 +163,13 @@ describe('parseGatewayModels', () => {
       priPorts: 0,
       fxoPorts: 2,
       fxsPorts: 0,
-      proxy: 'sip:10.5.4.1:5060;lr',
       defaultPbxAddress: 'voice.example.org',
     })
   })
 
   it('should reject an unexpected shape', () => {
     expect(() => parseGatewayModels({ Patton: [{ id: 'x' }] })).toThrow()
+    expect(() => parseGatewayModels({ models: [{ ...rawModels.models[0], id: '17' }] })).toThrow()
   })
 })
 
@@ -241,14 +205,17 @@ describe('parseGateways', () => {
     const [gateway] = parseGateways([
       {
         ...rawGateways[1],
-        trunks_isdn: undefined,
-        trunks_pri: [{ linked_trunk: 7 }],
-        trunks_fxo: [{ linked_trunk: 8, number: '0721405516' }],
+        isdn_ports: [],
+        pri_ports: [{ trunk_id: 7 }],
+        fxo_ports: [
+          { trunk_id: 8, number: '0000000002' },
+          { trunk_id: 9, number: null },
+        ],
       },
     ])
 
-    expect(gateway.trunkIds).toEqual([7, 8])
-    expect(gateway.fxoNumbers).toEqual(['0721405516'])
+    expect(gateway.trunkIds).toEqual([7, 8, 9])
+    expect(gateway.fxoNumbers).toEqual(['0000000002', ''])
   })
 
   it('should accept an empty list', () => {
@@ -261,9 +228,9 @@ describe('parseGateways', () => {
 })
 
 describe('parseHostNetworks', () => {
-  it('should accept a missing value', () => {
-    expect(parseHostNetworks(null)).toEqual([])
+  it('should accept an empty list and refuse a missing value', () => {
     expect(parseHostNetworks([])).toEqual([])
+    expect(() => parseHostNetworks(null)).toThrow()
   })
 
   it('should read the local networks of the host', () => {
@@ -273,10 +240,10 @@ describe('parseHostNetworks', () => {
           network: '192.168.5.0',
           ip: '192.168.5.14',
           netmask: '255.255.255.0',
-          gateway: '192.168.5.1',
+          gateway: null,
         },
       ]),
-    ).toEqual([{ ip: '192.168.5.14', netmask: '255.255.255.0', gateway: '192.168.5.1' }])
+    ).toEqual([{ ip: '192.168.5.14', netmask: '255.255.255.0', gateway: '' }])
   })
 })
 
@@ -293,10 +260,6 @@ describe('labels', () => {
     expect(getGatewayLabel({ ...isdnGateway, manufacturer: '', modelId: 999 }, models)).toBe(
       'Patton-TRINITY ISDN 2 Porte',
     )
-  })
-
-  it('should name a configuration as the previous interface did', () => {
-    expect(getGatewayName(isdnModel)).toBe('Patton-TRINITY ISDN 2 Porte')
   })
 
   it('should number the ports from 0 on Patton and from 1 elsewhere', () => {
@@ -607,66 +570,77 @@ describe('validateGatewayForm', () => {
   })
 })
 
-describe('toGatewaySaveRequest', () => {
+describe('toGatewayCreateRequest', () => {
   it('should build the payload of an ISDN gateway', () => {
-    expect(toGatewaySaveRequest(filledForm, isdnModel)).toEqual({
-      name: 'Patton-TRINITY ISDN 2 Porte',
-      model: 17,
-      manufacturer: 'Patton',
+    expect(toGatewayCreateRequest(filledForm, isdnModel)).toEqual({
+      model_id: 17,
       mac: '00:A0:BA:0B:1C:DD',
-      ipv4: '',
-      ipv4_new: '192.168.10.20',
-      netmask_green: '255.255.255.0',
-      gateway: '192.168.10.1',
-      ipv4_green: 'voice.example.org',
-      proxy: 'sip:10.5.4.1:5060;lr',
-      trunks_isdn: [
-        { name: 0, type: 'pp' },
-        { name: 1, type: 'pmp' },
-      ],
-      trunks_pri: [],
-      trunks_fxo: [],
-      trunks_fxs: [],
+      ip_address: '192.168.10.20',
+      netmask: '255.255.255.0',
+      network_gateway: '192.168.10.1',
+      pbx_address: 'voice.example.org',
+      isdn_ports: [{ mode: 'pp' }, { mode: 'pmp' }],
+      fxo_ports: [],
+      fxs_ports: [],
     })
   })
 
-  it('should create one trunk for each PRI port', () => {
-    expect(toGatewaySaveRequest({ ...filledForm, isdnModes: [] }, priModel).trunks_pri).toEqual([
-      { name: 0 },
-    ])
+  it('should leave the PRI ports and the name to the server', () => {
+    const request = toGatewayCreateRequest({ ...filledForm, isdnModes: [] }, priModel)
+
+    expect(request).not.toHaveProperty('trunks_pri')
+    expect(request).not.toHaveProperty('name')
   })
 
   it('should send the numbers of the FXO lines', () => {
     expect(
-      toGatewaySaveRequest({ ...filledForm, fxoNumbers: [' 0721405516 ', ''] }, fxoModel)
-        .trunks_fxo,
-    ).toEqual([
-      { name: 0, number: '0721405516' },
-      { name: 1, number: '' },
-    ])
+      toGatewayCreateRequest({ ...filledForm, fxoNumbers: [' 0000000002 ', ''] }, fxoModel)
+        .fxo_ports,
+    ).toEqual([{ number: '0000000002' }, { number: '' }])
   })
 
   it('should send only the FXS ports that have a user', () => {
     expect(
-      toGatewaySaveRequest({ ...filledForm, fxsExtensions: ['301', ''] }, fxsModel).trunks_fxs,
-    ).toEqual([{ name: 1, linked_extension: '301' }])
+      toGatewayCreateRequest({ ...filledForm, fxsExtensions: ['301', ''] }, fxsModel).fxs_ports,
+    ).toEqual([{ extension: '301' }])
   })
 
   it('should ignore port settings left from another model', () => {
-    const request = toGatewaySaveRequest(
+    const request = toGatewayCreateRequest(
       { ...filledForm, isdnModes: ['pp', 'pp', 'pmp', 'pmp'] },
       isdnModel,
     )
 
-    expect(request.trunks_isdn).toHaveLength(2)
+    expect(request.isdn_ports).toHaveLength(2)
+  })
+})
+
+describe('toGatewayUpdateRequest', () => {
+  it('should not send the model, which cannot change', () => {
+    expect(toGatewayUpdateRequest(filledForm, isdnModel)).toEqual({
+      mac: '00:A0:BA:0B:1C:DD',
+      ip_address: '192.168.10.20',
+      netmask: '255.255.255.0',
+      network_gateway: '192.168.10.1',
+      pbx_address: 'voice.example.org',
+      isdn_ports: [{ mode: 'pp' }, { mode: 'pmp' }],
+      fxo_ports: [],
+      fxs_ports: [],
+    })
   })
 })
 
 describe('configuration file', () => {
-  it('should name the file after the first word of the configuration', () => {
-    expect(getGatewayConfigFileName(isdnGateway)).toBe('Patton-TRINITY.cfg')
-    expect(getGatewayConfigFileName(fxsGateway)).toBe('Grandstream-HT802.xml')
-    expect(getGatewayConfigFileName({ ...isdnGateway, name: '' })).toBe('gateway.cfg')
+  it('should use the file name chosen by the server and decode the content', () => {
+    const parsed = parseGatewayConfigFile({
+      filename: 'Grandstream-HT802.xml',
+      content_type: 'application/octet-stream',
+      content: btoa('cli version 4.00'),
+    })
+
+    expect(parsed.fileName).toBe('Grandstream-HT802.xml')
+    expect(parsed.file.size).toBe('cli version 4.00'.length)
+    expect(parsed.file.type).toBe('application/octet-stream')
   })
 
   it('should decode the file content', () => {
@@ -674,57 +648,45 @@ describe('configuration file', () => {
       'cli version 4.00',
     )
   })
+
+  it('should reject an unexpected shape', () => {
+    expect(() => parseGatewayConfigFile(btoa('cli version 4.00'))).toThrow()
+  })
 })
 
 describe('describeGatewayError', () => {
-  const apiError = (body: unknown) =>
-    new ApiError({ status: 400, method: 'POST', url: '/freepbx/rest/devices/gateways', body })
+  const apiError = (status: number, body: unknown) =>
+    new ApiError({ status, method: 'POST', url: '/freepbx/rest/v2/gateways', body })
 
-  it('should join the errors returned when a gateway cannot be saved', () => {
+  it('should read the message of the envelope', () => {
     expect(
       describeGatewayError(
-        apiError({
-          status: false,
-          errors: ['Missing gateway field mac', 'Missing gateway field name'],
+        apiError(404, {
+          code: 404,
+          message: 'gateway not found',
+          data: { type: 'gateway_not_found' },
         }),
       ),
-    ).toBe('Missing gateway field mac; Missing gateway field name')
-  })
-
-  it('should read the message returned when a gateway cannot be deleted', () => {
-    expect(describeGatewayError(apiError({ status: 'Gateway configuration not found' }))).toBe(
-      'Gateway configuration not found',
-    )
-  })
-
-  it('should hide the HTML page of a server error', () => {
-    expect(
-      describeGatewayError(
-        new ApiError({
-          status: 500,
-          method: 'POST',
-          url: '/freepbx/rest/devices/gateways',
-          body: '<b>Fatal error</b>: Uncaught PDOException',
-        }),
-      ),
-    ).toBe('')
+    ).toBe('gateway not found')
   })
 
   it('should not show the message of a server error', () => {
     expect(
       describeGatewayError(
-        new ApiError({
-          status: 500,
-          method: 'DELETE',
-          url: '/freepbx/rest/devices/gateways/5',
-          body: { status: 'Unable to delete gateway provisioning files' },
+        apiError(500, {
+          code: 500,
+          message: 'cannot save the gateway',
+          data: { type: 'internal_error' },
         }),
       ),
     ).toBe('')
+    expect(describeGatewayError(apiError(500, '<b>Fatal error</b>: Uncaught PDOException'))).toBe(
+      '',
+    )
   })
 
   it('should be empty for other errors', () => {
-    expect(describeGatewayError(apiError(null))).toBe('')
+    expect(describeGatewayError(apiError(400, null))).toBe('')
     expect(describeGatewayError(new Error('network'))).toBe('')
   })
 })

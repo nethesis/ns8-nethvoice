@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   buildDbConnectionPayload,
   buildDbConnectionTestPayload,
@@ -18,11 +18,6 @@ import {
   validateDbConnectionForm,
 } from './dbConnections'
 
-vi.mock('@/lib/api/client', () => ({
-  api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
-  configureApiClient: vi.fn(),
-}))
-
 const rawConnections = [
   {
     id: 1,
@@ -30,18 +25,20 @@ const rawConnections = [
     port: '3306',
     type: 'mysql',
     user: 'ctiuser',
-    pass: 'stored-password',
     has_password: true,
+    builtin: true,
+    pbx_server: true,
     name: 'phonebook',
-    creation: '2026-01-10 09:00:00',
   },
   {
     id: 5,
     host: 'crm.example.com',
-    port: 5432,
+    port: '5432',
     type: 'postgres',
     user: 'reader',
     has_password: true,
+    builtin: false,
+    pbx_server: false,
     name: 'crm',
   },
   {
@@ -51,9 +48,24 @@ const rawConnections = [
     type: 'mssql:7_4',
     user: 'erp',
     has_password: false,
+    builtin: false,
+    pbx_server: false,
     name: 'erp',
   },
 ]
+
+const raw = (id: number, changes: Record<string, unknown> = {}) => ({
+  id,
+  name: `db${id}`,
+  type: 'mysql',
+  host: 'db.example.com',
+  port: '3306',
+  user: 'reader',
+  has_password: false,
+  builtin: false,
+  pbx_server: false,
+  ...changes,
+})
 
 const connections = () => parseDbConnections(rawConnections)
 
@@ -148,73 +160,32 @@ describe('parseDbConnections', () => {
     ])
   })
 
-  it('should flag every connection to a local host, whatever its port', () => {
-    const builtIn = { id: 1, name: 'phonebook', type: 'mysql', host: '127.0.0.1', port: '20093' }
+  it('should take the built-in and PBX server flags from the server', () => {
     const parsed = parseDbConnections([
-      builtIn,
-      { id: 3, name: 'orders', type: 'mysql', host: '127.0.0.1', port: '20093' },
-      { id: 4, name: 'stock', type: 'mysql', host: 'LocalHost', port: '' },
-      { id: 5, name: 'crm', type: 'mysql', host: '127.0.0.1', port: '3306' },
-      { id: 6, name: 'erp', type: 'mysql', host: 'erp.example.com', port: '20093' },
+      raw(1, { name: 'contacts', host: '127.0.0.1', builtin: true, pbx_server: true }),
+      raw(3, { name: 'lan', host: '192.0.2.5', pbx_server: true }),
+      raw(4, { name: 'local', host: 'localhost' }),
     ])
 
     expect(parsed.map(({ name, builtIn, pbxServer }) => ({ name, builtIn, pbxServer }))).toEqual([
-      { name: 'crm', builtIn: false, pbxServer: true },
-      { name: 'erp', builtIn: false, pbxServer: false },
-      { name: 'orders', builtIn: false, pbxServer: true },
-      { name: 'phonebook', builtIn: true, pbxServer: true },
-      { name: 'stock', builtIn: false, pbxServer: true },
-    ])
-  })
-
-  it('should flag as built-in only the first two connections on the PBX server, by id', () => {
-    const parsed = parseDbConnections([
-      { id: 1, name: 'contacts', type: 'mysql', host: '127.0.0.1', port: '20093' },
-      { id: 2, name: 'asteriskcdrdb', type: 'mysql', host: 'crm.example.com', port: '20093' },
-      { id: 7, name: 'phonebook', type: 'mysql', host: 'crm.example.com', port: '3306' },
-      { id: 8, name: 'asteriskcdrdb', type: 'mysql', host: 'localhost', port: '20093' },
-    ])
-
-    expect(parsed.map(({ id, builtIn, pbxServer }) => ({ id, builtIn, pbxServer }))).toEqual([
-      { id: '2', builtIn: false, pbxServer: false },
-      { id: '8', builtIn: false, pbxServer: true },
-      { id: '1', builtIn: true, pbxServer: true },
-      { id: '7', builtIn: false, pbxServer: false },
-    ])
-  })
-
-  it('should use the PBX server flag of the server when it is sent', () => {
-    const parsed = parseDbConnections([
-      { id: 3, name: 'lan', type: 'mysql', host: '192.0.2.5', port: '', pbx_server: true },
-      { id: 4, name: 'local', type: 'mysql', host: 'localhost', port: '', pbx_server: false },
-      { id: 5, name: 'old', type: 'mysql', host: 'localhost', port: '' },
-    ])
-
-    expect(parsed.map(({ name, pbxServer }) => ({ name, pbxServer }))).toEqual([
-      { name: 'lan', pbxServer: true },
-      { name: 'local', pbxServer: false },
-      { name: 'old', pbxServer: true },
+      { name: 'contacts', builtIn: true, pbxServer: true },
+      { name: 'lan', builtIn: false, pbxServer: true },
+      { name: 'local', builtIn: false, pbxServer: false },
     ])
     expect(Object.keys(parsed[0]!)).not.toContain('pbx_server')
   })
 
-  it('should flag a local connection also when there is no built-in connection', () => {
-    expect(
-      parseDbConnections([{ id: 3, name: 'orders', type: 'mysql', host: 'localhost', port: '' }])[0]
-        .pbxServer,
-    ).toBe(true)
-  })
-
-  it('should never keep a password returned by the server', () => {
-    expect(JSON.stringify(connections())).not.toContain('stored-password')
-  })
-
-  it('should read a stored password from a server without has_password', () => {
-    const [connection] = parseDbConnections([
-      { id: 2, host: 'h', port: '1', type: 'mysql', user: 'u', pass: 'p', name: 'n' },
-    ])
+  it('should read the stored password flag and never a password', () => {
+    const [connection] = parseDbConnections([raw(2, { has_password: true, pass: 'p' })])
 
     expect(connection?.hasPassword).toBe(true)
+    expect(JSON.stringify(connection)).not.toContain('"p"')
+  })
+
+  it('should reject a connection without the flags of the server', () => {
+    expect(() =>
+      parseDbConnections([{ id: 2, host: 'h', port: '1', type: 'mysql', user: 'u', name: 'n' }]),
+    ).toThrow()
   })
 
   it('should reject an unexpected shape', () => {
@@ -224,13 +195,14 @@ describe('parseDbConnections', () => {
 
 describe('database types', () => {
   it('should list the types keeping the server order', () => {
-    expect(parseDbConnectionTypes({ mysql: 'MySQL', 'mssql:7_4': 'SQL Server 2012/2014' })).toEqual(
-      [
-        { id: 'mysql', label: 'MySQL' },
-        { id: 'mssql:7_4', label: 'SQL Server 2012/2014' },
-      ],
-    )
+    const types = [
+      { id: 'mysql', label: 'MySQL' },
+      { id: 'mssql:7_4', label: 'SQL Server 2012/2014' },
+    ]
+
+    expect(parseDbConnectionTypes(types)).toEqual(types)
     expect(parseDbConnectionTypes([])).toEqual([])
+    expect(() => parseDbConnectionTypes({ mysql: 'MySQL' })).toThrow()
   })
 
   it('should label a type and fall back to its id', () => {
@@ -390,7 +362,7 @@ describe('payloads', () => {
       port: '5432',
       user: 'reader',
       pass: '',
-      id: '5',
+      id: 5,
     })
   })
 
@@ -409,14 +381,16 @@ describe('payloads', () => {
 
 describe('getDbConnectionStatuses', () => {
   it('should test each stored connection with its stored password', async () => {
-    vi.mocked(api.POST).mockImplementation((async (
+    const post = vi.spyOn(apiV2, 'POST').mockImplementation((async (
       _path: string,
-      options: { body: { id: string } },
+      options: { body: { id: number } },
     ) => {
-      if (options.body.id === '7') {
+      if (options.body.id === 7) {
         throw new Error('Cannot reach the CTI server')
       }
-      return { data: { status: options.body.id === '1' } }
+      return {
+        data: { code: 200, message: 'tested', data: { connected: options.body.id === 1 } },
+      }
     }) as never)
 
     expect(await getDbConnectionStatuses(connections())).toEqual({
@@ -424,7 +398,7 @@ describe('getDbConnectionStatuses', () => {
       '5': 'notConnected',
       '7': 'unknown',
     })
-    expect(vi.mocked(api.POST)).toHaveBeenCalledWith('/cti/dbconn/test', {
+    expect(post).toHaveBeenCalledWith('/db-connections/test', {
       body: {
         type: 'mysql',
         name: 'phonebook',
@@ -432,8 +406,9 @@ describe('getDbConnectionStatuses', () => {
         port: '3306',
         user: 'ctiuser',
         pass: '',
-        id: '1',
+        id: 1,
       },
     })
+    post.mockRestore()
   })
 })

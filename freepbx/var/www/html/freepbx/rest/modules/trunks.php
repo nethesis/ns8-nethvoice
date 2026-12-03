@@ -22,6 +22,8 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once('lib/libTrunks.php');
+
 function redactTrunkDetails($details) {
     if (!is_array($details)) {
         return $details;
@@ -108,11 +110,7 @@ $app->delete('/trunks/{trunkid}', function (Request $request, Response $response
   try {
     $owned=FreePBX::Core()->getTrunkByID($trunkid);
     if (($owned['provider']??null)==='satellite-agent') return jsonResponse($response,['error'=>'managed_by_agents'],409);
-    FreePBX::Core()->deleteTrunk($trunkid);
-    // Delete disable_topos_header configuration for this trunk
-    FreePBX::Nethcti3()->delConfig('disable_topos_header', $trunkid);
-	// Delete disable_srtp_header configuration for this trunk
-    FreePBX::Nethcti3()->delConfig('disable_srtp_header', $trunkid);
+    trunksDelete($trunkid);
     system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
     return $response->withStatus(200);
   } catch (Exception $e) {
@@ -147,13 +145,7 @@ $app->patch('/trunks/{trunkid}', function (Request $request, Response $response,
             return jsonResponse($response, ['error' => 'managed_by_agents'], 409);
         }
 
-        // Make sure that trunk to patch is a pjsip trunk
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = "pjsip"';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute([$trunkid]);
-        $n = (int) $sth->fetchColumn();
-        if (!$res || $n != 1) {
+        if (!trunksIsPjsip($trunkid)) {
             throw new Exception("Can't patch trunk $trunkid");
         }
 
@@ -178,69 +170,7 @@ $app->patch('/trunks/{trunkid}', function (Request $request, Response $response,
             return jsonResponse($response, ['error'=>'Invalid control character'],400);
         }
 
-        // Change username
-        if (isset($params['username'])) {
-            $sql = 'UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` IN (?,?,?)';
-            $sth = $dbh->prepare($sql);
-            $res = $sth->execute([$params['username'],$trunkid,'username','contact_user','from_user']);
-            if (!$res) {
-                throw new Exception("Error updating username for $trunkid");
-            }
-        }
-
-        // Change secret
-        if (isset($params['password']) && trim((string) $params['password']) !== '') {
-            $sql = 'UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = ?';
-            $sth = $dbh->prepare($sql);
-            $res = $sth->execute([$params['password'],$trunkid,'secret']);
-            if (!$res) {
-                throw new Exception("Error updating secret for $trunkid");
-            }
-        }
-
-        // Set Outbound CallerID
-        if (isset($params['phone'])) {
-            if (!isset($params['username'])) {
-                $sql = 'UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` IN (?,?)';
-                $sth = $dbh->prepare($sql);
-                $res = $sth->execute([$params['phone'],$trunkid,'contact_user','from_user']);
-                if (!$res) {
-                    throw new Exception("Error updating contact_user and from_user with phone for $trunkid");
-                }
-            }
-            $sql = 'UPDATE `trunks` SET `outcid` = ? WHERE `trunkid` = ?';
-            $sth = $dbh->prepare($sql);
-            $res = $sth->execute([$params['phone'],$trunkid]);
-            if (!$res) {
-                throw new Exception("Error updating outcid for trunk $trunkid");
-            }
-        }
-
-        // Set codecs
-        if (isset($params['codecs'])) {
-            $codecs = $params['codecs'];
-            if (empty($params['forceCodec'])) {
-                // Get the provider defaults associated with this trunk.
-                $sql = 'SELECT `data` FROM `rest_pjsip_trunks_defaults` WHERE `keyword` = "codecs" AND `provider_id` IN ( SELECT `provider_id` FROM `rest_pjsip_trunks_defaults` WHERE `keyword` = "sip_server" AND `data` IN ( SELECT `data` FROM `pjsip` WHERE `keyword` = "sip_server" AND `id` = ?))';
-                $sth = $dbh->prepare($sql);
-                $res = $sth->execute([$trunkid]);
-                if (!$res) {
-                    throw new Exception('Error getting default codecs for provider');
-                }
-                $default_codecs = $sth->fetchColumn();
-                if ($default_codecs !== false && $default_codecs !== '') {
-                    $codecs = array_merge($codecs, explode(',', $default_codecs));
-                }
-            }
-
-            $newcodecs = implode(',', array_unique(array_filter($codecs, 'strlen')));
-            $sql = 'UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = "codecs"';
-            $sth = $dbh->prepare($sql);
-            $res = $sth->execute([$newcodecs,$trunkid]);
-            if (!$res) {
-                throw new Exception('Error updating codecs');
-            }
-        }
+        trunksUpdate($trunkid, $params);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(204);
     } catch (Exception $e) {
@@ -291,130 +221,9 @@ $app->post('/trunks', function (Request $request, Response $response, $args) {
         return jsonResponse($response, ['message'=>'Trunk name must be a string of at most 50 characters'],422);
     }
 
-    $dbh = FreePBX::Database();
-
-    // Get trunk id
-    $sql = 'SELECT trunkid FROM trunks';
-    $sth = $dbh->prepare($sql);
-    $sth->execute();
-    $trunkid = 1;
-    while ($res = $sth->fetchColumn()) {
-        if ($res > $trunkid) {
-            break;
-        }
-        $trunkid++;
-    }
-    if ($res == $trunkid) {
-        $trunkid++;
-    }
-
-    // Insert data into trunks table
-    $params['name'] = (empty($params['name'])) ? $params['provider'] : $params['name'];
-    $sql = "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
-    $sth = $dbh->prepare($sql);
-    $sth->execute(array(
-        $trunkid,
-        'pjsip',
-        $params['name'],
-        $params['name'],
-        $params['phone'],
-        'off',
-        '',
-        '',
-        '',
-        '',
-        $params['provider'],
-        'off',
-        'off'
-    ));
-
-    // Insert data into pjsip table
-    // Get static provider data
-    $sql = 'SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)';
-    $sth = $dbh->prepare($sql);
-    $sth->execute([$params['provider']]);
-    $pjsip_data = $sth->fetchAll(\PDO::FETCH_ASSOC);
-
-    // Add dynamic data
-    $pjsip_data[] = array( "keyword" => "contact_user", "data" => $params['username']);
-    $pjsip_data[] = array( "keyword" => "extdisplay", "data" => "OUT_".$trunkid);
-    $pjsip_data[] = array( "keyword" => "from_user", "data" => $params['username']);
-    $pjsip_data[] = array( "keyword" => "sv_channelid", "data" => $params['name']);
-    $pjsip_data[] = array( "keyword" => "sv_trunk_name", "data" => $params['name']);
-    $pjsip_data[] = array( "keyword" => "trunk_name", "data" => $params['name']);
-    $pjsip_data[] = array( "keyword" => "username", "data" => $params['username']);
-    $pjsip_data[] = array( "keyword" => "secret", "data" => $params['password']);
-    # Add outbound_proxy when missing, and replace it only when empty or set to the loopback sentinel sip:127.0.0.1:5060; preserve explicit provider values
-    $outbound_proxy_id = array_search('outbound_proxy', array_column($pjsip_data, 'keyword'));
-    if ($outbound_proxy_id === false) {
-        $pjsip_data[] = array( "keyword" => "outbound_proxy", "data" => 'sip:'.$_ENV['PROXY_IP'].':'.$_ENV['PROXY_PORT'].';lr');
-    } elseif (empty($pjsip_data[$outbound_proxy_id]['data']) || $pjsip_data[$outbound_proxy_id]['data'] == 'sip:127.0.0.1:5060') {
-        $pjsip_data[$outbound_proxy_id]['data'] = 'sip:'.$_ENV['PROXY_IP'].':'.$_ENV['PROXY_PORT'].';lr';
-    }
-
-    // Set codecs
-    if (!empty($params['codecs'])) {
-        foreach ($pjsip_data as $index => $data) {
-            if ($data['keyword'] !== "codecs") {
-                continue;
-            } else {
-                $default_codecs = array_filter(explode(',', $data['data']), 'strlen');
-                unset($pjsip_data[$index]);
-            }
-        }
-        if ($params['forceCodec']) {
-            $pjsip_data[] = array( "keyword" => "codecs", "data" => implode(',',$params['codecs']));
-        } else {
-            $pjsip_data[] = array( "keyword" => "codecs", "data" => implode(',',array_unique(array_merge($params['codecs'],$default_codecs ?? array()))));
-        }
-    }
-
-    // Add special pjsip options
-    $sql = 'SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)';
-    $sth = $dbh->prepare($sql);
-    $sth->execute([$params['provider']]);
-    $dynamic_data = $sth->fetchAll(\PDO::FETCH_ASSOC);
-    foreach ($dynamic_data as $d) {
-        // delete parameter in $pjsip_data
-        foreach ($pjsip_data as $index => $s) {
-            if ($s["keyword"] === $d["keyword"]) {
-                unset($pjsip_data[$index]);
-            }
-        }
-        // use replaced string as data
-        $data = $d["data"];
-        $data = str_replace('$PHONE',$params['phone'],$data);
-        $data = str_replace('$USERNAME',$params['username'],$data);
-        $pjsip_data[] = array( "keyword" => $d["keyword"], "data" => $data);
-    }
-
-    $insert_data = array();
-    $insert_qm = array();
-    foreach ($pjsip_data as $data) {
-        $insert_data = array_merge($insert_data,[$trunkid,$data['keyword'],$data['data'],0]);
-        $insert_qm[] = '(?,?,?,?)';
-    }
-    $sql = 'INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES '.implode(',',$insert_qm).' ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)';
-    $sth = $dbh->prepare($sql);
-    $res = $sth->execute($insert_data);
-    if (!$res) {
+    if (trunksCreate($params) === false) {
         return $response->withStatus(500);
     }
-    // Set topos flag if needed
-    $sql = "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)";
-    $sth = $dbh->prepare($sql);
-    $sth->execute([$params['provider']]);
-    $disable_topos_header = $sth->fetchColumn();
-    $disable_topos_header = ($disable_topos_header === false) ? 0 : $disable_topos_header;
-    Freepbx::Nethcti3()->setConfig('disable_topos_header', $disable_topos_header, $trunkid);
-
-    // Set disable srtp flag if needed
-    $sql = "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)";
-    $sth = $dbh->prepare($sql);
-    $sth->execute([$params['provider']]);
-    $disable_srtp = $sth->fetchColumn();
-    $disable_srtp = ($disable_srtp === false) ? 0 : $disable_srtp;
-    Freepbx::Nethcti3()->setConfig('disable_srtp_header', $disable_srtp, $trunkid);
 
     system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
     return $response->withStatus(200);

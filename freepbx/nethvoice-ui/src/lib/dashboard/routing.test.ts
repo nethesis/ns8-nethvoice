@@ -89,21 +89,12 @@ describe('listTrunkStatuses', () => {
 describe('listInboundRouteDestinations', () => {
   it('should pair each DID with its destination', () => {
     const routes = parseInboundRoutes({
-      destinations: {
-        'ext-group,600,1': {
-          destination: 'ext-group,600,1',
-          description: '600 Support',
-          name: 'Ring Groups',
-        },
-      },
+      destinations: [
+        { destination: 'ext-group,600,1', description: '600 Support', category: 'Ring Groups' },
+      ],
       routes: [
-        {
-          extension: '0612345678',
-          cidnum: '',
-          description: 'Main',
-          destination: 'ext-group,600,1',
-        },
-        { extension: '0698765432', cidnum: '333', description: 'VIP', destination: '' },
+        { did: '0612345678', cid: '', description: 'Main', destination: 'ext-group,600,1' },
+        { did: '0698765432', cid: '333', description: 'VIP', destination: '' },
       ],
     })
 
@@ -125,17 +116,17 @@ describe('listInboundRouteDestinations', () => {
 
   it('should translate the way a call is terminated', () => {
     const routes = parseInboundRoutes({
-      destinations: {
-        'app-blackhole,hangup,1': {
+      destinations: [
+        {
           destination: 'app-blackhole,hangup,1',
           description: 'Hangup',
           category: 'Terminate Call',
         },
-      },
+      ],
       routes: [
         {
-          extension: '0612345678',
-          cidnum: '',
+          did: '0612345678',
+          cid: '',
           description: 'Closed',
           destination: 'app-blackhole,hangup,1',
         },
@@ -152,8 +143,8 @@ describe('listInboundRouteDestinations', () => {
     const routes = parseInboundRoutes({
       destinations: [],
       routes: [
-        { extension: '', cidnum: '', description: 'Any', destination: 'ivr-99,s,1' },
-        { extension: '', cidnum: '333', description: 'Any VIP', destination: '' },
+        { did: '', cid: '', description: 'Any', destination: 'ivr-99,s,1' },
+        { did: '', cid: '333', description: 'Any VIP', destination: '' },
       ],
     })
 

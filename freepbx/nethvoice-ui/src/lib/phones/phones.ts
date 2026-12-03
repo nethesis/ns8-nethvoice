@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { getApiErrorType, isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import {
   getPhysicalPhones,
@@ -11,7 +11,7 @@ import {
   MAX_DEVICES_PER_USER,
   type User,
 } from '@/lib/users/users'
-import { postExtensionEncryption, type PhoneEncryption } from './encryption'
+import type { PhoneEncryption } from './encryption'
 import { findDuplicatedMacs, formatMac, isUnicastMac, isValidMac, toTancrediMac } from './mac'
 import { getModelBrand, type PhoneModel } from './models'
 import type { PhoneRegistrations } from './registration'
@@ -27,8 +27,6 @@ export const MAX_NEW_PHONES = 50
 export const PHONE_STATUSES = ['registered', 'unregistered'] as const
 
 export type PhoneStatus = (typeof PHONE_STATUSES)[number] | 'unknown'
-
-const WEB_USER = 'admin'
 
 export const PROVISIONING_CONCURRENCY = 4
 
@@ -149,9 +147,13 @@ const TancrediPhoneDetailSchema = v.object({
   provisioning_url2: v.nullish(v.string(), ''),
 })
 
-const PhysicalExtensionResponseSchema = v.object({
-  extension: v.pipe(v.union([v.string(), v.number()]), v.transform(String)),
+const PhoneAssignmentResponseSchema = v.object({
+  extension: v.pipe(v.string(), v.nonEmpty()),
 })
+
+const PHONE_DEFAULTS_UNAVAILABLE = 'phone_defaults_unavailable'
+
+const EXTENSION_NOT_RELEASED = 'extension_not_released'
 
 export const parseTancrediPhones = (raw: unknown): TancrediPhone[] =>
   v.parse(TancrediPhonesResponseSchema, raw).map((phone) => ({
@@ -320,27 +322,10 @@ export const getProvisioningUrl = async (mac: string): Promise<string> => {
   return urls.firstAccess || urls.permanent
 }
 
-const postPhysicalExtension = async (body: {
-  mac: string
-  model: string
-  mainextension?: string
-  clear_temporary?: boolean
-  webPassword: string | null
-}): Promise<string> => {
-  const { webPassword, ...payload } = body
-  const { data } = await api.POST('/physicalextensions', {
-    body: {
-      ...payload,
-      line: null,
-      web_user: WEB_USER,
-      ...(webPassword === null ? {} : { web_password: webPassword }),
-    },
-  })
+const macPath = (mac: string) => ({ params: { path: { mac } } })
 
-  if (data === undefined || data === null) {
-    return ''
-  }
-  return v.parse(PhysicalExtensionResponseSchema, data).extension
+const addToInventory = async (mac: string, model: string): Promise<void> => {
+  await apiV2.POST('/phones', { body: { mac, model } })
 }
 
 const assertWebPassword = (webPassword: string | null) => {
@@ -349,37 +334,40 @@ const assertWebPassword = (webPassword: string | null) => {
   }
 }
 
-const deletePhysicalExtension = async (id: string): Promise<void> => {
-  await api.DELETE('/physicalextensions/{id}', { params: { path: { id } } })
+const putAssignment = async (
+  mac: string,
+  mainExtension: string,
+  encrypted: boolean,
+): Promise<string> => {
+  try {
+    return v.parse(
+      PhoneAssignmentResponseSchema,
+      unwrap(
+        await apiV2.PUT('/phones/{mac}/assignment', {
+          ...macPath(mac),
+          body: { main_extension: mainExtension, encrypted },
+        }),
+      ),
+    ).extension
+  } catch (error) {
+    if (getApiErrorType(error) === PHONE_DEFAULTS_UNAVAILABLE) {
+      throw new MissingWebPasswordError()
+    }
+    throw error
+  }
+}
+
+const deleteAssignment = async (mac: string): Promise<void> => {
+  await apiV2.DELETE('/phones/{mac}/assignment', macPath(mac))
 }
 
 const registerToRemoteProvisioning = async (mac: string): Promise<boolean> => {
   try {
-    await api.POST('/phones/rps/{mac}', { params: { path: { mac } } })
+    await apiV2.PUT('/phones/{mac}/remote-provisioning', macPath(mac))
     return true
   } catch {
     return false
   }
-}
-
-const assignPhone = async (
-  mac: string,
-  model: string,
-  mainExtension: string,
-  options: PhoneAssignmentOptions,
-): Promise<string> => {
-  const extension = await postPhysicalExtension({
-    mainextension: mainExtension,
-    mac,
-    model,
-    clear_temporary: true,
-    webPassword: options.webPassword,
-  })
-
-  if (extension) {
-    await postExtensionEncryption(extension, options.encrypted)
-  }
-  return extension
 }
 
 export const addPhone = async (
@@ -393,7 +381,7 @@ export const addPhone = async (
   await tancredi.post('/phones', { mac, model: row.model, display_name: vendor })
 
   try {
-    await postPhysicalExtension({ mac, model: row.model, webPassword: options.webPassword })
+    await addToInventory(mac, row.model)
   } catch (error) {
     await tancredi.delete(phonePath(mac)).catch(() => undefined)
     throw error
@@ -402,7 +390,7 @@ export const addPhone = async (
 
   if (row.mainExtension) {
     try {
-      await assignPhone(mac, row.model, row.mainExtension, options)
+      await putAssignment(mac, row.mainExtension, options.encrypted)
     } catch (error) {
       throw new PhoneAssignmentError(error)
     }
@@ -413,36 +401,18 @@ export const addPhone = async (
   }
 }
 
-const reassignPhone = async (
-  phone: Phone,
-  changes: PhoneChanges,
-  webPassword: string | null,
-): Promise<void> => {
-  const extension = changes.mainExtension
-    ? await postPhysicalExtension({
-        mainextension: changes.mainExtension,
-        mac: phone.mac,
-        model: changes.model,
-        clear_temporary: true,
-        webPassword,
-      })
-    : ''
-  const failures: unknown[] = []
-
-  if (extension) {
-    await postExtensionEncryption(extension, changes.encrypted).catch((error: unknown) => {
-      failures.push(error)
-    })
+const reassignPhone = async (phone: Phone, changes: PhoneChanges): Promise<void> => {
+  if (!changes.mainExtension) {
+    await deleteAssignment(phone.mac)
+    return
   }
 
-  if (phone.extension) {
-    await deletePhysicalExtension(phone.extension).catch((error: unknown) => {
-      failures.push(error)
-    })
-  }
-
-  if (failures.length > 0) {
-    throw changes.mainExtension ? new PhoneReassignmentError(failures[0]) : failures[0]
+  try {
+    await putAssignment(phone.mac, changes.mainExtension, changes.encrypted)
+  } catch (error) {
+    throw getApiErrorType(error) === EXTENSION_NOT_RELEASED
+      ? new PhoneReassignmentError(error)
+      : error
   }
 }
 
@@ -462,10 +432,7 @@ export const updatePhone = async (
 
     try {
       await assertPhoneModelSaved(phone.mac, changes.model)
-      await api.PATCH('/physicalextensions/{mac}', {
-        params: { path: { mac: phone.mac } },
-        body: { model: changes.model },
-      })
+      await apiV2.PATCH('/phones/{mac}', { ...macPath(phone.mac), body: { model: changes.model } })
     } catch (error) {
       await tancredi.patch(phonePath(phone.mac), { model: phone.model }).catch(() => undefined)
       throw error
@@ -473,17 +440,20 @@ export const updatePhone = async (
   }
 
   if (userChanged) {
-    await reassignPhone(phone, changes, webPassword)
+    await reassignPhone(phone, changes)
     return
   }
 
   if (phone.extension && changes.encrypted !== phone.encrypted) {
-    await postExtensionEncryption(phone.extension, changes.encrypted)
+    await apiV2.PATCH('/phones/{mac}', {
+      ...macPath(phone.mac),
+      body: { encrypted: changes.encrypted },
+    })
   }
 }
 
 export const deletePhone = async (phone: Phone): Promise<void> => {
-  await deletePhysicalExtension(phone.mac)
+  await apiV2.DELETE('/phones/{mac}', macPath(phone.mac))
 
   try {
     await tancredi.delete(phonePath(phone.mac))
@@ -501,7 +471,7 @@ export const runProvisioning = async (phones: Phone[]): Promise<ProvisioningResu
   const reconfigureNext = async (): Promise<void> => {
     for (let phone = queue.shift(); phone; phone = queue.shift()) {
       try {
-        await api.POST('/phones/reconfigure', { body: { extension: phone.extension } })
+        await apiV2.POST('/phones/{mac}/reconfigure', macPath(phone.mac))
         result.started += 1
       } catch {
         result.failed += 1

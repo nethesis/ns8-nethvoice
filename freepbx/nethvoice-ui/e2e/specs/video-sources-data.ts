@@ -4,6 +4,7 @@
 import {
   REST_V2,
   v2,
+  v2Error,
   v2Users,
   type MockApi,
   type MockRequest,
@@ -137,6 +138,14 @@ class Invalid extends Error {
     super(message)
   }
 }
+
+const invalid = (message: string, field = 'url'): MockResponse =>
+  v2Error(
+    400,
+    'validation_error',
+    [{ key: field.replace(/\[(\d+)\]/g, '.$1'), message: 'invalid_format' }],
+    message,
+  )
 
 const permissionOf = (descr: string) =>
   `vs_${descr
@@ -314,7 +323,6 @@ export class VideoBackend {
   }
 
   private toApi(source: StoredSource) {
-    const firstDtmf = source.gates.find((gate) => gate.type === 'dtmf')
     const type = /^rtsps?:/i.test(source.url) ? 'rtsp' : 'image'
     const permission = permissionOf(source.descr)
 
@@ -324,9 +332,7 @@ export class VideoBackend {
       url: source.url,
       user: source.user,
       has_secret: source.secret !== '',
-      'frame-rate': source.frameRate,
       exten: source.exten,
-      open: firstDtmf?.code ?? '',
       gates: source.gates.map((gate, position) => ({
         id: gate.id,
         position,
@@ -344,15 +350,11 @@ export class VideoBackend {
       tls_unpinned: source.tlsUnpinned,
       permission,
       gateway_path: type === 'rtsp' ? `streaming-gw/${permission}` : null,
-      ...(this.limited
-        ? {
-            pbx_server: [source.url, ...source.gates.map((gate) => gate.url ?? '')].some((url) =>
-              this.nodeHosts.has(parseUrl(url)?.host ?? ''),
-            ),
-          }
-        : {}),
+      pbx_server: [source.url, ...source.gates.map((gate) => gate.url ?? '')].some((url) =>
+        this.nodeHosts.has(parseUrl(url)?.host ?? ''),
+      ),
       door_phone: source.doorPhone,
-      profiles: source.profiles,
+      profiles: source.profiles.map(Number),
     }
   }
 
@@ -626,22 +628,22 @@ export class VideoBackend {
       const source = this.validate(request.body, current)
 
       if (this.conflict(source.descr, current?.descr)) {
-        return { status: 409, json: { status: `video source ${source.descr} already exists` } }
+        return v2Error(
+          409,
+          'conflict',
+          [{ key: 'descr', message: 'already_exists' }],
+          `video source ${source.descr} already exists`,
+        )
       }
       if (current) {
         this.sources = this.sources.map((item) => (item === current ? source : item))
-      } else {
-        this.sources.push(source)
+        return v2({ id: source.descr }, 200, 'video source updated')
       }
-      return { status: 200 }
+      this.sources.push(source)
+      return v2({ id: source.descr }, 201, 'video source created')
     } catch (error) {
       if (error instanceof Invalid) {
-        return {
-          status: 400,
-          json: error.field
-            ? { status: error.message, field: error.field }
-            : { status: error.message },
-        }
+        return invalid(error.message, error.field)
       }
       throw error
     }
@@ -653,7 +655,7 @@ export class VideoBackend {
     const parsed = parseUrl(url)
 
     if (!parsed) {
-      return { status: 400, json: { status: 'Invalid source URL' } }
+      return invalid('Invalid source URL')
     }
     let confirmed = false
 
@@ -661,12 +663,12 @@ export class VideoBackend {
       confirmed = this.doorAddressConfirmed(body)
     } catch (error) {
       if (error instanceof Invalid) {
-        return { status: 400, json: { status: error.message, field: error.field } }
+        return invalid(error.message, error.field)
       }
       throw error
     }
     if (body.door_phone !== undefined && !MAC.test(String(body.door_phone))) {
-      return { status: 400, json: { status: 'invalid door phone', field: 'door_phone' } }
+      return invalid('invalid door phone', 'door_phone')
     }
     if (
       body.door_phone !== undefined &&
@@ -679,32 +681,23 @@ export class VideoBackend {
         this.sources.find((source) => source.descr === body.descr),
       )
     ) {
-      return { status: 400, json: { status: DOOR_SECRET_REFUSED, field: 'secret' } }
+      return invalid(DOOR_SECRET_REFUSED, 'secret')
     }
     if (!isFlag(body.tls_skip_verify)) {
-      return {
-        status: 400,
-        json: { status: 'tls_skip_verify must be a boolean', field: 'tls_skip_verify' },
-      }
+      return invalid('tls_skip_verify must be a boolean', 'tls_skip_verify')
     }
     await this.pass('test')
     const type = /^rtsps?$/.test(parsed.scheme) ? 'rtsp' : 'image'
 
-    if (type === 'image' && body.details !== true) {
-      const result = this.checks.get(url)
-      return result?.success ? { json: result.image ?? FRAME } : { status: 500 }
-    }
     if (isRefusedHost(parsed.host)) {
-      return { json: this.checkBody(type, { success: false, reason: 'address_not_allowed' }) }
+      return this.checked(type, { success: false, reason: 'address_not_allowed' })
     }
     if (this.isNodeHost(parsed.host)) {
-      return {
-        json: this.checkBody(type, {
-          success: false,
-          reason: 'address_not_allowed',
-          message: NODE_REFUSED,
-        }),
-      }
+      return this.checked(type, {
+        success: false,
+        reason: 'address_not_allowed',
+        message: NODE_REFUSED,
+      })
     }
     const result = this.checks.get(url) ?? {
       success: false,
@@ -712,15 +705,17 @@ export class VideoBackend {
       message: `${url}: Connection timed out`,
     }
     if (result.secret !== undefined && this.testSecret(body, url) !== result.secret) {
-      return {
-        json: this.checkBody(type, {
-          success: false,
-          reason: 'auth_failed',
-          message: '401 Unauthorized',
-        }),
-      }
+      return this.checked(type, {
+        success: false,
+        reason: 'auth_failed',
+        message: '401 Unauthorized',
+      })
     }
-    return { json: this.checkBody(type, result) }
+    return this.checked(type, result)
+  }
+
+  private checked(type: string, result: CheckResult): MockResponse {
+    return v2({ check: this.checkBody(type, result) }, 200, 'video source checked')
   }
 
   private testSecret(body: Record<string, unknown>, url: string): string {
@@ -767,58 +762,63 @@ export class VideoBackend {
 
     mockApi
       .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
-      .on('GET', '/freepbx/rest/physicalextensions', { json: EXTENSIONS })
+      .on(
+        'GET',
+        `${REST_V2}/extensions`,
+        v2({ extensions: EXTENSIONS.map(({ extension, name }) => ({ extension, name })) }),
+      )
       .on('GET', `${REST_V2}/users`, v2Users(USERS))
-      .on('GET', '/freepbx/rest/cti/streaming', async () => {
+      .on('GET', `${REST_V2}/video-sources`, async () => {
         await this.pass('list')
-        return {
-          json: [...this.sources]
+        return v2({
+          video_sources: [...this.sources]
             .sort((a, b) => a.descr.localeCompare(b.descr))
             .map((source) => this.toApi(source)),
-        }
+        })
       })
-      .on('POST', '/freepbx/rest/cti/streaming', (request) => this.save(request, undefined))
-      .on('PUT', '/freepbx/rest/cti/streaming/:descr', (request) => {
-        const body = (request.body ?? {}) as Record<string, unknown>
-        const currentDescr = typeof body.currentDescr === 'string' ? body.currentDescr : undefined
-        const current = currentDescr
-          ? this.sources.find((source) => source.descr === currentDescr)
-          : sourceByPath(request.path)
-
-        if (!current) {
-          return { status: 404, json: { status: `video source ${currentDescr} not found` } }
-        }
-        return this.save(request, current)
-      })
-      .on('DELETE', '/freepbx/rest/cti/streaming/:name', (request) => {
+      .on('POST', `${REST_V2}/video-sources`, (request) => this.save(request, undefined))
+      .on('PUT', `${REST_V2}/video-sources/:name`, (request) => {
         const current = sourceByPath(request.path)
 
         if (!current) {
-          return { status: 404, json: { status: 'video source not found' } }
+          const name = decodeURIComponent(request.path.split('/').pop() ?? '')
+          return v2Error(404, 'not_found', [], `video source ${name} not found`)
+        }
+        return this.save(request, current)
+      })
+      .on('DELETE', `${REST_V2}/video-sources/:name`, (request) => {
+        const current = sourceByPath(request.path)
+
+        if (!current) {
+          return v2Error(404, 'not_found', [], 'video source not found')
         }
         this.sources = this.sources.filter((source) => source !== current)
-        return { status: 200 }
+        return v2(null, 200, 'video source deleted')
       })
-      .on('POST', '/freepbx/rest/cti/sources/test', (request) => this.test(request))
-      .on('GET', '/freepbx/rest/cti/sources/gateway', {
-        json: {
-          public_ip: PUBLIC_IP,
-          ice_hosts: [PUBLIC_IP],
-          ice_udp_port: 8189,
-          ice_tcp_port: 8189,
-          path_prefix: '/streaming-gw/',
-        },
-      })
-      .on('POST', '/freepbx/rest/cti/streaming/reachability', async (request) => {
+      .on('POST', `${REST_V2}/video-sources/test`, (request) => this.test(request))
+      .on(
+        'GET',
+        `${REST_V2}/video-sources/gateway`,
+        v2({
+          gateway: {
+            public_ip: PUBLIC_IP,
+            ice_hosts: [PUBLIC_IP],
+            ice_udp_port: 8189,
+            ice_tcp_port: 8189,
+            path_prefix: '/streaming-gw/',
+          },
+        }),
+      )
+      .on('POST', `${REST_V2}/video-sources/reachability`, async (request) => {
         await this.pass('reachability')
         const body = (request.body ?? {}) as Record<string, unknown>
         const parsed = typeof body.url === 'string' ? parseUrl(body.url.trim()) : null
 
         if (!parsed) {
-          return { status: 400, json: { status: 'Invalid source URL', field: 'url' } }
+          return invalid('Invalid source URL')
         }
         if (body.door_phone !== undefined && !MAC.test(String(body.door_phone))) {
-          return { status: 400, json: { status: 'invalid door phone', field: 'door_phone' } }
+          return invalid('invalid door phone', 'door_phone')
         }
         const skipped = isRefusedHost(parsed.host) || this.nodeHosts.has(parsed.host)
         const reachable = !skipped && !this.unreachableHosts.has(parsed.host)
@@ -826,8 +826,8 @@ export class VideoBackend {
           !reachable && body.door_phone !== undefined
             ? (this.publicAddresses.get(parsed.host) ?? null)
             : null
-        return {
-          json: {
+        return v2({
+          reachability: {
             host: parsed.host,
             port: parsed.port,
             private: isPrivateHost(parsed.host),
@@ -838,25 +838,25 @@ export class VideoBackend {
               ? String(body.url).trim().replace(parsed.host, publicAddress)
               : null,
           },
-        }
+        })
       })
-      .on('GET', '/freepbx/rest/cti/streaming/doorphones', () => ({
-        json: this.doorPhones.map((phone) => this.doorPhoneApi(phone)),
-      }))
-      .on('POST', '/freepbx/rest/cti/streaming/doorphones/:mac', (request) => {
-        const mac = request.path.split('/').pop() ?? ''
+      .on('GET', `${REST_V2}/video-sources/door-phones`, () =>
+        v2({ door_phones: this.doorPhones.map((phone) => this.doorPhoneApi(phone)) }),
+      )
+      .on('POST', `${REST_V2}/video-sources/door-phones/:mac/credentials`, (request) => {
+        const mac = request.path.split('/').at(-2) ?? ''
 
         if (!MAC.test(mac)) {
-          return { status: 400, json: { status: 'invalid door phone' } }
+          return v2Error(400, 'bad_request', [], 'invalid mac')
         }
         const phone = this.doorPhones.find((item) => item.mac === mac)
 
         if (!phone) {
-          return { status: 404, json: { status: 'door phone not found' } }
+          return v2Error(404, 'not_found', [], 'door phone not found')
         }
         const api = this.doorPhoneApi(phone)
-        return {
-          json: {
+        return v2({
+          video_source: {
             descr: phone.name || phone.extension,
             exten: phone.extension,
             url: api.url,
@@ -874,7 +874,7 @@ export class VideoBackend {
             registered: phone.ip !== null,
             credentials_generated: phone.credentialsGenerated ?? false,
           },
-        }
+        })
       })
     return this
   }

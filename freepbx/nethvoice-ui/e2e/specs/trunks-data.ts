@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { MockApi } from '../fixtures/mockApi'
+import { REST_V2, v2, v2Users, type MockApi } from '../fixtures/mockApi'
 
 export const PROVIDERS = [
   { id: 4, provider: 'messagenet', description: 'MessageNet', codecs: 'ulaw,alaw,g729' },
@@ -188,18 +188,156 @@ export type TrunksMockData = {
   routes?: unknown[]
 }
 
+type LegacyTrunk = {
+  trunkid: number | string
+  tech: string
+  name?: string | null
+  outcid?: string | null
+  provider?: string | null
+  disabled?: string | null
+  username?: string | null
+  details?: Record<string, unknown> | false | null
+}
+
+const textOrNull = (value: unknown): string | null =>
+  value === undefined || value === null || value === '' ? null : String(value)
+
+export const toV2Trunk = (trunk: LegacyTrunk) => {
+  const details = trunk.details || {}
+
+  return {
+    id: Number(trunk.trunkid),
+    name: trunk.name ?? '',
+    technology: trunk.tech.toLowerCase(),
+    provider: textOrNull(trunk.provider),
+    phone_number: textOrNull(trunk.outcid),
+    username: textOrNull(trunk.username ?? details.username),
+    sip_server: textOrNull(details.sip_server),
+    codecs: String(details.codecs ?? '')
+      .split(',')
+      .filter(Boolean),
+    context: textOrNull(details.context),
+    disabled: trunk.disabled === 'on',
+  }
+}
+
+export const v2Trunks = (trunks: LegacyTrunk[]) => v2({ trunks: trunks.map(toV2Trunk) })
+
+export const v2Providers = (providers: typeof PROVIDERS = PROVIDERS) =>
+  v2({
+    providers: providers.map((provider) => ({
+      provider: provider.provider,
+      description: textOrNull(provider.description),
+      codecs: String(provider.codecs ?? '')
+        .split(',')
+        .filter(Boolean),
+      sip_server: textOrNull((provider as { sip_server?: string }).sip_server),
+    })),
+  })
+
+export const v2Codecs = () => v2({ codecs: CODECS.map((codec) => codec.codec) })
+
+type LegacyGatewayModel = ReturnType<typeof model>
+
+export const v2GatewayModels = (models: Record<string, LegacyGatewayModel[]> = GATEWAY_MODELS) =>
+  v2({
+    models: Object.values(models)
+      .flat()
+      .map((item) => ({
+        id: item.id,
+        manufacturer: item.manufacturer,
+        model: item.model,
+        description: textOrNull(item.description),
+        isdn_ports: item.n_isdn_trunks,
+        pri_ports: item.n_pri_trunks,
+        fxo_ports: item.n_fxo_trunks,
+        fxs_ports: item.n_fxs_ext,
+      })),
+    pbx_address: Object.values(models).flat()[0]?.ipv4_green ?? null,
+  })
+
+type LegacyGateway = {
+  id: number
+  model_id?: number
+  model?: number
+  name: string
+  manufacturer?: string | null
+  mac: string
+  ipv4?: string
+  ipv4_new?: string
+  gateway?: string
+  ipv4_green?: string
+  netmask_green?: string
+  trunks_isdn?: { name: number; type?: string }[]
+  trunks_pri?: { linked_trunk: number }[]
+  trunks_fxo?: { linked_trunk: number; number?: string }[]
+  trunks_fxs?: { linked_extension: string | number }[]
+}
+
+export const toV2Gateway = (gateway: LegacyGateway) => ({
+  id: gateway.id,
+  name: gateway.name,
+  model_id: Number(gateway.model_id ?? gateway.model),
+  manufacturer: textOrNull(gateway.manufacturer),
+  mac: gateway.mac.toUpperCase(),
+  ip_address: textOrNull(gateway.ipv4_new) ?? textOrNull(gateway.ipv4),
+  netmask: textOrNull(gateway.netmask_green),
+  network_gateway: textOrNull(gateway.gateway),
+  pbx_address: textOrNull(gateway.ipv4_green),
+  isdn_ports: (gateway.trunks_isdn ?? []).map((port) => ({
+    trunk_id: Number(port.name),
+    mode: port.type === 'pmp' ? 'pmp' : 'pp',
+  })),
+  pri_ports: (gateway.trunks_pri ?? []).map((port) => ({ trunk_id: Number(port.linked_trunk) })),
+  fxo_ports: (gateway.trunks_fxo ?? []).map((port) => ({
+    trunk_id: Number(port.linked_trunk),
+    number: textOrNull(port.number),
+  })),
+  fxs_ports: (gateway.trunks_fxs ?? []).map((port) => ({
+    extension: textOrNull(port.linked_extension),
+  })),
+})
+
+export const v2Gateways = (gateways: LegacyGateway[]) => v2({ gateways: gateways.map(toV2Gateway) })
+
+type LegacyOutboundRoute = {
+  route_id: number | string
+  name: string
+  trunks?: { trunkid: number | string; name?: string | null }[] | null
+}
+
+export const v2OutboundRoutes = (routes: LegacyOutboundRoute[]) =>
+  v2({
+    routes: routes.map((route) => ({
+      id: Number(route.route_id),
+      name: route.name,
+      trunks: (route.trunks ?? []).map((trunk) => ({
+        id: Number(trunk.trunkid),
+        name: trunk.name ?? '',
+      })),
+    })),
+  })
+
 export const mockTrunksApi = (mockApi: MockApi, data: TrunksMockData = {}) =>
   mockApi
-    .on('GET', '/freepbx/rest/trunks', {
-      json: data.trunks ?? [VOIP_TRUNK, BACKUP_TRUNK, GATEWAY_TRUNK],
-    })
-    .on('GET', '/freepbx/rest/providers', { json: PROVIDERS })
-    .on('GET', '/freepbx/rest/codecs/voip', { json: CODECS })
-    .on('GET', '/freepbx/rest/devices/gateways/list/:id', {
-      json: data.gateways ?? [ISDN_GATEWAY, FXS_GATEWAY],
-    })
-    .on('GET', '/freepbx/rest/devices/gateways/manufacturers', { json: GATEWAY_MODELS })
-    .on('GET', '/freepbx/rest/configuration/networks', { json: null })
-    .on('GET', '/freepbx/rest/users/:all', { json: USERS })
+    .on(
+      'GET',
+      `${REST_V2}/trunks`,
+      v2Trunks((data.trunks ?? [VOIP_TRUNK, BACKUP_TRUNK, GATEWAY_TRUNK]) as LegacyTrunk[]),
+    )
+    .on('GET', `${REST_V2}/providers`, v2Providers())
+    .on('GET', `${REST_V2}/codecs`, v2Codecs())
+    .on(
+      'GET',
+      `${REST_V2}/gateways`,
+      v2Gateways((data.gateways ?? [ISDN_GATEWAY, FXS_GATEWAY]) as LegacyGateway[]),
+    )
+    .on('GET', `${REST_V2}/gateway-models`, v2GatewayModels())
+    .on('GET', `${REST_V2}/host-networks`, v2({ networks: [] }))
+    .on('GET', `${REST_V2}/users`, v2Users(USERS))
     .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: data.liveState ?? LIVE_STATE })
-    .on('GET', '/freepbx/rest/outboundroutes', { json: data.routes ?? OUTBOUND_ROUTES })
+    .on(
+      'GET',
+      `${REST_V2}/outbound-routes`,
+      v2OutboundRoutes((data.routes ?? OUTBOUND_ROUTES) as LegacyOutboundRoute[]),
+    )

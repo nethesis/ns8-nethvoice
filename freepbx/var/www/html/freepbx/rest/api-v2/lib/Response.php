@@ -10,6 +10,7 @@ use Psr\Http\Message\ServerRequestInterface;
 
 require_once __DIR__ . '/../../lib/ApiV2Routes.php';
 
+const NETHVOICE_V2_VALIDATION_MESSAGE = 'validation failed';
 const NETHVOICE_V2_LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR'];
 const NETHVOICE_V2_MESSAGES = [
     400 => 'bad request',
@@ -19,7 +20,6 @@ const NETHVOICE_V2_MESSAGES = [
     405 => 'method not allowed',
     409 => 'conflict',
     413 => 'payload too large',
-    422 => 'validation failed',
     423 => 'locked',
     429 => 'too many requests',
     500 => 'internal server error',
@@ -34,7 +34,6 @@ const NETHVOICE_V2_TYPES = [
     405 => 'method_not_allowed',
     409 => 'conflict',
     413 => 'payload_too_large',
-    422 => 'validation_error',
     423 => 'locked',
     429 => 'too_many_requests',
     500 => 'internal_error',
@@ -107,6 +106,11 @@ function nethvoiceV2Error(ResponseInterface $response, int $status, ?string $mes
 
 function nethvoiceV2Fail(int $status, ?string $message = null, ?string $type = null, array $extra = []): never
 {
+    if ($status === 422) {
+        $status = 400;
+        $type = $type ?? 'validation_error';
+        $message = $message ?? NETHVOICE_V2_VALIDATION_MESSAGE;
+    }
     throw new NethvoiceV2Error($status, $message ?? (NETHVOICE_V2_MESSAGES[$status] ?? 'error'), nethvoiceV2ErrorData($status, $type, $extra));
 }
 
@@ -122,7 +126,7 @@ function nethvoiceV2FieldError(string $key, string $message, $value = null): arr
 
 function nethvoiceV2Invalid(array $errors): never
 {
-    throw new NethvoiceV2Error(422, NETHVOICE_V2_MESSAGES[422], ['type' => 'validation_error', 'errors' => array_values($errors)]);
+    throw new NethvoiceV2Error(400, NETHVOICE_V2_VALIDATION_MESSAGE, ['type' => 'validation_error', 'errors' => array_values($errors)]);
 }
 
 function nethvoiceV2NotFound(string $message = 'not found'): never

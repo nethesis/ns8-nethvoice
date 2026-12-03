@@ -1,0 +1,684 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Routes
+  description: 'Routes section: outbound and inbound routes, visual plan, recordings and PBX language.'
+paths:
+  /outbound-routes:
+    get:
+      summary: List the outbound routes with their trunks, in dialing order
+      operationId: listOutboundRoutes
+      tags:
+      - Routes
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      routes:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2OutboundRoute'
+                    required:
+                    - routes
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /outbound-routes/templates:
+    get:
+      summary: List the countries with default outbound routes and the trunks they can use
+      operationId: listOutboundRouteTemplates
+      tags:
+      - Routes
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      templates:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2OutboundRouteTemplate'
+                      trunks:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2RouteTrunk'
+                    required:
+                    - templates
+                    - trunks
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /outbound-routes/defaults:
+    post:
+      summary: Create the default outbound routes of a country
+      operationId: createDefaultOutboundRoutes
+      tags:
+      - Routes
+      description: 'Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. Field codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format`, `not_found`.'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      names:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                    - names
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale:
+                  type: string
+                  description: Country of a template.
+                trunk_ids:
+                  type: array
+                  items:
+                    type: integer
+              required:
+              - locale
+              - trunk_ids
+              additionalProperties: false
+  /outbound-routes/{id}/trunks:
+    put:
+      summary: Replace the trunks of an outbound route
+      operationId: setOutboundRouteTrunks
+      tags:
+      - Routes
+      description: '`data.type`: `route_not_found` (404).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Outbound route id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                trunk_ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Trunks in dialing order.
+              required:
+              - trunk_ids
+              additionalProperties: false
+  /inbound-routes:
+    get:
+      summary: List the inbound routes with the descriptions of the destinations
+      operationId: listInboundRoutes
+      tags:
+      - Routes
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      routes:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2InboundRoute'
+                      destinations:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2RouteDestination'
+                    required:
+                    - routes
+                    - destinations
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    delete:
+      summary: Delete the inbound route of a number and caller id
+      operationId: deleteInboundRoute
+      tags:
+      - Routes
+      description: 'The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: did
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Number of the route, empty for any number.
+      - name: cid
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Caller id of the route, empty or omitted for any caller.
+  /visual-plan:
+    get:
+      summary: Read every call flow object of the visual plan
+      operationId: getVisualPlan
+      tags:
+      - Routes
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      visual_plan:
+                        $ref: '#/components/schemas/V2VisualPlan'
+                    required:
+                    - visual_plan
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /visual-plan/changes:
+    post:
+      summary: Create and change call flow objects, then reload the dialplan
+      operationId: saveVisualPlan
+      tags:
+      - Routes
+      description: 'Superadmin only. Everything is validated before any change; each entry of `data.errors` also has `ref` and `object_type`, and `key` is the field of the object (codes: `required`, `invalid`, `not_found`, `in_use` and the other codes of the visual plan).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      refs:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: Key assigned to each ref of the request.
+                    required:
+                    - refs
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                changes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/V2VisualPlanChange'
+              required:
+              - changes
+              additionalProperties: false
+  /visual-plan/layout:
+    put:
+      summary: Replace the canvas layout of an inbound route
+      operationId: saveVisualPlanLayout
+      tags:
+      - Routes
+      description: Superadmin only. An empty `positions` removes the layout.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                route:
+                  type: string
+                  description: Inbound route as number/caller id.
+                positions:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    properties:
+                      x:
+                        type: integer
+                      y:
+                        type: integer
+                    required:
+                    - x
+                    - y
+              required:
+              - route
+              - positions
+              additionalProperties: false
+  /recordings:
+    post:
+      summary: Upload a wav or mp3 file as a new system recording
+      operationId: uploadRecording
+      tags:
+      - Routes
+      description: Superadmin only, from the editable visual plan.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      recording:
+                        $ref: '#/components/schemas/V2Recording'
+                    required:
+                    - recording
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 50
+                file:
+                  type: string
+                  format: binary
+              required:
+              - name
+              - file
+  /settings/language:
+    get:
+      summary: Read the default and the available languages of the PBX
+      operationId: getPbxLanguage
+      tags:
+      - Routes
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      language:
+                        type: string
+                        nullable: true
+                        description: Default language, null when it is not one of the available languages.
+                      languages:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                    - language
+                    - languages
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /freepbx-session:
+    put:
+      summary: Open a FreePBX GUI session for the advanced pages
+      operationId: openFreepbxSession
+      tags:
+      - Routes
+      description: 'Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+components:
+  schemas:
+    V2RouteTrunk:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    V2OutboundRoute:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        trunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2RouteTrunk'
+      required:
+      - id
+      - name
+      - trunks
+    V2OutboundRouteTemplate:
+      type: object
+      properties:
+        locale:
+          type: string
+        routes:
+          type: array
+          items:
+            type: string
+          description: Names of the default routes of the country.
+      required:
+      - locale
+      - routes
+    V2InboundRoute:
+      type: object
+      properties:
+        did:
+          type: string
+          description: Number, empty for any number.
+        cid:
+          type: string
+          description: Caller id, empty for any caller.
+        description:
+          type: string
+        destination:
+          type: string
+      required:
+      - did
+      - cid
+      - description
+      - destination
+    V2RouteDestination:
+      type: object
+      properties:
+        destination:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+      required:
+      - destination
+      - description
+      - category
+    V2VisualPlan:
+      type: object
+      additionalProperties: true
+      description: 'Document of the visual plan editor: lists of call flow objects (inboundRoutes, queues, ivrs...), layouts and unavailable lists, with the field names of the editor.'
+    V2VisualPlanChange:
+      type: object
+      properties:
+        type:
+          type: string
+        ref:
+          type: string
+        is_new:
+          type: boolean
+        data:
+          type: object
+          additionalProperties: true
+          description: Fields of the object, as in the visual plan document.
+      required:
+      - type
+      - ref
+      - is_new
+      - data
+      additionalProperties: false
+    V2Recording:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+      required:
+      - id
+      - name
+      - description

@@ -1,14 +1,13 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, REST_V2, test, v2Users } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error, v2Users } from '../fixtures/mockApi'
 import {
   ASSIGNED_MAC,
   DEFAULTS,
   mockPhonesApi,
   mockStoredDefaults,
   mockStoredPhoneModels,
-  REST,
   TANCREDI,
   TANCREDI_MODELS,
   TANCREDI_PHONES,
@@ -64,9 +63,7 @@ test.describe('physical phones: inventory', () => {
           model_url: `${TANCREDI}/models/${longModel}`,
           phone_url: `${TANCREDI}/phones/${mac}`,
         })),
-      })
-        .on('GET', `${REST}/users/:all`, { json: users })
-        .on('GET', `${REST_V2}/users`, v2Users(users))
+      }).on('GET', `${REST_V2}/users`, v2Users(users))
       await page.setViewportSize({ width, height: 900 })
       await page.goto('./phones/phones')
 
@@ -163,10 +160,11 @@ test.describe('physical phones: inventory', () => {
     mockApi,
   }) => {
     mockPhonesApi(mockApi)
-    mockApi.on('GET', `${REST}/dashboard/live/extensions`, {
-      status: 502,
-      json: { message: 'The CTI server answered with an error' },
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/live/extensions`,
+      v2Error(502, 'bad_gateway', [], 'the CTI server answered with an error'),
+    )
     await page.goto('./phones/phones')
 
     await expect(page.getByTestId('live-data-unavailable')).toContainText('Live data not available')
@@ -213,9 +211,9 @@ test.describe('physical phones: inventory', () => {
     mockApi,
   }) => {
     mockStoredDefaults(mockPhonesApi(mockApi, { phones: [] })).on(
-      'POST',
-      `${REST}/physicalextensions/adminpw`,
-      { status: 200 },
+      'PUT',
+      `${REST_V2}/phones/admin-password`,
+      v2(),
     )
     await page.goto('./phones/phones')
 
@@ -246,7 +244,7 @@ test.describe('physical phones: inventory', () => {
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)[0].body).toEqual({
       adminpw: 'Phones-2026!',
     })
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions/adminpw`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/admin-password`)[0].body).toEqual({
       password: 'Phones-2026!',
     })
   })
@@ -270,9 +268,9 @@ test.describe('physical phones: inventory', () => {
     mockApi,
   }) => {
     mockStoredDefaults(mockPhonesApi(mockApi, { phones: [] })).on(
-      'POST',
-      `${REST}/physicalextensions/adminpw`,
-      { status: 500, json: {} },
+      'PUT',
+      `${REST_V2}/phones/admin-password`,
+      v2Error(500, 'internal_error'),
     )
     await page.goto('./phones/phones')
 
@@ -355,13 +353,11 @@ test.describe('physical phones: inventory', () => {
         status: 201,
         json: { mac: (request.body as { mac: string }).mac },
       }))
-      .on('POST', `${REST}/physicalextensions`, (request) => ({
-        json: (request.body as { mainextension?: string }).mainextension
-          ? { extension: '91301' }
-          : undefined,
-      }))
-      .on('POST', `${REST}/phones/rps/:mac`, { status: 200 })
-      .on('POST', `${REST}/extensions/:extension/srtp/:enabled`, { status: 200 })
+      .on('POST', `${REST_V2}/phones`, (request) =>
+        v2({ mac: (request.body as { mac: string }).mac }, 201),
+      )
+      .on('PUT', `${REST_V2}/phones/:mac/remote-provisioning`, v2())
+      .on('PUT', `${REST_V2}/phones/:mac/assignment`, v2({ extension: '91301' }))
     await page.goto('./phones/phones')
 
     await page.getByRole('button', { name: 'Add phones' }).click()
@@ -400,43 +396,26 @@ test.describe('physical phones: inventory', () => {
       { mac: '00-15-65-AB-CD-02', model: 'yealink-T54', display_name: 'Yealink' },
       { mac: '0C-38-3E-00-00-09', model: 'fanvil-X4U', display_name: 'Fanvil' },
     ])
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions`).map((call) => call.body)).toEqual([
-      {
-        mac: '00-15-65-AB-CD-02',
-        model: 'yealink-T54',
-        line: null,
-        web_user: 'admin',
-        web_password: 'invented-admin',
-      },
-      {
-        mac: '00-15-65-AB-CD-02',
-        model: 'yealink-T54',
-        mainextension: '301',
-        clear_temporary: true,
-        line: null,
-        web_user: 'admin',
-        web_password: 'invented-admin',
-      },
-      {
-        mac: '0C-38-3E-00-00-09',
-        model: 'fanvil-X4U',
-        line: null,
-        web_user: 'admin',
-        web_password: 'invented-admin',
-      },
+    expect(mockApi.callsTo('POST', `${REST_V2}/phones`).map((call) => call.body)).toEqual([
+      { mac: '00-15-65-AB-CD-02', model: 'yealink-T54' },
+      { mac: '0C-38-3E-00-00-09', model: 'fanvil-X4U' },
     ])
-    expect(mockApi.callsTo('POST', `${REST}/phones/rps/:mac`).map((call) => call.path)).toEqual([
-      `${REST}/phones/rps/00-15-65-AB-CD-02`,
-      `${REST}/phones/rps/0C-38-3E-00-00-09`,
+    expect(
+      mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/remote-provisioning`).map((call) => call.path),
+    ).toEqual([
+      `${REST_V2}/phones/00-15-65-AB-CD-02/remote-provisioning`,
+      `${REST_V2}/phones/0C-38-3E-00-00-09/remote-provisioning`,
     ])
-    expect(mockApi.callsTo('POST', `${REST}/phones/rps/:mac`).map((call) => call.body)).toEqual([
-      null,
-      null,
-    ])
+    expect(
+      mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/remote-provisioning`).map((call) => call.body),
+    ).toEqual([null, null])
     expect(mockApi.callsTo('GET', `${TANCREDI}/phones/:mac`)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/extensions/:extension/srtp/:enabled`)[0].path).toBe(
-      `${REST}/extensions/91301/srtp/true`,
-    )
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)).toEqual([
+      expect.objectContaining({
+        path: `${REST_V2}/phones/00-15-65-AB-CD-02/assignment`,
+        body: { main_extension: '301', encrypted: true },
+      }),
+    ])
   })
 
   test('validates the MAC addresses before the second step', async ({ page, mockApi }) => {
@@ -482,11 +461,12 @@ test.describe('physical phones: inventory', () => {
         status: 201,
         json: { mac: (request.body as { mac: string }).mac },
       }))
-      .on('POST', `${REST}/phones/rps/:mac`, { status: 200 })
-      .on('POST', `${REST}/physicalextensions`, (request) =>
-        (request.body as { mainextension?: string }).mainextension
-          ? { status: 500, json: { status: "There aren't available extension numbers" } }
-          : { json: undefined },
+      .on('PUT', `${REST_V2}/phones/:mac/remote-provisioning`, v2())
+      .on('POST', `${REST_V2}/phones`, v2({ mac: '00-15-65-00-00-07' }, 201))
+      .on(
+        'PUT',
+        `${REST_V2}/phones/:mac/assignment`,
+        v2Error(500, 'internal_error', [], 'cannot assign the phone'),
       )
     await page.goto('./phones/phones')
 
@@ -555,8 +535,8 @@ test.describe('physical phones: inventory', () => {
         await pending
         return { status: 201, json: { mac: (request.body as { mac: string }).mac } }
       })
-      .on('POST', `${REST}/phones/rps/:mac`, { status: 200 })
-      .on('POST', `${REST}/physicalextensions`, { json: undefined })
+      .on('PUT', `${REST_V2}/phones/:mac/remote-provisioning`, v2())
+      .on('POST', `${REST_V2}/phones`, v2({ mac: '00-15-65-00-00-08' }, 201))
     await page.goto('./phones/phones')
 
     await page.getByRole('button', { name: 'Add phones' }).click()
@@ -623,13 +603,11 @@ test.describe('physical phones: inventory', () => {
     await modal.getByRole('button', { name: 'Add', exact: true }).click()
 
     await expect(modal.getByText('A phone with this MAC address already exists')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/phones`)).toHaveLength(0)
   })
 
   test('edits model, user and encryption of a phone', async ({ page, mockApi }) => {
-    mockStoredPhoneModels(mockPhonesApi(mockApi))
-      .on('PATCH', `${REST}/physicalextensions/:mac`, { status: 200 })
-      .on('POST', `${REST}/extensions/:extension/srtp/:enabled`, { status: 200 })
+    mockStoredPhoneModels(mockPhonesApi(mockApi)).on('PATCH', `${REST_V2}/phones/:mac`, v2())
     await page.goto('./phones/phones')
 
     await page
@@ -655,13 +633,16 @@ test.describe('physical phones: inventory', () => {
       path: `${TANCREDI}/phones/${ASSIGNED_MAC}`,
       body: { model: 'yealink-T54' },
     })
-    expect(mockApi.callsTo('PATCH', `${REST}/physicalextensions/:mac`)[0]).toMatchObject({
-      path: `${REST}/physicalextensions/${ASSIGNED_MAC}`,
-      body: { model: 'yealink-T54' },
-    })
-    expect(mockApi.callsTo('POST', `${REST}/extensions/:extension/srtp/:enabled`)[0].path).toBe(
-      `${REST}/extensions/91300/srtp/true`,
-    )
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/phones/:mac`)).toEqual([
+      expect.objectContaining({
+        path: `${REST_V2}/phones/${ASSIGNED_MAC}`,
+        body: { model: 'yealink-T54' },
+      }),
+      expect.objectContaining({
+        path: `${REST_V2}/phones/${ASSIGNED_MAC}`,
+        body: { encrypted: true },
+      }),
+    ])
   })
 
   test('asks before discarding the changes to a phone', async ({ page, mockApi }) => {
@@ -687,7 +668,7 @@ test.describe('physical phones: inventory', () => {
   })
 
   test('removes the user of a phone by deleting its extension', async ({ page, mockApi }) => {
-    mockPhonesApi(mockApi).on('DELETE', `${REST}/physicalextensions/:id`, { status: 200 })
+    mockPhonesApi(mockApi).on('DELETE', `${REST_V2}/phones/:mac/assignment`, v2())
     await page.goto('./phones/phones')
 
     await page
@@ -700,16 +681,17 @@ test.describe('physical phones: inventory', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Phone updated')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${REST}/physicalextensions/:id`)[0].path).toBe(
-      `${REST}/physicalextensions/91300`,
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/phones/:mac/assignment`)[0].path).toBe(
+      `${REST_V2}/phones/${ASSIGNED_MAC}/assignment`,
     )
   })
 
-  test('assigns the new user before removing the previous extension', async ({ page, mockApi }) => {
-    mockPhonesApi(mockApi)
-      .on('POST', `${REST}/physicalextensions`, { json: { extension: '91301' } })
-      .on('POST', `${REST}/extensions/:extension/srtp/:enabled`, { status: 200 })
-      .on('DELETE', `${REST}/physicalextensions/:id`, { status: 200 })
+  test('moves a phone to another user with one assignment', async ({ page, mockApi }) => {
+    mockPhonesApi(mockApi).on(
+      'PUT',
+      `${REST_V2}/phones/:mac/assignment`,
+      v2({ extension: '91301' }),
+    )
     await page.goto('./phones/phones')
 
     await page
@@ -728,11 +710,11 @@ test.describe('physical phones: inventory', () => {
     const writes = mockApi.calls
       .filter((call) => call.method !== 'GET')
       .map((call) => `${call.method} ${call.path}`)
-    expect(writes).toEqual([
-      `POST ${REST}/physicalextensions`,
-      `POST ${REST}/extensions/91301/srtp/false`,
-      `DELETE ${REST}/physicalextensions/91300`,
-    ])
+    expect(writes).toEqual([`PUT ${REST_V2}/phones/${ASSIGNED_MAC}/assignment`])
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)[0].body).toEqual({
+      main_extension: '301',
+      encrypted: false,
+    })
   })
 
   test('reports a model change that the PBX did not store', async ({ page, mockApi }) => {
@@ -753,20 +735,18 @@ test.describe('physical phones: inventory', () => {
     await expect(drawer.getByText('The PBX did not save the changes. Try again.')).toBeVisible()
     await expect(drawer.getByRole('combobox', { name: 'Model' })).toHaveValue('Yealink T54')
     await expect(page.getByText('Phone updated')).toHaveCount(0)
-    expect(mockApi.callsTo('PATCH', `${REST}/physicalextensions/:mac`)).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/phones/:mac`)).toHaveLength(0)
   })
 
   test('closes the drawer and refreshes the phones after an incomplete reassignment', async ({
     page,
     mockApi,
   }) => {
-    mockPhonesApi(mockApi)
-      .on('POST', `${REST}/physicalextensions`, { json: { extension: '91301' } })
-      .on('POST', `${REST}/extensions/:extension/srtp/:enabled`, { status: 200 })
-      .on('DELETE', `${REST}/physicalextensions/:id`, {
-        status: 500,
-        json: { title: 'Cannot delete the extension' },
-      })
+    mockPhonesApi(mockApi).on(
+      'PUT',
+      `${REST_V2}/phones/:mac/assignment`,
+      v2Error(500, 'extension_not_released', [], 'cannot delete the extension of the phone'),
+    )
     await page.goto('./phones/phones')
 
     await page
@@ -787,14 +767,15 @@ test.describe('physical phones: inventory', () => {
     await expect
       .poll(() => mockApi.callsTo('GET', `${TANCREDI}/phones`).length)
       .toBeGreaterThan(phoneLoads)
-    expect(mockApi.callsTo('POST', `${REST}/physicalextensions`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/phones/:mac/assignment`)).toHaveLength(1)
   })
 
   test('keeps the previous user when the new assignment fails', async ({ page, mockApi }) => {
-    mockPhonesApi(mockApi).on('POST', `${REST}/physicalextensions`, {
-      status: 500,
-      json: { status: "There aren't available extension numbers" },
-    })
+    mockPhonesApi(mockApi).on(
+      'PUT',
+      `${REST_V2}/phones/:mac/assignment`,
+      v2Error(500, 'internal_error', [], 'cannot assign the phone'),
+    )
     await page.goto('./phones/phones')
 
     await page
@@ -807,7 +788,7 @@ test.describe('physical phones: inventory', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer.getByText('Cannot save phone')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${REST}/physicalextensions/:id`)).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/phones/:mac/assignment`)).toHaveLength(0)
   })
 
   test('shows the error of a failed save inside the drawer', async ({ page, mockApi }) => {
@@ -837,7 +818,7 @@ test.describe('physical phones: inventory', () => {
   test('deletes a phone from Tancredi and from the PBX', async ({ page, mockApi }) => {
     mockPhonesApi(mockApi)
       .on('DELETE', `${TANCREDI}/phones/:mac`, { status: 204 })
-      .on('DELETE', `${REST}/physicalextensions/:id`, { status: 200 })
+      .on('DELETE', `${REST_V2}/phones/:mac`, v2())
     await page.goto('./phones/phones')
 
     await page.getByRole('button', { name: 'Open the menu of phone 0C:38:3E:00:00:02' }).click()
@@ -849,17 +830,11 @@ test.describe('physical phones: inventory', () => {
     await expect(page.getByText('Phone deleted')).toBeVisible()
     expect(
       mockApi.calls.filter((call) => call.method === 'DELETE').map((call) => call.path),
-    ).toEqual([
-      `${REST}/physicalextensions/${UNASSIGNED_MAC}`,
-      `${TANCREDI}/phones/${UNASSIGNED_MAC}`,
-    ])
+    ).toEqual([`${REST_V2}/phones/${UNASSIGNED_MAC}`, `${TANCREDI}/phones/${UNASSIGNED_MAC}`])
   })
 
   test('keeps the phone in Tancredi when the PBX deletion fails', async ({ page, mockApi }) => {
-    mockPhonesApi(mockApi).on('DELETE', `${REST}/physicalextensions/:id`, {
-      status: 500,
-      json: {},
-    })
+    mockPhonesApi(mockApi).on('DELETE', `${REST_V2}/phones/:mac`, v2Error(500, 'internal_error'))
     await page.goto('./phones/phones')
 
     await page.getByRole('button', { name: 'Open the menu of phone 0C:38:3E:00:00:02' }).click()
@@ -872,7 +847,7 @@ test.describe('physical phones: inventory', () => {
   })
 
   test('runs provisioning on the assigned phones', async ({ page, mockApi }) => {
-    mockPhonesApi(mockApi).on('POST', `${REST}/phones/reconfigure`, { status: 200 })
+    mockPhonesApi(mockApi).on('POST', `${REST_V2}/phones/:mac/reconfigure`, v2())
     await page.goto('./phones/phones')
     await expect(page.getByRole('row')).toHaveCount(3)
 
@@ -880,9 +855,9 @@ test.describe('physical phones: inventory', () => {
     await page.getByRole('menuitem', { name: 'Run provisioning' }).click()
 
     await expect(page.getByText('Configuration is being applied to 1 phone')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/phones/reconfigure`).map((call) => call.body)).toEqual([
-      { extension: '91300' },
-    ])
+    expect(
+      mockApi.callsTo('POST', `${REST_V2}/phones/:mac/reconfigure`).map((call) => call.path),
+    ).toEqual([`${REST_V2}/phones/${ASSIGNED_MAC}/reconfigure`])
   })
 
   test('copies the provisioning URL of a phone', async ({ page, mockApi, context }) => {
@@ -935,9 +910,12 @@ test.describe('physical phones: inventory', () => {
           status: 201,
           json: { mac: (request.body as { mac: string }).mac },
         }))
-        .on('POST', `${REST}/physicalextensions`, { json: undefined })
-        .on('POST', `${REST}/phones/rps/:mac`, { status: 500, json: { status: 'failed' } })
-        .on('POST', `${REST}/extensions/:extension/srtp/:enabled`, { status: 200 })
+        .on('POST', `${REST_V2}/phones`, v2({ mac: '00-15-65-AB-CD-02' }, 201))
+        .on(
+          'PUT',
+          `${REST_V2}/phones/:mac/remote-provisioning`,
+          v2Error(502, 'bad_gateway', [], 'the remote provisioning service refused the phone'),
+        )
       await page.goto('./phones/phones')
 
       await page.getByRole('button', { name: 'Add phones' }).click()

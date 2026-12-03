@@ -22,6 +22,8 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once(__DIR__. '/../lib/libTrunks.php');
+
 function getLegacyMode() {
     exec("/usr/bin/sudo /sbin/e-smith/config getprop nethvoice LegacyMode", $out);
     return $out[0];
@@ -66,13 +68,7 @@ $app->get('/configuration/mode', function (Request $request, Response $response,
 # GET /configuration/networks return green ip address and netmasks
 #
 $app->get('/configuration/networks', function (Request $request, Response $response, $args) {
-	if (!empty($_ENV['NETHVOICE_HOST_LOCAL_NETWORKS'])) {
-		// Here a json object like this is expected [{"network":"192.168.5.0","ip":"192.168.5.14","netmask":"255.255.255.0","gateway":"192.168.5.1"},...]
-		$networks = json_decode($_ENV['NETHVOICE_HOST_LOCAL_NETWORKS']);
-	} else {
-		$networks = [];
-	}
-	return jsonResponse($response, $networks,200);
+	return jsonResponse($response, trunksHostNetworks(),200);
 });
 
 $app->get('/configuration/wizard', function (Request $request, Response $response, $args) {

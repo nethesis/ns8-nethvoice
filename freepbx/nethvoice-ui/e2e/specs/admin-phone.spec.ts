@@ -3,6 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, test, type MockApi } from '../fixtures/mockApi'
+import { asV2, LIVE_EXTENSIONS, LIVE_USERS } from './dashboard-data'
 import { mockGroupsApi } from './groups-data'
 
 const SESSION_PATH = '/freepbx/rest/adminphone/session'
@@ -28,20 +29,31 @@ const RENEWED_CONFIG = Buffer.from(
 
 const mockOverview = (mockApi: MockApi) =>
   mockGroupsApi(mockApi)
-    .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-      json: { '300': { status: 'online', codecs: [] } },
-    })
-    .on('GET', '/freepbx/rest/dashboard/live/users', {
-      json: {
-        'a.miller': {
-          name: 'Anna Miller',
-          username: 'a.miller',
-          mainPresence: 'online',
-          presence: 'online',
-          endpoints: { mainextension: [{ id: '300' }], extension: [{ id: '300', type: 'webrtc' }] },
+    .on(
+      'GET',
+      LIVE_EXTENSIONS,
+      asV2('extensions', {
+        json: { '300': { status: 'online', codecs: [] } },
+      }),
+    )
+    .on(
+      'GET',
+      LIVE_USERS,
+      asV2('users', {
+        json: {
+          'a.miller': {
+            name: 'Anna Miller',
+            username: 'a.miller',
+            main_presence: 'online',
+            presence: 'online',
+            endpoints: {
+              mainextension: [{ id: '300' }],
+              extension: [{ id: '300', type: 'webrtc' }],
+            },
+          },
         },
-      },
-    })
+      }),
+    )
     .on('GET', '/tancredi/api/v1/models', {
       json: [{ name: 'fanvil-X4U', display_name: 'Fanvil X4U Pro' }],
     })
@@ -224,33 +236,41 @@ test.describe('administrator phone', () => {
     mockApi,
   }) => {
     mockOverview(mockApi)
-      .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-        json: { '300': { status: 'online', codecs: [] }, '301': { status: 'busy', codecs: [] } },
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/users', {
-        json: {
-          'a.miller': {
-            name: 'Anna Miller',
-            username: 'a.miller',
-            mainPresence: 'online',
-            presence: 'online',
-            endpoints: {
-              mainextension: [{ id: '300' }],
-              extension: [{ id: '300', type: 'webrtc' }],
+      .on(
+        'GET',
+        LIVE_EXTENSIONS,
+        asV2('extensions', {
+          json: { '300': { status: 'online', codecs: [] }, '301': { status: 'busy', codecs: [] } },
+        }),
+      )
+      .on(
+        'GET',
+        LIVE_USERS,
+        asV2('users', {
+          json: {
+            'a.miller': {
+              name: 'Anna Miller',
+              username: 'a.miller',
+              main_presence: 'online',
+              presence: 'online',
+              endpoints: {
+                mainextension: [{ id: '300' }],
+                extension: [{ id: '300', type: 'webrtc' }],
+              },
+            },
+            'b.smith': {
+              name: 'Bob Smith',
+              username: 'b.smith',
+              main_presence: 'busy',
+              presence: 'busy',
+              endpoints: {
+                mainextension: [{ id: '301' }],
+                extension: [{ id: '301', type: 'webrtc' }],
+              },
             },
           },
-          'b.smith': {
-            name: 'Bob Smith',
-            username: 'b.smith',
-            mainPresence: 'busy',
-            presence: 'busy',
-            endpoints: {
-              mainextension: [{ id: '301' }],
-              extension: [{ id: '301', type: 'webrtc' }],
-            },
-          },
-        },
-      })
+        }),
+      )
       .on('POST', SESSION_PATH, { json: SESSION })
     await page.goto('./users/overview')
     await page.getByRole('button', { name: 'Call 300', exact: true }).click()
@@ -303,31 +323,39 @@ test.describe('administrator phone', () => {
 
   test('calls an online device from its number in the card', async ({ page, mockApi }) => {
     mockOverview(mockApi)
-      .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-        json: {
-          '91300': { status: 'online', codecs: [] },
-          '92300': { status: 'offline', codecs: [] },
-          '93300': { status: 'busy', codecs: [] },
-        },
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/users', {
-        json: {
-          'a.miller': {
-            name: 'Anna Miller',
-            username: 'a.miller',
-            mainPresence: 'online',
-            presence: 'online',
-            endpoints: {
-              mainextension: [{ id: '300' }],
-              extension: [
-                { id: '91300', type: 'webrtc' },
-                { id: '92300', type: 'mobile' },
-                { id: '93300', type: 'physical' },
-              ],
+      .on(
+        'GET',
+        LIVE_EXTENSIONS,
+        asV2('extensions', {
+          json: {
+            '91300': { status: 'online', codecs: [] },
+            '92300': { status: 'offline', codecs: [] },
+            '93300': { status: 'busy', codecs: [] },
+          },
+        }),
+      )
+      .on(
+        'GET',
+        LIVE_USERS,
+        asV2('users', {
+          json: {
+            'a.miller': {
+              name: 'Anna Miller',
+              username: 'a.miller',
+              main_presence: 'online',
+              presence: 'online',
+              endpoints: {
+                mainextension: [{ id: '300' }],
+                extension: [
+                  { id: '91300', type: 'webrtc' },
+                  { id: '92300', type: 'mobile' },
+                  { id: '93300', type: 'physical' },
+                ],
+              },
             },
           },
-        },
-      })
+        }),
+      )
       .on('POST', SESSION_PATH, { json: SESSION })
     await page.goto('./users/overview')
 
@@ -342,30 +370,38 @@ test.describe('administrator phone', () => {
 
   test('calls a single online device from the call menu', async ({ page, mockApi }) => {
     mockOverview(mockApi)
-      .on('GET', '/freepbx/rest/dashboard/live/extensions', {
-        json: {
-          '300': { status: 'online', codecs: [] },
-          '91300': { status: 'online', codecs: [] },
-          '92300': { status: 'offline', codecs: [] },
-        },
-      })
-      .on('GET', '/freepbx/rest/dashboard/live/users', {
-        json: {
-          'a.miller': {
-            name: 'Anna Miller',
-            username: 'a.miller',
-            mainPresence: 'online',
-            presence: 'online',
-            endpoints: {
-              mainextension: [{ id: '300' }],
-              extension: [
-                { id: '91300', type: 'webrtc' },
-                { id: '92300', type: 'mobile' },
-              ],
+      .on(
+        'GET',
+        LIVE_EXTENSIONS,
+        asV2('extensions', {
+          json: {
+            '300': { status: 'online', codecs: [] },
+            '91300': { status: 'online', codecs: [] },
+            '92300': { status: 'offline', codecs: [] },
+          },
+        }),
+      )
+      .on(
+        'GET',
+        LIVE_USERS,
+        asV2('users', {
+          json: {
+            'a.miller': {
+              name: 'Anna Miller',
+              username: 'a.miller',
+              main_presence: 'online',
+              presence: 'online',
+              endpoints: {
+                mainextension: [{ id: '300' }],
+                extension: [
+                  { id: '91300', type: 'webrtc' },
+                  { id: '92300', type: 'mobile' },
+                ],
+              },
             },
           },
-        },
-      })
+        }),
+      )
       .on('POST', SESSION_PATH, { json: SESSION })
     await page.goto('./users/overview')
 

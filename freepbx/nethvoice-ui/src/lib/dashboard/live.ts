@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import type { TrunksLiveState } from '@/lib/trunks/liveState'
 
 export const DASHBOARD_LIVE_KEY = 'dashboardLive'
@@ -13,14 +13,14 @@ const DirectionSchema = v.picklist(['in', 'out'])
 
 const ExtensionConversationSchema = v.object({
   id: v.string(),
-  linkedId: v.nullish(v.string()),
+  linked_id: v.nullish(v.string()),
   duration: v.nullish(v.number()),
   direction: DirectionSchema,
   connected: v.nullish(v.boolean()),
-  throughQueue: v.nullish(v.boolean()),
-  throughTrunk: v.nullish(v.boolean()),
-  counterpartNum: v.nullish(v.string()),
-  counterpartName: v.nullish(v.string()),
+  through_queue: v.nullish(v.boolean()),
+  through_trunk: v.nullish(v.boolean()),
+  counterpart_num: v.nullish(v.string()),
+  counterpart_name: v.nullish(v.string()),
 })
 
 const ExtensionsResponseSchema = v.record(
@@ -33,20 +33,20 @@ const ExtensionsResponseSchema = v.record(
   }),
 )
 
-const ChannelSchema = v.nullish(v.object({ channelStatus: v.nullish(v.string()) }))
+const ChannelSchema = v.nullish(v.object({ channel_status: v.nullish(v.string()) }))
 
 const TrunkConversationSchema = v.object({
   id: v.string(),
   duration: v.nullish(v.number()),
   direction: DirectionSchema,
   connected: v.nullish(v.boolean()),
-  chSource: ChannelSchema,
-  chDest: ChannelSchema,
-  internalNum: v.nullish(v.string()),
-  internalName: v.nullish(v.string()),
-  externalNum: v.nullish(v.string()),
-  externalName: v.nullish(v.string()),
-  throughQueue: v.nullish(v.boolean()),
+  ch_source: ChannelSchema,
+  ch_dest: ChannelSchema,
+  internal_num: v.nullish(v.string()),
+  internal_name: v.nullish(v.string()),
+  external_num: v.nullish(v.string()),
+  external_name: v.nullish(v.string()),
+  through_queue: v.nullish(v.boolean()),
 })
 
 const TrunksResponseSchema = v.record(
@@ -76,7 +76,7 @@ const MainPresenceSchema = v.fallback(
 const UsersResponseSchema = v.record(
   v.string(),
   v.object({
-    mainPresence: MainPresenceSchema,
+    main_presence: MainPresenceSchema,
     endpoints: v.object({
       extension: v.array(v.object({ id: v.string(), type: v.string() })),
     }),
@@ -149,7 +149,7 @@ export const summarizePresence = (users: CtiUsers): PresenceSummary => {
   const summary: PresenceSummary = { online: 0, busy: 0, dnd: 0, offline: 0 }
 
   for (const user of Object.values(users)) {
-    summary[PRESENCE_BY_MAIN_PRESENCE[user.mainPresence]] += 1
+    summary[PRESENCE_BY_MAIN_PRESENCE[user.main_presence]] += 1
   }
   return summary
 }
@@ -188,12 +188,12 @@ const isTrunkConversationConnected = (conversation: TrunkConversation): boolean 
     return conversation.connected
   }
 
-  if (conversation.chSource === undefined && conversation.chDest === undefined) {
+  if (conversation.ch_source === undefined && conversation.ch_dest === undefined) {
     return true
   }
   return (
-    conversation.chSource?.channelStatus === CHANNEL_STATUS_UP &&
-    conversation.chDest?.channelStatus === CHANNEL_STATUS_UP
+    conversation.ch_source?.channel_status === CHANNEL_STATUS_UP &&
+    conversation.ch_dest?.channel_status === CHANNEL_STATUS_UP
   )
 }
 
@@ -202,8 +202,8 @@ const listExternalCalls = (trunks: CtiTrunks): CallInProgress[] =>
     Object.values(trunk.conversations)
       .filter(isTrunkConversationConnected)
       .map((conversation): CallInProgress => {
-        const external = firstFilled(conversation.externalName, conversation.externalNum)
-        const internal = firstFilled(conversation.internalName, conversation.internalNum)
+        const external = firstFilled(conversation.external_name, conversation.external_num)
+        const internal = firstFilled(conversation.internal_name, conversation.internal_num)
         const incoming = conversation.direction === 'in'
 
         return {
@@ -212,7 +212,7 @@ const listExternalCalls = (trunks: CtiTrunks): CallInProgress[] =>
           source: incoming ? external : internal,
           destination: incoming ? internal : external,
           duration: conversation.duration ?? 0,
-          throughQueue: conversation.throughQueue === true,
+          throughQueue: conversation.through_queue === true,
         }
       }),
   )
@@ -222,14 +222,14 @@ const listInternalCalls = (extensions: CtiExtensions): CallInProgress[] => {
 
   for (const extension of Object.values(extensions)) {
     for (const conversation of Object.values(extension.conversations)) {
-      if (conversation.throughTrunk === true || conversation.connected === false) {
+      if (conversation.through_trunk === true || conversation.connected === false) {
         continue
       }
 
-      const counterpart = conversation.counterpartNum?.trim() ?? ''
-      const callId = conversation.linkedId || [extension.exten, counterpart].sort().join('-')
+      const counterpart = conversation.counterpart_num?.trim() ?? ''
+      const callId = conversation.linked_id || [extension.exten, counterpart].sort().join('-')
       const fromCaller = conversation.direction === 'out'
-      const throughQueue = conversation.throughQueue === true
+      const throughQueue = conversation.through_queue === true
       const known = calls.get(callId)
 
       if (known && (known.fromCaller || !fromCaller)) {
@@ -239,7 +239,7 @@ const listInternalCalls = (extensions: CtiExtensions): CallInProgress[] => {
 
       const owner = firstFilled(extension.name, extension.exten)
       const other = firstFilled(
-        conversation.counterpartName,
+        conversation.counterpart_name,
         extensions[counterpart]?.name,
         counterpart,
       )
@@ -309,16 +309,15 @@ const toSnapshot = <TData>(data: TData): LiveSnapshot<TData> => ({ data, fetched
 export const getLiveExtensions = async (
   signal?: AbortSignal,
 ): Promise<LiveSnapshot<CtiExtensions>> => {
-  const { data } = await api.GET('/dashboard/live/extensions', { signal })
-  return toSnapshot(parseCtiExtensions(data))
+  return toSnapshot(
+    parseCtiExtensions(unwrap(await apiV2.GET('/live/extensions', { signal })).extensions),
+  )
 }
 
 export const getLiveTrunks = async (signal?: AbortSignal): Promise<LiveSnapshot<CtiTrunks>> => {
-  const { data } = await api.GET('/dashboard/live/trunks', { signal })
-  return toSnapshot(parseCtiTrunks(data))
+  return toSnapshot(parseCtiTrunks(unwrap(await apiV2.GET('/live/trunks', { signal })).trunks))
 }
 
 export const getLiveUsers = async (signal?: AbortSignal): Promise<LiveSnapshot<CtiUsers>> => {
-  const { data } = await api.GET('/dashboard/live/users', { signal })
-  return toSnapshot(parseCtiUsers(data))
+  return toSnapshot(parseCtiUsers(unwrap(await apiV2.GET('/live/users', { signal })).users))
 }

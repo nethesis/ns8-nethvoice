@@ -105,17 +105,7 @@ $app->get('/final', function (Request $request, Response $response, $args) {
 # Count all users
 
 $app->get('/users/count', function (Request $request, Response $response, $args) {
-    $blacklist = ['admin', 'administrator', 'guest', 'krbtgt','ldapservice'];
-    $users = FreePBX::create()->Userman->getAllUsers();
-    $dbh = FreePBX::Database();
-    $i = 0;
-    foreach ($users as $user) {
-        if (in_array(strtolower($users[$i]['username']), $blacklist)) {
-            unset($users[$i]);
-        }
-        $i++;
-    }
-    return jsonResponse($response, count(array_values($users)),200);
+    return jsonResponse($response, countUsers(),200);
 });
 
 # Check if userman is syncing

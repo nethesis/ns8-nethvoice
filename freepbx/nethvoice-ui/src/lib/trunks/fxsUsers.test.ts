@@ -5,10 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { getFxsUserOptions, parseFxsUsers } from './fxsUsers'
 
 const rawUsers = [
-  { id: '2', username: 'c.davis', displayname: 'c.davis', default_extension: '301' },
-  { id: '1', username: 'a.miller', displayname: 'Anna Miller', default_extension: 300 },
-  { id: '3', username: 'guest', displayname: 'Guest', default_extension: 'none' },
-  { id: '4', username: 'nobody', displayname: null, default_extension: null },
+  { id: 2, username: 'c.davis', display_name: 'c.davis', main_extension: '301' },
+  { id: 1, username: 'a.miller', display_name: 'Anna Miller', main_extension: '300' },
+  { id: 4, username: 'nobody', display_name: null, main_extension: null },
 ]
 
 describe('parseFxsUsers', () => {

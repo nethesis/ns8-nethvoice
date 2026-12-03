@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   DOOR_PHONES,
@@ -14,8 +14,8 @@ import {
   WAREHOUSE_URL,
 } from './video-sources-data'
 
-const TEST_PATH = '/freepbx/rest/cti/sources/test'
-const STREAMING_PATH = '/freepbx/rest/cti/streaming'
+const STREAMING_PATH = `${REST_V2}/video-sources`
+const TEST_PATH = `${STREAMING_PATH}/test`
 
 let backend: VideoBackend
 
@@ -84,7 +84,6 @@ test.describe('integrations: video sources', () => {
           user: 'rtsp-viewer',
           secret: '',
           tls_skip_verify: false,
-          details: true,
           descr: 'Main entrance',
           door_phone: '0C-38-3E-32-6B-84',
         },
@@ -93,7 +92,6 @@ test.describe('integrations: video sources', () => {
           user: 'admin',
           secret: '',
           tls_skip_verify: false,
-          details: true,
           descr: 'Warehouse',
         },
       ]),
@@ -257,7 +255,9 @@ test.describe('integrations: video sources', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
 
-    mockApi.on('GET', STREAMING_PATH, () => (failing ? { status: 500 } : { json: [] }))
+    mockApi.on('GET', STREAMING_PATH, () =>
+      failing ? v2Error(500, 'internal_error') : v2({ video_sources: [] }),
+    )
     await page.goto('./integrations/video-sources')
     await expect(page.getByText('Cannot retrieve the video sources')).toBeVisible()
 
@@ -423,7 +423,6 @@ test.describe('integrations: video sources', () => {
       user: 'admin',
       secret: 'Secret-1',
       tls_skip_verify: false,
-      details: true,
     })
 
     backend.check('rtsp://192.168.1.52:554/stream1', {
@@ -585,8 +584,8 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveCount(0)
     await expect(drawer.getByText(/New credentials: the door phone was asked/)).toBeVisible()
     await expect(drawer.getByText('The PBX reaches the device at this address.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/streaming/doorphones/:mac')[0]?.path).toBe(
-      '/freepbx/rest/cti/streaming/doorphones/0C-38-3E-32-7C-01',
+    expect(mockApi.callsTo('POST', `${STREAMING_PATH}/door-phones/:mac/credentials`)[0]?.path).toBe(
+      `${STREAMING_PATH}/door-phones/0C-38-3E-32-7C-01/credentials`,
     )
 
     await drawer.getByRole('button', { name: 'Next' }).click()
@@ -596,7 +595,6 @@ test.describe('integrations: video sources', () => {
       user: 'rtsp-viewer',
       secret: '',
       tls_skip_verify: false,
-      details: true,
       door_phone: '0C-38-3E-32-7C-01',
     })
     await expect(drawer.getByText('Door phone relays')).toBeVisible()
@@ -693,10 +691,9 @@ test.describe('integrations: video sources', () => {
 
     await expect(drawer.getByRole('heading')).toHaveCount(0)
     await expect(page.getByText('Video source Main door has been updated.')).toBeVisible()
-    const put = mockApi.callsTo('PUT', `${STREAMING_PATH}/:descr`)[0]
+    const put = mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)[0]
     expect(put?.path).toBe(`${STREAMING_PATH}/Main%20entrance`)
     expect(put?.body).toEqual({
-      currentDescr: 'Main entrance',
       descr: 'Main door',
       url: MAIN_ENTRANCE_URL,
       user: 'rtsp-viewer',
@@ -753,7 +750,7 @@ test.describe('integrations: video sources', () => {
 
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByRole('heading')).toHaveCount(0)
-    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:descr`)[0]?.body).toMatchObject({
+    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)[0]?.body).toMatchObject({
       gates: [
         { name: 'Main gate', type: 'dtmf', code: '*' },
         { id: 2, name: 'Pedestrian gate', type: 'dtmf', code: '#' },
@@ -776,13 +773,12 @@ test.describe('integrations: video sources', () => {
     await drawer.getByRole('textbox', { name: 'URL' }).fill('rtsp://192.168.1.52:554/stream2')
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText('Cannot connect to the video source')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:descr`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)).toHaveLength(0)
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.1.52:554/stream2',
       user: 'admin',
       secret: '',
       tls_skip_verify: false,
-      details: true,
       descr: 'Warehouse',
     })
 
@@ -848,7 +844,7 @@ test.describe('integrations: video sources', () => {
   })
 
   test('shows a fixed text when saving fails on the server', async ({ page, mockApi }) => {
-    mockApi.on('PUT', `${STREAMING_PATH}/:descr`, { status: 500 })
+    mockApi.on('PUT', `${STREAMING_PATH}/:name`, v2Error(500, 'internal_error'))
     await openTab(page)
     await page.getByRole('button', { name: 'Edit Parking gate' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit video source' })
@@ -943,7 +939,7 @@ test.describe('integrations: video sources', () => {
   })
 
   test('keeps an unknown door phone list usable', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/cti/streaming/doorphones', { status: 500 })
+    mockApi.on('GET', `${STREAMING_PATH}/door-phones`, v2Error(500, 'internal_error'))
     await openTab(page)
 
     await page.getByRole('button', { name: 'Create from a door phone' }).click()
@@ -1030,7 +1026,7 @@ test.describe('integrations: video sources', () => {
     ).toBeVisible()
     await expect(gateUrl).toBeFocused()
     await expect(editDrawer.getByText('Cannot save the video source')).toHaveCount(0)
-    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:descr`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)).toHaveLength(1)
   })
 
   test('shows a source of the PBX node read-only to a limited administrator', async ({
@@ -1107,7 +1103,6 @@ test.describe('integrations: video sources', () => {
       user: 'rtsp-viewer',
       secret: 'Typed-1',
       tls_skip_verify: false,
-      details: true,
     })
 
     await drawer.getByRole('button', { name: 'Create' }).click()
@@ -1154,7 +1149,6 @@ test.describe('integrations: video sources', () => {
       user: 'rtsp-viewer',
       secret: '',
       tls_skip_verify: false,
-      details: true,
       door_phone: '0C-38-3E-32-7C-01',
       door_phone_confirm_address: true,
     })
@@ -1187,7 +1181,7 @@ test.describe('integrations: video sources', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText('Unknown door phone address')).toBeVisible()
     await expect(drawer.getByText('Cannot save the video source')).toHaveCount(0)
-    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:descr`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)).toHaveLength(0)
 
     await url.fill('rtsp://203.0.113.10:555/h264/stream.live0')
     await expect(drawer.getByText('Unknown door phone address')).toHaveCount(0)
@@ -1203,7 +1197,7 @@ test.describe('integrations: video sources', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Video source Main entrance has been updated.')).toBeVisible()
-    const body = mockApi.callsTo('PUT', `${STREAMING_PATH}/:descr`)[0]?.body as Record<
+    const body = mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)[0]?.body as Record<
       string,
       unknown
     >
@@ -1236,12 +1230,10 @@ test.describe('integrations: video sources', () => {
       'rtsp://203.0.113.7:554/h264/stream.live0',
     )
     await expect(drawer.getByText('The PBX reaches the device at this address.')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/streaming/reachability').at(0)?.body).toEqual(
-      {
-        url: 'rtsp://192.168.5.218:554/h264/stream.live0',
-        door_phone: '0C-38-3E-32-7C-01',
-      },
-    )
+    expect(mockApi.callsTo('POST', `${STREAMING_PATH}/reachability`).at(0)?.body).toEqual({
+      url: 'rtsp://192.168.5.218:554/h264/stream.live0',
+      door_phone: '0C-38-3E-32-7C-01',
+    })
 
     await drawer.getByRole('button', { name: 'Next' }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
@@ -1345,6 +1337,6 @@ test.describe('integrations: video sources', () => {
     await expect(gates).toBeHidden()
 
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/streaming/reachability')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${STREAMING_PATH}/reachability`)).toHaveLength(0)
   })
 })

@@ -1,7 +1,17 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, type MockApi, mockWizardState, test } from '../fixtures/mockApi'
+import {
+  expect,
+  type MockApi,
+  type MockResponse,
+  mockWizardState,
+  REST_V2,
+  test,
+  v2Error,
+} from '../fixtures/mockApi'
+import { v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
+import { v2OutboundRoutes } from './trunks-data'
 
 const WIZARD_PATH = '/freepbx/rest/configuration/wizard'
 
@@ -11,7 +21,7 @@ const failFirstReadAfterSave = (
   mockApi: MockApi,
   readPath: string,
   savePath: string,
-  read: () => unknown,
+  read: () => MockResponse,
 ) => {
   let saves = 0
 
@@ -22,14 +32,14 @@ const failFirstReadAfterSave = (
       saves = current
       return { status: 500, json: { message: 'busy' } }
     }
-    return { json: read() }
+    return read()
   })
 }
 
 const failFirstWizardReadAfterSave = (mockApi: MockApi) =>
   failFirstReadAfterSave(mockApi, WIZARD_PATH, WIZARD_PATH, () => {
     const saved = mockApi.callsTo('POST', WIZARD_PATH).at(-1)
-    return saved ? [saved.body] : []
+    return { json: saved ? [saved.body] : [] }
   })
 
 test.describe('setup wizard: welcome and system settings', () => {
@@ -37,11 +47,13 @@ test.describe('setup wizard: welcome and system settings', () => {
     void signedIn
     mockWizardState(mockApi, null)
     mockApi
-      .on('GET', '/freepbx/rest/settings/languages', { json: LANGUAGES })
-      .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', {
-        json: ['it', 'en', 'de', 'es', 'fr'],
-      })
-      .on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+      .on('GET', `${REST_V2}/settings/language`, v2PbxLanguage(LANGUAGES))
+      .on(
+        'GET',
+        `${REST_V2}/outbound-routes/templates`,
+        v2OutboundRouteTemplates(['it', 'en', 'de', 'es', 'fr']),
+      )
+      .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
       .on('POST', '/freepbx/rest/settings/defaultlanguage', { status: 200 })
   })
 
@@ -261,9 +273,9 @@ test.describe('setup wizard: welcome and system settings', () => {
       await route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } })
     })
     const settingsLoaded = Promise.all([
-      page.waitForResponse('**/freepbx/rest/settings/languages'),
-      page.waitForResponse('**/freepbx/rest/outboundroutes/supportedLocales'),
-      page.waitForResponse('**/freepbx/rest/outboundroutes'),
+      page.waitForResponse('**/freepbx/rest/v2/settings/language'),
+      page.waitForResponse('**/freepbx/rest/v2/outbound-routes/templates'),
+      page.waitForResponse('**/freepbx/rest/v2/outbound-routes'),
     ])
 
     await page.goto('./setup/system')
@@ -318,9 +330,9 @@ test.describe('setup wizard: welcome and system settings', () => {
     failFirstWizardReadAfterSave(mockApi)
     failFirstReadAfterSave(
       mockApi,
-      '/freepbx/rest/settings/languages',
+      `${REST_V2}/settings/language`,
       '/freepbx/rest/settings/defaultlanguage',
-      () => LANGUAGES,
+      () => v2PbxLanguage(LANGUAGES),
     )
 
     await page.goto('./setup/system')
@@ -375,10 +387,10 @@ test.describe('setup wizard: welcome and system settings', () => {
 
   test('keeps the settings when reading them again fails', async ({ page, mockApi }) => {
     let failing = false
-    mockApi.on('GET', '/freepbx/rest/settings/languages', () =>
+    mockApi.on('GET', `${REST_V2}/settings/language`, () =>
       failing
-        ? { status: 500, json: { message: 'db down' } }
-        : { json: { it: { default: false }, en: { default: true } } },
+        ? v2Error(500, 'internal_error', [], 'db down')
+        : v2PbxLanguage({ it: { default: false }, en: { default: true } }),
     )
 
     await page.clock.install()
@@ -402,10 +414,10 @@ test.describe('setup wizard: welcome and system settings', () => {
     mockApi,
   }) => {
     let failing = true
-    mockApi.on('GET', '/freepbx/rest/settings/languages', () =>
+    mockApi.on('GET', `${REST_V2}/settings/language`, () =>
       failing
-        ? { status: 500, json: { message: 'db down' } }
-        : { json: { it: { default: false }, en: { default: true } } },
+        ? v2Error(500, 'internal_error', [], 'db down')
+        : v2PbxLanguage({ it: { default: false }, en: { default: true } }),
     )
 
     await page.route('**/nethvoice/config.json', (route) =>

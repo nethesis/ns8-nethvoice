@@ -24,6 +24,7 @@ use \Psr\Http\Message\ResponseInterface as Response;
 
 require_once(__DIR__. '/../../admin/modules/core/functions.inc.php');
 include_once(__DIR__. '/../lib/libVisualPlan.php');
+include_once('lib/libRoutes.php');
 
 /**
  * @api {get} /inboundroutes/count  Retrieve inbound routes (incoming) count
@@ -99,21 +100,11 @@ $app->post('/inboundroutes/delete', function (Request $request, Response $respon
   $cidnum = $params['cid'] ?? '';
 
   try {
-    $res = FreePBX::Core()->getDID($extension, $cidnum);
-
-    if ($res === false)
+    if (!inboundRoutesDelete($extension, $cidnum))
       return $response->withStatus(404);
-
-    FreePBX::Core()->delDID($extension, $cidnum);
   } catch (Exception $e) {
     error_log($e->getMessage());
     return jsonResponse($response, 'An error occurred', 500);
-  }
-
-  try {
-    visualplan_move_layout($extension . '/' . $cidnum, null);
-  } catch (Throwable $e) {
-    error_log('Visualplan: cannot remove the layout (' . get_class($e) . ')');
   }
 
   system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
@@ -138,19 +129,8 @@ $app->get('/outboundroutes/count', function (Request $request, Response $respons
  * @api {get} /outboundroutes  Retrieve outbound routes.
  */
  $app->get('/outboundroutes', function (Request $request, Response $response, $args) {
-     $routes = [];
      try {
-       $allRoutes = FreePBX::Core()->getAllRoutes();
-       foreach($allRoutes as $route) {
-           $routing = new \FreePBX\modules\Core\Components\Outboundrouting();
-	   $route_trunks = $routing->getRouteTrunksById($route['route_id']);
-           $route['trunks'] = [];
-           foreach($route_trunks as $trunkID) {
-               $trunk = core_trunks_getDetails($trunkID);
-               $route['trunks'][] = array("trunkid" => $trunkID, "name" => $trunk['name']);
-           }
-           $routes[] = $route;
-       }
+       $routes = outboundRoutesList();
      } catch (Exception $e) {
        error_log($e->getMessage());
        return jsonResponse($response, 'An error occurred', 500);
@@ -163,35 +143,7 @@ $app->get('/outboundroutes/count', function (Request $request, Response $respons
  */
  $app->get('/outboundroutes/defaults', function (Request $request, Response $response, $args) {
      try {
-        $dbh = FreePBX::Database();
-        $sql = "SELECT DISTINCT `locale` FROM `outbound_routes_locales`";
-        $locales = $dbh->sql($sql,"getAll",\PDO::FETCH_ASSOC);
-        $sql = "SELECT DISTINCT `key` FROM `outbound_routes_locales`";
-        $keys = $dbh->sql($sql,"getAll",\PDO::FETCH_ASSOC);
-
-        $trunks = array();
-        $alltrunks = FreePBX::Core()->listTrunks();
-        foreach($alltrunks as $tr) {
-            // this is the dahdi trunk automatically created by freepbx on the first time. So it is not added
-            if ($tr["name"] == "DAHDI/g0" && $tr["trunkid"] == "1" && $tr["tech"] == "dahdi" && $tr["channelid"] == "g0") {
-                continue;
-            }
-            array_push($trunks, array("name" => $tr["name"], "trunkid" => $tr["trunkid"]));
-        }
-
-        $res = array();
-        foreach($locales as $locale) {
-            if (!array_key_exists($locale["locale"], $res)) {
-                $res[$locale["locale"]] = array();
-            }
-            foreach($keys as $key) {
-                array_push($res[$locale["locale"]], array(
-                        "name" => $key["key"]."_".$locale["locale"],
-                        "trunks" => $trunks
-                    )
-                );
-            }
-        }
+        $res = outboundRoutesDefaults();
         return jsonResponse($response, $res,200);
 
      } catch (Exception $e) {
@@ -229,63 +181,18 @@ $app->get('/outboundroutes/count', function (Request $request, Response $respons
             }
         }
 
-        $routing = new \FreePBX\modules\Core\Components\Outboundrouting();
         if ($created) {
-            // update data into the freepbx db tables
-            foreach($params[$locale] as $index => $route) {
-                $trunks = array();
-                foreach($route["trunks"] as $tr) {
-                    array_push($trunks, $tr["trunkid"]);
-		}
-		$routing->setOrder($route["route_id"], strval($index));
-		$routing->updateTrunks($route["route_id"], $trunks, true);
-            }
+            outboundRoutesUpdate($params[$locale]);
         } else {
-            // initialize data into the freepbx db tables using data of table "outbound_routes_locales"
-            $dbh = FreePBX::Database();
-            $supported = $dbh->sql("SELECT DISTINCT `locale` FROM `outbound_routes_locales`","getAll",\PDO::FETCH_COLUMN);
+            $supported = outboundRoutesLocales();
             $dblocales = array();
             if (in_array($locale, $supported, true)) {
-                $sth = $dbh->prepare("SELECT * FROM `outbound_routes_locales` where locale=?");
-                $sth->execute(array($locale));
-                $dblocales = $sth->fetchAll(\PDO::FETCH_ASSOC);
+                $dblocales = outboundRoutesLocaleRows($locale);
             } elseif (!nethvoiceRequestIsSuperadmin($request) && preg_match('/["\\\\]/', (string) $locale)) {
                 return jsonResponse($response, array('message' => 'Unsupported locale'), 400);
             }
 
-            foreach($params[$locale] as $route) {
-
-                $trunks = array();
-                foreach($route["trunks"] as $tr) {
-                    array_push($trunks, $tr["trunkid"]);
-                }
-
-                $patterns = array();
-                foreach($dblocales as $dbloc) {
-                    if ($dbloc["locale"] == $locale && $route["name"] == $dbloc["key"]."_".$locale) {
-                        array_push($patterns, array(
-                            "match_pattern_prefix" => $dbloc["prefix_value"],
-                            "match_pattern_pass" => $dbloc["pattern_value"],
-                            "match_cid" => "",
-                            "prepend_digits" => ""
-                        ));
-                    }
-                }
-                $routing->add(
-                    $route["name"], // name
-                    "", // outcid
-                    "", // outcid_mode
-                    "", //password
-                    "", // emergency_mode
-                    "", // intracompany_route
-                    "default", // mohclass
-                    NULL, //time_group_id
-                    $patterns, // array of patterns
-                    $trunks, // array of trunks id
-                    "new", // seq
-                    "" // dest
-                );
-            }
+            outboundRoutesAddDefaults($locale, $params[$locale], $dblocales);
         }
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(200);

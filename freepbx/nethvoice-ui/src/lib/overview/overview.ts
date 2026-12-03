@@ -4,7 +4,7 @@
 import * as v from 'valibot'
 import type { AdminPhoneState } from '@/lib/adminPhone/adminPhone'
 import { compareNatural, matchesText } from '@/lib/common'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import type { Group } from '@/lib/groups/groups'
 import type { User } from '@/lib/users/users'
 
@@ -49,7 +49,7 @@ const ExtensionsResponseSchema = v.record(
     sipuseragent: TextSchema,
     ip: TextSchema,
     port: TextSchema,
-    chanType: TextSchema,
+    chan_type: TextSchema,
   }),
 )
 
@@ -58,7 +58,7 @@ const CtiUsersResponseSchema = v.record(
   v.object({
     name: TextSchema,
     username: v.string(),
-    mainPresence: TextSchema,
+    main_presence: TextSchema,
     endpoints: v.object({
       mainextension: v.nullish(v.array(v.object({ id: TextSchema })), []),
       extension: v.nullish(v.array(v.object({ id: TextSchema, type: TextSchema })), []),
@@ -147,7 +147,7 @@ export const parseOverviewExtensions = (raw: unknown): Record<string, OverviewEx
           userAgent: state.sipuseragent,
           ip: state.ip,
           port: state.port,
-          channelType: state.chanType,
+          channelType: state.chan_type,
         },
       ]
     }),
@@ -157,7 +157,7 @@ export const parseOverviewEndpointUsers = (raw: unknown): OverviewEndpointUser[]
   Object.values(v.parse(CtiUsersResponseSchema, raw)).map((user) => ({
     username: user.username,
     name: user.name || user.username,
-    presence: toOverviewStatus(user.mainPresence),
+    presence: toOverviewStatus(user.main_presence),
     mainExtension: user.endpoints.mainextension[0]?.id ?? '',
     endpoints: user.endpoints.extension.map((endpoint) => ({
       extension: endpoint.id,
@@ -363,12 +363,12 @@ export const getInitials = (name: string): string =>
 
 export const getOverviewLiveState = async (): Promise<OverviewLiveState> => {
   const [extensions, users] = await Promise.all([
-    api.GET('/dashboard/live/extensions'),
-    api.GET('/dashboard/live/users'),
+    apiV2.GET('/live/extensions'),
+    apiV2.GET('/live/users'),
   ])
 
   return {
-    extensions: parseOverviewExtensions(extensions.data),
-    users: parseOverviewEndpointUsers(users.data),
+    extensions: parseOverviewExtensions(unwrap(extensions).extensions),
+    users: parseOverviewEndpointUsers(unwrap(users).users),
   }
 }

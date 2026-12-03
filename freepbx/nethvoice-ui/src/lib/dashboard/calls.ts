@@ -3,7 +3,7 @@
 
 import * as v from 'valibot'
 import { getPreference, savePreference } from '@nethesis/vue-components'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const DASHBOARD_CALLS_KEY = 'dashboardCalls'
 
@@ -29,8 +29,7 @@ export const parseCallsSummary = (raw: unknown): CallsSummary => {
 }
 
 export const getDashboardCalls = async (signal?: AbortSignal): Promise<CallsSummary> => {
-  const { data } = await api.GET('/dashboard/calls', { signal })
-  return parseCallsSummary(data)
+  return parseCallsSummary(unwrap(await apiV2.GET('/dashboard/calls', { signal })).calls)
 }
 
 export const DASHBOARD_CALLS_HISTORY_KEY = 'dashboardCallsHistory'
@@ -109,11 +108,11 @@ export const parseCallsHistory = (raw: unknown): CallsHistory => {
 }
 
 export const getDashboardCallsHistory = async (signal?: AbortSignal): Promise<CallsHistory> => {
-  const { data } = await api.GET('/dashboard/calls', {
+  const result = await apiV2.GET('/dashboard/calls', {
     params: { query: { range: CALLS_HISTORY_RANGE } },
     signal,
   })
-  return parseCallsHistory(data)
+  return parseCallsHistory(unwrap(result).calls)
 }
 
 export const isHistoryPartial = (history: CallsHistory): boolean => {

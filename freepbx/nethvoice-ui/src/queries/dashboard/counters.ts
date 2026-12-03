@@ -5,8 +5,10 @@ import { computed } from 'vue'
 import { useQuery } from '@pinia/colada'
 import {
   DASHBOARD_COUNTER_KEY,
+  DASHBOARD_COUNTERS_KEY,
   DASHBOARD_COUNTERS_STALE_TIME,
-  getDashboardCounter,
+  getDashboardCounters,
+  getGroupsCounter,
   type DashboardCounterId,
 } from '@/lib/dashboard/counters'
 import { useLoginStore } from '@/stores/login'
@@ -24,13 +26,29 @@ export const useDashboardCounter = (id: DashboardCounterId) => {
 
   const loginStore = useLoginStore()
 
+  if (id === 'groups') {
+    const { state, asyncStatus, ...rest } = useQuery({
+      key: () => [DASHBOARD_COUNTER_KEY, id],
+      enabled: () => loginStore.isAuthenticated,
+      staleTime: DASHBOARD_COUNTERS_STALE_TIME,
+      refetchOnWindowFocus: false,
+      query: ({ signal }) => getGroupsCounter(signal),
+    })
+
+    return { state, asyncStatus, ...rest }
+  }
+
   const { state, asyncStatus, ...rest } = useQuery({
-    key: () => [DASHBOARD_COUNTER_KEY, id],
+    key: () => [DASHBOARD_COUNTERS_KEY],
     enabled: () => loginStore.isAuthenticated,
     staleTime: DASHBOARD_COUNTERS_STALE_TIME,
     refetchOnWindowFocus: false,
-    query: ({ signal }) => getDashboardCounter(id, signal),
+    query: ({ signal }) => getDashboardCounters(signal),
   })
 
-  return { state, asyncStatus, ...rest }
+  return {
+    ...rest,
+    asyncStatus,
+    state: computed(() => ({ ...state.value, data: state.value.data?.[id] })),
+  }
 }

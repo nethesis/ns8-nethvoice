@@ -9,8 +9,8 @@ import {
 } from './subscription'
 
 describe('parseSubscription', () => {
-  it('should read an enterprise system from a false limit', () => {
-    expect(parseSubscription({ configured: 4, limit: false, configurable: false })).toEqual({
+  it('should read an enterprise system from a null limit', () => {
+    expect(parseSubscription({ configured: 4, limit: null, configurable: null })).toEqual({
       plan: 'enterprise',
       configuredExtensions: 4,
       extensionsLimit: null,
@@ -27,6 +27,7 @@ describe('parseSubscription', () => {
 
   it('should reject an unexpected shape', () => {
     expect(() => parseSubscription({ configured: '4', limit: 8 })).toThrow()
+    expect(() => parseSubscription({ configured: 4, limit: false })).toThrow()
   })
 })
 

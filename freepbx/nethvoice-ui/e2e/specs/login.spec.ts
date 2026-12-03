@@ -8,11 +8,15 @@ import {
   mockPermissions,
   mockSignIn,
   mockWizardState,
+  REST_V2,
   SIGN_IN_PATH,
   test,
+  v2Error,
 } from '../fixtures/mockApi'
 import type { Page } from '@playwright/test'
 import { mockPhonesApi, TANCREDI } from './phones-data'
+import { v2OutboundRouteTemplates } from './routes-data'
+import { v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
 
 const DEFAULT_CONFIG = {
   BRAND_NAME: 'NethVoice',
@@ -370,8 +374,8 @@ test.describe('login', () => {
     mockApi.allowUnmockedCalls()
     mockApi
       .on('GET', '/freepbx/rest/configuration/wizard', { json: [{ step: 3, status: 'true' }] })
-      .on('GET', '/freepbx/rest/trunks', { json: [] })
-      .on('GET', '/freepbx/rest/providers', { json: [] })
+      .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
+      .on('GET', `${REST_V2}/providers`, v2Providers([]))
 
     await page.goto('./login')
     await page.getByRole('textbox', { name: 'Username' }).fill('admin')
@@ -404,12 +408,13 @@ test.describe('login', () => {
     void signedIn
     mockWizardState(mockApi, 0)
     mockApi
-      .on('GET', '/freepbx/rest/settings/languages', {
-        status: 403,
-        json: { error: 'Forbidden: wrong secret key' },
-      })
-      .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', { json: ['it'] })
-      .on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+      .on(
+        'GET',
+        `${REST_V2}/settings/language`,
+        v2Error(403, 'forbidden', [], 'Forbidden: wrong secret key'),
+      )
+      .on('GET', `${REST_V2}/outbound-routes/templates`, v2OutboundRouteTemplates(['it']))
+      .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
 
     await page.goto('./setup/system')
 
@@ -426,12 +431,13 @@ test.describe('login', () => {
     void signedIn
     mockWizardState(mockApi, 0)
     mockApi
-      .on('GET', '/freepbx/rest/settings/languages', {
-        status: 401,
-        json: { error: 'Unauthorized: session expired', code: 'session_expired' },
-      })
-      .on('GET', '/freepbx/rest/outboundroutes/supportedLocales', { json: ['it'] })
-      .on('GET', '/freepbx/rest/outboundroutes', { json: [] })
+      .on(
+        'GET',
+        `${REST_V2}/settings/language`,
+        v2Error(401, 'session_expired', [], 'Unauthorized: session expired'),
+      )
+      .on('GET', `${REST_V2}/outbound-routes/templates`, v2OutboundRouteTemplates(['it']))
+      .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
 
     await page.goto('./setup/system')
 

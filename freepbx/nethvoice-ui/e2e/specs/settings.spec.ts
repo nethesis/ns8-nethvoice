@@ -1,24 +1,29 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2Error } from '../fixtures/mockApi'
+import { v2PbxLanguage } from './routes-data'
+import { v2OutboundRoutes } from './trunks-data'
 
-const LANGUAGES = '/freepbx/rest/settings/languages'
+const LANGUAGES = `${REST_V2}/settings/language`
 const DEFAULT_LANGUAGE = '/freepbx/rest/settings/defaultlanguage'
-const OUTBOUND_ROUTES = '/freepbx/rest/outboundroutes'
+const OUTBOUND_ROUTES = `${REST_V2}/outbound-routes`
+const DEFAULT_OUTBOUND_ROUTES = `${REST_V2}/outbound-routes/defaults`
 
 test.describe('settings', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', LANGUAGES, { json: { it: { default: false }, en: { default: true } } })
+      .on('GET', LANGUAGES, v2PbxLanguage({ it: { default: false }, en: { default: true } }))
       .on('POST', DEFAULT_LANGUAGE, { status: 200 })
-      .on('GET', OUTBOUND_ROUTES, {
-        json: [
+      .on(
+        'GET',
+        OUTBOUND_ROUTES,
+        v2OutboundRoutes([
           { route_id: 1, name: 'national_it', trunks: [] },
           { route_id: 2, name: 'mobile_it', trunks: [] },
-        ],
-      })
+        ]),
+      )
   })
 
   test('opens from the side menu of the superadmin and saves the PBX language', async ({
@@ -85,7 +90,9 @@ test.describe('settings', () => {
     let fail = true
 
     mockApi.on('GET', LANGUAGES, () =>
-      fail ? { status: 500 } : { json: { it: { default: true }, en: { default: false } } },
+      fail
+        ? v2Error(500, 'internal_error')
+        : v2PbxLanguage({ it: { default: true }, en: { default: false } }),
     )
     await page.goto('./settings')
 
@@ -125,14 +132,14 @@ test.describe('settings', () => {
     await expect(
       page.getByTestId('toast-notifications').getByText('PBX language saved'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', OUTBOUND_ROUTES)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', DEFAULT_OUTBOUND_ROUTES)).toHaveLength(0)
   })
 
   test('says the country is not set when there are no default outbound routes', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', OUTBOUND_ROUTES, { json: [] })
+    mockApi.on('GET', OUTBOUND_ROUTES, v2OutboundRoutes([]))
     await page.goto('./settings')
 
     await expect(page.getByTestId('pbx-country')).toContainText('Not set')
@@ -147,7 +154,9 @@ test.describe('settings', () => {
     let fail = true
 
     mockApi.on('GET', OUTBOUND_ROUTES, () =>
-      fail ? { status: 500 } : { json: [{ route_id: 1, name: 'national_de', trunks: [] }] },
+      fail
+        ? v2Error(500, 'internal_error')
+        : v2OutboundRoutes([{ route_id: 1, name: 'national_de', trunks: [] }]),
     )
     await page.goto('./settings')
 

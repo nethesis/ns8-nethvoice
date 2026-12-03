@@ -8,7 +8,12 @@ import { useI18n } from 'vue-i18n'
 import { useEventListener } from '@vueuse/core'
 import { isValiError } from 'valibot'
 import i18n from '@/i18n'
-import { getApiErrorDetail, isApiError, isServiceUnavailable } from '@/lib/api/errors'
+import {
+  getApiErrorDetail,
+  isApiError,
+  isServiceUnavailable,
+  isValidationError,
+} from '@/lib/api/errors'
 import {
   forgetStoredNotifications,
   notificationsStorageKey,
@@ -37,6 +42,8 @@ const STATUS_MESSAGES: Record<number, string> = {
   423: 'common.error_locked',
 }
 
+const VALIDATION_MESSAGE = 'common.error_invalid_data'
+
 const NETWORK_ERROR_REGEX = /failed to fetch|networkerror|load failed|network request failed/i
 
 export const isNetworkError = (error: unknown): boolean =>
@@ -60,7 +67,9 @@ export const describeError: (error: unknown, options?: DescribeErrorOptions) => 
       return t('common.error_server', { status: error.status })
     }
     const detail = getClientErrorDetail(error)
-    const statusMessage = STATUS_MESSAGES[error.status]
+    const statusMessage = isValidationError(error)
+      ? VALIDATION_MESSAGE
+      : STATUS_MESSAGES[error.status]
 
     if (statusMessage) {
       return detail
