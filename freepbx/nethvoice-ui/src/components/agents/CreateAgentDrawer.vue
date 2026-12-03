@@ -412,14 +412,14 @@ function openAgents() {
         >
       </div>
     </div>
+    <UnsavedChangesModal
+      :visible="leaving"
+      :description="t('agents.unsaved_dialog.create_help')"
+      :saving="saving === 'draft'"
+      :no-draft="form.isExternal.value"
+      @cancel="resolveLeave(false)"
+      @discard="discard"
+      @save="saveFromDialog"
+    />
   </NeSideDrawer>
-  <UnsavedChangesModal
-    :visible="leaving"
-    :description="t('agents.unsaved_dialog.create_help')"
-    :saving="saving === 'draft'"
-    :no-draft="form.isExternal.value"
-    @cancel="resolveLeave(false)"
-    @discard="discard"
-    @save="saveFromDialog"
-  />
 </template>

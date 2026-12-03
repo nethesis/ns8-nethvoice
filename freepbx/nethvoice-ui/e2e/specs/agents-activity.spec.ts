@@ -17,7 +17,7 @@ import {
 
 test.use({ timezoneId: 'Europe/Rome' })
 
-const SEARCH_PLACEHOLDER = 'Filter by number, agent or run ID'
+const SEARCH_PLACEHOLDER = 'Filter by number, agent or ID'
 
 const SUMMARY_PAGED = {
   coverage: { total_runs: 28, instrumented_runs: 28, partial_runs: 0, incomplete_runs: 0 },
@@ -216,8 +216,15 @@ test.describe('voice agents activity', () => {
     mockActivity(mockApi, { runs: [] })
     await page.goto('./agents/activity')
 
-    await expect(page.getByText('No calls found')).toBeVisible()
+    await expect(page.getByText('No calls yet')).toBeVisible()
+    await expect(page.getByText('No calls found')).toHaveCount(0)
+    await expect(page.getByText('Try changing')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(2)
     await expect(page.getByTestId('calls-table')).toHaveCount(0)
+
+    await page.getByPlaceholder(SEARCH_PLACEHOLDER).fill('nobody')
+    await expect(page.getByText('No calls found')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(3)
   })
 
   test('shows load errors rather than zero counts', async ({ page, mockApi }) => {
@@ -359,6 +366,19 @@ test.describe('voice agent call details', () => {
     await expect(page.getByTestId('run-summary')).toContainText('Completed')
   })
 
+  test('treats a malformed call ID as a missing call', async ({ page, mockApi }) => {
+    mockActivity(mockApi)
+    mockApi.on('GET', '/freepbx/rest/agents/runs/:id', {
+      status: 422,
+      json: { error: 'invalid_identifier' },
+    })
+    await page.goto('./agents/activity/run_doesnotexist')
+
+    await expect(page.getByRole('heading', { name: 'Call details' })).toBeVisible()
+    await expect(page.getByText(/^Not found/)).toBeVisible()
+    await expect(page.getByText(/^Request failed/)).toHaveCount(0)
+  })
+
   test('shows a load error for a missing call', async ({ page, mockApi }) => {
     mockActivity(mockApi)
     mockApi.on('GET', '/freepbx/rest/agents/runs/:id', {
@@ -384,4 +404,36 @@ test.describe('voice agent call details', () => {
       await expect(page.locator('html')).toHaveClass(/dark/)
     })
   })
+})
+
+test.describe('voice agents activity in Italian', () => {
+  test.use({ locale: 'it-IT' })
+
+  for (const width of [1440, 390]) {
+    test(`shows the whole search placeholder at ${width}px`, async ({
+      page,
+      mockApi,
+      signedIn,
+    }) => {
+      void signedIn
+      await page.setViewportSize({ width, height: 1000 })
+      mockActivity(mockApi)
+      await page.goto('./agents/activity')
+
+      const search = page.getByRole('textbox', {
+        name: 'Filtra per numero, agente o ID esecuzione',
+      })
+      await expect(search).toBeVisible()
+      const fits = await search.evaluate((element: HTMLInputElement) => {
+        const style = getComputedStyle(element)
+        const context = document.createElement('canvas').getContext('2d')
+        if (!context) return false
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        const room =
+          element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        return context.measureText(element.placeholder).width <= room
+      })
+      expect(fits).toBe(true)
+    })
+  }
 })

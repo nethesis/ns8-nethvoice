@@ -61,6 +61,11 @@ test.describe('voice agents: trunks', () => {
     await drawer.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(drawer.getByText('Enter a name', { exact: true })).toBeVisible()
     await expect(drawer.getByText('Enter the provider API key', { exact: true })).toBeVisible()
+    await expect(drawer.getByLabel('Name', { exact: true })).toBeFocused()
+
+    await drawer.getByLabel('Name', { exact: true }).fill('OpenAI staging')
+    await drawer.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(drawer.getByLabel('Provider API key')).toBeFocused()
 
     await drawer.getByLabel('Name', { exact: true }).fill('OpenAI staging')
     await drawer.getByLabel('Provider API key').fill('sk-test-key')
@@ -94,6 +99,60 @@ test.describe('voice agents: trunks', () => {
       binding_id: 'trunk_openai',
       test: true,
     })
+  })
+
+  test('asks before creating a trunk with a rejected key and flags it', async ({
+    page,
+    mockApi,
+  }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
+    const mock = mockAgents(
+      mockApi,
+      { trunks: [] },
+      {
+        'POST /trunks/models': () => ({
+          status: 422,
+          json: { error: 'provider_credentials_rejected', field: 'api_key' },
+        }),
+      },
+    )
+    mockApi.on('POST', `${AGENTS_PATH}/trunks`, (request) => {
+      const trunk = {
+        ...OPENAI_TRUNK,
+        binding_id: 'trunk_new',
+        ...(request.body as { trunk: Record<string, unknown> }).trunk,
+      }
+      mock.trunks.push(trunk)
+      return { json: trunk }
+    })
+    await page.goto('./agents/trunks')
+
+    await page.getByRole('button', { name: 'Create trunk' }).click()
+    const drawer = trunkDrawer(page, 'Create trunk')
+    await drawer.getByLabel('Name', { exact: true }).fill('OpenAI staging')
+    await drawer.getByRole('radio', { name: /Dedicated key/ }).check()
+    await drawer.getByLabel('Provider API key').fill('sk-rejected')
+    await drawer.getByRole('button', { name: 'Test credential' }).click()
+    await expect(drawer.getByTestId('credential-test-result')).toContainText(
+      'The provider rejected these API credentials.',
+    )
+
+    await drawer.getByRole('button', { name: 'Create', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'The provider rejected the credential' })
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/trunks`)).toEqual([])
+
+    await drawer.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Create anyway' }).click()
+    await expect(page.getByText('Trunk created', { exact: true })).toBeVisible()
+    const row = trunksGrid(page).getByRole('row', { name: /OpenAI staging/ })
+    await expect(row.getByTestId('credential-rejected')).toContainText('API key rejected')
+    await expect(row).toContainText('Synchronized')
+    expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
   })
 
   test('updates a trunk with its revision', async ({ page, mockApi }) => {
@@ -133,11 +192,16 @@ test.describe('voice agents: trunks', () => {
     await page.getByRole('menuitem', { name: 'Delete' }).click()
     const modal = page.getByRole('dialog').filter({ hasText: 'Delete trunk' })
     await expect(modal.getByTestId('trunk-in-use')).toContainText('Front desk')
+    await expect(modal).toContainText(
+      'Trunk OpenAI production can’t be deleted while an agent uses it.',
+    )
+    await expect(modal).not.toContainText('will be deleted')
     await expect(modal.getByRole('button', { name: 'Delete' })).toBeDisabled()
     await modal.getByRole('button', { name: 'Cancel' }).click()
 
     await page.getByRole('button', { name: 'Open the menu of Spare' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await expect(modal).toContainText('Trunk Spare will be deleted.')
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByText('Trunk deleted', { exact: true })).toBeVisible()
@@ -191,7 +255,7 @@ test.describe('trunks page: voice agent trunks', () => {
     await page.goto('./trunks/voip')
 
     const row = page.getByRole('row', { name: /VoiceAgentTrunk_2/ })
-    await expect(row).toContainText('AI agents')
+    await expect(row.getByRole('gridcell').nth(1)).toContainText('Voice agents')
     await row.getByRole('button', { name: /Go to Voice agents/ }).click()
 
     await expect(page).toHaveURL(/\/agents\/trunks$/)
@@ -209,5 +273,30 @@ test.describe('trunks page: voice agent trunks', () => {
     const row = page.getByRole('row', { name: /VoiceAgentTrunk_2/ })
     await expect(row).toContainText('Read-only')
     await expect(row.getByRole('button', { name: /Go to Voice agents/ })).toHaveCount(0)
+  })
+})
+
+test.describe('trunks page: voice agent trunks in Italian', () => {
+  test.use({ locale: 'it-IT', viewport: { width: 1440, height: 900 } })
+
+  test('names the voice agents and keeps the button on one line', async ({
+    page,
+    mockApi,
+    signedIn,
+  }) => {
+    void signedIn
+    mockTrunksApi(mockApi, { trunks: [VOIP_TRUNK, AI_AGENT_TRUNK], gateways: [] })
+    mockAgents(mockApi)
+    mockApi.allowUnmockedCalls()
+    await page.goto('./trunks/voip')
+
+    const row = page.getByRole('row', { name: /VoiceAgentTrunk_2/ })
+    await expect(row.getByRole('gridcell').nth(1)).toContainText('Agenti vocali')
+    const button = row.getByRole('button', { name: /Vai ad Agenti vocali/ })
+    const height = await button.evaluate((element) => element.getBoundingClientRect().height)
+    const lineHeight = await button.evaluate((element) =>
+      parseFloat(getComputedStyle(element).lineHeight),
+    )
+    expect(height).toBeLessThan(lineHeight * 2)
   })
 })

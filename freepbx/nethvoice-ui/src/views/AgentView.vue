@@ -11,11 +11,12 @@ import {
   NeBadgeV2,
   NeButton,
   NeInlineNotification,
+  NeModal,
   NeSkeleton,
   NeTextInput,
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCheck, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
+import { faCheck, faFloppyDisk, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
 import { useI18n } from 'vue-i18n'
 import { useLoadError } from '@/composables/agents/useLoadError'
 import { useAgentForm } from '@/composables/agents/useAgentForm'
@@ -50,6 +51,7 @@ import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
 import { AGENTS_SECTION } from '@/lib/permissions/permissions'
 import { useSectionReadOnly } from '@/queries/permissions/me'
+import type { ProviderCheck } from '@/lib/agents/credentials'
 import type { Agent, CleverAiConfiguration, Draft, Trunk } from '@/lib/agents/types'
 const AGENTS_LIST = { name: 'agents', params: { tab: 'agents' } }
 const { t } = useI18n()
@@ -184,10 +186,23 @@ const footer = computed(() => {
   return parts.join(' · ')
 })
 const saving = ref<'' | 'draft' | 'publish'>('')
+const providerCheck = ref<ProviderCheck>('ok')
+const BLOCKING_CHECKS: Partial<Record<ProviderCheck, string>> = {
+  checking: 'agents.agent_editor.publish_check.checking',
+  rejected: 'agents.agent_editor.publish_check.rejected',
+  model_unavailable: 'agents.agent_editor.publish_check.model_unavailable',
+  voice_unavailable: 'agents.agent_editor.publish_check.voice_unavailable',
+}
+const publishBlock = computed(() => {
+  const key = !external.value && BLOCKING_CHECKS[providerCheck.value]
+  return key ? t(key) : ''
+})
+const confirmingUnverified = ref(false)
 const canPublish = computed(
   () =>
     !external.value &&
     !saving.value &&
+    !publishBlock.value &&
     (form.dirty.value ||
       !record.value?.workflow_version ||
       (record.value.draft_version != null &&
@@ -291,13 +306,18 @@ async function save(): Promise<boolean> {
   }
   return theirs ? mergeAndRetry(theirs) : false
 }
-async function publish() {
+async function publish(confirmed = false) {
   if (saving.value || readOnly.value || !canPublish.value) return
   failure.value = undefined
   if (!form.validate(true)) {
     await showFieldErrors()
     return
   }
+  if (!confirmed && providerCheck.value === 'unreachable') {
+    confirmingUnverified.value = true
+    return
+  }
+  confirmingUnverified.value = false
   saving.value = 'publish'
   let theirs: Agent | undefined
   try {
@@ -343,7 +363,7 @@ async function keepMine(theirs = conflict.value): Promise<boolean> {
   if (form.isExternal.value) form.external.value = merged.draft as CleverAiConfiguration
   else form.draft.value = merged.draft as Draft
   if (conflictAction === 'publish') {
-    await publish()
+    await publish(true)
     return true
   }
   return save()
@@ -524,6 +544,7 @@ function setRetention(value: string) {
           :trunks="trunkItems"
           :sip-lab="sipLab"
           :read-only="readOnly"
+          @check="providerCheck = $event"
         />
       </SettingsSection>
       <SettingsSection
@@ -589,7 +610,22 @@ function setRetention(value: string) {
         class="bg-elevation-0 fixed right-0 bottom-0 left-0 z-10 border-t border-gray-200 px-4 py-4 sm:px-6 lg:left-72 lg:px-8 dark:border-gray-700"
       >
         <div class="flex max-w-2xl flex-wrap items-center justify-between gap-4">
-          <span class="text-tertiary-neutral" data-testid="agent-footer">{{ footer }}</span>
+          <div class="flex flex-col gap-1">
+            <span class="text-tertiary-neutral" data-testid="agent-footer">{{ footer }}</span>
+            <p
+              v-if="publishBlock && !readOnly"
+              id="publish-blocked"
+              data-testid="publish-blocked"
+              class="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-500"
+            >
+              <FontAwesomeIcon
+                :icon="faTriangleExclamation"
+                class="size-4 shrink-0"
+                aria-hidden="true"
+              />
+              {{ publishBlock }}
+            </p>
+          </div>
           <div v-if="readOnly" class="flex flex-wrap gap-3">
             <NeButton kind="primary" size="lg" @click="goBack">{{ t('common.close') }}</NeButton>
           </div>
@@ -615,7 +651,8 @@ function setRetention(value: string) {
               size="lg"
               :loading="saving === 'publish'"
               :disabled="!!saving || !canPublish"
-              @click="publish"
+              :aria-describedby="publishBlock ? 'publish-blocked' : undefined"
+              @click="publish()"
               ><template #prefix><FontAwesomeIcon :icon="faCheck" aria-hidden="true" /></template
               >{{ t('agents.publish') }}</NeButton
             >
@@ -638,6 +675,20 @@ function setRetention(value: string) {
       @discard="resolveLeave(true)"
       @save="saveAndLeave"
     />
+    <NeModal
+      :visible="confirmingUnverified"
+      kind="warning"
+      :title="t('agents.agent_editor.publish_unverified.title')"
+      :primary-label="t('agents.agent_editor.publish_unverified.confirm')"
+      :primary-button-loading="saving === 'publish'"
+      :primary-button-disabled="!!saving"
+      :cancel-label="t('common.cancel')"
+      :close-aria-label="t('common.close')"
+      @primary-click="publish(true)"
+      @close="confirmingUnverified = false"
+    >
+      <p>{{ t('agents.agent_editor.publish_unverified.description') }}</p>
+    </NeModal>
     <ConflictModal
       :visible="!!conflict"
       :name="record?.name || ''"

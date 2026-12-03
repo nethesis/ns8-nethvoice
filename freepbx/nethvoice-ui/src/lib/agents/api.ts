@@ -202,6 +202,10 @@ export function loadErrorCode(
     return 'load_timeout'
   }
 
+  if (code === 'invalid_identifier') {
+    return 'not_found'
+  }
+
   if (!isApiError(error) || (code !== 'request_failed' && known(code))) {
     return code
   }

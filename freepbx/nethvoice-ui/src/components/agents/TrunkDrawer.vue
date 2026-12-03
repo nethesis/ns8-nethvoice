@@ -4,13 +4,14 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useQueryCache } from '@pinia/colada'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   NeButton,
   NeFormItemLabel,
   NeInlineNotification,
+  NeModal,
   NeRadioSelection,
   NeSideDrawer,
   NeTextInput,
@@ -24,6 +25,12 @@ import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import { useOpenedReadOnly } from '@/composables/useOpenedReadOnly'
 import { errorCode, errorDetails, request } from '@/lib/agents/api'
 import { PROVIDER_NAMES } from '@/lib/agents/trunks'
+import {
+  clearCredentialRejected,
+  credentialRejected,
+  isCredentialRejection,
+  markCredentialRejected,
+} from '@/lib/agents/credentials'
 import { useTask } from '@/composables/agents/useTask'
 import { useAgentsNotify } from '@/composables/agents/useNotify'
 import { AGENT_TRUNKS_KEY, useAgentsCatalog } from '@/queries/agents/agents'
@@ -51,9 +58,11 @@ const blank = () => ({
 })
 const form = ref(blank())
 const errors = ref<Record<string, string>>({})
-type TestResult = { ok: boolean; message: string; webhook: string }
+type TestResult = { ok: boolean; rejected: boolean; message: string; webhook: string }
 const testResult = ref<TestResult | null>(null)
 const testing = ref(false)
+const confirmingRejected = ref(false)
+const formRef = ref<HTMLFormElement>()
 watch(
   () => [
     form.value.credential_mode,
@@ -82,6 +91,7 @@ watch(
   (shown) => {
     if (!shown) return
     testResult.value = null
+    confirmingRejected.value = false
     task.error.value = ''
     errors.value = {}
     const trunk = props.trunk
@@ -187,6 +197,17 @@ function validate() {
   errors.value = next
   return !Object.keys(next).length
 }
+async function focusFirstError() {
+  await nextTick()
+  const field = Array.from(formRef.value?.querySelectorAll<HTMLElement>('[data-field]') ?? []).find(
+    (element) => errors.value[element.dataset.field ?? ''],
+  )
+  const target =
+    field instanceof HTMLInputElement
+      ? field
+      : field?.querySelector<HTMLElement>('input[type=radio]:checked')
+  target?.focus()
+}
 function errorText(code: string) {
   return te('agents.trunk_drawer.errors.' + code)
     ? t('agents.trunk_drawer.errors.' + code)
@@ -238,14 +259,17 @@ async function testCredential() {
     testResult.value = result.items.length
       ? {
           ok: true,
+          rejected: false,
           message: t('agents.credential_valid'),
           webhook: sipWebhook(result.webhook_check),
         }
       : {
           ok: false,
+          rejected: true,
           message: t('agents.error.provider_model_unavailable'),
           webhook: sipWebhook(result.webhook_check),
         }
+    if (result.items.length && props.trunk) clearCredentialRejected(props.trunk.binding_id)
   } catch (failure) {
     const code = errorCode(failure),
       details = errorDetails(failure)
@@ -254,6 +278,7 @@ async function testCredential() {
       errors.value = { ...errors.value, openai_project_id: message }
     testResult.value = {
       ok: false,
+      rejected: isCredentialRejection(code),
       message,
       webhook: sipWebhook(details.webhook_check),
     }
@@ -261,9 +286,26 @@ async function testCredential() {
     testing.value = false
   }
 }
-async function save() {
-  if (readOnly.value || !validate()) return
+async function save(confirmed = false) {
+  if (readOnly.value) return
+  if (!validate()) {
+    await focusFirstError()
+    return
+  }
+  const rejected = !!testResult.value?.rejected
+  if (rejected && !confirmed) {
+    confirmingRejected.value = true
+    return
+  }
+  confirmingRejected.value = false
+  const tested = testResult.value
   const f = form.value
+  const keptRejected =
+    !!props.trunk &&
+    credentialRejected(props.trunk) &&
+    !f.api_key &&
+    f.credential_mode === (props.trunk.api_key_source === 'stored' ? 'dedicated' : 'inherit') &&
+    f.openai_project_id.trim() === (props.trunk.openai_project_id || '')
   const name = f.name.trim()
   const credentials = {
     credential_mode: f.credential_mode,
@@ -313,10 +355,13 @@ async function save() {
           ...errors.value,
           [field as string]: errorText(errorCode(failure)),
         }
+        await focusFirstError()
         return
       }
       throw failure
     }
+    if (rejected || (keptRejected && !tested?.ok)) markCredentialRejected(saved)
+    else if (tested?.ok) clearCredentialRejected(saved.binding_id)
     await queryCache.invalidateQueries({ key: [...AGENT_TRUNKS_KEY] })
     emit('saved', saved)
     notify(
@@ -377,7 +422,7 @@ function close() {
         <NeButton kind="primary" size="lg" @click.prevent="close">{{ t('common.close') }}</NeButton>
       </div>
     </div>
-    <form v-else class="flex flex-col gap-6" novalidate @submit.prevent="save">
+    <form v-else ref="formRef" class="flex flex-col gap-6" novalidate @submit.prevent="save()">
       <FieldCombobox
         :model-value="provider"
         :label="t('agents.provider')"
@@ -394,6 +439,7 @@ function close() {
         :description="t('agents.trunk_form.clever_ai_help')"
       />
       <NeTextInput
+        data-field="name"
         v-model="form.name"
         :label="t('common.name')"
         :placeholder="t('agents.trunk_form.name_placeholder')"
@@ -402,6 +448,7 @@ function close() {
         @update:model-value="errors.name = ''"
       />
       <NeTextInput
+        data-field="openai_project_id"
         v-if="showProject"
         v-model="form.openai_project_id"
         :label="t('agents.openai_project')"
@@ -419,6 +466,7 @@ function close() {
       />
       <template v-if="form.provider === 'grok'">
         <NeTextInput
+          data-field="grok_phone_number"
           v-model="form.grok_phone_number"
           :label="t('agents.grok_number')"
           :placeholder="t('agents.trunk_drawer.number_placeholder')"
@@ -438,6 +486,7 @@ function close() {
         />
         <template v-if="form.sip_auth_mode === 'digest'">
           <NeTextInput
+            data-field="sip_auth_username"
             v-model="form.sip_auth_username"
             :label="t('agents.sip_username')"
             maxlength="128"
@@ -446,6 +495,7 @@ function close() {
             @update:model-value="errors.sip_auth_username = ''"
           />
           <NeTextInput
+            data-field="sip_password"
             v-model="form.sip_password"
             :label="t('agents.sip_password')"
             is-password
@@ -460,20 +510,23 @@ function close() {
         </template>
       </template>
       <template v-if="form.provider !== 'cleverai'">
-        <NeRadioSelection
-          v-model="form.credential_mode"
-          name="credential-mode"
-          :label="t('agents.api_key_source')"
-          :options="[
-            {
-              id: 'inherit',
-              label: t('agents.integration_key'),
-              description: integrationKeyDescription,
-            },
-            { id: 'dedicated', label: t('agents.dedicated_key') },
-          ]"
-        />
+        <div :data-field="form.credential_mode === 'inherit' ? 'api_key' : undefined">
+          <NeRadioSelection
+            v-model="form.credential_mode"
+            name="credential-mode"
+            :label="t('agents.api_key_source')"
+            :options="[
+              {
+                id: 'inherit',
+                label: t('agents.integration_key'),
+                description: integrationKeyDescription,
+              },
+              { id: 'dedicated', label: t('agents.dedicated_key') },
+            ]"
+          />
+        </div>
         <NeTextInput
+          data-field="api_key"
           v-if="form.credential_mode === 'dedicated'"
           v-model="form.api_key"
           :label="t('agents.provider_api_key')"
@@ -497,6 +550,7 @@ function close() {
         </p>
         <template v-if="showWebhook">
           <NeTextInput
+            data-field="webhook_secret"
             v-model="form.webhook_secret"
             :label="t('agents.webhook_signing_secret')"
             :optional="form.provider === 'openai' || editing"
@@ -593,5 +647,24 @@ function close() {
         >
       </div>
     </form>
+    <NeModal
+      :visible="confirmingRejected"
+      kind="warning"
+      :title="t('agents.trunk_drawer.rejected_dialog.title')"
+      :primary-label="
+        t(
+          editing
+            ? 'agents.trunk_drawer.rejected_dialog.save'
+            : 'agents.trunk_drawer.rejected_dialog.create',
+        )
+      "
+      :cancel-label="t('common.cancel')"
+      :close-aria-label="t('common.close')"
+      @primary-click="save(true)"
+      @close="confirmingRejected = false"
+    >
+      <p>{{ t('agents.trunk_drawer.rejected_dialog.description') }}</p>
+      <p v-if="testResult" class="mt-2">{{ testResult.message }}</p>
+    </NeModal>
   </NeSideDrawer>
 </template>

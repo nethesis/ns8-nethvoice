@@ -19,7 +19,14 @@ import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons'
 import FieldCombobox from '@/components/agents/FieldCombobox.vue'
 import AppExpandable from '@/components/agents/AppExpandable.vue'
 import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
-import { AGENTS_KEY, request } from '@/lib/agents/api'
+import { AGENTS_KEY, errorCode, request } from '@/lib/agents/api'
+import {
+  clearCredentialRejected,
+  isCredentialRejection,
+  markCredentialRejected,
+  providerCheck,
+  type ProviderCheck,
+} from '@/lib/agents/credentials'
 import type { ConversationModel, Draft, ModelCatalog, Trunk } from '@/lib/agents/types'
 const props = defineProps<{
   modelValue: Draft['conversation']
@@ -33,6 +40,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: Draft['conversation']]
   'update:advancedOpen': [value: boolean]
   clearError: [key: string]
+  check: [value: ProviderCheck]
 }>()
 const { t, te } = useI18n()
 const LIVE = 'gpt-live-1'
@@ -124,6 +132,38 @@ const modelHelper = computed(() => {
 })
 const savedUnavailable = computed(
   () => !!props.modelValue.model && !!modelsData.value && !selected.value,
+)
+const voiceAvailable = computed(
+  () =>
+    !props.modelValue.voice ||
+    availableVoices.value.some((item) => item.id === props.modelValue.voice),
+)
+const check = computed<ProviderCheck>(() => {
+  if (!props.binding || props.readOnly) return 'ok'
+  return providerCheck({
+    models: modelsState.value.status,
+    modelsError:
+      modelsState.value.status === 'error' ? errorCode(modelsState.value.error) : undefined,
+    source: modelsData.value?.source,
+    modelAvailable: !savedUnavailable.value,
+    voices: selected.value?.voice_source === 'provider_api' ? voicesState.value.status : 'none',
+    voiceAvailable: voiceAvailable.value,
+  })
+})
+watch(check, (value) => emit('check', value), { immediate: true })
+watch(
+  () => [modelsState.value.status, props.binding] as const,
+  ([status, binding]) => {
+    if (!binding || props.readOnly) return
+    if (status === 'error' && isCredentialRejection(errorCode(modelsState.value.error)))
+      markCredentialRejected(binding)
+    else if (
+      status === 'success' &&
+      ['provider_api', 'cached_provider_api'].includes(modelsData.value?.source ?? '')
+    )
+      clearCredentialRejected(binding.binding_id)
+  },
+  { immediate: true },
 )
 function chooseModel(value: string) {
   const item = items.value.find((item) => item.id === value)

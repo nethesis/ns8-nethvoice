@@ -10,6 +10,7 @@ import { NeTextArea, NeTextInput } from '@nethesis/vue-components'
 import ConversationSettings from '@/components/agents/ConversationSettings.vue'
 import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import type { AgentForm } from '@/composables/agents/useAgentForm'
+import type { ProviderCheck } from '@/lib/agents/credentials'
 import type { Trunk } from '@/lib/agents/types'
 const props = defineProps<{
   form: AgentForm
@@ -17,12 +18,14 @@ const props = defineProps<{
   sipLab: boolean
   readOnly?: boolean
 }>()
+const emit = defineEmits<{ check: [value: ProviderCheck] }>()
 const { t } = useI18n()
 const form = props.form
 const binding = computed(() =>
   props.trunks?.find((item) => item.binding_id === form.draft.value.provider_binding_id),
 )
 
+const consultation = computed(() => form.agentType.value === 'consultation')
 function setChatModel(value: string) {
   form.draft.value.chat_model = String(value).trim() || null
   form.clearError('chat_model')
@@ -63,6 +66,7 @@ function setChatModel(value: string) {
       :errors="form.errors.value"
       :sip-lab="sipLab"
       @clear-error="form.clearError"
+      @check="emit('check', $event)"
     />
     <div data-field="greeting">
       <NeTextArea
@@ -70,7 +74,13 @@ function setChatModel(value: string) {
         :label="t('agents.greeting')"
         optional
         :optional-label="t('common.optional')"
-        :helper-text="t('agents.agent_editor.greeting_help')"
+        :helper-text="
+          t(
+            consultation
+              ? 'agents.agent_editor.consultation_greeting_help'
+              : 'agents.agent_editor.greeting_help',
+          )
+        "
         :rows="3"
         maxlength="4096"
         :invalid-message="form.errors.value.greeting"
@@ -81,7 +91,13 @@ function setChatModel(value: string) {
       <NeTextArea
         v-model="form.draft.value.conversation.instructions"
         :label="t('agents.instructions')"
-        :helper-text="t('agents.agent_form.instructions_help')"
+        :helper-text="
+          t(
+            consultation
+              ? 'agents.agent_editor.consultation_instructions_help'
+              : 'agents.agent_form.instructions_help',
+          )
+        "
         :rows="8"
         maxlength="32768"
         :invalid-message="form.errors.value.instructions"

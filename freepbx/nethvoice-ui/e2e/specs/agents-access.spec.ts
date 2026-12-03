@@ -219,7 +219,7 @@ test.describe('voice agents for a read-only administrator', () => {
     mockAgents(mockApi)
     await page.goto('./agents/activity')
 
-    await page.getByPlaceholder('Filter by number, agent or run ID').fill('333')
+    await page.getByPlaceholder('Filter by number, agent or ID').fill('333')
     await expect
       .poll(() => mockApi.callsTo('POST', `${AGENTS_PATH}/runs/search`).length)
       .toBeGreaterThan(0)
