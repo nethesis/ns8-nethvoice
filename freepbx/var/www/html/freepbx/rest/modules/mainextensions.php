@@ -24,15 +24,10 @@ include_once('lib/libUsers.php');
 include_once('lib/libMiddleware.php');
 include_once('lib/libCTI.php');
 include_once('lib/libUsersAdmin.php');
+include_once('lib/libUserLimits.php');
 
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
-
-function configuredUsersCountExcept($users, $username) {
-    return count(array_filter($users, function($user) use ($username) {
-        return $user['default_extension'] != 'none' && (string) $user['username'] !== (string) $username;
-    }));
-}
 
 $app->get('/mainextensions', function (Request $request, Response $response, $args) {
     $mainextensions = FreePBX::create()->Core->getAllUsersByDeviceType('virtual');
@@ -68,11 +63,7 @@ $app->post('/mainextensions', function (Request $request, Response $response, $a
         }
     }
 
-    if (
-        configuredUsersCountExcept(getAllUsers(), $username) >= communityUsersLimit() && // check if there are more configured users than the allowed limit
-        (empty($_ENV['SUBSCRIPTION_SYSTEMID']) || empty($_ENV['SUBSCRIPTION_SECRET'])) && // it isn't registered as enterprise
-        !empty($mainextension) // the user is trying to create a new extension
-    ) {
+    if (mainExtensionsLimitReached($username, $mainextension)) {
         return jsonResponse($response, array("status"=>'ERROR: community version is limited to 8 users'), 403);
     }
         $ret = createMainExtensionForUser($username,$mainextension,$outboundcid);
@@ -160,17 +151,5 @@ $app->post('/mainextensions/orphans/release', function (Request $request, Respon
 });
 
 $app->get('/mainextensions/userlimits', function (Request $request, Response $response, $args) {
-    $limits = array(
-        'configured' => configuredUsersCount(),
-    );
-    if (empty($_ENV['SUBSCRIPTION_SYSTEMID']) || empty($_ENV['SUBSCRIPTION_SECRET'])) {
-        # community version
-        $limits['limit'] = communityUsersLimit();
-        $limits['configurable'] = communityUsersLimit()-configuredUsersCount();
-    } else {
-        # enterprise version
-        $limits['limit'] = false;
-        $limits['configurable'] = false;
-    }
-    return jsonResponse($response, $limits, 200);
+    return jsonResponse($response, mainExtensionsUserLimits(), 200);
 });

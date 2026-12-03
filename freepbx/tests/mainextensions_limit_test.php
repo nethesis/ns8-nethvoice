@@ -65,6 +65,7 @@ namespace {
     foreach (['libExtensions.php', 'libUsers.php', 'libMiddleware.php', 'libCTI.php', 'libUsersAdmin.php'] as $lib) {
         file_put_contents("$stubs/lib/$lib", '<?php');
     }
+    copy(__DIR__.'/../var/www/html/freepbx/rest/lib/libUserLimits.php', "$stubs/lib/libUserLimits.php");
     set_include_path($stubs);
     $previousDir = getcwd();
     chdir($stubs);

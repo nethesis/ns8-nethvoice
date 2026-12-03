@@ -391,3 +391,78 @@ function post_outboundcid($mainextensions,$data) {
     }
     return true;
 }
+
+const BULK_SETTINGS = array('displayname',
+    'profile',
+    'callwaiting',
+    'ringtime',
+    'callgroup',
+    'pickupgroup',
+    'noanswerdest',
+    'busydest',
+    'notreachabledest'
+);
+
+function bulkSettingsRead(array $mainextensions): array {
+    $r = array();
+    $blkfunc_get = BULK_SETTINGS;
+    $blkfunc_get[] = 'outboundcid';
+    foreach ($blkfunc_get as $action){
+        $function = 'get_'.$action;
+        unset($oldValue);
+        foreach ($mainextensions as $mainextension) {
+            $temp = $function($mainextension);
+            if (!isset($oldValue)) {
+                $oldValue = $temp;
+            } elseif ($oldValue !== $temp) {
+                 $r[$action] = null;
+                 unset($oldValue);
+                 break;
+            }
+        }
+        if (isset($oldValue)) {
+            $r[$action] = $oldValue;
+        }
+    }
+    return $r;
+}
+
+function bulkSettingsApply(array $mainextensions, array $params): string {
+    $err = '';
+    foreach ($params as $action => $data) {
+        if (in_array($action,BULK_SETTINGS,true)) {
+            $function = 'post_'.$action;
+            $res = $function($mainextensions,$data);
+            if ($res !== true) {
+                $err .= $res."\n";
+            }
+        }
+    }
+    if (isset($params['outboundcid_fixed']) && !is_null($params['outboundcid_fixed'])) {
+        if (!isset($params['outboundcid_variable']) || $params['outboundcid_variable'] == 0 || $params['outboundcid_variable'] == '') {
+            $res = post_outboundcid($mainextensions,$params['outboundcid_fixed']);
+            if ($res !== true) {
+                $err .= $res."\n";
+            }
+        } else {
+            foreach ($mainextensions as $mainextension) {
+                $res = post_outboundcid(array($mainextension), $params['outboundcid_fixed'].substr($mainextension,-$params['outboundcid_variable']));
+                if ($res !== true) {
+                    $err .= $res."\n";
+                }
+            }
+        }
+    }
+    return $err;
+}
+
+function bulkDestinations() {
+    include_once('/etc/freepbx.conf');
+    include_once('/var/www/html/freepbx/admin/modules/announcement/functions.inc.php');
+    include_once('/var/www/html/freepbx/admin/modules/daynight/functions.inc.php');
+    include_once('/var/www/html/freepbx/admin/modules/queues/functions.inc.php');
+    include_once('/var/www/html/freepbx/admin/modules/ringgroups/functions.inc.php');
+    include_once('/var/www/html/freepbx/admin/modules/timeconditions/functions.inc.php');
+    include_once('/var/www/html/freepbx/admin/modules/voicemail/functions.inc.php');
+    return drawselects('app-blackhole,hangup,1','unavailable_destination',false,false,'',false,true,true);
+}

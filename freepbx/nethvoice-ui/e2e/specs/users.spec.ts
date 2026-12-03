@@ -1,11 +1,20 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+  type MockApi,
+} from '../fixtures/mockApi'
 import {
   ACCOUNTS,
   CSV_IMPORT_ID,
   csvImportMock,
+  csvImportStatus,
   GROUP_MEMBERS,
   GROUPS,
   FREE_PHONE_MAC,
@@ -16,7 +25,12 @@ import {
   REST,
   TANCREDI,
   TANCREDI_PHONES,
+  usersResponse,
 } from './users-data'
+
+const BULK_SETTINGS = `${REST_V2}/main-extensions/bulk-settings`
+
+const DEVICES = `${REST_V2}/main-extensions/:extension/devices/:type`
 
 const ORPHANS = [
   {
@@ -182,14 +196,14 @@ test.describe('users', () => {
     await expect(rows).toHaveCount(3)
     await page.clock.pauseAt(Date.now() + 10_000)
 
-    mockApi.on('GET', `${REST}/users/:all`, async () => {
+    mockApi.on('GET', `${REST_V2}/users`, async () => {
       await released
-      return { json: RAW_USERS }
+      return usersResponse(RAW_USERS)
     })
-    const calls = mockApi.callsTo('GET', `${REST}/users/:all`).length
+    const calls = mockApi.callsTo('GET', `${REST_V2}/users`).length
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect
-      .poll(() => mockApi.callsTo('GET', `${REST}/users/:all`).length)
+      .poll(() => mockApi.callsTo('GET', `${REST_V2}/users`).length)
       .toBeGreaterThan(calls)
     await expect(page.getByRole('status').filter({ hasText: 'Updating…' })).toHaveCount(0)
 
@@ -214,7 +228,7 @@ test.describe('users', () => {
   })
 
   test('shows the users when only some details cannot be loaded', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/cti/profiles`, { status: 500, json: { error: 'boom' } })
+    mockApi.on('GET', `${REST_V2}/profiles`, { status: 500, json: { error: 'boom' } })
     await page.goto('./users/users')
 
     await expect(page.getByTestId('user-a.miller')).toBeVisible()
@@ -228,9 +242,9 @@ test.describe('users', () => {
 
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let calls = 0
-    mockApi.on('GET', `${REST}/users/:all`, () => {
+    mockApi.on('GET', `${REST_V2}/users`, () => {
       calls += 1
-      return calls === 1 ? { status: 500, json: { error: 'boom' } } : { json: RAW_USERS }
+      return calls === 1 ? { status: 500, json: { error: 'boom' } } : usersResponse(RAW_USERS)
     })
     await page.goto('./users/users')
 
@@ -271,23 +285,19 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('User updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
-    expect(mockApi.callsTo('PATCH', `${REST}/users/:username/account`)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/mobiles`)[0].body).toEqual({
-      username: 'a.miller',
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/main-extension`)).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/:username/account`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/a.miller/mobile`)[0].body).toEqual({
       mobile: '+39 333 7654321',
     })
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/11`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/a.miller/profile`)[0].body).toEqual({
       profile_id: 3,
     })
-    expect(mockApi.callsTo('POST', `${REST}/cti/groups/users/11`)[0].body).toEqual({
-      groups: [1, 2],
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/a.miller/groups`)[0].body).toEqual({
+      group_ids: [1, 2],
     })
-    expect(mockApi.callsTo('POST', `${REST}/voicemails`)[0].body).toEqual({
-      extension: '300',
-      state: 'no',
-    })
-    expect(mockApi.callsTo('POST', `${REST}/mobileapp`)[0].body).toEqual({ mainextension: '300' })
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/main-extensions/300/voicemail`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/300/devices/mobile`)).toHaveLength(1)
     expect(mockApi.callsTo('DELETE', `${REST}/physicalextensions/91300`)).toHaveLength(1)
     expect(mockApi.callsTo('POST', `${REST}/physicalextensions`)[0].body).toMatchObject({
       mainextension: '300',
@@ -310,11 +320,13 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('User updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/cti/groups/users/11`)[0].body).toEqual({
-      groups: [1, 3, 2],
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/a.miller/groups`)[0].body).toEqual({
+      group_ids: [1, 3, 2],
     })
-    expect(mockApi.callsTo('POST', `${REST}/nethlink`)[0].body).toEqual({ extension: '300' })
-    expect(mockApi.callsTo('POST', `${REST}/mobileapp`)[0].body).toEqual({ mainextension: '300' })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/300/devices/nethlink`)).toHaveLength(
+      1,
+    )
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/300/devices/mobile`)).toHaveLength(1)
   })
 
   test('removes every group of a user with Deselect all', async ({ page, mockApi }) => {
@@ -331,7 +343,9 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('User updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/cti/groups/users/12`)[0].body).toEqual({ groups: [] })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/c.davis/groups`)[0].body).toEqual({
+      group_ids: [],
+    })
   })
 
   test('validates the extension of an edited user', async ({ page, mockApi }) => {
@@ -353,7 +367,7 @@ test.describe('users', () => {
     await expect(
       drawer.getByText('This extension is already assigned to another user'),
     ).toBeHidden()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/main-extension`)).toHaveLength(0)
   })
 
   test('shows the physical phones without MAC address of a user', async ({ page, mockApi }) => {
@@ -411,27 +425,29 @@ test.describe('users', () => {
       drawer.getByText('Enter an extension. To remove it, use Remove extension'),
     ).toBeVisible()
     await expect(drawer.getByRole('textbox', { name: 'Extension' })).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/cti/groups/users/12`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/main-extension`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/c.davis/groups`)).toHaveLength(0)
   })
 
   test('resumes a partially applied edit from the updated user', async ({ page, mockApi }) => {
     let davisExtension = '301'
     let voicemailFails = true
     mockWrites(mockApi)
-      .on('GET', `${REST}/users/:all`, () => ({
-        json: RAW_USERS.map((user) =>
-          user.username === 'c.davis' && davisExtension !== '301'
-            ? { ...user, default_extension: davisExtension, devices: [] }
-            : user,
+      .on('GET', `${REST_V2}/users`, () =>
+        usersResponse(
+          RAW_USERS.map((user) =>
+            user.username === 'c.davis' && davisExtension !== '301'
+              ? { ...user, default_extension: davisExtension, devices: [] }
+              : user,
+          ),
         ),
-      }))
-      .on('POST', `${REST}/mainextensions`, (request) => {
+      )
+      .on('PUT', `${REST_V2}/users/:username/main-extension`, (request) => {
         davisExtension = (request.body as { extension: string }).extension
-        return { status: 201 }
+        return v2({ extension: davisExtension })
       })
-      .on('POST', `${REST}/voicemails`, () =>
-        voicemailFails ? { status: 500, json: { error: 'boom' } } : { json: { status: true } },
+      .on('PUT', `${REST_V2}/main-extensions/:extension/voicemail`, () =>
+        voicemailFails ? v2Error(500, 'internal_error') : v2(),
       )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit c.davis' }).click()
@@ -450,12 +466,9 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('User updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(1)
-    expect(mockApi.callsTo('POST', `${REST}/voicemails`).at(-1)?.body).toEqual({
-      extension: '299',
-      state: 'yes',
-    })
-    expect(mockApi.callsTo('POST', `${REST}/webrtc`).at(-1)?.body).toEqual({ extension: '299' })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/c.davis/main-extension`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/299/voicemail`)).toHaveLength(2)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/299/devices/webrtc`)).toHaveLength(1)
   })
 
   test('asks before closing a drawer with unsaved changes', async ({ page, mockApi }) => {
@@ -467,9 +480,9 @@ test.describe('users', () => {
     })
     let release = () => {}
     const pending = new Promise<void>((resolve) => (release = resolve))
-    mockWrites(mockApi).on('POST', `${REST}/mobiles`, async () => {
+    mockWrites(mockApi).on('PUT', `${REST_V2}/users/:username/mobile`, async () => {
       await pending
-      return { status: 200 }
+      return v2({ mobile: '3330000000' })
     })
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
@@ -499,15 +512,16 @@ test.describe('users', () => {
       })
       .click()
     await expect(other.getByRole('textbox', { name: 'Mobile number' })).toBeHidden()
-    expect(mockApi.callsTo('POST', `${REST}/mobiles`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/mobile`)).toHaveLength(1)
     expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
   })
 
   test('shows the backend error when the extension is in use', async ({ page, mockApi }) => {
-    mockWrites(mockApi).on('POST', `${REST}/mainextensions`, {
-      status: 422,
-      json: { message: 'Extension 302 is used by a queue' },
-    })
+    mockWrites(mockApi).on(
+      'PUT',
+      `${REST_V2}/users/:username/main-extension`,
+      v2Error(422, 'validation_error', [{ key: 'extension', message: 'in_use' }]),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit d.jones' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user d.jones' })
@@ -519,8 +533,7 @@ test.describe('users', () => {
 
     await expect(drawer.getByText('Cannot assign the extension')).toBeVisible()
     await expect(drawer.getByText('This extension is already in use')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)[0].body).toEqual({
-      username: 'd.jones',
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/d.jones/main-extension`)[0].body).toEqual({
       extension: '302',
     })
   })
@@ -530,13 +543,8 @@ test.describe('users', () => {
     mockApi,
   }) => {
     mockWrites(mockApi)
-      .on('POST', `${REST}/mainextensions`, {
-        status: 403,
-        json: { status: 'ERROR: community version is limited to 8 users' },
-      })
-      .on('GET', `${REST}/mainextensions/userlimits`, {
-        json: { configured: 5, limit: 5, configurable: 0 },
-      })
+      .on('PUT', `${REST_V2}/users/:username/main-extension`, v2Error(403, 'users_limit'))
+      .on('GET', `${REST_V2}/license/user-limits`, v2({ configured: 5, limit: 5, configurable: 0 }))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit d.jones' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user d.jones' })
@@ -565,13 +573,13 @@ test.describe('users', () => {
     }
     let imported = false
     mockWrites(mockApi)
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
-    mockApi.on('GET', `${REST}/users/:all`, () => ({
-      json: imported ? [...RAW_USERS, created] : RAW_USERS,
-    }))
-    mockApi.on('POST', `${REST}/csv/csvimport`, () => {
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
+    mockApi.on('GET', `${REST_V2}/users`, () =>
+      usersResponse(imported ? [...RAW_USERS, created] : RAW_USERS),
+    )
+    mockApi.on('POST', `${REST_V2}/users/imports`, () => {
       imported = true
-      return { status: 200 }
+      return v2({ id: CSV_IMPORT_ID }, 202)
     })
 
     await page.goto('./users/users')
@@ -606,7 +614,7 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Create' }).click()
 
     await expect(page.getByText('User created')).toBeVisible(IMPORT_TIMEOUT)
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as {
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as {
       file: string
       rfc4180: boolean
     }
@@ -614,10 +622,10 @@ test.describe('users', () => {
       '"e.johnson","Emma Johnson","305","Secret,123"\r\n',
     )
     expect(file.rfc4180).toBe(true)
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/14`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/e.johnson/profile`)[0].body).toEqual({
       profile_id: 1,
     })
-    expect(mockApi.callsTo('POST', `${REST}/webrtc`)[0].body).toEqual({ extension: '305' })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/305/devices/webrtc`)).toHaveLength(1)
   })
 
   test('returns the focus to Create user after discarding the changes', async ({ page }) => {
@@ -638,7 +646,7 @@ test.describe('users', () => {
   })
 
   test('refuses control characters in the name of a new user', async ({ page, mockApi }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Create user' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Create user' })
@@ -654,11 +662,11 @@ test.describe('users', () => {
       drawer.getByText('Remove tabs, line breaks and other invisible characters'),
     ).toBeVisible()
     await expect(name).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
   })
 
   test('refuses a password with spaces at the start or the end', async ({ page, mockApi }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Create user' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Create user' })
@@ -672,25 +680,22 @@ test.describe('users', () => {
     await expect(
       drawer.getByText('Remove the spaces at the start and end of the password'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
   })
 
   test('reports a failed creation inside the drawer', async ({ page, mockApi }) => {
     const polledIds: (string | null)[] = []
-    csvImportMock(mockApi, { status: 200, json: { result: 0 } }).on(
+    csvImportMock(mockApi, csvImportStatus('running', 0)).on(
       'GET',
-      `${REST}/csv/csvimport`,
+      `${REST_V2}/users/imports/:id`,
       (request) => {
-        polledIds.push(request.query.get('id'))
+        polledIds.push(request.path.split('/').at(-1) ?? null)
         return polledIds.length === 1
-          ? { json: { result: 50 } }
-          : {
-              status: 500,
-              json: {
-                status: 'Error creating user e.johnson: users-admin is unavailable\n',
-                problems: [{ code: 'provider_unavailable', line: 1, username: 'e.johnson' }],
-              },
-            }
+          ? csvImportStatus('running', 50)
+          : csvImportStatus('failed', 50, {
+              error: 'Error creating user e.johnson: users-admin is unavailable\n',
+              problems: [{ code: 'provider_unavailable', line: 1, username: 'e.johnson' }],
+            })
       },
     )
     await page.goto('./users/users')
@@ -715,10 +720,7 @@ test.describe('users', () => {
 
   test('tells that another import is running when a user is created', async ({ page, mockApi }) => {
     mockWrites(mockApi)
-    mockApi.on('POST', `${REST}/csv/csvimport`, {
-      status: 409,
-      json: { code: 'import_running', message: 'Another CSV import is running' },
-    })
+    mockApi.on('POST', `${REST_V2}/users/imports`, v2Error(409, 'import_running'))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Create user' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Create user' })
@@ -735,7 +737,7 @@ test.describe('users', () => {
       ),
     ).toBeVisible()
     await expect(drawer.getByText('Another CSV import is running')).toHaveCount(0)
-    expect(mockApi.callsTo('GET', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/users/imports/:id`)).toHaveLength(0)
   })
 
   test('removes the extension of a user', async ({ page, mockApi }) => {
@@ -750,19 +752,18 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Remove extension' }).click()
 
     await expect(page.getByText('Extension removed')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)[0].body).toEqual({
-      username: 'c.davis',
-      extension: '',
-    })
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/users/c.davis/main-extension`)).toHaveLength(1)
   })
 
   test('reassigns the extension of a user to a user without extension', async ({
     page,
     mockApi,
   }) => {
-    mockApi.on('POST', `${REST}/mainextensions/:ext/reassign`, {
-      json: { key_labels_updated: 0, key_labels_incomplete: false },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/main-extensions/:ext/owner`,
+      v2({ key_labels_updated: 0, key_labels_incomplete: false }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions for c.davis' }).click()
     await page.getByRole('menuitem', { name: 'Reassign extension' }).click()
@@ -778,15 +779,17 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Reassign' }).click()
 
     await expect(page.getByText('Extension reassigned')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions/301/reassign`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/301/owner`)[0].body).toEqual({
       username: 'd.jones',
     })
   })
 
   test('tells how many phone key labels the reassignment updated', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/mainextensions/:ext/reassign`, {
-      json: { key_labels_updated: 3, key_labels_incomplete: false },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/main-extensions/:ext/owner`,
+      v2({ key_labels_updated: 3, key_labels_incomplete: false }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions for c.davis' }).click()
     await page.getByRole('menuitem', { name: 'Reassign extension' }).click()
@@ -806,9 +809,11 @@ test.describe('users', () => {
   })
 
   test('warns when the phone key labels could not be updated', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/mainextensions/:ext/reassign`, {
-      json: { key_labels_updated: 0, key_labels_incomplete: true },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/main-extensions/:ext/owner`,
+      v2({ key_labels_updated: 0, key_labels_incomplete: true }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions for c.davis' }).click()
     await page.getByRole('menuitem', { name: 'Reassign extension' }).click()
@@ -831,7 +836,7 @@ test.describe('users', () => {
   })
 
   test('shows the error of a failed reassignment in the modal', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/mainextensions/:ext/reassign`, {
+    mockApi.on('PUT', `${REST_V2}/main-extensions/:ext/owner`, {
       status: 422,
       json: { message: 'The user already has a main extension' },
     })
@@ -854,11 +859,11 @@ test.describe('users', () => {
     await page.getByRole('menuitem', { name: 'Synchronize users' }).click()
 
     await expect(page.getByText('Users synchronized')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/users/sync`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/sync`)).toHaveLength(1)
   })
 
   test('says when the synchronization has not ended in time', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/users/sync`, { json: true })
+    mockApi.on('GET', `${REST_V2}/users/sync/status`, v2({ running: true }))
     await page.clock.install()
     await page.goto('./users/users')
     await expect(page.getByTestId('user-a.miller')).toBeVisible()
@@ -866,7 +871,9 @@ test.describe('users', () => {
     await page.getByRole('menuitem', { name: 'Synchronize users' }).click()
 
     for (let poll = 1; poll <= 60; poll += 1) {
-      await expect.poll(() => mockApi.callsTo('GET', `${REST}/users/sync`).length).toBe(poll)
+      await expect
+        .poll(() => mockApi.callsTo('GET', `${REST_V2}/users/sync/status`).length)
+        .toBe(poll)
       await page.clock.runFor(2000)
     }
 
@@ -883,8 +890,8 @@ test.describe('users', () => {
   test('deletes the chosen extensions of removed users', async ({ page, mockApi }) => {
     let orphans = ORPHANS
     mockApi
-      .on('GET', `${REST}/mainextensions/orphans`, () => ({ json: orphans }))
-      .on('POST', `${REST}/mainextensions/orphans/release`, (request) => {
+      .on('GET', `${REST_V2}/main-extensions/orphans`, () => v2({ orphans: orphans }))
+      .on('POST', `${REST_V2}/main-extensions/orphans/release`, (request) => {
         const { extensions } = request.body as { extensions: string[] }
         orphans = orphans.filter((orphan) => !extensions.includes(orphan.extension))
         return { status: 204 }
@@ -913,7 +920,7 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Extensions deleted')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions/orphans/release`)[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/main-extensions/orphans/release`)[0].body).toEqual({
       extensions: ['310'],
     })
     await expect(warning).toContainText('1 extension belongs to a removed user')
@@ -921,8 +928,8 @@ test.describe('users', () => {
 
   test('selects every extension of removed users at once', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', `${REST}/mainextensions/orphans`, { json: ORPHANS })
-      .on('POST', `${REST}/mainextensions/orphans/release`, { status: 204 })
+      .on('GET', `${REST_V2}/main-extensions/orphans`, v2({ orphans: ORPHANS }))
+      .on('POST', `${REST_V2}/main-extensions/orphans/release`, { status: 204 })
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Show extensions' }).click()
 
@@ -935,15 +942,15 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('Extensions deleted')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions/orphans/release`)[0].body).toEqual({
+    expect(mockApi.callsTo('POST', `${REST_V2}/main-extensions/orphans/release`)[0].body).toEqual({
       extensions: ['305', '310'],
     })
   })
 
   test('shows the error of a failed deletion of extensions', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', `${REST}/mainextensions/orphans`, { json: ORPHANS })
-      .on('POST', `${REST}/mainextensions/orphans/release`, {
+      .on('GET', `${REST_V2}/main-extensions/orphans`, v2({ orphans: ORPHANS }))
+      .on('POST', `${REST_V2}/main-extensions/orphans/release`, {
         status: 404,
         json: { message: 'Extension 305 does not belong to a removed user' },
       })
@@ -980,8 +987,11 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Assign' }).click()
 
     await expect(page.getByText('Profile assigned')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/bulk/300`)[0].body).toEqual({ profile: 3 })
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/13`)[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', BULK_SETTINGS)[0].body).toEqual({
+      extensions: ['300'],
+      settings: { profile: 3 },
+    })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/d.jones/profile`)[0].body).toEqual({
       profile_id: 3,
     })
   })
@@ -1009,8 +1019,11 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Assign' }).click()
 
     await expect(page.getByText('Profile assigned')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`)[0].body).toEqual({ profile: 3 })
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/13`)[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', BULK_SETTINGS)[0].body).toEqual({
+      extensions: ['300', '301'],
+      settings: { profile: 3 },
+    })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/d.jones/profile`)[0].body).toEqual({
       profile_id: 3,
     })
   })
@@ -1029,10 +1042,7 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Voicemail updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/voicemails`)[0].body).toEqual({
-      extension: '301',
-      state: 'yes',
-    })
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/301/voicemail`)).toHaveLength(1)
   })
 
   test('groups the bulk actions with separators', async ({ page }) => {
@@ -1082,12 +1092,13 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Disable devices' }).click()
 
     await expect(page.getByText('Devices updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/mobileapp`).map((call) => call.body)).toEqual([
-      { mainextension: '300' },
-      { mainextension: '301' },
+    expect(mockApi.callsTo('PUT', DEVICES).map((call) => call.path)).toEqual([
+      `${REST_V2}/main-extensions/300/devices/mobile`,
+      `${REST_V2}/main-extensions/301/devices/mobile`,
     ])
-    expect(mockApi.callsTo('DELETE', `${REST}/nethlink/301`)).toHaveLength(1)
-    expect(mockApi.callsTo('POST', `${REST}/webrtc`)).toHaveLength(0)
+    expect(
+      mockApi.callsTo('DELETE', `${REST_V2}/main-extensions/301/devices/nethlink`),
+    ).toHaveLength(1)
   })
 
   test('sets every device of every user with Select all', async ({ page, mockApi }) => {
@@ -1107,12 +1118,10 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Devices updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/nethlink`).map((call) => call.body)).toEqual([
-      { extension: '300' },
-    ])
-    expect(mockApi.callsTo('POST', `${REST}/mobileapp`).map((call) => call.body)).toEqual([
-      { mainextension: '300' },
-      { mainextension: '301' },
+    expect(mockApi.callsTo('PUT', DEVICES).map((call) => call.path)).toEqual([
+      `${REST_V2}/main-extensions/300/devices/nethlink`,
+      `${REST_V2}/main-extensions/300/devices/mobile`,
+      `${REST_V2}/main-extensions/301/devices/mobile`,
     ])
     expect(mockApi.calls.filter((call) => call.method === 'DELETE')).toHaveLength(0)
   })
@@ -1121,8 +1130,8 @@ test.describe('users', () => {
     page,
     mockApi,
   }) => {
-    mockWrites(mockApi).on('DELETE', `${REST}/webrtc/:ext`, (request) =>
-      request.path.endsWith('/301') ? { status: 500, json: { error: 'boom' } } : { status: 200 },
+    mockWrites(mockApi).on('DELETE', DEVICES, (request) =>
+      request.path.includes('/301/') ? v2Error(500, 'internal_error') : v2(),
     )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
@@ -1151,33 +1160,43 @@ test.describe('users', () => {
     await expect(drawer.getByText('Cannot set the devices')).toBeVisible()
     await expect(drawer).toContainText('1 user was updated before the error: a.miller.')
     await expect(drawer).not.toContainText('DELETE /')
-    expect(mockApi.callsTo('DELETE', `${REST}/webrtc/300`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/main-extensions/300/devices/webrtc`)).toHaveLength(
+      1,
+    )
   })
 
   test('applies the advanced settings to several users', async ({ page, mockApi }) => {
     mockWrites(mockApi)
-      .on('GET', `${REST}/bulk/:exts`, {
-        json: {
-          displayname: null,
-          profile: 2,
-          callwaiting: false,
-          ringtime: '0',
-          callgroup: '1',
-          pickupgroup: '1',
-          noanswerdest: '',
-          busydest: '',
-          notreachabledest: '',
-          outboundcid: '',
-        },
-      })
-      .on('GET', `${REST}/destinations`, {
-        json: {
-          Queues: {
-            0: { destination: 'ext-queues,401,1', description: '401 Support' },
-            99999: { destination: 'popover', description: 'Add new Queues &#133' },
+      .on(
+        'GET',
+        `${REST_V2}/main-extensions/bulk-settings`,
+        v2({
+          settings: {
+            displayname: null,
+            profile: 2,
+            callwaiting: false,
+            ringtime: '0',
+            callgroup: '1',
+            pickupgroup: '1',
+            noanswerdest: '',
+            busydest: '',
+            notreachabledest: '',
+            outboundcid: '',
           },
-        },
-      })
+        }),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/destinations`,
+        v2({
+          destinations: {
+            Queues: {
+              0: { destination: 'ext-queues,401,1', description: '401 Support' },
+              99999: { destination: 'popover', description: 'Add new Queues &#133' },
+            },
+          },
+        }),
+      )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Advanced bulk actions' }).click()
@@ -1209,11 +1228,12 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Settings updated')).toBeVisible()
-    expect(mockApi.callsTo('GET', `${REST}/bulk/300%2C301`).length).toBeGreaterThan(0)
-    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`)[0].body).toEqual({
-      callwaiting: true,
-      ringtime: '30',
-      busydest: 'ext-queues,401,1',
+    expect(
+      mockApi.callsTo('GET', `${REST_V2}/main-extensions/bulk-settings`).length,
+    ).toBeGreaterThan(0)
+    expect(mockApi.callsTo('PATCH', BULK_SETTINGS)[0].body).toEqual({
+      extensions: ['300', '301'],
+      settings: { callwaiting: true, ringtime: '30', busydest: 'ext-queues,401,1' },
     })
   })
 
@@ -1222,21 +1242,25 @@ test.describe('users', () => {
     mockApi,
   }) => {
     mockWrites(mockApi)
-      .on('GET', `${REST}/bulk/:exts`, {
-        json: {
-          displayname: null,
-          profile: 2,
-          callwaiting: false,
-          ringtime: '0',
-          callgroup: '1',
-          pickupgroup: '1',
-          noanswerdest: '',
-          busydest: '',
-          notreachabledest: '',
-          outboundcid: '',
-        },
-      })
-      .on('GET', `${REST}/destinations`, { json: {} })
+      .on(
+        'GET',
+        `${REST_V2}/main-extensions/bulk-settings`,
+        v2({
+          settings: {
+            displayname: null,
+            profile: 2,
+            callwaiting: false,
+            ringtime: '0',
+            callgroup: '1',
+            pickupgroup: '1',
+            noanswerdest: '',
+            busydest: '',
+            notreachabledest: '',
+            outboundcid: '',
+          },
+        }),
+      )
+      .on('GET', `${REST_V2}/destinations`, v2({ destinations: {} }))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Advanced bulk actions' }).click()
@@ -1252,7 +1276,10 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Settings updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`)[0].body).toEqual({ ringtime: '30' })
+    expect(mockApi.callsTo('PATCH', BULK_SETTINGS)[0].body).toEqual({
+      extensions: ['300', '301'],
+      settings: { ringtime: '30' },
+    })
   })
 
   test('assigns a profile to the users of a group', async ({ page, mockApi }) => {
@@ -1280,19 +1307,16 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Assign' }).click()
 
     await expect(page.getByText('Profile assigned')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`).map((call) => call.body)).toEqual([
-      { profile: 3 },
+    expect(mockApi.callsTo('PATCH', BULK_SETTINGS).map((call) => call.body)).toEqual([
+      { extensions: ['300', '301'], settings: { profile: 3 } },
     ])
-    expect(mockApi.calls.filter((call) => call.path.includes('/cti/profiles/users/'))).toEqual([])
+    expect(mockApi.calls.filter((call) => call.path.endsWith('/profile'))).toEqual([])
   })
 
   test('adds only the members of a group that the action lists', async ({ page, mockApi }) => {
-    mockWrites(mockApi).on('GET', `${REST}/cti/users/groups/:id`, (request) => ({
-      json: (request.path.endsWith('/2') ? [12, 13] : [11]).map((userId) => ({
-        user_id: userId,
-        name: 'group',
-      })),
-    }))
+    mockWrites(mockApi).on('GET', `${REST_V2}/groups/:id/members`, (request) =>
+      v2({ user_ids: request.path.includes('/groups/2/') ? [12, 13] : [11] }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Assign profile' }).click()
@@ -1326,34 +1350,37 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Voicemail updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/voicemails`).map((call) => call.body)).toEqual([
-      { extension: '301', state: 'yes' },
-    ])
+    expect(
+      mockApi
+        .callsTo('PUT', `${REST_V2}/main-extensions/:extension/voicemail`)
+        .map((call) => call.path),
+    ).toEqual([`${REST_V2}/main-extensions/301/voicemail`])
   })
 
   test('chooses the users of a group in the advanced bulk actions', async ({ page, mockApi }) => {
     mockWrites(mockApi)
-      .on('GET', `${REST}/cti/users/groups/:id`, (request) => ({
-        json: (request.path.endsWith('/2') ? [12, 13] : [11, 12]).map((userId) => ({
-          user_id: userId,
-          name: 'group',
-        })),
-      }))
-      .on('GET', `${REST}/bulk/:exts`, {
-        json: {
-          displayname: null,
-          profile: 2,
-          callwaiting: false,
-          ringtime: '0',
-          callgroup: '1',
-          pickupgroup: '1',
-          noanswerdest: '',
-          busydest: '',
-          notreachabledest: '',
-          outboundcid: '',
-        },
-      })
-      .on('GET', `${REST}/destinations`, { json: {} })
+      .on('GET', `${REST_V2}/groups/:id/members`, (request) =>
+        v2({ user_ids: request.path.includes('/groups/2/') ? [12, 13] : [11, 12] }),
+      )
+      .on(
+        'GET',
+        `${REST_V2}/main-extensions/bulk-settings`,
+        v2({
+          settings: {
+            displayname: null,
+            profile: 2,
+            callwaiting: false,
+            ringtime: '0',
+            callgroup: '1',
+            pickupgroup: '1',
+            noanswerdest: '',
+            busydest: '',
+            notreachabledest: '',
+            outboundcid: '',
+          },
+        }),
+      )
+      .on('GET', `${REST_V2}/destinations`, v2({ destinations: {} }))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Advanced bulk actions' }).click()
@@ -1376,8 +1403,8 @@ test.describe('users', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Settings updated')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/bulk/300%2C301`).map((call) => call.body)).toEqual([
-      { ringtime: '25' },
+    expect(mockApi.callsTo('PATCH', BULK_SETTINGS).map((call) => call.body)).toEqual([
+      { extensions: ['300', '301'], settings: { ringtime: '25' } },
     ])
   })
 
@@ -1454,7 +1481,7 @@ test.describe('users', () => {
   })
 
   test('shows only the errors and Close when no row can be imported', async ({ page, mockApi }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1501,11 +1528,11 @@ test.describe('users', () => {
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
     await expect(dialog).toHaveCount(0)
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
   })
 
   test('imports users from a CSV with a preview of the errors', async ({ page, mockApi }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1577,7 +1604,7 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Import', exact: true }).click()
 
     await expect(page.getByText('Users imported')).toBeVisible(IMPORT_TIMEOUT)
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as { file: string }
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as { file: string }
     expect(Buffer.from(file.file, 'base64').toString()).toBe(
       '"k.lee","Kevin Lee","310","","","","","Sales|Marketing","Base"\r\n',
     )
@@ -1587,17 +1614,17 @@ test.describe('users', () => {
     page,
     mockApi,
   }) => {
-    csvImportMock(mockApi, {
-      status: 500,
-      json: {
-        status:
+    csvImportMock(
+      mockApi,
+      csvImportStatus('failed', 50, {
+        error:
           'Something went wrong: \nError adding main extension 311 to user n.ray: busy at CSV line 2\n',
         problems: [
           { code: 'extension_failed', line: 2, username: 'n.ray', extension: '311' },
           { code: 'group_name_invalid', line: 1, username: 'k.lee', group: 'Sales, North' },
         ],
-      },
-    })
+      }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1636,7 +1663,7 @@ test.describe('users', () => {
     page,
     mockApi,
   }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1671,7 +1698,7 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Import', exact: true }).click()
 
     await expect(page.getByText('Users imported')).toBeVisible(IMPORT_TIMEOUT)
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as { file: string }
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as { file: string }
     expect(Buffer.from(file.file, 'base64').toString()).toBe(
       '"k.lee","Kevin Lee","310"\r\n"p.hill","Zoë ""Q"" O\'Brien R&D #2","313"\r\n',
     )
@@ -1683,26 +1710,24 @@ test.describe('users', () => {
   }) => {
     let imported = false
     const kevin = { ...RAW_USERS[2], id: '14', username: 'k.lee', displayname: 'Kevin Lee' }
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     mockApi
-      .on('POST', `${REST}/csv/csvimport`, () => {
+      .on('POST', `${REST_V2}/users/imports`, () => {
         imported = true
-        return { status: 200 }
+        return v2({ id: CSV_IMPORT_ID }, 202)
       })
-      .on('GET', `${REST}/users/:all`, () => ({
-        json: imported ? [...RAW_USERS, kevin] : RAW_USERS,
-      }))
-      .on('GET', `${REST}/cti/groups`, () => ({
-        json: imported ? [...GROUPS, { id: 4, name: 'Marketing' }] : GROUPS,
-      }))
-      .on('GET', `${REST}/cti/users/groups/:id`, (request) => {
-        const id = request.path.split('/').pop() ?? ''
+      .on('GET', `${REST_V2}/users`, () =>
+        usersResponse(imported ? [...RAW_USERS, kevin] : RAW_USERS),
+      )
+      .on('GET', `${REST_V2}/groups`, () =>
+        v2({ groups: imported ? [...GROUPS, { id: 4, name: 'Marketing' }] : GROUPS }),
+      )
+      .on('GET', `${REST_V2}/groups/:id/members`, (request) => {
+        const id = request.path.split('/').at(-2) ?? ''
         const members = imported
           ? { ...GROUP_MEMBERS, '1': [...GROUP_MEMBERS['1'], 14], '4': [14] }
           : GROUP_MEMBERS
-        return {
-          json: (members[id] ?? []).map((userId) => ({ user_id: userId, name: 'group' })),
-        }
+        return v2({ user_ids: members[id] ?? [] })
       })
     await page.goto('./users/users')
     await expect(page.getByTestId('user-a.miller')).toContainText('Sales')
@@ -1746,7 +1771,7 @@ test.describe('users', () => {
       }
     })
     mockWrites(mockApi)
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1777,16 +1802,17 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Import', exact: true }).click()
 
     await expect(page.getByText('Users imported')).toBeVisible(IMPORT_TIMEOUT)
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as { file: string }
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as { file: string }
     expect(Buffer.from(file.file, 'base64').toString()).toBe(
       '"a.miller","Anna Miller","","","3331234567","","","Sales|Marketing","Standard",""\r\n',
     )
-    expect(mockApi.callsTo('POST', `${REST}/voicemails`)[0].body).toEqual({
-      extension: '300',
-      state: 'no',
-    })
-    expect(mockApi.callsTo('DELETE', `${REST}/webrtc/300`)).toHaveLength(1)
-    expect(mockApi.callsTo('POST', `${REST}/nethlink`)[0].body).toEqual({ extension: '300' })
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/main-extensions/300/voicemail`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/main-extensions/300/devices/webrtc`)).toHaveLength(
+      1,
+    )
+    expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/300/devices/nethlink`)).toHaveLength(
+      1,
+    )
     expect(warnings.filter((text) => /FocusTrap|intlify/.test(text))).toEqual([])
   })
 
@@ -1826,7 +1852,7 @@ test.describe('users', () => {
     page,
     mockApi,
   }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1857,7 +1883,7 @@ test.describe('users', () => {
     await modal.getByRole('button', { name: 'Import', exact: true }).click()
 
     await expect(page.getByText('Users imported')).toBeVisible(IMPORT_TIMEOUT)
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as {
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as {
       file: string
       rfc4180: boolean
     }
@@ -1869,8 +1895,8 @@ test.describe('users', () => {
 
   test('blocks the import until every detail of the users is loaded', async ({ page, mockApi }) => {
     let mobilesLoaded = false
-    mockApi.on('GET', `${REST}/mobiles`, () =>
-      mobilesLoaded ? { json: [] } : { status: 500, json: { error: 'boom' } },
+    mockApi.on('GET', `${REST_V2}/users/mobiles`, () =>
+      mobilesLoaded ? v2({ mobiles: [] }) : { status: 500, json: { error: 'boom' } },
     )
     await page.goto('./users/users')
     await expect(page.getByTestId('users-directory-warning')).toBeVisible()
@@ -1902,19 +1928,23 @@ test.describe('users', () => {
 
     await expect(warning).toBeHidden()
     await expect(modal.getByRole('button', { name: 'Import', exact: true })).toBeEnabled()
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
   })
 
   test('recognizes existing users whatever the case of their username', async ({
     page,
     mockApi,
   }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
-    mockApi.on('GET', `${REST}/users/:all`, {
-      json: RAW_USERS.map((user) =>
-        user.username === 'a.miller' ? { ...user, username: 'A.Miller' } : user,
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
+    mockApi.on(
+      'GET',
+      `${REST_V2}/users`,
+      usersResponse(
+        RAW_USERS.map((user) =>
+          user.username === 'a.miller' ? { ...user, username: 'A.Miller' } : user,
+        ),
       ),
-    })
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Import users from CSV' }).click()
@@ -1938,21 +1968,18 @@ test.describe('users', () => {
   test('shows the users of a group created in the groups tab', async ({ page, mockApi }) => {
     let created = false
     mockApi
-      .on('POST', `${REST}/cti/groups`, () => {
+      .on('POST', `${REST_V2}/groups`, () => {
         created = true
-        return { json: '4' }
+        return v2({ id: 4 }, 201)
       })
-      .on('POST', `${REST}/cti/groups/users/:id`, { status: 200 })
-      .on('GET', `${REST}/cti/groups/users/:id`, { json: [1] })
-      .on('GET', `${REST}/cti/groups`, () => ({
-        json: created ? [...GROUPS, { id: 4, name: 'Marketing' }] : GROUPS,
-      }))
-      .on('GET', `${REST}/cti/users/groups/:id`, (request) => {
-        const id = request.path.split('/').pop() ?? ''
+      .on('PUT', `${REST_V2}/groups/:id/members`, (request) => v2(request.body))
+      .on('GET', `${REST_V2}/groups`, () =>
+        v2({ groups: created ? [...GROUPS, { id: 4, name: 'Marketing' }] : GROUPS }),
+      )
+      .on('GET', `${REST_V2}/groups/:id/members`, (request) => {
+        const id = request.path.split('/').at(-2) ?? ''
         const members = created ? { ...GROUP_MEMBERS, '4': [11] } : GROUP_MEMBERS
-        return {
-          json: (members[id] ?? []).map((userId) => ({ user_id: userId, name: 'group' })),
-        }
+        return v2({ user_ids: members[id] ?? [] })
       })
     await page.goto('./users/users')
     await expect(page.getByTestId('user-a.miller')).toContainText('Sales')
@@ -1976,11 +2003,17 @@ test.describe('users', () => {
   })
 
   test('exports the users without passwords', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/csv/csvexport`, {
-      json: Buffer.from(
-        '"a.miller","Anna Miller","300","secret","","TRUE","TRUE","Sales","Standard"\r\n',
-      ).toString('base64'),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/users/export`,
+      v2({
+        filename: 'users.csv',
+        content_type: 'text/csv',
+        content: Buffer.from(
+          '"a.miller","Anna Miller","300","secret","","TRUE","TRUE","Sales","Standard"\r\n',
+        ).toString('base64'),
+      }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
     const download = page.waitForEvent('download')
@@ -2009,26 +2042,24 @@ const mockAccountWrites = (mockApi: MockApi) => {
   let orphans: unknown[] = []
 
   mockApi
-    .on('GET', `${REST}/users/domain/accounts`, () => ({ json: accounts }))
-    .on('GET', `${REST}/users/:all`, () => ({ json: users }))
-    .on('GET', `${REST}/mainextensions/orphans`, () => ({ json: orphans }))
-    .on('PUT', `${REST}/users/:username/account/password`, { status: 204 })
-    .on('PATCH', `${REST}/users/:username/account`, (request) => {
+    .on('GET', `${REST_V2}/user-domain/accounts`, () => v2({ accounts: accounts }))
+    .on('GET', `${REST_V2}/users`, () => usersResponse(users))
+    .on('GET', `${REST_V2}/main-extensions/orphans`, () => v2({ orphans: orphans }))
+    .on('PUT', `${REST_V2}/users/:username/account/password`, { status: 204 })
+    .on('PATCH', `${REST_V2}/users/:username/account`, (request) => {
       const username = request.path.split('/').at(-2)
       const changes = request.body as Record<string, unknown>
       accounts = accounts.map((account) =>
         account.username === username ? { ...account, ...changes } : account,
       )
-      return {
-        json: { synchronized: 'display_name' in changes || 'mail' in changes ? true : null },
-      }
+      return v2({ synchronized: 'display_name' in changes || 'mail' in changes ? true : null })
     })
-    .on('DELETE', `${REST}/users/:username/account`, (request) => {
+    .on('DELETE', `${REST_V2}/users/:username/account`, (request) => {
       const username = request.path.split('/').at(-2)
       accounts = accounts.filter((account) => account.username !== username)
       users = users.filter((user) => user.username !== username)
       orphans = orphans.filter((orphan) => (orphan as { username: string }).username !== username)
-      return { json: { synchronized: true, cleaned: true } }
+      return v2({ synchronized: true, cleaned: true })
     })
   return mockApi
 }
@@ -2076,7 +2107,7 @@ test.describe('user accounts', () => {
     await drawer.getByLabel('Confirm password').fill('Invented-Pass2!')
     await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(drawer.getByText('The passwords do not match')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/users/:username/account/password`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/account/password`)).toHaveLength(0)
 
     await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
     await drawer.getByRole('button', { name: 'Change', exact: true }).click()
@@ -2084,21 +2115,18 @@ test.describe('user accounts', () => {
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('Password updated')).toBeVisible()
     await expect(toasts.getByText('The password of user a.miller has been updated.')).toBeVisible()
-    expect(mockApi.callsTo('PUT', `${REST}/users/a.miller/account/password`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/a.miller/account/password`)[0].body).toEqual({
       password: 'Invented-Pass1!',
     })
   })
 
   test('shows why the account provider refused a password', async ({ page, mockApi }) => {
     const replies = [
-      {
-        status: 422,
-        json: { code: 'password_history', message: 'The password was used recently' },
-      },
-      { status: 422, json: { code: 'password_rejected', message: 'rejected' } },
+      v2Error(422, 'password_history'),
+      v2Error(422, 'password_rejected'),
       { status: 500, json: { message: 'samba-tool failed: invented internal detail' } },
     ]
-    mockApi.on('PUT', `${REST}/users/:username/account/password`, () => replies.shift()!)
+    mockApi.on('PUT', `${REST_V2}/users/:username/account/password`, () => replies.shift()!)
     await page.goto('./users/users')
     await openRowMenu(page, 'c.davis')
     await page.getByRole('menuitem', { name: 'Change password' }).click()
@@ -2148,9 +2176,9 @@ test.describe('user accounts', () => {
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('User updated')).toBeVisible()
     await expect(toasts.getByText('User Christopher Davis has been updated.')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/c.davis/account`).map((c) => c.body)).toEqual([
-      { locked: true },
-    ])
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/c.davis/account`).map((c) => c.body)).toEqual(
+      [{ locked: true }],
+    )
     for (const write of ['/mainextensions', '/voicemails', '/mobiles', '/webrtc', '/nethlink']) {
       expect(mockApi.callsTo('POST', `${REST}${write}`)).toHaveLength(0)
     }
@@ -2168,17 +2196,21 @@ test.describe('user accounts', () => {
     await drawer.getByTestId('user-status-toggle').getByText('Disabled').click()
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(row.getByTestId('disabled-badge-c.davis')).toHaveCount(0)
-    expect(mockApi.callsTo('PATCH', `${REST}/users/c.davis/account`).at(-1)?.body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/c.davis/account`).at(-1)?.body).toEqual({
       locked: false,
     })
   })
 
   test('filters the users by status as the first filter', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/users/domain/accounts`, {
-      json: ACCOUNTS.map((account) =>
-        account.username === 'c.davis' ? { ...account, locked: true } : account,
-      ),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/user-domain/accounts`,
+      v2({
+        accounts: ACCOUNTS.map((account) =>
+          account.username === 'c.davis' ? { ...account, locked: true } : account,
+        ),
+      }),
+    )
     await page.goto('./users/users')
     const rows = page.locator('[data-testid^="user-"]')
     await expect(page.getByTestId('disabled-badge-c.davis')).toBeVisible()
@@ -2231,7 +2263,7 @@ test.describe('user accounts', () => {
     await expect(drawer.getByText('Enter a first name')).toBeVisible()
     await expect(drawer.getByText('Enter a valid email address')).toBeVisible()
     await expect(name).toBeFocused()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/:username/account`)).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/:username/account`)).toHaveLength(0)
 
     await name.fill('Anna Maria')
     await surname.fill('White')
@@ -2239,7 +2271,7 @@ test.describe('user accounts', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByTestId('toast-notifications').getByText('User updated')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/a.miller/account`)[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/a.miller/account`)[0].body).toEqual({
       display_name: 'Anna Maria White',
       mail: 'anna.white@example.org',
     })
@@ -2266,12 +2298,12 @@ test.describe('user accounts', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText(message)).toHaveCount(1)
     await expect(surname).toBeFocused()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/:username/account`)).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/:username/account`)).toHaveLength(0)
 
     await surname.fill('Müller-Ça')
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByTestId('toast-notifications').getByText('User updated')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/a.miller/account`)[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/a.miller/account`)[0].body).toEqual({
       display_name: 'Anna Maria Müller-Ça',
     })
   })
@@ -2293,14 +2325,14 @@ test.describe('user accounts', () => {
       drawer.getByText('First and last name can be at most 50 characters long in total'),
     ).toBeVisible()
     await expect(name).toBeFocused()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/:username/account`)).toHaveLength(0)
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/:username/account`)).toHaveLength(0)
 
     await name.fill('Anna Maria')
     await drawer.getByRole('button', { name: 'Save' }).click()
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('User updated')).toBeVisible()
     await expect(toasts.getByText('Anna Maria Johnson-Whitfield')).toBeVisible()
-    expect(mockApi.callsTo('PATCH', `${REST}/users/a.miller/account`)[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/a.miller/account`)[0].body).toEqual({
       display_name: 'Anna Maria Johnson-Whitfield',
     })
   })
@@ -2309,13 +2341,7 @@ test.describe('user accounts', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('PATCH', `${REST}/users/:username/account`, {
-      status: 422,
-      json: {
-        code: 'invalid_display_name',
-        message: 'The display name contains control characters',
-      },
-    })
+    mockApi.on('PATCH', `${REST_V2}/users/:username/account`, v2Error(422, 'invalid_display_name'))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
@@ -2333,10 +2359,7 @@ test.describe('user accounts', () => {
   })
 
   test('reports a refused email and keeps the drawer open', async ({ page, mockApi }) => {
-    mockApi.on('PATCH', `${REST}/users/:username/account`, {
-      status: 422,
-      json: { code: 'invalid_mail', message: 'Invalid email address' },
-    })
+    mockApi.on('PATCH', `${REST_V2}/users/:username/account`, v2Error(422, 'invalid_mail'))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
@@ -2348,7 +2371,7 @@ test.describe('user accounts', () => {
     await expect(drawer.getByTestId('user-save-error')).toContainText(
       'Cannot save name, email and status',
     )
-    expect(mockApi.callsTo('GET', `${REST}/users/domain/accounts`).length).toBeGreaterThan(1)
+    expect(mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`).length).toBeGreaterThan(1)
   })
 
   test('creates a user with an email address', async ({ page, mockApi }) => {
@@ -2362,13 +2385,13 @@ test.describe('user accounts', () => {
     }
     let imported = false
     mockWrites(mockApi)
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
-    mockApi.on('GET', `${REST}/users/:all`, () => ({
-      json: imported ? [...RAW_USERS, created] : RAW_USERS,
-    }))
-    mockApi.on('POST', `${REST}/csv/csvimport`, () => {
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
+    mockApi.on('GET', `${REST_V2}/users`, () =>
+      usersResponse(imported ? [...RAW_USERS, created] : RAW_USERS),
+    )
+    mockApi.on('POST', `${REST_V2}/users/imports`, () => {
       imported = true
-      return { status: 200 }
+      return v2({ id: CSV_IMPORT_ID }, 202)
     })
 
     await page.goto('./users/users')
@@ -2383,11 +2406,11 @@ test.describe('user accounts', () => {
     await drawer.getByRole('button', { name: 'Create' }).click()
 
     await expect(page.getByText('User created')).toBeVisible(IMPORT_TIMEOUT)
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as { file: string }
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as { file: string }
     expect(Buffer.from(file.file, 'base64').toString()).toBe(
       '"e.johnson","Emma Johnson","","Secret,123"\r\n',
     )
-    expect(mockApi.callsTo('PATCH', `${REST}/users/e.johnson/account`)[0].body).toEqual({
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/users/e.johnson/account`)[0].body).toEqual({
       mail: 'emma.johnson@example.org',
     })
   })
@@ -2423,14 +2446,14 @@ test.describe('user accounts', () => {
     await confirmation.fill('Anna Miller')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(modal.getByText("Enter 'a.miller' to confirm")).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${REST}/users/a.miller/account`)).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/users/a.miller/account`)).toHaveLength(0)
     await confirmation.fill(' a.miller ')
     await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('User deleted')).toBeVisible()
     await expect(toasts.getByText('User Anna Miller has been deleted.')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${REST}/users/a.miller/account`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/users/a.miller/account`)).toHaveLength(1)
     await expect(page.getByTestId('user-a.miller')).toHaveCount(0)
     await expect(toasts.getByText('Cannot delete all the user data')).toHaveCount(0)
     await expect(page.getByTestId('orphan-extensions-warning')).toHaveCount(0)
@@ -2449,10 +2472,8 @@ test.describe('user accounts', () => {
     mockApi,
   }) => {
     let failing = true
-    mockApi.on('DELETE', `${REST}/users/:username/account`, () =>
-      failing
-        ? { status: 502, json: { code: 'provider_error', message: 'internal' } }
-        : { json: { synchronized: false, cleaned: true } },
+    mockApi.on('DELETE', `${REST_V2}/users/:username/account`, () =>
+      failing ? v2Error(502, 'provider_error') : v2({ synchronized: false, cleaned: true }),
     )
     await page.goto('./users/users')
     await openRowMenu(page, 'd.jones')
@@ -2480,9 +2501,11 @@ test.describe('user accounts', () => {
   })
 
   test('warns when the data of a deleted user could not be deleted', async ({ page, mockApi }) => {
-    mockApi.on('DELETE', `${REST}/users/:username/account`, {
-      json: { synchronized: false, cleaned: false },
-    })
+    mockApi.on(
+      'DELETE',
+      `${REST_V2}/users/:username/account`,
+      v2({ synchronized: false, cleaned: false }),
+    )
     await page.goto('./users/users')
     await openRowMenu(page, 'a.miller')
     await page.getByRole('menuitem', { name: 'Delete' }).click()
@@ -2509,9 +2532,9 @@ test.describe('user accounts', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('PATCH', `${REST}/users/:username/account`, (request) => ({
-      json: { synchronized: 'locked' in (request.body as object) ? null : false },
-    }))
+    mockApi.on('PATCH', `${REST_V2}/users/:username/account`, (request) =>
+      v2({ synchronized: 'locked' in (request.body as object) ? null : false }),
+    )
     await page.goto('./users/users')
     const toasts = page.getByTestId('toast-notifications')
     const warning = toasts.getByText(
@@ -2535,25 +2558,25 @@ test.describe('user accounts', () => {
   })
 
   test.describe('account removed from the account provider', () => {
-    const missing = { status: 404, json: { code: 'user_not_found', message: 'internal' } }
+    const missing = v2Error(404, 'user_not_found')
     const description =
       'User a.miller no longer exists in the account provider. To update the list of users, choose Synchronize users.'
 
     const expectRefreshed = async (mockApi: MockApi, before: number) => {
       await expect
-        .poll(() => mockApi.callsTo('GET', `${REST}/users/:all`).length)
+        .poll(() => mockApi.callsTo('GET', `${REST_V2}/users`).length)
         .toBeGreaterThan(before)
     }
 
     test('closes the password drawer and refreshes the users', async ({ page, mockApi }) => {
-      mockApi.on('PUT', `${REST}/users/:username/account/password`, missing)
+      mockApi.on('PUT', `${REST_V2}/users/:username/account/password`, missing)
       await page.goto('./users/users')
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Change password' }).click()
       const drawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
       await drawer.getByLabel('New password').fill('Invented-Pass1!')
       await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
-      const before = mockApi.callsTo('GET', `${REST}/users/:all`).length
+      const before = mockApi.callsTo('GET', `${REST_V2}/users`).length
       await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
       await expect(drawer).toBeHidden()
@@ -2565,12 +2588,12 @@ test.describe('user accounts', () => {
     })
 
     test('closes the edit drawer and refreshes the users', async ({ page, mockApi }) => {
-      mockApi.on('PATCH', `${REST}/users/:username/account`, missing)
+      mockApi.on('PATCH', `${REST_V2}/users/:username/account`, missing)
       await page.goto('./users/users')
       await page.getByRole('button', { name: 'Edit a.miller' }).click()
       const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
       await drawer.getByRole('textbox', { name: 'Last name' }).fill('White')
-      const before = mockApi.callsTo('GET', `${REST}/users/:all`).length
+      const before = mockApi.callsTo('GET', `${REST_V2}/users`).length
       await drawer.getByRole('button', { name: 'Save' }).click()
 
       await expect(drawer).toBeHidden()
@@ -2584,12 +2607,12 @@ test.describe('user accounts', () => {
     })
 
     test('closes the delete modal and refreshes the users', async ({ page, mockApi }) => {
-      mockApi.on('DELETE', `${REST}/users/:username/account`, missing)
+      mockApi.on('DELETE', `${REST_V2}/users/:username/account`, missing)
       await page.goto('./users/users')
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Delete' }).click()
       const modal = page.getByRole('dialog', { name: 'Delete user' })
-      const before = mockApi.callsTo('GET', `${REST}/users/:all`).length
+      const before = mockApi.callsTo('GET', `${REST_V2}/users`).length
       await modal.getByTestId('delete-confirmation-input').fill('a.miller')
       await modal.getByRole('button', { name: 'Delete', exact: true }).click()
 
@@ -2695,7 +2718,7 @@ test.describe('user accounts', () => {
   })
 
   test('limits the username and the full name of a new user', async ({ page, mockApi }) => {
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Create user' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Create user' })
@@ -2719,20 +2742,20 @@ test.describe('user accounts', () => {
       drawer.getByText('First and last name can be at most 50 characters long in total'),
     ).toBeVisible()
     await expect(name).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
   })
 
   test('explains a value too long for the PBX instead of the database error', async ({
     page,
     mockApi,
   }) => {
-    csvImportMock(mockApi, {
-      status: 500,
-      json: {
-        status:
+    csvImportMock(
+      mockApi,
+      csvImportStatus('failed', 50, {
+        error:
           "Error adding main extension 305 to user e.johnson: Unable to insert into users: SQLSTATE[22001]: String data, right truncated: 1406 Data too long for column 'name' at row 1\n",
-      },
-    })
+      }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Create user' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Create user' })
@@ -2754,8 +2777,8 @@ test.describe('user accounts', () => {
 
   test('keeps the users on screen when a refresh fails', async ({ page, mockApi }) => {
     let failing = false
-    mockApi.on('GET', `${REST}/users/:all`, () =>
-      failing ? { status: 500, json: { error: 'boom' } } : { json: RAW_USERS },
+    mockApi.on('GET', `${REST_V2}/users`, () =>
+      failing ? { status: 500, json: { error: 'boom' } } : usersResponse(RAW_USERS),
     )
     await page.goto('./users/users')
     await expect(page.getByTestId('user-a.miller')).toBeVisible()
@@ -2778,9 +2801,9 @@ test.describe('user accounts', () => {
     const accountsReleased = new Promise<void>((resolve) => {
       releaseAccounts = resolve
     })
-    mockApi.on('GET', `${REST}/users/domain/accounts`, async () => {
+    mockApi.on('GET', `${REST_V2}/user-domain/accounts`, async () => {
       await accountsReleased
-      return { json: ACCOUNTS }
+      return v2({ accounts: ACCOUNTS })
     })
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
@@ -2814,11 +2837,11 @@ test.describe('user accounts', () => {
       releaseDomain = resolve
     })
     mockApi
-      .on('GET', `${REST}/users/domain`, async () => {
+      .on('GET', `${REST_V2}/user-domain`, async () => {
         await domainReleased
-        return { json: { manageable: true, reason: null } }
+        return v2({ manageable: true, reason: null })
       })
-      .on('GET', `${REST}/users/domain/accounts`, () => new Promise(() => undefined))
+      .on('GET', `${REST_V2}/user-domain/accounts`, () => new Promise(() => undefined))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Create user' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Create user' })
@@ -2856,9 +2879,11 @@ test.describe('user accounts', () => {
   })
 
   test('reloads the physical phones after reassigning an extension', async ({ page, mockApi }) => {
-    mockApi.on('POST', `${REST}/mainextensions/:ext/reassign`, {
-      json: { key_labels_updated: 0, key_labels_incomplete: false },
-    })
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/main-extensions/:ext/owner`,
+      v2({ key_labels_updated: 0, key_labels_incomplete: false }),
+    )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit user a.miller' })
@@ -2906,8 +2931,8 @@ test.describe('user accounts', () => {
 
   test('locks the account actions until the accounts are loaded', async ({ page, mockApi }) => {
     let accountsLoaded = false
-    mockApi.on('GET', `${REST}/users/domain/accounts`, () =>
-      accountsLoaded ? { json: ACCOUNTS } : { status: 500, json: { error: 'boom' } },
+    mockApi.on('GET', `${REST_V2}/user-domain/accounts`, () =>
+      accountsLoaded ? v2({ accounts: ACCOUNTS }) : { status: 500, json: { error: 'boom' } },
     )
     await page.goto('./users/users')
 
@@ -2969,12 +2994,12 @@ test.describe('user accounts', () => {
       await modal.getByRole('button', { name: 'Delete', exact: true }).click()
       await expect(page.getByTestId('user-a.miller')).toHaveCount(0)
 
-      expect(mockApi.callsTo('PUT', `${REST}/users/a.miller/account/password`)).toHaveLength(1)
-      expect(mockApi.callsTo('PATCH', `${REST}/users/c.davis/account`)[0].body).toEqual({
+      expect(mockApi.callsTo('PUT', `${REST_V2}/users/a.miller/account/password`)).toHaveLength(1)
+      expect(mockApi.callsTo('PATCH', `${REST_V2}/users/c.davis/account`)[0].body).toEqual({
         display_name: 'Christopher Brown',
         locked: true,
       })
-      expect(mockApi.callsTo('DELETE', `${REST}/users/a.miller/account`)).toHaveLength(1)
+      expect(mockApi.callsTo('DELETE', `${REST_V2}/users/a.miller/account`)).toHaveLength(1)
     })
 
     test('assigns a phone without reading the admin password of the phones', async ({
@@ -3010,19 +3035,25 @@ test.describe('user accounts', () => {
       page,
       mockApi,
     }) => {
-      mockApi.on('GET', `${REST}/users/domain/accounts`, {
-        json: [
-          ...ACCOUNTS.map((account) =>
-            account.username === 'd.jones' ? { ...account, domain_admin: true } : account,
-          ),
-        ],
-      })
-      mockApi.on('GET', `${REST}/users/:all`, {
-        json: [
+      mockApi.on(
+        'GET',
+        `${REST_V2}/user-domain/accounts`,
+        v2({
+          accounts: [
+            ...ACCOUNTS.map((account) =>
+              account.username === 'd.jones' ? { ...account, domain_admin: true } : account,
+            ),
+          ],
+        }),
+      )
+      mockApi.on(
+        'GET',
+        `${REST_V2}/users`,
+        usersResponse([
           ...RAW_USERS,
           { ...RAW_USERS[2], id: '15', username: 'helpdesk', displayname: 'Help Desk' },
-        ],
-      })
+        ]),
+      )
       await page.goto('./users/users')
 
       for (const [username, reason] of [
@@ -3063,14 +3094,18 @@ test.describe('user accounts', () => {
     })
 
     test('cannot act on any administrator of the PBX', async ({ page, mockApi }) => {
-      mockApi.on('GET', `${REST}/users/domain/accounts`, {
-        json: ACCOUNTS.map((account) => ({
-          ...account,
-          admin_access: ({ 'a.miller': 'sections', 'c.davis': 'superadmin' } as const)[
-            account.username as 'a.miller' | 'c.davis'
-          ],
-        })),
-      })
+      mockApi.on(
+        'GET',
+        `${REST_V2}/user-domain/accounts`,
+        v2({
+          accounts: ACCOUNTS.map((account) => ({
+            ...account,
+            admin_access: ({ 'a.miller': 'sections', 'c.davis': 'superadmin' } as const)[
+              account.username as 'a.miller' | 'c.davis'
+            ],
+          })),
+        }),
+      )
       await page.goto('./users/users')
 
       for (const [username, reason] of [
@@ -3115,12 +3150,16 @@ test.describe('user accounts', () => {
     })
 
     test('cannot act on a full access administrator', async ({ page, mockApi }) => {
-      mockApi.on('GET', `${REST}/users/domain/accounts`, {
-        json: ACCOUNTS.map((account) => ({
-          ...account,
-          admin_access: account.username === 'a.miller' ? 'full_access' : null,
-        })),
-      })
+      mockApi.on(
+        'GET',
+        `${REST_V2}/user-domain/accounts`,
+        v2({
+          accounts: ACCOUNTS.map((account) => ({
+            ...account,
+            admin_access: account.username === 'a.miller' ? 'full_access' : null,
+          })),
+        }),
+      )
       await page.goto('./users/users')
 
       await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
@@ -3136,9 +3175,16 @@ test.describe('user accounts', () => {
       page,
       mockApi,
     }) => {
-      mockApi.on('GET', `${REST}/users/domain/accounts`, {
-        json: ACCOUNTS.map((account) => ({ ...account, member: account.username !== 'a.miller' })),
-      })
+      mockApi.on(
+        'GET',
+        `${REST_V2}/user-domain/accounts`,
+        v2({
+          accounts: ACCOUNTS.map((account) => ({
+            ...account,
+            member: account.username !== 'a.miller',
+          })),
+        }),
+      )
       await page.goto('./users/users')
       await openRowMenu(page, 'a.miller')
       await expect(page.getByTestId('account-restriction-a.miller')).toHaveText(
@@ -3152,10 +3198,11 @@ test.describe('user accounts', () => {
     })
 
     test('shows why the server refused to change an administrator', async ({ page, mockApi }) => {
-      mockApi.on('PUT', `${REST}/users/:username/account/password`, {
-        status: 403,
-        json: { code: 'nethvoice_admin', message: 'Only a superadmin can change this account' },
-      })
+      mockApi.on(
+        'PUT',
+        `${REST_V2}/users/:username/account/password`,
+        v2Error(403, 'nethvoice_admin'),
+      )
       await page.goto('./users/users')
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Change password' }).click()
@@ -3171,14 +3218,22 @@ test.describe('user accounts', () => {
   })
 
   test('shows the administrators of the PBX with a badge', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/users/domain/accounts`, {
-      json: ACCOUNTS.map((account) => ({
-        ...account,
-        admin_access: (
-          { 'a.miller': 'sections', 'c.davis': 'superadmin', 'd.jones': 'other_instance' } as const
-        )[account.username as 'a.miller' | 'c.davis' | 'd.jones'],
-      })),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/user-domain/accounts`,
+      v2({
+        accounts: ACCOUNTS.map((account) => ({
+          ...account,
+          admin_access: (
+            {
+              'a.miller': 'sections',
+              'c.davis': 'superadmin',
+              'd.jones': 'other_instance',
+            } as const
+          )[account.username as 'a.miller' | 'c.davis' | 'd.jones'],
+        })),
+      }),
+    )
     await page.goto('./users/users')
 
     await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Limited access')
@@ -3187,9 +3242,11 @@ test.describe('user accounts', () => {
   })
 
   test('a superadmin cannot act on domain administrators', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/users/domain/accounts`, {
-      json: ACCOUNTS.map((account) => ({ ...account, domain_admin: true })),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/user-domain/accounts`,
+      v2({ accounts: ACCOUNTS.map((account) => ({ ...account, domain_admin: true })) }),
+    )
     await page.goto('./users/users')
     await openRowMenu(page, 'd.jones')
     await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled()
@@ -3202,14 +3259,18 @@ test.describe('user accounts', () => {
     page,
     mockApi,
   }) => {
-    mockApi.on('GET', `${REST}/users/domain/accounts`, {
-      json: ACCOUNTS.map((account) => ({
-        ...account,
-        admin_access: ({ 'c.davis': 'superadmin', 'd.jones': 'other_instance' } as const)[
-          account.username as 'c.davis' | 'd.jones'
-        ],
-      })),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/user-domain/accounts`,
+      v2({
+        accounts: ACCOUNTS.map((account) => ({
+          ...account,
+          admin_access: ({ 'c.davis': 'superadmin', 'd.jones': 'other_instance' } as const)[
+            account.username as 'c.davis' | 'd.jones'
+          ],
+        })),
+      }),
+    )
     await page.goto('./users/users')
 
     for (const username of ['c.davis', 'd.jones']) {
@@ -3229,9 +3290,11 @@ test.describe('user accounts', () => {
   })
 
   test('a superadmin can act on full access administrators', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/users/domain/accounts`, {
-      json: ACCOUNTS.map((account) => ({ ...account, admin_access: 'full_access' })),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/user-domain/accounts`,
+      v2({ accounts: ACCOUNTS.map((account) => ({ ...account, admin_access: 'full_access' })) }),
+    )
     await page.goto('./users/users')
     await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
     await openRowMenu(page, 'a.miller')
@@ -3241,9 +3304,11 @@ test.describe('user accounts', () => {
   })
 
   test('a superadmin can act on section administrators', async ({ page, mockApi }) => {
-    mockApi.on('GET', `${REST}/users/domain/accounts`, {
-      json: ACCOUNTS.map((account) => ({ ...account, admin_access: 'sections' })),
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/user-domain/accounts`,
+      v2({ accounts: ACCOUNTS.map((account) => ({ ...account, admin_access: 'sections' })) }),
+    )
     await page.goto('./users/users')
     await openRowMenu(page, 'a.miller')
     await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeEnabled()
@@ -3257,8 +3322,8 @@ test.describe('user accounts', () => {
     await page.goto('./users/users')
 
     await expect(page).not.toHaveURL(/\/users\/users$/)
-    expect(mockApi.callsTo('GET', `${REST}/users/domain`)).toHaveLength(0)
-    expect(mockApi.callsTo('GET', `${REST}/users/domain/accounts`)).toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/user-domain`)).toHaveLength(0)
+    expect(mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`)).toHaveLength(0)
   })
 
   test.describe('external account provider', () => {
@@ -3295,7 +3360,7 @@ test.describe('user accounts', () => {
         'Anna',
       )
       await drawer.getByRole('button', { name: 'Cancel' }).click()
-      expect(mockApi.callsTo('GET', `${REST}/users/domain/accounts`)).toHaveLength(0)
+      expect(mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`)).toHaveLength(0)
     })
 
     test('says up front that users are created in the account provider', async ({
@@ -3312,7 +3377,7 @@ test.describe('user accounts', () => {
       )
       await expect(drawer.getByRole('button', { name: 'Create', exact: true })).toBeDisabled()
       await expect(drawer.getByRole('textbox', { name: 'Username' })).toBeDisabled()
-      expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+      expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
     })
   })
 
@@ -3324,7 +3389,7 @@ test.describe('user accounts', () => {
       manageable: false,
       reason: 'unavailable',
     }
-    mockApi.on('GET', `${REST}/users/domain`, () => ({ json: domain }))
+    mockApi.on('GET', `${REST_V2}/user-domain`, () => v2(domain))
     await page.goto('./users/users')
     const notice = page.getByTestId('users-domain-notice')
     await expect(notice).toContainText('Cannot reach the account provider')
@@ -3354,15 +3419,15 @@ test.describe('assigning physical phones', () => {
     mockUsersApi(mockApi)
     mockUserPhonesApi(mockApi)
     mockWrites(mockApi)
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     let imported = false
     mockApi
-      .on('GET', `${REST}/users/:all`, () => ({
-        json: imported ? [...RAW_USERS, created] : RAW_USERS,
-      }))
-      .on('POST', `${REST}/csv/csvimport`, () => {
+      .on('GET', `${REST_V2}/users`, () =>
+        usersResponse(imported ? [...RAW_USERS, created] : RAW_USERS),
+      )
+      .on('POST', `${REST_V2}/users/imports`, () => {
         imported = true
-        return { status: 200 }
+        return v2({ id: CSV_IMPORT_ID }, 202)
       })
       .on('GET', `${TANCREDI}/phones`, {
         json: [
@@ -3417,7 +3482,7 @@ test.describe('assigning physical phones', () => {
     })
     expect(mockApi.callsTo('POST', `${REST}/extensions/91305/srtp/:value`)).toHaveLength(1)
     const order = mockApi.calls.map((call) => call.path)
-    expect(order.indexOf(`${REST}/webrtc`)).toBeLessThan(
+    expect(order.indexOf(`${REST_V2}/main-extensions/305/devices/webrtc`)).toBeLessThan(
       order.indexOf(`${REST}/physicalextensions`),
     )
   })
@@ -3444,7 +3509,7 @@ test.describe('assigning physical phones', () => {
         .callsTo('POST', `${REST}/physicalextensions`)
         .map((call) => (call.body as { mac: string }).mac),
     ).toEqual([FREE_PHONE_MAC, SECOND_FREE_MAC])
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(1)
     await expect(page.getByTestId('user-e.johnson')).toBeVisible()
   })
 

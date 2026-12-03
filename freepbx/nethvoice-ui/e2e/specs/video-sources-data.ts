@@ -1,7 +1,14 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { MockApi, MockRequest, MockResponse } from '../fixtures/mockApi'
+import {
+  REST_V2,
+  v2,
+  v2Users,
+  type MockApi,
+  type MockRequest,
+  type MockResponse,
+} from '../fixtures/mockApi'
 
 export const FRAME =
   '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAkAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDn/Jo8mr3k+1Hk+1evzHl8pR8mjyaveT7VNbps3e+KmVTlVyoU+Z2MvyaPJrWnXcgHvVfyfalCpzK450+V2KPk0eTV7yfajyfar5iOUveTWPf3dxBeyRJJhVxgbR6Cum8n2rm9Wsrl9TlaO2ldTtwyoSDwK45ydtDrpxV9Sr/aN3/z1/8AHR/hV/S7iW483zX3bcY4A9azvsF7/wA+k/8A37NaWkWtzH53mW8qZ243IRnrWTcmbJRQ/UppILdWjbaS4GcZ7Gsz+0bv/nr/AOOj/CtTVbaeS1UJBIx3g4VCexrJ+wXv/PpP/wB+zQnJbA1F7k1vfXMlzEjSZDOARtHr9K3PJrDs7G7W9gLWswUSKSTGcAZrqvJ9q1hJ9TKpFX0Lm0UbRRRUjDaKNooooANoo2iiigA2ijaKKKAP/9k='
@@ -759,9 +766,9 @@ export class VideoBackend {
       )
 
     mockApi
-      .on('GET', '/freepbx/rest/cti/profiles', { json: PROFILES })
+      .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
       .on('GET', '/freepbx/rest/physicalextensions', { json: EXTENSIONS })
-      .on('GET', '/freepbx/rest/users/:all', { json: USERS })
+      .on('GET', `${REST_V2}/users`, v2Users(USERS))
       .on('GET', '/freepbx/rest/cti/streaming', async () => {
         await this.pass('list')
         return {

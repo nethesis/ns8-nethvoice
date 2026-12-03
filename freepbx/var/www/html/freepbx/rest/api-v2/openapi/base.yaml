@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+openapi: 3.0.3
+info:
+  title: NethVoice REST API v2
+  license:
+    name: GPL-3.0
+    url: https://www.gnu.org/licenses/gpl-3.0.html
+  contact:
+    name: Nethesis
+    url: https://www.nethesis.it
+  version: 2.0.0
+  description: |
+    REST API of the NethVoice administration UI (`/nethvoice/`). Version 1 (`/freepbx/rest`) stays unchanged for the previous wizard; version 2 has resource names, uniform responses, errors and logs. The conventions are in `freepbx/var/www/html/freepbx/rest/api-v2/CONVENTIONS.md`.
+
+    ## Authentication
+    Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET`, a `write` key everything but `DELETE`.
+
+    ## Responses
+    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: `errors` lists the invalid fields of a validation error (422), `message` of each field is a code such as `required`, `invalid_format`, `too_long`, `already_exists`, `unknown_field`.
+
+    ## Permissions
+    Each route belongs to a section of the administration menu (`users`, `trunks`, `routes`, `phones`, `integrations`, `agents`, `dashboard`), to every administrator (`lookup`) or to the superadmin. Routes that are not declared answer 403 to everyone.
+servers:
+- url: https://{host}/freepbx/rest/v2
+  description: NethVoice REST API v2
+  variables:
+    host:
+      default: voice.nethserver.org
+      description: Your NethVoice server hostname
+security:
+- FreePBXAuth: []
+  FreePBXSecretKey: []
+- ApiKeyBearer: []
+tags: []
+paths: {}
+components:
+  securitySchemes:
+    FreePBXAuth:
+      type: apiKey
+      in: header
+      name: User
+      description: Administrator username of the session.
+    FreePBXSecretKey:
+      type: apiKey
+      in: header
+      name: Secretkey
+      description: 'Session key: SHA1 of (user + SHA1(password) + shared secret), or the key returned
+        by POST /freepbx/rest/signin.'
+    ApiKeyBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: nvk
+      description: 'Personal API key of an administrator: `Authorization: Bearer nvk_<public>.<secret>`.'
+  schemas:
+    ValidationError:
+      type: object
+      required:
+      - key
+      - message
+      properties:
+        key:
+          type: string
+          description: Name of the invalid field.
+        message:
+          type: string
+          description: 'Code of the problem: required, invalid_format, too_long, already_exists, unknown_field,
+            forbidden or a code of the route.'
+        value:
+          type: string
+          description: Rejected value, never for secrets.
+    ErrorData:
+      type: object
+      required:
+      - type
+      properties:
+        type:
+          type: string
+          description: 'Machine reason: validation_error, bad_request, unauthorized, forbidden, not_found,
+            conflict, locked, internal_error, bad_gateway, service_unavailable or a code of the route.'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+        details:
+          description: Additional machine-readable details.
+    ErrorEnvelope:
+      type: object
+      required:
+      - code
+      - message
+      - data
+      properties:
+        code:
+          type: integer
+          description: HTTP status.
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ErrorData'
+  responses:
+    BadRequest:
+      description: 'Malformed request: body that is not a JSON object, invalid path parameter.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Missing, wrong or expired credentials.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: The administrator lacks the section of the route, or the route is reserved.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: The resource conflicts with an existing one or with the current state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    PayloadTooLarge:
+      description: The request body is too large.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ValidationFailed:
+      description: Invalid fields, listed in data.errors.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Locked:
+      description: Another change is in progress, retry later.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServerError:
+      description: Unexpected error, logged on the server.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    BadGateway:
+      description: A service the PBX depends on answered with an error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServiceUnavailable:
+      description: A service the PBX depends on is not reachable.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'

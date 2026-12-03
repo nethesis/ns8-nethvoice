@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { getApiErrorType, isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { buildGroupFormSchema } from '@/lib/groups/groups'
 import type { UsersDirectory } from '@/lib/users/directory'
 import { isValidExtension } from '@/lib/users/extensions'
@@ -763,10 +763,6 @@ const padDatePart = (value: number): string => String(value).padStart(2, '0')
 export const buildExportFileName = (date: Date = new Date()): string =>
   `users-${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}.csv`
 
-const ProgressSchema = v.object({
-  result: v.nullable(v.pipe(v.union([v.number(), v.string()]), v.transform(Number))),
-})
-
 const ProblemSchema = v.object({
   code: v.string(),
   line: v.optional(v.number()),
@@ -776,44 +772,40 @@ const ProblemSchema = v.object({
   profile: v.optional(v.string()),
 })
 
-const StatusSchema = v.object({
-  status: v.string(),
+const ImportStatusSchema = v.object({
+  state: v.picklist(['running', 'completed', 'failed']),
+  progress: v.optional(v.fallback(v.number(), 0), 0),
+  error: v.optional(v.nullable(v.string()), null),
   problems: v.optional(v.fallback(v.array(ProblemSchema), []), []),
 })
 
 const StartedSchema = v.object({ id: v.pipe(v.string(), v.regex(/^[a-f0-9]{16}$/)) })
 
-const RefusalSchema = v.object({ code: v.string() })
-
-export type CsvImportFailure = {
-  status: string
+export type CsvImportStatus = {
+  state: 'running' | 'completed' | 'failed'
+  progress: number
+  error: string
   problems: CsvImportProblem[]
 }
 
-export const parseCsvImportProgress = (raw: unknown): number =>
-  v.parse(ProgressSchema, raw).result ?? 0
-
-export const getCsvImportFailure = (error: unknown): CsvImportFailure | null => {
-  if (!isApiError(error) || error.status !== 500) {
-    return null
+export const parseCsvImportStatus = (raw: unknown): CsvImportStatus => {
+  const status = v.parse(ImportStatusSchema, raw)
+  return {
+    state: status.state,
+    progress: status.state === 'completed' ? 100 : Math.min(99, Math.max(0, status.progress)),
+    error: (status.error ?? '').trim(),
+    problems: status.problems,
   }
-  const parsed = v.safeParse(StatusSchema, error.body)
-  return parsed.success
-    ? { status: parsed.output.status.trim(), problems: parsed.output.problems }
-    : null
 }
 
 export const isCsvImportNotRunning = (error: unknown): boolean =>
-  isApiError(error) && error.status === 422
+  isApiError(error) && error.status === 404
 
 const getCsvImportRefusal = (error: unknown): CsvImportErrorCode | null => {
   if (!isApiError(error)) {
     return null
   }
-  const parsed = v.safeParse(RefusalSchema, error.body)
-  const code = parsed.success ? parsed.output.code : null
-
-  if (error.status === 409 && code === 'import_running') {
+  if (error.status === 409 && getApiErrorType(error) === 'import_running') {
     return 'import_running'
   }
   if (error.status === 413) {
@@ -822,16 +814,15 @@ const getCsvImportRefusal = (error: unknown): CsvImportErrorCode | null => {
   return null
 }
 
-export const postCsvImport = async (csv: string): Promise<string | null> => {
+export const postCsvImport = async (csv: string): Promise<string> => {
   if (exceedsImportSizeLimit(csv)) {
     throw new CsvImportError('file_too_large')
   }
   try {
-    const { data } = await api.POST('/csv/csvimport', {
+    const result = await apiV2.POST('/users/imports', {
       body: { file: encodeBase64(csv), rfc4180: true },
     })
-    const started = v.safeParse(StartedSchema, data)
-    return started.success ? started.output.id : null
+    return v.parse(StartedSchema, unwrap(result)).id
   } catch (error) {
     const refusal = getCsvImportRefusal(error)
 
@@ -842,12 +833,8 @@ export const postCsvImport = async (csv: string): Promise<string | null> => {
   }
 }
 
-export const getCsvImportProgress = async (id: string | null = null): Promise<number> => {
-  const { data } = await api.GET('/csv/csvimport', {
-    params: { query: id === null ? {} : { id } },
-  })
-  return parseCsvImportProgress(data)
-}
+export const getCsvImportStatus = async (id: string): Promise<CsvImportStatus> =>
+  parseCsvImportStatus(unwrap(await apiV2.GET('/users/imports/{id}', { params: { path: { id } } })))
 
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => {
@@ -865,20 +852,11 @@ export const runCsvImport = async (
   for (;;) {
     await wait(pollInterval)
 
+    let status: CsvImportStatus
+
     try {
-      const progress = await getCsvImportProgress(id)
-      onProgress(progress)
-
-      if (progress >= 100) {
-        return
-      }
+      status = await getCsvImportStatus(id)
     } catch (error) {
-      const failure = getCsvImportFailure(error)
-
-      if (failure !== null) {
-        throw new CsvImportError('import_failed', failure.status, undefined, failure.problems)
-      }
-
       if (!isCsvImportNotRunning(error)) {
         throw error
       }
@@ -887,6 +865,16 @@ export const runCsvImport = async (
       if (startAttempts >= CSV_IMPORT_START_ATTEMPTS) {
         throw error
       }
+      continue
+    }
+
+    if (status.state === 'failed') {
+      throw new CsvImportError('import_failed', status.error, undefined, status.problems)
+    }
+    onProgress(status.progress)
+
+    if (status.state === 'completed') {
+      return
     }
   }
 }
@@ -935,8 +923,8 @@ export const importUsers = async (
 }
 
 export const getCsvExport = async (): Promise<string> => {
-  const [{ data }, users] = await Promise.all([api.GET('/csv/csvexport'), getUsers()])
-  return convertExportedCsv(decodeBase64(v.parse(v.string(), data)), users)
+  const [result, users] = await Promise.all([apiV2.GET('/users/export'), getUsers()])
+  return convertExportedCsv(decodeBase64(v.parse(v.string(), unwrap(result).content)), users)
 }
 
 export const downloadTextFile = (fileName: string, content: string, mimeType = 'text/csv') => {

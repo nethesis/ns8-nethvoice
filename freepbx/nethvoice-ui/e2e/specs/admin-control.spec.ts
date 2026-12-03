@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, type MockApi } from '../fixtures/mockApi'
 
 const REST = '/freepbx/rest'
 
@@ -119,8 +119,8 @@ const mockAdminsApi = (mockApi: MockApi, options: ControlOptions = {}) => {
   let localAdmins = (options.localAdmins ?? LOCAL_ADMINS).map((admin) => ({ ...admin }))
 
   mockApi
-    .on('GET', `${REST}/users/domain`, { json: { manageable: true, reason: null } })
-    .on('GET', `${REST}/users/domain/accounts`, { json: ACCOUNTS })
+    .on('GET', `${REST_V2}/user-domain`, v2({ manageable: true, reason: null }))
+    .on('GET', `${REST_V2}/user-domain/accounts`, v2({ accounts: ACCOUNTS }))
     .on('GET', `${REST}/admins`, () => ({
       json: {
         prefix: options.prefix ?? 'nethvoice3',
@@ -1094,7 +1094,7 @@ test.describe('admin control without a manageable account provider', () => {
     mockApi,
   }) => {
     mockAdminsApi(mockApi)
-    mockApi.on('GET', `${REST}/users/domain`, { json: { manageable: false, reason: 'external' } })
+    mockApi.on('GET', `${REST_V2}/user-domain`, v2({ manageable: false, reason: 'external' }))
     await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Grant access' }).click()
 

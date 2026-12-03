@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   countOrphanPhones,
   getOrphanExtensions,
@@ -11,7 +11,10 @@ import {
   releaseOrphanExtensions,
 } from './orphans'
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 const RAW = [
   {
@@ -64,22 +67,23 @@ describe('orphan devices', () => {
 })
 
 describe('orphan API', () => {
-  beforeEach(() => vi.mocked(api.GET).mockReset())
+  beforeEach(() => vi.mocked(apiV2.GET).mockReset())
 
   it('loads the orphans', async () => {
-    vi.mocked(api.GET).mockResolvedValue({ data: RAW } as never)
+    vi.mocked(apiV2.GET).mockResolvedValue({
+      data: { code: 200, message: 'success', data: { orphans: RAW } },
+    } as never)
 
     expect(await getOrphanExtensions()).toHaveLength(2)
-    expect(api.GET).toHaveBeenCalledWith('/mainextensions/orphans')
+    expect(apiV2.GET).toHaveBeenCalledWith('/main-extensions/orphans')
   })
 
   it('deletes the chosen extensions', async () => {
-    vi.mocked(api.POST).mockResolvedValue({} as never)
+    vi.mocked(apiV2.POST).mockResolvedValue({} as never)
     await releaseOrphanExtensions(['305', '310'])
 
-    expect(api.POST).toHaveBeenCalledWith('/mainextensions/orphans/release', {
+    expect(apiV2.POST).toHaveBeenCalledWith('/main-extensions/orphans/release', {
       body: { extensions: ['305', '310'] },
-      parseAs: 'text',
     })
   })
 })

@@ -29,7 +29,7 @@ npm run pre-commit          # format + lint + type-check + openapi:check + unit 
 npm run build               # type-check + production bundle in dist/
 npm run test:unit -- --run  # vitest
 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e   # Playwright against a fully mocked API (no PBX needed)
-npm run openapi:generate    # regenerate src/lib/api/schema.d.ts from ../var/www/html/freepbx/rest/openapi.yaml
+npm run openapi:generate    # regenerate src/lib/api/schema.d.ts (v1) and schema-v2.d.ts (v2 bundle)
 ```
 
 ## Rules
@@ -60,7 +60,9 @@ npm run openapi:generate    # regenerate src/lib/api/schema.d.ts from ../var/www
 
 ```
 src/lib/<section>/*.ts        valibot schemas, types, pure helpers and API functions (+ *.test.ts)
-src/lib/api/client.ts         openapi-fetch client typed by schema.d.ts (adds User/Secretkey headers)
+src/lib/api/client.ts         openapi-fetch client of v1 typed by schema.d.ts
+src/lib/api/v2.ts             openapi-fetch client of v2 typed by schema-v2.d.ts, unwrap() of the envelope
+src/lib/api/middleware.ts     User/Secretkey headers and error handling shared by both clients
 src/queries/<section>/*.ts    Pinia Colada queries (defineQuery, key = [<X>_KEY, ...filters])
 src/stores/*.ts               login (credentials), theme, notifications, runtimeConfig (branding), setup
 src/components/<section>/     ActionEntityType.vue: UsersTable, CreateOrEditUserDrawer, DeleteTrunkModal
@@ -87,7 +89,29 @@ scripts/                      i18n-merge.py, check-i18n.mjs, openapi-patch.py, o
 
 ## API contract (OpenAPI)
 
-The REST API is `../var/www/html/freepbx/rest` (Slim, PHP). Its OpenAPI document started as a
+### REST API v2
+
+New calls of this UI go to the REST API v2 (`/freepbx/rest/v2`): resource names, a
+`{code, message, data}` envelope for every answer, field errors in `data.errors`, uniform logs and
+one OpenAPI section per menu section. Conventions, layout, permissions and the checklist to migrate
+a section are in
+[`../var/www/html/freepbx/rest/api-v2/CONVENTIONS.md`](../var/www/html/freepbx/rest/api-v2/CONVENTIONS.md);
+the status of every v1 route is in `../var/www/html/freepbx/rest/api-v2/mapping.json`.
+
+```ts
+import { apiV2, unwrap } from '@/lib/api/v2'
+import { getApiErrorType, getFieldErrors } from '@/lib/api/errors'
+
+const { groups } = unwrap(await apiV2.GET('/groups'))
+```
+
+Document a route in `../var/www/html/freepbx/rest/api-v2/openapi/sections/<section>.yaml`, then
+`npm run openapi:v2:generate` (bundle + `src/lib/api/schema-v2.d.ts`). The Users & groups section
+is on v2; the other sections still call v1 until they are migrated.
+
+### REST API v1
+
+The v1 API serves the previous wizard and must not change. Its OpenAPI document started as a
 skeleton with untyped bodies. **Before calling an endpoint, document its real request and response
 in `openapi.yaml`** and regenerate the types:
 

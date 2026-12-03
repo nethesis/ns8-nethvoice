@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { isValidPassword } from '@/lib/users/createUser'
 
 export const USERS_DOMAIN_KEY = 'usersDomain'
@@ -126,41 +126,39 @@ export const parseDeleteResult = (raw: unknown): DeleteAccountResult => {
   return result.success ? result.output : { synchronized: false, cleaned: false }
 }
 
-export const getUsersDomain = async (): Promise<UsersDomain> => {
-  const { data } = await api.GET('/users/domain')
-  return parseUsersDomain(data)
-}
+export const getUsersDomain = async (): Promise<UsersDomain> =>
+  parseUsersDomain(unwrap(await apiV2.GET('/user-domain')))
 
-export const getUserAccounts = async (): Promise<UserAccount[]> => {
-  const { data } = await api.GET('/users/domain/accounts')
-  return parseUserAccounts(data)
-}
+export const getUserAccounts = async (): Promise<UserAccount[]> =>
+  parseUserAccounts(
+    v.parse(v.object({ accounts: v.unknown() }), unwrap(await apiV2.GET('/user-domain/accounts')))
+      .accounts,
+  )
 
 export const changeAccountPassword = async (username: string, password: string): Promise<void> => {
-  await api.PUT('/users/{username}/account/password', {
+  await apiV2.PUT('/users/{username}/account/password', {
     params: { path: { username } },
     body: { password },
-    parseAs: 'text',
   })
 }
 
 export const updateAccount = async (
   username: string,
   changes: AccountChanges,
-): Promise<boolean | null> => {
-  const { data } = await api.PATCH('/users/{username}/account', {
-    params: { path: { username } },
-    body: changes,
-  })
-  return parseSyncResult(data)
-}
+): Promise<boolean | null> =>
+  parseSyncResult(
+    unwrap(
+      await apiV2.PATCH('/users/{username}/account', {
+        params: { path: { username } },
+        body: changes,
+      }),
+    ),
+  )
 
-export const deleteAccount = async (username: string): Promise<DeleteAccountResult> => {
-  const { data } = await api.DELETE('/users/{username}/account', {
-    params: { path: { username } },
-  })
-  return parseDeleteResult(data)
-}
+export const deleteAccount = async (username: string): Promise<DeleteAccountResult> =>
+  parseDeleteResult(
+    unwrap(await apiV2.DELETE('/users/{username}/account', { params: { path: { username } } })),
+  )
 
 export const findAccount = (accounts: UserAccount[], username: string): UserAccount | undefined =>
   accounts.find((account) => account.username.toLowerCase() === username.toLowerCase())
@@ -170,11 +168,15 @@ export const getAccountErrorCode = (error: unknown): AccountErrorCode | null => 
     return null
   }
   const body = error.body
-  const code =
+  const legacyCode =
     typeof body === 'object' && body !== null && 'code' in body
       ? (body as { code: unknown }).code
       : null
-  return ACCOUNT_ERROR_CODES.find((known) => known === code) ?? null
+  const candidates = [legacyCode, getApiErrorType(error), ...Object.values(getFieldErrors(error))]
+
+  return (
+    ACCOUNT_ERROR_CODES.find((known) => candidates.some((candidate) => candidate === known)) ?? null
+  )
 }
 
 export const isAccountMissing = (error: unknown): boolean =>

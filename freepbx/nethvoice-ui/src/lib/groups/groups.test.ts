@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import {
   buildGroupFormSchema,
@@ -16,9 +16,7 @@ import {
   groupPermissionName,
   parseGroups,
   parseGroupUserIds,
-  parseUserGroupIds,
   updateGroup,
-  withGroupMembership,
   type Group,
 } from './groups'
 import type { User } from '@/lib/users/users'
@@ -62,18 +60,7 @@ describe('parseGroups', () => {
 
 describe('parseGroupUserIds', () => {
   it('should return the user ids of the members', () => {
-    expect(
-      parseGroupUserIds([
-        { user_id: 2, name: 'Sales' },
-        { user_id: '5', name: 'Sales' },
-      ]),
-    ).toEqual([2, 5])
-  })
-})
-
-describe('parseUserGroupIds', () => {
-  it('should parse the group ids of a user', () => {
-    expect(parseUserGroupIds([1, '4'])).toEqual([1, 4])
+    expect(parseGroupUserIds({ user_ids: [2, '5'] })).toEqual([2, 5])
   })
 })
 
@@ -127,17 +114,6 @@ describe('diffGroupMembers', () => {
   })
 })
 
-describe('withGroupMembership', () => {
-  it('should add the group once', () => {
-    expect(withGroupMembership([3, 7], 7, true)).toEqual([3, 7])
-    expect(withGroupMembership([3], 7, true)).toEqual([3, 7])
-  })
-
-  it('should remove the group and keep the others', () => {
-    expect(withGroupMembership([3, 7, 9], 7, false)).toEqual([3, 9])
-  })
-})
-
 describe('getGroupUsernames', () => {
   it('should return sorted usernames of the members', () => {
     expect(getGroupUsernames(sales, users)).toEqual(['a.miller', 'm.rossi'])
@@ -167,25 +143,29 @@ describe('createGroup', () => {
     const failure = new ApiError({
       status: 500,
       method: 'POST',
-      url: '/cti/groups/users/2',
+      url: '/v2/groups/9/members',
       body: null,
     })
-    vi.spyOn(api, 'GET').mockResolvedValue({ data: [], response: new Response() })
-    const post = vi
-      .spyOn(api, 'POST')
-      .mockResolvedValueOnce({ data: 9, response: new Response() })
-      .mockRejectedValueOnce(failure)
+    const post = vi.spyOn(apiV2, 'POST').mockResolvedValueOnce({
+      data: { code: 201, message: 'group created', data: { id: 9 } },
+      response: new Response(),
+    } as never)
+    const put = vi.spyOn(apiV2, 'PUT').mockRejectedValueOnce(failure)
 
     const error = await createGroup({ name: 'Marketing', userIds: [2] }).catch((caught) => caught)
 
     expect(error).toBeInstanceOf(GroupMembersError)
     expect(error).toMatchObject({ groupId: 9, cause: failure })
-    expect(post).toHaveBeenCalledTimes(2)
+    expect(post).toHaveBeenCalledWith('/groups', { body: { name: 'Marketing' } })
+    expect(put).toHaveBeenCalledWith('/groups/{id}/members', {
+      params: { path: { id: 9 } },
+      body: { user_ids: [2] },
+    })
   })
 
   it('does not wrap the failure of the group creation', async () => {
-    const failure = new ApiError({ status: 409, method: 'POST', url: '/cti/groups', body: null })
-    vi.spyOn(api, 'POST').mockRejectedValueOnce(failure)
+    const failure = new ApiError({ status: 409, method: 'POST', url: '/v2/groups', body: null })
+    vi.spyOn(apiV2, 'POST').mockRejectedValueOnce(failure)
 
     await expect(createGroup({ name: 'Marketing', userIds: [2] })).rejects.toBe(failure)
   })
@@ -197,38 +177,47 @@ describe('updateGroup', () => {
   })
 
   it('renames the group before saving its users', async () => {
-    const put = vi.spyOn(api, 'PUT').mockResolvedValue({ data: {}, response: new Response() })
-    vi.spyOn(api, 'GET').mockResolvedValue({ data: [], response: new Response() })
-    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: {}, response: new Response() })
+    const put = vi
+      .spyOn(apiV2, 'PUT')
+      .mockResolvedValue({ data: undefined, response: new Response() } as never)
 
     await updateGroup(sales, { name: 'Sales Team', userIds: [1, 2, 3] })
 
-    expect(put).toHaveBeenCalledWith('/cti/groups/{id}', {
-      params: { path: { id: '7' } },
+    expect(put).toHaveBeenNthCalledWith(1, '/groups/{id}', {
+      params: { path: { id: 7 } },
       body: { name: 'Sales Team' },
     })
-    expect(put.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder[0])
-    expect(post).toHaveBeenCalledWith('/cti/groups/users/{id}', {
-      params: { path: { id: '3' } },
-      body: { groups: [7] },
+    expect(put).toHaveBeenNthCalledWith(2, '/groups/{id}/members', {
+      params: { path: { id: 7 } },
+      body: { user_ids: [1, 2, 3] },
     })
   })
 
-  it('does not rename a group whose name did not change', async () => {
-    const put = vi.spyOn(api, 'PUT')
+  it('does not save the users when they did not change', async () => {
+    const put = vi.spyOn(apiV2, 'PUT')
 
-    await updateGroup(sales, { name: 'Sales', userIds: [1, 2] })
+    await updateGroup(sales, { name: 'Sales', userIds: [2, 1] })
 
     expect(put).not.toHaveBeenCalled()
   })
 
+  it('does not rename a group whose name did not change', async () => {
+    const put = vi
+      .spyOn(apiV2, 'PUT')
+      .mockResolvedValue({ data: undefined, response: new Response() } as never)
+
+    await updateGroup(sales, { name: 'Sales', userIds: [1, 2, 3] })
+
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(put).toHaveBeenCalledWith('/groups/{id}/members', expect.anything())
+  })
+
   it('does not save the users when the rename is refused', async () => {
-    const failure = new ApiError({ status: 409, method: 'PUT', url: '/cti/groups/7', body: null })
-    vi.spyOn(api, 'PUT').mockRejectedValueOnce(failure)
-    const post = vi.spyOn(api, 'POST')
+    const failure = new ApiError({ status: 409, method: 'PUT', url: '/v2/groups/7', body: null })
+    const put = vi.spyOn(apiV2, 'PUT').mockRejectedValueOnce(failure)
 
     await expect(updateGroup(sales, { name: 'Sales Team', userIds: [1] })).rejects.toBe(failure)
-    expect(post).not.toHaveBeenCalled()
+    expect(put).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -276,5 +265,38 @@ describe('getGroupNameIssue', () => {
     expect(
       getGroupNameIssue(failure(400, { message: 'The group name must be at most 65 characters' })),
     ).toBe('groups.name_too_long')
+  })
+
+  it('reads the name checks of the envelope of the REST API v2', () => {
+    expect(
+      getGroupNameIssue(
+        failure(409, {
+          code: 409,
+          message: 'a group with this name already exists',
+          data: { type: 'conflict' },
+        }),
+      ),
+    ).toBe('groups.name_already_exists')
+    expect(
+      getGroupNameIssue(
+        failure(422, {
+          code: 422,
+          message: 'validation failed',
+          data: { type: 'validation_error', errors: [{ key: 'name', message: 'required' }] },
+        }),
+      ),
+    ).toBe('groups.name_required')
+    expect(
+      getGroupNameIssue(
+        failure(409, {
+          code: 409,
+          message: 'the group cannot be renamed',
+          data: {
+            type: 'conflict',
+            details: ['The sharing of 2 phonebook contacts would be longer than 255 characters'],
+          },
+        }),
+      ),
+    ).toBe('groups.name_makes_sharing_too_long')
   })
 })

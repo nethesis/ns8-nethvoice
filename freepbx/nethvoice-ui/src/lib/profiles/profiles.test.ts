@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { rawProfile } from './fixtures'
 import {
   buildProfileNameSchema,
@@ -66,6 +66,7 @@ describe('parseSubscriptionActive', () => {
   it('should detect an active subscription from a missing limit', () => {
     expect(parseSubscriptionActive({ configured: 4, limit: false, configurable: false })).toBe(true)
     expect(parseSubscriptionActive({ configured: 4, limit: 8, configurable: 4 })).toBe(false)
+    expect(parseSubscriptionActive({ configured: 4, limit: null, configurable: null })).toBe(true)
   })
 })
 
@@ -307,7 +308,7 @@ describe('getNewlyEnabledPrivacyPermissions', () => {
 
 describe('diffProfileUsers', () => {
   it('should list assigned and unassigned users', () => {
-    expect(diffProfileUsers([1, 2], [2, 3])).toEqual({ assigned: [3], unassigned: [1] })
+    expect(diffProfileUsers(['a', 'b'], ['b', 'c'])).toEqual({ assigned: ['c'], unassigned: ['a'] })
   })
 })
 
@@ -320,20 +321,25 @@ describe('createProfile', () => {
     const failure = new ApiError({
       status: 500,
       method: 'POST',
-      url: '/cti/profiles/users/2',
+      url: '/v2/users/a.miller/profile',
       body: null,
     })
-    const post = vi
-      .spyOn(api, 'POST')
-      .mockResolvedValueOnce({ data: { id: 12 }, response: new Response() })
-      .mockRejectedValueOnce(failure)
+    const post = vi.spyOn(apiV2, 'POST').mockResolvedValueOnce({
+      data: { code: 201, message: 'profile created', data: { id: 12 } },
+      response: new Response(),
+    } as never)
+    const put = vi.spyOn(apiV2, 'PUT').mockRejectedValueOnce(failure)
 
-    const error = await createProfile(toProfileForm(advanced, 'Sales'), [2]).catch(
+    const error = await createProfile(toProfileForm(advanced, 'Sales'), ['a.miller']).catch(
       (caught) => caught,
     )
 
     expect(error).toBeInstanceOf(ProfileUsersError)
     expect(error).toMatchObject({ profileId: 12, cause: failure })
-    expect(post).toHaveBeenCalledTimes(2)
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(put).toHaveBeenCalledWith('/users/{username}/profile', {
+      params: { path: { username: 'a.miller' } },
+      body: { profile_id: 12 },
+    })
   })
 })

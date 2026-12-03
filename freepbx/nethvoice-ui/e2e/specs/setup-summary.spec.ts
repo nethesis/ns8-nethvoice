@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockWizardState, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockWizardState, REST_V2, test, v2Users, type MockApi } from '../fixtures/mockApi'
 import { ISDN_GATEWAY } from './trunks-data'
 
 const USERS = [
@@ -46,7 +46,7 @@ const mockSummary = (mockApi: MockApi) =>
     .on('GET', '/freepbx/rest/settings/languages', {
       json: { it: { default: true }, en: { default: false } },
     })
-    .on('GET', '/freepbx/rest/users/all', { json: USERS })
+    .on('GET', `${REST_V2}/users`, v2Users(USERS))
     .on('GET', '/freepbx/rest/trunks', { json: TRUNKS })
     .on('GET', '/freepbx/rest/devices/gateways/list/all', { json: [] })
     .on('GET', '/freepbx/rest/inboundroutes', { json: INBOUND_ROUTES })
@@ -154,7 +154,7 @@ test.describe('setup wizard: summary', () => {
 
   test('warns about missing pieces', async ({ page, mockApi }) => {
     mockApi
-      .on('GET', '/freepbx/rest/users/all', { json: [USERS[2]] })
+      .on('GET', `${REST_V2}/users`, v2Users([USERS[2]]))
       .on('GET', '/freepbx/rest/trunks', { json: [] })
       .on('GET', '/freepbx/rest/inboundroutes', { json: { destinations: [], routes: [] } })
       .on('GET', '/freepbx/rest/outboundroutes', {

@@ -3,8 +3,8 @@
 
 import * as v from 'valibot'
 import { getServiceExtension, isServiceDestination } from '@/lib/adminPhone/adminPhone'
-import { api } from '@/lib/api/client'
-import type { components } from '@/lib/api/schema'
+import type { operations } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { postUserProfile } from '@/lib/profiles/profiles'
 import {
   disableSoftwareDevice,
@@ -12,7 +12,6 @@ import {
   postVoicemail,
 } from '@/lib/users/userSettings'
 import {
-  findDevice,
   getSoftwareDeviceTypes,
   hasMainExtension,
   MAX_DEVICES_PER_USER,
@@ -21,7 +20,9 @@ import {
   type User,
 } from '@/lib/users/users'
 
-export type UsersBulkRequest = components['schemas']['UsersBulkRequest']
+export type UsersBulkRequest = NonNullable<
+  operations['applyBulkSettings']['requestBody']
+>['content']['application/json']['settings']
 
 export const BULK_SETTINGS_KEY = 'usersBulkSettings'
 
@@ -100,9 +101,8 @@ export const postBulkSettings = async (
   mainExtensions: string[],
   body: UsersBulkRequest,
 ): Promise<void> => {
-  await api.POST('/bulk/{mainextensions}', {
-    params: { path: { mainextensions: mainExtensions.join(',') } },
-    body,
+  await apiV2.PATCH('/main-extensions/bulk-settings', {
+    body: { extensions: mainExtensions, settings: body },
   })
 }
 
@@ -151,7 +151,7 @@ export const assignProfileToUsers = async (
           profileId,
         )
       } else if (first) {
-        await postUserProfile(first.id, profileId)
+        await postUserProfile(first.username, profileId)
       }
     },
     onProgress,
@@ -209,11 +209,7 @@ export const setDevicesForUsers = async (
   for (const { user, enable, disable } of plans) {
     try {
       for (const device of disable) {
-        await disableSoftwareDevice(
-          device,
-          user.mainExtension,
-          findDevice(user, device)?.extension ?? '',
-        )
+        await disableSoftwareDevice(device, user.mainExtension)
       }
 
       for (const device of enable) {
@@ -278,10 +274,10 @@ export const parseBulkSettings = (raw: unknown): AdvancedBulkForm => {
 }
 
 export const getBulkSettings = async (mainExtensions: string[]): Promise<AdvancedBulkForm> => {
-  const { data } = await api.GET('/bulk/{mainextensions}', {
-    params: { path: { mainextensions: mainExtensions.join(',') } },
+  const result = await apiV2.GET('/main-extensions/bulk-settings', {
+    params: { query: { extensions: mainExtensions.join(',') } },
   })
-  return parseBulkSettings(data)
+  return parseBulkSettings(unwrap(result).settings)
 }
 
 const DestinationItemSchema = v.object({
@@ -306,11 +302,11 @@ export const parseDestinations = (raw: unknown): BulkDestination[] =>
   )
 
 export const getDestinations = async (): Promise<BulkDestination[]> => {
-  const [{ data }, serviceExtension] = await Promise.all([
-    api.GET('/destinations'),
+  const [result, serviceExtension] = await Promise.all([
+    apiV2.GET('/destinations'),
     getServiceExtension(),
   ])
-  return parseDestinations(data).filter(
+  return parseDestinations(unwrap(result).destinations).filter(
     (destination) => !isServiceDestination(destination.id, serviceExtension),
   )
 }

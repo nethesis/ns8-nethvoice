@@ -3,7 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
-import { GROUP_MEMBERS, GROUPS, PBX_USERS } from './groups-data'
+import { mockGroupsApi } from './groups-data'
 
 const extension = (status: string, extra: Record<string, unknown> = {}) => ({
   status,
@@ -46,17 +46,12 @@ const ENDPOINTS = {
 }
 
 const mockOverview = (mockApi: MockApi, endpoints: object = ENDPOINTS) =>
-  mockApi
+  mockGroupsApi(mockApi)
     .on('GET', '/freepbx/rest/dashboard/live/extensions', { json: EXTENSIONS })
     .on('GET', '/freepbx/rest/dashboard/live/users', { json: endpoints })
-    .on('GET', '/freepbx/rest/users/:all', { json: PBX_USERS })
     .on('GET', '/tancredi/api/v1/models', {
       json: [{ name: 'fanvil-X4U', display_name: 'Fanvil X4U Pro' }],
     })
-    .on('GET', '/freepbx/rest/cti/groups', { json: GROUPS })
-    .on('GET', '/freepbx/rest/cti/users/groups/:id', (request) => ({
-      json: GROUP_MEMBERS[request.path.split('/').pop() ?? ''] ?? [],
-    }))
 
 const userCard = (page: Page, username: string) => page.locator(`[data-user="${username}"]`)
 

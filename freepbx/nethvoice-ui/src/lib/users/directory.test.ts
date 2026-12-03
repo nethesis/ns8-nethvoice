@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   buildUserRows,
   findBaseProfile,
@@ -14,22 +14,27 @@ import {
 } from './directory'
 import { parseUsers } from './users'
 
-vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
-const USERS = parseUsers([
-  {
-    id: 5,
-    username: 'a.miller',
-    displayname: 'Anna Miller',
-    default_extension: '300',
-    profile: 2,
-    devices: [
-      { id: 1, type: 'webrtc', extension: '300' },
-      { id: 2, type: 'physical', extension: '91300', mac: '00:11:22:33:44:55' },
-    ],
-  },
-  { id: 6, username: 'c.davis', displayname: 'Christopher Davis', default_extension: 'none' },
-])
+const USERS = parseUsers({
+  users: [
+    {
+      id: 5,
+      username: 'a.miller',
+      display_name: 'Anna Miller',
+      main_extension: '300',
+      profile_id: 2,
+      devices: [
+        { id: 1, type: 'webrtc', extension: '300' },
+        { id: 2, type: 'physical', extension: '91300', mac: '00:11:22:33:44:55' },
+      ],
+    },
+    { id: 6, username: 'c.davis', display_name: 'Christopher Davis', main_extension: null },
+  ],
+})
 
 const DIRECTORY: UsersDirectory = {
   groups: [
@@ -45,21 +50,27 @@ const DIRECTORY: UsersDirectory = {
 }
 
 describe('directory parsers', () => {
-  it('reads the voicemail extensions from an object or an empty array', () => {
-    expect(parseVoicemailExtensions([])).toEqual([])
-    expect(parseVoicemailExtensions({ '300': { name: 'Anna Miller' }, '301': {} })).toEqual([
-      '300',
-      '301',
-    ])
+  it('reads the voicemail extensions', () => {
+    expect(parseVoicemailExtensions({ voicemails: [] })).toEqual([])
+    expect(
+      parseVoicemailExtensions({
+        voicemails: [
+          { extension: '300', name: 'Anna Miller', email: '' },
+          { extension: '301', name: '', email: '' },
+        ],
+      }),
+    ).toEqual(['300', '301'])
   })
 
   it('keeps only the users that have a mobile number', () => {
     expect(
-      parseMobiles([
-        { username: 'a.miller', mobile: '3331234567' },
-        { username: 'c.davis', mobile: null },
-        { username: 'd.jones', mobile: '' },
-      ]),
+      parseMobiles({
+        mobiles: [
+          { username: 'a.miller', mobile: '3331234567' },
+          { username: 'c.davis', mobile: null },
+          { username: 'd.jones', mobile: '' },
+        ],
+      }),
     ).toEqual({ 'a.miller': '3331234567' })
   })
 })
@@ -114,12 +125,15 @@ describe('getUsersDirectory', () => {
   const groups = [{ id: 1, name: 'Sales', userIds: [5] }]
 
   it('keeps the parts that loaded and lists the ones that failed', async () => {
-    vi.mocked(api.GET).mockImplementation(async (path) => {
+    vi.mocked(apiV2.GET).mockImplementation((async (path: string) => {
       if (path === '/voicemails') {
-        return { data: { 300: {} }, response: new Response() }
+        return {
+          data: { code: 200, message: 'success', data: { voicemails: [{ extension: '300' }] } },
+          response: new Response(),
+        }
       }
       throw new Error('boom')
-    })
+    }) as never)
 
     const directory = await getUsersDirectory({
       groups: async () => groups,
@@ -139,7 +153,7 @@ describe('getUsersDirectory', () => {
 
   it('fails when nothing can be loaded', async () => {
     const failure = new Error('offline')
-    vi.mocked(api.GET).mockRejectedValue(failure)
+    vi.mocked(apiV2.GET).mockRejectedValue(failure)
 
     await expect(
       getUsersDirectory({

@@ -2,9 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
-import type { components } from '@/lib/api/schema'
+import { getFieldErrors, isApiError } from '@/lib/api/errors'
+import type { components } from '@/lib/api/schema-v2'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import { NumericIdSchema } from '@/lib/groups/groups'
 import type { User } from '@/lib/users/users'
@@ -70,7 +70,7 @@ const ProfilesResponseSchema = v.array(ProfileSchema)
 const ProfileCreatedSchema = v.object({ id: NumericIdSchema })
 
 const UserLimitsSchema = v.object({
-  limit: v.union([v.number(), v.boolean()]),
+  limit: v.nullable(v.union([v.number(), v.boolean()])),
 })
 
 export type ProfilePermission = {
@@ -117,13 +117,13 @@ export type FeatureRef = {
 }
 
 export type ProfileUsersChange = {
-  assigned: number[]
-  unassigned: number[]
+  assigned: string[]
+  unassigned: string[]
 }
 
 export type OutboundRouteCategory = 'national' | 'cellphone' | 'international' | 'toll'
 
-type ProfileRequest = components['schemas']['CtiProfileRequest']
+type ProfileRequest = Required<components['schemas']['V2CtiProfileInput']>
 
 const toProfile = (raw: v.InferOutput<typeof ProfileSchema>): Profile => ({
   id: raw.id,
@@ -157,8 +157,10 @@ export const parseProfile = (raw: unknown): Profile => toProfile(v.parse(Profile
 export const parseProfiles = (raw: unknown): Profile[] =>
   v.parse(ProfilesResponseSchema, raw).map(toProfile)
 
-export const parseSubscriptionActive = (raw: unknown): boolean =>
-  v.parse(UserLimitsSchema, raw).limit === false
+export const parseSubscriptionActive = (raw: unknown): boolean => {
+  const { limit } = v.parse(UserLimitsSchema, raw)
+  return limit === false || limit === null
+}
 
 export const isDefaultProfile = (profile: Pick<Profile, 'id'>): boolean =>
   DEFAULT_PROFILE_IDS.includes(profile.id)
@@ -174,8 +176,10 @@ export const getProfileNameIssue = (error: unknown): string | null => {
   switch (error.status) {
     case 409:
       return 'profiles.name_already_exists'
-    case 422:
-      return 'profiles.name_not_allowed'
+    case 422: {
+      const fields = Object.keys(getFieldErrors(error))
+      return fields.length === 0 || fields.includes('name') ? 'profiles.name_not_allowed' : null
+    }
     default:
       return null
   }
@@ -371,64 +375,59 @@ export const getNewlyEnabledPrivacyPermissions = (
   )
 }
 
-export const diffProfileUsers = (current: number[], next: number[]): ProfileUsersChange => ({
-  assigned: next.filter((userId) => !current.includes(userId)),
-  unassigned: current.filter((userId) => !next.includes(userId)),
+export const diffProfileUsers = (current: string[], next: string[]): ProfileUsersChange => ({
+  assigned: next.filter((username) => !current.includes(username)),
+  unassigned: current.filter((username) => !next.includes(username)),
 })
 
-export const getProfiles = async (): Promise<Profile[]> => {
-  const { data } = await api.GET('/cti/profiles')
-  return sortProfiles(parseProfiles(data))
-}
+export const getProfiles = async (): Promise<Profile[]> =>
+  sortProfiles(parseProfiles(unwrap(await apiV2.GET('/profiles')).profiles))
 
-export const getProfile = async (profileId: number): Promise<Profile> => {
-  const { data } = await api.GET('/cti/profiles/{id}', {
-    params: { path: { id: String(profileId) } },
-  })
-  return parseProfile(data)
-}
+export const getProfile = async (profileId: number): Promise<Profile> =>
+  parseProfile(
+    unwrap(await apiV2.GET('/profiles/{id}', { params: { path: { id: profileId } } })).profile,
+  )
 
-export const getSubscriptionActive = async (): Promise<boolean> => {
-  const { data } = await api.GET('/mainextensions/userlimits')
-  return parseSubscriptionActive(data)
-}
+export const getSubscriptionActive = async (): Promise<boolean> =>
+  parseSubscriptionActive(unwrap(await apiV2.GET('/license/user-limits')))
 
-export const postProfile = async (form: ProfileForm): Promise<number> => {
-  const { data } = await api.POST('/cti/profiles', { body: toProfileRequest(form) })
-  return v.parse(ProfileCreatedSchema, data).id
-}
+export const postProfile = async (form: ProfileForm): Promise<number> =>
+  v.parse(
+    ProfileCreatedSchema,
+    unwrap(await apiV2.POST('/profiles', { body: toProfileRequest(form) })),
+  ).id
 
 export const postProfileUpdate = async (profileId: number, form: ProfileForm): Promise<void> => {
-  await api.POST('/cti/profiles/{id}', {
-    params: { path: { id: String(profileId) } },
-    body: { ...toProfileRequest(form), id: profileId },
+  await apiV2.PUT('/profiles/{id}', {
+    params: { path: { id: profileId } },
+    body: toProfileRequest(form),
   })
 }
 
-export const postUserProfile = async (userId: number, profileId: number): Promise<void> => {
-  await api.POST('/cti/profiles/users/{user_id}', {
-    params: { path: { user_id: String(userId) } },
+export const postUserProfile = async (username: string, profileId: number): Promise<void> => {
+  await apiV2.PUT('/users/{username}/profile', {
+    params: { path: { username } },
     body: { profile_id: profileId },
   })
 }
 
 export const deleteProfile = async (profileId: number): Promise<void> => {
-  await api.DELETE('/cti/profiles/{id}', { params: { path: { id: String(profileId) } } })
+  await apiV2.DELETE('/profiles/{id}', { params: { path: { id: profileId } } })
 }
 
 export const saveProfileUsers = async (
   profileId: number,
-  currentUserIds: number[],
-  nextUserIds: number[],
+  currentUsernames: string[],
+  nextUsernames: string[],
 ): Promise<void> => {
-  const { assigned, unassigned } = diffProfileUsers(currentUserIds, nextUserIds)
+  const { assigned, unassigned } = diffProfileUsers(currentUsernames, nextUsernames)
 
-  for (const userId of assigned) {
-    await postUserProfile(userId, profileId)
+  for (const username of assigned) {
+    await postUserProfile(username, profileId)
   }
 
-  for (const userId of unassigned) {
-    await postUserProfile(userId, BASE_PROFILE_ID)
+  for (const username of unassigned) {
+    await postUserProfile(username, BASE_PROFILE_ID)
   }
 }
 
@@ -444,11 +443,11 @@ export class ProfileUsersError extends Error {
   }
 }
 
-export const createProfile = async (form: ProfileForm, userIds: number[]): Promise<number> => {
+export const createProfile = async (form: ProfileForm, usernames: string[]): Promise<number> => {
   const profileId = await postProfile(form)
 
   try {
-    await saveProfileUsers(profileId, [], userIds)
+    await saveProfileUsers(profileId, [], usernames)
   } catch (error) {
     throw new ProfileUsersError(profileId, error)
   }
@@ -458,19 +457,19 @@ export const createProfile = async (form: ProfileForm, userIds: number[]): Promi
 export const updateProfile = async (
   profileId: number,
   form: ProfileForm,
-  currentUserIds: number[],
-  nextUserIds: number[],
+  currentUsernames: string[],
+  nextUsernames: string[],
 ): Promise<void> => {
   await postProfileUpdate(profileId, form)
-  await saveProfileUsers(profileId, currentUserIds, nextUserIds)
+  await saveProfileUsers(profileId, currentUsernames, nextUsernames)
 }
 
 export const deleteProfileAndMoveUsers = async (
   profileId: number,
-  userIds: number[],
+  usernames: string[],
 ): Promise<void> => {
-  for (const userId of userIds) {
-    await postUserProfile(userId, BASE_PROFILE_ID)
+  for (const username of usernames) {
+    await postUserProfile(username, BASE_PROFILE_ID)
   }
   await deleteProfile(profileId)
 }

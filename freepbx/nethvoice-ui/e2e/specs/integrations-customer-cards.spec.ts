@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, type MockRequest, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, type MockRequest, REST_V2, test, v2 } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
 const b64 = (text: string) => Buffer.from(text, 'utf-8').toString('base64')
@@ -131,7 +131,7 @@ test.describe('integrations: customer cards', () => {
   test.beforeEach(async ({ signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/cti/profiles', { json: PROFILES })
+      .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
       .on('GET', '/freepbx/rest/cti/dbconn', { json: CONNECTIONS })
       .on('GET', '/freepbx/rest/cti/dbconn/type', { json: TYPES })
       .on('GET', '/freepbx/rest/cti/customer_card/template', { json: TEMPLATES })
@@ -208,9 +208,9 @@ test.describe('integrations: customer cards', () => {
       releaseProfiles = resolve
     })
 
-    mockApi.on('GET', '/freepbx/rest/cti/profiles', async () => {
+    mockApi.on('GET', `${REST_V2}/profiles`, async () => {
       await profilesLoaded
-      return { json: PROFILES }
+      return v2({ profiles: PROFILES })
     })
     await page.goto('./integrations/customer-cards')
 

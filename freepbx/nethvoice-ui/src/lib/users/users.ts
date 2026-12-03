@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const USERS_KEY = 'users'
 
@@ -85,25 +85,25 @@ const DeviceSchema = v.object({
 const UserSchema = v.object({
   id: IdSchema,
   username: v.string(),
-  displayname: TextSchema,
-  default_extension: TextSchema,
+  display_name: TextSchema,
+  main_extension: TextSchema,
   email: TextSchema,
-  profile: NullableNumberSchema,
+  profile_id: NullableNumberSchema,
   devices: v.optional(v.nullable(v.array(DeviceSchema)), []),
 })
 
-const UsersResponseSchema = v.array(UserSchema)
+const UsersResponseSchema = v.object({ users: v.array(UserSchema) })
 
 const isKnownDeviceType = (type: string): type is (typeof USER_DEVICE_TYPES)[number] =>
   USER_DEVICE_TYPES.some((known) => known === type)
 
 export const parseUsers = (raw: unknown): User[] =>
-  v.parse(UsersResponseSchema, raw).map((user) => ({
+  v.parse(UsersResponseSchema, raw).users.map((user) => ({
     id: user.id,
     username: user.username,
-    displayName: user.displayname || user.username,
-    mainExtension: user.default_extension === NO_EXTENSION ? '' : user.default_extension,
-    profileId: user.profile,
+    displayName: user.display_name || user.username,
+    mainExtension: user.main_extension === NO_EXTENSION ? '' : user.main_extension,
+    profileId: user.profile_id,
     email: user.email,
     devices: (user.devices ?? []).map((device) => ({
       id: device.id,
@@ -117,23 +117,20 @@ export const parseUsers = (raw: unknown): User[] =>
     })),
   }))
 
-const LIST_MODE_PATH = { all: 'all', configured: 'false', sync: 'true' } as const
-
 export const getUsers = async (mode: UsersListMode = 'all'): Promise<User[]> => {
-  const { data } = await api.GET('/users/{all}', {
-    params: { path: { all: LIST_MODE_PATH[mode] } },
-  })
-  return parseUsers(data)
+  if (mode === 'sync') {
+    await postUsersSync()
+  }
+  const query = mode === 'configured' ? { configured: 'true' as const } : {}
+  return parseUsers(unwrap(await apiV2.GET('/users', { params: { query } })))
 }
 
 export const postUsersSync = async (): Promise<void> => {
-  await api.POST('/users/sync', { parseAs: 'text' })
+  await apiV2.POST('/users/sync')
 }
 
-export const getUsersSyncRunning = async (): Promise<boolean> => {
-  const { data } = await api.GET('/users/sync')
-  return v.parse(v.boolean(), data)
-}
+export const getUsersSyncRunning = async (): Promise<boolean> =>
+  v.parse(v.object({ running: v.boolean() }), unwrap(await apiV2.GET('/users/sync/status'))).running
 
 export const hasMainExtension = (user: User): boolean => user.mainExtension !== ''
 

@@ -14,6 +14,7 @@ use Slim\Interfaces\RouteInterface;
 use Slim\Routing\RouteContext;
 
 require_once __DIR__ . '/libSecurity.php';
+require_once __DIR__ . '/ApiV2Routes.php';
 
 const NETHVOICE_SUPERADMIN = 'superadmin';
 const NETHVOICE_LOOKUP = 'lookup';
@@ -184,6 +185,9 @@ function nethvoiceIsDomainOnlyPath(string $path): bool
 {
     $path = rawurldecode($path);
     $path = str_starts_with($path, '/freepbx/rest/') ? substr($path, strlen('/freepbx/rest')) : $path;
+    if ($path === NETHVOICE_V2_PREFIX || str_starts_with($path, NETHVOICE_V2_PREFIX . '/')) {
+        return true;
+    }
     foreach (NETHVOICE_DOMAIN_ONLY_PATHS as $prefix) {
         if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
             return true;
@@ -214,10 +218,22 @@ function nethvoiceApiKeyPermissions(array $ownerPermissions): array
     return $ownerPermissions === [NETHVOICE_SUPERADMIN] ? NETHVOICE_SECTIONS : $ownerPermissions;
 }
 
+function nethvoiceIsV2Pattern(string $pattern): bool
+{
+    return str_starts_with($pattern, NETHVOICE_V2_PREFIX . '/');
+}
+
 function nethvoiceApiKeyAllows(string $mode, string $method, string $pattern): bool
 {
+    if (nethvoiceIsV2Pattern($pattern)) {
+        $route = nethvoiceV2RouteFor($method, $pattern);
+        if ($route === null || !empty($route['session_only'])) {
+            return false;
+        }
+    }
+    $prefixed = nethvoiceIsV2Pattern($pattern) ? substr($pattern, strlen(NETHVOICE_V2_PREFIX)) : $pattern;
     foreach (NETHVOICE_API_KEY_SESSION_ONLY_PATHS as $prefix) {
-        if ($pattern === $prefix || str_starts_with($pattern, $prefix . '/')) {
+        if ($prefixed === $prefix || str_starts_with($prefixed, $prefix . '/')) {
             return false;
         }
     }
@@ -232,6 +248,11 @@ function nethvoiceApiKeyAllows(string $mode, string $method, string $pattern): b
 function nethvoiceNeedsWriteAccess(string $method, string $pattern): bool
 {
     $method = nethvoiceRuleMethod($method);
+    if (nethvoiceIsV2Pattern($pattern)) {
+        $v2 = nethvoiceV2RouteFor($method, $pattern);
+
+        return $v2 === null || ($method !== 'GET' && empty($v2['read_access'])) || !empty($v2['write_access']);
+    }
 
     $route = $method . ' ' . $pattern;
 
@@ -252,6 +273,11 @@ function nethvoiceRuleMethod(string $method): string
 
 function nethvoiceRouteAccess(string $method, string $pattern): array
 {
+    if (nethvoiceIsV2Pattern($pattern)) {
+        $route = nethvoiceV2RouteFor($method, $pattern);
+
+        return ['sections' => $route === null ? [] : $route['access']];
+    }
     $key = nethvoiceRuleMethod($method) . ' ' . $pattern;
     if (array_key_exists($key, NETHVOICE_ROUTE_RULES)) {
         return nethvoiceNormalizeAccess(NETHVOICE_ROUTE_RULES[$key]);
@@ -272,6 +298,9 @@ function nethvoiceRouteAccess(string $method, string $pattern): array
 
 function nethvoiceIsAllowed(array $permissions, string $method, string $pattern, array $readOnly = []): bool
 {
+    if (nethvoiceIsV2Pattern($pattern) && nethvoiceV2RouteFor($method, $pattern) === null) {
+        return false;
+    }
     if (in_array(NETHVOICE_SUPERADMIN, $permissions, true)) {
         return true;
     }
@@ -585,6 +614,11 @@ function nethvoiceDbConnectionDeleteStatus($id, NethvoiceLimitedAdminLookup $loo
 
 function nethvoiceLimitedAdminRequestStatus(ServerRequestInterface $request, string $pattern, array $arguments, NethvoiceLimitedAdminLookup $lookup): ?int
 {
+    if (nethvoiceIsV2Pattern($pattern)) {
+        $check = nethvoiceV2RouteFor($request->getMethod(), $pattern)['limited_check'] ?? null;
+
+        return $check === null ? null : $check($request, $arguments, $lookup);
+    }
     switch (nethvoiceRuleMethod($request->getMethod()) . ' ' . $pattern) {
         case 'GET /mobiles/{username}':
             return nethvoiceIsValidUsername($arguments['username'] ?? null) ? null : 400;
@@ -624,6 +658,11 @@ function nethvoiceLimitedAdminForbiddenField(string $method, string $pattern): ?
 
 function nethvoiceLimitedAdminResponseFilter(string $method, string $pattern): ?callable
 {
+    if (nethvoiceIsV2Pattern($pattern)) {
+        $filter = nethvoiceV2RouteFor($method, $pattern)['limited_filter'] ?? null;
+
+        return $filter === null ? null : fn($data) => $filter($data);
+    }
     return match (nethvoiceRuleMethod($method) . ' ' . $pattern) {
         'GET /csv/csvexport' => fn($data) => nethvoiceBase64CsvWithoutColumn($data, NETHVOICE_CSV_PASSWORD_COLUMN),
         'GET /voicemails', 'GET /phonebook/ldap' => fn($data) => nethvoiceWithoutFieldInEach($data, NETHVOICE_SECRET_FIELDS[$pattern]),

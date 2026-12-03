@@ -1,0 +1,2277 @@
+{
+    "users sync idle": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "false",
+        "effects": [
+            [
+                "system",
+                "ps aux | grep -q [f]\"wconsole userman.*syncall\""
+            ]
+        ]
+    },
+    "users sync running": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "true",
+        "effects": [
+            [
+                "system",
+                "ps aux | grep -q [f]\"wconsole userman.*syncall\""
+            ]
+        ]
+    },
+    "csv export": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "\"YWxpY2UsIkFsaWNlIEV4YW1wbGUiLDIwMSwiSW5pdGlhbD0xLCIieCIiIiwwMDM5MDAwMTExMjIyMyxUUlVFLFRSVUUsU3VwcG9ydHw9U2FsZXMsQWR2YW5jZWQNCmJvYiwiQm9iIEV4YW1wbGUiLG5vbmUsLCxGQUxTRSxGQUxTRSwsDQo=\"",
+        "effects": [
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "LoadAstDB",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "getDBCache",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "none"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT rest_users.mobile, userman_users.username, userman_users.id FROM rest_users JOIN userman_users ON userman_users.id = rest_users.user_id WHERE rest_users.mobile != '' AND rest_users.mobile IS NOT NULL",
+                "getAll"
+            ],
+            [
+                "call",
+                "Voicemail",
+                "getVoicemail",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_cti_users_groups.user_id, rest_cti_groups.name FROM rest_cti_groups JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id"
+            ],
+            [
+                "execute",
+                "SELECT rest_cti_users_groups.user_id, rest_cti_groups.name FROM rest_cti_groups JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT id,name FROM rest_cti_profiles"
+            ],
+            [
+                "execute",
+                "SELECT id,name FROM rest_cti_profiles",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ]
+        ]
+    },
+    "csv import not active": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"No csv import active\"}",
+        "effects": [],
+        "files": []
+    },
+    "csv import running": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"result\":40}",
+        "effects": [],
+        "files": []
+    },
+    "csv import running without id": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"result\":10}",
+        "effects": [],
+        "files": []
+    },
+    "csv import completed": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"result\":100}",
+        "effects": [],
+        "files": []
+    },
+    "csv import completed without id": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"result\":100}",
+        "effects": [],
+        "files": {
+            "csvimport.code.00000000000000a4": "{\"id\":\"00000000000000a4\",\"progress\":100,\"exitcode\":0}"
+        }
+    },
+    "csv import failed": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Bad file\",\"problems\":[{\"code\":\"weak_password\",\"line\":2,\"username\":\"alice\"}]}",
+        "effects": [],
+        "files": []
+    },
+    "csv import archived": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"result\":100}",
+        "effects": [],
+        "files": []
+    },
+    "csv import stopped": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"CSV import stopped unexpectedly\",\"problems\":[{\"code\":\"stopped\"},{\"code\":\"account_created\",\"line\":3,\"username\":\"bob\"}]}",
+        "effects": [],
+        "files": []
+    },
+    "csv import invalid id": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"No csv import active\"}",
+        "effects": [],
+        "files": []
+    },
+    "user limits community": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"configured\":1,\"limit\":8,\"configurable\":7}",
+        "effects": [
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "LoadAstDB",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "getDBCache",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "none"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ],
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "LoadAstDB",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "getDBCache",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "none"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ]
+        ]
+    },
+    "user limits enterprise": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"configured\":1,\"limit\":false,\"configurable\":false}",
+        "effects": [
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "LoadAstDB",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "getDBCache",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "alice"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "none"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "bob"
+                ]
+            ]
+        ]
+    },
+    "main extension invalid for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid extension\"}",
+        "effects": []
+    },
+    "main extension over the community limit": {
+        "status": 403,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"ERROR: community version is limited to 8 users\"}",
+        "effects": [
+            [
+                "call",
+                "Userman",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "LoadAstDB",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "getDBCache",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user1"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "301"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user1"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user2"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "302"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user2"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user3"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "303"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user3"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user4"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "304"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user4"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "305"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user6"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "306"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user6"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user7"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "307"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user7"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user8"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "308"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "user8"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.password FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "newcomer"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_devices_phones.* FROM rest_devices_phones JOIN userman_users ON rest_devices_phones.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "none"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.username = ?",
+                [
+                    "newcomer"
+                ]
+            ]
+        ]
+    },
+    "mobiles list": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"mobile\":\"00390001112223\",\"username\":\"alice\"},{\"mobile\":null,\"username\":\"bob\"}]",
+        "effects": [
+            [
+                "sql",
+                "SELECT rest_users.mobile, userman_users.username FROM rest_users JOIN userman_users ON userman_users.id = rest_users.user_id",
+                "getAll"
+            ]
+        ]
+    },
+    "mobile saved": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "INSERT INTO rest_users (user_id,mobile) SELECT id, ? FROM userman_users WHERE username = ? ON DUPLICATE KEY UPDATE mobile = ?"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_users (user_id,mobile) SELECT id, ? FROM userman_users WHERE username = ? ON DUPLICATE KEY UPDATE mobile = ?",
+                [
+                    "00390001112223",
+                    "alice",
+                    "00390001112223"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "mobile cleared": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "INSERT INTO rest_users (user_id,mobile) SELECT id, ? FROM userman_users WHERE username = ? ON DUPLICATE KEY UPDATE mobile = ?"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_users (user_id,mobile) SELECT id, ? FROM userman_users WHERE username = ? ON DUPLICATE KEY UPDATE mobile = ?",
+                [
+                    null,
+                    "alice",
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "voicemails list": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"201\":{\"mailbox\":\"201\",\"pwd\":\"1234\",\"name\":\"Alice Example\",\"email\":\"alice@example.org\"},\"203\":{\"mailbox\":\"203\",\"pwd\":\"9876\",\"name\":\"Carol Example\",\"email\":\"\"}}",
+        "effects": [
+            [
+                "call",
+                "Voicemail",
+                "getVoicemail",
+                []
+            ]
+        ]
+    },
+    "voicemails list empty": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": [
+            [
+                "call",
+                "Voicemail",
+                "getVoicemail",
+                []
+            ]
+        ]
+    },
+    "voicemail of an unknown extension": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Extension 299 doesn't exist\"}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getAllUsersByDeviceType",
+                []
+            ]
+        ]
+    },
+    "voicemail created": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getAllUsersByDeviceType",
+                []
+            ],
+            [
+                "call",
+                "Voicemail",
+                "getMailbox",
+                [
+                    "201",
+                    false
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "Userman",
+                "getUserByDefaultExtension",
+                [
+                    "1"
+                ]
+            ],
+            [
+                "call",
+                "Voicemail",
+                "processQuickCreate",
+                [
+                    "pjsip",
+                    "201",
+                    {
+                        "name": "Alice Example",
+                        "vmpwd": "PIN",
+                        "email": "alice@example.org",
+                        "vm": "yes"
+                    }
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "voicemail email updated": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getAllUsersByDeviceType",
+                []
+            ],
+            [
+                "call",
+                "Voicemail",
+                "getMailbox",
+                [
+                    "201",
+                    false
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "Userman",
+                "getUserByDefaultExtension",
+                [
+                    "1"
+                ]
+            ],
+            [
+                "call",
+                "Voicemail",
+                "updateMailbox",
+                [
+                    "201",
+                    {
+                        "mailbox": "201",
+                        "email": "alice@example.org"
+                    },
+                    false
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "voicemail removed": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getAllUsersByDeviceType",
+                []
+            ],
+            [
+                "call",
+                "Voicemail",
+                "delMailbox",
+                [
+                    "203"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `voicemail` = \"novm\" WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `voicemail` = \"novm\" WHERE `extension` = ?",
+                [
+                    "203"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "203/voicemail",
+                    "novm"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "bulk settings read": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"displayname\":\"Same Name\",\"profile\":null,\"callwaiting\":true,\"ringtime\":\"20\",\"noanswerdest\":\"app-blackhole,hangup,1\",\"busydest\":\"\",\"notreachabledest\":\"\",\"outboundcid\":null}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `name` FROM `users` WHERE `extension`=?"
+            ],
+            [
+                "execute",
+                "SELECT `name` FROM `users` WHERE `extension`=?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `name` FROM `users` WHERE `extension`=?"
+            ],
+            [
+                "execute",
+                "SELECT `name` FROM `users` WHERE `extension`=?",
+                [
+                    "202"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.default_extension = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_users.profile_id FROM rest_users JOIN userman_users ON rest_users.user_id = userman_users.id WHERE userman_users.default_extension = ?",
+                [
+                    "202"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "CW",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "CW",
+                    "202"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "201/ringtimer"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "202/ringtimer"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?",
+                [
+                    "201",
+                    "namedcallgroup"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?",
+                [
+                    "202",
+                    "namedcallgroup"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?",
+                [
+                    "201",
+                    "namedpickupgroup"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `sip` WHERE `id`=? AND `keyword`=?",
+                [
+                    "202",
+                    "namedpickupgroup"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `noanswer_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `noanswer_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `noanswer_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `noanswer_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "202"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `busy_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `busy_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `busy_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `busy_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "202"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `chanunavail_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `chanunavail_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `chanunavail_dest` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `chanunavail_dest` FROM `users` WHERE `extension` = ?",
+                [
+                    "202"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `outboundcid` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `outboundcid` FROM `users` WHERE `extension` = ?",
+                [
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `outboundcid` FROM `users` WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `outboundcid` FROM `users` WHERE `extension` = ?",
+                [
+                    "202"
+                ]
+            ]
+        ]
+    },
+    "bulk settings applied": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE `sip` SET `data`=? WHERE (`id`=? OR `id` LIKE ?) AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "UPDATE `sip` SET `data`=? WHERE (`id`=? OR `id` LIKE ?) AND `keyword`=?",
+                [
+                    "Desk <201>",
+                    "201",
+                    "9%201",
+                    "callerid"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `name`=? WHERE `extension`=?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `name`=? WHERE `extension`=?",
+                [
+                    "Desk",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `name`=? WHERE `extension`=?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `name`=? WHERE `extension`=?",
+                [
+                    "Desk",
+                    "92201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `sip` SET `data`=? WHERE (`id`=? OR `id` LIKE ?) AND `keyword`=?"
+            ],
+            [
+                "execute",
+                "UPDATE `sip` SET `data`=? WHERE (`id`=? OR `id` LIKE ?) AND `keyword`=?",
+                [
+                    "Desk <202>",
+                    "202",
+                    "9%202",
+                    "callerid"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `name`=? WHERE `extension`=?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `name`=? WHERE `extension`=?",
+                [
+                    "Desk",
+                    "202"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/ringtimer",
+                    "25"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "92201/ringtimer",
+                    "25"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "202/ringtimer",
+                    "25"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "connected",
+                []
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "CW",
+                    "201",
+                    "ENABLED"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "CW",
+                    "92201",
+                    "ENABLED"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "CW",
+                    "202",
+                    "ENABLED"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `busy_dest` = ? WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `busy_dest` = ? WHERE `extension` = ?",
+                [
+                    "app-blackhole,hangup,1",
+                    "201"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `busy_dest` = ? WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `busy_dest` = ? WHERE `extension` = ?",
+                [
+                    "app-blackhole,hangup,1",
+                    "202"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `outboundcid` = ? WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `outboundcid` = ? WHERE `extension` = ?",
+                [
+                    "<000001>",
+                    "201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "201/outboundcid",
+                    "000001"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `outboundcid` = ? WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `outboundcid` = ? WHERE `extension` = ?",
+                [
+                    "<000001>",
+                    "92201"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "92201/outboundcid",
+                    "000001"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getAllUsers",
+                []
+            ],
+            [
+                "prepare",
+                "UPDATE `users` SET `outboundcid` = ? WHERE `extension` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `users` SET `outboundcid` = ? WHERE `extension` = ?",
+                [
+                    "<000002>",
+                    "202"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_put",
+                [
+                    "AMPUSER",
+                    "202/outboundcid",
+                    "000002"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "bulk ring time refused for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":false,\"error\":\"Invalid ring time\"}",
+        "effects": []
+    },
+    "bulk control character refused for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":false,\"error\":\"Invalid control character\"}",
+        "effects": []
+    },
+    "destinations": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"app-blackhole\":{\"hangup\":\"Hangup\"},\"ext-local\":{\"201\":\"Alice Example <201>\"}}",
+        "effects": [
+            [
+                "call",
+                "drawselects",
+                "drawselects",
+                [
+                    "app-blackhole,hangup,1",
+                    "unavailable_destination",
+                    false,
+                    false,
+                    "",
+                    false,
+                    true,
+                    true
+                ]
+            ]
+        ]
+    },
+    "groups list": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":1,\"name\":\"Support\"},{\"id\":3,\"name\":\"Sales\"}]",
+        "effects": [
+            [
+                "sql",
+                "SELECT id, name FROM `rest_cti_groups`",
+                "getAll"
+            ]
+        ]
+    },
+    "groups of a user": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[1,3]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT rest_cti_groups.id, rest_cti_groups.name FROM rest_cti_groups JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id WHERE rest_cti_users_groups.user_id = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_cti_groups.id, rest_cti_groups.name FROM rest_cti_groups JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id WHERE rest_cti_users_groups.user_id = ?",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "members of a group": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"user_id\":\"5\",\"name\":\"Sales\"},{\"user_id\":\"6\",\"name\":\"Sales\"}]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT rest_cti_users_groups.user_id, rest_cti_groups.name FROM rest_cti_groups JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id WHERE rest_cti_users_groups.group_id = ?"
+            ],
+            [
+                "execute",
+                "SELECT rest_cti_users_groups.user_id, rest_cti_groups.name FROM rest_cti_groups JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id WHERE rest_cti_users_groups.group_id = ?",
+                [
+                    "3"
+                ]
+            ]
+        ]
+    },
+    "groups of a user saved": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "DELETE FROM rest_cti_users_groups WHERE user_id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM rest_cti_users_groups WHERE user_id = ?",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)",
+                [
+                    "5",
+                    1
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)",
+                [
+                    "5",
+                    3
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "group to delete not found": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Group not found\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name FROM rest_cti_groups WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name FROM rest_cti_groups WHERE id = ?",
+                [
+                    "9"
+                ]
+            ]
+        ]
+    },
+    "group deleted with a namesake": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT name FROM rest_cti_groups WHERE id = ?"
+            ],
+            [
+                "execute",
+                "SELECT name FROM rest_cti_groups WHERE id = ?",
+                [
+                    "3"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM rest_cti_groups WHERE id != ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM rest_cti_groups WHERE id != ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))",
+                [
+                    "3",
+                    "Sales Team"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_cti_groups` WHERE `id` = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_cti_groups` WHERE `id` = ?",
+                [
+                    "3"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_cti_permissions` WHERE `name` = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_cti_permissions` WHERE `name` = ?",
+                [
+                    "grp_salesteam"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "profile without a name": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Profile name cannot be empty\"}",
+        "effects": []
+    },
+    "profile name taken": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"A profile with this name already exists\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM `rest_cti_profiles` WHERE `name` = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM `rest_cti_profiles` WHERE `name` = ?",
+                [
+                    "Base"
+                ]
+            ]
+        ]
+    },
+    "profile created by a limited administrator": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"id\":12}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT COUNT(*) FROM `rest_cti_profiles` WHERE `name` = ?"
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) FROM `rest_cti_profiles` WHERE `name` = ?",
+                [
+                    "Night"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `rest_cti_profiles` VALUES (NULL, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_cti_profiles` VALUES (NULL, ?)",
+                [
+                    "Night"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT LAST_INSERT_ID()",
+                "getOne"
+            ],
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_macro_permissions`",
+                "getAll"
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_cti_profiles_macro_permissions` WHERE `profile_id` = ? AND `macro_permission_id` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_cti_profiles_macro_permissions` WHERE `profile_id` = ? AND `macro_permission_id` = ?",
+                [
+                    12,
+                    1
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM rest_cti_profiles_routes_permission WHERE profile_id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM rest_cti_profiles_routes_permission WHERE profile_id = ?",
+                [
+                    12
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "getcontexts",
+                []
+            ],
+            [
+                "call",
+                "customcontexts",
+                "getincludes",
+                [
+                    "cti-profile-12"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT * FROM outbound_routes",
+                "getAll"
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_get",
+                [
+                    "cti-profile-12"
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_edit",
+                [
+                    null,
+                    null,
+                    "",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_editincludes",
+                [
+                    null,
+                    {
+                        "hotel-services": {
+                            "allow": "no",
+                            "sort": 99
+                        },
+                        "outbound-allroutes": {
+                            "allow": "yes"
+                        }
+                    },
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "profile created by a superadmin": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"id\":12}",
+        "effects": [
+            [
+                "prepare",
+                "INSERT INTO `rest_cti_profiles` VALUES (NULL, ?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `rest_cti_profiles` VALUES (NULL, ?)",
+                [
+                    "Night"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT LAST_INSERT_ID()",
+                "getOne"
+            ],
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_macro_permissions`",
+                "getAll"
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `rest_cti_profiles_macro_permissions` WHERE `profile_id` = ? AND `macro_permission_id` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `rest_cti_profiles_macro_permissions` WHERE `profile_id` = ? AND `macro_permission_id` = ?",
+                [
+                    12,
+                    1
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM rest_cti_profiles_routes_permission WHERE profile_id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM rest_cti_profiles_routes_permission WHERE profile_id = ?",
+                [
+                    12
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "getcontexts",
+                []
+            ],
+            [
+                "call",
+                "customcontexts",
+                "getincludes",
+                [
+                    "cti-profile-12"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT * FROM outbound_routes",
+                "getAll"
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_get",
+                [
+                    "cti-profile-12"
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_edit",
+                [
+                    null,
+                    null,
+                    "",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_editincludes",
+                [
+                    null,
+                    {
+                        "hotel-services": {
+                            "allow": "no",
+                            "sort": 99
+                        },
+                        "outbound-allroutes": {
+                            "allow": "yes"
+                        }
+                    },
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "profile to edit not found": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"CTI profile not found\"}",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_profiles`",
+                "getAll"
+            ],
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_macro_permissions`",
+                "getAll"
+            ],
+            [
+                "prepare",
+                "SELECT * from rest_cti_permissions WHERE name LIKE \"in_queue_%\""
+            ],
+            [
+                "execute",
+                "SELECT * from rest_cti_permissions WHERE name LIKE \"in_queue_%\"",
+                []
+            ],
+            [
+                "call",
+                "Queues",
+                "listQueues",
+                [
+                    false
+                ]
+            ],
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_permissions`",
+                "getAll"
+            ],
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_macro_permissions`",
+                "getAll"
+            ],
+            [
+                "sql",
+                "SELECT * FROM outbound_routes",
+                "getAll"
+            ]
+        ]
+    },
+    "profile edited by a superadmin": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "prepare",
+                "UPDATE `rest_cti_profiles` SET `name` = ? WHERE `id` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `rest_cti_profiles` SET `name` = ? WHERE `id` = ?",
+                [
+                    "Base",
+                    "7"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT * FROM `rest_cti_macro_permissions`",
+                "getAll"
+            ],
+            [
+                "prepare",
+                "INSERT IGNORE INTO `rest_cti_profiles_macro_permissions` VALUES (?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT IGNORE INTO `rest_cti_profiles_macro_permissions` VALUES (?, ?)",
+                [
+                    "7",
+                    1
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT IGNORE INTO `rest_cti_profiles_permissions` VALUES (?, ?)"
+            ],
+            [
+                "execute",
+                "INSERT IGNORE INTO `rest_cti_profiles_permissions` VALUES (?, ?)",
+                [
+                    "7",
+                    "4"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM rest_cti_profiles_routes_permission WHERE profile_id = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM rest_cti_profiles_routes_permission WHERE profile_id = ?",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "getcontexts",
+                []
+            ],
+            [
+                "call",
+                "customcontexts",
+                "getincludes",
+                [
+                    "cti-profile-7"
+                ]
+            ],
+            [
+                "sql",
+                "SELECT * FROM outbound_routes",
+                "getAll"
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_get",
+                [
+                    "cti-profile-7"
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_edit",
+                [
+                    null,
+                    null,
+                    "",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null
+                ]
+            ],
+            [
+                "call",
+                "customcontexts",
+                "customcontexts_editincludes",
+                [
+                    null,
+                    {
+                        "hotel-services": {
+                            "allow": "no",
+                            "sort": 99
+                        },
+                        "app-dnd-off": {
+                            "allow": "yes"
+                        },
+                        "app-dnd-on": {
+                            "allow": "yes"
+                        },
+                        "app-dnd-toggle": {
+                            "allow": "yes"
+                        },
+                        "ext-dnd-hints": {
+                            "allow": "yes"
+                        },
+                        "outbound-allroutes": {
+                            "allow": "yes"
+                        }
+                    },
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "profile edit locked": {
+        "status": 423,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Another profile change is in progress, retry in a few seconds\"}",
+        "effects": []
+    }
+}

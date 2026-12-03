@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, type MockApi } from '../fixtures/mockApi'
 
 const REST = '/freepbx/rest'
 const OTP_URL =
@@ -192,8 +192,8 @@ test.describe('admin control, two-factor authentication', () => {
       },
     ]
     mockApi
-      .on('GET', `${REST}/users/domain`, { json: { manageable: true, reason: null } })
-      .on('GET', `${REST}/users/domain/accounts`, { json: [] })
+      .on('GET', `${REST_V2}/user-domain`, v2({ manageable: true, reason: null }))
+      .on('GET', `${REST_V2}/user-domain/accounts`, v2({ accounts: [] }))
       .on('GET', `${REST}/admins`, () => ({
         json: {
           prefix: 'nethvoice3',

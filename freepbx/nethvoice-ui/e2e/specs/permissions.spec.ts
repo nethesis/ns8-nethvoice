@@ -3,7 +3,7 @@
 
 import { expect, mockPermissions, mockWizardState, test } from '../fixtures/mockApi'
 import { mockPhonesApi, TANCREDI } from './phones-data'
-import { mockUsersApi, REST } from './users-data'
+import { mockUsersApi, REST_V2 } from './users-data'
 
 const MENU_SECTIONS = [
   'Dashboard',
@@ -200,9 +200,9 @@ test.describe('section permissions', () => {
       await expect(page.getByTestId('user-a.miller')).toBeVisible()
 
       permissions = ['dashboard', 'trunks']
-      mockApi.on('POST', `${REST}/users/sync`, {
+      mockApi.on('POST', `${REST_V2}/users/sync`, {
         status: 403,
-        json: { message: 'Forbidden: missing permission' },
+        json: { code: 403, message: 'Forbidden: missing permission', data: { type: 'forbidden' } },
       })
       await page.getByRole('button', { name: 'Actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Synchronize users' }).click()

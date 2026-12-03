@@ -34,6 +34,8 @@ import {
   type AdminPermission,
 } from './admins'
 
+vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+
 vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), PUT: vi.fn() } }))
 
 const GROUPS = {

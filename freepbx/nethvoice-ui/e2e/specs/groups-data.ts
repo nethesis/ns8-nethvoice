@@ -1,6 +1,8 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
+import { REST_V2, v2, v2Users, type MockApi } from '../fixtures/mockApi'
+
 const device = (id: number, type: string, extension: string, vendor = '', model = '') => ({
   id,
   user_id: id,
@@ -46,16 +48,15 @@ export const GROUPS = [
   { id: 2, name: 'Sales' },
 ]
 
-export const GROUP_MEMBERS: Record<string, { user_id: number; name: string }[]> = {
-  '1': [{ user_id: 4, name: 'Support' }],
-  '2': [
-    { user_id: 2, name: 'Sales' },
-    { user_id: 3, name: 'Sales' },
-  ],
+export const GROUP_MEMBERS: Record<string, number[]> = {
+  '1': [4],
+  '2': [2, 3],
 }
 
-export const USER_GROUPS: Record<string, number[]> = {
-  '2': [2],
-  '3': [2],
-  '4': [1],
-}
+export const mockGroupsApi = (mockApi: MockApi, groups = GROUPS, members = GROUP_MEMBERS) =>
+  mockApi
+    .on('GET', `${REST_V2}/users`, v2Users(PBX_USERS))
+    .on('GET', `${REST_V2}/groups`, v2({ groups }))
+    .on('GET', `${REST_V2}/groups/:id/members`, (request) =>
+      v2({ user_ids: members[request.path.split('/').at(-2) ?? ''] ?? [] }),
+    )

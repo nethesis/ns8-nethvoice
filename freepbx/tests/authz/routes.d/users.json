@@ -1,0 +1,341 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the users section (api-v2/routes/users.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/users": {
+      "intent": "lookup",
+      "callers": [
+        "ui:users",
+        "ui:phones",
+        "ui:integrations",
+        "ui:setup"
+      ],
+      "reason": "User directory read by several screens of the new UI; never returns passwords, SIP secrets or web credentials.",
+      "domain_only": true
+    },
+    "GET /v2/users/sync/status": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Whether the user synchronization is running.",
+      "domain_only": true
+    },
+    "POST /v2/users/sync": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Starts the user synchronization from the users screen.",
+      "domain_only": true
+    },
+    "GET /v2/users/export": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Exports users to CSV; the password column is emptied for limited administrators by the handler.",
+      "domain_only": true
+    },
+    "POST /v2/users/imports": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup"
+      ],
+      "reason": "Starts a CSV import of users; limited administrators import restricted to the users of this NethVoice.",
+      "domain_only": true
+    },
+    "GET /v2/users/imports/{id}": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup"
+      ],
+      "reason": "Progress and result of a CSV import.",
+      "domain_only": true
+    },
+    "GET /v2/users/mobiles": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Mobile numbers shown in the user list.",
+      "domain_only": true
+    },
+    "PUT /v2/users/{username}/mobile": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Saves the mobile number of a user.",
+      "domain_only": true
+    },
+    "PATCH /v2/users/{username}/account": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Changes name, email and lock state of a domain account; the library refuses protected and own accounts and, for limited administrators, domain administrators.",
+      "domain_only": true
+    },
+    "PUT /v2/users/{username}/account/password": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Changes the password of a domain account with the same refusals as the account changes.",
+      "domain_only": true
+    },
+    "DELETE /v2/users/{username}/account": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Deletes a domain account and keeps its extension as an extension of a removed user.",
+      "domain_only": true
+    },
+    "PUT /v2/users/{username}/main-extension": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup"
+      ],
+      "reason": "Assigns or changes the main extension of a user; limited administrators only for users of this NethVoice, the community limit applies to everyone.",
+      "domain_only": true
+    },
+    "DELETE /v2/users/{username}/main-extension": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup"
+      ],
+      "reason": "Removes the main extension of a user and its devices.",
+      "domain_only": true
+    },
+    "PUT /v2/users/{username}/groups": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Replaces the groups of a user.",
+      "domain_only": true
+    },
+    "PUT /v2/users/{username}/profile": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup"
+      ],
+      "reason": "Assigns a profile to a user.",
+      "domain_only": true
+    },
+    "GET /v2/user-domain": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:admins"
+      ],
+      "reason": "Whether the user domain can be managed from NethVoice; never the URL, credentials or token of the users-admin service.",
+      "domain_only": true
+    },
+    "GET /v2/user-domain/accounts": {
+      "intent": "users",
+      "callers": [
+        "ui:users",
+        "ui:admins"
+      ],
+      "reason": "Name, email, lock state and administrator flags of the domain accounts.",
+      "domain_only": true
+    },
+    "GET /v2/license/user-limits": {
+      "intent": "lookup",
+      "callers": [
+        "ui:users",
+        "ui:profiles"
+      ],
+      "reason": "Subscription user limit shown by the users, profiles and dashboard screens.",
+      "domain_only": true
+    },
+    "GET /v2/main-extensions/orphans": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Lists extensions left by removed users.",
+      "domain_only": true
+    },
+    "POST /v2/main-extensions/orphans/release": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Deletes extensions left by removed users with their devices.",
+      "domain_only": true
+    },
+    "PUT /v2/main-extensions/{extension}/owner": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Moves a main extension with its devices to another user.",
+      "domain_only": true
+    },
+    "PUT /v2/main-extensions/{extension}/voicemail": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Enables the voicemail of a user.",
+      "domain_only": true
+    },
+    "DELETE /v2/main-extensions/{extension}/voicemail": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Disables the voicemail of a user.",
+      "domain_only": true
+    },
+    "PUT /v2/main-extensions/{extension}/devices/{type}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Adds the web phone, NethLink or mobile app device of a user.",
+      "domain_only": true
+    },
+    "DELETE /v2/main-extensions/{extension}/devices/{type}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Removes the web phone, NethLink or mobile app device of a user.",
+      "domain_only": true
+    },
+    "GET /v2/main-extensions/bulk-settings": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Reads the shared settings of the users selected for a bulk edit.",
+      "domain_only": true
+    },
+    "PATCH /v2/main-extensions/bulk-settings": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Applies a bulk edit to the selected users; ring time and control characters are checked for every administrator.",
+      "domain_only": true
+    },
+    "GET /v2/voicemails": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Voicemail boxes shown in the user list; PINs are never returned.",
+      "domain_only": true
+    },
+    "GET /v2/destinations": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Destinations offered by the bulk edit of users.",
+      "domain_only": true
+    },
+    "GET /v2/groups": {
+      "intent": "lookup",
+      "callers": [
+        "ui:users",
+        "ui:integrations"
+      ],
+      "reason": "Group names are read by the users screen, the integrations and the dashboard.",
+      "domain_only": true
+    },
+    "POST /v2/groups": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Creates a group.",
+      "domain_only": true
+    },
+    "PUT /v2/groups/{id}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Renames a group and the phonebook sharing that names it.",
+      "domain_only": true
+    },
+    "DELETE /v2/groups/{id}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Deletes a group.",
+      "domain_only": true
+    },
+    "GET /v2/groups/{id}/members": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Members of a group in the groups tab of Users.",
+      "domain_only": true
+    },
+    "PUT /v2/groups/{id}/members": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Replaces the members of a group.",
+      "domain_only": true
+    },
+    "GET /v2/profiles": {
+      "intent": "lookup",
+      "callers": [
+        "ui:users",
+        "ui:integrations"
+      ],
+      "reason": "Profile names are needed by the users screen and by every integration that is assigned to profiles.",
+      "domain_only": true
+    },
+    "POST /v2/profiles": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Creates a profile in the profiles tab of Users.",
+      "domain_only": true
+    },
+    "GET /v2/profiles/{id}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Profile detail in the profiles tab of Users.",
+      "domain_only": true
+    },
+    "PUT /v2/profiles/{id}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Edits a profile in the profiles tab of Users.",
+      "domain_only": true
+    },
+    "DELETE /v2/profiles/{id}": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Deletes a profile in the profiles tab of Users.",
+      "domain_only": true
+    }
+  }
+}

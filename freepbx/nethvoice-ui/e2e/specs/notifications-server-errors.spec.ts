@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, test } from '../fixtures/mockApi'
-import { mockUserPhonesApi, mockUsersApi, REST } from './users-data'
+import { mockUserPhonesApi, mockUsersApi, REST_V2 } from './users-data'
 
 test.describe('server error notifications', () => {
   test('show a fixed text instead of the message of a server error', async ({
@@ -13,9 +13,13 @@ test.describe('server error notifications', () => {
     void signedIn
     mockUsersApi(mockApi)
     mockUserPhonesApi(mockApi)
-    mockApi.on('GET', `${REST}/csv/csvexport`, {
+    mockApi.on('GET', `${REST_V2}/users/export`, {
       status: 500,
-      json: { message: "SQLSTATE[HY000] [1045] Access denied for user 'asterisk'@'10.0.0.5'" },
+      json: {
+        code: 500,
+        message: "SQLSTATE[HY000] [1045] Access denied for user 'asterisk'@'10.0.0.5'",
+        data: { type: 'internal_error' },
+      },
     })
 
     await page.goto('./users/users')

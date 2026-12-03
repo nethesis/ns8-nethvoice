@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api/client'
 import { getDashboardCounter, parseCount } from './counters'
 
+vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+
 vi.mock('@/lib/api/client', () => ({ api: { GET: vi.fn() } }))
 
 describe('parseCount', () => {

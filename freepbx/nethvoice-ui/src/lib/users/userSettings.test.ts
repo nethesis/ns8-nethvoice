@@ -3,19 +3,26 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import {
   applyUserSettingsSteps,
   countFreeDeviceSlots,
+  disableSoftwareDevice,
+  enableSoftwareDevice,
   normalizeMobile,
   planUserSettingsUpdate,
+  postUserMobile,
+  postVoicemail,
   UserSettingsSchema,
   UserSettingsStepError,
   type UserSettings,
 } from './userSettings'
 import type { User } from './users'
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), DELETE: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 const CURRENT: UserSettings = {
   extension: '300',
@@ -162,12 +169,12 @@ describe('applyUserSettingsSteps', () => {
   }
 
   it('reports the steps applied before the one that failed', async () => {
-    vi.mocked(api.POST).mockImplementation(async (path) => {
-      if (path === '/voicemails') {
+    vi.mocked(apiV2.PUT).mockImplementation((async (path: string) => {
+      if (path === '/main-extensions/{extension}/voicemail') {
         throw new Error('boom')
       }
       return { data: undefined, response: new Response() }
-    })
+    }) as never)
 
     const error = await applyUserSettingsSteps(user, [
       { kind: 'extension', extension: '299' },
@@ -184,8 +191,43 @@ describe('applyUserSettingsSteps', () => {
         { kind: 'groups', groupIds: [2] },
       ],
     })
-    expect(api.POST).toHaveBeenCalledWith('/voicemails', {
-      body: { extension: '299', state: 'yes' },
+    expect(apiV2.PUT).toHaveBeenCalledWith('/users/{username}/main-extension', {
+      params: { path: { username: 'a.miller' } },
+      body: { extension: '299' },
+    })
+    expect(apiV2.PUT).toHaveBeenCalledWith('/users/{username}/groups', {
+      params: { path: { username: 'a.miller' } },
+      body: { group_ids: [2] },
+    })
+    expect(apiV2.PUT).toHaveBeenCalledWith('/main-extensions/{extension}/voicemail', {
+      params: { path: { extension: '299' } },
+    })
+  })
+})
+
+describe('user settings API', () => {
+  it('adds and removes the software devices of a main extension', async () => {
+    await enableSoftwareDevice('nethlink', '300')
+    await disableSoftwareDevice('mobile', '300')
+
+    expect(apiV2.PUT).toHaveBeenCalledWith('/main-extensions/{extension}/devices/{type}', {
+      params: { path: { extension: '300', type: 'nethlink' } },
+    })
+    expect(apiV2.DELETE).toHaveBeenCalledWith('/main-extensions/{extension}/devices/{type}', {
+      params: { path: { extension: '300', type: 'mobile' } },
+    })
+  })
+
+  it('enables and disables the voicemail and saves the mobile number', async () => {
+    await postVoicemail('300', false)
+    await postUserMobile('a.miller', '+39 000 0000000')
+
+    expect(apiV2.DELETE).toHaveBeenCalledWith('/main-extensions/{extension}/voicemail', {
+      params: { path: { extension: '300' } },
+    })
+    expect(apiV2.PUT).toHaveBeenCalledWith('/users/{username}/mobile', {
+      params: { path: { username: 'a.miller' } },
+      body: { mobile: '+39 000 0000000' },
     })
   })
 })

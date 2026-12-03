@@ -139,8 +139,8 @@ describe('runProvisioning', () => {
 
     expect(mocks.postMainExtension.mock.calls).toEqual([['c.davis', '301']])
     expect(mocks.postUserProfile.mock.calls).toEqual([
-      [2, 7],
-      [4, 7],
+      ['c.davis', 7],
+      ['e.johnson', 7],
     ])
     expect(mocks.enableSoftwareDevice.mock.calls).toEqual([['webrtc', '301']])
     expect(progress).toEqual(['1/3', '2/3', '3/3'])
@@ -160,7 +160,7 @@ describe('runProvisioning', () => {
     await runProvisioning(planProvisioning(refetched, { 'd.jones': '302' }), 7)
 
     expect(mocks.postMainExtension.mock.calls.at(-1)).toEqual(['d.jones', '302'])
-    expect(mocks.postUserProfile.mock.calls).toEqual([[2, 7]])
+    expect(mocks.postUserProfile.mock.calls).toEqual([['c.davis', 7]])
     expect(mocks.enableSoftwareDevice.mock.calls).toEqual([
       ['webrtc', '301'],
       ['webrtc', '302'],

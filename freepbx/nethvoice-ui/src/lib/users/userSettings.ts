@@ -2,13 +2,12 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { postUserGroups } from '@/lib/groups/groups'
 import { postUserProfile } from '@/lib/profiles/profiles'
 import type { UserRow } from '@/lib/users/directory'
 import { isValidExtension, postMainExtension } from '@/lib/users/extensions'
 import {
-  findDevice,
   MAX_DEVICES_PER_USER,
   SOFTWARE_DEVICE_TYPES,
   type SoftwareDeviceType,
@@ -151,53 +150,35 @@ export const countFreeDeviceSlots = (user: User): number =>
   Math.max(0, MAX_DEVICES_PER_USER - user.devices.length)
 
 export const postUserMobile = async (username: string, mobile: string): Promise<void> => {
-  await api.POST('/mobiles', { body: { username, mobile }, parseAs: 'text' })
+  await apiV2.PUT('/users/{username}/mobile', { params: { path: { username } }, body: { mobile } })
 }
 
 export const postVoicemail = async (extension: string, enabled: boolean): Promise<void> => {
-  await api.POST('/voicemails', { body: { extension, state: enabled ? 'yes' : 'no' } })
+  const params = { path: { extension } }
+
+  if (enabled) {
+    await apiV2.PUT('/main-extensions/{extension}/voicemail', { params })
+    return
+  }
+  await apiV2.DELETE('/main-extensions/{extension}/voicemail', { params })
 }
 
 export const enableSoftwareDevice = async (
   device: SoftwareDeviceType,
   mainExtension: string,
 ): Promise<void> => {
-  switch (device) {
-    case 'webrtc':
-      await api.POST('/webrtc', { body: { extension: mainExtension } })
-      return
-    case 'nethlink':
-      await api.POST('/nethlink', { body: { extension: mainExtension } })
-      return
-    case 'mobile':
-      await api.POST('/mobileapp', { body: { mainextension: mainExtension } })
-  }
+  await apiV2.PUT('/main-extensions/{extension}/devices/{type}', {
+    params: { path: { extension: mainExtension, type: device } },
+  })
 }
 
 export const disableSoftwareDevice = async (
   device: SoftwareDeviceType,
   mainExtension: string,
-  deviceExtension: string,
 ): Promise<void> => {
-  switch (device) {
-    case 'webrtc':
-      await api.DELETE('/webrtc/{mainextension}', {
-        params: { path: { mainextension: mainExtension } },
-        parseAs: 'text',
-      })
-      return
-    case 'nethlink':
-      await api.DELETE('/nethlink/{mainextension}', {
-        params: { path: { mainextension: mainExtension } },
-        parseAs: 'text',
-      })
-      return
-    case 'mobile':
-      await api.DELETE('/mobileapp/{extension}', {
-        params: { path: { extension: deviceExtension } },
-        parseAs: 'text',
-      })
-  }
+  await apiV2.DELETE('/main-extensions/{extension}/devices/{type}', {
+    params: { path: { extension: mainExtension, type: device } },
+  })
 }
 
 const applyStep = async (user: User, extension: string, step: UserSettingsStep): Promise<void> => {
@@ -209,17 +190,13 @@ const applyStep = async (user: User, extension: string, step: UserSettingsStep):
     case 'voicemail':
       return postVoicemail(extension, step.enabled)
     case 'profile':
-      return postUserProfile(user.id, step.profileId)
+      return postUserProfile(user.username, step.profileId)
     case 'groups':
-      return postUserGroups(user.id, step.groupIds)
+      return postUserGroups(user.username, step.groupIds)
     case 'enable_device':
       return enableSoftwareDevice(step.device, extension)
     case 'disable_device':
-      return disableSoftwareDevice(
-        step.device,
-        extension,
-        findDevice(user, step.device)?.extension ?? '',
-      )
+      return disableSoftwareDevice(step.device, extension)
   }
 }
 

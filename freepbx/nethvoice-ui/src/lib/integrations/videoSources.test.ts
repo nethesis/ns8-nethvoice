@@ -54,6 +54,8 @@ import {
   type VideoSourceForm,
 } from './videoSources'
 
+vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+
 vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn() } }))
 
 const RAW_SOURCES = [

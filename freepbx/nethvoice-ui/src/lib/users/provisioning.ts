@@ -84,7 +84,7 @@ export const runProvisioning = async (
         if (baseProfileId === null) {
           throw new MissingBaseProfileError()
         }
-        await postUserProfile(item.user.id, baseProfileId)
+        await postUserProfile(item.user.username, baseProfileId)
       }
 
       if (item.enableWebrtc) {

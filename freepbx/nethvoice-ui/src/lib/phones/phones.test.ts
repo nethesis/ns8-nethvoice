@@ -30,6 +30,8 @@ import {
 import { PhoneSettingsNotSavedError } from './persistence'
 import { tancredi } from './tancrediClient'
 
+vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+
 vi.mock('@/lib/api/client', () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
 }))
@@ -42,20 +44,22 @@ vi.mock('./tancrediClient', async (importOriginal) => ({
 const serverError = (url: string) =>
   new ApiError({ status: 500, method: 'POST', url, body: { status: 'failed' } })
 
-const users = parseUsers([
-  {
-    id: 1,
-    username: 'a.miller',
-    displayname: 'Anna Miller',
-    default_extension: '300',
-    devices: [
-      { id: 1, type: 'webrtc', extension: '300' },
-      { id: 2, type: 'physical', extension: '93300', mac: '00:15:65:AB:CD:01', model: 'x' },
-    ],
-  },
-  { id: 2, username: 'j.smith', displayname: 'John Smith', default_extension: '301', devices: [] },
-  { id: 3, username: 'nobody', displayname: '', default_extension: 'none', devices: [] },
-])
+const users = parseUsers({
+  users: [
+    {
+      id: 1,
+      username: 'a.miller',
+      display_name: 'Anna Miller',
+      main_extension: '300',
+      devices: [
+        { id: 1, type: 'webrtc', extension: '300' },
+        { id: 2, type: 'physical', extension: '93300', mac: '00:15:65:AB:CD:01', model: 'x' },
+      ],
+    },
+    { id: 2, username: 'j.smith', display_name: 'John Smith', main_extension: '301', devices: [] },
+    { id: 3, username: 'nobody', display_name: '', main_extension: null, devices: [] },
+  ],
+})
 
 const models = parsePhoneModels([
   { name: 'yealink-T46', display_name: 'Yealink T46' },
