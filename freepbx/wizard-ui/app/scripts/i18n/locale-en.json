@@ -357,5 +357,6 @@
   "The PBX sends the door phone password only to the address the door phone registers from. If this is the address of the door phone, for example a port forward on another public IP address of its site, confirm it": "The PBX sends the door phone password only to the address the door phone registers from. If this is the address of the door phone, for example a port forward on another public IP address of its site, confirm it",
   "Send the door phone password to": "Send the door phone password to",
   "The PBX sends the door phone password to this address": "The PBX sends the door phone password to this address",
-  "The connection is RTSP without TLS: the username, the password and the video travel in clear text. Use rtsps:// if the device supports it, otherwise use it only in a trusted network or through a VPN": "The connection is RTSP without TLS: the username, the password and the video travel in clear text. Use rtsps:// if the device supports it, otherwise use it only in a trusted network or through a VPN"
+  "The connection is RTSP without TLS: the username, the password and the video travel in clear text. Use rtsps:// if the device supports it, otherwise use it only in a trusted network or through a VPN": "The connection is RTSP without TLS: the username, the password and the video travel in clear text. Use rtsps:// if the device supports it, otherwise use it only in a trusted network or through a VPN",
+  "Go to the new interface": "Go to the new interface"
 }

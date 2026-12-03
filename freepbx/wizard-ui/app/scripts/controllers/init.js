@@ -68,6 +68,12 @@ angular.module('nethvoiceWizardUiApp')
       $scope.login.isLogged = false;
     };
 
+    $scope.showNewInterfaceLink = function () {
+      var credentials = LoginService.getCredentials();
+      var user = credentials && typeof credentials.user === 'string' ? credentials.user.toLowerCase() : '';
+      return user !== '' && user !== 'admin' && user.indexOf('support-') !== 0;
+    };
+
     $scope.copyUrl = function () {
       $scope.copiedUrl = true
       setTimeout(function () {
