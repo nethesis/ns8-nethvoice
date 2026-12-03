@@ -222,12 +222,14 @@ export const TextToSpeechGenerator: FC<TextToSpeechGeneratorProps> = ({
 
       <div>
         <Button
-          variant='white'
+          variant='ai'
           onClick={generate}
           disabled={disabled || isGenerating || !textLength || isTooLong || !voice}
         >
-          <AiSparkIcon className='mr-2 h-4 w-4' />
-          {t('TextToSpeech.Generate audio')}
+          <AiSparkIcon className='mr-3 h-4 w-4' />
+          <span className='bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent group-hover:from-indigo-700 group-hover:to-pink-700 dark:from-indigo-500 dark:to-pink-500 dark:group-hover:bg-gradient-to-b dark:group-hover:from-indigo-300 dark:group-hover:to-pink-300'>
+            {t('TextToSpeech.Generate audio')}
+          </span>
         </Button>
       </div>
 

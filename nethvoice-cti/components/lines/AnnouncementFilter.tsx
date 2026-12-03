@@ -22,7 +22,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faCircleXmark,
   faXmark,
-  faPlus,
+  faCirclePlus,
   faChevronDown,
   faFileAudio,
   faRecordVinyl,
@@ -343,7 +343,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                         <Dropdown.Item onClick={() => startRecordingAnnouncement()}>
                           <FontAwesomeIcon
                             icon={faRecordVinyl}
-                            className='mr-2 h-4 w-4 text-gray-500'
+                            className='mr-2 h-4 w-4 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
                           />
                           {t('Lines.Record announcement')}
                         </Dropdown.Item>
@@ -352,7 +352,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                       <Dropdown.Item onClick={openCreateAnnouncementDrawer}>
                         <FontAwesomeIcon
                           icon={faFileAudio}
-                          className='mr-2 h-4 w-4 text-gray-500'
+                          className='mr-2 h-4 w-4 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
                         />
                         {t('Lines.Upload announcement')}
                       </Dropdown.Item>
@@ -366,7 +366,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                   }
                 >
                   <Button variant='primary'>
-                    <FontAwesomeIcon icon={faPlus} className='mr-2 h-4 w-4' />
+                    <FontAwesomeIcon icon={faCirclePlus} className='mr-2 h-4 w-4' aria-hidden='true' />
                     {t('Lines.New announcement')}
                   </Button>
                 </Dropdown>
