@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy requirements file
 COPY requirements.txt /tmp/requirements.txt
-COPY requirements-agent.lock requirements-agent.hashes.txt /tmp/agent-lock/
+COPY requirements-agent.in requirements-agent.lock requirements-agent.hashes.txt /tmp/agent-lock/
 COPY tools/verify-agent-lock.py /tmp/agent-lock/tools/
 
 # Copy application files
