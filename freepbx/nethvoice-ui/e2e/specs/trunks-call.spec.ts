@@ -28,6 +28,13 @@ const openCallModal = async (page: Page, name: RegExp | string) => {
   return page.getByRole('dialog', { name: 'Call through this trunk' })
 }
 
+const closeRowMenu = async (page: Page) => {
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+}
+
 test.describe('trunks: call through a trunk', () => {
   const pageErrors: string[] = []
 
@@ -104,7 +111,7 @@ test.describe('trunks: call through a trunk', () => {
     await expect(page.getByTestId('trunk-call-disabled-3')).toHaveText(
       'Calls through this trunk are not available because it is disabled',
     )
-    await page.keyboard.press('Escape')
+    await closeRowMenu(page)
 
     await page.getByRole('button', { name: 'Open the menu of main_trunk' }).click()
     await expect(page.getByRole('menuitem', { name: 'Call through this trunk' })).toBeEnabled()
@@ -215,7 +222,7 @@ test.describe('trunks: call through a trunk', () => {
     await expect(page.getByTestId('trunk-call-disabled-4')).toHaveText(
       'This gateway has only FXS ports, so there are no lines to call through',
     )
-    await page.keyboard.press('Escape')
+    await closeRowMenu(page)
 
     await page.getByRole('button', { name: 'Open the menu of Patton TRINITY ISDN 2 Porte' }).click()
     await expect(page.getByRole('menuitem', { name: 'Call through this trunk' })).toBeDisabled()
