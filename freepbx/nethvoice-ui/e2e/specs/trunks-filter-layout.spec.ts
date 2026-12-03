@@ -22,12 +22,18 @@ test.describe('trunks filter on a phone', () => {
 
       await expect(filter).toBeVisible()
       expect(
-        await filter.evaluate((input: HTMLInputElement) => {
+        await filter.evaluate(async (input: HTMLInputElement) => {
           const style = getComputedStyle(input)
+          const font = getComputedStyle(input, '::placeholder').font
+          await document.fonts.load(font, input.placeholder)
           const context = document.createElement('canvas').getContext('2d')!
-          context.font = style.font
+          context.font = font
           const room =
-            input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            input.getBoundingClientRect().width -
+            parseFloat(style.borderLeftWidth) -
+            parseFloat(style.borderRightWidth) -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight)
           return room - context.measureText(input.placeholder).width
         }),
       ).toBeGreaterThanOrEqual(0)

@@ -134,6 +134,19 @@ test.describe('trunks: VoIP', () => {
         ),
       )
       .toBe(true)
+    await expect(
+      page.getByRole('button', { name: 'Open the menu of demo_example' }),
+    ).toBeInViewport()
+    expect(
+      await page.locator('table').evaluate((table) => {
+        let scrolled = 0
+
+        for (let element = table.parentElement; element; element = element.parentElement) {
+          scrolled = Math.max(scrolled, element.scrollWidth - element.clientWidth)
+        }
+        return scrolled
+      }),
+    ).toBe(0)
   })
 
   test('keeps the trunks and shows the error above them when a refresh fails', async ({

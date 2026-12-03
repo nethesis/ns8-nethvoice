@@ -187,6 +187,10 @@ function getProviderLabel(trunk: Trunk): string {
   }
 }
 
+function getProviderLabelParts(trunk: Trunk): string[] {
+  return (getProviderLabel(trunk) || '-').split(/(?<=\.)/)
+}
+
 function getReadOnlyReason(trunk: Trunk): string {
   return getTrunkManagement(trunk) === 'voice_agents'
     ? t('trunks.voip.ai_agents_read_only')
@@ -392,12 +396,16 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             <NeTableRow v-for="item in page" :key="item.id">
               <NeTableCell :data-label="t('trunks.trunk')">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="min-w-28 wrap-anywhere">{{ item.name }}</span>
+                  <span class="min-w-32 wrap-anywhere">{{ item.name }}</span>
                   <EnabledStatus v-if="item.disabled" :enabled="false" />
                 </div>
               </NeTableCell>
               <NeTableCell :data-label="t('trunks.voip.provider')">
-                <span class="break-words">{{ getProviderLabel(item) || '-' }}</span>
+                <span class="break-words">
+                  <template v-for="(part, index) in getProviderLabelParts(item)" :key="index"
+                    >{{ part }}<wbr
+                  /></template>
+                </span>
               </NeTableCell>
               <NeTableCell :data-label="t('trunks.voip.phone_number')">
                 <span class="break-words">{{ item.phoneNumber || '-' }}</span>
