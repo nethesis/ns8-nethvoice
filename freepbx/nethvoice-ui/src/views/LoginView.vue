@@ -25,6 +25,7 @@ import { useThemeStore } from '@/stores/theme'
 import { LoginSchema, SignInError, type SignInFailure } from '@/lib/auth'
 import type { Focusable } from '@/lib/common'
 import { getInternalRedirect } from '@/lib/setup/guard'
+import { LEGACY_WIZARD_URL } from '@/lib/config'
 import BrandLogo from '@/components/shell/BrandLogo.vue'
 import LoginBackgroundLight from '@/assets/login/nethvoice-login-bg-light.svg?no-inline'
 import LoginBackgroundDark from '@/assets/login/nethvoice-login-bg-dark.svg?no-inline'
@@ -200,11 +201,41 @@ async function signIn() {
           :description="$t('login.session_expired_description')"
         />
         <NeInlineNotification
+          v-else-if="loginStore.previousInterfaceUser && !loginError"
+          kind="info"
+          :title="$t('login.previous_interface_session')"
+          data-testid="previous-interface-session"
+        >
+          <template #description>
+            <span class="flex flex-col gap-2">
+              <span>
+                {{
+                  $t('login.previous_interface_session_description', {
+                    user: loginStore.previousInterfaceUser,
+                  })
+                }}
+              </span>
+              <NeLink :href="LEGACY_WIZARD_URL" class="self-start">
+                {{ $t('shell.open_legacy_wizard') }}
+              </NeLink>
+            </span>
+          </template>
+        </NeInlineNotification>
+        <NeInlineNotification
           v-if="loginError"
           kind="error"
           :title="$t(`login.${loginError}`)"
           :description="loginErrorDescription"
-        />
+        >
+          <template v-if="loginError === 'previous_interface_account'" #description>
+            <span class="flex flex-col gap-2">
+              <span>{{ loginErrorDescription }}</span>
+              <NeLink :href="LEGACY_WIZARD_URL" class="self-start">
+                {{ $t('shell.open_legacy_wizard') }}
+              </NeLink>
+            </span>
+          </template>
+        </NeInlineNotification>
         <div v-if="otpStep" class="flex flex-col gap-6">
           <p class="text-secondary-neutral">{{ $t('login.otp_description') }}</p>
           <NeTextInput

@@ -117,7 +117,11 @@
     "invalid_otp": "Impossibile accedere",
     "invalid_otp_description": "Il codice di verifica non è corretto o è scaduto. Inserisci un nuovo codice.",
     "two_factor_unavailable": "Impossibile accedere",
-    "two_factor_unavailable_description": "Al momento non è possibile verificare l'autenticazione a due fattori. Riprova tra qualche minuto."
+    "two_factor_unavailable_description": "Al momento non è possibile verificare l'autenticazione a due fattori. Riprova tra qualche minuto.",
+    "previous_interface_session": "Accesso all'interfaccia precedente",
+    "previous_interface_session_description": "Hai effettuato l'accesso all'interfaccia precedente come {user}, che non può usare questa interfaccia. Accedi con un account del dominio utenti oppure torna all'interfaccia precedente. Se accedi qui, la sessione dell'interfaccia precedente viene sostituita.",
+    "previous_interface_account": "Impossibile accedere",
+    "previous_interface_account_description": "L'account admin può accedere solo all'interfaccia precedente. Accedi con un account del dominio utenti oppure vai all'interfaccia precedente."
   },
   "notifications": {
     "title": "Notifiche",

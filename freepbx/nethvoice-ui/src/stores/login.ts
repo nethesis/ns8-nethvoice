@@ -6,7 +6,7 @@ import { defineStore } from 'pinia'
 import { useQueryCache } from '@pinia/colada'
 import { api, configureApiClient, type Credentials } from '@/lib/api/client'
 import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
-import { postSignIn, SignInError } from '@/lib/auth'
+import { checkStoredAccount, postSignIn, SignInError } from '@/lib/auth'
 import { isSuperadmin, ME_KEY } from '@/lib/permissions/permissions'
 
 const LAST_USER_STORAGE_KEY = 'lastUser'
@@ -48,6 +48,7 @@ export const useLoginStore = defineStore('login', () => {
   const queryCache = useQueryCache()
   const credentials = ref<Credentials | null>(readStoredCredentials())
   const sessionExpired = ref(false)
+  const previousInterfaceUser = ref('')
 
   const isAuthenticated = computed(() => credentials.value !== null)
   const username = computed(() => credentials.value?.user ?? '')
@@ -89,6 +90,7 @@ export const useLoginStore = defineStore('login', () => {
 
     storeCredentials({ user: signIn.user, hash: signIn.secretkey })
     sessionExpired.value = false
+    previousInterfaceUser.value = ''
 
     tryStorage(() =>
       rememberUsername
@@ -118,6 +120,7 @@ export const useLoginStore = defineStore('login', () => {
   const logout = async () => {
     const signedIn = credentials.value
 
+    previousInterfaceUser.value = ''
     clearSession()
     await endServerSession(signedIn)
   }
@@ -132,6 +135,37 @@ export const useLoginStore = defineStore('login', () => {
     }
   }
 
+  const isStillStored = (stored: Credentials) => {
+    const current = readStoredCredentials()
+
+    return current?.user === stored.user && current.hash === stored.hash
+  }
+
+  const handleUnsupportedAccount = () => {
+    const stored = credentials.value
+
+    if (!stored) {
+      return
+    }
+    queryCache.cancelQueries()
+    credentials.value = null
+    sessionExpired.value = false
+    queryCache.invalidateQueries(undefined, false).catch(() => undefined)
+
+    void checkStoredAccount(stored).then((result) => {
+      if (credentials.value !== null || !isStillStored(stored)) {
+        return
+      }
+      if (result === 'previous_interface') {
+        previousInterfaceUser.value = stored.user
+      } else if (result === 'rejected') {
+        sessionExpired.value = true
+        tryStorage(() => localStorage.removeItem(CREDENTIALS_STORAGE_KEY))
+        void endServerSession(stored)
+      }
+    })
+  }
+
   const handlePermissionDenied = () => {
     if (credentials.value) {
       queryCache.invalidateQueries({ key: [ME_KEY] }).catch(() => undefined)
@@ -141,6 +175,7 @@ export const useLoginStore = defineStore('login', () => {
   configureApiClient({
     getCredentials: () => credentials.value,
     onAuthenticationFailure: handleAuthenticationFailure,
+    onUnsupportedAccount: handleUnsupportedAccount,
     onPermissionDenied: handlePermissionDenied,
   })
 
@@ -149,9 +184,11 @@ export const useLoginStore = defineStore('login', () => {
     isAuthenticated,
     username,
     sessionExpired,
+    previousInterfaceUser,
     rememberedUsername,
     login,
     logout,
     handleAuthenticationFailure,
+    handleUnsupportedAccount,
   }
 })

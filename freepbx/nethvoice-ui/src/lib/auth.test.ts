@@ -3,7 +3,13 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/lib/api/errors'
-import { parseRetryAfter, parseSignInResult, postSignIn, toSignInError } from './auth'
+import {
+  checkStoredAccount,
+  parseRetryAfter,
+  parseSignInResult,
+  postSignIn,
+  toSignInError,
+} from './auth'
 
 vi.mock('@/lib/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/config')>()),
@@ -161,5 +167,100 @@ describe('postSignIn', () => {
       failure: 'too_many_attempts',
       retryAfter: 240,
     })
+  })
+})
+
+describe('postSignIn of the admin account', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const answer = (status: number, body: unknown) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    )
+
+  it('explains that the admin account belongs to the previous interface', async () => {
+    answer(401, { code: 'invalid_credentials' })
+
+    await expect(postSignIn('admin', 'Password,1')).rejects.toMatchObject({
+      failure: 'previous_interface_account',
+    })
+    await expect(postSignIn(' Admin ', 'Password,1')).rejects.toMatchObject({
+      failure: 'previous_interface_account',
+    })
+    await expect(postSignIn('a.miller', 'Password,1')).rejects.toMatchObject({
+      failure: 'invalid_credentials',
+    })
+    await expect(postSignIn('administrator', 'Password,1')).rejects.toMatchObject({
+      failure: 'invalid_credentials',
+    })
+  })
+
+  it('keeps the other failures of the admin account', async () => {
+    answer(429, { code: 'too_many_attempts' })
+
+    await expect(postSignIn('admin', 'Password,1')).rejects.toMatchObject({
+      failure: 'too_many_attempts',
+    })
+  })
+})
+
+describe('checkStoredAccount', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const credentials = { user: 'admin', hash: 'd'.repeat(40) }
+
+  it('recognizes the credentials the previous interface accepts', async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () => new Response('[]', { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(checkStoredAccount(credentials)).resolves.toBe('previous_interface')
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(new URL(url).pathname).toBe('/freepbx/rest/configuration/wizard')
+    expect(init.headers).toEqual({ User: 'admin', Secretkey: 'd'.repeat(40) })
+  })
+
+  it('reports the credentials that no interface accepts', async () => {
+    for (const [status, body] of [
+      [403, { error: 'Forbidden: invalid user' }],
+      [403, { error: 'Forbidden: wrong secret key' }],
+      [401, { error: 'Unauthorized: session expired', code: 'session_expired' }],
+    ] as const) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(JSON.stringify(body), { status })),
+      )
+
+      await expect(checkStoredAccount(credentials)).resolves.toBe('rejected')
+    }
+  })
+
+  it('does not decide when the server cannot answer', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('boom', { status: 502 })),
+    )
+    await expect(checkStoredAccount(credentials)).resolves.toBe('unknown')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('network')
+      }),
+    )
+    await expect(checkStoredAccount(credentials)).resolves.toBe('unknown')
   })
 })

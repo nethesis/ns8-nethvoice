@@ -2,8 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { api, type Credentials } from '@/lib/api/client'
+import { isApiError, isAuthenticationFailure } from '@/lib/api/errors'
+import { REST_API_URL } from '@/lib/config'
 import { SECTIONS, SUPERADMIN, type Permission } from '@/lib/permissions/permissions'
 
 export const LoginSchema = v.object({
@@ -34,6 +35,7 @@ export const SIGN_IN_FAILURES = [
   'otp_required',
   'invalid_otp',
   'two_factor_unavailable',
+  'previous_interface_account',
   'generic',
 ] as const
 
@@ -125,6 +127,30 @@ export const toSignInError = (error: unknown, retryAfter: string | null): SignIn
   return new SignInError('generic', null, error)
 }
 
+export const isPreviousInterfaceUsername = (username: string): boolean =>
+  username.trim().toLowerCase() === 'admin'
+
+export type StoredAccountCheck = 'previous_interface' | 'rejected' | 'unknown'
+
+const PREVIOUS_INTERFACE_PROBE_PATH = '/configuration/wizard'
+
+export const checkStoredAccount = async (credentials: Credentials): Promise<StoredAccountCheck> => {
+  try {
+    const response = await globalThis.fetch(`${REST_API_URL}${PREVIOUS_INTERFACE_PROBE_PATH}`, {
+      headers: { User: credentials.user, Secretkey: credentials.hash },
+      cache: 'no-store',
+    })
+    if (response.ok) {
+      return 'previous_interface'
+    }
+    const body: unknown = await response.json().catch(() => null)
+
+    return isAuthenticationFailure(response.status, body) ? 'rejected' : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
 export const postSignIn = async (
   username: string,
   password: string,
@@ -143,6 +169,10 @@ export const postSignIn = async (
     })
     return parseSignInResult(data)
   } catch (error) {
-    throw toSignInError(error, retryAfter)
+    const failure = toSignInError(error, retryAfter)
+
+    throw failure.failure === 'invalid_credentials' && isPreviousInterfaceUsername(username)
+      ? new SignInError('previous_interface_account', null, error)
+      : failure
   }
 }

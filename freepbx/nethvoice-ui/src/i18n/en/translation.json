@@ -117,7 +117,11 @@
     "invalid_otp": "Cannot sign in",
     "invalid_otp_description": "The verification code is not correct or has expired. Enter a new code.",
     "two_factor_unavailable": "Cannot sign in",
-    "two_factor_unavailable_description": "Two-factor authentication cannot be checked now. Try again in a few minutes."
+    "two_factor_unavailable_description": "Two-factor authentication cannot be checked now. Try again in a few minutes.",
+    "previous_interface_session": "Signed in to the previous interface",
+    "previous_interface_session_description": "You are signed in to the previous interface as {user}, which can't use this interface. Sign in with an account of the user domain, or go back to the previous interface. Signing in here replaces the session of the previous interface.",
+    "previous_interface_account": "Cannot sign in",
+    "previous_interface_account_description": "The admin account can only sign in to the previous interface. Sign in with an account of the user domain, or go to the previous interface."
   },
   "notifications": {
     "title": "Notifications",
