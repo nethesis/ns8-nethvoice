@@ -708,8 +708,8 @@
       "force_codec_info": "About @:{'trunks.voip.force_codec'}",
       "name_too_long": "Use at most {max} characters",
       "password_only_spaces": "The password cannot contain only spaces",
-      "ai_agents": "AI agents",
-      "ai_agents_read_only": "This trunk is managed by the AI agents. Changing or deleting it here would stop them from working.",
+      "ai_agents": "@:{'agents.title'}",
+      "ai_agents_read_only": "This trunk is managed by the voice agents. Changing or deleting it here would stop them from working.",
       "other_technology_read_only": "This trunk uses the {technology} technology and can be changed only from the advanced settings.",
       "read_only": "Read-only",
       "cannot_load_gateways": "Cannot retrieve the gateways, so their trunks may be listed here too",
@@ -856,7 +856,7 @@
     "no_outbound_routes": "No outbound routes configured",
     "no_outbound_routes_description": "Create the default routes of your country, then choose the trunks used by each of them.",
     "create_default_routes": "Create default routes",
-    "create_default_routes_description": "National, cellphone, international and toll routes are created with the dialing rules of the chosen country. Every enabled trunk is assigned to each route, except the trunks of the AI agents.",
+    "create_default_routes_description": "National, cellphone, international and toll routes are created with the dialing rules of the chosen country. Every enabled trunk is assigned to each route, except the trunks of the voice agents.",
     "country_required": "Choose a country",
     "default_routes_created": "Outbound routes created",
     "default_routes_created_description": "The default outbound routes have been created",
@@ -903,7 +903,7 @@
       "terminate_call": "Terminate call",
       "time_condition": "Time condition",
       "trunk": "Trunk",
-      "voice_agent": "AI agent",
+      "voice_agent": "Voice agent",
       "voicemail": "Voicemail",
       "custom_context": "Custom context",
       "language": "Language",
@@ -921,7 +921,7 @@
     "no_default_routes": "No default routes are available for the chosen country.",
     "no_trunks_warning": "No trunks: calls cannot be placed",
     "trunk_deleted": "Deleted",
-    "trunk_voice_agents": "AI agents",
+    "trunk_voice_agents": "@:{'agents.title'}",
     "move_up": "Move up",
     "move_down": "Move down",
     "no_enabled_trunks": "All trunks are disabled: enable a trunk to add it to this route.",
@@ -3566,7 +3566,10 @@
         "first_output": "Time to first answer"
       },
       "first_answer_help": "Reported by the provider. It does not confirm that the caller heard the audio.",
-      "measured_calls": "{count} measured call | {count} measured calls"
+      "measured_calls": "{count} measured call | {count} measured calls",
+      "search_placeholder": "Filter by number, agent or ID",
+      "no_calls_yet": "No calls yet",
+      "no_calls_yet_help": "The calls answered by the voice agents in the selected period appear here."
     },
     "run_detail": {
       "title": "Call details",
@@ -3621,7 +3624,10 @@
         "external_setup": "Configured in OpenAI"
       },
       "delete_help": "Trunk {name} will be deleted.",
-      "in_use": "Agent {names} uses this trunk. Select another provider trunk in the agent, then delete this trunk. | Agents {names} use this trunk. Select another provider trunk in these agents, then delete this trunk."
+      "in_use": "Agent {names} uses this trunk. Select another provider trunk in the agent, then delete this trunk. | Agents {names} use this trunk. Select another provider trunk in these agents, then delete this trunk.",
+      "key_rejected": "API key rejected",
+      "key_rejected_help": "{source} rejected by the provider in the last check. Edit the trunk and test the credential again.",
+      "delete_in_use_help": "Trunk {name} can’t be deleted while an agent uses it."
     },
     "trunk_drawer": {
       "project_placeholder": "e.g. proj_A1b2C3d4",
@@ -3638,6 +3644,12 @@
       "errors": {
         "provider_project_unverified": "The API key cannot access this OpenAI project. Check the project ID.",
         "invalid_provider_configuration": "Check the project ID, the number and the SIP authentication."
+      },
+      "rejected_dialog": {
+        "title": "The provider rejected the credential",
+        "description": "Agents that use this trunk will not answer calls until the API key is fixed.",
+        "create": "Create anyway",
+        "save": "Save anyway"
       }
     },
     "monitoring": {
@@ -3985,7 +3997,20 @@
       "server_errors": {
         "fallback_managed_by_visualplan": "The fallback destination is managed in VisualPlan.",
         "agent_not_found": "The agent doesn’t exist anymore. Go back to the Agents list."
-      }
+      },
+      "publish_check": {
+        "checking": "Checking the model and the voice with the provider…",
+        "rejected": "The provider rejected the API key of the trunk. Fix the trunk before publishing.",
+        "model_unavailable": "The selected model is not available. Choose another one before publishing.",
+        "voice_unavailable": "The selected voice is not available. Choose another one before publishing."
+      },
+      "publish_unverified": {
+        "title": "Publish without checking the provider?",
+        "description": "The provider can’t be reached right now, so the model and the voice could not be checked. If they are not available, the agent will not answer calls.",
+        "confirm": "Publish anyway"
+      },
+      "consultation_greeting_help": "What the assistant says when the colleague answers. Leave empty to let the assistant greet the colleague in its own words.",
+      "consultation_instructions_help": "How the assistant talks to the colleague: tone, how to introduce the waiting caller and what to ask."
     },
     "unsaved_dialog": {
       "title": "Unsaved changes",
