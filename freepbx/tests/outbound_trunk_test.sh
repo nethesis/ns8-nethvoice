@@ -89,14 +89,15 @@ exten => s,1,Set(AMPUSER=201)
 exten => s,1,Return()
 
 [func-apply-sipheaders]
-exten => s,1,Return()
+exten => s,1,Set(PJSIP_HEADER(add,X-Test-Trunk)=applied)
+ same => n,Return()
 
 [macro-hangupcall]
 exten => s,1,Hangup()
 
 [test-receiver]
 exten => _[67]XXX,1,Busy()
-exten => _XXXX,1,NoOp(TEST peer ${EXTEN} CID ${CALLERID(num)})
+exten => _[0-9*].,1,NoOp(TEST peer ${EXTEN} CID ${CALLERID(num)})
  same => n,Answer()
  same => n,Wait(0.2)
  same => n,Hangup()
@@ -123,10 +124,10 @@ ast 'pjsip set logger on' | grep -q 'PJSIP Logging enabled'
 no_active_channels() { ast 'core show channels' | grep -Fx '0 active channels' >/dev/null; }
 
 check_call() {
-    local number=$1 invites=$2 outcome=$3 first_line log expected
-    shift 3
+    local number=$1 route=$2 invites=$3 outcome=$4 first_line log expected
+    shift 4
     first_line=$(( $(wc -l < "$test_dir/asterisk.log") + 1 ))
-    ast "channel originate Local/$number@outrt-$number application Wait 2"
+    ast "channel originate Local/$number@outrt-$route application Wait 2"
     for ((attempt=0; attempt<60; attempt++)); do
         log=$(tail -n "+$first_line" "$test_dir/asterisk.log")
         if [[ "$log" == *"$outcome"* ]] && no_active_channels; then break; fi
@@ -138,25 +139,36 @@ check_call() {
         [[ "$log" == *"$expected"* ]]
     done
     # Loopback records each SIP request twice, once sent and once received.
-    [[ $(sed -nE 's/^INVITE sip:([0-9]+)@.*/\1/p' <<< "$log" | uniq | paste -sd ' ') == "$invites" ]]
-    echo "PASS: route $number sends INVITEs to [${invites}] and reaches $outcome"
+    [[ $(sed -nE 's/^INVITE sip:([^@]+)@.*/\1/p' <<< "$log" | uniq | paste -sd ' ') == "$invites" ]]
+    echo "PASS: route $route sends INVITEs to [${invites}] and reaches $outcome"
 }
 
 check_answered() {
     local number=$1 invites=$2 trunk=$3
     shift 3
-    check_call "$number" "$invites" "TEST peer $trunk$number CID 555010$trunk" \
+    check_call "$number" "$number" "$invites" "TEST peer $trunk$number CID 555010$trunk" \
         "answered Local/$number@outrt-$number-" "$@"
+}
+
+check_star_code() {
+    local number=$1
+    check_call "$number" 109 "$number" "TEST peer $number CID 5550109" \
+        'DIALSTATUS = CHANUNAVAIL' 'X-Test-Trunk: applied' \
+        "answered Local/$number@outrt-109-"
 }
 
 check_answered 101 '4101' 4
 check_answered 102 '3102' 3
-check_call 103 '' 'TEST route 103 exhausted, CID 201, status SKIP_TEST'
+check_call 103 103 '' 'TEST route 103 exhausted, CID 201, status SKIP_TEST'
 check_answered 104 '4104' 4
 check_answered 105 '4105' 4 'DIALSTATUS = CHANUNAVAIL'
-check_call 106 '6106' 'Dial failed due to trunk reporting BUSY - giving up'
+check_call 106 106 '6106' 'Dial failed due to trunk reporting BUSY - giving up'
 check_answered 107 '7107 4107' 4
 check_answered 108 '4108' 4 'macro-dialout-dundi,s,1(8,108,,off)'
+check_star_code '*23'
+check_star_code '*1'
+check_star_code '*2'
 generate
 ast 'dialplan reload'
 check_answered 101 '4101' 4
+check_star_code '*2'
