@@ -1,16 +1,16 @@
 # Runtime dependency versions verified by the M0 standalone image build.
-annotated-doc==0.0.5
+annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.15.1
 attrs==26.1.0
-click==8.5.0
+click==8.5.1
 fastapi==0.143.0
 h11==0.16.0
 idna==3.20
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 mysql-connector-python==9.7.0
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 pydantic==2.14.1
 pydantic_core==2.50.1
 referencing==0.37.0
@@ -19,7 +19,7 @@ starlette==1.8.0
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 uvicorn==0.54.0
-aiohttp==3.14.3
+aiohttp==3.14.4
 aiohappyeyeballs==2.7.1
 aiosignal==1.4.0
 frozenlist==1.8.0
