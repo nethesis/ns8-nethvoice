@@ -76,6 +76,12 @@
               </ul>
             </div>
           </li>
+          <li class="dropdown" ng-if="showNewInterfaceLink()">
+            <a href="/nethvoice/" class="nav-item-iconic" id="new-interface" title="{{'Go to the new interface' | translate}}">
+                <span class="fa fa-window-maximize"></span>
+                <span class="hidden-xs">{{'Go to the new interface' | translate}}</span>
+              </a>
+          </li>
           <li class="dropdown">
             <a ng-click="goToFullScreen()" class="dropdown-toggle nav-item-iconic" id="fullscreen">
                 <span title="{{'Fullscreen' | translate}}" class="fa fa-expand"></span>
