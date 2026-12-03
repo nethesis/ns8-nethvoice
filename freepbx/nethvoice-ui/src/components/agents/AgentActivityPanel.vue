@@ -691,6 +691,12 @@ function reason(run: Run) {
 }
 
 const runsEmpty = computed(() => runsState.value.status === 'success' && !runs.value?.items?.length)
+const runFiltersChanged = computed(() => !!search.value || !!outcomeFilter.value.length)
+const runsFiltered = computed(() => pageFiltersChanged.value || runFiltersChanged.value)
+function resetEmptyFilters() {
+  if (runFiltersChanged.value) resetRunFilters()
+  else resetFilters()
+}
 </script>
 
 <template>
@@ -787,7 +793,7 @@ const runsEmpty = computed(() => runsState.value.status === 'success' && !runs.v
             v-model="search"
             data-testid="run-search"
             is-search
-            :placeholder="t('agents.monitoring_page.search')"
+            :placeholder="t('agents.monitoring_page.search_placeholder')"
             :aria-label="t('agents.monitoring_page.search')"
             :clear-search-label="t('ne_text_input.clear_search')"
             class="w-full sm:w-80"
@@ -799,21 +805,23 @@ const runsEmpty = computed(() => runsState.value.status === 'success' && !runs.v
             :options="outcomeOptions"
             v-bind="filterLabels"
           />
-          <NeButton
-            kind="tertiary"
-            :disabled="!search && !outcomeFilter.length"
-            @click="resetRunFilters"
-          >
+          <NeButton kind="tertiary" :disabled="!runFiltersChanged" @click="resetRunFilters">
             {{ t('common.reset_filters') }}
           </NeButton>
         </div>
         <AppEmptyState
-          v-if="runsEmpty"
+          v-if="runsEmpty && !runsFiltered"
+          :icon="faPhone"
+          :title="t('agents.monitoring_page.no_calls_yet')"
+          :description="t('agents.monitoring_page.no_calls_yet_help')"
+        />
+        <AppEmptyState
+          v-else-if="runsEmpty"
           :icon="faMagnifyingGlass"
           :title="t('agents.monitoring_page.no_calls')"
           :description="t('common.try_changing_search_filters')"
         >
-          <NeButton kind="tertiary" @click="resetRunFilters">
+          <NeButton kind="tertiary" @click="resetEmptyFilters">
             {{ t('common.reset_filters') }}
           </NeButton>
         </AppEmptyState>

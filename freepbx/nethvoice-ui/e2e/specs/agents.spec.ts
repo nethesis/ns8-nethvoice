@@ -3,7 +3,14 @@
 
 import type { Page } from '@playwright/test'
 import { expect, mockPermissions, test } from '../fixtures/mockApi'
-import { AGENTS_CSRF, emptyDraft, mockAgents, profile, type ProfileMock } from './agents-data'
+import {
+  AGENTS_CSRF,
+  consultationDraft,
+  emptyDraft,
+  mockAgents,
+  profile,
+  type ProfileMock,
+} from './agents-data'
 
 const drawer = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Create agent' })
 
@@ -287,6 +294,10 @@ test.describe('voice agents: create', () => {
   })
 
   test('asks before closing with changes and saves a draft', async ({ page, mockApi }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
     const mock = mockAgents(mockApi)
     await page.goto('./agents/agents')
     await page.getByRole('button', { name: 'Create agent' }).click()
@@ -310,6 +321,7 @@ test.describe('voice agents: create', () => {
     expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles')[0]?.body).toMatchObject({
       expected_revision: 0,
     })
+    expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
   })
 
   test('discards the new agent', async ({ page, mockApi }) => {
@@ -491,6 +503,96 @@ test.describe('voice agents: agent page', () => {
     await expect(page.getByText('Unsaved changes restored', { exact: true })).toBeVisible()
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Reception')
     await expect(page.getByTestId('agent-footer')).toHaveText('Unsaved changes')
+  })
+
+  test('blocks publishing when the provider rejects the trunk key', async ({ page, mockApi }) => {
+    mockAgents(
+      mockApi,
+      { profiles: { front_desk: ready({ draft_version: 2 }) } },
+      {
+        'POST /trunks/models': () => ({
+          status: 422,
+          json: { error: 'provider_credentials_rejected' },
+        }),
+      },
+    )
+    await page.goto('./agents/agents/front_desk')
+
+    await expect(page.getByText('Model discovery failed', { exact: false })).toBeVisible()
+    await expect(page.getByTestId('publish-blocked')).toHaveText(
+      'The provider rejected the API key of the trunk. Fix the trunk before publishing.',
+    )
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
+    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles/front_desk/publish')).toEqual([])
+
+    await page.getByRole('button', { name: 'Agents', exact: true }).click()
+    await tabs(page).filter({ hasText: 'Trunks' }).click()
+    const row = page.getByRole('grid', { name: 'Trunks' }).getByRole('row', {
+      name: /OpenAI production/,
+    })
+    await expect(row.getByTestId('credential-rejected')).toContainText('API key rejected')
+  })
+
+  test('blocks publishing a voice the model does not offer', async ({ page, mockApi }) => {
+    const agent = ready({ draft_version: 2 })
+    agent.draft.conversation.voice = 'retired'
+    mockAgents(mockApi, { profiles: { front_desk: agent } })
+    await page.goto('./agents/agents/front_desk')
+
+    await expect(page.getByTestId('publish-blocked')).toHaveText(
+      'The selected voice is not available. Choose another one before publishing.',
+    )
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
+
+    await choose(page, 'Voice', 'Coral')
+    await expect(page.getByTestId('publish-blocked')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled()
+  })
+
+  test('asks before publishing when the provider cannot be reached', async ({ page, mockApi }) => {
+    const mock = mockAgents(
+      mockApi,
+      { profiles: { front_desk: ready({ draft_version: 2 }) } },
+      {
+        'POST /trunks/models': () => ({ status: 503, json: { error: 'request_unavailable' } }),
+      },
+    )
+    await page.goto('./agents/agents/front_desk')
+
+    await expect(page.getByTestId('publish-blocked')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Publish', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Publish without checking the provider?' })
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(mockApi.callsTo('POST', '/freepbx/rest/agents/profiles/front_desk/publish')).toEqual([])
+
+    await page.getByRole('button', { name: 'Publish', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Publish anyway' }).click()
+    await expect(page.getByText('Agent published', { exact: true })).toBeVisible()
+    expect(mock.profiles.front_desk?.workflow_version).toBe(2)
+  })
+
+  test('explains the conversation of the consultation assistant', async ({ page, mockApi }) => {
+    mockAgents(mockApi, {
+      profiles: {
+        consultation_assistant: profile({
+          agent_id: 'consultation_assistant',
+          agent_type: 'consultation',
+          name: 'Consultation assistant',
+          draft: consultationDraft(),
+        }),
+      },
+    })
+    await page.goto('./agents/agents/consultation_assistant')
+
+    await expect(
+      page.getByText('What the assistant says when the colleague answers.', { exact: false }),
+    ).toBeVisible()
+    await expect(
+      page.getByText('How the assistant talks to the colleague', { exact: false }),
+    ).toBeVisible()
+    await expect(page.getByText('when to transfer', { exact: false })).toHaveCount(0)
+    await expect(page.getByText('greet the caller', { exact: false })).toHaveCount(0)
   })
 
   test('creates a trunk from the agent page', async ({ page, mockApi }) => {

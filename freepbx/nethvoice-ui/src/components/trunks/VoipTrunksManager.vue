@@ -440,7 +440,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
                   v-if="getTrunkManagement(item) === 'voice_agents' && agentsAvailable"
                   class="-ml-2.5 flex 2xl:ml-0 2xl:justify-end"
                 >
-                  <NeButton kind="tertiary" @click="goToAgentTrunks">
+                  <NeButton kind="tertiary" class="whitespace-nowrap" @click="goToAgentTrunks">
                     <template #prefix>
                       <FontAwesomeIcon :icon="faArrowRight" class="h-4 w-4" aria-hidden="true" />
                     </template>

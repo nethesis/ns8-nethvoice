@@ -744,7 +744,10 @@ test.describe('trunks: VoIP, special cases', () => {
     void signedIn
   })
 
-  test('shows the AI agents and the other technologies as read only', async ({ page, mockApi }) => {
+  test('shows the voice agents and the other technologies as read only', async ({
+    page,
+    mockApi,
+  }) => {
     mockTrunksApi(mockApi, {
       trunks: [VOIP_TRUNK, AI_AGENT_TRUNK, IAX_TRUNK],
       gateways: [],
@@ -752,7 +755,7 @@ test.describe('trunks: VoIP, special cases', () => {
     await page.goto('./trunks/voip')
 
     const agents = page.getByRole('row', { name: /VoiceAgentTrunk_2/ })
-    await expect(agents).toContainText('AI agents')
+    await expect(agents.getByRole('gridcell').nth(1)).toContainText('Voice agents')
     await expect(agents).toContainText('Read-only')
     await expect(agents.getByRole('button', { name: /Edit/ })).toHaveCount(0)
     await expect(

@@ -31,6 +31,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { request } from '@/lib/agents/api'
 import { PROVIDER_NAMES } from '@/lib/agents/trunks'
+import { credentialRejected } from '@/lib/agents/credentials'
 import type { Trunk } from '@/lib/agents/types'
 import {
   AGENT_TRUNKS_KEY,
@@ -359,6 +360,16 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
                   status="failed"
                   :label="credentials(trunk)"
                 />
+                <div
+                  v-else-if="trunk.provider !== 'cleverai' && credentialRejected(trunk)"
+                  class="flex flex-col items-start gap-1"
+                  data-testid="credential-rejected"
+                >
+                  <StatusBadge status="failed" :label="t('agents.trunks_page.key_rejected')" />
+                  <span class="text-tertiary-neutral max-w-xs text-sm">
+                    {{ t('agents.trunks_page.key_rejected_help', { source: credentials(trunk) }) }}
+                  </span>
+                </div>
                 <span v-else>{{ credentials(trunk) }}</span>
               </NeTableCell>
               <NeTableCell v-if="lab" :data-label="t('agents.webhook.label')">
@@ -440,7 +451,16 @@ const describe = (error: unknown) => (error ? errorMessage(error, t, te) : '')
       @primary-click="removing && deleteTrunk(removing)"
       @close="closeDeleteModal"
     >
-      <p>{{ t('agents.trunks_page.delete_help', { name: removing?.name ?? '' }) }}</p>
+      <p>
+        {{
+          t(
+            removingUsers.length
+              ? 'agents.trunks_page.delete_in_use_help'
+              : 'agents.trunks_page.delete_help',
+            { name: removing?.name ?? '' },
+          )
+        }}
+      </p>
       <NeInlineNotification
         v-if="removingUsers.length"
         data-testid="trunk-in-use"

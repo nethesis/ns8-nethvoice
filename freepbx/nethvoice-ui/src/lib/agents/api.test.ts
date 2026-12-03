@@ -129,4 +129,10 @@ describe('agents api', () => {
     expect(loadErrorCode(new TypeError('Failed to fetch'))).toBe('load_timeout')
     expect(loadErrorCode(failure(400))).toBe('request_failed')
   })
+
+  it('treats a malformed identifier as a missing item', () => {
+    expect(loadErrorCode(failure(422, { error: 'invalid_identifier' }), () => true)).toBe(
+      'not_found',
+    )
+  })
 })
