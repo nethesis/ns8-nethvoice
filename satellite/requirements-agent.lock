@@ -16,7 +16,7 @@ pydantic_core==2.50.5
 referencing==0.37.0
 rpds-py==2026.9.1
 starlette==1.8.0
-typing-inspection==0.4.4
+typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.54.0
 aiohttp==3.14.4
