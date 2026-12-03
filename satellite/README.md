@@ -51,16 +51,33 @@ its event volume. The `:U` mount repairs legacy volume ownership for UID 65532;
 
 ## Update the voice-agent dependency lock
 
-Renovate tracks `requirements-agent.lock`. When a version changes, regenerate
-the checked-in artifact hashes from PyPI before merging the update. Run these
-commands from this directory.
+`requirements-agent.in` lists the direct voice-agent dependencies with exact
+pins. Two files are generated from it with `uv pip compile`:
+
+- `requirements-agent.hashes.txt`, every package with its hashes, which the
+  images and CI install with `--require-hashes`;
+- `requirements-agent.lock`, the same versions without hashes, used as a
+  constraint for the transcription dependencies in `requirements.txt`.
+
+Renovate updates the pins in `requirements-agent.in` and reruns the command
+written in the header of both files, hashes included. It also opens a weekly
+"Refresh pip-compile outputs" pull request that updates the indirect
+dependencies.
+
+To change a dependency by hand, edit `requirements-agent.in` and run the
+commands from the file headers in this directory:
 
 ```sh
-uv pip compile --index-url https://pypi.org/simple --python-version 3.12 \
-  --no-deps --generate-hashes --no-annotate --no-header \
-  requirements-agent.lock -o requirements-agent.hashes.txt
+uv pip compile --python-version=3.12 --generate-hashes \
+  --output-file=requirements-agent.hashes.txt requirements-agent.in
+uv pip compile --python-version=3.12 \
+  --output-file=requirements-agent.lock requirements-agent.in
 python3 tools/verify-agent-lock.py
 ```
+
+Keep the default header and the `--option=value` form: Renovate reads the
+command from the header and refuses `--no-header`, `--no-annotate` and `-o`.
+Add `--upgrade-package <name>` to update an indirect dependency.
 
 CI and both image builds verify that the lock files agree and install
 voice-agent wheels with their checked-in hashes. The combined image then

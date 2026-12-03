@@ -26,4 +26,4 @@ directory = Path(__file__).resolve().parents[1]
 version_pins = pins(directory / "requirements-agent.lock")
 artifact_pins = pins(directory / "requirements-agent.hashes.txt")
 if not version_pins or version_pins != artifact_pins:
-    raise SystemExit("Satellite agent pins changed. Regenerate requirements-agent.hashes.txt as described in satellite/README.md.")
+    raise SystemExit("Satellite agent locks disagree. Regenerate both from requirements-agent.in as described in satellite/README.md.")
