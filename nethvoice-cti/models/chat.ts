@@ -29,6 +29,8 @@ interface DefaultState {
   conversations: ChatConversation[]
   // Groups and recent messages loaded: until then the list is partial.
   ready: boolean
+  // Operators whose profile has the chat, from the chat server; null: not known, everyone.
+  chatUsers: string[] | null
 }
 
 const defaultState: DefaultState = {
@@ -37,6 +39,7 @@ const defaultState: DefaultState = {
   unread: 0,
   conversations: [],
   ready: false,
+  chatUsers: null,
 }
 
 export const chat = createModel<RootModel>()({
@@ -44,6 +47,10 @@ export const chat = createModel<RootModel>()({
   reducers: {
     setHost: (state, host: 'nethlink' | 'cti') => {
       state.host = host
+      return state
+    },
+    setChatUsers: (state, users: string[]) => {
+      state.chatUsers = users
       return state
     },
     setStatus: (state, status: string) => {

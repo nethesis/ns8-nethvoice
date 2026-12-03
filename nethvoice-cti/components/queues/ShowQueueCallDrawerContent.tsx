@@ -23,7 +23,7 @@ import { RootState } from '../../store'
 import { openShowOperatorDrawer } from '../../lib/operators'
 import { CallsDate } from '../history/CallsDate'
 import { Button } from '../common'
-import { openChatWith, useChatAllowed } from '../chat/ChatIslandMount'
+import { openChatWith, useCanChatWith, useChatAllowed } from '../chat/ChatIslandMount'
 
 export interface ShowQueueCallDrawerContentProps extends ComponentPropsWithRef<'div'> {
   config: any
@@ -98,6 +98,7 @@ export const ShowQueueCallDrawerContent = forwardRef<
 
   // The queue's agents, static and dynamic, as chat usernames (me left out).
   const chatAllowed = useChatAllowed()
+  const canChatWith = useCanChatWith()
   const conversations = useSelector((state: RootState) => state.chat.conversations)
   const queue = config?.queues?.[config?.queueId]
   // "Queue - Assistenza": not mistaken for a CTI group with the same name.
@@ -110,7 +111,8 @@ export const ShowQueueCallDrawerContent = forwardRef<
           (m: any) =>
             (operatorsStore.extensions as any)?.[m?.member]?.username || m?.shortname,
         )
-        .filter((u: any) => u && u !== authStore.username),
+        // Agents without the chat in their profile would never read it.
+        .filter((u: any) => u && u !== authStore.username && canChatWith(u)),
     ),
   ) as string[]
 
