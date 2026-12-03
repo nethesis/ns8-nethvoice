@@ -1,0 +1,13 @@
+--- a/admin/config.php
++++ b/admin/config.php
+@@ -443,6 +443,10 @@
+ if (!empty($display) && $display != 'badrefer') {
+ 	// $CC is used by guielemets as a Global.
+ 		$CC = $currentcomponent = new component($display);
++
++		// Routing calls to a voice agent needs the wildcard grant on every page.
++		require_once __DIR__.'/modules/satellite/lib/AgentDestinationGuard.php';
++		\NethVoice\Agents\AgentDestinationGuard::check($_GET, $_POST);
+ 
+ 		// BMO: Process ConfigPageInit functions
+ 		$bmo->Performance->Start("inits-$display");

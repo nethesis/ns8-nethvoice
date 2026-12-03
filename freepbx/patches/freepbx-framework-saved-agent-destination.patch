@@ -1,0 +1,31 @@
+--- a/admin/libraries/BMO/View.class.php
++++ b/admin/libraries/BMO/View.class.php
+@@ -703,6 +703,28 @@
+ 			}
+ 		}
+ 
++		// Keep a saved Agent visible in its own selector while the preview is off.
++		if (is_string($goto) && str_starts_with($goto, 'voice-agent-')
++			&& !isset($flattened[$goto]) && !isset($restrict_modules['satellite'])) {
++			$agent = $this->freepbx->Destinations->getDestinationInfoByModule($goto, 'satellite');
++			if (!empty($agent['description']) && class_exists('NethVoice\\Agents\\Preview', false)
++				&& !\NethVoice\Agents\Preview::enabled()) {
++				$category = 'Saved Agent';
++				$this->drawselect_destinations[$i]['satellite']['saved-agent'] = [
++					'name' => \modgettext::_($category, 'satellite'),
++					'raw' => $category,
++					'destinations' => [$goto => [
++						'destination' => $goto,
++						'description' => $agent['description'],
++						'category' => $category,
++						'id' => 'saved-agent',
++					]],
++					'popover' => [],
++				];
++				$flattened[$goto] = $category;
++			}
++		}
++
+ 		//get the destination module name if we have a $goto, add custom if there is an issue
+ 		$destmod = '';
+ 		if(!empty($goto)) {

@@ -49,12 +49,7 @@ foreach ($entries as $e) {
                         'value' => $e['condition'],
 			'placeholder' => _('Condition')
                         ));
-	//add destination. The last one gets a different count so that we can manipualte it on the page
-	if ($count == count($entries)) {
-		$row[] = drawselects($e['destination'], 'DESTID', false, false) . form_hidden('entries[goto][]', '');
-	} else {
-		$row[] = drawselects($e['destination'], $count, false, false) . form_hidden('entries[goto][]', '');
-	}
+	$row[] = drawselects($e['destination'], $count, false, false) . form_hidden('entries[goto][]', '');
 	//delete buttom
 	$row[] = '<img src="images/trash.png" style="cursor:pointer" title="' 
 	. _('Delete this destination. Dont forget to click Submit to save changes!') 
@@ -73,6 +68,8 @@ foreach ($entries as $e) {
 
 $ret = '';
 $ret .= $table->generate();
+$ret .= '<template id="nethcqr_new_destination">' . drawselects('', 'DESTID', false, false)
+	. form_hidden('entries[goto][]', '') . '</template>';
 $ret .= '<img class="NethCQREntries" src="modules/nethcqr/assets/images/add.png" style="cursor:pointer" title="' . _('Add Entry') 
 		. '" id="add_entrie">';
 

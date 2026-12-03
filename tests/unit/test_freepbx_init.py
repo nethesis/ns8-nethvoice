@@ -23,7 +23,6 @@ echo "$(basename "$0") $*" >> "$TEST_CALLS"
 case "$(basename "$0")" in
 asterisk) echo 'Asterisk 22';;
 fwconsole)
-    if [[ "$*" == 'ma list' ]]; then echo '| core | 17.0 | Disabled |'; fi
     if [[ "$*" == 'userman --syncall --force --verbose' && -n "${TEST_SYNC_GATE:-}" ]]; then
         touch "$TEST_SYNC_GATE.entered"
         until test -f "$TEST_SYNC_GATE"; do /bin/sleep 0.05; done
@@ -40,6 +39,11 @@ curl)
     if [[ "${TEST_TANCREDI_DOWN:-0}" == 1 ]]; then printf 000; exit 7; fi
     if ((count <= ${TEST_TANCREDI_FAILURES:-0})); then printf 503; else printf 403; fi;;
 php)
+    if [[ "${*: -2}" == 'ma list' ]]; then
+        [[ "$*" == *'FreePBX::View()->setLanguage("en_US")'* ]] || exit 2
+        printf '%s\\n' "${TEST_MODULE_LIST-'| core | 17.0 | Disabled |'}"
+        exit "${TEST_MODULE_LIST_EXIT:-0}"
+    fi
     if [[ "$*" == *'SELECT id FROM devices WHERE tech = ?'* ]]; then
         printf '%s' "${TEST_LEGACY_EXTENSIONS:-}"
         exit 0
@@ -96,6 +100,34 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('fwconsole convert2pjsip', calls)
         self.assertTrue(self.ready.exists())
+
+    def test_selects_modules_using_exact_names_and_full_status(self):
+        result, calls = self.run_init(TEST_MODULE_LIST="""| Module | Version | Status |
+| framework | 17.0 | Enabled |
+| core | 17.0 | Disabled; Pending upgrade to 17.1 |
+| pm2 | | Not Installed (Locally available) |
+| queues-extra | | Disabled |
+| nethhotel | 1.0 | Enabled |""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        installs = [line.split()[-1] for line in calls.splitlines()
+                    if line.startswith('fwconsole moduleadmin --skipchown install ')]
+        self.assertEqual(installs, ['pm2', 'core'])
+        self.assertIn('Removing obsolete module nethhotel', result.stdout)
+        self.assertTrue(self.ready.exists())
+
+    def test_installs_hotel_module_once_when_enabled(self):
+        result, calls = self.run_init(NETHVOICE_HOTEL='True',
+                                      TEST_MODULE_LIST='| nethhotel | | Not Installed (Locally available) |')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls.count('fwconsole moduleadmin --skipchown install nethhotel'), 1)
+        self.assertNotIn('Removing obsolete module nethhotel', result.stdout)
+
+    def test_failed_module_listing_stops_initialization(self):
+        result, calls = self.run_init(TEST_MODULE_LIST_EXIT='4')
+        self.assertEqual(result.returncode, 4)
+        self.assertNotIn('fwconsole moduleadmin --skipchown install', calls)
+        self.assertFalse(self.ready.exists())
+        self.assertTrue((self.root / 'freepbx-failed').exists())
 
     def test_failed_reload_stops_remaining_initialization(self):
         result, calls = self.run_init(TEST_RELOAD_EXIT='1')

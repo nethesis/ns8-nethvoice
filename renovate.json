@@ -7,6 +7,9 @@
     "enabled": true
   },
   "postUpdateOptions": ["gomodTidy"],
+  "pip-compile": {
+    "managerFilePatterns": ["/^satellite\\/requirements-agent\\.(lock|hashes\\.txt)$/"]
+  },
   "ignorePaths": [
     "**/node_modules/**",
     "**/bower_components/**",

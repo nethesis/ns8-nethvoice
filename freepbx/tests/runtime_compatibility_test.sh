@@ -10,6 +10,7 @@ ulimit -c 0
 env -i PATH=/usr/bin:/bin /usr/bin/env php -r 'exit(PHP_MAJOR_VERSION === 8 ? 0 : 1);'
 /usr/bin/php -r 'exit(PHP_MAJOR_VERSION === 8 ? 0 : 1);'
 echo 'PHP works with the user-cron PATH and the legacy absolute path'
+php -d zend.assertions=1 -d assert.exception=1 "$(dirname "$0")/agents/destination-select.php"
 
 runuser -u asterisk -- env -i HOME=/var/lib/asterisk PATH=/usr/bin:/bin bash -euo pipefail <<'NODE_TEST'
 node -e 'console.log(process.version); if (parseInt(process.versions.node) < 26) process.exit(1)'

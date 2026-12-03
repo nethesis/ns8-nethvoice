@@ -20,7 +20,10 @@ async def test_start_connector_ignores_concurrent_duplicate_start():
 
     start_gate = asyncio.Event()
     connector = AsyncMock()
-    connector.start = AsyncMock(side_effect=lambda: start_gate.wait())
+    async def start():
+        await start_gate.wait()
+
+    connector.start = AsyncMock(side_effect=start)
 
     bridge.channels["chan-1"] = {
         "connector_started": False,
@@ -43,6 +46,114 @@ async def test_start_connector_ignores_concurrent_duplicate_start():
     assert bridge.channels["chan-1"]["connector_started"] is True
 
 
+@pytest.mark.asyncio
+async def test_disconnect_cancels_reconnect_and_connector_start_then_closes_owned_resources():
+    bridge = AsteriskBridge('http://ari.local', 'satellite', 'user', 'pass',
+                            AsyncMock(), AsyncMock())
+    bridge.session, bridge.ws = AsyncMock(), AsyncMock()
+    starting = asyncio.Event()
+    connector = AsyncMock()
+
+    async def start():
+        starting.set()
+        await asyncio.Event().wait()
+
+    connector.start.side_effect = start
+    sweeping = asyncio.Event()
+    sweep_stopped = asyncio.Event()
+
+    async def sweep():
+        try:
+            sweeping.set()
+            await asyncio.Event().wait()
+        finally:
+            sweep_stopped.set()
+
+    async def close_session():
+        assert sweep_stopped.is_set()
+
+    bridge.sweep_task = asyncio.create_task(sweep())
+    bridge.session.close.side_effect = close_session
+    bridge.channels['transcription-channel'] = {
+        'rtp_stream_in': object(), 'rtp_stream_out': object(),
+        'call_elapsed_at_start': 0, 'connector': connector}
+    bridge._event_task = asyncio.create_task(bridge._reconnect())
+    bridge._schedule_connector('transcription-channel')
+    await asyncio.wait_for(starting.wait(), 1)
+    await asyncio.wait_for(sweeping.wait(), 1)
+    event_task = bridge._event_task
+    await bridge.disconnect()
+    assert event_task.done()
+    assert bridge.sweep_task is None
+    assert not bridge._connector_tasks
+    assert not bridge.channels
+    connector.close.assert_awaited_once()
+    bridge.ws.close.assert_awaited_once()
+    bridge.session.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_cleanup_removes_only_transcription_media_and_is_idempotent():
+    bridge = AsteriskBridge('http://ari.local', 'satellite', 'user', 'pass',
+                            AsyncMock(), AsyncMock())
+    bridge._ari_request = AsyncMock()
+    bridge.channels['original-caller'] = {
+        'snoop_channel_in': 'owned-snoop', 'external_media_channel_out': 'owned-media',
+        'bridge_in': 'owned-bridge'}
+    await asyncio.gather(bridge.close_channel('original-caller'),
+                         bridge.close_channel('original-caller'))
+    assert not bridge.channels
+    deleted = {call.args[1] for call in bridge._ari_request.await_args_list}
+    assert deleted == {'/channels/owned-snoop', '/channels/owned-media', '/bridges/owned-bridge'}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["ari", "mqtt"])
+async def test_disconnect_drains_transcription_cleanup(source):
+    bridge = AsteriskBridge('http://ari.local', 'satellite', 'user', 'pass', AsyncMock(), AsyncMock())
+    bridge.session = AsyncMock()
+    bridge._ari_request = AsyncMock()
+    closing = asyncio.Event()
+    finalize = asyncio.Event()
+
+    async def close():
+        closing.set()
+        await finalize.wait()
+        await bridge.mqtt_client.publish("final", "transcript")
+
+    connector = AsyncMock()
+    connector.close.side_effect = close
+    bridge.channels['caller'] = {
+        'snoop_channel_in': 'snoop', 'bridge_in': 'bridge', 'connector': connector,
+    }
+    if source == "ari":
+        owner = asyncio.create_task(bridge._handle_ari_event({
+            'type': 'ChannelLeftBridge', 'channel': {'id': 'snoop'}}))
+        bridge._event_task = owner
+    else:
+        owner = asyncio.create_task(bridge.stop_transcription('caller'))
+    await asyncio.wait_for(closing.wait(), 1)
+    if source == "mqtt":
+        owner.cancel()
+
+    async def close_session():
+        bridge.mqtt_client.publish.assert_awaited_once_with("final", "transcript")
+
+    bridge.session.close.side_effect = close_session
+    shutdown = asyncio.create_task(bridge.disconnect())
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(owner, 1)
+        bridge.session.close.assert_not_awaited()
+    finally:
+        finalize.set()
+        await asyncio.wait_for(shutdown, 1)
+    assert [call.args for call in bridge._ari_request.await_args_list] == [
+        ('DELETE', '/bridges/bridge'), ('DELETE', '/channels/snoop')]
+    connector.close.assert_awaited_once()
+    bridge.session.close.assert_awaited_once()
+
+
 def _bridge():
     return AsteriskBridge(
         url="http://ari.local",
@@ -50,12 +161,90 @@ def _bridge():
         username="user",
         password="pass",
         mqtt_client=AsyncMock(),
-        rtp_server=AsyncMock(),
+        rtp_server=Mock(),
     )
 
 
 def _requests(bridge):
     return [c.args[:2] for c in bridge._ari_request.await_args_list]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_drains_release_interrupted_by_event_cancellation():
+    bridge = _bridge()
+    bridge.session = AsyncMock()
+    closing = asyncio.Event()
+    drained = asyncio.Event()
+
+    async def close_connector():
+        closing.set()
+        await drained.wait()
+
+    connector = AsyncMock()
+    connector.close.side_effect = close_connector
+    bridge.channels['chan-1'] = {'waiting': True, 'connector': connector,
+                                 'snoop_channel_in': 'snoop-in-chan-1'}
+    bridge._ari_request = _asterisk(('chan-1', 'snoop-in-chan-1'))
+    bridge._event_task = asyncio.create_task(bridge._release_call('chan-1'))
+    await asyncio.wait_for(closing.wait(), 1)
+
+    await bridge.sweep_orphans()
+    assert {method for method, _ in _requests(bridge)} == {'GET'}
+    shutdown = asyncio.create_task(bridge.disconnect())
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(bridge._event_task, 1)
+        bridge.session.close.assert_not_awaited()
+    finally:
+        drained.set()
+        await asyncio.wait_for(shutdown, 1)
+    assert _requests(bridge)[-2:] == [
+        ('DELETE', '/channels/snoop-in-chan-1'), ('POST', '/channels/chan-1/continue')]
+    bridge.session.close.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_refused_admission_retries_continue_from_sweep(monkeypatch):
+    bridge = _bridge()
+    monkeypatch.setattr('asterisk_bridge.admit_work', lambda: None)
+    bridge._ari_request = _asterisk(('chan-1',), continue_errors=[asyncio.TimeoutError()])
+    await bridge._handle_ari_event({'type': 'StasisStart', 'channel': {'id': 'chan-1'}})
+
+    assert not bridge.channels
+    assert bridge.pending_continues['chan-1'].failed
+    await bridge.sweep_orphans()
+    assert _requests(bridge).count(('POST', '/channels/chan-1/continue')) == 2
+    assert not bridge.pending_continues
+
+
+@pytest.mark.asyncio
+async def test_reentered_channel_leaves_stasis_while_old_helpers_are_closing(monkeypatch):
+    bridge = _bridge()
+    admit = Mock()
+    monkeypatch.setattr('asterisk_bridge.admit_work', admit)
+    closing = asyncio.Event()
+    drained = asyncio.Event()
+
+    async def close_connector():
+        closing.set()
+        await drained.wait()
+
+    connector = AsyncMock()
+    connector.close.side_effect = close_connector
+    bridge.channels['chan-1'] = {'waiting': True, 'connector': connector,
+                                 'snoop_channel_in': 'snoop-in-chan-1'}
+    bridge._ari_request = _asterisk(('chan-1', 'snoop-in-chan-1'))
+    release = asyncio.create_task(bridge._release_call('chan-1'))
+    try:
+        await asyncio.wait_for(closing.wait(), 1)
+        await bridge._handle_ari_event({'type': 'StasisStart', 'channel': {'id': 'chan-1'}})
+        admit.assert_not_called()
+        assert _requests(bridge) == [('POST', '/channels/chan-1/continue')]
+    finally:
+        drained.set()
+        await asyncio.wait_for(release, 1)
+    assert not bridge.channels
+    assert _requests(bridge)[-1] == ('DELETE', '/channels/snoop-in-chan-1')
 
 
 @pytest.mark.asyncio
@@ -109,6 +298,7 @@ async def test_helper_channel_destroyed_closes_call():
     assert _requests(bridge) == [
         ("DELETE", "/bridges/bridge-in-chan-1"),
         ("DELETE", "/channels/ext-media-in-chan-1"),
+        ("DELETE", "/channels/snoop-in-chan-1"),
     ]
 
 
@@ -202,7 +392,10 @@ async def test_helper_destroyed_after_setup_does_not_continue_again():
     await bridge._handle_ari_event({"type": "StasisEnd", "channel": {"id": "snoop-in-chan-1"}})
 
     assert "chan-1" not in bridge.channels
-    assert _requests(bridge) == [("DELETE", "/channels/ext-media-in-chan-1")]
+    assert _requests(bridge) == [
+        ("DELETE", "/channels/ext-media-in-chan-1"),
+        ("DELETE", "/channels/snoop-in-chan-1"),
+    ]
 
 
 async def _fail_continue(bridge, channel_id):
