@@ -41,7 +41,7 @@
     "typescript-eslint": "8.71.2",
     "vite": "8.3.8",
     "vitest": "5.0.5",
-    "vue-tsc": "3.3.13"
+    "vue-tsc": "3.3.14"
   },
   "engines": {
     "node": ">=22.12.0"
