@@ -32,6 +32,7 @@ const API_KEYS_MESSAGES = [
     'incorrect_password' => 'Incorrect password',
     'max_keys_reached' => 'You have reached the maximum number of API keys',
     'not_found' => 'API key not found',
+    'key_active' => 'Revoke the API key before removing it',
     'too_many_attempts' => 'Too many failed attempts, try again later',
     'domain_unavailable' => 'The user domain is not reachable',
     'throttle_unavailable' => 'Sign-in is temporarily unavailable, try again later',
@@ -245,6 +246,39 @@ class ApiKeys
         }
         $this->audit('revoked', null, $id, $username, (string) $rows[0]['name'], (string) $rows[0]['mode'], null, null, null);
         return [204, null, []];
+    }
+
+    public function find(string $username, string $id): ?array
+    {
+        if (preg_match('/^[0-9a-f-]{36}$/D', $id) !== 1) {
+            return null;
+        }
+        $rows = $this->query('SELECT id, name, key_public, mode, expires_at, last_used_at, last_used_ip, revoked_at, created_at FROM rest_api_keys WHERE id = ? AND username = ?', [$id, $username]);
+        return $rows ? $this->publicRow($rows[0]) : null;
+    }
+
+    public function remove(string $username, string $id): array
+    {
+        if (preg_match('/^[0-9a-f-]{36}$/D', $id) !== 1) {
+            return apiKeysError(404, 'not_found');
+        }
+        return $this->locked(function () use ($username, $id) {
+            $rows = $this->query('SELECT name, mode, expires_at, revoked_at FROM rest_api_keys WHERE id = ? AND username = ?', [$id, $username]);
+            if (!$rows) {
+                return apiKeysError(404, 'not_found');
+            }
+            $now = ($this->clock)();
+            if ($rows[0]['revoked_at'] === null && !$this->expired((string) $rows[0]['expires_at'], $now)) {
+                return apiKeysError(409, 'key_active');
+            }
+            $stmt = $this->dbh->prepare('DELETE FROM rest_api_keys WHERE id = ? AND username = ? AND (revoked_at IS NOT NULL OR expires_at <= ?)');
+            $stmt->execute([$id, $username, $this->time($now)]);
+            if ($stmt->rowCount() === 0) {
+                return apiKeysError(404, 'not_found');
+            }
+            $this->audit('removed', null, $id, $username, (string) $rows[0]['name'], (string) $rows[0]['mode'], null, null, null);
+            return [204, null, []];
+        });
     }
 
     public function authenticate(string $token, string $ip, string $method, string $path): array

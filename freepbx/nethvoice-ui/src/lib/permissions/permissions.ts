@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import {
   getCurrentSetupRoute,
   getWizardRedirect,
@@ -68,8 +68,7 @@ export const parseMe = (raw: unknown): Me => {
 }
 
 export const getMe = async (signal?: AbortSignal): Promise<Me> => {
-  const { data } = await api.GET('/me', { signal })
-  return parseMe(data)
+  return parseMe(unwrap(await apiV2.GET('/me', { signal })).me)
 }
 
 export const isSuperadmin = (permissions: readonly Permission[]): boolean =>

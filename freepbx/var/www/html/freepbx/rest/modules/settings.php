@@ -40,17 +40,7 @@ $app->post('/settings/defaultlanguage', function (Request $request, Response $re
         if (!nethvoiceRequestIsSuperadmin($request) && is_string($lang) && preg_match('/[\x00-\x1F\x7F]/', $lang) === 1) {
             return $response->withStatus(400);
         }
-        FreePBX::create()->Soundlang->setLanguage($lang);
-        # Set tonescheme
-        switch ($lang) {
-            case 'en':
-                $tonescheme = 'us';
-            break;
-            default:
-                $tonescheme = $lang;
-            break;
-        }
-        FreePBX::create()->Core->config->set_conf_values(array('TONEZONE'=>$tonescheme),true,$amp_conf['AS_OVERRIDE_READONLY']);
+        settingsSetPbxLanguage($lang);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(200);
     } catch (Exception $e) {

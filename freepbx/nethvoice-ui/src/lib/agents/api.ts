@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { isApiError, isAuthenticationFailure } from '@/lib/api/errors'
 import { readStoredCredentials } from '@/stores/login'
 
@@ -26,7 +26,7 @@ type UntypedClient = {
   request: (method: string, path: string, init: RequestInit) => Promise<{ data?: unknown }>
 }
 
-const client = api as unknown as UntypedClient
+const client = apiV2 as unknown as UntypedClient
 
 type AccessEnvelope = { user: string; csrf: string }
 
@@ -46,6 +46,36 @@ const queryParams = (params?: JsonObject) =>
       )
     : undefined
 
+const isRecord = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const envelopeData = <T>(body: unknown): T | undefined =>
+  isRecord(body) && typeof body.code === 'number' && 'data' in body ? (body.data as T) : undefined
+
+const errorData = (body: unknown): JsonObject | null => {
+  const data = envelopeData<unknown>(body)
+  return isRecord(data) ? data : null
+}
+
+const firstFieldError = (data: JsonObject): { key: string; message: string } | undefined => {
+  const first: unknown = Array.isArray(data.errors) ? data.errors[0] : undefined
+  return isRecord(first) && typeof first.key === 'string' && typeof first.message === 'string'
+    ? { key: first.key, message: first.message }
+    : undefined
+}
+
+const envelopeCode = (body: unknown): string | undefined => {
+  const data = errorData(body)
+  if (!data) {
+    return undefined
+  }
+  const field = data.type === 'validation_error' ? firstFieldError(data) : undefined
+  if (field) {
+    return field.message
+  }
+  return typeof data.type === 'string' ? data.type : undefined
+}
+
 export class AgentsAccessUnavailable extends Error {
   constructor() {
     super('agents_unavailable')
@@ -58,7 +88,7 @@ const fetchAccess = async (user: string, signal?: AbortSignal): Promise<AccessEn
     const { data } = await client.request('get', '/agents/access', {
       signal: requestSignal(signal),
     })
-    const csrf = (data as { csrf?: unknown } | undefined)?.csrf
+    const csrf = envelopeData<{ access?: { csrf?: unknown } }>(data)?.access?.csrf
 
     if (typeof csrf !== 'string' || !csrf) {
       throw new Error('invalid_access')
@@ -133,10 +163,11 @@ const send = async <T>(
 ): Promise<T> => {
   const response = await client.request(method.toLowerCase(), `/agents${path}`, {
     params: { query: queryParams(params) },
-    ...(method === 'GET' ? {} : { body: data ?? {}, headers: { 'X-Agents-CSRF': csrf ?? '' } }),
+    ...(method === 'GET' ? {} : { headers: { 'X-Agents-CSRF': csrf ?? '' } }),
+    ...(method === 'POST' || method === 'PUT' ? { body: data ?? {} } : {}),
     signal: requestSignal(signal),
   })
-  return response.data as T
+  return envelopeData<T>(response.data) as T
 }
 
 export async function request<T = JsonObject>(
@@ -176,8 +207,8 @@ export function errorCode(error: unknown): string {
     if (isAuthenticationFailure(error.status, error.body)) {
       return 'authentication_required'
     }
-    const code = (error.body as { error?: unknown } | null)?.error
-    return typeof code === 'string' && CODE_PATTERN.test(code) ? code : 'request_failed'
+    const code = envelopeCode(error.body)
+    return code && CODE_PATTERN.test(code) ? code : 'request_failed'
   }
   if (isUncertain(error)) {
     return 'request_uncertain'
@@ -188,8 +219,13 @@ export function errorCode(error: unknown): string {
 }
 
 export function errorDetails(error: unknown): JsonObject {
-  const body = isApiError(error) ? error.body : null
-  return body && typeof body === 'object' && !Array.isArray(body) ? (body as JsonObject) : {}
+  const data = isApiError(error) ? errorData(error.body) : null
+  if (!data) {
+    return {}
+  }
+  const details = isRecord(data.details) ? data.details : {}
+  const field = firstFieldError(data)?.key ?? details.field
+  return { ...details, ...(typeof field === 'string' ? { field } : {}) }
 }
 
 export function loadErrorCode(

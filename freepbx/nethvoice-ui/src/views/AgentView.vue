@@ -223,7 +223,10 @@ async function handleFailure(
   }
   if (code === 'revision_conflict') {
     try {
-      const theirs = await request<Agent>('GET', '/profiles/' + encodeURIComponent(id.value))
+      const { profile: theirs } = await request<{ profile: Agent }>(
+        'GET',
+        '/profiles/' + encodeURIComponent(id.value),
+      )
       conflictAction = action
       if (
         !merging &&
@@ -257,13 +260,17 @@ async function handleFailure(
 }
 async function persist(): Promise<Agent> {
   const sent = form.snapshot()
-  const value = await request<Agent>('PUT', '/profiles/' + encodeURIComponent(id.value), {
-    profile: {
-      name: form.name.value.trim(),
-      draft: form.configuration.value,
+  const { profile: value } = await request<{ profile: Agent }>(
+    'PUT',
+    '/profiles/' + encodeURIComponent(id.value),
+    {
+      profile: {
+        name: form.name.value.trim(),
+        draft: form.configuration.value,
+      },
+      expected_revision: record.value?.revision || 0,
     },
-    expected_revision: record.value?.revision || 0,
-  })
+  )
   const edited = form.snapshot() !== sent
   const name = form.name.value
   const configuration = clone(form.configuration.value)
@@ -324,11 +331,13 @@ async function publish(confirmed = false) {
     if (!record.value) return
     let value = record.value
     if (form.dirty.value) value = await persist()
-    value = await request<Agent>(
-      'POST',
-      '/profiles/' + encodeURIComponent(value.agent_id) + '/publish',
-      { expected_revision: value.revision },
-    )
+    value = (
+      await request<{ profile: Agent }>(
+        'POST',
+        '/profiles/' + encodeURIComponent(value.agent_id) + '/publish',
+        { expected_revision: value.revision },
+      )
+    ).profile
     accept(value)
     await refreshLists()
     notify(
@@ -422,8 +431,11 @@ function showHandoff() {
 
 async function synchronize() {
   try {
-    await request('POST', '/synchronize', { retry: true })
-    accept(await request<Agent>('GET', '/profiles/' + encodeURIComponent(id.value)))
+    await request('POST', '/sync', { retry: true })
+    accept(
+      (await request<{ profile: Agent }>('GET', '/profiles/' + encodeURIComponent(id.value)))
+        .profile,
+    )
   } catch (error) {
     failure.value = {
       title: t('agents.agent_editor.cannot_synchronize'),

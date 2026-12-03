@@ -574,6 +574,68 @@ export const getGatewayConfigFile = async (gateway: Gateway): Promise<GatewayCon
     ),
   )
 
+const GATEWAY_SERVER_FIELDS: Record<string, GatewayField> = {
+  mac: 'macAddress',
+  ip_address: 'ipAddress',
+  netmask: 'netmask',
+  network_gateway: 'networkGateway',
+  pbx_address: 'pbxAddress',
+}
+
+const GATEWAY_SERVER_MESSAGES: Record<GatewayField, Record<string, string>> = {
+  manufacturer: {},
+  modelId: {},
+  macAddress: {
+    required: 'trunks.physical.mac_address_required',
+    invalid_format: 'trunks.physical.mac_address_invalid',
+    already_exists: 'trunks.physical.mac_address_already_used',
+  },
+  ipAddress: {
+    required: 'trunks.physical.ip_address_required',
+    invalid_format: 'trunks.physical.ip_address_invalid',
+  },
+  netmask: {
+    required: 'trunks.physical.netmask_required',
+    invalid_format: 'trunks.physical.netmask_invalid',
+  },
+  networkGateway: {
+    required: 'trunks.physical.network_gateway_required',
+    invalid_format: 'trunks.physical.ip_address_invalid',
+  },
+  pbxAddress: {
+    required: 'trunks.physical.pbx_address_required',
+    invalid_format: 'trunks.physical.pbx_address_invalid',
+  },
+}
+
+const GATEWAY_PORT_MESSAGES: Record<string, string> = {
+  'fxo_ports.number.invalid_format': 'trunks.physical.line_number_invalid',
+  'fxs_ports.extension.already_exists': 'trunks.physical.fxs_user_already_assigned',
+  'fxs_ports.extension.not_found': 'trunks.physical.fxs_user_not_found',
+}
+
+export const getGatewayServerIssues = (error: unknown): GatewayValidationIssues => {
+  const issues: GatewayValidationIssues = {}
+
+  for (const [key, code] of Object.entries(getFieldErrors(error))) {
+    const field = GATEWAY_SERVER_FIELDS[key]
+    const message = field ? GATEWAY_SERVER_MESSAGES[field][code] : undefined
+
+    if (field && message) {
+      issues[field] = message
+      continue
+    }
+    const port = /^(fxo_ports|fxs_ports)\.(\d+)\.(number|extension)$/.exec(key)
+    const portMessage = port ? GATEWAY_PORT_MESSAGES[`${port[1]}.${port[3]}.${code}`] : undefined
+
+    if (port && portMessage) {
+      const kind = port[1] === 'fxo_ports' ? 'fxoNumbers' : 'fxsExtensions'
+      issues[kind] = { ...issues[kind], [Number(port[2])]: portMessage }
+    }
+  }
+  return issues
+}
+
 export const describeGatewayError = (error: unknown): string =>
   getFieldErrors(error).mac === 'already_exists'
     ? i18n.global.t('trunks.physical.mac_address_already_used')

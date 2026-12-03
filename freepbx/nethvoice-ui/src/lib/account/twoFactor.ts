@@ -3,8 +3,8 @@
 
 import * as v from 'valibot'
 import { encode } from 'uqr'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
+import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
 
 export const TWO_FACTOR_KEY = 'twoFactor'
 
@@ -53,43 +53,34 @@ export const getTwoFactorFailure = (error: unknown): TwoFactorFailure => {
   if (!isApiError(error)) {
     return { kind: 'other' }
   }
-  const body =
-    typeof error.body === 'object' && error.body !== null
-      ? (error.body as Record<string, unknown>)
-      : {}
-  const code = typeof body.code === 'string' ? body.code : ''
-  const field = body.field === 'otp' || body.field === 'password' ? body.field : null
+  const fields = getFieldErrors(error)
 
-  if (error.status === 400 && field && FIELD_MESSAGES[field][code]) {
-    return { kind: 'field', field, message: FIELD_MESSAGES[field][code] }
+  for (const field of ['otp', 'password'] as const) {
+    const message = fields[field] ? FIELD_MESSAGES[field][fields[field]] : undefined
+
+    if (message) {
+      return { kind: 'field', field, message }
+    }
   }
   if (error.status === 429) {
     return { kind: 'locked' }
   }
-  if (error.status === 409 && code === 'setup_required') {
+  if (error.status === 409 && getApiErrorType(error) === 'setup_required') {
     return { kind: 'setup_required' }
   }
   return { kind: 'other' }
 }
 
-export const getTwoFactorStatus = async (signal?: AbortSignal): Promise<boolean> => {
-  const { data } = await api.GET('/me/2fa', { signal })
+export const getTwoFactorStatus = async (signal?: AbortSignal): Promise<boolean> =>
+  v.parse(StatusSchema, unwrap(await apiV2.GET('/me/two-factor', { signal })).two_factor).enabled
 
-  return v.parse(StatusSchema, data).enabled
-}
+export const startTwoFactorSetup = async (): Promise<TwoFactorSetup> =>
+  v.parse(SetupSchema, unwrap(await apiV2.POST('/me/two-factor/setup')).setup)
 
-export const startTwoFactorSetup = async (): Promise<TwoFactorSetup> => {
-  const { data } = await api.POST('/me/2fa/setup')
-
-  return v.parse(SetupSchema, data)
-}
-
-export const enableTwoFactor = async (otp: string): Promise<string[]> => {
-  const { data } = await api.POST('/me/2fa/enable', { body: { otp: otp.trim() } })
-
-  return v.parse(EnabledSchema, data).recovery_codes
-}
+export const enableTwoFactor = async (otp: string): Promise<string[]> =>
+  v.parse(EnabledSchema, unwrap(await apiV2.PUT('/me/two-factor', { body: { otp: otp.trim() } })))
+    .recovery_codes
 
 export const disableTwoFactor = async (password: string, otp: string): Promise<void> => {
-  await api.POST('/me/2fa/disable', { body: { password, otp: otp.trim() } })
+  await apiV2.DELETE('/me/two-factor', { body: { password, otp: otp.trim() } })
 }

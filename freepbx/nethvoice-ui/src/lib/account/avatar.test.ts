@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@/lib/api/errors'
 import {
+  decodeAvatar,
   fitWithin,
   getPictureIssue,
   isPictureRefused,
@@ -15,7 +16,7 @@ import {
 const file = (type: string, size = 10) => new File([new Uint8Array(size)], 'picture', { type })
 
 const apiError = (status: number) =>
-  new ApiError({ status, method: 'PUT', url: '/freepbx/rest/me/avatar', body: {} })
+  new ApiError({ status, method: 'PUT', url: '/freepbx/rest/v2/me/avatar', body: {} })
 
 describe('profile picture', () => {
   it('accepts only JPEG, PNG and WebP files up to the size limit', () => {
@@ -44,6 +45,16 @@ describe('profile picture', () => {
     const encoded = await toBase64(new Blob([bytes]))
 
     expect(Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))).toEqual(bytes)
+  })
+
+  it('reads the picture from the envelope of v2', async () => {
+    const image = btoa(String.fromCharCode(137, 80, 78, 71, 0, 255))
+    const picture = decodeAvatar({ mime: 'image/png', image })
+
+    expect(picture?.type).toBe('image/png')
+    expect(await toBase64(picture!)).toBe(image)
+    expect(decodeAvatar(null)).toBeNull()
+    expect(() => decodeAvatar({ mime: 'image/svg+xml', image: 'PHN2Zz4=' })).toThrow()
   })
 
   it('tells a refused picture from other failures', () => {

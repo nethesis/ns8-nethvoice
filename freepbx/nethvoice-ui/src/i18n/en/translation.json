@@ -805,7 +805,8 @@
       "delete_trunk": "Delete physical trunk",
       "trunk_created": "Physical trunk created",
       "trunk_updated": "Physical trunk updated",
-      "trunk_deleted": "Physical trunk deleted"
+      "trunk_deleted": "Physical trunk deleted",
+      "fxs_user_not_found": "This user no longer exists, choose another one"
     },
     "cannot_check_outbound_routes": "Cannot check which outbound routes use this trunk",
     "routes_left_without_trunks": "Some outbound routes will have no trunk",
@@ -1741,8 +1742,6 @@
       "all_profiles_used": "All profiles already have a parameterized URL",
       "queue_calls_only_info": "About {label}",
       "queue_calls_only_tooltip": "Open the URL only for calls that ring in a queue",
-      "shared_url": "Other profiles use this URL",
-      "shared_url_description": "{setting} will also change for {profiles}.",
       "duplicate": "Duplicate",
       "url_updated": "Parameterized URL updated",
       "name_placeholder": "e.g. CRM contact",
@@ -1996,7 +1995,12 @@
       "key_created_warning_title": "You won't see this key again",
       "key_created_warning_description": "For security, the full key is shown only once. If you lose it, revoke it and create a new one.",
       "write_not_allowed": "Your access is read-only, so you can create only read-only keys",
-      "revoked_on": "Revoked on {date}"
+      "revoked_on": "Revoked on {date}",
+      "remove_api_key": "Remove API key",
+      "remove_confirmation": "API key {name} will be removed from the list. It no longer works: its activity stays in the audit log.",
+      "key_removed": "API key removed",
+      "key_removed_description": "API key {name} has been removed",
+      "cannot_remove": "Cannot remove API key"
     },
     "title": "Settings",
     "description": "General settings of the PBX, which apply to the whole system.",
@@ -3637,7 +3641,7 @@
       "project_placeholder": "e.g. proj_A1b2C3d4",
       "project_help": "In the OpenAI platform, under Settings > Project > General.",
       "project_sip_help": "Needed for SIP voice models and the webhook. In the OpenAI platform, under Settings > Project > General.",
-      "number_placeholder": "e.g. +390721405516",
+      "number_placeholder": "e.g. +390000000000",
       "number_help": "In international format, without spaces.",
       "test_failed": "Credential not verified",
       "webhook_check": {

@@ -1,9 +1,18 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, REST_V2, test, v2, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  type MockApi,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 
 const REST = '/freepbx/rest'
+const TWO_FACTOR_PATH = `${REST_V2}/me/two-factor`
 const OTP_URL =
   'otpauth://totp/NethVoice:alice?algorithm=SHA1&digits=6&period=30&secret=JBSWY3DPEHPK3PXP'
 const CODES = ['111111', '222222', '333333', '444444', '555555']
@@ -12,26 +21,29 @@ const mockTwoFactor = (mockApi: MockApi, initiallyEnabled = false) => {
   let enabled = initiallyEnabled
 
   mockApi
-    .on('GET', `${REST}/me/2fa`, () => ({ json: { enabled } }))
-    .on('POST', `${REST}/me/2fa/setup`, { json: { url: OTP_URL, key: 'JBSWY3DPEHPK3PXP' } })
-    .on('POST', `${REST}/me/2fa/enable`, (request) => {
+    .on('GET', TWO_FACTOR_PATH, () => v2({ two_factor: { enabled } }))
+    .on(
+      'POST',
+      `${TWO_FACTOR_PATH}/setup`,
+      v2({ setup: { url: OTP_URL, key: 'JBSWY3DPEHPK3PXP' } }),
+    )
+    .on('PUT', TWO_FACTOR_PATH, (request) => {
       if ((request.body as { otp: string }).otp !== '123456') {
-        return { status: 400, json: { code: 'invalid_otp', field: 'otp', message: 'Invalid code' } }
+        return v2Error(400, 'validation_error', [{ key: 'otp', message: 'invalid_otp' }])
       }
       enabled = true
-      return { json: { recovery_codes: CODES } }
+      return v2({ recovery_codes: CODES })
     })
-    .on('POST', `${REST}/me/2fa/disable`, (request) => {
+    .on('DELETE', TWO_FACTOR_PATH, (request) => {
       const body = request.body as { password: string; otp: string }
 
       if (body.password !== 'Invented,pass1') {
-        return {
-          status: 400,
-          json: { code: 'incorrect_password', field: 'password', message: 'Incorrect password' },
-        }
+        return v2Error(400, 'validation_error', [
+          { key: 'password', message: 'incorrect_password' },
+        ])
       }
       enabled = false
-      return { status: 204 }
+      return v2()
     })
 }
 
@@ -39,7 +51,11 @@ test.describe('account, two-factor authentication', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockPermissions(mockApi, ['users'], 'alice')
-    mockApi.on('GET', `${REST}/me/password`, { json: { manageable: true, reason: null } })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/me/password`,
+      v2({ password: { manageable: true, reason: null } }),
+    )
   })
 
   test('opens the account settings from the account menu', async ({ page, mockApi }) => {
@@ -73,7 +89,7 @@ test.describe('account, two-factor authentication', () => {
 
     await drawer.getByRole('button', { name: 'Enable' }).click()
     await expect(drawer.getByText('Enter the verification code')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/me/2fa/enable`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', TWO_FACTOR_PATH)).toHaveLength(0)
 
     await code.fill('000000')
     await drawer.getByRole('button', { name: 'Enable' }).click()
@@ -100,10 +116,10 @@ test.describe('account, two-factor authentication', () => {
   test('reports a setup that cannot start and retries it', async ({ page, mockApi }) => {
     mockTwoFactor(mockApi)
     let fail = true
-    mockApi.on('POST', `${REST}/me/2fa/setup`, () =>
+    mockApi.on('POST', `${TWO_FACTOR_PATH}/setup`, () =>
       fail
-        ? { status: 503, json: { code: 'two_factor_unavailable' } }
-        : { json: { url: OTP_URL, key: 'JBSWY3DPEHPK3PXP' } },
+        ? v2Error(503, 'two_factor_unavailable')
+        : v2({ setup: { url: OTP_URL, key: 'JBSWY3DPEHPK3PXP' } }),
     )
     await page.goto('./account')
     await page.getByRole('button', { name: 'Enable two-factor authentication' }).click()
@@ -128,7 +144,7 @@ test.describe('account, two-factor authentication', () => {
     const modal = page.getByRole('dialog')
     await modal.getByRole('button', { name: 'Disable' }).click()
     await expect(modal.getByText('Enter your account password')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/me/2fa/disable`)).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', TWO_FACTOR_PATH)).toHaveLength(0)
 
     await modal.getByLabel('Account password').fill('wrong')
     await modal.getByRole('textbox', { name: 'Verification code' }).fill('123456')
@@ -139,7 +155,7 @@ test.describe('account, two-factor authentication', () => {
     await modal.getByLabel('Account password').fill('Invented,pass1')
     await modal.getByLabel('Account password').press('Enter')
     await expect(page.getByText('Sign-ins ask only for the password')).toBeVisible()
-    expect(mockApi.callsTo('POST', `${REST}/me/2fa/disable`).at(-1)?.body).toEqual({
+    expect(mockApi.callsTo('DELETE', TWO_FACTOR_PATH).at(-1)?.body).toEqual({
       password: 'Invented,pass1',
       otp: '123456',
     })
@@ -194,29 +210,31 @@ test.describe('admin control, two-factor authentication', () => {
     mockApi
       .on('GET', `${REST_V2}/user-domain`, v2({ manageable: true, reason: null }))
       .on('GET', `${REST_V2}/user-domain/accounts`, v2({ accounts: [] }))
-      .on('GET', `${REST}/admins`, () => ({
-        json: {
-          prefix: 'nethvoice3',
-          groups: {
-            full_access: 'nethvoice3-admins',
-            dashboard: 'nethvoice3-dashboard',
-            users: 'nethvoice3-users',
-            trunks: 'nethvoice3-trunks',
-            routes: 'nethvoice3-routes',
-            phones: 'nethvoice3-phones',
-            agents: 'nethvoice3-voiceagents',
-            integrations: 'nethvoice3-integrations',
+      .on('GET', `${REST_V2}/admins`, () =>
+        v2({
+          access_control: {
+            prefix: 'nethvoice3',
+            groups: {
+              full_access: 'nethvoice3-admins',
+              dashboard: 'nethvoice3-dashboard',
+              users: 'nethvoice3-users',
+              trunks: 'nethvoice3-trunks',
+              routes: 'nethvoice3-routes',
+              phones: 'nethvoice3-phones',
+              agents: 'nethvoice3-voiceagents',
+              integrations: 'nethvoice3-integrations',
+            },
+            manageable: true,
+            reason: null,
+            admins,
+            domain_groups: [],
+            local_admins: [],
           },
-          manageable: true,
-          reason: null,
-          admins,
-          domain_groups: [],
-          local_admins: [],
-        },
-      }))
-      .on('DELETE', `${REST}/admins/:username/2fa`, () => {
+        }),
+      )
+      .on('DELETE', `${REST_V2}/admins/:username/two-factor`, () => {
         admins[0].two_factor = false
-        return { status: 204 }
+        return v2()
       })
     await page.goto('./admin-control')
 
@@ -239,7 +257,7 @@ test.describe('admin control, two-factor authentication', () => {
     await expect(
       page.getByText('Two-factor authentication of a.miller has been disabled'),
     ).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${REST}/admins/a.miller/2fa`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/admins/a.miller/two-factor`)).toHaveLength(1)
     await expect(page.getByTestId('admin-two-factor-a.miller')).toHaveText('Disabled')
 
     await page

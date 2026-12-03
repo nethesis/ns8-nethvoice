@@ -114,7 +114,7 @@ describe('findTrunkProvider', () => {
 
 describe('getTrunkLabelById', () => {
   it('should label the trunk with its name as the trunks page does', () => {
-    expect(getTrunkLabelById(2, 'TWT-0721405516', [trunk])).toBe('main_trunk')
+    expect(getTrunkLabelById(2, 'TWT-0000000000', [trunk])).toBe('main_trunk')
   })
 
   it('should fall back to the given name when the trunk is not found', () => {

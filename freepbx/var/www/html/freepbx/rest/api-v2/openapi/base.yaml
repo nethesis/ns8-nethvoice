@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 openapi: 3.0.3
 info:
-  title: NethVoice REST API v2
+  title: NethVoice REST API v2 (administration UI)
   license:
     name: GPL-3.0
     url: https://www.gnu.org/licenses/gpl-3.0.html
@@ -10,16 +10,22 @@ info:
     url: https://www.nethesis.it
   version: 2.0.0
   description: |
-    REST API of the NethVoice administration UI (`/nethvoice/`). Version 1 (`/freepbx/rest`) stays unchanged for the previous wizard; version 2 has resource names, uniform responses, errors and logs. The conventions are in `freepbx/var/www/html/freepbx/rest/api-v2/CONVENTIONS.md`.
+    REST API v2 of NethVoice, served at `/freepbx/rest/v2`: the API of the new NethVoice administration UI (`/nethvoice/`) and the API to use for new integrations. Version 1 (`/freepbx/rest`, version `v1` of this documentation) is the API of the previous wizard and stays unchanged while the previous wizard exists. Both versions run in the same application on the same data. The rules every route follows are in [CONVENTIONS.md](https://github.com/nethesis/ns8-nethvoice/blob/main/freepbx/var/www/html/freepbx/rest/api-v2/CONVENTIONS.md).
+
+    ## Resources
+    Paths are plural nouns in lowercase with words separated by `-` (`/inbound-routes`, `/main-extensions/{extension}`), with sub-resources for what belongs to a parent (`/users/{username}/mobile`). Methods have their HTTP meaning: `GET` reads, `POST` creates (201) or starts a job (202), `PUT` replaces, `PATCH` changes some fields, `DELETE` removes. A verb appears only as the last segment of an action that is not a change of a resource (`POST /db-connections/test`). Lists filter with query parameters; unknown parameters and unknown body fields are validation errors.
 
     ## Authentication
-    Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET`, a `write` key everything but `DELETE`.
+    Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET` and the `POST` routes that only read, a `write` key everything but `DELETE`. Session-only routes (the signed-in account, the administrators, the administrator phone, the voice agents, the FreePBX session) refuse every API key. Every route is reserved to the administrators of the user domain: local FreePBX accounts, such as the `admin` account of the previous wizard, get 403 `Forbidden: invalid user`.
 
     ## Responses
-    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: `errors` lists the invalid fields of a validation error (400 with `type` `validation_error`, as in My Nethesis and nethcti-middleware), `message` of each field is a code such as `required`, `invalid_format`, `too_long`, `already_exists`, `unknown_field`.
+    Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`, with the payload under a named key (`data.users`, `data.trunk`). Field names are `snake_case`, absent values are `null`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`: a validation error is 400 with `type` `validation_error` and one entry of `errors` per invalid field (dotted keys for nested fields), whose `message` is a code such as `required`, `invalid_format`, `too_long`, `out_of_range`, `already_exists`, `unknown_field`. Other statuses: 401 missing or expired credentials, 403 missing permission or refused by a rule, 404 not found, 409 conflict, 413 payload too large, 423 locked, 500 unexpected error, 502/503 a service of the PBX failed or is unreachable.
 
     ## Permissions
-    Each route belongs to a section of the administration menu (`users`, `trunks`, `routes`, `phones`, `integrations`, `agents`, `dashboard`), to every administrator (`lookup`) or to the superadmin. Routes that are not declared answer 403 to everyone.
+    Each route belongs to a section of the administration menu (`dashboard`, `users`, `trunks`, `routes`, `phones`, `agents`, `integrations`), to every administrator (`lookup`) or to the superadmin. An administrator holds each section with write or read-only access: a read-only section reaches `GET` and the routes that only read. Routes that are not declared answer 403 to everyone, the superadmin included.
+
+    ## Secrets
+    Answers never contain stored secrets: no SIP secrets, PINs, passwords, provider keys or tokens. A flag such as `has_password` tells when one is set. The only exceptions, documented on their routes, are values created for the caller in that same answer: the authenticator key of `POST /me/two-factor/setup`, the token of a new API key (shown once) and the SIP secret of the caller's administrator phone session.
 servers:
 - url: https://{host}/freepbx/rest/v2
   description: NethVoice REST API v2

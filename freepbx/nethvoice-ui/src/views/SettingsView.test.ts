@@ -14,7 +14,7 @@ import { useNotificationsStore } from '@/stores/notifications'
 import SettingsView from './SettingsView.vue'
 
 vi.mock('@/lib/api/v2', () => ({
-  apiV2: { GET: vi.fn() },
+  apiV2: { GET: vi.fn(), PUT: vi.fn() },
   unwrap: (result: { data: { data: unknown } }) => result.data.data,
 }))
 
@@ -41,6 +41,9 @@ beforeEach(() => {
       },
     })) as unknown as typeof apiV2.GET)
   vi.mocked(api.POST).mockResolvedValue({ data: undefined } as never)
+  vi.mocked(apiV2.PUT).mockResolvedValue({
+    data: { code: 200, message: 'ok', data: null },
+  } as never)
   pinia = createPinia()
   setActivePinia(pinia)
 })
@@ -102,7 +105,7 @@ describe('SettingsView', () => {
     await view.find('form').trigger('submit')
     await flushPromises()
 
-    expect(api.POST).toHaveBeenCalledWith('/settings/defaultlanguage', { body: { lang: 'it' } })
+    expect(apiV2.PUT).toHaveBeenCalledWith('/settings/language', { body: { language: 'it' } })
     expect(useNotificationsStore().notifications[0]).toMatchObject({
       kind: 'success',
       title: 'PBX language saved',

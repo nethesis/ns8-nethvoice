@@ -1,0 +1,121 @@
+{
+    "wizard state not started": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM rest_wizard",
+                "getAll"
+            ]
+        ]
+    },
+    "wizard state in progress": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"step\":\"4\",\"status\":\"true\"}]",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM rest_wizard",
+                "getAll"
+            ]
+        ]
+    },
+    "wizard state completed": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"step\":\"13\",\"status\":\"false\"}]",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM rest_wizard",
+                "getAll"
+            ]
+        ]
+    },
+    "wizard step saved": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "TRUNCATE `rest_wizard`",
+                "query"
+            ],
+            [
+                "prepare",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)"
+            ],
+            [
+                "execute",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)",
+                [
+                    4,
+                    "true"
+                ]
+            ]
+        ]
+    },
+    "wizard step saved as a string": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "TRUNCATE `rest_wizard`",
+                "query"
+            ],
+            [
+                "prepare",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)"
+            ],
+            [
+                "execute",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)",
+                [
+                    "12",
+                    "true"
+                ]
+            ]
+        ]
+    },
+    "wizard step saved without a status": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "TRUNCATE `rest_wizard`",
+                "query"
+            ],
+            [
+                "prepare",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)"
+            ],
+            [
+                "execute",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)",
+                [
+                    0,
+                    null
+                ]
+            ]
+        ]
+    },
+    "wizard completed": {
+        "status": 500,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "system",
+                "/usr/sbin/asterisk -rx 'core restart when convenient' >/dev/null 2>&1"
+            ]
+        ]
+    }
+}

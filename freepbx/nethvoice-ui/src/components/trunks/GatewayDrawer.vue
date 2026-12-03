@@ -20,6 +20,7 @@ import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import DiscardChangesModal from '@/components/users/DiscardChangesModal.vue'
 import {
   describeGatewayError,
+  getGatewayServerIssues,
   findGatewayModel,
   formatMacAddress,
   GATEWAYS_KEY,
@@ -223,6 +224,14 @@ const {
     emit('close')
   },
   onError(error) {
+    const serverIssues = getGatewayServerIssues(error)
+
+    if (isShown && hasGatewayValidationIssues(serverIssues)) {
+      validationIssues.value = serverIssues
+      resetSave()
+      focusFirstInvalidField()
+      return
+    }
     if (!isShown) {
       notificationsStore.createNotification({
         kind: 'error',

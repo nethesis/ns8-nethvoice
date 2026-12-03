@@ -2,7 +2,6 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
 import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const PBX_LANGUAGES_KEY = 'pbxLanguages'
@@ -41,8 +40,8 @@ export const parsePbxLanguages = (raw: unknown): PbxLanguages => {
 export const getPbxLanguages = async (): Promise<PbxLanguages> =>
   parsePbxLanguages(unwrap(await apiV2.GET('/settings/language')))
 
-export const postPbxDefaultLanguage = async (language: string): Promise<void> => {
-  await api.POST('/settings/defaultlanguage', { body: { lang: language } })
+export const savePbxLanguage = async (language: string): Promise<void> => {
+  await apiV2.PUT('/settings/language', { body: { language } })
 }
 
 export const parsePbxCountries = (raw: unknown): string[] =>

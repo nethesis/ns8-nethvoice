@@ -1,12 +1,20 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { REST_V2, expect, mockWizardState, test, v2 } from '../fixtures/mockApi'
+import {
+  expect,
+  mockWizardState,
+  REST_V2,
+  SETUP_PATH,
+  test,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 import { mockTrunksApi } from './trunks-data'
 
-const LIVE_PATH = '/freepbx/rest/dashboard/live/trunks'
+const LIVE_PATH = `${REST_V2}/live/trunks`
 const LIVE_REFRESH_INTERVAL = 15_000
-const CTI_DOWN = { status: 503, json: { message: 'The CTI server is not reachable' } }
+const CTI_DOWN = v2Error(503, 'service_unavailable', [], 'the CTI server is not reachable')
 
 test.describe('setup: trunks', () => {
   const pageErrors: string[] = []
@@ -70,7 +78,7 @@ test.describe('setup: trunks', () => {
     await voipTab.click()
     await expect(page).toHaveURL(/\/setup\/trunks\/voip$/)
     await expect(page.getByRole('row', { name: /main_trunk/ })).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('can be skipped without opening the physical trunks', async ({ page, mockApi }) => {
@@ -84,9 +92,8 @@ test.describe('setup: trunks', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 4,
-      status: 'true',
     })
   })
 
@@ -102,9 +109,8 @@ test.describe('setup: trunks', () => {
 
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 4,
-      status: 'true',
     })
   })
 
@@ -116,8 +122,7 @@ test.describe('setup: trunks', () => {
     mockWizardState(mockApi, 2)
     mockTrunksApi(mockApi)
     mockApi.on('GET', `${REST_V2}/inbound-routes`, v2({ routes: [], destinations: [] }))
-    const saved = () =>
-      mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard').map((call) => call.body)
+    const saved = () => mockApi.callsTo('PUT', SETUP_PATH).map((call) => call.body)
 
     await page.goto('./setup/trunks')
     await page.getByRole('link', { name: 'Physical', exact: true }).click()
@@ -126,7 +131,7 @@ test.describe('setup: trunks', () => {
 
     await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
     await expect(page.getByText('Step 4/6')).toBeVisible()
-    expect(saved()).toEqual([{ step: 4, status: 'true' }])
+    expect(saved()).toEqual([{ step: 4 }])
 
     await page.getByRole('button', { name: 'Previous' }).click()
 
@@ -136,10 +141,7 @@ test.describe('setup: trunks', () => {
       'aria-current',
       'page',
     )
-    expect(saved()).toEqual([
-      { step: 4, status: 'true' },
-      { step: 2, status: 'true' },
-    ])
+    expect(saved()).toEqual([{ step: 4 }, { step: 2 }])
 
     await page.goto('./setup/inbound-routes')
     await expect(page).toHaveURL(/\/setup\/trunks$/)
@@ -148,7 +150,7 @@ test.describe('setup: trunks', () => {
 
     await expect(page).toHaveURL(/\/setup\/users$/)
     await expect(page.getByText('Step 2/6')).toBeVisible()
-    expect(saved().at(-1)).toEqual({ step: 1, status: 'true' })
+    expect(saved().at(-1)).toEqual({ step: 1 })
 
     await page.goto('./setup/trunks')
     await expect(page).toHaveURL(/\/setup\/users$/)
@@ -327,6 +329,6 @@ test.describe('setup: trunks', () => {
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
     await expect(page.getByText('VoIP trunk backup_trunk has been deleted.')).toBeVisible()
-    expect(mockApi.callsTo('GET', '/freepbx/rest/configuration/wizard')).toHaveLength(1)
+    expect(mockApi.callsTo('GET', SETUP_PATH)).toHaveLength(1)
   })
 })

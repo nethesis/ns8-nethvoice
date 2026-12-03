@@ -23,7 +23,7 @@ test.describe('visual plan', () => {
   })
 
   test('draws the call flow of an inbound route', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     const canvas = page.locator('.vue-flow')
     await expect(canvas.getByText('Office hours')).toBeVisible()
@@ -45,7 +45,7 @@ test.describe('visual plan', () => {
 
   test('opens with the whole flow in view on a laptop screen', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     const canvas = page.locator('.vue-flow')
     await expect(canvas.getByText('Alice Fox (201)')).toBeVisible()
@@ -55,7 +55,7 @@ test.describe('visual plan', () => {
 
   test('goes back to the list when saving without changes', async ({ page, mockApi }) => {
     mockApi.on('GET', INBOUND, noInboundRoutes())
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
 
     await page.getByRole('button', { name: 'Save' }).click()
@@ -67,7 +67,7 @@ test.describe('visual plan', () => {
 
   test('keeps every action of the header reachable on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeAttached()
 
     for (const name of ['Download image', 'Add to flow', 'Simulate call']) {
@@ -80,7 +80,7 @@ test.describe('visual plan', () => {
   })
 
   test('stays on the page with Escape when nothing is selected', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
 
     await page.keyboard.press('Escape')
@@ -116,7 +116,7 @@ test.describe('visual plan', () => {
   })
 
   test('lists the items of the flow in the Existing tab', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const palette = page.getByRole('complementary', { name: 'Items' })
     await palette.getByRole('link', { name: 'Existing' }).click()
 
@@ -132,7 +132,7 @@ test.describe('visual plan', () => {
   test('edits a node and saves only what changed', async ({ page, mockApi }) => {
     mockApi.on('POST', CHANGES, v2({ refs: { '4': '4' } }))
     mockApi.on('GET', INBOUND, noInboundRoutes())
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     await page.locator('.vue-flow').getByText('Main menu').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
@@ -234,7 +234,7 @@ test.describe('visual plan', () => {
         },
       },
     })
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
       .getByRole('complementary', { name: 'Properties' })
@@ -247,7 +247,7 @@ test.describe('visual plan', () => {
   })
 
   test('finds an item and opens it', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     await page.getByRole('combobox', { name: 'Find in flow' }).fill('401')
     await expect(page.getByText('1 item found')).toBeVisible()
@@ -258,7 +258,7 @@ test.describe('visual plan', () => {
   })
 
   test('adds a connected item by dropping a destination on the canvas', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
     await expect(canvas.locator('.vue-flow__edge')).toHaveCount(8)
 
@@ -284,7 +284,7 @@ test.describe('visual plan', () => {
   })
 
   test('connects a new item dragged next to a free destination', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
 
     await page
@@ -310,7 +310,7 @@ test.describe('visual plan', () => {
   })
 
   test('selects an area and arranges or removes the selected items', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
     const pane = await canvas.boundingBox()
     const first = await canvas
@@ -344,7 +344,7 @@ test.describe('visual plan', () => {
   })
 
   test('moves the canvas by dragging and selects an area with Shift', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
     const viewport = canvas.locator('.vue-flow__transformationpane')
     await expect(canvas.getByText('Main menu')).toBeVisible()
@@ -378,7 +378,7 @@ test.describe('visual plan', () => {
   })
 
   test('drags the selected items together', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
     const sales = canvas.locator('.vue-flow__node').filter({ hasText: 'Sales (401)' })
     const support = canvas.locator('.vue-flow__node').filter({ hasText: 'Support (600)' })
@@ -405,7 +405,7 @@ test.describe('visual plan', () => {
   })
 
   test('collapses and expands a branch', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
 
     await canvas
@@ -421,7 +421,7 @@ test.describe('visual plan', () => {
   })
 
   test('simulates a call through the flow', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.getByRole('button', { name: 'Simulate call' }).click()
 
     const panel = page.getByRole('complementary', { name: 'Call simulation' })
@@ -450,18 +450,18 @@ test.describe('visual plan', () => {
   })
 
   test('downloads the flow as an image', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
 
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download image' }).click()
-    expect((await download).suggestedFilename()).toBe('inbound-route-0721405516.png')
+    expect((await download).suggestedFilename()).toBe('inbound-route-0000000000.png')
     await expect(page.getByText('Image downloaded')).toBeVisible()
   })
 
   test('asks before leaving with unsaved changes', async ({ page, mockApi }) => {
     mockApi.on('GET', INBOUND, noInboundRoutes())
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
       .getByRole('complementary', { name: 'Properties' })
@@ -489,7 +489,7 @@ test.describe('visual plan', () => {
       return v2({ refs: { '4': '4' } })
     })
     mockApi.on('GET', INBOUND, noInboundRoutes())
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
       .getByRole('complementary', { name: 'Properties' })
@@ -505,7 +505,7 @@ test.describe('visual plan', () => {
 
   test('shows a server error and keeps the changes', async ({ page, mockApi }) => {
     mockApi.on('POST', CHANGES, v2Error(500, 'internal_error'))
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
       .getByRole('complementary', { name: 'Properties' })
@@ -521,7 +521,7 @@ test.describe('visual plan', () => {
 
   test('does not save when some data could not be loaded', async ({ page, mockApi }) => {
     mockApi.on('GET', PLAN, plan({ ...VISUAL_PLAN, unavailable: ['queues'] }))
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     await expect(page.getByText('Cannot load some data')).toBeVisible()
     await page.locator('.vue-flow').getByText('Main menu').click()
@@ -542,7 +542,7 @@ test.describe('visual plan', () => {
   test('reports a load error and retries', async ({ page, mockApi }) => {
     let failing = true
     mockApi.on('GET', PLAN, () => (failing ? v2Error(500, 'internal_error') : plan(VISUAL_PLAN)))
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await expect(page.getByText('Cannot load call flow')).toBeVisible()
 
     failing = false
@@ -556,7 +556,7 @@ test.describe('visual plan', () => {
       RECORDINGS,
       v2({ recording: { id: 12, name: 'holiday', description: '' } }, 201),
     )
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Closed').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
     await inspector.getByRole('button', { name: 'Upload recording' }).click()
@@ -575,7 +575,7 @@ test.describe('visual plan', () => {
   })
 
   test('inserts an item dropped on a link', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
     await expect(canvas.locator('.vue-flow__edge')).toHaveCount(8)
 
@@ -623,7 +623,7 @@ test.describe('visual plan', () => {
 
   test('saves only the layout when only positions changed', async ({ page, mockApi }) => {
     mockApi.on('GET', INBOUND, noInboundRoutes())
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const card = await page.locator('.vue-flow__node').filter({ hasText: 'Closed' }).boundingBox()
     if (!card) throw new Error('missing node')
     await page.mouse.move(card.x + 40, card.y + 15)
@@ -635,7 +635,7 @@ test.describe('visual plan', () => {
     await expect(page.getByText('Inbound route updated')).toBeVisible()
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
     const [call] = mockApi.callsTo('PUT', LAYOUT)
-    expect(call?.body).toMatchObject({ route: '0721405516/', positions: expect.any(Object) })
+    expect(call?.body).toMatchObject({ route: '0000000000/', positions: expect.any(Object) })
   })
 
   test('sends a destination to an existing item that is not in the flow', async ({
@@ -660,7 +660,7 @@ test.describe('visual plan', () => {
         ],
       }),
     )
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Closed').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
     await inspector.getByRole('combobox', { name: 'Destination', exact: true }).click()
@@ -671,7 +671,7 @@ test.describe('visual plan', () => {
   })
 
   test('connects a destination dropped on the body of an item', async ({ page }) => {
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     const canvas = page.locator('.vue-flow')
     await expect(canvas.locator('.vue-flow__edge')).toHaveCount(8)
     const handle = await canvas
@@ -690,7 +690,7 @@ test.describe('visual plan', () => {
 
   test('is read only without the superadmin permission', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['routes'])
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
@@ -701,7 +701,7 @@ test.describe('visual plan', () => {
   test('shows the values of an item read only under a single notice', async ({ page, mockApi }) => {
     mockPermissions(mockApi, ['routes'])
     mockApi.on('GET', INBOUND, noInboundRoutes())
-    await page.goto('./routes/visual-plan?route=0721405516%2F')
+    await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
     const inspector = page.getByRole('complementary', { name: 'Properties' })
 

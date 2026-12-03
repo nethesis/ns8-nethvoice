@@ -46,8 +46,11 @@ export const useAgentProfiles = defineQuery(() => {
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [...AGENT_PROFILES_KEY],
     enabled: () => loginStore.isAuthenticated,
-    query: ({ signal }) =>
-      request<{ items: Agent[] }>('GET', '/profiles', undefined, undefined, signal),
+    query: async ({ signal }) => ({
+      items: (
+        await request<{ profiles: Agent[] }>('GET', '/profiles', undefined, undefined, signal)
+      ).profiles,
+    }),
     staleTime: AGENTS_STALE_TIME,
   })
 
@@ -60,8 +63,10 @@ export const useAgentTrunks = defineQuery(() => {
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [...AGENT_TRUNKS_KEY],
     enabled: () => loginStore.isAuthenticated,
-    query: ({ signal }) =>
-      request<{ items: Trunk[] }>('GET', '/trunks', undefined, undefined, signal),
+    query: async ({ signal }) => ({
+      items: (await request<{ trunks: Trunk[] }>('GET', '/trunks', undefined, undefined, signal))
+        .trunks,
+    }),
     staleTime: AGENTS_STALE_TIME,
   })
 
@@ -74,7 +79,9 @@ export const useAgentsCatalog = defineQuery(() => {
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [...AGENTS_CATALOG_KEY],
     enabled: () => loginStore.isAuthenticated,
-    query: ({ signal }) => request<Catalog>('GET', '/catalog', undefined, undefined, signal),
+    query: async ({ signal }) =>
+      (await request<{ catalog: Catalog }>('GET', '/catalog', undefined, undefined, signal))
+        .catalog,
     staleTime: AGENTS_STALE_TIME,
   })
 
@@ -89,8 +96,16 @@ export const useAgentProfile = (id: () => string) => {
   return useQuery({
     key: () => agentProfileKey(id()),
     enabled: () => loginStore.isAuthenticated && !!id(),
-    query: ({ signal }) =>
-      request<Agent>('GET', `/profiles/${encodeURIComponent(id())}`, undefined, undefined, signal),
+    query: async ({ signal }) =>
+      (
+        await request<{ profile: Agent }>(
+          'GET',
+          `/profiles/${encodeURIComponent(id())}`,
+          undefined,
+          undefined,
+          signal,
+        )
+      ).profile,
     staleTime: AGENTS_STALE_TIME,
     refetchOnWindowFocus: false,
   })

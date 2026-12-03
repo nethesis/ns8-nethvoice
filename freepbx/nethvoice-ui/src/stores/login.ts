@@ -4,7 +4,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useQueryCache } from '@pinia/colada'
-import { api, configureApiClient, type Credentials } from '@/lib/api/client'
+import { configureApiClient, type Credentials } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
 import { checkStoredAccount, postSignIn, SignInError } from '@/lib/auth'
 import { isSuperadmin, ME_KEY } from '@/lib/permissions/permissions'
@@ -99,14 +100,14 @@ export const useLoginStore = defineStore('login', () => {
     )
 
     if (isSuperadmin(signIn.permissions)) {
-      await api.GET('/login').catch(() => undefined)
+      await apiV2.PUT('/freepbx-session').catch(() => undefined)
     }
   }
 
   const endServerSession = async (sessionCredentials: Credentials | null): Promise<boolean> => {
     try {
-      await api.GET(
-        '/logout',
+      await apiV2.DELETE(
+        '/sessions/current',
         sessionCredentials
           ? { headers: { User: sessionCredentials.user, Secretkey: sessionCredentials.hash } }
           : {},

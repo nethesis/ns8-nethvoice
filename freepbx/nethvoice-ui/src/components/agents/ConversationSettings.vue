@@ -51,17 +51,19 @@ const {
 } = useQuery({
   key: () => [AGENTS_KEY, 'models', props.binding?.binding_id ?? '', props.binding?.revision ?? 0],
   enabled: () => !!props.binding && !props.readOnly,
-  query: ({ signal }) =>
-    request<ModelCatalog>(
-      'POST',
-      '/trunks/models',
-      {
-        provider: props.binding?.provider,
-        binding_id: props.binding?.binding_id,
-      },
-      undefined,
-      signal,
-    ),
+  query: async ({ signal }) =>
+    (
+      await request<{ models: ModelCatalog }>(
+        'POST',
+        '/trunks/models',
+        {
+          provider: props.binding?.provider,
+          binding_id: props.binding?.binding_id,
+        },
+        undefined,
+        signal,
+      )
+    ).models,
   staleTime: 10_000,
 })
 const modelsData = computed(() => modelsState.value.data)
@@ -73,14 +75,16 @@ const { state: voicesState, refetch: refetchVoices } = useQuery({
   key: () => [AGENTS_KEY, 'voices', props.binding?.binding_id ?? '', props.modelValue.model ?? ''],
   enabled: () =>
     !!props.binding && !props.readOnly && selected.value?.voice_source === 'provider_api',
-  query: ({ signal }) =>
-    request<{ items: { id: string; label: string }[] }>(
-      'GET',
-      '/trunks/' + encodeURIComponent(props.binding?.binding_id ?? '') + '/voices',
-      undefined,
-      undefined,
-      signal,
-    ),
+  query: async ({ signal }) =>
+    (
+      await request<{ voices: { items: { id: string; label: string }[] } }>(
+        'GET',
+        '/trunks/' + encodeURIComponent(props.binding?.binding_id ?? '') + '/voices',
+        undefined,
+        undefined,
+        signal,
+      )
+    ).voices,
   staleTime: 10_000,
 })
 function hint(item: ConversationModel) {

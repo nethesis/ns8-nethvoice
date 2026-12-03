@@ -2,8 +2,15 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '../fixtures/mockApi'
-import { AGENTS_CSRF, AGENTS_PATH, OPENAI_TRUNK, mockAgents, profile } from './agents-data'
+import { expect, test, v2 } from '../fixtures/mockApi'
+import {
+  AGENTS_CSRF,
+  AGENTS_PATH,
+  OPENAI_TRUNK,
+  agentsError,
+  mockAgents,
+  profile,
+} from './agents-data'
 import { AI_AGENT_TRUNK, VOIP_TRUNK, mockTrunksApi } from './trunks-data'
 
 const trunkDrawer = (page: Page, title: string) =>
@@ -48,7 +55,7 @@ test.describe('voice agents: trunks', () => {
         ...(request.body as { trunk: Record<string, unknown> }).trunk,
       }
       mock.trunks.push(trunk)
-      return { json: trunk }
+      return v2({ id: trunk.binding_id, trunk }, 201)
     })
     await page.goto('./agents/trunks')
 
@@ -113,10 +120,7 @@ test.describe('voice agents: trunks', () => {
       mockApi,
       { trunks: [] },
       {
-        'POST /trunks/models': () => ({
-          status: 422,
-          json: { error: 'provider_credentials_rejected', field: 'api_key' },
-        }),
+        'POST /trunks/models': () => agentsError(422, 'provider_credentials_rejected', 'api_key'),
       },
     )
     mockApi.on('POST', `${AGENTS_PATH}/trunks`, (request) => {
@@ -126,7 +130,7 @@ test.describe('voice agents: trunks', () => {
         ...(request.body as { trunk: Record<string, unknown> }).trunk,
       }
       mock.trunks.push(trunk)
-      return { json: trunk }
+      return v2({ id: trunk.binding_id, trunk }, 201)
     })
     await page.goto('./agents/trunks')
 
@@ -157,9 +161,11 @@ test.describe('voice agents: trunks', () => {
 
   test('updates a trunk with its revision', async ({ page, mockApi }) => {
     mockAgents(mockApi)
-    mockApi.on('PUT', `${AGENTS_PATH}/trunks/:id`, (request) => ({
-      json: { ...OPENAI_TRUNK, ...(request.body as { trunk: object }).trunk, revision: 2 },
-    }))
+    mockApi.on('PUT', `${AGENTS_PATH}/trunks/:id`, (request) =>
+      v2({
+        trunk: { ...OPENAI_TRUNK, ...(request.body as { trunk: object }).trunk, revision: 2 },
+      }),
+    )
     await page.goto('./agents/trunks')
 
     await page.getByRole('button', { name: 'Edit OpenAI production' }).click()
@@ -182,9 +188,11 @@ test.describe('voice agents: trunks', () => {
       trunks: [OPENAI_TRUNK, spare],
       profiles: { front_desk: used },
     })
-    mockApi.on('DELETE', `${AGENTS_PATH}/trunks/:id`, () => {
+    const revisions: (string | null)[] = []
+    mockApi.on('DELETE', `${AGENTS_PATH}/trunks/:id`, (request) => {
+      revisions.push(request.query.get('expected_revision'))
       mock.trunks = [OPENAI_TRUNK]
-      return { json: { deleted: true } }
+      return v2({ sync_status: 'synced' })
     })
     await page.goto('./agents/trunks')
 
@@ -205,15 +213,14 @@ test.describe('voice agents: trunks', () => {
     await modal.getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByText('Trunk deleted', { exact: true })).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${AGENTS_PATH}/trunks/trunk_spare`)[0]?.body).toEqual({
-      expected_revision: 1,
-    })
+    expect(mockApi.callsTo('DELETE', `${AGENTS_PATH}/trunks/trunk_spare`)).toHaveLength(1)
+    expect(revisions).toEqual(['1'])
     await expect(trunksGrid(page).getByRole('row', { name: /Spare/ })).toHaveCount(0)
   })
 
   test('configures the webhook of a trunk in the SIP lab', async ({ page, mockApi }) => {
     mockAgents(mockApi, { sipLab: true })
-    mockApi.on('POST', `${AGENTS_PATH}/trunks/:id/configure-webhook`, { json: { ok: true } })
+    mockApi.on('POST', `${AGENTS_PATH}/trunks/:id/webhook`, v2({ trunk: OPENAI_TRUNK }))
     await page.goto('./agents/trunks')
 
     const row = trunksGrid(page).getByRole('row', { name: /OpenAI production/ })
@@ -221,17 +228,14 @@ test.describe('voice agents: trunks', () => {
     await row.getByRole('button', { name: 'Configure webhook' }).click()
 
     await expect(page.getByText('Webhook configured', { exact: true })).toBeVisible()
-    expect(
-      mockApi.callsTo('POST', `${AGENTS_PATH}/trunks/trunk_openai/configure-webhook`)[0]?.body,
-    ).toEqual({ expected_revision: 1 })
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/trunks/trunk_openai/webhook`)[0]?.body).toEqual({
+      expected_revision: 1,
+    })
   })
 
   test('shows why the webhook cannot be configured', async ({ page, mockApi }) => {
     mockAgents(mockApi, { sipLab: true })
-    mockApi.on('POST', `${AGENTS_PATH}/trunks/:id/configure-webhook`, {
-      status: 503,
-      json: { error: 'request_unavailable' },
-    })
+    mockApi.on('POST', `${AGENTS_PATH}/trunks/:id/webhook`, agentsError(503, 'request_unavailable'))
     await page.goto('./agents/trunks')
 
     await trunksGrid(page)

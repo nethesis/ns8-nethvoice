@@ -1,0 +1,2055 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Voice agents
+  description: 'Voice agents section (Agents preview): agents, provider trunks and the calls they handled. Same
+    service and rules as the previous Agents UI: session only, same origin, CSRF token, expected revisions.'
+paths:
+  /agents/access:
+    get:
+      summary: Voice agents access envelope and CSRF token
+      operationId: getAgentsAccess
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Opens the voice agents pages: binds a CSRF token to the session of the signed-in administrator.
+        The UI shows the Voice agents menu only when it answers 200. Session only: API keys are refused. Answers
+        404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same
+        origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance
+        `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names
+        a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
+        Unexpected failures answer 503 `request_unavailable`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      access:
+                        $ref: '#/components/schemas/V2AgentsAccess'
+                    required:
+                    - access
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/catalog:
+    get:
+      summary: Voice agents catalog
+      operationId: getAgentsCatalog
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Tools, agent types, default drafts, providers, languages, extensions and whether a provider
+        key is available in the environment. Session only: API keys are refused. Answers 404 `not_found` to every
+        request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`).
+        Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
+        `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
+        field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      catalog:
+                        $ref: '#/components/schemas/V2AgentsCatalog'
+                    required:
+                    - catalog
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/destinations:
+    get:
+      summary: Transfer destinations of the voice agents
+      operationId: getAgentsDestinations
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Extensions and queues, filtered and paginated. Codes: `invalid_page`, `invalid_destination`,
+        `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while
+        the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors
+        of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
+        `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
+        field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: query
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Text searched in id, name and description, at most 100 characters.
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: string
+        description: First item, 0 to 100000.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Items per page, 1 to 100.
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - extension
+          - queue
+        description: extension or queue.
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Agent whose transfer permissions and descriptions are applied.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      destinations:
+                        $ref: '#/components/schemas/V2AgentsDestinationPage'
+                    required:
+                    - destinations
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/profiles:
+    get:
+      summary: List the voice agents
+      operationId: listAgentsProfiles
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
+        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      profiles:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AgentsProfile'
+                    required:
+                    - profiles
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      summary: Create a voice agent
+      operationId: createAgentsProfile
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'The draft is validated by the agents service; field codes such as `invalid_field`, `invalid_configuration`,
+        `model_required` name the field in `data.errors[].key` (`name`, `draft.conversation.voice`). Session only:
+        API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser
+        requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET
+        /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object
+        body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type`
+        (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code
+        that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
+        Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsProfileRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      profile:
+                        $ref: '#/components/schemas/V2AgentsProfile'
+                    required:
+                    - id
+                    - profile
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/profiles/{id}:
+    get:
+      summary: Read a voice agent
+      operationId: getAgentsProfile
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
+        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Agent id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      profile:
+                        $ref: '#/components/schemas/V2AgentsProfile'
+                    required:
+                    - profile
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      summary: Save the draft of a voice agent
+      operationId: updateAgentsProfile
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
+        token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
+        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
+        a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
+        in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision`
+        answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still
+        exists.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Agent id.
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsProfileRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      profile:
+                        $ref: '#/components/schemas/V2AgentsProfile'
+                    required:
+                    - profile
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      summary: Delete a voice agent
+      operationId: deleteAgentsProfile
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Built-in agents answer 409 `builtin_protected`, agents used by routes or by other agents 409
+        `agent_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while
+        the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs
+        the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token
+        again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents
+        service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision`
+        answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still
+        exists.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Agent id.
+      - name: expected_revision
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+        description: Revision the change is based on.
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/profiles/{id}/publish:
+    post:
+      summary: Publish the draft of a voice agent
+      operationId: publishAgentsProfile
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Codes: `provider_required`, `model_required`, `conversation_required`, `external_agent_not_publishable`,
+        `trunk_not_ready`. Session only: API keys are refused. Answers 404 `not_found` to every request while the
+        Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the
+        `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token
+        again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents
+        service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision`
+        answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still
+        exists.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Agent id.
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsRevisionRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      profile:
+                        $ref: '#/components/schemas/V2AgentsProfile'
+                    required:
+                    - profile
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/trunks:
+    get:
+      summary: List the provider trunks of the voice agents
+      operationId: listAgentsTrunks
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
+        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunks:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AgentsTrunk'
+                    required:
+                    - trunks
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      summary: Create a provider trunk
+      operationId: createAgentsTrunk
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Secrets are stored encrypted and never returned. Codes: `invalid_provider`, `credentials_required`,
+        `invalid_secret`, `invalid_provider_configuration`, `provider_credentials_rejected`, `sip_lab_required`.
+        Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is
+        off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
+        token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
+        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
+        a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
+        in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsTrunkRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      trunk:
+                        $ref: '#/components/schemas/V2AgentsTrunk'
+                    required:
+                    - id
+                    - trunk
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/trunks/models:
+    post:
+      summary: Test provider credentials and list the models
+      operationId: listAgentsTrunkModels
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'A write: it can send a new API key to the provider, so a read-only section is refused. The key
+        travels only in the body and is never returned. Rejected credentials answer 400 with the code (`provider_credentials_rejected`,
+        `provider_permission_denied`, `provider_project_unverified`, `provider_credentials_unavailable`) as a field
+        error of `api_key` or `openai_project_id` when the request tests an OpenAI project, with `data.details.webhook_check`.
+        Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is
+        off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
+        token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
+        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
+        a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
+        in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsModelsRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      models:
+                        $ref: '#/components/schemas/V2AgentsModelCatalog'
+                    required:
+                    - models
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/trunks/{id}:
+    put:
+      summary: Change a provider trunk
+      operationId: updateAgentsTrunk
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'An omitted or empty secret keeps the stored one. Session only: API keys are refused. Answers
+        404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same
+        origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid`
+        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`).
+        Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
+        `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
+        field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+        A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision`
+        when the resource still exists.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Trunk id.
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsTrunkRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunk:
+                        $ref: '#/components/schemas/V2AgentsTrunk'
+                    required:
+                    - trunk
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      summary: Delete a provider trunk
+      operationId: deleteAgentsTrunk
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Trunks used by an agent answer 409 `trunk_in_use`. No body. Session only: API keys are refused.
+        Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from
+        the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid`
+        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`).
+        Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
+        `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
+        field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+        A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision`
+        when the resource still exists.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Trunk id.
+      - name: expected_revision
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+        description: Revision the change is based on.
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      sync_status:
+                        $ref: '#/components/schemas/V2AgentsSyncStatus'
+                    required:
+                    - sync_status
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/trunks/{id}/voices:
+    get:
+      summary: Voices of the provider of a trunk
+      operationId: listAgentsTrunkVoices
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
+        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Trunk id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      voices:
+                        $ref: '#/components/schemas/V2AgentsVoices'
+                    required:
+                    - voices
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/trunks/{id}/webhook:
+    post:
+      summary: Create or reuse the OpenAI webhook of a trunk
+      operationId: configureAgentsTrunkWebhook
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Uses the stored key; the signing secret is stored encrypted. Codes: `webhook_unsupported`, `webhook_secret_recovery_required`,
+        `webhook_creation_uncertain`, `webhook_endpoint_conflict`, `sip_lab_required`. Session only: API keys are
+        refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must
+        come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access`
+        (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at
+        most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for
+        instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that
+        names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
+        Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict`
+        with the current revision in `data.details.revision` when the resource still exists.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9_-]{0,47}$
+        description: Trunk id.
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AgentsRevisionRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunk:
+                        $ref: '#/components/schemas/V2AgentsTrunk'
+                    required:
+                    - trunk
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/sync:
+    post:
+      summary: Apply the pending voice agents changes to the PBX again
+      operationId: syncAgents
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
+        token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
+        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
+        a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
+        in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                retry:
+                  type: boolean
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      sync_status:
+                        $ref: '#/components/schemas/V2AgentsSyncStatus'
+                    required:
+                    - sync_status
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/runs:
+    get:
+      summary: Calls handled by the voice agents
+      operationId: listAgentsRuns
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Codes: `invalid_page` (field `page`), `invalid_monitoring_filter`. Session only: API keys are
+        refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must
+        come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type`
+        (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code
+        that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
+        Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Page, from 1.
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Start of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the retention start.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+        description: End of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the next hour.
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma separated agent ids.
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 'Comma separated providers: openai, grok, unknown.'
+      - name: adapter
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 'Comma separated adapters: realtime, live, live_ws, unknown.'
+      - name: outcome
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma separated outcomes.
+      - name: error_code
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Error code.
+      - name: tool_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Tool id.
+      - name: phase
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Phase.
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Items per page.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      runs:
+                        $ref: '#/components/schemas/V2AgentsRunPage'
+                    required:
+                    - runs
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/runs/search:
+    post:
+      summary: Search the calls handled by the voice agents
+      operationId: searchAgentsRuns
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'A read for the permissions: a POST so that the phone numbers searched stay out of URLs and request
+        logs. The body has the filters of `GET /agents/runs` as strings. Session only: API keys are refused. Answers
+        404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same
+        origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid`
+        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`).
+        Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
+        `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
+        field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - $ref: '#/components/parameters/V2AgentsCsrf'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                type: string
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      runs:
+                        $ref: '#/components/schemas/V2AgentsRunPage'
+                    required:
+                    - runs
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/runs/{id}:
+    get:
+      summary: Read a call handled by a voice agent
+      operationId: getAgentsRun
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'With events and the transcript while it is retained. Codes: `run_not_found`, `invalid_identifier`.
+        Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is
+        off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service
+        keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Run id.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      run:
+                        $ref: '#/components/schemas/V2AgentsRun'
+                    required:
+                    - run
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/runs/{id}/trace:
+    get:
+      summary: Trace of a call handled by a voice agent
+      operationId: getAgentsRunTrace
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
+        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Run id.
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Cursor of the next page.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trace:
+                        $ref: '#/components/schemas/V2AgentsTrace'
+                    required:
+                    - trace
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/monitoring/summary:
+    get:
+      summary: Voice agents monitoring rollups of a period
+      operationId: getAgentsMonitoringSummary
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Codes: `invalid_monitoring_filter`, `invalid_monitoring_timezone`. Session only: API keys are
+        refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must
+        come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type`
+        (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code
+        that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
+        Unexpected failures answer 503 `request_unavailable`.'
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Start of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the retention start.
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+        description: End of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the next hour.
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma separated agent ids.
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 'Comma separated providers: openai, grok, unknown.'
+      - name: adapter
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 'Comma separated adapters: realtime, live, live_ws, unknown.'
+      - name: timezone
+        in: query
+        required: false
+        schema:
+          type: string
+        description: IANA time zone of the day buckets.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      summary:
+                        $ref: '#/components/schemas/V2AgentsMonitoringSummary'
+                    required:
+                    - summary
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /agents/monitoring/health:
+    get:
+      summary: Freshness of the voice agents monitoring data
+      operationId: getAgentsMonitoringHealth
+      tags:
+      - Voice agents
+      security:
+      - FreePBXAuth: []
+        FreePBXSecretKey: []
+      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
+        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
+        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+        `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
+        and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      health:
+                        $ref: '#/components/schemas/V2AgentsMonitoringHealth'
+                    required:
+                    - health
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  parameters:
+    V2AgentsCsrf:
+      name: X-Agents-CSRF
+      in: header
+      required: true
+      schema:
+        type: string
+      description: CSRF token of GET /agents/access.
+  schemas:
+    V2AgentsAccess:
+      type: object
+      properties:
+        contract_version:
+          type: integer
+        milestone:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+        csrf:
+          type: string
+          description: Anti-CSRF token bound to the session, to send in X-Agents-CSRF; not a credential.
+      required:
+      - contract_version
+      - milestone
+      - capabilities
+      - csrf
+      additionalProperties: false
+    V2AgentsCatalog:
+      type: object
+      properties:
+        sip_lab_enabled:
+          type: boolean
+        openai_webhook_url:
+          type: string
+          nullable: true
+        grok_webhook_url:
+          type: string
+          nullable: true
+        agent_types:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        tools:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        draft_defaults:
+          type: object
+          additionalProperties: true
+        consultation_defaults:
+          type: object
+          additionalProperties: true
+        chat_enabled:
+          type: boolean
+        consultation_assistants:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        providers:
+          type: array
+          items:
+            type: string
+        extensions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        default_language:
+          type: string
+        languages:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        provider_credentials:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              environment_available:
+                type: boolean
+            required:
+            - environment_available
+            additionalProperties: false
+      additionalProperties: true
+    V2AgentsDestinationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+                enum:
+                - extension
+                - queue
+              name:
+                type: string
+              description:
+                type: string
+              available:
+                type: boolean
+              permitted:
+                type: boolean
+              recent_callback_eligible:
+                type: boolean
+            additionalProperties: true
+        next_offset:
+          type: integer
+          nullable: true
+        total:
+          type: integer
+        modules:
+          type: object
+          additionalProperties:
+            type: boolean
+        unavailable_ids:
+          type: array
+          items:
+            type: string
+      required:
+      - items
+      - next_offset
+      - total
+      - modules
+      - unavailable_ids
+      additionalProperties: true
+    V2AgentsProfile:
+      type: object
+      properties:
+        agent_id:
+          type: string
+        agent_type:
+          type: string
+          enum:
+          - basic_voice
+          - consultation
+          - cleverai
+        draft_version:
+          type: integer
+          nullable: true
+        name:
+          type: string
+        kind:
+          type: string
+        destination_id:
+          type: string
+          nullable: true
+        enabled:
+          type: boolean
+        revision:
+          type: integer
+        workflow_version:
+          type: integer
+          nullable: true
+        sync_status:
+          type: string
+        routable:
+          type: boolean
+        draft:
+          type: object
+          additionalProperties: true
+        published:
+          type: object
+          nullable: true
+          additionalProperties: true
+        in_use:
+          type: boolean
+          nullable: true
+          description: Used by an inbound route or the visual plan; null when the PBX could not be read. Only in
+            the list.
+        fallback_extension_registered:
+          type: boolean
+          nullable: true
+          description: Only on a single agent with an extension fallback.
+      required:
+      - agent_id
+      - name
+      - revision
+      - draft
+      additionalProperties: true
+      description: Voice agent with its draft and published version; no secrets.
+    V2AgentsProfileRequest:
+      type: object
+      properties:
+        expected_revision:
+          type: integer
+          minimum: 0
+          description: 0 to create, the current revision to change.
+        profile:
+          type: object
+          properties:
+            name:
+              type: string
+              maxLength: 100
+            draft:
+              type: object
+              additionalProperties: true
+          required:
+          - name
+          - draft
+          additionalProperties: false
+      required:
+      - expected_revision
+      - profile
+      additionalProperties: false
+    V2AgentsRevisionRequest:
+      type: object
+      properties:
+        expected_revision:
+          type: integer
+          minimum: 0
+      required:
+      - expected_revision
+      additionalProperties: false
+    V2AgentsTrunk:
+      type: object
+      properties:
+        binding_id:
+          type: string
+        name:
+          type: string
+        provider:
+          type: string
+          enum:
+          - openai
+          - grok
+          - cleverai
+        runtime_owner:
+          type: string
+        revision:
+          type: integer
+        sync_status:
+          type: string
+        freepbx_trunk_id:
+          type: integer
+          nullable: true
+        api_key_configured:
+          type: boolean
+        api_key_source:
+          type: string
+          enum:
+          - stored
+          - environment
+          - missing
+        webhook_secret_configured:
+          type: boolean
+        webhook_status:
+          type: string
+        openai_project_id:
+          type: string
+        grok_phone_number:
+          type: string
+        sip_auth_mode:
+          type: string
+          enum:
+          - none
+          - digest
+        sip_auth_username:
+          type: string
+        project_validation:
+          type: string
+      required:
+      - binding_id
+      - name
+      - provider
+      - revision
+      - sync_status
+      - api_key_configured
+      - webhook_secret_configured
+      additionalProperties: true
+      description: 'Provider trunk: tells whether keys and secrets are configured, never returns them.'
+    V2AgentsTrunkRequest:
+      type: object
+      properties:
+        expected_revision:
+          type: integer
+          minimum: 0
+          description: 0 to create, the current revision to change.
+        trunk:
+          type: object
+          properties:
+            name:
+              type: string
+              maxLength: 100
+            provider:
+              type: string
+              enum:
+              - openai
+              - grok
+              - cleverai
+            openai_project_id:
+              type: string
+            grok_phone_number:
+              type: string
+            sip_auth_mode:
+              type: string
+              enum:
+              - none
+              - digest
+            sip_auth_username:
+              type: string
+            sip_password:
+              type: string
+              writeOnly: true
+              description: SIP digest password; empty keeps the stored one.
+            api_key:
+              type: string
+              writeOnly: true
+              description: Provider API key; empty keeps the stored one.
+            webhook_secret:
+              type: string
+              writeOnly: true
+              description: Webhook signing secret; empty keeps the stored one.
+            credential_mode:
+              type: string
+              enum:
+              - inherit
+              - dedicated
+          required:
+          - name
+          - provider
+          additionalProperties: false
+      required:
+      - expected_revision
+      - trunk
+      additionalProperties: false
+    V2AgentsModelsRequest:
+      type: object
+      properties:
+        provider:
+          type: string
+        binding_id:
+          type: string
+          description: Saved trunk whose stored key is used when api_key is empty.
+        api_key:
+          type: string
+          writeOnly: true
+          description: Key to test; never stored by this route.
+        credential_mode:
+          type: string
+          enum:
+          - inherit
+          - dedicated
+        test:
+          type: boolean
+        openai_project_id:
+          type: string
+        webhook_secret:
+          type: string
+          writeOnly: true
+          description: Webhook secret to check with an OpenAI project.
+      required:
+      - provider
+      additionalProperties: false
+    V2AgentsModelCatalog:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        backend_models:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        default_model:
+          type: string
+        source:
+          type: string
+        project_checked:
+          type: boolean
+        discovery_error:
+          type: string
+        webhook_check:
+          type: string
+          enum:
+          - not_required
+          - not_configured
+          - verified_by_call
+          - signed_call_required
+      required:
+      - items
+      - source
+      additionalProperties: true
+    V2AgentsVoices:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              label:
+                type: string
+            required:
+            - id
+            - label
+            additionalProperties: true
+        source:
+          type: string
+      required:
+      - items
+      additionalProperties: true
+    V2AgentsSyncStatus:
+      type: string
+      nullable: true
+      enum:
+      - synced
+      - error
+      - null
+      description: Result of applying the changes to the PBX.
+    V2AgentsRunPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_more:
+          type: boolean
+        total:
+          type: integer
+      required:
+      - items
+      - page
+      - page_size
+      - has_more
+      - total
+      additionalProperties: true
+    V2AgentsRun:
+      type: object
+      properties:
+        run_id:
+          type: string
+        agent_id:
+          type: string
+          nullable: true
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        transcripts:
+          type: array
+          items:
+            type: object
+            properties:
+              role:
+                type: string
+                enum:
+                - caller
+                - assistant
+              text:
+                type: string
+              interrupted:
+                type: boolean
+              truncated:
+                type: boolean
+              occurred_at:
+                type: string
+            additionalProperties: true
+      required:
+      - events
+      - transcripts
+      additionalProperties: true
+    V2AgentsTrace:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        next_cursor:
+          type: string
+          nullable: true
+      required:
+      - items
+      - next_cursor
+      additionalProperties: true
+    V2AgentsMonitoringSummary:
+      type: object
+      properties:
+        monitoring_version:
+          type: integer
+        from:
+          type: string
+        to:
+          type: string
+        resolution:
+          type: string
+          enum:
+          - day
+          - month
+      additionalProperties: true
+    V2AgentsMonitoringHealth:
+      type: object
+      properties:
+        stale:
+          type: boolean
+        observed_at:
+          type: string
+          nullable: true
+      required:
+      - stale
+      - observed_at
+      additionalProperties: true

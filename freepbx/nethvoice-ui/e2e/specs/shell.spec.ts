@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
 import { USER_LIMITS, v2UserLimits } from './dashboard-data'
 
 test.describe('shell', () => {
@@ -68,9 +68,9 @@ test.describe('shell', () => {
     const released = new Promise<void>((resolve) => {
       release = resolve
     })
-    mockApi.on('GET', '/freepbx/rest/me', async () => {
+    mockApi.on('GET', `${REST_V2}/me`, async () => {
       await released
-      return { json: { username: 'admin', permissions: ['superadmin'] } }
+      return v2({ me: { username: 'admin', permissions: ['superadmin'], read_only: [] } })
     })
     await page.goto('./users/users')
 

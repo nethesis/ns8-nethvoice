@@ -244,9 +244,8 @@ async function testCredential() {
   testing.value = true
   testResult.value = null
   try {
-    const result = await request<{
-      items: unknown[]
-      webhook_check?: string
+    const { models: result } = await request<{
+      models: { items: unknown[]; webhook_check?: string }
     }>('POST', '/trunks/models', {
       provider: f.provider,
       credential_mode: f.credential_mode,
@@ -341,13 +340,15 @@ async function save(confirmed = false) {
   await task.run(async () => {
     let saved: Trunk
     try {
-      saved = await request<Trunk>(
-        updated ? 'PUT' : 'POST',
-        updated && props.trunk
-          ? '/trunks/' + encodeURIComponent(props.trunk.binding_id)
-          : '/trunks',
-        { trunk, expected_revision: props.trunk?.revision || 0 },
-      )
+      saved = (
+        await request<{ trunk: Trunk }>(
+          updated ? 'PUT' : 'POST',
+          updated && props.trunk
+            ? '/trunks/' + encodeURIComponent(props.trunk.binding_id)
+            : '/trunks',
+          { trunk, expected_revision: props.trunk?.revision || 0 },
+        )
+      ).trunk
     } catch (failure) {
       const field = errorDetails(failure).field
       if (fieldShown(field)) {

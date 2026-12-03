@@ -23,7 +23,7 @@ import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { describeError } from '@/stores/notifications'
 import { getCurrentSetupRoute } from '@/lib/setup/guard'
 import { SETUP_STEPS } from '@/lib/setup/steps'
-import { postWizardState, WIZARD_STATE_KEY } from '@/lib/setup/wizard'
+import { saveWizardStep, WIZARD_STATE_KEY } from '@/lib/setup/wizard'
 import { useSetupGuard, withoutSetupCompletedError } from '@/composables/useSetupGuard'
 
 type Topic = { id: string; icon: IconDefinition }
@@ -59,7 +59,7 @@ const {
       await router.push(getCurrentSetupRoute(savedState))
       return
     }
-    await postWizardState(firstStep.legacyStep, true)
+    await saveWizardStep(firstStep.legacyStep)
     await queryCache.invalidateQueries({ key: [WIZARD_STATE_KEY] }).catch(() => undefined)
     await router.push({ name: `setup-${firstStep.id}` })
   },

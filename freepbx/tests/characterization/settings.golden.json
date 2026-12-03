@@ -1,0 +1,132 @@
+{
+    "default language set to italian": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Soundlang",
+                "setLanguage",
+                [
+                    "it"
+                ]
+            ],
+            [
+                "call",
+                "Core.config",
+                "set_conf_values",
+                [
+                    {
+                        "TONEZONE": "it"
+                    },
+                    true,
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "default language set to english": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Soundlang",
+                "setLanguage",
+                [
+                    "en"
+                ]
+            ],
+            [
+                "call",
+                "Core.config",
+                "set_conf_values",
+                [
+                    {
+                        "TONEZONE": "us"
+                    },
+                    true,
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "default language with a control character for a limited administrator": {
+        "status": 400,
+        "content_type": "",
+        "body": "",
+        "effects": []
+    },
+    "default language with a control character for a superadmin": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Soundlang",
+                "setLanguage",
+                [
+                    "it\n"
+                ]
+            ],
+            [
+                "call",
+                "Core.config",
+                "set_conf_values",
+                [
+                    {
+                        "TONEZONE": "it\n"
+                    },
+                    true,
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "default language without a body": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Soundlang",
+                "setLanguage",
+                [
+                    null
+                ]
+            ],
+            [
+                "call",
+                "Core.config",
+                "set_conf_values",
+                [
+                    {
+                        "TONEZONE": null
+                    },
+                    true,
+                    null
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    }
+}

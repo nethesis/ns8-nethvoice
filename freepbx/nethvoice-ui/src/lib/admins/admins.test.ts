@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import type { UserAccount } from '@/lib/users/accounts'
 import {
@@ -34,9 +34,15 @@ import {
   type AdminPermission,
 } from './admins'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+vi.mock('@/lib/api/v2', () => ({ apiV2: { POST: vi.fn(), PUT: vi.fn() }, unwrap: vi.fn() }))
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), PUT: vi.fn() } }))
+const failure = (code: number, type: string) => ({ code, message: type, data: { type } })
+
+const invalid = (key: string, message: string) => ({
+  code: 400,
+  message: 'validation failed',
+  data: { type: 'validation_error', errors: [{ key, message }] },
+})
 
 const GROUPS = {
   full_access: 'nethvoice3-admins',
@@ -360,14 +366,14 @@ describe('permissions', () => {
   })
 
   it('sends read_only only for a read-only administrator', async () => {
-    vi.mocked(api.PUT).mockResolvedValue({ data: undefined } as never)
+    vi.mocked(apiV2.PUT).mockResolvedValue({ data: undefined } as never)
     await setAdminPermissions('reader', ['users'], true)
-    expect(api.PUT).toHaveBeenLastCalledWith('/admins/{username}', {
+    expect(apiV2.PUT).toHaveBeenLastCalledWith('/admins/{username}', {
       params: { path: { username: 'reader' } },
       body: { permissions: ['users'], read_only: true },
     })
     await setAdminPermissions('writer', ['users'])
-    expect(api.PUT).toHaveBeenLastCalledWith('/admins/{username}', {
+    expect(apiV2.PUT).toHaveBeenLastCalledWith('/admins/{username}', {
       params: { path: { username: 'writer' } },
       body: { permissions: ['users'] },
     })
@@ -447,16 +453,16 @@ describe('getAdminCandidates', () => {
 
 describe('getAdminErrorCode', () => {
   const apiError = (status: number, body: unknown) =>
-    new ApiError({ status, method: 'PUT', url: '/admins/a.miller', body })
+    new ApiError({ status, method: 'PUT', url: '/freepbx/rest/v2/admins/a.miller', body })
 
   it('reads the known codes of the errors', () => {
-    expect(getAdminErrorCode(apiError(403, { code: 'own_account' }))).toBe('own_account')
-    expect(getAdminErrorCode(apiError(404, { code: 'user_not_found' }))).toBe('user_not_found')
-    expect(getAdminErrorCode(apiError(409, { code: 'domain_not_manageable' }))).toBe(
+    expect(getAdminErrorCode(apiError(403, failure(403, 'own_account')))).toBe('own_account')
+    expect(getAdminErrorCode(apiError(404, failure(404, 'user_not_found')))).toBe('user_not_found')
+    expect(getAdminErrorCode(apiError(409, failure(409, 'domain_not_manageable')))).toBe(
       'domain_not_manageable',
     )
-    expect(getAdminErrorCode(apiError(403, { code: 'something_new' }))).toBeNull()
-    expect(getAdminErrorCode(apiError(503, { code: 'domain_unavailable' }))).toBe(
+    expect(getAdminErrorCode(apiError(403, failure(403, 'something_new')))).toBeNull()
+    expect(getAdminErrorCode(apiError(503, failure(503, 'domain_unavailable')))).toBe(
       'domain_unavailable',
     )
     expect(getAdminErrorCode(apiError(502, 'Bad gateway'))).toBeNull()
@@ -555,16 +561,16 @@ describe('new administrator', () => {
       password: 'Invented-Secret-42!',
       permissions: ['users' as const],
     }
-    vi.mocked(api.POST).mockResolvedValue({ data: undefined } as never)
+    vi.mocked(apiV2.POST).mockResolvedValue({ data: undefined } as never)
     await createAdmin(body)
-    expect(api.POST).toHaveBeenCalledWith('/admins', { body })
+    expect(apiV2.POST).toHaveBeenCalledWith('/admins', { body })
   })
 
   it('posts the conversion of a local administrator', async () => {
     const conversion = { username: 'qa_users', permissions: ['users' as const] }
-    vi.mocked(api.POST).mockResolvedValue({ data: undefined } as never)
+    vi.mocked(apiV2.POST).mockResolvedValue({ data: undefined } as never)
     await convertLocalAdmin('qa_users', conversion)
-    expect(api.POST).toHaveBeenCalledWith('/admins/{username}/convert', {
+    expect(apiV2.POST).toHaveBeenCalledWith('/admins/{username}/convert', {
       params: { path: { username: 'qa_users' } },
       body: conversion,
     })
@@ -591,7 +597,9 @@ describe('new administrator', () => {
 
   it('moves the refusals about one field to that field', () => {
     const refusal = (code: string) =>
-      new ApiError({ status: 409, method: 'POST', url: '/admins', body: { code } })
+      code === 'invalid_mail'
+        ? new ApiError({ status: 400, method: 'POST', url: '/admins', body: invalid('mail', code) })
+        : new ApiError({ status: 409, method: 'POST', url: '/admins', body: failure(409, code) })
 
     expect(getNewAdminFieldIssue(refusal('username_taken'))).toEqual({
       field: 'username',
@@ -614,13 +622,43 @@ describe('new administrator', () => {
   })
 
   it('reads the codes of the creation', () => {
-    for (const code of ['username_taken', 'invalid_mail', 'password_rejected', 'account_created']) {
+    for (const code of ['username_taken', 'account_created']) {
       expect(
         getAdminErrorCode(
-          new ApiError({ status: 422, method: 'POST', url: '/admins', body: { code } }),
+          new ApiError({ status: 409, method: 'POST', url: '/admins', body: failure(409, code) }),
         ),
       ).toBe(code)
     }
+    expect(
+      getAdminErrorCode(
+        new ApiError({
+          status: 400,
+          method: 'POST',
+          url: '/admins',
+          body: invalid('mail', 'invalid_mail'),
+        }),
+      ),
+    ).toBe('invalid_mail')
+    expect(
+      getAdminErrorCode(
+        new ApiError({
+          status: 400,
+          method: 'POST',
+          url: '/admins',
+          body: invalid('password', 'password_rejected'),
+        }),
+      ),
+    ).toBe('password_rejected')
+    expect(
+      getAdminErrorCode(
+        new ApiError({
+          status: 400,
+          method: 'POST',
+          url: '/admins',
+          body: invalid('username', 'invalid_format'),
+        }),
+      ),
+    ).toBe('invalid_request')
   })
 })
 

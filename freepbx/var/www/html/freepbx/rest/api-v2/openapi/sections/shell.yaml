@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Shell
+  description: Signed-in administrator, sign-out and administrator phone. Refused to API keys.
+paths:
+  /me:
+    get:
+      summary: Read the signed-in administrator and the sections it holds
+      operationId: getMe
+      tags:
+      - Shell
+      description: 'Local FreePBX accounts get 403 `Forbidden: invalid user`: the UI uses it to recognize an account of the previous wizard.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      me:
+                        type: object
+                        properties:
+                          username:
+                            type: string
+                          permissions:
+                            type: array
+                            items:
+                              type: string
+                          read_only:
+                            type: array
+                            items:
+                              type: string
+                            description: Sections held with read-only access.
+                        required:
+                        - username
+                        - permissions
+                        - read_only
+                    required:
+                    - me
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /sessions/current:
+    delete:
+      summary: Sign out
+      operationId: signOut
+      tags:
+      - Shell
+      description: Revokes the session key and closes the FreePBX session. Sign-in is POST /freepbx/rest/signin of version 1.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /admin-phone:
+    get:
+      summary: Read whether the administrator phone exists
+      operationId: getAdminPhone
+      tags:
+      - Shell
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin_phone:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                          extension:
+                            type: string
+                            nullable: true
+                        required:
+                        - enabled
+                        - extension
+                    required:
+                    - admin_phone
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /admin-phone/sessions:
+    post:
+      summary: Open a session of the administrator phone
+      operationId: openAdminPhoneSession
+      tags:
+      - Shell
+      description: 'Creates the shared administrator phone when it is missing, rotates its SIP secret and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator.'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      session:
+                        $ref: '#/components/schemas/V2ShellAdminPhoneSession'
+                    required:
+                    - session
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                  maxLength: 50
+components:
+  schemas:
+    V2ShellAdminPhoneSession:
+      type: object
+      properties:
+        extension:
+          type: string
+        secret:
+          type: string
+          description: SIP secret of the browser phone, rotated at every session.
+        display_name:
+          type: string
+        sip_host:
+          type: string
+        sip_port:
+          type: integer
+        cti_host:
+          type: string
+        reloading:
+          type: boolean
+        trunk_calls:
+          type: boolean
+      required:
+      - extension
+      - secret
+      - display_name
+      - sip_host
+      - sip_port
+      - cti_host
+      - reloading
+      - trunk_calls

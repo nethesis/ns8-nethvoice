@@ -20,7 +20,9 @@ export const apiV2 = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 })
 
-apiV2.use(createAuthMiddleware({ unauthenticatedPaths: [], permissionsPath: null }))
+apiV2.use(
+  createAuthMiddleware({ unauthenticatedPaths: [], permissionsPath: '/me', domainOnly: true }),
+)
 
 const isEnvelope = (value: unknown): value is Envelope<unknown> =>
   typeof value === 'object' &&

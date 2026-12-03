@@ -2,9 +2,17 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  type MockApi,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 
-const REST = '/freepbx/rest'
+const AVATAR_PATH = `${REST_V2}/me/avatar`
 
 const WEBP = 'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=='
 
@@ -39,16 +47,20 @@ const mockPicture = (mockApi: MockApi, initial: Buffer | null = null) => {
   const state = { picture: initial }
 
   mockApi
-    .on('GET', `${REST}/me/avatar`, () =>
-      state.picture ? { body: state.picture, contentType: 'image/webp' } : { status: 204 },
+    .on('GET', AVATAR_PATH, () =>
+      v2({
+        avatar: state.picture
+          ? { mime: 'image/webp', image: state.picture.toString('base64') }
+          : null,
+      }),
     )
-    .on('PUT', `${REST}/me/avatar`, (request) => {
+    .on('PUT', AVATAR_PATH, (request) => {
       state.picture = Buffer.from((request.body as { image: string }).image, 'base64')
-      return { status: 204 }
+      return v2()
     })
-    .on('DELETE', `${REST}/me/avatar`, () => {
+    .on('DELETE', AVATAR_PATH, () => {
       state.picture = null
-      return { status: 204 }
+      return v2()
     })
   return state
 }
@@ -60,8 +72,8 @@ test.describe('account, profile picture', () => {
     void signedIn
     mockPermissions(mockApi, ['users'], 'alice')
     mockApi
-      .on('GET', `${REST}/me/2fa`, { json: { enabled: false } })
-      .on('GET', `${REST}/me/password`, { json: { manageable: true, reason: null } })
+      .on('GET', `${REST_V2}/me/two-factor`, v2({ two_factor: { enabled: false } }))
+      .on('GET', `${REST_V2}/me/password`, v2({ password: { manageable: true, reason: null } }))
   })
 
   test('uploads the picture resized to 256 pixels and shows it in the top bar and in the profile', async ({
@@ -100,7 +112,7 @@ test.describe('account, profile picture', () => {
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer.getByRole('heading', { name: 'Change picture', exact: true })).toBeHidden()
-    const [upload] = mockApi.callsTo('PUT', `${REST}/me/avatar`)
+    const [upload] = mockApi.callsTo('PUT', AVATAR_PATH)
     const sent = (upload.body as { image: string }).image
     expect(Object.keys(upload.body as object)).toEqual(['image'])
     expect(Buffer.from(sent, 'base64').subarray(8, 12).toString()).toBe('WEBP')
@@ -155,16 +167,13 @@ test.describe('account, profile picture', () => {
       drawer.getByText('This picture cannot be read. Choose another JPEG, PNG or WebP file.'),
     ).toBeVisible()
     await expect(pictureInput(page)).toBeFocused()
-    expect(mockApi.callsTo('PUT', `${REST}/me/avatar`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', AVATAR_PATH)).toHaveLength(0)
   })
 
   test('shows why the server did not save the picture', async ({ page, mockApi }) => {
     mockPicture(mockApi)
-    let answer = {
-      status: 400,
-      json: { code: 'image_invalid', field: 'image', message: 'Invalid picture' },
-    }
-    mockApi.on('PUT', `${REST}/me/avatar`, () => answer)
+    let answer = v2Error(400, 'validation_error', [{ key: 'image', message: 'image_invalid' }])
+    mockApi.on('PUT', AVATAR_PATH, () => answer)
     await page.goto('./account')
     const source = await drawImage(page, 'image/jpeg', 300, 300)
     await page.getByRole('button', { name: 'Change picture' }).click()
@@ -180,7 +189,7 @@ test.describe('account, profile picture', () => {
       drawer.getByText('This picture cannot be read. Choose another JPEG, PNG or WebP file.'),
     ).toBeVisible()
 
-    answer = { status: 500, json: { code: 'x', field: 'image', message: 'Internal server error' } }
+    answer = v2Error(500, 'internal_error')
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText('Cannot change picture')).toBeVisible()
     await expect(drawer.getByRole('heading', { name: 'Change picture', exact: true })).toBeVisible()
@@ -199,7 +208,7 @@ test.describe('account, profile picture', () => {
     await modal.getByRole('button', { name: 'Remove' }).click()
 
     await expect(modal.getByText('Your profile picture will be removed.')).toBeHidden()
-    expect(mockApi.callsTo('DELETE', `${REST}/me/avatar`)).toHaveLength(1)
+    expect(mockApi.callsTo('DELETE', AVATAR_PATH)).toHaveLength(1)
     await expect(page.getByTestId('account-menu').locator('img')).toHaveCount(0)
     await expect(page.getByTestId('account-menu').getByTestId('account-avatar')).toHaveText('A')
     await page.waitForTimeout(700)

@@ -1,7 +1,16 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, mockWizardState, test, v2 } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  mockWizardState,
+  REST_V2,
+  SETUP_PATH,
+  test,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 import {
   asV2,
   DASHBOARD_COUNTERS,
@@ -15,7 +24,7 @@ import {
 import { mockPhonesApi, TANCREDI } from './phones-data'
 import { v2InboundRoutes } from './routes-data'
 import { v2Trunks } from './trunks-data'
-import { mockUsersApi, REST_V2 } from './users-data'
+import { mockUsersApi } from './users-data'
 
 const MENU_SECTIONS = [
   'Dashboard',
@@ -178,7 +187,7 @@ test.describe('section permissions', () => {
       page,
       mockApi,
     }) => {
-      mockApi.on('GET', '/freepbx/rest/me/api-keys', { json: { api_keys: [] } })
+      mockApi.on('GET', `${REST_V2}/me/api-keys`, v2({ api_keys: [] }))
       await page.goto('./settings/api-keys')
 
       await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
@@ -200,7 +209,7 @@ test.describe('section permissions', () => {
         await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
       }
       await expect(page.getByText('Setup not completed')).toBeVisible()
-      expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+      expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
 
       await page.getByRole('button', { name: 'Sign out' }).click()
       await expect(page).toHaveURL(/\/nethvoice\/login/)
@@ -212,9 +221,9 @@ test.describe('section permissions', () => {
 
     test.beforeEach(({ mockApi }) => {
       permissions = ['dashboard', 'users', 'trunks']
-      mockUsersApi(mockApi).on('GET', '/freepbx/rest/me', () => ({
-        json: { username: 'operator', permissions },
-      }))
+      mockUsersApi(mockApi).on('GET', `${REST_V2}/me`, () =>
+        v2({ me: { username: 'operator', permissions, read_only: [] } }),
+      )
     })
 
     test('leaves a section that the server refuses and updates the menu', async ({
@@ -309,7 +318,7 @@ test.describe('section permissions', () => {
 
     await page.goto('./routes/outbound')
     await expect(page.getByRole('button', { name: 'Advanced settings' })).toHaveCount(0)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/login')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/freepbx-session`)).toHaveLength(0)
     expect(mockApi.callsTo('PUT', `${REST_V2}/freepbx-session`)).toHaveLength(0)
   })
 
@@ -352,10 +361,10 @@ test.describe('section permissions', () => {
 
   test('fails closed when the permissions cannot be loaded', async ({ page, mockApi }) => {
     let available = false
-    mockApi.on('GET', '/freepbx/rest/me', () =>
+    mockApi.on('GET', `${REST_V2}/me`, () =>
       available
-        ? { json: { username: 'admin', permissions: ['superadmin'] } }
-        : { status: 500, json: { error: 'Internal server error' } },
+        ? v2({ me: { username: 'admin', permissions: ['superadmin'], read_only: [] } })
+        : v2Error(500, 'internal_error'),
     )
     await page.goto('./trunks')
 

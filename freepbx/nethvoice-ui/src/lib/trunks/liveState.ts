@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const TRUNKS_LIVE_STATE_KEY = 'trunksLiveState'
 
@@ -38,8 +38,7 @@ export const parseTrunksLiveState = (raw: unknown): TrunksLiveState =>
   v.parse(LiveTrunksResponseSchema, raw)
 
 export const fetchLiveTrunks = async (signal?: AbortSignal): Promise<unknown> => {
-  const { data } = await api.GET('/dashboard/live/trunks', { signal })
-  return data
+  return unwrap(await apiV2.GET('/live/trunks', { signal })).trunks
 }
 
 export const getTrunksLiveState = async (signal?: AbortSignal): Promise<TrunksLiveState> =>

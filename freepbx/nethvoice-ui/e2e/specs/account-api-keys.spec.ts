@@ -1,9 +1,17 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, REST_V2, test, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  type MockApi,
+  v2,
+  v2Error,
+} from '../fixtures/mockApi'
 
-const KEYS_PATH = '/freepbx/rest/me/api-keys'
+const KEYS_PATH = `${REST_V2}/me/api-keys`
 const TOKEN = `nvk_${'a1b2c3d4e5'.repeat(3)}.${'f0e1d2c3b4'.repeat(6)}`
 
 type Key = {
@@ -37,19 +45,28 @@ const mockKeys = (mockApi: MockApi, initial: Key[] = []) => {
   const keys = [...initial]
 
   mockApi
-    .on('GET', KEYS_PATH, () => ({ json: { api_keys: keys } }))
+    .on('GET', KEYS_PATH, () => v2({ api_keys: keys }))
     .on('POST', KEYS_PATH, (request) => {
       const body = request.body as { name: string; mode: 'read' | 'write' }
       const created = key(body.name, { mode: body.mode, key_public: TOKEN.slice(4, 34) })
       keys.unshift(created)
-      return { status: 201, json: { ...created, token: TOKEN } }
+      return v2({ api_key: { ...created, token: TOKEN } }, 201)
+    })
+    .on('PATCH', `${KEYS_PATH}/:id`, (request) => {
+      const found = keys.find((item) => request.path.endsWith(item.id))
+      if (!found) {
+        return v2Error(404, 'not_found')
+      }
+      found.revoked_at ??= '2026-11-30T10:00:00Z'
+      return v2({ api_key: found })
     })
     .on('DELETE', `${KEYS_PATH}/:id`, (request) => {
-      const found = keys.find((item) => request.path.endsWith(item.id))
-      if (found) {
-        found.revoked_at = '2026-11-30T10:00:00Z'
+      const index = keys.findIndex((item) => request.path.endsWith(item.id))
+      if (index < 0) {
+        return v2Error(404, 'not_found')
       }
-      return { status: 204 }
+      keys.splice(index, 1)
+      return v2()
     })
   return keys
 }
@@ -58,8 +75,8 @@ test.describe('account, API keys', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/me/2fa', { json: { enabled: false } })
-      .on('GET', '/freepbx/rest/me/password', { json: { manageable: true, reason: null } })
+      .on('GET', `${REST_V2}/me/two-factor`, v2({ two_factor: { enabled: false } }))
+      .on('GET', `${REST_V2}/me/password`, v2({ password: { manageable: true, reason: null } }))
   })
 
   test('shows the General and API keys tabs of the account', async ({ page, mockApi }) => {
@@ -126,14 +143,11 @@ test.describe('account, API keys', () => {
 
   test('shows the refusal of a write key under the access', async ({ page, mockApi }) => {
     mockKeys(mockApi)
-    mockApi.on('POST', KEYS_PATH, {
-      status: 400,
-      json: {
-        code: 'write_not_allowed',
-        message: 'Read-only administrators can create only read keys',
-        field: 'mode',
-      },
-    })
+    mockApi.on(
+      'POST',
+      KEYS_PATH,
+      v2Error(400, 'validation_error', [{ key: 'mode', message: 'write_not_allowed' }]),
+    )
     await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
 
@@ -194,10 +208,11 @@ test.describe('account, API keys', () => {
     mockApi,
   }) => {
     mockKeys(mockApi)
-    mockApi.on('POST', KEYS_PATH, {
-      status: 400,
-      json: { code: 'incorrect_password', message: 'Incorrect password', field: 'password' },
-    })
+    mockApi.on(
+      'POST',
+      KEYS_PATH,
+      v2Error(400, 'validation_error', [{ key: 'password', message: 'incorrect_password' }]),
+    )
     await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
     const drawer = page.getByRole('dialog')
@@ -208,14 +223,18 @@ test.describe('account, API keys', () => {
     await expect(drawer.getByText('Incorrect password')).toBeVisible()
     await expect(drawer.getByLabel('Account password')).toBeFocused()
     await expect(page).toHaveURL(/\/account\/api-keys$/)
-    expect(mockApi.callsTo('GET', '/freepbx/rest/logout')).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`)).toHaveLength(0)
   })
 
   test('explains the limit of active keys', async ({ page, mockApi }) => {
     mockKeys(mockApi)
     mockApi.on('POST', KEYS_PATH, {
       status: 409,
-      json: { code: 'max_keys_reached', message: 'limit', field: 'limit', value: '5' },
+      json: {
+        code: 409,
+        message: 'You have reached the maximum number of API keys',
+        data: { type: 'max_keys_reached', details: { limit: 5 } },
+      },
     })
     await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
@@ -272,18 +291,73 @@ test.describe('account, API keys', () => {
     await modal.getByRole('button', { name: 'Revoke' }).click()
 
     await expect(page.getByText('API key Billing has been revoked')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', `${KEYS_PATH}/:id`)).toHaveLength(1)
+    expect(mockApi.callsTo('PATCH', `${KEYS_PATH}/:id`)).toHaveLength(1)
+    expect(mockApi.callsTo('PATCH', `${KEYS_PATH}/:id`)[0].body).toEqual({ revoked: true })
     await expect(page.getByRole('button', { name: /^Revoke/ })).toHaveCount(0)
   })
 
   test('keeps the keys on screen when the revocation fails', async ({ page, mockApi }) => {
     mockKeys(mockApi, [key('Billing')])
-    mockApi.on('DELETE', `${KEYS_PATH}/:id`, { status: 404, json: { code: 'not_found' } })
+    mockApi.on('PATCH', `${KEYS_PATH}/:id`, v2Error(404, 'not_found', [], 'API key not found'))
     await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Revoke Billing' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click()
 
     await expect(page.getByRole('dialog').getByText('Cannot revoke API key')).toBeVisible()
+    await expect(page.getByTestId('api-key-row')).toHaveCount(1)
+  })
+
+  test('removes a revoked or expired key after confirmation, never an active one', async ({
+    page,
+    mockApi,
+  }) => {
+    mockKeys(mockApi, [
+      key('Revoked', { revoked_at: '2026-11-10T00:00:00Z' }),
+      key('Expired', { expires_at: '2026-11-02T00:00:00Z' }),
+      key('Billing'),
+    ])
+    await page.goto('./account/api-keys')
+
+    const rows = page.getByTestId('api-key-row')
+    await expect(rows).toHaveCount(3)
+    await expect(
+      rows.filter({ hasText: 'Billing' }).getByRole('button', { name: /^Remove/ }),
+    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Remove Revoked' }).click()
+    const modal = page.getByRole('dialog')
+    await expect(modal.getByText('Remove API key')).toBeVisible()
+    await expect(
+      modal.getByText(
+        'API key Revoked will be removed from the list. It no longer works: its activity stays in the audit log.',
+      ),
+    ).toBeVisible()
+    await modal.getByRole('button', { name: 'Remove' }).click()
+
+    await expect(page.getByText('API key Revoked has been removed')).toBeVisible()
+    await expect(rows).toHaveCount(2)
+    expect(mockApi.callsTo('DELETE', `${KEYS_PATH}/:id`)).toHaveLength(1)
+    expect(mockApi.callsTo('PATCH', `${KEYS_PATH}/:id`)).toHaveLength(0)
+
+    await page.getByRole('button', { name: 'Remove Expired' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.nth(0)).toContainText('Billing')
+  })
+
+  test('keeps the key on screen when the removal fails', async ({ page, mockApi }) => {
+    mockKeys(mockApi, [key('Old', { revoked_at: '2026-11-10T00:00:00Z' })])
+    mockApi.on(
+      'DELETE',
+      `${KEYS_PATH}/:id`,
+      v2Error(409, 'key_active', [], 'Revoke the API key before removing it'),
+    )
+    await page.goto('./account/api-keys')
+    await page.getByRole('button', { name: 'Remove Old' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+
+    await expect(page.getByRole('dialog').getByText('Cannot remove API key')).toBeVisible()
     await expect(page.getByTestId('api-key-row')).toHaveCount(1)
   })
 })

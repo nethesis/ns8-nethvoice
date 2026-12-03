@@ -25,7 +25,7 @@ import {
   getCountryLabel,
   getLanguageLabel,
   PBX_LANGUAGES_KEY,
-  postPbxDefaultLanguage,
+  savePbxLanguage,
 } from '@/lib/settings/system'
 import { useOutboundRoutes } from '@/queries/routes/outbound'
 import { usePbxLanguages } from '@/queries/settings/system'
@@ -66,7 +66,7 @@ const {
   reset: saveLanguageReset,
   error: saveLanguageError,
 } = useMutation({
-  mutation: (newLanguage: string) => postPbxDefaultLanguage(newLanguage),
+  mutation: (newLanguage: string) => savePbxLanguage(newLanguage),
   onSuccess(_data, newLanguage) {
     notificationsStore.createNotification({
       kind: 'success',

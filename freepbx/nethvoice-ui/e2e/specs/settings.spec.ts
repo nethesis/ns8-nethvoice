@@ -1,12 +1,12 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, REST_V2, test, v2Error } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
 import { v2PbxLanguage } from './routes-data'
 import { v2OutboundRoutes } from './trunks-data'
 
 const LANGUAGES = `${REST_V2}/settings/language`
-const DEFAULT_LANGUAGE = '/freepbx/rest/settings/defaultlanguage'
+const DEFAULT_LANGUAGE = `${REST_V2}/settings/language`
 const OUTBOUND_ROUTES = `${REST_V2}/outbound-routes`
 const DEFAULT_OUTBOUND_ROUTES = `${REST_V2}/outbound-routes/defaults`
 
@@ -15,7 +15,7 @@ test.describe('settings', () => {
     void signedIn
     mockApi
       .on('GET', LANGUAGES, v2PbxLanguage({ it: { default: false }, en: { default: true } }))
-      .on('POST', DEFAULT_LANGUAGE, { status: 200 })
+      .on('PUT', DEFAULT_LANGUAGE, (request) => v2(request.body))
       .on(
         'GET',
         OUTBOUND_ROUTES,
@@ -47,8 +47,8 @@ test.describe('settings', () => {
     await expect(
       page.getByTestId('toast-notifications').getByText('PBX language saved'),
     ).toBeVisible()
-    expect(mockApi.callsTo('POST', DEFAULT_LANGUAGE).map((call) => call.body)).toEqual([
-      { lang: 'it' },
+    expect(mockApi.callsTo('PUT', DEFAULT_LANGUAGE).map((call) => call.body)).toEqual([
+      { language: 'it' },
     ])
     await expect.poll(() => mockApi.callsTo('GET', LANGUAGES).length).toBeGreaterThan(1)
   })
@@ -68,11 +68,11 @@ test.describe('settings', () => {
     await language.click()
     await page.getByRole('option', { name: 'English' }).click()
     await expect(save).toBeDisabled()
-    expect(mockApi.callsTo('POST', DEFAULT_LANGUAGE)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', DEFAULT_LANGUAGE)).toHaveLength(0)
   })
 
   test('reports a save error above the Save button', async ({ page, mockApi }) => {
-    mockApi.on('POST', DEFAULT_LANGUAGE, { status: 500 })
+    mockApi.on('PUT', DEFAULT_LANGUAGE, v2Error(500, 'internal_error'))
     await page.goto('./settings')
 
     await page.getByRole('combobox', { name: 'Language' }).click()
@@ -223,7 +223,7 @@ test.describe('settings, administrators who are not superadmin', () => {
         page.getByTestId('toast-notifications').getByText('Section not available').first(),
       ).toBeVisible()
       expect(mockApi.callsTo('GET', LANGUAGES)).toHaveLength(0)
-      expect(mockApi.callsTo('POST', DEFAULT_LANGUAGE)).toHaveLength(0)
+      expect(mockApi.callsTo('PUT', DEFAULT_LANGUAGE)).toHaveLength(0)
     })
   }
 })

@@ -13,18 +13,27 @@ import {
   ADMIN_PHONE_RENEW_LIMIT,
   getServiceExtension,
 } from '@/lib/adminPhone/adminPhone'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
 import { useLoginStore } from '@/stores/login'
 import { useAdminPhoneStore } from './adminPhone'
 
-vi.mock('@/lib/api/v2', () => ({ apiV2: {}, unwrap: vi.fn() }))
+vi.mock('@/lib/api/v2', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/v2')>()),
+  apiV2: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
+}))
 
 vi.mock('@/lib/api/client', () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
   configureApiClient: vi.fn(),
 }))
+
+const sessionEnvelope = (session: object) => ({
+  code: 201,
+  message: 'administrator phone session opened',
+  data: { session },
+})
 
 const notifications = vi.hoisted(() => ({
   createNotification: vi.fn(),
@@ -48,7 +57,10 @@ const SESSION = {
 }
 
 const mockSession = (session: object = SESSION) =>
-  vi.mocked(api.POST).mockResolvedValue({ data: session, response: new Response() })
+  vi.mocked(apiV2.POST).mockResolvedValue({
+    data: sessionEnvelope(session),
+    response: new Response(),
+  } as never)
 
 const createStore = () => {
   localStorage.setItem(CREDENTIALS_STORAGE_KEY, JSON.stringify({ user: 'admin', hash: 'secret' }))
@@ -196,7 +208,7 @@ describe('useAdminPhoneStore', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.mocked(api.POST).mockReset()
+    vi.mocked(apiV2.POST).mockReset()
     notifications.createNotification.mockReset()
     notifications.createNotificationFromError.mockReset()
     localStorage.clear()
@@ -221,7 +233,7 @@ describe('useAdminPhoneStore', () => {
 
     await store.enable()
 
-    expect(api.POST).toHaveBeenCalledWith('/adminphone/session', { body: {} })
+    expect(apiV2.POST).toHaveBeenCalledWith('/admin-phone/sessions', { body: {} })
     expect(store.state).toBe('registering')
     expect(store.extension).toBe('770000')
     expect(atob(store.dataConfig)).toBe('cti2.example.org:::770000:f00dcafe:127.0.0.1:5060')
@@ -262,11 +274,11 @@ describe('useAdminPhoneStore', () => {
   })
 
   it('shows the error when the session cannot be prepared', async () => {
-    vi.mocked(api.POST).mockRejectedValue(
+    vi.mocked(apiV2.POST).mockRejectedValue(
       new ApiError({
         status: 500,
         method: 'POST',
-        url: '/freepbx/rest/adminphone/session',
+        url: '/freepbx/rest/v2/admin-phone/sessions',
         body: { message: 'Cannot prepare the administrator phone' },
       }),
     )
@@ -292,7 +304,7 @@ describe('useAdminPhoneStore', () => {
     expect(store.isEnabled).toBe(true)
     await vi.runAllTimersAsync()
 
-    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
     expect(atob(store.dataConfig)).toBe('cti2.example.org:::770000:beefcafe:127.0.0.1:5060')
     expect(store.state).toBe('registering')
 
@@ -302,8 +314,8 @@ describe('useAdminPhoneStore', () => {
 
   it('stops asking for new credentials after repeated failures until the phone registers', async () => {
     let sessions = 0
-    vi.mocked(api.POST).mockImplementation(async () => ({
-      data: { ...SESSION, secret: `f00d${++sessions}` },
+    vi.mocked(apiV2.POST).mockImplementation(async () => ({
+      data: sessionEnvelope({ ...SESSION, secret: `f00d${++sessions}` }),
       response: new Response(),
     }))
     const store = createStore()
@@ -318,16 +330,16 @@ describe('useAdminPhoneStore', () => {
     await vi.runAllTimersAsync()
     expect(store.state).toBe('error')
     expect(store.isEnabled).toBe(true)
-    expect(api.POST).toHaveBeenCalledTimes(1 + ADMIN_PHONE_RENEW_LIMIT)
+    expect(apiV2.POST).toHaveBeenCalledTimes(1 + ADMIN_PHONE_RENEW_LIMIT)
 
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
     await vi.runAllTimersAsync()
-    expect(api.POST).toHaveBeenCalledTimes(1 + ADMIN_PHONE_RENEW_LIMIT)
+    expect(apiV2.POST).toHaveBeenCalledTimes(1 + ADMIN_PHONE_RENEW_LIMIT)
 
     store.handleIslandEvent('phone-island-webrtc-registered', {})
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
     await vi.runAllTimersAsync()
-    expect(api.POST).toHaveBeenCalledTimes(2 + ADMIN_PHONE_RENEW_LIMIT)
+    expect(apiV2.POST).toHaveBeenCalledTimes(2 + ADMIN_PHONE_RENEW_LIMIT)
     expect(store.state).toBe('registering')
   })
 
@@ -338,12 +350,12 @@ describe('useAdminPhoneStore', () => {
     await store.enable()
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
     await vi.runAllTimersAsync()
-    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
     expect(store.state).toBe('error')
 
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
     await vi.runAllTimersAsync()
-    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
 
     store.handleIslandEvent('phone-island-webrtc-registered', {})
     expect(store.state).toBe('ready')
@@ -359,7 +371,7 @@ describe('useAdminPhoneStore', () => {
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
     await vi.runAllTimersAsync()
 
-    expect(api.POST).toHaveBeenCalledTimes(1)
+    expect(apiV2.POST).toHaveBeenCalledTimes(1)
     expect(store.state).toBe('error')
   })
 
@@ -368,11 +380,11 @@ describe('useAdminPhoneStore', () => {
     const store = createStore()
 
     await store.enable()
-    vi.mocked(api.POST).mockRejectedValue(
+    vi.mocked(apiV2.POST).mockRejectedValue(
       new ApiError({
         status: 403,
         method: 'POST',
-        url: '/freepbx/rest/adminphone/session',
+        url: '/freepbx/rest/v2/admin-phone/sessions',
         body: { message: 'Forbidden' },
       }),
     )
@@ -434,7 +446,7 @@ describe('useAdminPhoneStore', () => {
     await store.call('***2*021234567')
     await vi.runAllTimersAsync()
 
-    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
     expect(atob(store.dataConfig)).toBe('cti2.example.org:::770000:beefcafe:127.0.0.1:5060')
     expect(calls.numbers).toEqual([])
 
@@ -446,7 +458,7 @@ describe('useAdminPhoneStore', () => {
     await store.call('***2*021234568')
     await store.call('201')
     await vi.runAllTimersAsync()
-    expect(api.POST).toHaveBeenCalledTimes(2)
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
     expect(calls.numbers).toEqual(['***2*021234567', '***2*021234568', '201'])
     calls.stop()
   })
@@ -461,7 +473,7 @@ describe('useAdminPhoneStore', () => {
     await store.call('201')
     await vi.runAllTimersAsync()
 
-    expect(api.POST).toHaveBeenCalledTimes(1)
+    expect(apiV2.POST).toHaveBeenCalledTimes(1)
     expect(calls.numbers).toEqual(['201'])
     calls.stop()
   })
@@ -538,7 +550,7 @@ describe('useAdminPhoneStore', () => {
       expect(fakeLocks.stolen).toBe(false)
       expect(store.otherTabInCall).toBe(true)
       expect(store.isCallBlocked).toBe(true)
-      expect(api.POST).not.toHaveBeenCalled()
+      expect(apiV2.POST).not.toHaveBeenCalled()
 
       other.setInCall(false)
       await vi.waitFor(() => expect(store.state).toBe('registering'))
@@ -574,13 +586,13 @@ describe('useAdminPhoneStore', () => {
 
       other.setInCall(true)
       await vi.waitFor(() => expect(store.otherTabInCall).toBe(true))
-      vi.mocked(api.POST).mockClear()
+      vi.mocked(apiV2.POST).mockClear()
 
       await store.call('300')
       store.useHere()
       await vi.advanceTimersByTimeAsync(ADMIN_PHONE_HOLDER_TIMEOUT * 2)
       expect(store.state).toBe('elsewhere')
-      expect(api.POST).not.toHaveBeenCalled()
+      expect(apiV2.POST).not.toHaveBeenCalled()
 
       other.setInCall(false)
       await vi.waitFor(() => expect(store.otherTabInCall).toBe(false))
@@ -600,13 +612,13 @@ describe('useAdminPhoneStore', () => {
       const releaseOther = stealFromOtherTab()
       await vi.waitFor(() => expect(store.state).toBe('elsewhere'))
       other.setInCall(true, false)
-      vi.mocked(api.POST).mockClear()
+      vi.mocked(apiV2.POST).mockClear()
 
       await store.call('300')
 
       expect(store.state).toBe('elsewhere')
       expect(store.otherTabInCall).toBe(true)
-      expect(api.POST).not.toHaveBeenCalled()
+      expect(apiV2.POST).not.toHaveBeenCalled()
       await vi.runOnlyPendingTimersAsync()
       expect(calls.numbers).toEqual([])
       calls.stop()
@@ -642,7 +654,7 @@ describe('useAdminPhoneStore', () => {
       await vi.waitFor(() => expect(store.state).toBe('registering'))
       await vi.advanceTimersByTimeAsync(ADMIN_PHONE_HOLDER_TIMEOUT * 2)
       expect(request).toHaveBeenCalledTimes(1)
-      expect(api.POST).toHaveBeenCalledTimes(1)
+      expect(apiV2.POST).toHaveBeenCalledTimes(1)
       store.stop()
     })
 
@@ -686,12 +698,12 @@ describe('useAdminPhoneStore', () => {
       otherTab(false)
       const releaseOther = stealFromOtherTab()
       await vi.waitFor(() => expect(store.state).toBe('elsewhere'))
-      vi.mocked(api.POST).mockClear()
+      vi.mocked(apiV2.POST).mockClear()
 
       await store.call('300')
 
       await vi.waitFor(() => expect(store.state).toBe('registering'))
-      expect(api.POST).toHaveBeenCalledTimes(1)
+      expect(apiV2.POST).toHaveBeenCalledTimes(1)
       releaseOther()
       store.stop()
     })
@@ -699,7 +711,7 @@ describe('useAdminPhoneStore', () => {
 
   it('disables the phone and ignores a late session', async () => {
     let resolve: (value: { data: object; response: Response }) => void = () => undefined
-    vi.mocked(api.POST).mockReturnValue(
+    vi.mocked(apiV2.POST).mockReturnValue(
       new Promise((done) => {
         resolve = done
       }),

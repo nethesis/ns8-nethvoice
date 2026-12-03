@@ -6,11 +6,12 @@ import {
   expect,
   mockWizardState,
   REST_V2,
+  SETUP_PATH,
   test,
+  type MockApi,
   v2,
   v2Error,
   v2Users,
-  type MockApi,
 } from '../fixtures/mockApi'
 import { v2InboundRoutes, v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
 import { v2Gateways, v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
@@ -110,9 +111,8 @@ test.describe('setup wizard: inbound routes', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 5,
-      status: 'true',
     })
   })
 
@@ -148,9 +148,8 @@ test.describe('setup wizard: inbound routes', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 12,
-      status: 'true',
     })
   })
 
@@ -159,14 +158,12 @@ test.describe('setup wizard: inbound routes', () => {
 
     await page.goto('./setup/inbound-routes')
     await expect(page.getByRole('heading', { name: 'Inbound routes', level: 1 })).toBeVisible()
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', {
-      json: [{ step: 13, status: 'false' }],
-    })
+    mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
   test('shows an empty state when there are no inbound routes', async ({ page, mockApi }) => {
@@ -204,7 +201,7 @@ test.describe('setup wizard: inbound routes', () => {
 type InboundRoute = { extension: string; cidnum: string; description: string; destination: string }
 
 const MAIN_NUMBER: InboundRoute = {
-  extension: '0721405516',
+  extension: '0000000000',
   cidnum: '',
   description: 'Main number',
   destination: 'timeconditions,1,1',
@@ -306,7 +303,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await page.getByRole('button', { name: /Edit route Main number/ }).click()
 
-    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0721405516(%2F|\/)$/)
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0000000000(%2F|\/)$/)
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await expect(
       editor.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem'),
@@ -327,7 +324,7 @@ test.describe('setup wizard: inbound route editor', () => {
     page,
     mockApi,
   }) => {
-    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await expect(editor.locator('.vue-flow').getByText('Main menu')).toBeVisible()
 
@@ -358,7 +355,7 @@ test.describe('setup wizard: inbound route editor', () => {
   })
 
   test('asks before discarding the changes when leaving with Escape', async ({ page, mockApi }) => {
-    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await editNameOfMainMenu(page, 'Changed')
     await page.keyboard.press('Escape')
@@ -381,7 +378,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
   test('opens with the whole flow in view on a laptop screen', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
 
     const canvas = page.getByRole('dialog', { name: 'Visual Plan' }).locator('.vue-flow')
     await expect(canvas.getByText('Alice Fox (201)')).toBeVisible()
@@ -391,7 +388,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
   test('keeps Simulate call reachable on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     const simulate = editor.getByRole('button', { name: 'Simulate call' })
     await expect(simulate).toBeVisible()
@@ -429,13 +426,13 @@ test.describe('setup wizard: inbound route editor', () => {
   })
 
   test('keeps the editor on the inbound routes step after a reload', async ({ page }) => {
-    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await expect(editor.getByRole('heading', { name: 'Main number' })).toBeVisible()
 
     await page.reload()
 
-    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0721405516%2F$/)
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0000000000%2F$/)
     await expect(editor.getByRole('heading', { name: 'Main number' })).toBeVisible()
     await expect(page.getByText('Step 4/6')).toBeAttached()
 
@@ -465,11 +462,9 @@ test.describe('setup wizard: inbound route editor', () => {
     mockApi,
   }) => {
     mockApi.allowUnmockedCalls()
-    await page.goto('./setup/inbound-routes/editor?route=0721405516%2F')
+    await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
     await editNameOfMainMenu(page, 'Too late')
-    mockApi.on('GET', '/freepbx/rest/configuration/wizard', {
-      json: [{ step: 13, status: 'false' }],
-    })
+    mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
 
     await page
       .getByRole('dialog', { name: 'Visual Plan' })
@@ -596,9 +591,8 @@ test.describe('setup wizard: outbound routes', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/configuration/wizard')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 12,
-      status: 'true',
     })
   })
 

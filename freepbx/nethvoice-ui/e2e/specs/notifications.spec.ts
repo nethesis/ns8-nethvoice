@@ -9,11 +9,13 @@ import {
   test,
   type MockApi,
   type MockResponse,
+  v2,
+  v2Error,
 } from '../fixtures/mockApi'
 import { v2PbxLanguage } from './routes-data'
 import { USER_LIMITS, v2UserLimits } from './dashboard-data'
 
-const LIVE_TRUNKS_PATH = '/freepbx/rest/dashboard/live/trunks'
+const LIVE_TRUNKS_PATH = `${REST_V2}/live/trunks`
 
 const POLL_INTERVAL = 60_000
 
@@ -67,12 +69,12 @@ test.describe('system alerts', () => {
   })
 
   test('alerts when a trunk goes down and when it recovers', async ({ page, mockApi }) => {
-    const respond = mockLiveTrunks(mockApi, { json: ONLINE })
+    const respond = mockLiveTrunks(mockApi, v2({ trunks: ONLINE }))
     await page.goto('./account')
     await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
     await expect(toasts(page).getByText('Trunk unreachable')).toHaveCount(0)
 
-    respond({ json: OFFLINE })
+    respond(v2({ trunks: OFFLINE }))
     await nextCheck(page, mockApi)
 
     await expect(toasts(page).getByText('Trunk unreachable')).toBeVisible()
@@ -83,7 +85,7 @@ test.describe('system alerts', () => {
     await nextCheck(page, mockApi)
     await expect(toasts(page).getByText('Trunk unreachable')).toHaveCount(0)
 
-    respond({ json: ONLINE })
+    respond(v2({ trunks: ONLINE }))
     await nextCheck(page, mockApi)
 
     await expect(toasts(page).getByText('Trunk reconnected')).toBeVisible()
@@ -96,7 +98,7 @@ test.describe('system alerts', () => {
     page,
     mockApi,
   }) => {
-    mockLiveTrunks(mockApi, { json: OFFLINE })
+    mockLiveTrunks(mockApi, v2({ trunks: OFFLINE }))
     await page.goto('./account')
 
     await expect(toasts(page).getByText('Trunk unreachable')).toBeVisible()
@@ -110,7 +112,7 @@ test.describe('system alerts', () => {
   })
 
   test('clears all the notifications', async ({ page, mockApi }) => {
-    mockLiveTrunks(mockApi, { json: OFFLINE })
+    mockLiveTrunks(mockApi, v2({ trunks: OFFLINE }))
     await page.goto('./account')
     await expect(toasts(page).getByText('Trunk unreachable')).toBeVisible()
 
@@ -125,7 +127,7 @@ test.describe('system alerts', () => {
   })
 
   test('alerts when the live data cannot be loaded twice in a row', async ({ page, mockApi }) => {
-    const respond = mockLiveTrunks(mockApi, { status: 503 })
+    const respond = mockLiveTrunks(mockApi, v2Error(503, 'service_unavailable'))
     await page.goto('./account')
     await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
     await expect(toasts(page).getByText('Cannot load live data')).toHaveCount(0)
@@ -136,13 +138,13 @@ test.describe('system alerts', () => {
       toasts(page).getByText('The service is not reachable at the moment. Try again shortly.'),
     ).toBeVisible()
 
-    respond({ json: ONLINE })
+    respond(v2({ trunks: ONLINE }))
     await nextCheck(page, mockApi)
     await expect(toasts(page).getByText('Live data restored')).toBeVisible()
   })
 
   test('stays silent when the account cannot read the live data', async ({ page, mockApi }) => {
-    mockLiveTrunks(mockApi, { status: 403, json: { message: 'Forbidden: missing permission' } })
+    mockLiveTrunks(mockApi, v2Error(403, 'forbidden', [], 'Forbidden: missing permission'))
     await page.goto('./account')
     await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
     const done = checksDone(mockApi)
@@ -165,12 +167,12 @@ test.describe('system alerts', () => {
         localStorage.setItem('secretkey', JSON.stringify({ user: 'operator', hash: 'e2e-secret' }))
       })
       mockPermissions(mockApi, sections, 'operator')
-      const respond = mockLiveTrunks(mockApi, { json: ONLINE })
+      const respond = mockLiveTrunks(mockApi, v2({ trunks: ONLINE }))
       await page.goto('./account')
       await expect(page).toHaveURL(/\/nethvoice\/account$/)
       await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
 
-      respond({ json: OFFLINE })
+      respond(v2({ trunks: OFFLINE }))
       await nextCheck(page, mockApi)
       await expect(toasts(page).getByText('Trunk unreachable')).toBeVisible()
     })
@@ -184,7 +186,7 @@ test.describe('system alerts', () => {
       localStorage.setItem('secretkey', JSON.stringify({ user: 'operator', hash: 'e2e-secret' }))
     })
     mockPermissions(mockApi, ['integrations'], 'operator')
-    mockLiveTrunks(mockApi, { json: OFFLINE })
+    mockLiveTrunks(mockApi, v2({ trunks: OFFLINE }))
     await page.goto('./account')
     await expect(page).toHaveURL(/\/nethvoice\/account$/)
 
@@ -195,7 +197,7 @@ test.describe('system alerts', () => {
   })
 
   test('warns once when the extension limit is reached', async ({ page, mockApi }) => {
-    mockLiveTrunks(mockApi, { json: ONLINE })
+    mockLiveTrunks(mockApi, v2({ trunks: ONLINE }))
     mockApi.on('GET', USER_LIMITS, v2UserLimits(8, 8))
     await page.goto('./account')
 

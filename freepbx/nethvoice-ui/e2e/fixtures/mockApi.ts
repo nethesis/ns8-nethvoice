@@ -86,7 +86,7 @@ const routeKey = (method: string, path: string) => `${method.toUpperCase()} ${pa
 const toPattern = (path: string) =>
   new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]+/g, '[^/]+')}$`)
 
-const AMBIENT_CALLS = new Set([routeKey('POST', '/freepbx/rest/adminphone/session')])
+const AMBIENT_CALLS = new Set([routeKey('POST', `${REST_V2}/admin-phone/sessions`)])
 
 export class MockApi {
   readonly allCalls: RecordedCall[] = []
@@ -180,16 +180,22 @@ export class MockApi {
   }
 }
 
-const WIZARD_PATH = '/freepbx/rest/configuration/wizard'
+export const SETUP_PATH = `${REST_V2}/setup`
+
+export const SETUP_COMPLETE_PATH = `${REST_V2}/setup/complete`
 
 export const mockWizardState = (mockApi: MockApi, step: number | null, inProgress = true) => {
-  let rows: unknown[] = step === null ? [] : [{ step, status: inProgress ? 'true' : 'false' }]
+  let setup = { step, in_progress: step === null ? true : inProgress }
 
   return mockApi
-    .on('GET', WIZARD_PATH, () => ({ json: rows }))
-    .on('POST', WIZARD_PATH, (request) => {
-      rows = [request.body]
-      return { status: 200 }
+    .on('GET', SETUP_PATH, () => v2({ setup }))
+    .on('PUT', SETUP_PATH, (request) => {
+      setup = { step: (request.body as { step: number }).step, in_progress: true }
+      return v2({ setup })
+    })
+    .on('POST', SETUP_COMPLETE_PATH, () => {
+      setup = { step: 13, in_progress: false }
+      return v2({ setup })
     })
 }
 
@@ -198,10 +204,7 @@ export const mockPermissions = (
   permissions: string[],
   username = E2E_CREDENTIALS.user,
   readOnly: string[] = [],
-) =>
-  mockApi.on('GET', '/freepbx/rest/me', {
-    json: { username, permissions, read_only: readOnly },
-  })
+) => mockApi.on('GET', `${REST_V2}/me`, v2({ me: { username, permissions, read_only: readOnly } }))
 
 export const mockSignIn = (
   mockApi: MockApi,
@@ -228,22 +231,28 @@ export const test = base.extend<Fixtures>({
     const mockApi = new MockApi()
 
     mockApi
-      .on('GET', '/freepbx/rest/login', { json: { success: true } })
       .on('PUT', `${REST_V2}/freepbx-session`, v2())
-      .on('GET', '/freepbx/rest/logout', { json: { success: true } })
-      .on('GET', '/freepbx/rest/adminphone', { json: { enabled: false, extension: null } })
-      .on('POST', '/freepbx/rest/adminphone/session', {
-        json: {
-          extension: '770000',
-          secret: 'e2e-sip-secret',
-          display_name: 'Admin (test)',
-          sip_host: '127.0.0.1',
-          sip_port: 5060,
-          cti_host: 'cti.example.org',
-          reloading: false,
-          trunk_calls: true,
-        },
-      })
+      .on('DELETE', `${REST_V2}/sessions/current`, v2())
+      .on('GET', `${REST_V2}/admin-phone`, v2({ admin_phone: { enabled: false, extension: null } }))
+      .on(
+        'POST',
+        `${REST_V2}/admin-phone/sessions`,
+        v2(
+          {
+            session: {
+              extension: '770000',
+              secret: 'e2e-sip-secret',
+              display_name: 'Admin (test)',
+              sip_host: '127.0.0.1',
+              sip_port: 5060,
+              cti_host: 'cti.example.org',
+              reloading: false,
+              trunk_calls: true,
+            },
+          },
+          201,
+        ),
+      )
       .on('GET', '/freepbx/rest/mainextensions/userlimits', {
         json: { configured: 0, limit: false, configurable: false },
       })
@@ -268,7 +277,6 @@ export const test = base.extend<Fixtures>({
       .on('GET', '/freepbx/rest/dashboard/phones', {
         json: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
       })
-      .on('GET', '/freepbx/rest/dashboard/live/trunks', { json: {} })
       .on('GET', `${REST_V2}/dashboard/calls`, (request) => {
         const today = { total: 0, answered: 0, missed: 0, invalid: 0, calls_by_hour: [] }
         const range = request.query.get('range')
@@ -290,8 +298,8 @@ export const test = base.extend<Fixtures>({
         }),
       )
       .on('GET', `${REST_V2}/live/trunks`, v2({ trunks: {} }))
-      .on('GET', '/freepbx/rest/me/avatar', { status: 204 })
-      .on('GET', '/freepbx/rest/agents/access', { status: 404, json: { error: 'Not found' } })
+      .on('GET', `${REST_V2}/me/avatar`, v2({ avatar: null }))
+      .on('GET', `${REST_V2}/agents/access`, v2Error(404, 'not_found'))
     mockWizardState(mockApi, 13, false)
     mockPermissions(mockApi, ['superadmin'])
     mockSignIn(mockApi)

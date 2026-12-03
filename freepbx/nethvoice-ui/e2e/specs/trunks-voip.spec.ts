@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { REST_V2, expect, mockPermissions, test, v2, v2Error } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   AI_AGENT_TRUNK,
@@ -228,7 +228,7 @@ test.describe('trunks: VoIP', () => {
     await expect(page.getByText('Patton_0b1cdd_isdn_0')).toHaveCount(0)
     expect(JSON.stringify(await page.content())).not.toContain('invented-secret')
 
-    const call = mockApi.callsTo('GET', '/freepbx/rest/dashboard/live/trunks')[0]
+    const call = mockApi.callsTo('GET', `${REST_V2}/live/trunks`)[0]
     expect(call).toBeDefined()
   })
 
@@ -323,10 +323,11 @@ test.describe('trunks: VoIP', () => {
 
   test('keeps the list when the live status is not available', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
-    mockApi.on('GET', '/freepbx/rest/dashboard/live/trunks', {
-      status: 502,
-      json: { message: 'Bad gateway' },
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/live/trunks`,
+      v2Error(502, 'bad_gateway', [], 'the CTI server answered with an error'),
+    )
     await page.goto('./trunks/voip')
 
     await expect(page.getByText('Cannot retrieve the live status of the trunks')).toBeVisible()
@@ -458,10 +459,14 @@ test.describe('trunks: VoIP', () => {
     page,
     mockApi,
   }) => {
-    const livePath = '/freepbx/rest/dashboard/live/trunks'
+    const livePath = `${REST_V2}/live/trunks`
     mockTrunksApi(mockApi)
     mockApi
-      .on('GET', livePath, { status: 503, json: { message: 'The CTI server is not reachable' } })
+      .on(
+        'GET',
+        livePath,
+        v2Error(503, 'service_unavailable', [], 'the CTI server is not reachable'),
+      )
       .on('POST', `${REST_V2}/trunks`, v2({ id: 9 }, 201))
       .on('PATCH', `${REST_V2}/trunks/:id`, v2())
       .on('DELETE', `${REST_V2}/trunks/:id`, v2())

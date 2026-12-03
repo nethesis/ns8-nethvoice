@@ -116,6 +116,26 @@ describe('api v2 client', () => {
     expect(onAuthenticationFailure).toHaveBeenCalledTimes(2)
   })
 
+  it('should report a local account of the previous interface on every v2 path', async () => {
+    const onUnsupportedAccount = vi.fn()
+    configureApiClient({
+      getCredentials: () => ({ user: 'admin', hash: 'secret-key' }),
+      onAuthenticationFailure,
+      onPermissionDenied,
+      onUnsupportedAccount,
+    })
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(envelope(403, 'Forbidden: invalid user', { type: 'forbidden' }), 403),
+    )
+
+    await apiV2.GET('/setup').catch(() => undefined)
+    await apiV2.GET('/me').catch(() => undefined)
+
+    expect(onUnsupportedAccount).toHaveBeenCalledTimes(2)
+    expect(onAuthenticationFailure).not.toHaveBeenCalled()
+    expect(onPermissionDenied).not.toHaveBeenCalled()
+  })
+
   it('should give no type and no field errors for other errors', () => {
     expect(getApiErrorType(new Error('x'))).toBeNull()
     expect(getFieldErrors(new Error('x'))).toEqual({})

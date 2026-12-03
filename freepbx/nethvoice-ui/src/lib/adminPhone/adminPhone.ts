@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 
 export const ADMIN_PHONE_STATUS_KEY = 'adminPhoneStatus'
 
@@ -197,15 +197,11 @@ export const withoutServiceExtension = <TItem>(
 ): TItem[] =>
   serviceExtension ? items.filter((item) => extensionOf(item) !== serviceExtension) : items
 
-export const getAdminPhoneStatus = async (signal?: AbortSignal): Promise<AdminPhoneStatus> => {
-  const { data } = await api.GET('/adminphone', { signal })
-  return parseAdminPhoneStatus(data)
-}
+export const getAdminPhoneStatus = async (signal?: AbortSignal): Promise<AdminPhoneStatus> =>
+  parseAdminPhoneStatus(unwrap(await apiV2.GET('/admin-phone', { signal })).admin_phone)
 
-export const postAdminPhoneSession = async (): Promise<AdminPhoneSession> => {
-  const { data } = await api.POST('/adminphone/session', { body: {} })
-  return parseAdminPhoneSession(data)
-}
+export const postAdminPhoneSession = async (): Promise<AdminPhoneSession> =>
+  parseAdminPhoneSession(unwrap(await apiV2.POST('/admin-phone/sessions', { body: {} })).session)
 
 let serviceExtension: Promise<string | null> | null = null
 

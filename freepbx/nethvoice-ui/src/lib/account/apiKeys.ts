@@ -2,9 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
-import type { components } from '@/lib/api/schema'
+import { apiV2, unwrap } from '@/lib/api/v2'
+import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
+import type { components } from '@/lib/api/schema-v2'
 import { matchesText } from '@/lib/common'
 import { type FieldIssues, validateForm } from '@/lib/integrations/validation'
 
@@ -18,9 +18,9 @@ export const API_KEY_DEFAULT_DAYS = 90
 
 export const API_KEY_MAX_DAYS = 365
 
-export type ApiKey = components['schemas']['ApiKey']
+export type ApiKey = v.InferOutput<typeof ApiKeySchema>
 
-export type ApiKeyMode = components['schemas']['ApiKeyMode']
+export type ApiKeyMode = ApiKey['mode']
 
 export type ApiKeyStatus = 'active' | 'expired' | 'revoked'
 
@@ -49,15 +49,19 @@ const SERVER_FIELDS: Record<string, ApiKeyFormField> = {
   password: 'password',
 }
 
-const SERVER_FIELD_CODES = [
-  'name_required',
-  'name_too_long',
-  'mode_required',
-  'write_not_allowed',
-  'expires_in_days_invalid',
-  'password_required',
-  'incorrect_password',
-]
+const SERVER_FIELD_CODES: Record<ApiKeyFormField, Record<string, string>> = {
+  name: { required: 'name_required', too_long: 'name_too_long', invalid_format: 'name_too_long' },
+  mode: {
+    required: 'mode_required',
+    invalid_format: 'mode_required',
+    write_not_allowed: 'write_not_allowed',
+  },
+  expiresInDays: {
+    invalid_format: 'expires_in_days_invalid',
+    out_of_range: 'expires_in_days_invalid',
+  },
+  password: { required: 'password_required', incorrect_password: 'incorrect_password' },
+}
 
 const ApiKeySchema = v.object({
   id: v.string(),
@@ -158,46 +162,65 @@ export const sortApiKeys = (
   })
 }
 
-export const toCreateApiKeyBody = (form: ApiKeyForm): components['schemas']['ApiKeyCreate'] => ({
+export const toCreateApiKeyBody = (
+  form: ApiKeyForm,
+): components['schemas']['V2AccountApiKeyCreate'] => ({
   name: form.name.trim(),
   mode: form.mode,
   expires_in_days: Number(form.expiresInDays.trim()),
   password: form.password,
 })
 
-const readBody = (error: unknown): Record<string, unknown> =>
-  isApiError(error) && typeof error.body === 'object' && error.body !== null
-    ? (error.body as Record<string, unknown>)
-    : {}
+const readLimit = (error: unknown): number | null => {
+  const body = isApiError(error) ? error.body : null
+  const data =
+    typeof body === 'object' && body !== null ? (body as { data?: unknown }).data : undefined
+  const details =
+    typeof data === 'object' && data !== null ? (data as { details?: unknown }).details : undefined
+  const limit =
+    typeof details === 'object' && details !== null
+      ? Number((details as { limit?: unknown }).limit)
+      : Number.NaN
+
+  return Number.isInteger(limit) ? limit : null
+}
 
 export const getApiKeyCreateFailure = (error: unknown): ApiKeyCreateFailure => {
-  const body = readBody(error)
-  const field = typeof body.field === 'string' ? SERVER_FIELDS[body.field] : undefined
-  const code = typeof body.code === 'string' ? body.code : ''
+  const fields: Partial<Record<ApiKeyFormField, string>> = {}
 
-  if (isApiError(error) && error.status === 400 && field && SERVER_FIELD_CODES.includes(code)) {
-    return { fields: { [field]: `settings.api_keys.${code}` }, limit: null }
+  for (const [key, code] of Object.entries(getFieldErrors(error))) {
+    const field = SERVER_FIELDS[key]
+    const message = field ? SERVER_FIELD_CODES[field][code] : undefined
+
+    if (field && message && !fields[field]) {
+      fields[field] = `settings.api_keys.${message}`
+    }
   }
-  if (isApiError(error) && error.status === 409 && code === 'max_keys_reached') {
-    const limit = Number(body.value)
-
-    return { fields: {}, limit: Number.isInteger(limit) ? limit : null }
+  if (Object.keys(fields).length > 0) {
+    return { fields, limit: null }
+  }
+  if (isApiError(error) && error.status === 409 && getApiErrorType(error) === 'max_keys_reached') {
+    return { fields: {}, limit: readLimit(error) }
   }
   return { fields: {}, limit: null }
 }
 
-export const getApiKeys = async (signal?: AbortSignal): Promise<ApiKey[]> => {
-  const { data } = await api.GET('/me/api-keys', { signal })
+export const getApiKeys = async (signal?: AbortSignal): Promise<ApiKey[]> =>
+  v.parse(ApiKeyListSchema, unwrap(await apiV2.GET('/me/api-keys', { signal }))).api_keys
 
-  return v.parse(ApiKeyListSchema, data).api_keys
-}
-
-export const createApiKey = async (form: ApiKeyForm): Promise<string> => {
-  const { data } = await api.POST('/me/api-keys', { body: toCreateApiKeyBody(form) })
-
-  return v.parse(CreatedApiKeySchema, data).token
-}
+export const createApiKey = async (form: ApiKeyForm): Promise<string> =>
+  v.parse(
+    CreatedApiKeySchema,
+    unwrap(await apiV2.POST('/me/api-keys', { body: toCreateApiKeyBody(form) })).api_key,
+  ).token
 
 export const revokeApiKey = async (id: string): Promise<void> => {
-  await api.DELETE('/me/api-keys/{id}', { params: { path: { id } } })
+  await apiV2.PATCH('/me/api-keys/{id}', { params: { path: { id } }, body: { revoked: true } })
 }
+
+export const removeApiKey = async (id: string): Promise<void> => {
+  await apiV2.DELETE('/me/api-keys/{id}', { params: { path: { id } } })
+}
+
+export const canRemoveApiKey = (key: ApiKey, now = Date.now()): boolean =>
+  getApiKeyStatus(key, now) !== 'active'

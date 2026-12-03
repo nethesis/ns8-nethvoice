@@ -23,7 +23,7 @@ import {
   getCountryLabel,
   getLanguageLabel,
   PBX_LANGUAGES_KEY,
-  postPbxDefaultLanguage,
+  savePbxLanguage,
   SystemSettingsSchema,
 } from '@/lib/settings/system'
 import { usePbxCountry } from '@/queries/setup/pbxCountry'
@@ -59,7 +59,7 @@ const {
   error: saveLanguageError,
   reset: resetSaveLanguage,
 } = useMutation({
-  mutation: (newLanguage: string) => postPbxDefaultLanguage(newLanguage),
+  mutation: (newLanguage: string) => savePbxLanguage(newLanguage),
   onSuccess: () =>
     queryCache.invalidateQueries({ key: [PBX_LANGUAGES_KEY] }).catch(() => undefined),
 })
