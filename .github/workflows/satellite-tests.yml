@@ -29,6 +29,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             satellite/requirements.txt
+            satellite/requirements-agent.in
             satellite/requirements-agent.lock
             satellite/requirements-agent.hashes.txt
             satellite/requirements-dev.txt

@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check that both voice-agent locks agree and carry every requirements-agent.in pin."""
+"""Check that both voice-agent locks agree and match requirements-agent.in."""
 
 import re
 from pathlib import Path
 
+INPUT = "requirements-agent.in"
+
 
 def pins(path):
+    """Return the exact pins of path and the names that uv annotated as
+    coming from requirements-agent.in."""
     versions = {}
+    direct = set()
+    current = None
     for raw in path.read_text().splitlines():
-        line = raw.partition("#")[0].rstrip().removesuffix("\\").strip()
+        line, _, comment = raw.partition("#")
+        line = line.rstrip().removesuffix("\\").strip()
+        if current and re.search(rf"(^|\s)-r {re.escape(INPUT)}$", comment.strip()):
+            direct.add(current)
         if not line or re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", line):
             continue
         match = re.fullmatch(r"([a-zA-Z0-9_.-]+)==([^\s;]+)", line)
@@ -19,18 +28,34 @@ def pins(path):
         if name in versions:
             raise ValueError(f"{path.name}: duplicate pin for {name}")
         versions[name] = version
-    return versions
+        current = name
+    return versions, direct
 
 
 directory = Path(__file__).resolve().parents[1]
-input_pins = pins(directory / "requirements-agent.in")
-version_pins = pins(directory / "requirements-agent.lock")
-artifact_pins = pins(directory / "requirements-agent.hashes.txt")
-stale = sorted(
-    f"{name}=={version}"
-    for name, version in input_pins.items()
-    if version_pins.get(name) != version or artifact_pins.get(name) != version
-)
-if not input_pins or not version_pins or version_pins != artifact_pins or stale:
-    detail = f" Not locked: {', '.join(stale)}." if stale else ""
-    raise SystemExit("Satellite agent locks disagree with requirements-agent.in or with each other." + detail + " Regenerate both as described in satellite/README.md.")
+input_pins, _ = pins(directory / INPUT)
+problems = []
+locks = {}
+for lock in ("requirements-agent.lock", "requirements-agent.hashes.txt"):
+    versions, direct = pins(directory / lock)
+    locks[lock] = versions
+    stale = sorted(
+        f"{name}=={version}"
+        for name, version in input_pins.items()
+        if versions.get(name) != version
+    )
+    if stale:
+        problems.append(f"{lock} does not lock {', '.join(stale)}")
+    if direct != set(input_pins):
+        changed = sorted(direct ^ set(input_pins))
+        problems.append(f"{lock} has other direct requirements than {INPUT}: {', '.join(changed)}")
+if not input_pins:
+    problems.append(f"{INPUT} has no pins")
+if locks["requirements-agent.lock"] != locks["requirements-agent.hashes.txt"]:
+    problems.append("the two locks pin different versions")
+if problems:
+    raise SystemExit(
+        "Satellite agent locks are out of date: "
+        + "; ".join(problems)
+        + ". Regenerate both as described in satellite/README.md."
+    )
