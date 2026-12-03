@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/cti"
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/logx"
@@ -45,5 +46,5 @@ func (s *Server) withoutChat(user string) bool {
 	if err != nil || len(allowed) == 0 {
 		return false
 	}
-	return !allowed[user]
+	return !allowed[strings.ToLower(user)]
 }

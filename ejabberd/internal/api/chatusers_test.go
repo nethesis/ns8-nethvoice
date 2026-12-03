@@ -26,9 +26,9 @@ func TestChatUsers(t *testing.T) {
 		json.NewDecoder(w.Body).Decode(&out)
 		return w.Code, out.Users
 	}
-	cfg := ctiConfig(t, map[string]string{"mario": "3", "luigi": "1", "anna": "3"})
-	if code, users := get(cfg, "good"); code != 200 || len(users) != 2 || users[0] != "anna" || users[1] != "mario" {
-		t.Errorf("got %d %v, want 200 [anna mario]: luigi has no chat", code, users)
+	cfg := ctiConfig(t, map[string]string{"mario": "3", "luigi": "1", "AnnaRossi": "3"})
+	if code, users := get(cfg, "good"); code != 200 || len(users) != 2 || users[0] != "annarossi" || users[1] != "mario" {
+		t.Errorf("got %d %v, want 200 [annarossi mario]: luigi has no chat, names in lower case like the CTI", code, users)
 	}
 	if code, _ := get(cfg, "bad"); code != 401 {
 		t.Errorf("bad token: %d, want 401", code)
@@ -42,10 +42,13 @@ func TestChatUsers(t *testing.T) {
 }
 
 func TestWithoutChat(t *testing.T) {
-	cfg := ctiConfig(t, map[string]string{"mario": "3", "luigi": "1"})
+	cfg := ctiConfig(t, map[string]string{"mario": "3", "luigi": "1", "AnnaRossi": "3"})
 	s := &Server{CTIConfig: cfg}
 	if s.withoutChat("mario") {
 		t.Error("mario has the chat")
+	}
+	if s.withoutChat("annarossi") || s.withoutChat("AnnaRossi") {
+		t.Error("AnnaRossi has the chat, whatever the case")
 	}
 	if !s.withoutChat("luigi") {
 		t.Error("luigi has no chat: his messages must be refused")
