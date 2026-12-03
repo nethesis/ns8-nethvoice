@@ -708,8 +708,8 @@
       "force_codec_info": "Informazioni su @:{'trunks.voip.force_codec'}",
       "name_too_long": "Usa al massimo {max} caratteri",
       "password_only_spaces": "La password non può contenere solo spazi",
-      "ai_agents": "Agenti AI",
-      "ai_agents_read_only": "Questo trunk è gestito dagli agenti AI. Modificarlo o eliminarlo da qui li farebbe smettere di funzionare.",
+      "ai_agents": "@:{'agents.title'}",
+      "ai_agents_read_only": "Questo trunk è gestito dagli agenti vocali. Modificarlo o eliminarlo da qui li farebbe smettere di funzionare.",
       "other_technology_read_only": "Questo trunk usa la tecnologia {technology} e si può modificare solo dalle impostazioni avanzate.",
       "read_only": "Sola lettura",
       "cannot_load_gateways": "Impossibile recuperare i gateway, quindi i loro trunk potrebbero comparire anche qui",
@@ -856,7 +856,7 @@
     "no_outbound_routes": "Nessuna rotta in uscita configurata",
     "no_outbound_routes_description": "Crea le rotte predefinite del tuo paese, poi scegli i trunk usati da ciascuna.",
     "create_default_routes": "Crea rotte predefinite",
-    "create_default_routes_description": "Le rotte per chiamate nazionali, verso cellulari, internazionali e a numeri speciali vengono create con le regole di composizione del paese scelto. A ogni rotta vengono assegnati tutti i trunk abilitati, esclusi quelli degli agenti AI.",
+    "create_default_routes_description": "Le rotte per chiamate nazionali, verso cellulari, internazionali e a numeri speciali vengono create con le regole di composizione del paese scelto. A ogni rotta vengono assegnati tutti i trunk abilitati, esclusi quelli degli agenti vocali.",
     "country_required": "Scegli un paese",
     "default_routes_created": "Rotte in uscita create",
     "default_routes_created_description": "Le rotte in uscita predefinite sono state create",
@@ -903,7 +903,7 @@
       "terminate_call": "Termina chiamata",
       "time_condition": "Condizione temporale",
       "trunk": "Trunk",
-      "voice_agent": "Agente AI",
+      "voice_agent": "Agente vocale",
       "voicemail": "Casella vocale",
       "custom_context": "Contesto personalizzato",
       "language": "Lingua",
@@ -921,7 +921,7 @@
     "no_default_routes": "Non ci sono rotte predefinite per il paese scelto.",
     "no_trunks_warning": "Nessun trunk: le chiamate non possono essere effettuate",
     "trunk_deleted": "Eliminato",
-    "trunk_voice_agents": "Agenti AI",
+    "trunk_voice_agents": "@:{'agents.title'}",
     "move_up": "Sposta su",
     "move_down": "Sposta giù",
     "no_enabled_trunks": "Tutti i trunk sono disabilitati: abilita un trunk per aggiungerlo a questa rotta.",
@@ -3566,7 +3566,10 @@
         "first_output": "Tempo alla prima risposta"
       },
       "first_answer_help": "Riportato dal provider. Non conferma che il chiamante abbia sentito l'audio.",
-      "measured_calls": "{count} chiamata misurata | {count} chiamate misurate"
+      "measured_calls": "{count} chiamata misurata | {count} chiamate misurate",
+      "search_placeholder": "Filtra per numero, agente o ID",
+      "no_calls_yet": "Ancora nessuna chiamata",
+      "no_calls_yet_help": "Qui compaiono le chiamate a cui hanno risposto gli agenti vocali nel periodo scelto."
     },
     "run_detail": {
       "title": "Dettagli chiamata",
@@ -3621,7 +3624,10 @@
         "external_setup": "Configurato in OpenAI"
       },
       "delete_help": "Il trunk {name} verrà eliminato.",
-      "in_use": "L'agente {names} usa questo trunk. Seleziona un altro trunk del provider nell'agente, poi elimina questo trunk. | Gli agenti {names} usano questo trunk. Seleziona un altro trunk del provider in questi agenti, poi elimina questo trunk."
+      "in_use": "L'agente {names} usa questo trunk. Seleziona un altro trunk del provider nell'agente, poi elimina questo trunk. | Gli agenti {names} usano questo trunk. Seleziona un altro trunk del provider in questi agenti, poi elimina questo trunk.",
+      "key_rejected": "Chiave API rifiutata",
+      "key_rejected_help": "{source} rifiutata dal provider nell’ultima verifica. Modifica il trunk e verifica di nuovo la credenziale.",
+      "delete_in_use_help": "Il trunk {name} non può essere eliminato finché un agente lo usa."
     },
     "trunk_drawer": {
       "project_placeholder": "es. proj_A1b2C3d4",
@@ -3638,6 +3644,12 @@
       "errors": {
         "provider_project_unverified": "La chiave API non può accedere a questo progetto OpenAI. Controlla l'ID progetto.",
         "invalid_provider_configuration": "Controlla l'ID progetto, il numero e l'autenticazione SIP."
+      },
+      "rejected_dialog": {
+        "title": "Il provider ha rifiutato la credenziale",
+        "description": "Gli agenti che usano questo trunk non risponderanno alle chiamate finché la chiave API non viene corretta.",
+        "create": "Crea comunque",
+        "save": "Salva comunque"
       }
     },
     "monitoring": {
@@ -3985,7 +3997,20 @@
       "server_errors": {
         "fallback_managed_by_visualplan": "La destinazione alternativa si gestisce in VisualPlan.",
         "agent_not_found": "L'agente non esiste più. Torna all'elenco degli agenti."
-      }
+      },
+      "publish_check": {
+        "checking": "Verifica di modello e voce con il provider in corso…",
+        "rejected": "Il provider ha rifiutato la chiave API del trunk. Correggi il trunk prima di pubblicare.",
+        "model_unavailable": "Il modello selezionato non è disponibile. Scegline un altro prima di pubblicare.",
+        "voice_unavailable": "La voce selezionata non è disponibile. Scegline un’altra prima di pubblicare."
+      },
+      "publish_unverified": {
+        "title": "Pubblicare senza verificare il provider?",
+        "description": "Al momento il provider non è raggiungibile, quindi non è stato possibile verificare modello e voce. Se non sono disponibili, l’agente non risponderà alle chiamate.",
+        "confirm": "Pubblica comunque"
+      },
+      "consultation_greeting_help": "Cosa dice l’assistente quando il collega risponde. Lascia vuoto per far salutare il collega con parole sue.",
+      "consultation_instructions_help": "Come l’assistente parla con il collega: tono, come presentare chi è in attesa e cosa chiedere."
     },
     "unsaved_dialog": {
       "title": "Modifiche non salvate",
