@@ -1,7 +1,7 @@
 aiohttp==3.14.4
 aiomqtt==2.5.1
 deepgram-sdk==3.11.0
-fastapi==0.143.0
+fastapi==0.143.5
 langchain==1.5.2
 langchain-openai==1.8.5
 langchain-text-splitters==1.2.0
@@ -12,7 +12,7 @@ prometheus_client==0.26.0
 psycopg[binary]==3.3.9
 python-dotenv==1.2.4
 pyaudio==0.2.14
-pydantic==2.14.1
+pydantic==2.14.4
 python-multipart==0.0.34
 uvicorn==0.54.0
 websockets==17.4
