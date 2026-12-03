@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import { getExtensionOptions } from '@/lib/integrations/lookups'
 import { getDestinations } from '@/lib/users/bulk'
@@ -20,6 +21,11 @@ import {
   withoutServiceExtension,
   type AdminPhoneSession,
 } from './adminPhone'
+
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 vi.mock('@/lib/api/client', () => ({
   api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
@@ -213,13 +219,22 @@ describe('service extension', () => {
   it('hides the service extension from the destinations', async () => {
     mockGet({
       '/adminphone': { enabled: true, extension: '770000' },
-      '/destinations': {
-        Extensions: [
-          { destination: 'from-did-direct,201,1', description: '<201> Andrea' },
-          { destination: 'from-did-direct,770000,1', description: '<770000> Admin (test)' },
-        ],
-      },
     })
+    vi.mocked(apiV2.GET).mockResolvedValue({
+      data: {
+        code: 200,
+        message: 'success',
+        data: {
+          destinations: {
+            Extensions: [
+              { destination: 'from-did-direct,201,1', description: '<201> Andrea' },
+              { destination: 'from-did-direct,770000,1', description: '<770000> Admin (test)' },
+            ],
+          },
+        },
+      },
+      response: new Response(),
+    } as never)
 
     await expect(getDestinations()).resolves.toEqual([
       { id: 'from-did-direct,201,1', label: '<201> Andrea', category: 'Extensions' },

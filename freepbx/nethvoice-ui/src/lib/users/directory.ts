@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { getGroups, type Group } from '@/lib/groups/groups'
 import { getProfiles } from '@/lib/profiles/profiles'
 import {
@@ -53,34 +53,36 @@ export type UserRow = User & {
   physicalPhones: UserDevice[]
 }
 
-const VoicemailsSchema = v.union([v.array(v.unknown()), v.record(v.string(), v.unknown())])
+const VoicemailsSchema = v.object({
+  voicemails: v.array(
+    v.object({ extension: v.pipe(v.union([v.string(), v.number()]), v.transform(String)) }),
+  ),
+})
 
-const MobilesSchema = v.array(
-  v.object({ username: v.string(), mobile: v.nullish(v.union([v.string(), v.number()])) }),
-)
+const MobilesSchema = v.object({
+  mobiles: v.array(
+    v.object({ username: v.string(), mobile: v.nullish(v.union([v.string(), v.number()])) }),
+  ),
+})
 
-export const parseVoicemailExtensions = (raw: unknown): string[] => {
-  const voicemails = v.parse(VoicemailsSchema, raw)
-  return Array.isArray(voicemails) ? [] : Object.keys(voicemails)
-}
+export const parseVoicemailExtensions = (raw: unknown): string[] =>
+  v.parse(VoicemailsSchema, raw).voicemails.map((voicemail) => voicemail.extension)
 
 export const parseMobiles = (raw: unknown): Record<string, string> =>
   Object.fromEntries(
     v
       .parse(MobilesSchema, raw)
-      .filter((item) => item.mobile !== null && item.mobile !== undefined && item.mobile !== '')
+      .mobiles.filter(
+        (item) => item.mobile !== null && item.mobile !== undefined && item.mobile !== '',
+      )
       .map((item) => [item.username, String(item.mobile)]),
   )
 
-export const getVoicemailExtensions = async (): Promise<string[]> => {
-  const { data } = await api.GET('/voicemails')
-  return parseVoicemailExtensions(data)
-}
+export const getVoicemailExtensions = async (): Promise<string[]> =>
+  parseVoicemailExtensions(unwrap(await apiV2.GET('/voicemails')))
 
-export const getMobiles = async (): Promise<Record<string, string>> => {
-  const { data } = await api.GET('/mobiles')
-  return parseMobiles(data)
-}
+export const getMobiles = async (): Promise<Record<string, string>> =>
+  parseMobiles(unwrap(await apiV2.GET('/users/mobiles')))
 
 const DEFAULT_LOADERS: UsersDirectoryLoaders = { groups: getGroups, profiles: getProfiles }
 

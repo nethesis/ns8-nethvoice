@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockWizardState, test } from '../fixtures/mockApi'
+import { expect, mockWizardState, REST_V2, test, v2 } from '../fixtures/mockApi'
 
 const LOGO_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="24"><rect width="120" height="24"/></svg>'
@@ -353,7 +353,7 @@ test.describe('rebranding: CTI product name', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/cti/profiles', { json: [] })
+      .on('GET', `${REST_V2}/profiles`, v2({ profiles: [] }))
       .on('GET', '/freepbx/rest/physicalextensions', { json: [] })
       .on('GET', '/freepbx/rest/cti/streaming', { json: [] })
       .on('GET', '/freepbx/rest/cti/streaming/doorphones', { json: [] })

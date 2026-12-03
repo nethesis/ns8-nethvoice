@@ -29,8 +29,8 @@ const { t } = useI18n()
 const invalidateUsers = useInvalidateUsers()
 const notificationsStore = useNotificationsStore()
 
-const assignedUserIds = computed(() =>
-  profile ? getProfileUsers(profile.id, users).map((user) => user.id) : [],
+const assignedUsernames = computed(() =>
+  profile ? getProfileUsers(profile.id, users).map((user) => user.username) : [],
 )
 
 const {
@@ -39,8 +39,8 @@ const {
   reset: deleteProfileReset,
   error: deleteProfileError,
 } = useMutation({
-  mutation: ({ profileToDelete, userIds }: { profileToDelete: Profile; userIds: number[] }) =>
-    deleteProfileAndMoveUsers(profileToDelete.id, userIds),
+  mutation: ({ profileToDelete, usernames }: { profileToDelete: Profile; usernames: string[] }) =>
+    deleteProfileAndMoveUsers(profileToDelete.id, usernames),
   onSuccess(_data, { profileToDelete }) {
     setTimeout(() => {
       notificationsStore.createNotification({
@@ -67,7 +67,7 @@ watch(
 
 function confirmDelete() {
   if (profile) {
-    deleteProfileMutate({ profileToDelete: profile, userIds: assignedUserIds.value })
+    deleteProfileMutate({ profileToDelete: profile, usernames: assignedUsernames.value })
   }
 }
 </script>
@@ -84,8 +84,8 @@ function confirmDelete() {
     @primary-click="confirmDelete"
   >
     <p>{{ t('profiles.delete_profile_confirmation', { name: profile?.name ?? '' }) }}</p>
-    <p v-if="assignedUserIds.length > 0">
-      {{ t('profiles.delete_profile_users_moved', assignedUserIds.length) }}
+    <p v-if="assignedUsernames.length > 0">
+      {{ t('profiles.delete_profile_users_moved', assignedUsernames.length) }}
     </p>
   </DeleteObjectModal>
 </template>

@@ -2,9 +2,28 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockWizardState, test, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockWizardState,
+  REST_V2,
+  test,
+  v2,
+  v2Error,
+  type MockApi,
+} from '../fixtures/mockApi'
 import { mockTrunksApi } from './trunks-data'
-import { csvImportMock, mockUsersApi, mockWrites, RAW_USERS, REST } from './users-data'
+import {
+  CSV_IMPORT_ID,
+  csvImportMock,
+  csvImportStatus,
+  enabledDevices,
+  mainExtensionCalls,
+  mockUsersApi,
+  mockWrites,
+  RAW_USERS,
+  REST,
+  usersResponse,
+} from './users-data'
 
 const extensionInput = (page: Page, name: string) =>
   page.getByRole('textbox', { name: `Extension of ${name}` })
@@ -12,7 +31,7 @@ const extensionInput = (page: Page, name: string) =>
 const mockStep = (mockApi: MockApi, users: unknown = RAW_USERS, accounts?: unknown) => {
   mockUsersApi(mockApi, { users, accounts })
   mockTrunksApi(mockApi, { gateways: [] })
-  mockApi.on('GET', `${REST}/users/:all`, { json: users })
+  mockApi.on('GET', `${REST_V2}/users`, usersResponse(users))
 }
 
 test.describe('setup: users and extensions', () => {
@@ -39,7 +58,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByTestId('users-counter')).toHaveText(
       '2 out of 3 users configured with an extension',
     )
-    expect(mockApi.callsTo('POST', `${REST}/users/sync`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/sync`)).toHaveLength(1)
 
     const header = page.getByRole('main').locator('div', {
       has: page.getByRole('heading', { name: 'Users and extensions', level: 1 }),
@@ -76,13 +95,13 @@ test.describe('setup: users and extensions', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
-    expect(mockApi.callsTo('POST', `${REST}/users/sync`)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/sync`)).toHaveLength(1)
   })
 
   test('keeps Next disabled while the users are synchronizing', async ({ page, mockApi }) => {
     let running = true
     mockStep(mockApi)
-    mockApi.on('GET', `${REST}/users/sync`, () => ({ json: running }))
+    mockApi.on('GET', `${REST_V2}/users/sync/status`, () => v2({ running: running }))
     await page.goto('./setup/users')
 
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
@@ -106,7 +125,7 @@ test.describe('setup: users and extensions', () => {
 
   test('reports a load error', async ({ page, mockApi }) => {
     mockStep(mockApi)
-    mockApi.on('GET', `${REST}/users/:all`, { status: 500, json: { error: 'boom' } })
+    mockApi.on('GET', `${REST_V2}/users`, { status: 500, json: { error: 'boom' } })
     await page.goto('./setup/users')
 
     await expect(page.getByText('Cannot retrieve users')).toBeVisible()
@@ -120,8 +139,8 @@ test.describe('setup: users and extensions', () => {
   }) => {
     let fail = false
     mockStep(mockApi)
-    mockApi.on('GET', `${REST}/users/:all`, () =>
-      fail ? { status: 500, json: { error: 'boom' } } : { json: RAW_USERS },
+    mockApi.on('GET', `${REST_V2}/users`, () =>
+      fail ? { status: 500, json: { error: 'boom' } } : usersResponse(RAW_USERS),
     )
     await page.goto('./setup/users')
     await extensionInput(page, 'Anna Miller').fill('310')
@@ -146,7 +165,7 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
+    expect(mainExtensionCalls(mockApi)).toHaveLength(0)
   })
 
   test('asks for at least one extension on Next', async ({ page, mockApi }) => {
@@ -173,7 +192,7 @@ test.describe('setup: users and extensions', () => {
         .getByText('Assign at least one extension to continue'),
     ).toBeVisible()
     await expect(extensionInput(page, 'Anna Miller')).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
+    expect(mainExtensionCalls(mockApi)).toHaveLength(0)
     expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
 
     await extensionInput(page, 'Daniel Jones').fill('302')
@@ -182,9 +201,11 @@ test.describe('setup: users and extensions', () => {
 
   test('points to the users limit on Next instead of disabling it', async ({ page, mockApi }) => {
     mockStep(mockApi)
-    mockApi.on('GET', `${REST}/mainextensions/userlimits`, {
-      json: { configured: 2, limit: 2, configurable: 0 },
-    })
+    mockApi.on(
+      'GET',
+      `${REST_V2}/license/user-limits`,
+      v2({ configured: 2, limit: 2, configurable: 0 }),
+    )
     await page.goto('./setup/users')
 
     await extensionInput(page, 'Daniel Jones').fill('302')
@@ -194,7 +215,7 @@ test.describe('setup: users and extensions', () => {
     await next.click()
 
     await expect(page.locator(':focus')).toContainText('Too many users with an extension')
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
+    expect(mainExtensionCalls(mockApi)).toHaveLength(0)
   })
 
   test('configures the changed extensions with the defaults on Next', async ({ page, mockApi }) => {
@@ -206,15 +227,11 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`).map((call) => call.body)).toEqual([
-      { username: 'd.jones', extension: '302' },
-    ])
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/13`)[0].body).toEqual({
+    expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'd.jones', extension: '302' }])
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/d.jones/profile`)[0].body).toEqual({
       profile_id: 1,
     })
-    expect(mockApi.callsTo('POST', `${REST}/webrtc`).map((call) => call.body)).toEqual([
-      { extension: '302' },
-    ])
+    expect(enabledDevices(mockApi, 'webrtc')).toEqual([{ extension: '302' }])
     expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)[0].body).toEqual({
       step: 2,
       status: 'true',
@@ -266,7 +283,7 @@ test.describe('setup: users and extensions', () => {
   test('stops with an error when the Base profile is missing', async ({ page, mockApi }) => {
     mockStep(mockApi)
     mockWrites(mockApi)
-    mockApi.on('GET', `${REST}/cti/profiles`, { json: [] })
+    mockApi.on('GET', `${REST_V2}/profiles`, v2({ profiles: [] }))
     await page.goto('./setup/users')
 
     await extensionInput(page, 'Daniel Jones').fill('302')
@@ -281,7 +298,7 @@ test.describe('setup: users and extensions', () => {
     ).toBeVisible()
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/:id`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/profile`)).toHaveLength(0)
     expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
   })
 
@@ -300,7 +317,7 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(extensionInput(page, 'Christopher Davis')).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
+    expect(mainExtensionCalls(mockApi)).toHaveLength(0)
     expect(mockApi.callsTo('POST', `${REST}/configuration/wizard`)).toHaveLength(0)
 
     await page.getByRole('button', { name: 'Actions for d.jones' }).click()
@@ -316,9 +333,7 @@ test.describe('setup: users and extensions', () => {
     await modal.getByRole('button', { name: 'Remove extension' }).click()
 
     await expect(modal).toBeHidden()
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`).map((call) => call.body)).toEqual([
-      { username: 'c.davis', extension: '' },
-    ])
+    expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'c.davis', extension: '' }])
   })
 
   test('changes the extension of a configured user without asking', async ({ page, mockApi }) => {
@@ -330,19 +345,17 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`).map((call) => call.body)).toEqual([
-      { username: 'a.miller', extension: '310' },
-    ])
+    expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'a.miller', extension: '310' }])
   })
 
   test('deletes a user from the card menu', async ({ page, mockApi }) => {
     let users = RAW_USERS
     mockStep(mockApi)
     mockApi
-      .on('GET', `${REST}/users/:all`, () => ({ json: users }))
-      .on('DELETE', `${REST}/users/:username/account`, () => {
+      .on('GET', `${REST_V2}/users`, () => usersResponse(users))
+      .on('DELETE', `${REST_V2}/users/:username/account`, () => {
         users = users.filter((user) => user.username !== 'd.jones')
-        return { json: { synchronized: true, cleaned: true } }
+        return v2({ synchronized: true, cleaned: true })
       })
     await page.goto('./setup/users')
 
@@ -360,8 +373,8 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByTestId('toast-notifications').getByText('User deleted')).toBeVisible()
     await expect(page.getByTestId('setup-user-d.jones')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Actions for d.jones' })).toHaveCount(0)
-    expect(mockApi.callsTo('DELETE', `${REST}/users/d.jones/account`)).toHaveLength(1)
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/users/d.jones/account`)).toHaveLength(1)
+    expect(mainExtensionCalls(mockApi)).toHaveLength(0)
   })
 
   test('follows the account restrictions of the users page for Delete', async ({
@@ -384,7 +397,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByTestId('account-restriction-c.davis')).toBeVisible()
     await page.keyboard.press('Escape')
 
-    mockApi.on('GET', `${REST}/users/domain`, { json: { manageable: false, reason: 'external' } })
+    mockApi.on('GET', `${REST_V2}/user-domain`, v2({ manageable: false, reason: 'external' }))
     await page.reload()
     await page.getByRole('button', { name: 'Actions for c.davis' }).click()
     await expect(page.getByRole('menuitem')).toHaveText(['Remove extension'])
@@ -398,9 +411,9 @@ test.describe('setup: users and extensions', () => {
     const pending = new Promise<void>((resolve) => (release = resolve))
     mockStep(mockApi)
     mockWrites(mockApi)
-    mockApi.on('POST', `${REST}/mainextensions`, async () => {
+    mockApi.on('PUT', `${REST_V2}/users/:username/main-extension`, async () => {
       await pending
-      return { status: 201 }
+      return v2({ extension: '302' })
     })
     await page.goto('./setup/users')
 
@@ -432,8 +445,8 @@ test.describe('setup: users and extensions', () => {
   test('reports a failed synchronization with the account provider', async ({ page, mockApi }) => {
     let failing = true
     mockStep(mockApi)
-    mockApi.on('POST', `${REST}/users/sync`, () =>
-      failing ? { status: 500, json: { message: 'boom' } } : { status: 200 },
+    mockApi.on('POST', `${REST_V2}/users/sync`, () =>
+      failing ? v2Error(500, 'internal_error') : v2({ started: true }, 202),
     )
     await page.goto('./setup/users')
 
@@ -445,16 +458,16 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('button', { name: 'Retry' }).click()
 
     await expect(warning).toHaveCount(0)
-    expect(mockApi.callsTo('POST', `${REST}/users/sync`)).toHaveLength(2)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/sync`)).toHaveLength(2)
   })
 
   test('stays on the step and marks the extension that failed', async ({ page, mockApi }) => {
     let release = () => {}
     const pending = new Promise<void>((resolve) => (release = resolve))
     mockStep(mockApi)
-    mockWrites(mockApi).on('POST', `${REST}/mainextensions`, async () => {
+    mockWrites(mockApi).on('PUT', `${REST_V2}/users/:username/main-extension`, async () => {
       await pending
-      return { status: 422, json: { message: 'Extension 302 is used by a ring group' } }
+      return v2Error(422, 'validation_error', [{ key: 'extension', message: 'in_use' }])
     })
     await page.goto('./setup/users')
 
@@ -482,10 +495,11 @@ test.describe('setup: users and extensions', () => {
     mockApi,
   }) => {
     mockStep(mockApi)
-    mockWrites(mockApi).on('POST', `${REST}/mainextensions`, {
-      status: 500,
-      json: { message: 'boom' },
-    })
+    mockWrites(mockApi).on(
+      'PUT',
+      `${REST_V2}/users/:username/main-extension`,
+      v2Error(500, 'internal_error'),
+    )
     await page.goto('./setup/users')
 
     const card = page.getByTestId('setup-user-d.jones')
@@ -523,10 +537,11 @@ test.describe('setup: users and extensions', () => {
     }) => {
       await page.setViewportSize({ width, height: 900 })
       mockStep(mockApi)
-      mockWrites(mockApi).on('POST', `${REST}/mainextensions`, {
-        status: 500,
-        json: { message: 'boom' },
-      })
+      mockWrites(mockApi).on(
+        'PUT',
+        `${REST_V2}/users/:username/main-extension`,
+        v2Error(500, 'internal_error'),
+      )
       await page.goto('./setup/users')
 
       await extensionInput(page, 'Daniel Jones').fill('302')
@@ -567,12 +582,12 @@ test.describe('setup: users and extensions', () => {
     let created: object | undefined
     mockStep(mockApi)
     mockWrites(mockApi)
-    csvImportMock(mockApi, { status: 200, json: { result: 100 } })
+    csvImportMock(mockApi, csvImportStatus('completed', 100))
     mockApi
-      .on('GET', `${REST}/users/:all`, () => ({
-        json: created ? [...RAW_USERS, created] : RAW_USERS,
-      }))
-      .on('POST', `${REST}/csv/csvimport`, (request) => {
+      .on('GET', `${REST_V2}/users`, () =>
+        usersResponse(created ? [...RAW_USERS, created] : RAW_USERS),
+      )
+      .on('POST', `${REST_V2}/users/imports`, (request) => {
         const csv = Buffer.from((request.body as { file: string }).file, 'base64').toString()
         created = {
           ...RAW_USERS[2],
@@ -582,15 +597,15 @@ test.describe('setup: users and extensions', () => {
           default_extension: csv.split(',')[2].replaceAll('"', '') || 'none',
           profile: null,
         }
-        return { status: 200 }
+        return v2({ id: CSV_IMPORT_ID }, 202)
       })
-      .on('POST', `${REST}/webrtc`, (request) => {
-        const { extension } = request.body as { extension: string }
+      .on('PUT', `${REST_V2}/main-extensions/:extension/devices/:type`, (request) => {
+        const extension = request.path.split('/').at(-3) ?? ''
         created = created && {
           ...created,
           devices: [{ ...RAW_USERS[0].devices[0], id: 9, extension: `9${extension}` }],
         }
-        return { json: { extension: `9${extension}`, mobile_extension: null } }
+        return v2({ extension: `9${extension}` })
       })
     await page.goto('./setup/users')
 
@@ -612,16 +627,14 @@ test.describe('setup: users and extensions', () => {
     await drawer.getByRole('button', { name: 'Create' }).click()
 
     await expect(page.getByText('User created')).toBeVisible({ timeout: 15_000 })
-    const file = mockApi.callsTo('POST', `${REST}/csv/csvimport`)[0].body as { file: string }
+    const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as { file: string }
     expect(Buffer.from(file.file, 'base64').toString()).toBe(
       '"e.johnson","Emma Johnson","305","Secret,123"\r\n',
     )
-    expect(mockApi.callsTo('POST', `${REST}/cti/profiles/users/14`)[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/e.johnson/profile`)[0].body).toEqual({
       profile_id: 1,
     })
-    expect(mockApi.callsTo('POST', `${REST}/webrtc`).map((call) => call.body)).toEqual([
-      { extension: '305' },
-    ])
+    expect(enabledDevices(mockApi, 'webrtc')).toEqual([{ extension: '305' }])
     await expect(extensionInput(page, 'Emma Johnson')).toHaveValue('305')
 
     await page.reload()
@@ -633,10 +646,8 @@ test.describe('setup: users and extensions', () => {
     await page.getByRole('button', { name: 'Next' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
-    expect(mockApi.callsTo('POST', `${REST}/mainextensions`)).toHaveLength(0)
-    expect(mockApi.callsTo('POST', `${REST}/webrtc`).map((call) => call.body)).toEqual([
-      { extension: '305' },
-    ])
+    expect(mainExtensionCalls(mockApi)).toHaveLength(0)
+    expect(enabledDevices(mockApi, 'webrtc')).toEqual([{ extension: '305' }])
   })
 
   test('does not create a user with an extension when the Base profile is missing', async ({
@@ -646,8 +657,8 @@ test.describe('setup: users and extensions', () => {
     mockStep(mockApi)
     mockWrites(mockApi)
     mockApi
-      .on('GET', `${REST}/cti/profiles`, { json: [] })
-      .on('POST', `${REST}/csv/csvimport`, { status: 200 })
+      .on('GET', `${REST_V2}/profiles`, v2({ profiles: [] }))
+      .on('POST', `${REST_V2}/users/imports`, v2({ id: CSV_IMPORT_ID }, 202))
     await page.goto('./setup/users')
 
     await page.getByRole('button', { name: 'Create user' }).click()
@@ -662,7 +673,7 @@ test.describe('setup: users and extensions', () => {
 
     await expect(drawer.getByText('The Base profile could not be found')).toBeVisible()
     await expect(drawer.getByRole('textbox', { name: 'Extension' })).toBeFocused()
-    expect(mockApi.callsTo('POST', `${REST}/csv/csvimport`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
   })
 })
 

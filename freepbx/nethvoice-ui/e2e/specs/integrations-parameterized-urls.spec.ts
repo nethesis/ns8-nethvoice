@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
 
 const PROFILES = [
   { id: 1, name: 'Base', macro_permissions: {} },
@@ -35,7 +35,7 @@ test.describe('integrations: parameterized URLs', () => {
   test.beforeEach(async ({ signedIn, mockApi }) => {
     void signedIn
     mockApi
-      .on('GET', '/freepbx/rest/cti/profiles', { json: PROFILES })
+      .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
       .on('GET', '/freepbx/rest/cti/paramurls', { json: URLS })
   })
 
@@ -82,9 +82,9 @@ test.describe('integrations: parameterized URLs', () => {
       releaseProfiles = resolve
     })
 
-    mockApi.on('GET', '/freepbx/rest/cti/profiles', async () => {
+    mockApi.on('GET', `${REST_V2}/profiles`, async () => {
       await profilesLoaded
-      return { json: PROFILES }
+      return v2({ profiles: PROFILES })
     })
     await page.goto('./integrations/parameterized-urls')
 
@@ -370,7 +370,7 @@ test.describe('integrations: parameterized URLs', () => {
   })
 
   test('disables create and duplicate when every profile has a URL', async ({ page, mockApi }) => {
-    mockApi.on('GET', '/freepbx/rest/cti/profiles', { json: PROFILES.slice(1, 3) })
+    mockApi.on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES.slice(1, 3) }))
 
     await page.goto('./integrations/parameterized-urls')
 

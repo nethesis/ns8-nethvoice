@@ -2,19 +2,17 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
-import { GROUP_MEMBERS, GROUPS, PBX_USERS, USER_GROUPS } from './groups-data'
+import { expect, mockPermissions, REST_V2, test, v2, type MockApi } from '../fixtures/mockApi'
+import { GROUPS, mockGroupsApi } from './groups-data'
 
-const mockGroups = (mockApi: MockApi, groups = GROUPS) =>
-  mockApi
-    .on('GET', '/freepbx/rest/users/:all', { json: PBX_USERS })
-    .on('GET', '/freepbx/rest/cti/groups', { json: groups })
-    .on('GET', '/freepbx/rest/cti/users/groups/:id', (request) => ({
-      json: GROUP_MEMBERS[request.path.split('/').pop() ?? ''] ?? [],
-    }))
-    .on('GET', '/freepbx/rest/cti/groups/users/:id', (request) => ({
-      json: USER_GROUPS[request.path.split('/').pop() ?? ''] ?? [],
-    }))
+const GROUPS_PATH = `${REST_V2}/groups`
+
+const MEMBERS_PATH = `${REST_V2}/groups/:id/members`
+
+const mockGroups = (mockApi: MockApi, groups = GROUPS) => mockGroupsApi(mockApi, groups)
+
+const memberships = (mockApi: MockApi) =>
+  mockApi.callsTo('PUT', MEMBERS_PATH).map((call) => [call.path, call.body])
 
 const rows = (page: Page) => page.getByRole('grid', { name: 'Groups' }).getByRole('row')
 
@@ -112,8 +110,8 @@ test.describe('groups', () => {
   test('shows a load error and retries', async ({ page, mockApi }) => {
     let fail = true
 
-    mockGroups(mockApi).on('GET', '/freepbx/rest/cti/groups', () =>
-      fail ? { status: 500 } : { json: GROUPS },
+    mockGroups(mockApi).on('GET', GROUPS_PATH, () =>
+      fail ? { status: 500 } : v2({ groups: GROUPS }),
     )
     await page.goto('./users/groups')
 
@@ -126,8 +124,8 @@ test.describe('groups', () => {
   test('keeps the groups on screen when a refresh fails', async ({ page, mockApi }) => {
     let fail = false
 
-    mockGroups(mockApi).on('GET', '/freepbx/rest/cti/groups', () =>
-      fail ? { status: 500 } : { json: GROUPS },
+    mockGroups(mockApi).on('GET', GROUPS_PATH, () =>
+      fail ? { status: 500 } : v2({ groups: GROUPS }),
     )
     await page.goto('./users/groups')
     await expect(rows(page)).toHaveCount(3)
@@ -157,8 +155,8 @@ test.describe('groups', () => {
 
   test('creates a group with its members', async ({ page, mockApi }) => {
     mockGroups(mockApi)
-      .on('POST', '/freepbx/rest/cti/groups', { json: '5' })
-      .on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+      .on('POST', GROUPS_PATH, v2({ id: 5 }, 201))
+      .on('PUT', MEMBERS_PATH, (request) => v2(request.body))
     await page.goto('./users/groups')
 
     await page.getByRole('button', { name: 'Create group' }).click()
@@ -168,16 +166,10 @@ test.describe('groups', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByRole('heading', { name: 'Create group', exact: true })).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', GROUPS_PATH)[0].body).toEqual({
       name: 'Marketing',
     })
-    const memberships = mockApi
-      .callsTo('POST', '/freepbx/rest/cti/groups/users/:id')
-      .map((call) => [call.path, call.body])
-    expect(memberships).toEqual([
-      ['/freepbx/rest/cti/groups/users/2', { groups: [2, 5] }],
-      ['/freepbx/rest/cti/groups/users/4', { groups: [1, 5] }],
-    ])
+    expect(memberships(mockApi)).toEqual([[`${REST_V2}/groups/5/members`, { user_ids: [2, 4] }]])
   })
 
   test('keeps the groups of the PBX editable with an external account provider', async ({
@@ -185,8 +177,8 @@ test.describe('groups', () => {
     mockApi,
   }) => {
     mockGroups(mockApi)
-      .on('GET', '/freepbx/rest/users/domain', { json: { manageable: false, reason: 'external' } })
-      .on('POST', '/freepbx/rest/cti/groups', { json: '5' })
+      .on('GET', `${REST_V2}/user-domain`, v2({ manageable: false, reason: 'external' }))
+      .on('POST', GROUPS_PATH, v2({ id: 5 }, 201))
     await page.goto('./users/groups')
 
     await expect(rows(page)).toHaveCount(3)
@@ -195,7 +187,7 @@ test.describe('groups', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByRole('heading', { name: 'Create group', exact: true })).toBeHidden()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups')[0].body).toEqual({
+    expect(mockApi.callsTo('POST', GROUPS_PATH)[0].body).toEqual({
       name: 'Marketing',
     })
   })
@@ -215,11 +207,11 @@ test.describe('groups', () => {
     await page.getByRole('textbox', { name: 'Name' }).fill('Sa-les')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page.getByText('A group with the same letters and numbers')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', GROUPS_PATH)).toHaveLength(0)
   })
 
   test('shows the error of a failed creation inside the drawer', async ({ page, mockApi }) => {
-    mockGroups(mockApi).on('POST', '/freepbx/rest/cti/groups', { status: 500 })
+    mockGroups(mockApi).on('POST', GROUPS_PATH, { status: 500 })
     await page.goto('./users/groups')
 
     await page.getByRole('button', { name: 'Create group' }).click()
@@ -235,8 +227,8 @@ test.describe('groups', () => {
     mockApi,
   }) => {
     mockGroups(mockApi)
-      .on('POST', '/freepbx/rest/cti/groups', { json: '5' })
-      .on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 500, json: { error: 'boom' } })
+      .on('POST', GROUPS_PATH, v2({ id: 5 }, 201))
+      .on('PUT', MEMBERS_PATH, { status: 500, json: { error: 'boom' } })
     await page.goto('./users/groups')
 
     await page.getByRole('button', { name: 'Create group' }).click()
@@ -248,11 +240,11 @@ test.describe('groups', () => {
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('Cannot add the users to the group')).toBeVisible()
     await expect(toasts.getByText(/Group Marketing has been created, but not all/)).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups')).toHaveLength(1)
+    expect(mockApi.callsTo('POST', GROUPS_PATH)).toHaveLength(1)
   })
 
   test('edits the members of a group', async ({ page, mockApi }) => {
-    mockGroups(mockApi).on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+    mockGroups(mockApi).on('PUT', MEMBERS_PATH, (request) => v2(request.body))
     await page.goto('./users/groups')
 
     await rows(page).nth(1).getByRole('button', { name: 'Edit' }).click()
@@ -263,14 +255,8 @@ test.describe('groups', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
-    const memberships = mockApi
-      .callsTo('POST', '/freepbx/rest/cti/groups/users/:id')
-      .map((call) => [call.path, call.body])
-    expect(memberships).toEqual([
-      ['/freepbx/rest/cti/groups/users/4', { groups: [1, 2] }],
-      ['/freepbx/rest/cti/groups/users/3', { groups: [] }],
-    ])
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/groups/:id')).toHaveLength(0)
+    expect(memberships(mockApi)).toEqual([[`${REST_V2}/groups/2/members`, { user_ids: [2, 4] }]])
+    expect(mockApi.callsTo('PUT', `${REST_V2}/groups/:id`)).toHaveLength(0)
   })
 
   test('selects all the users of a new group from the keyboard and deselects them', async ({
@@ -278,8 +264,8 @@ test.describe('groups', () => {
     mockApi,
   }) => {
     mockGroups(mockApi)
-      .on('POST', '/freepbx/rest/cti/groups', { json: '5' })
-      .on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+      .on('POST', GROUPS_PATH, v2({ id: 5 }, 201))
+      .on('PUT', MEMBERS_PATH, (request) => v2(request.body))
     await page.goto('./users/groups')
 
     await page.getByRole('button', { name: 'Create group' }).click()
@@ -307,18 +293,11 @@ test.describe('groups', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(page.getByRole('heading', { name: 'Create group', exact: true })).toBeHidden()
-    const memberships = mockApi
-      .callsTo('POST', '/freepbx/rest/cti/groups/users/:id')
-      .map((call) => [call.path, call.body])
-    expect(memberships).toEqual([
-      ['/freepbx/rest/cti/groups/users/2', { groups: [2, 5] }],
-      ['/freepbx/rest/cti/groups/users/3', { groups: [2, 5] }],
-      ['/freepbx/rest/cti/groups/users/4', { groups: [1, 5] }],
-    ])
+    expect(memberships(mockApi)).toEqual([[`${REST_V2}/groups/5/members`, { user_ids: [2, 3, 4] }]])
   })
 
   test('removes every member of a group with Deselect all', async ({ page, mockApi }) => {
-    mockGroups(mockApi).on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+    mockGroups(mockApi).on('PUT', MEMBERS_PATH, (request) => v2(request.body))
     await page.goto('./users/groups')
 
     await rows(page).nth(1).getByRole('button', { name: 'Edit' }).click()
@@ -331,13 +310,7 @@ test.describe('groups', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
-    const memberships = mockApi
-      .callsTo('POST', '/freepbx/rest/cti/groups/users/:id')
-      .map((call) => [call.path, call.body])
-    expect(memberships).toEqual([
-      ['/freepbx/rest/cti/groups/users/2', { groups: [] }],
-      ['/freepbx/rest/cti/groups/users/3', { groups: [] }],
-    ])
+    expect(memberships(mockApi)).toEqual([[`${REST_V2}/groups/2/members`, { user_ids: [] }]])
   })
 
   test('renames a group and tells that the phonebook sharing follows', async ({
@@ -346,12 +319,12 @@ test.describe('groups', () => {
   }) => {
     let groups = GROUPS
     mockGroups(mockApi)
-      .on('GET', '/freepbx/rest/cti/groups', () => ({ json: groups }))
-      .on('PUT', '/freepbx/rest/cti/groups/:id', (request) => {
+      .on('GET', GROUPS_PATH, () => v2({ groups }))
+      .on('PUT', `${REST_V2}/groups/:id`, (request) => {
         groups = groups.map((group) =>
           request.path.endsWith(`/${group.id}`) ? { ...group, name: 'Sales Team' } : group,
         )
-        return { json: { id: 2, name: 'Sales Team', phonebook_sources: 1, contacts: 12 } }
+        return v2({ id: 2, name: 'Sales Team', phonebook_sources: 1, contacts: 12 })
       })
     await page.goto('./users/groups')
 
@@ -373,10 +346,10 @@ test.describe('groups', () => {
 
     await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
     const renames = mockApi
-      .callsTo('PUT', '/freepbx/rest/cti/groups/:id')
+      .callsTo('PUT', `${REST_V2}/groups/:id`)
       .map((call) => [call.path, call.body])
-    expect(renames).toEqual([['/freepbx/rest/cti/groups/2', { name: 'Sales Team' }]])
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups/users/:id')).toHaveLength(0)
+    expect(renames).toEqual([[`${REST_V2}/groups/2`, { name: 'Sales Team' }]])
+    expect(mockApi.callsTo('PUT', MEMBERS_PATH)).toHaveLength(0)
     await expect(
       page.getByTestId('toast-notifications').getByText('Group Sales Team has been updated.'),
     ).toBeVisible()
@@ -387,11 +360,15 @@ test.describe('groups', () => {
     page,
     mockApi,
   }) => {
-    mockGroups(mockApi).on('PUT', '/freepbx/rest/cti/groups/:id', {
+    mockGroups(mockApi).on('PUT', `${REST_V2}/groups/:id`, {
       status: 409,
       json: {
-        message: 'The group cannot be renamed: The phonebook source custom_3 cannot be written',
-        errors: ['The phonebook source custom_3 cannot be written'],
+        code: 409,
+        message: 'the group cannot be renamed: the phonebook source custom_3 cannot be written',
+        data: {
+          type: 'conflict',
+          details: ['The phonebook source custom_3 cannot be written'],
+        },
       },
     })
     await page.goto('./users/groups')
@@ -409,29 +386,32 @@ test.describe('groups', () => {
       await expect(page.getByText(message)).toBeVisible()
       await expect(name).toBeFocused()
     }
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/groups/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/groups/:id`)).toHaveLength(0)
 
     await name.fill('SALES')
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Cannot save group')).toBeVisible()
-    await expect(page.getByText(/The phonebook source custom_3 cannot be written/)).toBeVisible()
+    await expect(page.getByText(/the phonebook source custom_3 cannot be written/i)).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeVisible()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/groups/:id')[0].body).toEqual({
+    expect(mockApi.callsTo('PUT', `${REST_V2}/groups/:id`)[0].body).toEqual({
       name: 'SALES',
     })
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups/users/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', MEMBERS_PATH)).toHaveLength(0)
   })
 
   test('tells on the name field when the new name makes the phonebook sharing too long', async ({
     page,
     mockApi,
   }) => {
-    mockGroups(mockApi).on('PUT', '/freepbx/rest/cti/groups/:id', {
+    mockGroups(mockApi).on('PUT', `${REST_V2}/groups/:id`, {
       status: 409,
       json: {
-        message:
-          'The group cannot be renamed: The sharing of 2 phonebook contacts would be longer than 255 characters',
-        errors: ['The sharing of 2 phonebook contacts would be longer than 255 characters'],
+        code: 409,
+        message: 'the group cannot be renamed',
+        data: {
+          type: 'conflict',
+          details: ['The sharing of 2 phonebook contacts would be longer than 255 characters'],
+        },
       },
     })
     await page.goto('./users/groups')
@@ -457,7 +437,7 @@ test.describe('groups', () => {
     mockGroups(mockApi, [
       { id: 1, name: 'Support' },
       { id: 2, name: 'North, South' },
-    ]).on('POST', '/freepbx/rest/cti/groups/users/:id', { status: 200 })
+    ]).on('PUT', MEMBERS_PATH, (request) => v2(request.body))
     await page.goto('./users/groups')
 
     await rows(page)
@@ -468,8 +448,8 @@ test.describe('groups', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
-    expect(mockApi.callsTo('PUT', '/freepbx/rest/cti/groups/:id')).toHaveLength(0)
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/groups/users/:id')).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/groups/:id`)).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', MEMBERS_PATH)).toHaveLength(1)
   })
 
   test('asks before discarding the changes and resets the filter', async ({ page, mockApi }) => {
@@ -494,9 +474,7 @@ test.describe('groups', () => {
   })
 
   test('deletes a group', async ({ page, mockApi }) => {
-    mockGroups(mockApi).on('DELETE', '/freepbx/rest/cti/groups/:id', {
-      json: { status: true },
-    })
+    mockGroups(mockApi).on('DELETE', `${REST_V2}/groups/:id`, v2())
     await page.goto('./users/groups')
 
     await rows(page).nth(1).getByRole('button', { name: 'Sales actions' }).click()
@@ -511,8 +489,8 @@ test.describe('groups', () => {
 
     await expect(page.getByText('Group Sales will be permanently deleted.')).toBeHidden()
     await expect(page.getByText('Group Sales has been deleted.')).toBeVisible()
-    expect(mockApi.callsTo('DELETE', '/freepbx/rest/cti/groups/:id').map((c) => c.path)).toEqual([
-      '/freepbx/rest/cti/groups/2',
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/groups/:id`).map((c) => c.path)).toEqual([
+      `${REST_V2}/groups/2`,
     ])
   })
 })

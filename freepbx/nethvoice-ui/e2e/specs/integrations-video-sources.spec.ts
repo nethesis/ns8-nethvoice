@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2 } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import {
   DOOR_PHONES,
@@ -956,9 +956,9 @@ test.describe('integrations: video sources', () => {
       releaseProfiles = resolve
     })
 
-    mockApi.on('GET', '/freepbx/rest/cti/profiles', async () => {
+    mockApi.on('GET', `${REST_V2}/profiles`, async () => {
       await profilesLoaded
-      return { json: PROFILES }
+      return v2({ profiles: PROFILES })
     })
     await page.goto('./integrations/video-sources')
 

@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { hasMainExtension, type User } from '@/lib/users/users'
 
@@ -44,13 +44,17 @@ const UserLimitsSchema = v.object({
 
 export const parseUserLimits = (raw: unknown): UserLimits => v.parse(UserLimitsSchema, raw)
 
-export const getUserLimits = async (): Promise<UserLimits> => {
-  const { data } = await api.GET('/mainextensions/userlimits')
-  return parseUserLimits(data)
-}
+export const getUserLimits = async (): Promise<UserLimits> =>
+  parseUserLimits(unwrap(await apiV2.GET('/license/user-limits')))
 
 export const postMainExtension = async (username: string, extension: string): Promise<void> => {
-  await api.POST('/mainextensions', { body: { username, extension }, parseAs: 'text' })
+  const params = { path: { username } }
+
+  if (extension === '') {
+    await apiV2.DELETE('/users/{username}/main-extension', { params })
+    return
+  }
+  await apiV2.PUT('/users/{username}/main-extension', { params, body: { extension } })
 }
 
 export type ReassignResult = {
@@ -78,11 +82,11 @@ export const reassignMainExtension = async (
   extension: string,
   username: string,
 ): Promise<ReassignResult> => {
-  const { data } = await api.POST('/mainextensions/{extension}/reassign', {
+  const result = await apiV2.PUT('/main-extensions/{extension}/owner', {
     params: { path: { extension } },
     body: { username },
   })
-  return parseReassignResult(data)
+  return parseReassignResult(unwrap(result))
 }
 
 export const getReassignTargets = (users: User[], owner: User): User[] =>
@@ -184,14 +188,12 @@ export const getExtensionErrorKind = (error: unknown): ExtensionErrorKind => {
   }
 
   switch (error.status) {
-    case 422:
-      return 'in_use'
+    case 422: {
+      const issue = getFieldErrors(error).extension
+      return issue === undefined || issue === 'in_use' ? 'in_use' : 'unknown'
+    }
     case 403:
-      return typeof error.body === 'object' &&
-        error.body !== null &&
-        (error.body as { code?: unknown }).code === 'not_instance_user'
-        ? 'not_instance_user'
-        : 'users_limit'
+      return getApiErrorType(error) === 'not_instance_user' ? 'not_instance_user' : 'users_limit'
     case 404:
       return 'user_not_found'
     default:

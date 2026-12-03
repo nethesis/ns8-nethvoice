@@ -1588,3 +1588,51 @@ function updateUsermanUser($username, $mainextension = 'none') {
         }
     }
 }
+
+function voicemailBoxes(): array {
+    $res = FreePBX::Voicemail()->getVoicemail();
+    return (isset($res['default']) && is_array($res['default'])) ? $res['default'] : array();
+}
+
+function voicemailSetState($extensionNumber, bool $enabled): bool {
+    $dbh = FreePBX::Database();
+    $users = FreePBX::create()->Core->getAllUsersByDeviceType();
+    foreach ($users as $e) {
+        if ($e['extension'] === $extensionNumber) {
+            $extension = $e;
+            break;
+        }
+    }
+
+    if (!isset($extension)) {
+        return false;
+    }
+
+    if ($enabled) {
+        $voicemail = FreePBX::create()->Voicemail;
+        $mailbox = $voicemail->getMailbox($extension['extension'], false);
+        $mainextension = getMainExtension($extension['extension']);
+        $user = FreePBX::create()->Userman->getUserByDefaultExtension($mainextension);
+        $email = is_array($user) && isset($user['email']) ? $user['email'] : '';
+        if ($mailbox === null) {
+            $tech = $extension['tech'];
+            $data = array();
+            $data['name'] = $extension['name'];
+            $data['vmpwd'] = sprintf('%04d', random_int(0, 9999));
+            $data['email'] = $email;
+            $data['vm'] = 'yes';
+            $voicemail->processQuickCreate($tech, $extension['extension'], $data);
+        } elseif (!isset($mailbox['email']) || $mailbox['email'] !== $email) {
+            $mailbox['email'] = $email;
+            $voicemail->updateMailbox($extension['extension'], $mailbox, false);
+        }
+    } else {
+        FreePBX::create()->Voicemail->delMailbox($extension['extension']);
+        $sql = 'UPDATE `users` SET `voicemail` = "novm" WHERE `extension` = ?';
+        $sth = $dbh->prepare($sql);
+        $sth->execute(array($extension['extension']));
+        global $astman;
+        $astman->database_put("AMPUSER",$extension['extension']."/voicemail",'novm');
+    }
+    return true;
+}

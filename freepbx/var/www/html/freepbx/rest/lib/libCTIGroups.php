@@ -224,3 +224,84 @@ function ctiDeleteGroupSharing(PDO $db, PDO $phonebook, PDO $cti, string $source
     }
     return array(200, array('phonebook_sources' => count($sources['files']), 'contacts' => count($contacts) + count($ctiContacts), 'imports' => count($imports)));
 }
+
+function ctiGroupsList($db): array
+{
+    return $db->sql('SELECT id, name FROM `rest_cti_groups`', 'getAll', \PDO::FETCH_ASSOC);
+}
+
+function ctiUserGroupIds($db, $userId): array
+{
+    $sth = $db->prepare('SELECT rest_cti_groups.id, rest_cti_groups.name'.
+        ' FROM rest_cti_groups'.
+        ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
+        ' WHERE rest_cti_users_groups.user_id = ?');
+    $sth->execute(array($userId));
+    $data = array();
+    while ($res = $sth->fetchObject()) {
+        $data[] = $res->id;
+    }
+
+    return $data;
+}
+
+function ctiGroupMembers($db, $groupId): array
+{
+    $sth = $db->prepare('SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.
+        ' FROM rest_cti_groups'.
+        ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
+        ' WHERE rest_cti_users_groups.group_id = ?');
+    $sth->execute(array($groupId));
+    $data = array();
+    while ($res = $sth->fetchObject()) {
+        $data[] = $res;
+    }
+
+    return $data;
+}
+
+function ctiSetUserGroups($db, $userId, $groupIds): void
+{
+    $sth = $db->prepare('DELETE FROM rest_cti_users_groups WHERE user_id = ?');
+    $sth->execute(array($userId));
+    foreach ($groupIds as $groupId) {
+        $sth = $db->prepare('INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)');
+        $sth->execute(array($userId, $groupId));
+    }
+}
+
+function ctiDeleteGroup($db, $id, callable $deleteSharing): array
+{
+    $sth = $db->prepare('SELECT name FROM rest_cti_groups WHERE id = ?');
+    $sth->execute(array($id));
+    $group = $sth->fetchObject();
+    if ($group === false) {
+        return [404, ['message' => 'Group not found']];
+    }
+
+    $sth = $db->prepare('SELECT COUNT(*) FROM rest_cti_groups WHERE id != ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))');
+    $sth->execute(array($id, $group->name));
+    if ((int) $sth->fetchColumn() === 0) {
+        [$status, $body] = $deleteSharing((string) $group->name);
+        if ($status !== 200) {
+            return [$status, $body];
+        }
+    }
+
+    $sth = $db->prepare('DELETE FROM `rest_cti_groups` WHERE `id` = ?');
+    $sth->execute(array($id));
+    $sth = $db->prepare('DELETE FROM `rest_cti_permissions` WHERE `name` = ?');
+    $sth->execute(array("grp_".trim(strtolower(preg_replace('/[^a-zA-Z0-9]/','',$group->name)))));
+
+    return [200, null];
+}
+
+function ctiSetGroupMembers($db, $groupId, array $userIds): void
+{
+    $sth = $db->prepare('DELETE FROM rest_cti_users_groups WHERE group_id = ?');
+    $sth->execute(array($groupId));
+    $sth = $db->prepare('INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)');
+    foreach (array_unique($userIds) as $userId) {
+        $sth->execute(array($userId, $groupId));
+    }
+}

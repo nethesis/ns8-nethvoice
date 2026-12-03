@@ -22,15 +22,11 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once('lib/libUsers.php');
+
 $app->get('/mobiles', function (Request $request, Response $response, $args) {
     try {
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT rest_users.mobile, userman_users.username'.
-          ' FROM rest_users'.
-          ' JOIN userman_users ON userman_users.id = rest_users.user_id';
-        $mobiles = $dbh->sql($sql, 'getAll', \PDO::FETCH_ASSOC);
-
-        return jsonResponse($response, $mobiles, 200);
+        return jsonResponse($response, usersMobiles(), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
 
@@ -65,20 +61,7 @@ $app->get('/mobiles/{username}', function (Request $request, Response $response,
 $app->post('/mobiles', function (Request $request, Response $response, $args) {
     try {
         $params = $request->getParsedBody();
-        $dbh = FreePBX::Database();
-        $sql =  'INSERT INTO rest_users (user_id,mobile)'.
-                ' SELECT id, ?'.
-                ' FROM userman_users'.
-                ' WHERE username = ?'.
-                ' ON DUPLICATE KEY UPDATE mobile = ?';
-
-        $stmt = $dbh->prepare($sql);
-        $mobile = preg_replace('/^\+/', '00', $params['mobile']);
-        $mobile = preg_replace('/[^0-9]/', '', $mobile);
-        if ($mobile == "") {
-            $mobile = NULL;
-        }
-        $stmt->execute(array($mobile, $params['username'], $mobile));
+        usersSetMobile($params['username'], $params['mobile']);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);

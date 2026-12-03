@@ -268,3 +268,38 @@ function configuredUsersCount() {
 function communityUsersLimit() {
     return 8;
 }
+
+function usersSyncRunning(): bool {
+    system('ps aux | grep -q [f]"wconsole userman.*syncall"', $out);
+    return $out === 0;
+}
+
+function usersMobiles(): array {
+    $dbh = FreePBX::Database();
+    $sql = 'SELECT rest_users.mobile, userman_users.username'.
+      ' FROM rest_users'.
+      ' JOIN userman_users ON userman_users.id = rest_users.user_id';
+    return $dbh->sql($sql, 'getAll', \PDO::FETCH_ASSOC);
+}
+
+function usersNormalizeMobile($mobile) {
+    $mobile = preg_replace('/^\+/', '00', $mobile);
+    $mobile = preg_replace('/[^0-9]/', '', $mobile);
+    if ($mobile == "") {
+        $mobile = NULL;
+    }
+    return $mobile;
+}
+
+function usersSetMobile($username, $mobile): void {
+    $dbh = FreePBX::Database();
+    $sql =  'INSERT INTO rest_users (user_id,mobile)'.
+            ' SELECT id, ?'.
+            ' FROM userman_users'.
+            ' WHERE username = ?'.
+            ' ON DUPLICATE KEY UPDATE mobile = ?';
+
+    $stmt = $dbh->prepare($sql);
+    $mobile = usersNormalizeMobile($mobile);
+    $stmt->execute(array($mobile, $username, $mobile));
+}

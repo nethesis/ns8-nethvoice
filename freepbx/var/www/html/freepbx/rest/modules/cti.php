@@ -29,6 +29,7 @@ include_once('lib/libDoorPhones.php');
 include_once('lib/libSecurity.php');
 include_once('lib/libParamUrls.php');
 include_once('lib/libCTIGroups.php');
+include_once('lib/libCTIProfiles.php');
 
 const CTI_DBCONN_TARGET_FIELDS = ['host', 'port', 'type'];
 const CTI_DBCONN_PASSWORD_REQUIRED = 'Enter the password to connect to a different server';
@@ -406,53 +407,18 @@ $app->post('/cti/profiles/{id}', function (Request $request, Response $response,
         $id = $route->getArgument('id');
         $profile = $request->getParsedBody();
 
-        $sharedLock = '/var/run/nethvoice/contextLock';
-        $timeoutSeconds = 5;
-
         if (!nethvoiceRequestIsSuperadmin($request)) {
-            $current = getCTIPermissionProfiles($id);
-            if (!is_array($current) || !isset($current['name'])) {
-                return jsonResponse($response, array('message' => 'CTI profile not found'), 404);
+            [$status, $message, $profile] = ctiProfileUpdateCheck($id, $profile);
+            if ($status !== null) {
+                return jsonResponse($response, array('message' => $message), $status);
             }
-            $name = isset($profile['name']) && is_string($profile['name']) ? trim($profile['name']) : $current['name'];
-            if ($name === '') {
-                return jsonResponse($response, array('message' => 'Profile name cannot be empty'), 422);
-            }
-            if ($name !== $current['name']) {
-                if ($current['name'] === 'Hotel' || $name === 'Hotel') {
-                    return jsonResponse($response, array('message' => 'Hotel profile name cannot be changed'), 422);
-                }
-                $dbh = FreePBX::Database();
-                $sth = $dbh->prepare('SELECT COUNT(*) FROM `rest_cti_profiles` WHERE `name` = ? AND `id` != ?');
-                $sth->execute(array($name, $id));
-                if ($sth->fetchColumn() > 0) {
-                    return jsonResponse($response, array('message' => 'A profile with this name already exists'), 409);
-                }
-            }
-            $profile['name'] = $name;
         }
 
-        if (!file_exists(dirname($sharedLock)) || !is_writable(dirname($sharedLock))) {
-            throw new Exception('Can\'t acquire lock');
+        $outcome = ctiProfileWithLock(fn() => postCTIProfile($profile,$id));
+        if ($outcome === null) {
+            return jsonResponse($response, array('message' => CTI_PROFILES_LOCKED), 423);
         }
-        $locked = array('message' => 'Another profile change is in progress, retry in a few seconds');
-        if (file_exists($sharedLock) && filemtime($sharedLock) > time()-$timeoutSeconds) {
-            return jsonResponse($response, $locked, 423);
-        }
-        if (file_exists($sharedLock)) {
-            @unlink($sharedLock);
-        }
-        $handle = @fopen($sharedLock, 'x');
-        if ($handle === false) {
-            return jsonResponse($response, $locked, 423);
-        }
-        fclose($handle);
-
-        try {
-            $res = postCTIProfile($profile,$id);
-        } finally {
-            @unlink($sharedLock);
-        }
+        $res = $outcome[0];
 
         if ($res) {
             system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
@@ -473,17 +439,10 @@ $app->post('/cti/profiles', function (Request $request, Response $response, $arg
     try {
         $profile = $request->getParsedBody();
         if (!nethvoiceRequestIsSuperadmin($request)) {
-            $name = isset($profile['name']) && is_string($profile['name']) ? trim($profile['name']) : '';
-            if ($name === '') {
-                return jsonResponse($response, array('message' => 'Profile name cannot be empty'), 422);
+            [$status, $message, $profile] = ctiProfileCreateCheck($profile);
+            if ($status !== null) {
+                return jsonResponse($response, array('message' => $message), $status);
             }
-            $dbh = FreePBX::Database();
-            $sth = $dbh->prepare('SELECT COUNT(*) FROM `rest_cti_profiles` WHERE `name` = ?');
-            $sth->execute(array($name));
-            if ($sth->fetchColumn() > 0) {
-                return jsonResponse($response, array('message' => 'A profile with this name already exists'), 409);
-            }
-            $profile['name'] = $name;
         }
         $id = postCTIProfile($profile);
         if ($id) {
@@ -563,11 +522,7 @@ Return: [{id:1, name: support}, {id:2, name:development}]
 */
 $app->get('/cti/groups', function (Request $request, Response $response, $args) {
     try {
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT id, name FROM `rest_cti_groups`';
-        $res = $dbh->sql($sql, 'getAll', \PDO::FETCH_ASSOC);
-
-        return jsonResponse($response, $res, 200);
+        return jsonResponse($response, ctiGroupsList(FreePBX::Database()), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -582,21 +537,7 @@ $app->get('/cti/groups/users/{id}', function (Request $request, Response $respon
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT rest_cti_groups.id, rest_cti_groups.name'.
-            ' FROM rest_cti_groups'.
-            ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
-            ' WHERE rest_cti_users_groups.user_id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-
-        $data = array();
-
-        while ($res = $sth->fetchObject()) {
-            $data[] = $res->id;
-        }
-
-        return jsonResponse($response, $data, 200);
+        return jsonResponse($response, ctiUserGroupIds(FreePBX::Database(), $id), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -611,24 +552,7 @@ $app->get('/cti/users/groups/{id}', function (Request $request, Response $respon
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.
-            ' FROM rest_cti_groups'.
-            ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
-            ' WHERE rest_cti_users_groups.user_id = ?';
-
-        $sql = 'SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.
-            ' FROM rest_cti_groups'.
-            ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
-            ' WHERE rest_cti_users_groups.group_id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-        $data = array();
-        while ($res = $sth->fetchObject()) {
-            $data[] = $res;
-        }
-
-        return jsonResponse($response, $data, 200);
+        return jsonResponse($response, ctiGroupMembers(FreePBX::Database(), $id), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -697,30 +621,10 @@ $app->delete('/cti/groups/{id}', function (Request $request, Response $response,
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $query = 'SELECT name FROM rest_cti_groups WHERE id = ?';
-        $sth = $dbh->prepare($query);
-        $sth->execute(array($id));
-        $group_name = $sth->fetchObject();
-        if ($group_name === false) {
-            return jsonResponse($response, array('message' => 'Group not found'), 404);
+        list($status, $body) = ctiDeleteGroup($dbh, $id, fn($name) => ctiDeleteGroupSharing($dbh, phonebookDatabase(), NethCTI::Database(), PHONEBOOK_SOURCES_DIR, $name));
+        if ($status !== 200) {
+            return jsonResponse($response, $body, $status);
         }
-
-        $sth = $dbh->prepare('SELECT COUNT(*) FROM rest_cti_groups WHERE id != ? AND LOWER(TRIM(name)) = LOWER(TRIM(?))');
-        $sth->execute(array($id, $group_name->name));
-        if ((int) $sth->fetchColumn() === 0) {
-            list($status, $body) = ctiDeleteGroupSharing($dbh, phonebookDatabase(), NethCTI::Database(), PHONEBOOK_SOURCES_DIR, (string) $group_name->name);
-            if ($status !== 200) {
-                return jsonResponse($response, $body, $status);
-            }
-        }
-
-        $sql = 'DELETE FROM `rest_cti_groups` WHERE `id` = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-
-        $sql = 'DELETE FROM `rest_cti_permissions` WHERE `name` = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array("grp_".trim(strtolower(preg_replace('/[^a-zA-Z0-9]/','',$group_name->name)))));
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         triggerMiddlewareProfilesReload();
 
@@ -740,18 +644,7 @@ $app->post('/cti/groups/users/{id}', function (Request $request, Response $respo
         $user_id = $route->getArgument('id');
         $data = $request->getParsedBody();
 
-        // Delete previous assignments
-        $dbh = FreePBX::Database();
-        $sql = 'DELETE FROM rest_cti_users_groups WHERE user_id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($user_id));
-
-        // Add groups for user
-        foreach ($data['groups'] as $group_id) {
-            $sql = 'INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)';
-            $sth = $dbh->prepare($sql);
-            $sth->execute(array($user_id, $group_id));
-        }
+        ctiSetUserGroups(FreePBX::Database(), $user_id, $data['groups']);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         triggerMiddlewareProfilesReload();
 

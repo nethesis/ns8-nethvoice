@@ -48,3 +48,4 @@ e2e/.auth/
 screenshots/
 
 .openapi-check/
+.openapi-check-v2/

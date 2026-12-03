@@ -1,7 +1,7 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, mockPermissions, test } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2Users } from '../fixtures/mockApi'
 import {
   ASSIGNED_MAC,
   DEFAULTS,
@@ -36,6 +36,26 @@ test.describe('physical phones: inventory', () => {
         (_, index) => `00-15-65-AB-CE-${String(index).padStart(2, '0')}`,
       )
       const longModel = 'yealink-T58W-Pro-with-camera-and-expansion-module-for-reception'
+      const users = macs.map((mac, index) => ({
+        id: String(index + 10),
+        username: `headquarters.reception.desk.operator.number.${index}`,
+        displayname: `Maria Alessandra Giovanna Bartholomew-Montgomery ${index}`,
+        default_extension: String(400 + index),
+        email: '',
+        profile: 3,
+        devices: [
+          {
+            id: index + 100,
+            type: 'physical',
+            extension: String(91400 + index),
+            mac: mac.replaceAll('-', ':'),
+            vendor: 'Yealink',
+            model: longModel,
+            line: 1,
+            srtp: 0,
+          },
+        ],
+      }))
       mockPhonesApi(mockApi, {
         phones: macs.map((mac) => ({
           mac,
@@ -44,28 +64,9 @@ test.describe('physical phones: inventory', () => {
           model_url: `${TANCREDI}/models/${longModel}`,
           phone_url: `${TANCREDI}/phones/${mac}`,
         })),
-      }).on('GET', `${REST}/users/:all`, {
-        json: macs.map((mac, index) => ({
-          id: String(index + 10),
-          username: `headquarters.reception.desk.operator.number.${index}`,
-          displayname: `Maria Alessandra Giovanna Bartholomew-Montgomery ${index}`,
-          default_extension: String(400 + index),
-          email: '',
-          profile: 3,
-          devices: [
-            {
-              id: index + 100,
-              type: 'physical',
-              extension: String(91400 + index),
-              mac: mac.replaceAll('-', ':'),
-              vendor: 'Yealink',
-              model: longModel,
-              line: 1,
-              srtp: 0,
-            },
-          ],
-        })),
       })
+        .on('GET', `${REST}/users/:all`, { json: users })
+        .on('GET', `${REST_V2}/users`, v2Users(users))
       await page.setViewportSize({ width, height: 900 })
       await page.goto('./phones/phones')
 

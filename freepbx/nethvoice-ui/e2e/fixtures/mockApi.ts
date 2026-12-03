@@ -25,6 +25,56 @@ export type RecordedCall = { method: string; path: string; body: unknown }
 
 const API_PREFIXES = ['/freepbx/rest', '/api', '/tancredi/api/v1']
 
+export const REST_V2 = '/freepbx/rest/v2'
+
+export const v2 = (data: unknown = null, status = 200, message = 'success'): MockResponse => ({
+  status,
+  json: { code: status, message, data },
+})
+
+export const v2Error = (
+  status: number,
+  type: string,
+  errors: { key: string; message: string }[] = [],
+  message = type.replace(/_/g, ' '),
+): MockResponse => ({
+  status,
+  json: { code: status, message, data: errors.length ? { type, errors } : { type } },
+})
+
+type LegacyUser = {
+  id: number | string
+  username: string
+  displayname?: string | null
+  default_extension?: string | null
+  email?: string | null
+  profile?: number | null
+  devices?: Record<string, unknown>[] | null
+}
+
+export const toV2User = (user: LegacyUser) => ({
+  id: Number(user.id),
+  username: user.username,
+  display_name: user.displayname ?? '',
+  main_extension:
+    !user.default_extension || user.default_extension === 'none' ? null : user.default_extension,
+  email: user.email ?? '',
+  profile_id: user.profile ?? null,
+  devices: (user.devices ?? []).map((device) => ({
+    id: Number(device.id),
+    type: String(device.type ?? ''),
+    extension: (device.extension as string | null | undefined) ?? null,
+    mac: (device.mac as string | null | undefined) ?? null,
+    vendor: (device.vendor as string | null | undefined) ?? null,
+    model: (device.model as string | null | undefined) ?? null,
+    line: device.line === undefined || device.line === null ? null : Number(device.line),
+    srtp: device.srtp === undefined || device.srtp === null ? null : Boolean(device.srtp),
+    registered: device.registered === true,
+  })),
+})
+
+export const v2Users = (users: LegacyUser[]): MockResponse => v2({ users: users.map(toV2User) })
+
 export const E2E_CREDENTIALS = { user: 'admin', hash: 'e2e-secret-key' }
 
 export const SIGN_IN_PATH = '/freepbx/rest/signin'
@@ -196,6 +246,11 @@ export const test = base.extend<Fixtures>({
       .on('GET', '/freepbx/rest/mainextensions/userlimits', {
         json: { configured: 0, limit: false, configurable: false },
       })
+      .on(
+        'GET',
+        `${REST_V2}/license/user-limits`,
+        v2({ configured: 0, limit: null, configurable: null }),
+      )
       .on('GET', '/freepbx/rest/dashboard/calls', (request) => {
         const today = { total: 0, answered: 0, missed: 0, invalid: 0, calls_by_hour: [] }
         const range = request.query.get('range')

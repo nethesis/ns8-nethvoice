@@ -1,10 +1,12 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { MockApi } from '../fixtures/mockApi'
+import { REST_V2, v2, v2Users, type MockApi, type MockResponse } from '../fixtures/mockApi'
 
 export const REST = '/freepbx/rest'
 export const TANCREDI = '/tancredi/api/v1'
+
+export { REST_V2 }
 
 export const PHONE_MAC = '00-15-65-AB-CD-01'
 export const FREE_PHONE_MAC = '0C-38-3E-00-00-02'
@@ -134,46 +136,57 @@ type UsersApiOptions = {
   accounts?: unknown
 }
 
+export const usersResponse = (users: unknown, status = 200): MockResponse =>
+  status === 200
+    ? v2Users(users as Parameters<typeof v2Users>[0])
+    : { status, json: { code: status, message: 'error', data: { type: 'internal_error' } } }
+
 export const mockUsersApi = (mockApi: MockApi, options: UsersApiOptions = {}) => {
   let syncRunning = false
 
   return mockApi
-    .on('GET', `${REST}/users/sync`, () => {
+    .on('GET', `${REST_V2}/users/sync/status`, () => {
       const running = syncRunning
       syncRunning = false
-      return { json: running }
+      return v2({ running })
     })
-    .on('POST', `${REST}/users/sync`, () => {
+    .on('POST', `${REST_V2}/users/sync`, () => {
       syncRunning = true
-      return { status: 200 }
+      return v2({ started: true }, 202)
     })
-    .on('GET', `${REST}/users/domain`, {
-      json: options.domain ?? { manageable: true, reason: null },
-    })
-    .on('GET', `${REST}/users/domain/accounts`, { json: options.accounts ?? ACCOUNTS })
+    .on('GET', `${REST_V2}/user-domain`, v2(options.domain ?? { manageable: true, reason: null }))
+    .on('GET', `${REST_V2}/user-domain/accounts`, v2({ accounts: options.accounts ?? ACCOUNTS }))
+    .on('GET', `${REST_V2}/users`, usersResponse(options.users ?? RAW_USERS, options.usersStatus))
     .on('GET', `${REST}/users/:all`, {
       status: options.usersStatus ?? 200,
       json: options.users ?? RAW_USERS,
     })
-    .on('GET', `${REST}/cti/groups`, { json: GROUPS })
-    .on('GET', `${REST}/cti/users/groups/:id`, (request) => ({
-      json: (GROUP_MEMBERS[request.path.split('/').pop() ?? ''] ?? []).map((userId) => ({
-        user_id: userId,
-        name: 'group',
-      })),
-    }))
-    .on('GET', `${REST}/cti/profiles`, { json: PROFILES })
-    .on('GET', `${REST}/voicemails`, { json: { '300': { name: 'Anna Miller' } } })
-    .on('GET', `${REST}/mobiles`, {
-      json: [
-        { username: 'a.miller', mobile: '3331234567' },
-        { username: 'c.davis', mobile: null },
-      ],
-    })
-    .on('GET', `${REST}/mainextensions/userlimits`, {
-      json: { configured: 2, limit: false, configurable: false },
-    })
-    .on('GET', `${REST}/mainextensions/orphans`, { json: options.orphans ?? [] })
+    .on('GET', `${REST_V2}/groups`, v2({ groups: GROUPS }))
+    .on('GET', `${REST_V2}/groups/:id/members`, (request) =>
+      v2({ user_ids: GROUP_MEMBERS[request.path.split('/').at(-2) ?? ''] ?? [] }),
+    )
+    .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
+    .on(
+      'GET',
+      `${REST_V2}/voicemails`,
+      v2({ voicemails: [{ extension: '300', name: 'Anna Miller', email: '' }] }),
+    )
+    .on(
+      'GET',
+      `${REST_V2}/users/mobiles`,
+      v2({
+        mobiles: [
+          { username: 'a.miller', mobile: '3331234567' },
+          { username: 'c.davis', mobile: null },
+        ],
+      }),
+    )
+    .on(
+      'GET',
+      `${REST_V2}/license/user-limits`,
+      v2({ configured: 2, limit: null, configurable: null }),
+    )
+    .on('GET', `${REST_V2}/main-extensions/orphans`, v2({ orphans: options.orphans ?? [] }))
     .on('GET', `${TANCREDI}/models`, { json: TANCREDI_MODELS })
 }
 
@@ -185,28 +198,58 @@ export const mockUserPhonesApi = (mockApi: MockApi) =>
 
 export const mockWrites = (mockApi: MockApi) =>
   mockApi
-    .on('POST', `${REST}/mainextensions`, { status: 201 })
-    .on('POST', `${REST}/mobiles`, { status: 200 })
-    .on('POST', `${REST}/voicemails`, { json: { status: true } })
-    .on('POST', `${REST}/cti/profiles/users/:id`, { json: { status: true } })
-    .on('POST', `${REST}/cti/groups/users/:id`, { status: 200 })
-    .on('POST', `${REST}/webrtc`, { json: { extension: '9x', mobile_extension: null } })
-    .on('DELETE', `${REST}/webrtc/:ext`, { status: 200 })
-    .on('POST', `${REST}/nethlink`, { json: { extension: '9x', mobile_extension: null } })
-    .on('DELETE', `${REST}/nethlink/:ext`, { status: 200 })
-    .on('POST', `${REST}/mobileapp`, { status: 201, json: { extension: '9x' } })
-    .on('DELETE', `${REST}/mobileapp/:ext`, { status: 204 })
-    .on('POST', `${REST}/bulk/:exts`, { json: { status: true } })
+    .on('PUT', `${REST_V2}/users/:username/main-extension`, (request) =>
+      v2({ extension: (request.body as { extension: string }).extension }),
+    )
+    .on('DELETE', `${REST_V2}/users/:username/main-extension`, v2())
+    .on('PUT', `${REST_V2}/users/:username/mobile`, (request) =>
+      v2({ mobile: (request.body as { mobile: string }).mobile || null }),
+    )
+    .on('PUT', `${REST_V2}/main-extensions/:extension/voicemail`, v2())
+    .on('DELETE', `${REST_V2}/main-extensions/:extension/voicemail`, v2())
+    .on('PUT', `${REST_V2}/users/:username/profile`, (request) => v2(request.body))
+    .on('PUT', `${REST_V2}/users/:username/groups`, (request) => v2(request.body))
+    .on('PUT', `${REST_V2}/main-extensions/:extension/devices/:type`, v2({ extension: '9x' }))
+    .on('DELETE', `${REST_V2}/main-extensions/:extension/devices/:type`, v2())
+    .on('PATCH', `${REST_V2}/main-extensions/bulk-settings`, v2())
 
 export const CSV_IMPORT_ID = '0123456789abcdef'
 
-export const csvImportMock = (mockApi: MockApi, finalStatus: { status: number; json: unknown }) => {
+export const csvImportStatus = (
+  state: 'running' | 'completed' | 'failed',
+  progress: number,
+  extra: { error?: string; problems?: unknown[] } = {},
+): MockResponse => v2({ id: CSV_IMPORT_ID, state, progress, error: null, problems: [], ...extra })
+
+export const csvImportMock = (mockApi: MockApi, finalStatus: MockResponse) => {
   let polls = 0
 
   return mockApi
-    .on('POST', `${REST}/csv/csvimport`, { status: 200, json: { id: CSV_IMPORT_ID } })
-    .on('GET', `${REST}/csv/csvimport`, () => {
+    .on('POST', `${REST_V2}/users/imports`, v2({ id: CSV_IMPORT_ID }, 202))
+    .on('GET', `${REST_V2}/users/imports/:id`, () => {
       polls += 1
-      return polls === 1 ? { json: { result: 50 } } : finalStatus
+      return polls === 1 ? csvImportStatus('running', 50) : finalStatus
     })
 }
+
+const MAIN_EXTENSION_PATH = /^\/freepbx\/rest\/v2\/users\/([^/]+)\/main-extension$/
+
+export const mainExtensionCalls = (mockApi: MockApi) =>
+  mockApi.calls.flatMap((call) => {
+    const match = call.path.match(MAIN_EXTENSION_PATH)
+
+    if (!match || !['PUT', 'DELETE'].includes(call.method)) {
+      return []
+    }
+    return [
+      {
+        username: decodeURIComponent(match[1] ?? ''),
+        extension: call.method === 'PUT' ? (call.body as { extension: string }).extension : '',
+      },
+    ]
+  })
+
+export const enabledDevices = (mockApi: MockApi, type: string) =>
+  mockApi
+    .callsTo('PUT', `${REST_V2}/main-extensions/:extension/devices/${type}`)
+    .map((call) => ({ extension: call.path.split('/').at(-3) ?? '' }))

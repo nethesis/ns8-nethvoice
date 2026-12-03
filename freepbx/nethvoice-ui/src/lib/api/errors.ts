@@ -113,6 +113,9 @@ export const getApiErrorDetail = (error: ApiError): string =>
     ? ''
     : getApiErrorMessage(error.body)
 
+export const isUnsupportedAccount = (status: number, body: unknown): boolean =>
+  status === 403 && getApiErrorMessage(body) === 'Forbidden: invalid user'
+
 export const isAuthenticationFailure = (status: number, body: unknown): boolean => {
   if (status === 401) {
     return true
@@ -120,5 +123,39 @@ export const isAuthenticationFailure = (status: number, body: unknown): boolean 
   return (
     status === 403 &&
     /^Forbidden: (no credentials|invalid user|wrong secret key)$/.test(getApiErrorMessage(body))
+  )
+}
+
+export type FieldErrors = Record<string, string>
+
+const readEnvelopeData = (body: unknown): Record<string, unknown> | null => {
+  if (!isRecord(body) || typeof body.code !== 'number' || !isRecord(body.data)) {
+    return null
+  }
+  return body.data
+}
+
+export const getApiErrorType = (error: unknown): string | null => {
+  if (!isApiError(error)) {
+    return null
+  }
+  const data = readEnvelopeData(error.body)
+  return typeof data?.type === 'string' ? data.type : null
+}
+
+export const getFieldErrors = (error: unknown): FieldErrors => {
+  if (!isApiError(error)) {
+    return {}
+  }
+  const errors = readEnvelopeData(error.body)?.errors
+  if (!Array.isArray(errors)) {
+    return {}
+  }
+  return Object.fromEntries(
+    errors.flatMap((item) =>
+      isRecord(item) && typeof item.key === 'string' && typeof item.message === 'string'
+        ? [[item.key, item.message]]
+        : [],
+    ),
   )
 }

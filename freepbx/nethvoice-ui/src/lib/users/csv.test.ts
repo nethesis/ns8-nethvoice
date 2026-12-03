@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import {
   CsvImportError,
@@ -16,14 +16,13 @@ import {
   encodeBase64,
   escapeSpreadsheetFormula,
   exceedsImportSizeLimit,
-  getCsvImportFailure,
   hasControlCharacters,
   ImportFileError,
   isCsvImportNotRunning,
   MAX_CSV_IMPORT_BASE64_LENGTH,
   needsFollowUps,
   parseCsv,
-  parseCsvImportProgress,
+  parseCsvImportStatus,
   parseImportFile,
   planImportFollowUps,
   postCsvImport,
@@ -603,16 +602,24 @@ describe('templates and export', () => {
   })
 })
 
+const envelope = (data: unknown, code = 200) => ({
+  data: { code, message: 'success', data },
+  response: new Response(),
+})
+
+const status = (state: string, progress: number, extra: Record<string, unknown> = {}) =>
+  envelope({ id: '0123456789abcdef', state, progress, error: null, problems: [], ...extra })
+
 describe('postCsvImport', () => {
   it('asks the server to parse the rows as RFC 4180, keeping backslashes', async () => {
     const post = vi
-      .spyOn(api, 'POST')
-      .mockResolvedValue({ data: { id: '0123456789abcdef' }, response: new Response() })
+      .spyOn(apiV2, 'POST')
+      .mockResolvedValue(envelope({ id: '0123456789abcdef' }, 202) as never)
     const csv = serializeCsv([['k.lee', 'Kevin Lee\\', '305', 'Secret,123\\']])
 
     expect(await postCsvImport(csv)).toBe('0123456789abcdef')
 
-    expect(post).toHaveBeenCalledWith('/csv/csvimport', {
+    expect(post).toHaveBeenCalledWith('/users/imports', {
       body: { file: encodeBase64(csv), rfc4180: true },
     })
     expect(csv).toBe('"k.lee","Kevin Lee\\","305","Secret,123\\"\r\n')
@@ -623,46 +630,54 @@ describe('postCsvImport', () => {
 describe('runCsvImport', () => {
   it('follows only the import it started', async () => {
     const post = vi
-      .spyOn(api, 'POST')
-      .mockResolvedValue({ data: { id: '0123456789abcdef' }, response: new Response() })
+      .spyOn(apiV2, 'POST')
+      .mockResolvedValue(envelope({ id: '0123456789abcdef' }, 202) as never)
     const get = vi
-      .spyOn(api, 'GET')
-      .mockResolvedValueOnce({ data: { result: 40 }, response: new Response() })
-      .mockResolvedValueOnce({ data: { result: 100 }, response: new Response() })
+      .spyOn(apiV2, 'GET')
+      .mockResolvedValueOnce(status('running', 40) as never)
+      .mockResolvedValueOnce(status('completed', 100) as never)
     const progress: number[] = []
 
     await runCsvImport('a.b,Anna\r\n', (value) => progress.push(value), 0)
 
     expect(get).toHaveBeenCalledTimes(2)
-    expect(get).toHaveBeenCalledWith('/csv/csvimport', {
-      params: { query: { id: '0123456789abcdef' } },
+    expect(get).toHaveBeenCalledWith('/users/imports/{id}', {
+      params: { path: { id: '0123456789abcdef' } },
     })
     expect(progress).toEqual([40, 100])
     post.mockRestore()
     get.mockRestore()
   })
 
-  it('keeps polling the latest import when the server gives no id', async () => {
-    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: '', response: new Response() })
+  it('waits for an import that is not visible yet', async () => {
+    const post = vi
+      .spyOn(apiV2, 'POST')
+      .mockResolvedValue(envelope({ id: '0123456789abcdef' }, 202) as never)
     const get = vi
-      .spyOn(api, 'GET')
-      .mockResolvedValue({ data: { result: 100 }, response: new Response() })
+      .spyOn(apiV2, 'GET')
+      .mockRejectedValueOnce(apiError(404, { code: 404, message: 'not found', data: null }))
+      .mockResolvedValueOnce(status('completed', 100) as never)
 
     await runCsvImport('a.b,Anna\r\n', () => undefined, 0)
 
-    expect(get).toHaveBeenCalledWith('/csv/csvimport', { params: { query: {} } })
+    expect(get).toHaveBeenCalledTimes(2)
     post.mockRestore()
     get.mockRestore()
   })
 
   it('tells that another import is running and that the file is too large', async () => {
-    const refusal = (status: number, body: unknown) =>
-      new ApiError({ status, method: 'POST', url: '/freepbx/rest/csv/csvimport', body })
+    const refusal = (code: number, type: string) =>
+      new ApiError({
+        status: code,
+        method: 'POST',
+        url: '/freepbx/rest/v2/users/imports',
+        body: { code, message: type, data: { type } },
+      })
     const post = vi
-      .spyOn(api, 'POST')
-      .mockRejectedValueOnce(refusal(409, { code: 'import_running', message: 'busy' }))
-      .mockRejectedValueOnce(refusal(413, { code: 'file_too_large', message: 'big' }))
-      .mockRejectedValueOnce(refusal(500, null))
+      .spyOn(apiV2, 'POST')
+      .mockRejectedValueOnce(refusal(409, 'import_running'))
+      .mockRejectedValueOnce(refusal(413, 'file_too_large'))
+      .mockRejectedValueOnce(apiError(500, null))
 
     await expect(runCsvImport('a.b,Anna\r\n', () => undefined, 0)).rejects.toMatchObject({
       name: 'CsvImportError',
@@ -678,17 +693,18 @@ describe('runCsvImport', () => {
 
   it('keeps the problems of a failed import', async () => {
     const post = vi
-      .spyOn(api, 'POST')
-      .mockResolvedValue({ data: { id: '0123456789abcdef' }, response: new Response() })
-    const get = vi.spyOn(api, 'GET').mockRejectedValue(
-      apiError(500, {
-        status: 'Error importing user a.b',
+      .spyOn(apiV2, 'POST')
+      .mockResolvedValue(envelope({ id: '0123456789abcdef' }, 202) as never)
+    const get = vi.spyOn(apiV2, 'GET').mockResolvedValue(
+      status('failed', 60, {
+        error: 'Error importing user a.b',
         problems: [{ code: 'protected_account', line: 1, username: 'a.b' }],
-      }),
+      }) as never,
     )
 
     await expect(runCsvImport('a.b,Anna\r\n', () => undefined, 0)).rejects.toMatchObject({
       code: 'import_failed',
+      message: 'Error importing user a.b',
       problems: [{ code: 'protected_account', line: 1, username: 'a.b' }],
     })
     post.mockRestore()
@@ -697,25 +713,33 @@ describe('runCsvImport', () => {
 })
 
 describe('import status', () => {
-  it('reads the progress', () => {
-    expect(parseCsvImportProgress({ result: 40 })).toBe(40)
-    expect(parseCsvImportProgress({ result: '100' })).toBe(100)
-    expect(parseCsvImportProgress({ result: null })).toBe(0)
-  })
-
-  it('tells a failed import from one that is not running', () => {
-    expect(getCsvImportFailure(apiError(500, { status: 'Error creating user x\n' }))).toEqual({
-      status: 'Error creating user x',
+  it('reads the state and the progress', () => {
+    expect(parseCsvImportStatus({ id: 'x', state: 'running', progress: 40 })).toEqual({
+      state: 'running',
+      progress: 40,
+      error: '',
       problems: [],
     })
+    expect(parseCsvImportStatus({ id: 'x', state: 'completed', progress: 60 }).progress).toBe(100)
     expect(
-      getCsvImportFailure(
-        apiError(500, { status: 'x', problems: [{ code: 'missing_name', line: 2 }] }),
-      ),
-    ).toEqual({ status: 'x', problems: [{ code: 'missing_name', line: 2 }] })
-    expect(getCsvImportFailure(apiError(500, null))).toBeNull()
-    expect(getCsvImportFailure(apiError(422, { status: 'No csv import active' }))).toBeNull()
-    expect(isCsvImportNotRunning(apiError(422, { status: 'No csv import active' }))).toBe(true)
+      parseCsvImportStatus({
+        id: 'x',
+        state: 'failed',
+        progress: 10,
+        error: 'Error creating user x\n',
+        problems: [{ code: 'missing_name', line: 2 }],
+      }),
+    ).toEqual({
+      state: 'failed',
+      progress: 10,
+      error: 'Error creating user x',
+      problems: [{ code: 'missing_name', line: 2 }],
+    })
+  })
+
+  it('tells an import that is not running', () => {
+    expect(isCsvImportNotRunning(apiError(404, null))).toBe(true)
+    expect(isCsvImportNotRunning(apiError(500, null))).toBe(false)
     expect(isCsvImportNotRunning(new Error('x'))).toBe(false)
   })
 

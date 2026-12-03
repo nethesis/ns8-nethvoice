@@ -31,8 +31,26 @@ function loadJson(string $file): array {
     return $data;
 }
 
-$spec = loadJson(__DIR__ . '/authz/routes.json');
-$scenarios = loadJson(__DIR__ . '/authz/scenarios.json');
+function loadFragments(array $base, string $directory, string $key): array {
+    $files = glob($directory . '/*.json') ?: [];
+    sort($files);
+    foreach ($files as $file) {
+        $fragment = loadJson($file);
+        check(array_keys($fragment) === [$key] || array_keys($fragment) === ['about', $key], basename($file) . ": a fragment holds only $key");
+        if (array_is_list($fragment[$key])) {
+            $base[$key] = array_merge($base[$key], $fragment[$key]);
+            continue;
+        }
+        foreach ($fragment[$key] as $name => $entry) {
+            check(!array_key_exists($name, $base[$key]), basename($file) . ": $name is declared twice");
+            $base[$key][$name] = $entry;
+        }
+    }
+    return $base;
+}
+
+$spec = loadFragments(loadJson(__DIR__ . '/authz/routes.json'), __DIR__ . '/authz/routes.d', 'routes');
+$scenarios = loadFragments(loadJson(__DIR__ . '/authz/scenarios.json'), __DIR__ . '/authz/scenarios.d', 'rest');
 $personas = $spec['personas'];
 
 class FreePBX {
@@ -128,6 +146,12 @@ function routeInventory(string $modules): array {
             $key = strtoupper($verb) . ' ' . stripslashes(substr($pattern[1], 1, -1));
             check(!isset($routes[$key]), "$key is registered twice");
             $routes[$key] = basename($module);
+        }
+    }
+    foreach (nethvoiceV2LoadRouteTables(dirname($modules) . '/api-v2/routes') as $section => $table) {
+        foreach (array_keys($table) as $key) {
+            check(!isset($routes[$key]), "$key is registered twice");
+            $routes[$key] = "api-v2/routes/$section.php";
         }
     }
     ksort($routes);

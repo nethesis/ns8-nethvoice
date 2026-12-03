@@ -127,4 +127,8 @@ foreach (glob("modules/*.php") as $filename)
     require($filename);
 }
 
+require('api-v2/bootstrap.php');
+nethvoiceV2Mount($app);
+$app->add(new NethvoiceV2EnvelopeMiddleware($app->getResponseFactory()));
+
 $app->run();

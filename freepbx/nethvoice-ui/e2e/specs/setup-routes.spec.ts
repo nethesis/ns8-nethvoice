@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockWizardState, test, type MockApi } from '../fixtures/mockApi'
+import { expect, mockWizardState, REST_V2, test, v2Users, type MockApi } from '../fixtures/mockApi'
 import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
 
 const TWT = { trunkid: 2, name: 'TWT-0212345678' }
@@ -51,7 +51,7 @@ const INBOUND_ROUTES = {
 const mockSummary = (mockApi: MockApi) =>
   mockApi
     .on('GET', '/freepbx/rest/settings/languages', { json: { it: { default: true } } })
-    .on('GET', '/freepbx/rest/users/all', { json: [] })
+    .on('GET', `${REST_V2}/users`, v2Users([]))
     .on('GET', '/freepbx/rest/trunks', { json: [] })
     .on('GET', '/freepbx/rest/devices/gateways/list/all', { json: [] })
 

@@ -417,4 +417,49 @@ foreach (['wildcard', 'star', 'legacy', 'ghost'] as $user) {
 }
 check(status($app, $factory, null, 'GET', '/me') === 403, '/me requires credentials');
 
+nethvoiceV2ResetRoutes();
+check(!nethvoiceIsAllowed(['superadmin'], 'GET', '/v2/users') && nethvoiceRouteAccess('GET', '/v2/users')['sections'] === [], 'an undeclared v2 route must be refused to everyone, the superadmin too');
+check(!nethvoiceApiKeyAllows('write', 'GET', '/v2/users'), 'an undeclared v2 route must refuse every API key');
+nethvoiceV2RegisterRoutes('probe', [
+    ['GET', '/probe', 'probeList', ['access' => 'lookup']],
+    ['POST', '/probe/search', 'probeSearch', ['access' => 'users', 'read_access' => true]],
+    ['GET', '/probe/secret', 'probeSecret', ['access' => 'users', 'write_access' => true]],
+    ['PUT', '/probe/{id}', 'probeUpdate', ['access' => ['users', 'phones']]],
+    ['DELETE', '/probe/{id}', 'probeDelete', ['access' => 'superadmin', 'session_only' => true]],
+]);
+check(nethvoiceIsAllowed(['trunks'], 'GET', '/v2/probe') && nethvoiceIsAllowed(['users'], 'HEAD', '/v2/probe', ['users']), 'a v2 lookup must stay open to every administrator');
+check(nethvoiceIsAllowed(['users'], 'POST', '/v2/probe/search', ['users']) && !nethvoiceIsAllowed(['phones'], 'POST', '/v2/probe/search'), 'a v2 read POST must stay open to read-only sections and closed to the others');
+check(!nethvoiceIsAllowed(['users'], 'GET', '/v2/probe/secret', ['users']) && nethvoiceIsAllowed(['users'], 'GET', '/v2/probe/secret'), 'a v2 GET that needs writing must refuse read-only sections');
+check(nethvoiceIsAllowed(['phones'], 'PUT', '/v2/probe/{id}') && !nethvoiceIsAllowed(['phones'], 'PUT', '/v2/probe/{id}', ['phones']) && !nethvoiceIsAllowed(['trunks'], 'PUT', '/v2/probe/{id}'), 'a v2 route of two sections must follow the section rules');
+check(!nethvoiceIsAllowed(['users'], 'DELETE', '/v2/probe/{id}') && nethvoiceIsAllowed(['superadmin'], 'DELETE', '/v2/probe/{id}'), 'a v2 superadmin route must be reserved');
+check(!nethvoiceApiKeyAllows('write', 'DELETE', '/v2/probe/{id}') && nethvoiceApiKeyAllows('read', 'POST', '/v2/probe/search') && !nethvoiceApiKeyAllows('read', 'PUT', '/v2/probe/{id}'), 'API keys must follow the v2 route options');
+check(!nethvoiceIsAllowed(['superadmin'], 'PATCH', '/v2/probe/{id}'), 'a method that is not declared must be refused');
+check(nethvoiceIsDomainOnlyPath('/freepbx/rest/v2/probe') && nethvoiceIsDomainOnlyPath('/v2') && !nethvoiceIsDomainOnlyPath('/v2probe'), 'every v2 path serves only the new UI');
+foreach ([
+    [['GET', '/probe', 'probeList', ['access' => 'lookup']], 'registered twice'],
+    [['GET', '/v2/other', 'h', ['access' => 'users']], 'invalid path'],
+    [['GET', '/other/', 'h', ['access' => 'users']], 'invalid path'],
+    [['HEAD', '/other', 'h', ['access' => 'users']], 'invalid method'],
+    [['GET', '/other', 'h', ['access' => 'settings']], 'invalid access'],
+    [['GET', '/other', 'h', ['access' => ['lookup', 'users']]], 'invalid access'],
+    [['GET', '/other', 'h', []], 'invalid access'],
+    [['GET', '/other', 'h', ['access' => 'users', 'color' => 1]], 'unknown options'],
+    [['GET', '/other', 'h', ['access' => 'users', 'read_access' => true]], 'read_access is only for POST'],
+    [['POST', '/other', 'h', ['access' => 'users', 'write_access' => true]], 'write_access is only for GET'],
+    [['GET', '/other', 'not a function', ['access' => 'users']], 'function name'],
+] as [$entry, $expected]) {
+    try {
+        nethvoiceV2RegisterRoutes('probe', [$entry]);
+        check(false, 'the v2 route ' . json_encode($entry) . ' must be refused');
+    } catch (InvalidArgumentException $e) {
+        check(str_contains($e->getMessage(), $expected), "unexpected refusal of " . json_encode($entry) . ': ' . $e->getMessage());
+    }
+}
+nethvoiceV2ResetRoutes();
+$tables = nethvoiceV2LoadRouteTables($rest . '/api-v2/routes');
+check(isset($tables['users']) && count(nethvoiceV2Routes()) === array_sum(array_map('count', $tables)), 'every v2 route table must load');
+foreach (nethvoiceV2Routes() as $key => $route) {
+    check(preg_match('/^nethvoiceV2[A-Z]\w+$/', $route['handler']) === 1, "$key: v2 handlers are named nethvoiceV2<Name>");
+}
+
 echo "PASS: REST section permissions, lookups, superadmin bypass and default deny\n";

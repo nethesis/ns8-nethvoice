@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { postUserProfile } from '@/lib/profiles/profiles'
 import { disableSoftwareDevice, enableSoftwareDevice, postVoicemail } from './userSettings'
 import {
@@ -30,7 +30,10 @@ vi.mock('./userSettings', () => ({
 
 vi.mock('@/lib/profiles/profiles', () => ({ postUserProfile: vi.fn() }))
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 const device = (id: number, type: UserDevice['type'], extension: string): UserDevice => ({
   id,
@@ -259,11 +262,10 @@ describe('bulk writes', () => {
     await assignProfileToUsers([miller, nobody], 3, (value) => progress.push(value))
 
     expect(progress).toEqual([50, 100])
-    expect(api.POST).toHaveBeenCalledWith('/bulk/{mainextensions}', {
-      params: { path: { mainextensions: '300' } },
-      body: { profile: 3 },
+    expect(apiV2.PATCH).toHaveBeenCalledWith('/main-extensions/bulk-settings', {
+      body: { extensions: ['300'], settings: { profile: 3 } },
     })
-    expect(postUserProfile).toHaveBeenCalledWith(nobody.id, 3)
+    expect(postUserProfile).toHaveBeenCalledWith(nobody.username, 3)
   })
 
   it('lists the users whose devices were updated before a failure', async () => {

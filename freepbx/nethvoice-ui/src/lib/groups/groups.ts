@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
-import { isApiError } from '@/lib/api/errors'
+import { getFieldErrors, isApiError } from '@/lib/api/errors'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import type { User } from '@/lib/users/users'
 
@@ -21,9 +21,7 @@ export const NumericIdSchema = v.pipe(
 
 const GroupsResponseSchema = v.array(v.object({ id: NumericIdSchema, name: v.string() }))
 
-const GroupMembersResponseSchema = v.array(v.object({ user_id: NumericIdSchema }))
-
-const UserGroupIdsResponseSchema = v.array(NumericIdSchema)
+const GroupMembersResponseSchema = v.object({ user_ids: v.array(NumericIdSchema) })
 
 export type Group = {
   id: number
@@ -48,10 +46,7 @@ export const parseGroups = (raw: unknown): Omit<Group, 'userIds'>[] =>
   v.parse(GroupsResponseSchema, raw)
 
 export const parseGroupUserIds = (raw: unknown): number[] =>
-  v.parse(GroupMembersResponseSchema, raw).map((member) => member.user_id)
-
-export const parseUserGroupIds = (raw: unknown): number[] =>
-  v.parse(UserGroupIdsResponseSchema, raw)
+  v.parse(GroupMembersResponseSchema, raw).user_ids
 
 export const buildGroupFormSchema = (otherGroupNames: string[]) =>
   v.object({
@@ -79,22 +74,41 @@ export const buildGroupFormSchema = (otherGroupNames: string[]) =>
   })
 
 const GROUP_NAME_SERVER_ISSUES: [RegExp, string][] = [
-  [/^Enter the group name$/, 'groups.name_required'],
-  [/^The group name must be at most \d+ characters$/, 'groups.name_too_long'],
-  [/^The group name cannot contain commas$/, 'groups.name_cannot_contain_commas'],
-  [/^The group name must contain a letter or a digit$/, 'groups.name_needs_letter_or_digit'],
-  [/^A group with this name already exists$/, 'groups.name_already_exists'],
-  [/^A group with a similar name already exists$/, 'groups.name_too_similar'],
+  [/^Enter the group name$/i, 'groups.name_required'],
+  [/^The group name must be at most \d+ characters$/i, 'groups.name_too_long'],
+  [/^The group name cannot contain commas$/i, 'groups.name_cannot_contain_commas'],
+  [/^The group name must contain a letter or a digit$/i, 'groups.name_needs_letter_or_digit'],
+  [/^A group with this name already exists$/i, 'groups.name_already_exists'],
+  [/^A group with a similar name already exists$/i, 'groups.name_too_similar'],
 ]
 
-const SHARING_TOO_LONG_REGEX = /^The sharing of .+ would be longer than \d+ characters$/
+const GROUP_NAME_FIELD_ISSUES: Record<string, string> = {
+  required: 'groups.name_required',
+  too_long: 'groups.name_too_long',
+  invalid_format: 'groups.name_cannot_contain_commas',
+  already_exists: 'groups.name_already_exists',
+  too_similar: 'groups.name_too_similar',
+}
+
+const SHARING_TOO_LONG_REGEX = /^The sharing of .+ would be longer than \d+ characters$/i
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const readSharingErrors = (body: Record<string, unknown>): unknown[] => {
+  if (Array.isArray(body.errors)) {
+    return body.errors
+  }
+  const details = isRecord(body.data) ? body.data.details : undefined
+  return Array.isArray(details) ? details : []
+}
 
 export const getGroupNameIssue = (error: unknown): string | null => {
-  if (!isApiError(error) || typeof error.body !== 'object' || error.body === null) {
+  if (!isApiError(error) || !isRecord(error.body)) {
     return null
   }
-  const body = error.body as { message?: unknown; errors?: unknown }
-  const errors = Array.isArray(body.errors) ? body.errors : []
+  const body = error.body
+  const errors = readSharingErrors(body)
 
   if (
     error.status === 409 &&
@@ -103,26 +117,28 @@ export const getGroupNameIssue = (error: unknown): string | null => {
   ) {
     return 'groups.name_makes_sharing_too_long'
   }
-  if (typeof body.message !== 'string') {
-    return null
+  const nameIssue = getFieldErrors(error).name
+  const texts = [nameIssue, typeof body.message === 'string' ? body.message : undefined]
+
+  for (const text of texts) {
+    if (text === undefined) {
+      continue
+    }
+    const issue =
+      GROUP_NAME_SERVER_ISSUES.find(([pattern]) => pattern.test(text))?.[1] ??
+      GROUP_NAME_FIELD_ISSUES[text]
+
+    if (issue) {
+      return issue
+    }
   }
-  const message = body.message
-  return GROUP_NAME_SERVER_ISSUES.find(([pattern]) => pattern.test(message))?.[1] ?? null
+  return null
 }
 
 export const diffGroupMembers = (current: number[], next: number[]): GroupMembersChange => ({
   added: next.filter((userId) => !current.includes(userId)),
   removed: current.filter((userId) => !next.includes(userId)),
 })
-
-export const withGroupMembership = (
-  userGroupIds: number[],
-  groupId: number,
-  member: boolean,
-): number[] => {
-  const others = userGroupIds.filter((id) => id !== groupId)
-  return member ? [...others, groupId] : others
-}
 
 export const getGroupUsernames = (group: Group, users: User[]): string[] => {
   const userIds = new Set(group.userIds)
@@ -143,16 +159,13 @@ export const filterGroups = (groups: Group[], users: User[], textFilter: string)
     ),
   )
 
-export const getGroupUserIds = async (groupId: number): Promise<number[]> => {
-  const { data } = await api.GET('/cti/users/groups/{id}', {
-    params: { path: { id: String(groupId) } },
-  })
-  return parseGroupUserIds(data)
-}
+export const getGroupUserIds = async (groupId: number): Promise<number[]> =>
+  parseGroupUserIds(
+    unwrap(await apiV2.GET('/groups/{id}/members', { params: { path: { id: groupId } } })),
+  )
 
 export const getGroups = async (): Promise<Group[]> => {
-  const { data } = await api.GET('/cti/groups')
-  const groups = parseGroups(data)
+  const groups = parseGroups(unwrap(await apiV2.GET('/groups')).groups)
   const members = await Promise.all(groups.map((group) => getGroupUserIds(group.id)))
 
   return groups
@@ -160,31 +173,22 @@ export const getGroups = async (): Promise<Group[]> => {
     .sort((a, b) => compareNatural(a.name, b.name))
 }
 
-export const getUserGroupIds = async (userId: number): Promise<number[]> => {
-  const { data } = await api.GET('/cti/groups/users/{id}', {
-    params: { path: { id: String(userId) } },
-  })
-  return parseUserGroupIds(data)
-}
-
-export const postUserGroups = async (userId: number, groupIds: number[]): Promise<void> => {
-  await api.POST('/cti/groups/users/{id}', {
-    params: { path: { id: String(userId) } },
-    body: { groups: groupIds },
+export const postUserGroups = async (username: string, groupIds: number[]): Promise<void> => {
+  await apiV2.PUT('/users/{username}/groups', {
+    params: { path: { username } },
+    body: { group_ids: groupIds },
   })
 }
 
-export const postGroup = async (name: string): Promise<number> => {
-  const { data } = await api.POST('/cti/groups', { body: { name } })
-  return v.parse(NumericIdSchema, data)
-}
+export const postGroup = async (name: string): Promise<number> =>
+  v.parse(NumericIdSchema, unwrap(await apiV2.POST('/groups', { body: { name } })).id)
 
 export const putGroupName = async (groupId: number, name: string): Promise<void> => {
-  await api.PUT('/cti/groups/{id}', { params: { path: { id: String(groupId) } }, body: { name } })
+  await apiV2.PUT('/groups/{id}', { params: { path: { id: groupId } }, body: { name } })
 }
 
 export const deleteGroup = async (groupId: number): Promise<void> => {
-  await api.DELETE('/cti/groups/{id}', { params: { path: { id: String(groupId) } } })
+  await apiV2.DELETE('/groups/{id}', { params: { path: { id: groupId } } })
 }
 
 export const saveGroupMembers = async (
@@ -194,10 +198,13 @@ export const saveGroupMembers = async (
 ): Promise<void> => {
   const { added, removed } = diffGroupMembers(currentUserIds, nextUserIds)
 
-  for (const userId of [...added, ...removed]) {
-    const userGroupIds = await getUserGroupIds(userId)
-    await postUserGroups(userId, withGroupMembership(userGroupIds, groupId, added.includes(userId)))
+  if (added.length === 0 && removed.length === 0) {
+    return
   }
+  await apiV2.PUT('/groups/{id}/members', {
+    params: { path: { id: groupId } },
+    body: { user_ids: nextUserIds },
+  })
 }
 
 export class GroupMembersError extends Error {

@@ -201,15 +201,14 @@ function csvImportStart($base64, array $options, callable $spawn, string $status
     });
 }
 
-function csvImportStatus($id, string $statusFile = CSV_IMPORT_STATUS, ?callable $alive = null, ?int $now = null): array
+function csvImportState($id, string $statusFile = CSV_IMPORT_STATUS, ?callable $alive = null, ?int $now = null): ?array
 {
     $alive = $alive ?? 'csvImportProcessAlive';
     $now = $now ?? time();
-    $notActive = [422, ['status' => CSV_IMPORT_NOT_ACTIVE]];
     if ($id !== null && (!is_string($id) || preg_match(CSV_IMPORT_ID_PATTERN, $id) !== 1)) {
-        return $notActive;
+        return null;
     }
-    return csvImportWithLock($statusFile, function () use ($id, $statusFile, $alive, $now, $notActive) {
+    return csvImportWithLock($statusFile, function () use ($id, $statusFile, $alive, $now) {
         $file = $statusFile;
         $status = csvImportReadStatus($file);
         if ($id !== null && ($status === null || ($status['id'] ?? null) !== $id)) {
@@ -217,27 +216,39 @@ function csvImportStatus($id, string $statusFile = CSV_IMPORT_STATUS, ?callable 
             $status = csvImportReadStatus($file);
         }
         if ($status === null) {
-            return $notActive;
+            return null;
         }
         if (!isset($status['exitcode']) && !csvImportRunning($status, $alive, $now)) {
             $status = csvImportStopped($status);
         }
         if (!isset($status['exitcode'])) {
-            return [200, ['result' => $status['progress'] ?? 0]];
+            return ['state' => 'running', 'progress' => $status['progress'] ?? 0];
         }
         @unlink($file);
         if ($file === $statusFile && $id === null && is_string($status['id'] ?? null) && preg_match(CSV_IMPORT_ID_PATTERN, $status['id']) === 1) {
             csvImportWriteStatus(csvImportArchivePath($statusFile, $status['id']), $status);
         }
         if ($status['exitcode'] != 0) {
-            $body = ['status' => (string) ($status['errors'] ?? '')];
-            if (is_array($status['problems'] ?? null)) {
-                $body['problems'] = $status['problems'];
-            }
-            return [500, $body];
+            return ['state' => 'failed', 'progress' => $status['progress'] ?? 0, 'errors' => (string) ($status['errors'] ?? ''), 'problems' => is_array($status['problems'] ?? null) ? $status['problems'] : null];
         }
-        return [200, ['result' => $status['progress'] ?? 100]];
+        return ['state' => 'completed', 'progress' => $status['progress'] ?? 100];
     });
+}
+
+function csvImportStatus($id, string $statusFile = CSV_IMPORT_STATUS, ?callable $alive = null, ?int $now = null): array
+{
+    $state = csvImportState($id, $statusFile, $alive, $now);
+    if ($state === null) {
+        return [422, ['status' => CSV_IMPORT_NOT_ACTIVE]];
+    }
+    if ($state['state'] === 'failed') {
+        $body = ['status' => $state['errors']];
+        if ($state['problems'] !== null) {
+            $body['problems'] = $state['problems'];
+        }
+        return [500, $body];
+    }
+    return [200, ['result' => $state['progress']]];
 }
 
 function csvImportArguments(array $arguments): array
@@ -265,4 +276,103 @@ function csvImportArguments(array $arguments): array
         @unlink($parsed['file']);
     }
     return $parsed;
+}
+
+function usersCsvExport(): string
+{
+    $csvarray = array();
+
+    $users = getAllUsers();
+
+    // Get mobiles
+    $dbh = FreePBX::Database();
+    $sql = 'SELECT rest_users.mobile, userman_users.username, userman_users.id'.
+      ' FROM rest_users'.
+      ' JOIN userman_users ON userman_users.id = rest_users.user_id'.
+      ' WHERE rest_users.mobile != \'\' AND rest_users.mobile IS NOT NULL';
+    $mobiles = $dbh->sql($sql, 'getAll', \PDO::FETCH_ASSOC);
+
+    // Voicemails
+    $tmp = FreePBX::Voicemail()->getVoicemail();
+    $voicemails = (isset($tmp['default']) && is_array($tmp['default'])) ? $tmp['default'] : array();
+
+    // CTI Groups
+    $sql = 'SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.
+        ' FROM rest_cti_groups'.
+        ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id';
+    $sth = $dbh->prepare($sql);
+    $sth->execute();
+    $res = $sth->fetchAll(PDO::FETCH_ASSOC);
+    $user_groups = array();
+    foreach ($res as $ug) {
+        if (!isset($user_groups[$ug['user_id']])) $user_groups[$ug['user_id']] = array();
+        $user_groups[$ug['user_id']][] = $ug['name'];
+    }
+
+    // CTI Profiles
+    $sql = 'SELECT id,name FROM rest_cti_profiles';
+    $sth = $dbh->prepare($sql);
+    $sth->execute();
+    $res = $sth->fetchAll(PDO::FETCH_ASSOC);
+    $profiles = array();
+    foreach ($res as $r) {
+        $profiles[$r['id']] = $r['name'];
+    }
+
+    foreach ($users as $u) {
+        if (!isset($u['username'])) continue;
+        $row = array();
+        $userid = $u['id'];
+        $row[] = $u['username'];
+        $row[] = $u['displayname'];
+        $row[] = $u['default_extension'];
+        $row[] = getPassword($u['username']);
+        // mobile cellphone
+        $mobile = NULL;
+        foreach ($mobiles as $m) {
+            if ((string) $m['id'] === (string) $u['id']) {
+                $mobile = $m['mobile'];
+                break;
+            }
+        }
+        $row[] = $mobile;
+        // voicemail
+        if (isset($voicemails[$u['default_extension']])) {
+            $row[] = 'TRUE';
+        } else {
+            $row[] = 'FALSE';
+        }
+        // WebRTC extension
+        $webrtc = 'FALSE';
+        if (isset($u['devices'])) {
+            foreach ($u['devices'] as $device) {
+                if ($device['type'] === 'webrtc') {
+                    $webrtc = 'TRUE';
+                }
+            }
+        }
+        $row[] = $webrtc;
+        // pipe separated CTI Groups
+        if (isset($user_groups[$u['id']])) {
+            $row[] = implode('|', $user_groups[$u['id']]);
+        } else {
+            $row[] = '';
+        }
+        // CTI Profile
+        if (isset($u['profile']) && !empty($u['profile'])) {
+            $row[] = $profiles[$u['profile']] ?? '';
+        } else {
+            $row[] = '';
+        }
+        $csvarray[] = $row;
+    }
+
+    $handle = fopen('php://temp', 'r+');
+    foreach ($csvarray as $row) {
+        fputcsv($handle, array_map('csvExportCell', $row), ',', '"', '', "\r\n");
+    }
+    rewind($handle);
+    $csvstring = stream_get_contents($handle);
+    fclose($handle);
+    return $csvstring;
 }

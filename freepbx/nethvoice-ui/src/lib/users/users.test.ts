@@ -1,60 +1,70 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { apiV2 } from '@/lib/api/v2'
 import {
   countConfiguredUsers,
   findDevice,
   findUserByExtension,
   findUserByUsername,
+  getUsers,
+  getUsersSyncRunning,
   getPhysicalPhones,
   getSoftwareDeviceTypes,
   hasMainExtension,
   parseUsers,
 } from './users'
 
-const RAW_USERS = [
-  {
-    id: '5',
-    username: 'a.miller',
-    displayname: 'Anna Miller',
-    default_extension: '300',
-    email: 'anna.miller@example.com',
-    password: 'not-kept',
-    profile: 3,
-    devices: [
-      {
-        id: 1,
-        type: 'webrtc',
-        extension: '300',
-        mac: null,
-        model: null,
-        line: null,
-        registered: true,
-      },
-      { id: 2, type: 'mobile', extension: '91300', mac: null, line: 1, registered: false },
-      {
-        id: 3,
-        type: 'physical',
-        extension: '92300',
-        mac: '00:11:22:33:44:55',
-        vendor: 'Acme',
-        model: 'acme-T1',
-        line: '1',
-        secret: 'not-kept',
-        registered: false,
-      },
-      { id: 4, type: 'gswave', extension: '93300' },
-    ],
-  },
-  {
-    id: 6,
-    username: 'c.davis',
-    displayname: '',
-    default_extension: 'none',
-    profile: null,
-  },
-]
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn(), POST: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
+
+const RAW_USERS = {
+  users: [
+    {
+      id: '5',
+      username: 'a.miller',
+      display_name: 'Anna Miller',
+      main_extension: '300',
+      email: 'anna.miller@example.com',
+      password: 'not-kept',
+      profile_id: 3,
+      devices: [
+        {
+          id: 1,
+          type: 'webrtc',
+          extension: '300',
+          mac: null,
+          model: null,
+          line: null,
+          registered: true,
+        },
+        { id: 2, type: 'mobile', extension: '91300', mac: null, line: 1, registered: false },
+        {
+          id: 3,
+          type: 'physical',
+          extension: '92300',
+          mac: '00:11:22:33:44:55',
+          vendor: 'Acme',
+          model: 'acme-T1',
+          line: '1',
+          secret: 'not-kept',
+          registered: false,
+        },
+        { id: 4, type: 'gswave', extension: '93300' },
+      ],
+    },
+    {
+      id: 6,
+      username: 'c.davis',
+      display_name: '',
+      main_extension: null,
+      profile_id: null,
+    },
+  ],
+}
 
 describe('parseUsers', () => {
   const users = parseUsers(RAW_USERS)
@@ -126,7 +136,8 @@ describe('parseUsers', () => {
 
   it('rejects a response that is not a list of users', () => {
     expect(() => parseUsers({ error: 'boom' })).toThrow()
-    expect(() => parseUsers([{ id: 'x', username: 'a' }])).toThrow()
+    expect(() => parseUsers({ users: [{ id: 'x', username: 'a' }] })).toThrow()
+    expect(() => parseUsers([])).toThrow()
   })
 })
 
@@ -151,5 +162,39 @@ describe('user helpers', () => {
     expect(findUserByUsername([anna], 'nobody')).toBeUndefined()
     expect(findUserByExtension([anna, christopher], '300')).toBe(anna)
     expect(findUserByExtension([anna, christopher], '')).toBeUndefined()
+  })
+})
+
+describe('users API', () => {
+  const envelope = (data: unknown) => ({ data: { code: 200, message: 'success', data } })
+
+  it('lists the users, only the configured ones when asked', async () => {
+    vi.mocked(apiV2.GET).mockResolvedValue(envelope(RAW_USERS) as never)
+
+    expect(await getUsers()).toHaveLength(2)
+    expect(apiV2.GET).toHaveBeenLastCalledWith('/users', { params: { query: {} } })
+    await getUsers('configured')
+    expect(apiV2.GET).toHaveBeenLastCalledWith('/users', {
+      params: { query: { configured: 'true' } },
+    })
+  })
+
+  it('starts the synchronization before listing the users in sync mode', async () => {
+    vi.mocked(apiV2.GET).mockResolvedValue(envelope(RAW_USERS) as never)
+    vi.mocked(apiV2.POST).mockResolvedValue(envelope({ started: true }) as never)
+
+    await getUsers('sync')
+
+    expect(apiV2.POST).toHaveBeenCalledWith('/users/sync')
+    expect(vi.mocked(apiV2.POST).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(apiV2.GET).mock.invocationCallOrder.at(-1) ?? 0,
+    )
+  })
+
+  it('reads whether the synchronization is running', async () => {
+    vi.mocked(apiV2.GET).mockResolvedValue(envelope({ running: true }) as never)
+
+    expect(await getUsersSyncRunning()).toBe(true)
+    expect(apiV2.GET).toHaveBeenLastCalledWith('/users/sync/status')
   })
 })

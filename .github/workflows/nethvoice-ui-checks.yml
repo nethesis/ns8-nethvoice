@@ -5,6 +5,9 @@ on:
     paths:
       - freepbx/nethvoice-ui/**
       - freepbx/var/www/html/freepbx/rest/openapi.yaml
+      - freepbx/var/www/html/freepbx/rest/api-v2/openapi.yaml
+      - freepbx/var/www/html/freepbx/rest/api-v2/openapi/**
+      - freepbx/var/www/html/freepbx/rest/api-v2/routes/**
       - .github/workflows/nethvoice-ui-checks.yml
   push:
     branches:

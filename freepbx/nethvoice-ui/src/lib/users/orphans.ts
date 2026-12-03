@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { api } from '@/lib/api/client'
+import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
 import { SOFTWARE_DEVICE_TYPES, type SoftwareDeviceType } from '@/lib/users/users'
 
@@ -65,16 +65,14 @@ export const parseOrphanExtensions = (raw: unknown): OrphanExtension[] =>
     }))
     .sort((a, b) => compareNatural(a.extension, b.extension))
 
-export const getOrphanExtensions = async (): Promise<OrphanExtension[]> => {
-  const { data } = await api.GET('/mainextensions/orphans')
-  return parseOrphanExtensions(data)
-}
+export const getOrphanExtensions = async (): Promise<OrphanExtension[]> =>
+  parseOrphanExtensions(
+    v.parse(v.object({ orphans: v.unknown() }), unwrap(await apiV2.GET('/main-extensions/orphans')))
+      .orphans,
+  )
 
 export const releaseOrphanExtensions = async (extensions: string[]): Promise<void> => {
-  await api.POST('/mainextensions/orphans/release', {
-    body: { extensions },
-    parseAs: 'text',
-  })
+  await apiV2.POST('/main-extensions/orphans/release', { body: { extensions } })
 }
 
 export const getOrphanSoftwareDevices = (orphan: OrphanExtension): SoftwareDeviceType[] =>

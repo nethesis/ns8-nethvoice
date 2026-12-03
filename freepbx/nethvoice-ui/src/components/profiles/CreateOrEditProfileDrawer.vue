@@ -108,6 +108,9 @@ const initialUserIds = computed(() =>
   editedProfile.value ? getProfileUsers(editedProfile.value.id, users).map((user) => user.id) : [],
 )
 
+const toUsernames = (userIds: number[]): string[] =>
+  userIds.flatMap((userId) => users.find((user) => user.id === userId)?.username ?? [])
+
 const selectedUserIds = computed(() => selectedUsers.value.map((option) => Number(option.id)))
 
 const removedUserIds = computed(() =>
@@ -173,10 +176,15 @@ const {
 } = useMutation({
   mutation: async ({ profileForm, userIds }: { profileForm: ProfileForm; userIds: number[] }) => {
     if (editedProfile.value) {
-      await updateProfile(editedProfile.value.id, profileForm, initialUserIds.value, userIds)
+      await updateProfile(
+        editedProfile.value.id,
+        profileForm,
+        toUsernames(initialUserIds.value),
+        toUsernames(userIds),
+      )
       return
     }
-    await createProfile(profileForm, userIds)
+    await createProfile(profileForm, toUsernames(userIds))
   },
   onError(error, { profileForm }) {
     if (error instanceof ProfileUsersError) {

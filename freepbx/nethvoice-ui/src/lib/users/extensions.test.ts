@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest'
-import { api } from '@/lib/api/client'
+import { apiV2 } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import {
   countConfiguredDrafts,
@@ -19,7 +19,10 @@ import {
 } from './extensions'
 import type { User } from './users'
 
-vi.mock('@/lib/api/client', () => ({ api: { POST: vi.fn(), GET: vi.fn() } }))
+vi.mock('@/lib/api/v2', () => ({
+  apiV2: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() },
+  unwrap: (result: { data: { data: unknown } }) => result.data.data,
+}))
 
 const user = (username: string, mainExtension: string): User => ({
   id: username.length,
@@ -147,11 +150,46 @@ describe('getExtensionErrorKind', () => {
           status: 403,
           method: 'POST',
           url: '/freepbx/rest/mainextensions',
-          body: { code: 'not_instance_user', message: 'Not a member' },
+          body: {
+            code: 403,
+            message: 'not a member',
+            data: { type: 'not_instance_user' },
+          },
         }),
       ),
     ).toBe('not_instance_user')
     expect(getExtensionErrorKind(apiError(404))).toBe('user_not_found')
+    expect(
+      getExtensionErrorKind(
+        new ApiError({
+          status: 422,
+          method: 'PUT',
+          url: '/v2/users/a/main-extension',
+          body: {
+            code: 422,
+            message: 'validation failed',
+            data: { type: 'validation_error', errors: [{ key: 'extension', message: 'in_use' }] },
+          },
+        }),
+      ),
+    ).toBe('in_use')
+    expect(
+      getExtensionErrorKind(
+        new ApiError({
+          status: 422,
+          method: 'PUT',
+          url: '/v2/users/a/main-extension',
+          body: {
+            code: 422,
+            message: 'validation failed',
+            data: {
+              type: 'validation_error',
+              errors: [{ key: 'extension', message: 'invalid_format' }],
+            },
+          },
+        }),
+      ),
+    ).toBe('unknown')
     expect(getExtensionErrorKind(apiError(500))).toBe('unknown')
     expect(getExtensionErrorKind(new Error('offline'))).toBe('unknown')
   })
@@ -171,16 +209,20 @@ describe('getReassignTargets', () => {
 
 describe('reassignMainExtension', () => {
   it('posts the new owner of the main extension and returns the key labels result', async () => {
-    vi.mocked(api.POST).mockResolvedValue({
-      data: { key_labels_updated: 3, key_labels_incomplete: false },
+    vi.mocked(apiV2.PUT).mockResolvedValue({
+      data: {
+        code: 200,
+        message: 'success',
+        data: { key_labels_updated: 3, key_labels_incomplete: false },
+      },
       response: new Response(),
-    })
+    } as never)
 
     await expect(reassignMainExtension('201', 'bob')).resolves.toEqual({
       keyLabelsUpdated: 3,
       keyLabelsIncomplete: false,
     })
-    expect(api.POST).toHaveBeenCalledWith('/mainextensions/{extension}/reassign', {
+    expect(apiV2.PUT).toHaveBeenCalledWith('/main-extensions/{extension}/owner', {
       params: { path: { extension: '201' } },
       body: { username: 'bob' },
     })

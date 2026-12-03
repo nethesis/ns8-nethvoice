@@ -2,7 +2,15 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, test, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  v2,
+  v2Users,
+  type MockApi,
+} from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { PBX_USERS } from './groups-data'
 import { PROFILES, rawProfile } from './profiles-data'
@@ -12,17 +20,29 @@ const USERS = PBX_USERS.map((user) => ({
   profile: { '2': 3, '3': 4, '4': 1 }[user.id] ?? null,
 }))
 
+const PROFILES_PATH = `${REST_V2}/profiles`
+
+const PROFILE_PATH = `${REST_V2}/profiles/:id`
+
+const USER_PROFILE_PATH = `${REST_V2}/users/:username/profile`
+
 const mockProfiles = (
   mockApi: MockApi,
   profiles: unknown[] = PROFILES,
   limit: number | false = false,
 ) =>
   mockApi
-    .on('GET', '/freepbx/rest/users/:all', { json: USERS })
-    .on('GET', '/freepbx/rest/cti/profiles', { json: profiles })
-    .on('GET', '/freepbx/rest/mainextensions/userlimits', {
-      json: { configured: 3, limit, configurable: limit === false ? false : 5 },
-    })
+    .on('GET', `${REST_V2}/users`, v2Users(USERS))
+    .on('GET', PROFILES_PATH, v2({ profiles }))
+    .on(
+      'GET',
+      `${REST_V2}/license/user-limits`,
+      v2({
+        configured: 3,
+        limit: limit === false ? null : limit,
+        configurable: limit === false ? null : 5,
+      }),
+    )
 
 const card = (page: Page, id: number) => page.locator(`[data-profile="${id}"]`)
 
@@ -117,8 +137,8 @@ test.describe('profiles', () => {
   test('shows a load error and retries', async ({ page, mockApi }) => {
     let fail = true
 
-    mockProfiles(mockApi).on('GET', '/freepbx/rest/cti/profiles', () =>
-      fail ? { status: 500 } : { json: PROFILES },
+    mockProfiles(mockApi).on('GET', PROFILES_PATH, () =>
+      fail ? { status: 500 } : v2({ profiles: PROFILES }),
     )
     await page.goto('./users/profiles')
 
@@ -131,8 +151,8 @@ test.describe('profiles', () => {
   test('keeps the profiles on screen when a refresh fails', async ({ page, mockApi }) => {
     let fail = false
 
-    mockProfiles(mockApi).on('GET', '/freepbx/rest/cti/profiles', () =>
-      fail ? { status: 500 } : { json: PROFILES },
+    mockProfiles(mockApi).on('GET', PROFILES_PATH, () =>
+      fail ? { status: 500 } : v2({ profiles: PROFILES }),
     )
     await page.goto('./users/profiles')
     await expect(page.locator('[data-profile]')).toHaveCount(4)
@@ -151,9 +171,9 @@ test.describe('profiles', () => {
     const released = new Promise<void>((resolve) => {
       release = resolve
     })
-    mockProfiles(mockApi).on('GET', '/freepbx/rest/cti/profiles', async () => {
+    mockProfiles(mockApi).on('GET', PROFILES_PATH, async () => {
       await released
-      return { json: PROFILES }
+      return v2({ profiles: PROFILES })
     })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('./users/profiles')
@@ -171,8 +191,8 @@ test.describe('profiles', () => {
 
   test('creates a profile from an existing one', async ({ page, mockApi }) => {
     mockProfiles(mockApi)
-      .on('POST', '/freepbx/rest/cti/profiles', { json: { id: '5' } })
-      .on('POST', '/freepbx/rest/cti/profiles/users/:id', { json: { status: true } })
+      .on('POST', PROFILES_PATH, v2({ id: 5 }, 201))
+      .on('PUT', USER_PROFILE_PATH, (request) => v2(request.body))
     await page.goto('./users/profiles')
 
     await page.getByRole('button', { name: 'Create profile' }).click()
@@ -186,7 +206,7 @@ test.describe('profiles', () => {
     await page.getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(drawerHeading(page, 'Create profile')).toBeHidden()
-    const [created] = mockApi.callsTo('POST', '/freepbx/rest/cti/profiles')
+    const [created] = mockApi.callsTo('POST', PROFILES_PATH)
     const expected = rawProfile(2, 'Standard')
     expected.macro_permissions.settings.permissions[1].value = true
 
@@ -200,15 +220,15 @@ test.describe('profiles', () => {
       ),
       outbound_routes_permissions: expected.outbound_routes_permissions,
     })
-    expect(
-      mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/users/:id').map((c) => [c.path, c.body]),
-    ).toEqual([['/freepbx/rest/cti/profiles/users/3', { profile_id: 5 }]])
+    expect(mockApi.callsTo('PUT', USER_PROFILE_PATH).map((c) => [c.path, c.body])).toEqual([
+      [`${REST_V2}/users/b.smith/profile`, { profile_id: 5 }],
+    ])
   })
 
   test('assigns every user to a new profile with Select all', async ({ page, mockApi }) => {
     mockProfiles(mockApi)
-      .on('POST', '/freepbx/rest/cti/profiles', { json: { id: '5' } })
-      .on('POST', '/freepbx/rest/cti/profiles/users/:id', { json: { status: true } })
+      .on('POST', PROFILES_PATH, v2({ id: 5 }, 201))
+      .on('PUT', USER_PROFILE_PATH, (request) => v2(request.body))
     await page.goto('./users/profiles')
 
     await page.getByRole('button', { name: 'Create profile' }).click()
@@ -224,13 +244,13 @@ test.describe('profiles', () => {
     await expect(drawerHeading(page, 'Create profile')).toBeHidden()
     expect(
       mockApi
-        .callsTo('POST', '/freepbx/rest/cti/profiles/users/:id')
+        .callsTo('PUT', USER_PROFILE_PATH)
         .map((c) => [c.path, c.body])
         .sort(),
     ).toEqual([
-      ['/freepbx/rest/cti/profiles/users/2', { profile_id: 5 }],
-      ['/freepbx/rest/cti/profiles/users/3', { profile_id: 5 }],
-      ['/freepbx/rest/cti/profiles/users/4', { profile_id: 5 }],
+      [`${REST_V2}/users/a.miller/profile`, { profile_id: 5 }],
+      [`${REST_V2}/users/b.smith/profile`, { profile_id: 5 }],
+      [`${REST_V2}/users/c.rossi/profile`, { profile_id: 5 }],
     ])
   })
 
@@ -239,8 +259,8 @@ test.describe('profiles', () => {
     mockApi,
   }) => {
     mockProfiles(mockApi)
-      .on('POST', '/freepbx/rest/cti/profiles', { json: { id: '5' } })
-      .on('POST', '/freepbx/rest/cti/profiles/users/:id', { status: 500, json: { error: 'boom' } })
+      .on('POST', PROFILES_PATH, v2({ id: 5 }, 201))
+      .on('PUT', USER_PROFILE_PATH, { status: 500, json: { error: 'boom' } })
     await page.goto('./users/profiles')
 
     await card(page, 1).getByRole('button', { name: 'Duplicate Base' }).click()
@@ -254,7 +274,7 @@ test.describe('profiles', () => {
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('Cannot assign the profile to the users')).toBeVisible()
     await expect(toasts.getByText(/Profile Marketing has been created, but/)).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles')).toHaveLength(1)
+    expect(mockApi.callsTo('POST', PROFILES_PATH)).toHaveLength(1)
   })
 
   test('validates the name of a new profile', async ({ page, mockApi }) => {
@@ -269,13 +289,13 @@ test.describe('profiles', () => {
     await page.getByRole('textbox', { name: 'Name' }).fill(' ')
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(page.getByText('Enter a name for the profile')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles')).toHaveLength(0)
+    expect(mockApi.callsTo('POST', PROFILES_PATH)).toHaveLength(0)
   })
 
   test('edits permissions and moves removed users to Base', async ({ page, mockApi }) => {
     mockProfiles(mockApi)
-      .on('POST', '/freepbx/rest/cti/profiles/:id', { json: { status: true } })
-      .on('POST', '/freepbx/rest/cti/profiles/users/:id', { json: { status: true } })
+      .on('PUT', PROFILE_PATH, v2())
+      .on('PUT', USER_PROFILE_PATH, (request) => v2(request.body))
     await page.goto('./users/profiles')
 
     await card(page, 3).getByRole('button', { name: 'Edit Advanced' }).click()
@@ -290,10 +310,9 @@ test.describe('profiles', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawerHeading(page, 'Edit Advanced profile')).toBeHidden()
-    const [update] = mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')
-    expect(update.path).toBe('/freepbx/rest/cti/profiles/3')
+    const [update] = mockApi.callsTo('PUT', PROFILE_PATH)
+    expect(update.path).toBe(`${REST_V2}/profiles/3`)
     expect(update.body).toMatchObject({
-      id: 3,
       macro_permissions: {
         settings: {
           value: true,
@@ -309,15 +328,17 @@ test.describe('profiles', () => {
         { route_id: 2, name: 'cellphone_it', permission: false },
       ],
     })
-    expect(
-      mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/users/:id').map((c) => [c.path, c.body]),
-    ).toEqual([['/freepbx/rest/cti/profiles/users/2', { profile_id: 1 }]])
+    expect(mockApi.callsTo('PUT', USER_PROFILE_PATH).map((c) => [c.path, c.body])).toEqual([
+      [`${REST_V2}/users/a.miller/profile`, { profile_id: 1 }],
+    ])
   })
 
   test('renames a custom profile and maps the backend errors', async ({ page, mockApi }) => {
     let status = 409
-    mockProfiles(mockApi).on('POST', '/freepbx/rest/cti/profiles/:id', () =>
-      status === 200 ? { json: { status: true } } : { status, json: { message: 'error' } },
+    mockProfiles(mockApi).on('PUT', PROFILE_PATH, () =>
+      status === 200
+        ? v2()
+        : { status, json: { code: status, message: 'error', data: { type: 'conflict' } } },
     )
     await page.goto('./users/profiles')
 
@@ -331,7 +352,7 @@ test.describe('profiles', () => {
     await name.fill('standard')
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('A profile with this name already exists')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', PROFILE_PATH)).toHaveLength(0)
 
     await name.fill('Hotel')
     await page.getByRole('button', { name: 'Save' }).click()
@@ -347,8 +368,9 @@ test.describe('profiles', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawerHeading(page, 'Edit Sales team')).toBeHidden()
-    const updates = mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')
-    expect(updates.at(-1)?.body).toMatchObject({ id: 4, name: 'Sales' })
+    const updates = mockApi.callsTo('PUT', PROFILE_PATH)
+    expect(updates.at(-1)?.path).toBe(`${REST_V2}/profiles/4`)
+    expect(updates.at(-1)?.body).toMatchObject({ name: 'Sales' })
   })
 
   test('asks before discarding the changes', async ({ page, mockApi }) => {
@@ -403,7 +425,7 @@ test.describe('profiles', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Every user needs a profile')).toBeVisible()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', PROFILE_PATH)).toHaveLength(0)
   })
 
   test('keeps every user of the Base profile after Deselect all', async ({ page, mockApi }) => {
@@ -418,11 +440,11 @@ test.describe('profiles', () => {
 
     await expect(page.getByText('Every user needs a profile')).toBeVisible()
     await expect(page.getByRole('combobox', { name: 'Assign users' })).toBeFocused()
-    expect(mockApi.callsTo('POST', '/freepbx/rest/cti/profiles/:id')).toHaveLength(0)
+    expect(mockApi.callsTo('PUT', PROFILE_PATH)).toHaveLength(0)
   })
 
   test('shows the error of a failed save inside the drawer', async ({ page, mockApi }) => {
-    mockProfiles(mockApi).on('POST', '/freepbx/rest/cti/profiles/:id', { status: 500 })
+    mockProfiles(mockApi).on('PUT', PROFILE_PATH, { status: 500 })
     await page.goto('./users/profiles')
 
     await card(page, 2).getByRole('button', { name: 'Edit Standard' }).click()
@@ -434,8 +456,8 @@ test.describe('profiles', () => {
 
   test('deletes a profile and moves its users to Base', async ({ page, mockApi }) => {
     mockProfiles(mockApi)
-      .on('POST', '/freepbx/rest/cti/profiles/users/:id', { json: { status: true } })
-      .on('DELETE', '/freepbx/rest/cti/profiles/:id', { json: { status: true } })
+      .on('PUT', USER_PROFILE_PATH, (request) => v2(request.body))
+      .on('DELETE', PROFILE_PATH, v2())
     await page.goto('./users/profiles')
 
     await card(page, 4).getByRole('button', { name: 'Sales team actions' }).click()
@@ -450,8 +472,8 @@ test.describe('profiles', () => {
     expect(
       mockApi.calls.filter((call) => call.method !== 'GET').map((c) => [c.method, c.path, c.body]),
     ).toEqual([
-      ['POST', '/freepbx/rest/cti/profiles/users/3', { profile_id: 1 }],
-      ['DELETE', '/freepbx/rest/cti/profiles/4', null],
+      ['PUT', `${REST_V2}/users/b.smith/profile`, { profile_id: 1 }],
+      ['DELETE', `${REST_V2}/profiles/4`, null],
     ])
   })
 })

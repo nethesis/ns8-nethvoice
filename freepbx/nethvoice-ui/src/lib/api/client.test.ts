@@ -110,6 +110,41 @@ describe('api client', () => {
     expect(onPermissionDenied).not.toHaveBeenCalled()
   })
 
+  it('should report an account that only the previous interface accepts', async () => {
+    const onUnsupportedAccount = vi.fn()
+    configureApiClient({
+      getCredentials: () => ({ user: 'admin', hash: 'secret-key' }),
+      onAuthenticationFailure,
+      onUnsupportedAccount,
+      onPermissionDenied,
+    })
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ error: 'Forbidden: invalid user' }, 403),
+    )
+
+    await expect(api.GET('/me')).rejects.toMatchObject({ status: 403 })
+    expect(onUnsupportedAccount).toHaveBeenCalledOnce()
+    expect(onAuthenticationFailure).not.toHaveBeenCalled()
+
+    await expect(api.GET('/configuration/wizard')).rejects.toMatchObject({ status: 403 })
+    expect(onUnsupportedAccount).toHaveBeenCalledOnce()
+    expect(onAuthenticationFailure).toHaveBeenCalledOnce()
+
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ error: 'Forbidden: wrong secret key' }, 403),
+    )
+    await expect(api.GET('/me')).rejects.toMatchObject({ status: 403 })
+    expect(onUnsupportedAccount).toHaveBeenCalledOnce()
+    expect(onAuthenticationFailure).toHaveBeenCalledTimes(2)
+  })
+
+  it('should end the session on an unknown account when nobody checks the previous interface', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'Forbidden: invalid user' }, 403))
+
+    await expect(api.GET('/me')).rejects.toMatchObject({ status: 403 })
+    expect(onAuthenticationFailure).toHaveBeenCalledOnce()
+  })
+
   it('should not end the session on a failed login', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }))
 
