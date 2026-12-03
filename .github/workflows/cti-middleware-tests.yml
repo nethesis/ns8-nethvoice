@@ -23,7 +23,7 @@ jobs:
         working-directory: nethcti-middleware
     services:
       mariadb:
-        image: mariadb:10.11.19
+        image: mariadb:10.11.20
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: nethcti3

@@ -19,16 +19,16 @@
     "@fortawesome/free-solid-svg-icons": "7.3.1",
     "@fortawesome/vue-fontawesome": "3.3.3",
     "@nethesis/vue-components": "^3.15.0",
-    "@tanstack/vue-query": "5.104.2",
+    "@tanstack/vue-query": "5.104.5",
     "axios": "1.20.0",
     "pinia": "4.0.3",
-    "vue": "3.5.44",
-    "vue-i18n": "11.4.14",
+    "vue": "3.5.46",
+    "vue-i18n": "11.4.24",
     "vue-router": "5.4.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
-    "@tailwindcss/vite": "4.3.3",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.11",
     "@vitejs/plugin-vue": "6.0.11",
     "@vue/test-utils": "2.5.1",
@@ -36,12 +36,12 @@
     "eslint-plugin-vue": "10.11.1",
     "jsdom": "26.1.0",
     "prettier": "3.9.10",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "typescript-eslint": "8.71.2",
-    "vite": "8.3.4",
-    "vitest": "5.0.4",
-    "vue-tsc": "3.3.13"
+    "vite": "8.3.8",
+    "vitest": "5.0.5",
+    "vue-tsc": "3.3.14"
   },
   "engines": {
     "node": ">=22.12.0"
