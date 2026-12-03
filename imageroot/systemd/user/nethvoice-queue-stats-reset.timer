@@ -4,8 +4,8 @@ Description=Run scheduled NethVoice queue statistics resets every minute
 [Timer]
 OnCalendar=*-*-* *:*:00
 # Run at a fixed second of the minute that differs between instances and
-# timers. The job resets the queues scheduled in the minute it reads after
-# the FreePBX bootstrap: keep the delay well inside the minute
+# timers. The job resets the queues scheduled in the minute it starts in:
+# keep the delay inside the minute
 RandomizedDelaySec=45
 FixedRandomDelay=true
 AccuracySec=1s

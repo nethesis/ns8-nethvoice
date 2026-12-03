@@ -246,6 +246,68 @@ $tests['processor reports reset failures'] = static function () use ($rome): voi
     queue_stats_test_assert(count($errors) === 1, 'processor did not report the reset error');
 };
 
+$tests['slow start resets the queues of its own minute'] = static function () use ($rome): void {
+    $queues = [
+        queue_stats_test_schedule(['id' => '601', 'cron_minute' => '0', 'cron_hour' => '12']),
+        queue_stats_test_schedule(['id' => '602', 'cron_minute' => '1', 'cron_hour' => '12']),
+    ];
+    $resets = [];
+
+    // Both runs start at second 45: the first one reads the clock 16 s later,
+    // in the next minute, the second one 1 s later
+    foreach (['2026-08-07 12:00:45' => 16, '2026-08-07 12:01:45' => 1] as $fired => $delay) {
+        $trigger = new DateTimeImmutable($fired, $rome);
+        $late = $trigger->modify("+$delay seconds");
+        queue_stats_process_schedules(
+            $queues,
+            queue_stats_run_time((string) $trigger->getTimestamp(), $late),
+            static function (string $queueId) use (&$resets): void {
+                $resets[] = $queueId;
+            },
+            static function (): void {
+            },
+            static function (): void {
+            },
+            static function (): void {
+            }
+        );
+    }
+
+    queue_stats_test_assert($resets === ['601', '602'], 'queues were not reset once each: ' . implode(',', $resets));
+};
+
+$tests['run time falls back to the current time'] = static function () use ($rome): void {
+    $now = new DateTimeImmutable('2026-08-07 12:01:01', $rome);
+    foreach ([false, '', 'abc', '0', '-5', (string) ($now->getTimestamp() + 60)] as $value) {
+        queue_stats_test_assert(
+            queue_stats_run_time($value, $now) == $now,
+            'invalid run time ' . var_export($value, true) . ' was used'
+        );
+    }
+    queue_stats_test_assert(
+        queue_stats_run_time((string) ($now->getTimestamp() - 16), $now)->format('H:i:s') === '12:00:45',
+        'run time is not in the NethVoice timezone'
+    );
+};
+
+$tests['each minute is processed once'] = static function () use ($rome): void {
+    $file = tempnam(sys_get_temp_dir(), 'queue-stats-test');
+    try {
+        $minute = new DateTimeImmutable('2026-08-07 12:00:45', $rome);
+        queue_stats_test_assert(queue_stats_claim_minute($file, $minute), 'first run of the minute was skipped');
+        queue_stats_test_assert(
+            !queue_stats_claim_minute($file, $minute->modify('+10 seconds')),
+            'second run of the same minute was not skipped'
+        );
+        queue_stats_test_assert(
+            queue_stats_claim_minute($file, $minute->modify('+20 seconds')),
+            'run of the next minute was skipped'
+        );
+    } finally {
+        unlink($file);
+    }
+};
+
 $tests['AMI reset command and event'] = static function (): void {
     $astman = new QueueStatsTestAstman();
     queue_stats_reset_queue($astman, '608');

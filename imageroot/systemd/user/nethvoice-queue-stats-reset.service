@@ -6,7 +6,9 @@ After=freepbx.service
 Type=oneshot
 EnvironmentFile=%E/state/environment
 ExecCondition=/usr/bin/systemctl --user --quiet is-active freepbx.service
-ExecStart=/usr/bin/podman exec --user asterisk --env TIMEZONE=${TIMEZONE} freepbx /var/lib/asterisk/bin/queue_reset_stats_scheduler.php
+# Take the time of the run before the slow FreePBX start: the scheduler
+# resets the queues scheduled in that minute
+ExecStart=/bin/sh -c 'exec /usr/bin/podman exec --user asterisk --env TIMEZONE=${TIMEZONE} --env QUEUE_STATS_RUN_TIME=$$(date +%%s) freepbx /var/lib/asterisk/bin/queue_reset_stats_scheduler.php'
 SyslogIdentifier=%u/%N
 StandardOutput=null
 StandardError=null
