@@ -1,5 +1,5 @@
 # Standalone voice runner; never starts main.py or transcription dependencies.
-FROM docker.io/library/python:3.12.13-slim
+FROM docker.io/library/python:3.12.16-slim
 WORKDIR /app
 COPY requirements-agent.in requirements-agent.lock requirements-agent.hashes.txt /tmp/agent-lock/
 COPY tools/verify-agent-lock.py /tmp/agent-lock/tools/
