@@ -16,19 +16,20 @@ def pins(path):
     for raw in path.read_text().splitlines():
         line, _, comment = raw.partition("#")
         line = line.rstrip().removesuffix("\\").strip()
-        if current and re.search(rf"(^|\s)-r {re.escape(INPUT)}$", comment.strip()):
+        if line and not re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", line):
+            match = re.fullmatch(r"([a-zA-Z0-9_.-]+)==([^\s;]+)", line)
+            if not match:
+                raise ValueError(f"{path.name}: expected an exact pin")
+            name, version = match.groups()
+            name = re.sub(r"[-_.]+", "-", name).lower()
+            if name in versions:
+                raise ValueError(f"{path.name}: duplicate pin for {name}")
+            versions[name] = version
+            current = name
+        # uv annotates in split style (comment lines after the pin) or in
+        # line style (on the pin line, sources separated by commas).
+        if current and re.search(rf"(^|[\s,])-r {re.escape(INPUT)}(,|$)", comment.strip()):
             direct.add(current)
-        if not line or re.fullmatch(r"--hash=sha256:[a-f0-9]{64}", line):
-            continue
-        match = re.fullmatch(r"([a-zA-Z0-9_.-]+)==([^\s;]+)", line)
-        if not match:
-            raise ValueError(f"{path.name}: expected an exact pin")
-        name, version = match.groups()
-        name = re.sub(r"[-_.]+", "-", name).lower()
-        if name in versions:
-            raise ValueError(f"{path.name}: duplicate pin for {name}")
-        versions[name] = version
-        current = name
     return versions, direct
 
 
