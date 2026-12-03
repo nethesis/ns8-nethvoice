@@ -39,7 +39,7 @@ download_asset() {
     if mv -f "$2.download" "$saved_asset"; then
       cat "$headers" >&2
       rm -f "$headers"
-      [ "$saved_asset" = "$2.$3" ] || rm -f "$2.$3"
+      [ "$saved_asset" = "$2.$3" ] || [ -n "$4" ] || rm -f "$2.$3"
       saved_asset="/${saved_asset##*/}"
       return 0
     fi
@@ -74,7 +74,14 @@ if [ -n "$LOGIN_LOGO_DARK_URL" ]; then
 fi
 
 if [ -n "$FAVICON_URL" ]; then
-  if download_asset "$FAVICON_URL" /app/public/favicon ico; then FAVICON_FILE=$saved_asset; else FAVICON_URL=; fi
+  if download_asset "$FAVICON_URL" /app/public/favicon ico keep; then
+    FAVICON_FILE=$saved_asset
+    case "$FAVICON_FILE" in
+      /favicon.png|/favicon.jpg|/favicon.webp) cp -f "/app/public$FAVICON_FILE" /app/public/favicon.ico ;;
+    esac
+  else
+    FAVICON_URL=
+  fi
 fi
 
 if [ -n "$LOGIN_BACKGROUND_URL" ]; then

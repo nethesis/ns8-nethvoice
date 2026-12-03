@@ -138,7 +138,11 @@ class CtiEntrypointTest(GeneratorTest):
                     self.assertEqual(config[key], url)
                     self.assertEqual(config[CTI_FILES[key]], f'/{saved}')
                     self.assertEqual((self.dir / 'public' / saved).read_text(), f'custom {url}')
-                    self.assertEqual((self.dir / 'public' / name).exists(), saved == name)
+                    if key == 'FAVICON_URL':
+                        self.assertEqual((self.dir / 'public' / name).read_text(),
+                                         'stock' if extension == 'svg' else f'custom {url}')
+                    else:
+                        self.assertEqual((self.dir / 'public' / name).exists(), saved == name)
                     self.assertEqual(self.downloads(), [])
                     for other in set(CTI_ASSETS.values()) - {name}:
                         self.assertEqual((self.dir / 'public' / other).read_text(), 'stock')
@@ -286,30 +290,63 @@ class LegacyWizardConfigTest(GeneratorTest):
 
 
 class VoicemailBrandingTest(GeneratorTest):
-    def render(self, **environment):
+    STOCK = ('[general]\nemailsubject=FreePBX Voicemail Notification\nfromstring=FreePBX Phone System\n'
+             'emailbody=see http://AMPWEBADDRESS/ucp\npagersubject=PBX Voicemail Notification\n')
+
+    def render(self, conf_text=STOCK, **environment):
         entrypoint = (ROOT / 'freepbx/entrypoint.sh').read_text()
         start = entrypoint.index('# customize voicemail branding')
         end = entrypoint.index('# translate FREEPBX_LOG_LEVEL')
         conf = self.dir / 'voicemail.conf'
-        conf.write_text('fromstring=FreePBX Voicemail\nemailbody=see http://AMPWEBADDRESS/ucp\n')
-        script = 'cd ' + str(self.dir) + '\n' + entrypoint[start:end].replace('/etc/asterisk/voicemail.conf*', str(conf))
+        if conf_text is not None:
+            conf.write_text(conf_text)
+        script = entrypoint[start:end].replace('/etc/asterisk/voicemail.conf*', str(conf))
+        script = 'cd ' + str(self.dir) + '\n' + script.replace('/etc/asterisk/voicemail.brand',
+                                                                str(self.dir / 'voicemail.brand'))
+        environment.setdefault('NETHCTI_UI_HOST', 'cti.example.org')
         self.run_script('bash', script, **environment)
         return conf.read_text()
 
-    def test_normal_values_are_written_as_before(self):
-        self.assertEqual(self.render(BRAND_NAME='Acme', NETHCTI_UI_HOST='cti.example.org'),
-                         'fromstring=Acme Voicemail\nemailbody=see https://cti.example.org/history\n')
+    def branded(self, subject, sender):
+        return (f'[general]\nemailsubject={subject} Voicemail Notification\nfromstring={sender} Phone System\n'
+                'emailbody=see https://cti.example.org/history\npagersubject=PBX Voicemail Notification\n')
+
+    def test_stock_values_take_the_brand(self):
+        self.assertEqual(self.render(BRAND_NAME='Acme'), self.branded('Acme', 'Acme'))
+        self.assertEqual(self.render(), self.branded('NethVoice', 'NethVoice'))
+
+    def test_a_new_brand_replaces_the_previous_one(self):
+        self.render(BRAND_NAME='Acme')
+        self.assertEqual(self.render(None, BRAND_NAME='Beta Voice'), self.branded('Beta Voice', 'Beta Voice'))
+        self.assertEqual(self.render(None, BRAND_NAME='NethVoice'), self.branded('NethVoice', 'NethVoice'))
+
+    def test_values_branded_by_older_versions_take_the_brand(self):
+        older = self.STOCK.replace('FreePBX', 'NethVoice')
+        self.assertEqual(self.render(older, BRAND_NAME='Acme'), self.branded('Acme', 'Acme'))
+
+    def test_values_changed_by_the_administrator_are_kept(self):
+        custom = self.STOCK.replace('FreePBX Voicemail Notification', 'New message for ${VM_NAME}')
+        custom = custom.replace('FreePBX Phone System', 'Front desk')
+        self.render(custom, BRAND_NAME='Acme')
+        conf = self.render(None, BRAND_NAME='Beta')
+        self.assertIn('emailsubject=New message for ${VM_NAME}\n', conf)
+        self.assertIn('fromstring=Front desk\n', conf)
 
     def test_special_characters_are_written_literally(self):
-        name = "L'Azienda & Co / R&D \\ \\1"
-        self.assertIn(f'fromstring={name} Voicemail\n', self.render(BRAND_NAME=name, NETHCTI_UI_HOST='cti.example.org'))
+        name = "L'Azienda & Co / R&D \\ \\1 $1"
+        self.assertEqual(self.render(BRAND_NAME=name), self.branded(name, name))
+        self.assertEqual(self.render(None, BRAND_NAME='Acme'), self.branded('Acme', 'Acme'))
+
+    def test_a_brand_name_cannot_add_comments_or_settings(self):
+        conf = self.render(BRAND_NAME='Acme; Voice\nattach=no\r')
+        self.assertEqual(conf, self.branded('Acme\\; Voiceattach=no', 'Acme\\; Voiceattach=no'))
+        self.assertEqual(self.render(None, BRAND_NAME='Acme'), self.branded('Acme', 'Acme'))
 
     def test_a_brand_name_cannot_run_commands(self):
-        for name in ('x/;e touch pwned;#', 'x/\ne touch pwned\n#', 'x/e'):
+        for name in ('x/;e touch pwned;#', 'x/\ne touch pwned\n#', 'x/e', '$(touch pwned)', '`touch pwned`'):
             with self.subTest(name=name):
                 self.render(BRAND_NAME=name, NETHCTI_UI_HOST='cti.example.org/;e touch pwned;#')
                 self.assertFalse((self.dir / 'pwned').exists())
-
 
 if __name__ == '__main__':
     unittest.main()

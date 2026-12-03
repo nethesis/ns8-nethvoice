@@ -1299,7 +1299,11 @@ export default {
       const stock = this.getPayloadDefaults();
 
       return Object.keys(stock).every((key) => {
-        const value = (this.savedRebrandingConfig[key] || "").trim();
+        const saved = this.savedRebrandingConfig[key];
+        if (typeof stock[key] === "boolean") {
+          return (saved ?? stock[key]) === stock[key];
+        }
+        const value = typeof saved === "string" ? saved.trim() : "";
         return value === "" || value === stock[key];
       });
     },
