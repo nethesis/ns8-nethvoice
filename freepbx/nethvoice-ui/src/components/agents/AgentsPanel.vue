@@ -118,11 +118,16 @@ const filters = computed(() => {
 })
 
 const columns = computed(() => [
-  { key: 'name', label: t('common.name') },
-  { key: 'typeLabel', label: t('agents.kind') },
-  { key: 'trunk', label: t('agents.trunk'), nowrap: true },
-  { key: 'status', label: t('common.status'), nowrap: true },
-  { key: 'workflow_version', label: t('agents.published_version') },
+  { key: 'name', label: t('common.name'), sortable: true },
+  { key: 'typeLabel', label: t('agents.kind'), sortable: true, headerSort: false },
+  { key: 'trunk', label: t('agents.trunk') },
+  { key: 'status', label: t('common.status'), nowrap: true, sortable: true, headerSort: false },
+  {
+    key: 'workflow_version',
+    label: t('agents.published_version'),
+    sortable: true,
+    headerSort: false,
+  },
   { key: 'actions', label: '', nowrap: true },
 ])
 
@@ -383,7 +388,9 @@ const deleteErrorText = computed(() =>
             </NeBadgeV2>
           </div>
         </template>
-        <template #trunk="{ row }">{{ row.trunk || t('agents.not_selected') }}</template>
+        <template #trunk="{ row }">
+          <span class="wrap-anywhere">{{ row.trunk || t('agents.not_selected') }}</span>
+        </template>
         <template #status="{ row }">
           <StatusBadge :status="String(row.status)" />
         </template>

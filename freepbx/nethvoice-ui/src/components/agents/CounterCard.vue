@@ -40,7 +40,7 @@ const { t } = useI18n()
           aria-hidden="true"
         />
         <div class="text-secondary-neutral min-w-0">
-          <NeHeading tag="h6" class="inline text-inherit uppercase">{{ title }}</NeHeading>
+          <NeHeading tag="h6" class="inline text-inherit">{{ title }}</NeHeading>
           <InfoTip
             v-if="tooltip"
             class="ml-2"

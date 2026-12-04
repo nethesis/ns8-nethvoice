@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { useInfiniteQuery, useQuery } from '@pinia/colada'
 import {
   NeBadgeV2,
@@ -34,6 +34,7 @@ import {
   faVolumeHigh,
 } from '@fortawesome/free-solid-svg-icons'
 import PageHeader from '@/components/agents/PageHeader.vue'
+import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import CounterCard from '@/components/agents/CounterCard.vue'
 import StatusBadge from '@/components/agents/StatusBadge.vue'
 import AppExpandable from '@/components/agents/AppExpandable.vue'
@@ -65,7 +66,6 @@ const PROVIDERS: Record<string, string> = { openai: 'OpenAI', grok: 'Grok' }
 const { t, te, locale } = useI18n()
 const loadError = useLoadError()
 const route = useRoute()
-const router = useRouter()
 const loginStore = useLoginStore()
 const lang = computed(() => String(locale.value))
 const runId = computed(() => String(route.params.id ?? ''))
@@ -402,20 +402,16 @@ function refresh() {
   refetchRun()
   refetchTrace()
 }
-
-function goBack() {
-  router.push({ name: 'agents', params: { tab: 'activity' } })
-}
 </script>
 
 <template>
   <div>
-    <PageHeader
-      :title="t('agents.run_detail.title')"
-      :description="description"
-      :back-label="t('agents.tab_activity')"
-      @back="goBack"
-    >
+    <PageBreadcrumb
+      :section="t('agents.tab_activity')"
+      :to="{ name: 'agents', params: { tab: 'activity' } }"
+      :current="t('agents.run_detail.title')"
+    />
+    <PageHeader :title="t('agents.run_detail.title')" :description="description">
       <template v-if="run" #badges>
         <StatusBadge :status="run.outcome" />
         <NeBadgeV2 v-if="partial" kind="amber">{{ t('agents.monitoring.incomplete') }}</NeBadgeV2>

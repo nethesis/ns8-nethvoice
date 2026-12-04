@@ -19,7 +19,7 @@ const drawer = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Creat
 const drawerButton = (page: Page, name: string) =>
   drawer(page).getByRole('button', { name, exact: true })
 
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Tabs' }).getByRole('link')
+const tabs = (page: Page) => page.getByRole('navigation', { name: 'Tabs' }).getByRole('button')
 
 const sideMenu = (page: Page) => page.getByRole('navigation').first()
 
@@ -105,7 +105,7 @@ test.describe('voice agents: menu and access', () => {
       'Users and groups',
       'Trunks',
       'Dialplan',
-      'Devices',
+      'Physical phones',
       'Voice agents',
       'Integrations',
       'Access control',
@@ -114,7 +114,7 @@ test.describe('voice agents: menu and access', () => {
 
     await expect(page).toHaveURL(/\/agents$/)
     await expect(page.getByRole('heading', { name: 'Voice agents', level: 1 })).toBeVisible()
-    await expect(tabs(page)).toHaveText(['Agents', 'Trunks', 'Activity'])
+    await expect(tabs(page)).toHaveText(['Agents', 'Provider connections', 'Activity'])
     await expect(page.getByRole('link', { name: 'Voice agents' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -195,7 +195,7 @@ test.describe('voice agents: list', () => {
     const notice = page.getByTestId('setup-notice')
     await expect(notice).toContainText('Agents can’t answer calls yet')
     await expect(notice.locator('[data-step]')).toHaveCount(3)
-    await notice.getByRole('link', { name: 'Trunks' }).click()
+    await notice.getByRole('link', { name: 'Provider connections' }).click()
     await expect(page).toHaveURL(/\/agents\/trunks$/)
 
     await page.goto('./agents/agents')
@@ -254,7 +254,7 @@ test.describe('voice agents: create', () => {
     await page.getByRole('button', { name: 'Create agent' }).click()
     await expect(page).toHaveURL(/\/agents\/agents\?create=basic_voice$/)
     await expect(drawer(page).getByText('Step 1/3')).toBeVisible()
-    await expect(page.getByRole('combobox', { name: 'Provider trunk' })).toHaveValue(
+    await expect(page.getByRole('combobox', { name: 'Provider connection' })).toHaveValue(
       /OpenAI production/,
     )
     await expect(page.getByRole('combobox', { name: 'Default language' })).toHaveValue(
@@ -319,6 +319,27 @@ test.describe('voice agents: create', () => {
       expected_revision: 0,
     })
     expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
+  })
+
+  test('saves a draft without a trunk from the first step', async ({ page, mockApi }) => {
+    const mock = mockAgents(mockApi, { trunks: [] })
+    await page.goto('./agents/agents?create=basic_voice')
+
+    await page.getByLabel('Name', { exact: true }).fill('Draft desk')
+    await drawerButton(page, 'Next').click()
+    await expect(drawer(page).getByText('Step 1/3')).toBeVisible()
+    await expect(
+      drawer(page).getByText('Select a provider connection', { exact: true }),
+    ).toBeVisible()
+
+    await drawerButton(page, 'Save draft').click()
+
+    await expect(page.getByText('Agent saved as draft', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/agents\/agents$/)
+    await expect(drawer(page)).toHaveCount(0)
+    expect(mock.profiles.agent_new?.name).toBe('Draft desk')
+    expect(mock.profiles.agent_new?.draft.provider_binding_id).toBeNull()
+    expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles/agent_new/publish`)).toEqual([])
   })
 
   test('discards the new agent', async ({ page, mockApi }) => {
@@ -456,7 +477,7 @@ test.describe('voice agents: agent page', () => {
     await page.goto('./agents/agents/front_desk')
 
     await page.getByLabel('Name', { exact: true }).fill('Reception')
-    await page.getByRole('button', { name: 'Agents', exact: true }).click()
+    await page.getByRole('link', { name: 'Agents', exact: true }).click()
 
     const dialog = page.getByRole('dialog').filter({ hasText: 'Unsaved changes' })
     await expect(dialog).toContainText('Save the changes as a draft')
@@ -512,14 +533,14 @@ test.describe('voice agents: agent page', () => {
 
     await expect(page.getByText('Model discovery failed', { exact: false })).toBeVisible()
     await expect(page.getByTestId('publish-blocked')).toHaveText(
-      'The provider rejected the API key of the trunk. Fix the trunk before publishing.',
+      'The provider rejected the API key of the provider connection. Fix the provider connection before publishing.',
     )
     await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
     expect(mockApi.callsTo('POST', `${AGENTS_PATH}/profiles/front_desk/publish`)).toEqual([])
 
-    await page.getByRole('button', { name: 'Agents', exact: true }).click()
-    await tabs(page).filter({ hasText: 'Trunks' }).click()
-    const row = page.getByRole('grid', { name: 'Trunks' }).getByRole('row', {
+    await page.getByRole('link', { name: 'Agents', exact: true }).click()
+    await tabs(page).filter({ hasText: 'Provider connections' }).click()
+    const row = page.getByRole('grid', { name: 'Provider connections' }).getByRole('row', {
       name: /OpenAI production/,
     })
     await expect(row.getByTestId('credential-rejected')).toContainText('API key rejected')
@@ -604,13 +625,13 @@ test.describe('voice agents: agent page', () => {
     })
     await page.goto('./agents/agents/receptionist')
 
-    await page.getByRole('button', { name: 'Create trunk' }).click()
-    const trunkDrawer = page.getByRole('dialog').filter({ hasText: 'Create trunk' })
+    await page.getByRole('button', { name: 'Create provider connection' }).click()
+    const trunkDrawer = page.getByRole('dialog').filter({ hasText: 'Create provider connection' })
     await trunkDrawer.getByLabel('Name', { exact: true }).fill('OpenAI staging')
     await trunkDrawer.getByRole('button', { name: 'Create', exact: true }).click()
 
-    await expect(page.getByText('Trunk created', { exact: true })).toBeVisible()
-    await expect(page.getByRole('combobox', { name: 'Provider trunk' })).toHaveValue(
+    await expect(page.getByText('Provider connection created', { exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Provider connection' })).toHaveValue(
       /OpenAI staging/,
     )
   })
@@ -665,9 +686,9 @@ test.describe('in Italian', () => {
     await page.goto('./agents/agents')
 
     await expect(page.getByRole('heading', { name: 'Agenti vocali', level: 1 })).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Schede' }).getByRole('link')).toHaveText([
+    await expect(page.getByRole('navigation', { name: 'Schede' }).getByRole('button')).toHaveText([
       'Agenti',
-      'Trunk',
+      'Connessioni ai provider',
       'Attività',
     ])
   })

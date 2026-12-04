@@ -45,7 +45,6 @@ import { MiniMap } from '@vue-flow/minimap'
 import {
   NeButton,
   NeDropdown,
-  NeHeading,
   NeInlineNotification,
   NeLink,
   NeModal,
@@ -55,9 +54,9 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faSidebarLeft } from '@nethesis/nethesis-solid-svg-icons'
 import {
+  faAngleRight,
   faArrowPointer,
   faChevronDown,
-  faChevronRight,
   faCircleArrowDown,
   faCircleXmark,
   faCirclePlus,
@@ -85,6 +84,7 @@ import {
   type NodeType,
 } from '@/lib/visualplan/model'
 import { nodeHeight, NODE_WIDTH } from '@/lib/visualplan/layout'
+import { leaveEditor } from '@/lib/visualplan/navigation'
 import { alignToGuides, type Rect } from '@/lib/visualplan/guides'
 import { toPng } from 'html-to-image'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
@@ -93,6 +93,7 @@ import { useVisualPlanLabels } from '@/composables/useVisualPlanLabels'
 import { hasErrors } from '@/lib/visualplan/validation'
 import { saveVisualPlanLayout } from '@/lib/visualplan/api'
 import { PALETTE_MIME, type PaletteItem } from '@/components/visualplan/nodeMeta'
+import PageTitle from '@/components/common/PageTitle.vue'
 import FlowNodeCard from '@/components/visualplan/FlowNodeCard.vue'
 import FlowEdge from '@/components/visualplan/FlowEdge.vue'
 import NodeInspector from '@/components/visualplan/NodeInspector.vue'
@@ -1073,11 +1074,11 @@ const isEditorTarget = (target: EventTarget | null) => {
 const isCanvasTarget = (target: EventTarget | null) =>
   target instanceof Element && Boolean(canvasRef.value?.contains(target))
 
-let selectedBeforeEscape = false
+let drawerBeforeEscape = false
 
 function onKeydownCapture(event: KeyboardEvent) {
   if (event.key === 'Escape') {
-    selectedBeforeEscape = store.selectedIds.length > 0 || selectedEdgeId.value !== null
+    drawerBeforeEscape = !isLarge.value && Boolean(panelMode.value)
   }
 }
 
@@ -1116,10 +1117,15 @@ function onKeydown(event: KeyboardEvent) {
   } else if (event.key === 'Escape' && !event.defaultPrevented) {
     if (store.simulation) {
       store.simulation = null
-    } else if (selectedBeforeEscape || !props.backOnEscape) {
+    } else if (!props.backOnEscape) {
       store.selectedIds = []
       selectedEdgeId.value = null
-    } else if (!unsavedModalShown.value && !paletteDrawerShown.value && !quickAdd.value) {
+    } else if (
+      !drawerBeforeEscape &&
+      !unsavedModalShown.value &&
+      !paletteDrawerShown.value &&
+      !quickAdd.value
+    ) {
       goBack()
     }
   }
@@ -1331,7 +1337,9 @@ function confirmLeave() {
   leaveConfirmed = true
   unsavedModalShown.value = false
   if (pendingLocation.value) {
-    router.push(pendingLocation.value)
+    const toList =
+      router.resolve(pendingLocation.value).fullPath === router.resolve(props.backTo).fullPath
+    void leaveEditor(router, pendingLocation.value, toList ? 'replace' : 'push')
   }
 }
 
@@ -1348,17 +1356,15 @@ const breadcrumbLinks = computed(() =>
 )
 
 function goBack() {
-  router.push(props.backTo)
+  void leaveEditor(router, props.backTo)
 }
 </script>
 
 <template>
-  <div ref="editor" class="flex h-full flex-col bg-gray-50 dark:bg-gray-900">
-    <header
-      class="shrink-0 border-b border-gray-200 px-4 pt-5 pb-4 sm:px-6 lg:px-8 dark:border-gray-700"
-    >
+  <div ref="editor" class="elevation-1 flex h-full flex-col">
+    <header class="border-secondary shrink-0 border-b px-4 pt-5 pb-4 sm:px-6 lg:px-8">
       <nav :aria-label="t('visual_plan.breadcrumb')" class="mb-2">
-        <ol class="flex min-w-0 items-center gap-2 text-sm">
+        <ol class="flex min-w-0 items-center gap-2 text-xs">
           <li
             v-for="(item, index) in breadcrumbLinks"
             :key="index"
@@ -1366,8 +1372,8 @@ function goBack() {
           >
             <FontAwesomeIcon
               v-if="index > 0"
-              :icon="faChevronRight"
-              class="size-3 text-gray-500 dark:text-gray-400"
+              :icon="faAngleRight"
+              class="text-tertiary-neutral size-3"
               aria-hidden="true"
             />
             <NeLink :href="item.href" @click.prevent="router.push(item.to)">
@@ -1376,18 +1382,18 @@ function goBack() {
           </li>
           <li class="flex min-w-0 items-center gap-2">
             <FontAwesomeIcon
-              :icon="faChevronRight"
-              class="size-3 shrink-0 text-gray-500 dark:text-gray-400"
+              :icon="faAngleRight"
+              class="text-tertiary-neutral size-3 shrink-0"
               aria-hidden="true"
             />
-            <span aria-current="page" class="text-secondary-neutral truncate">{{ pageTitle }}</span>
+            <span aria-current="page" class="text-tertiary-neutral truncate">{{ pageTitle }}</span>
           </li>
         </ol>
       </nav>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <NeHeading tag="h1" class="min-w-0 flex-1 truncate text-2xl!" :title="pageTitle">
+        <PageTitle class="min-w-0 flex-1 truncate" :title="pageTitle">
           {{ pageTitle }}
-        </NeHeading>
+        </PageTitle>
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <NeButton kind="tertiary" size="lg" :loading="exporting" @click="exportImage()">
             <template #prefix>
@@ -1465,7 +1471,7 @@ function goBack() {
       <template v-if="isLarge && !readOnly">
         <aside
           v-if="paletteOpen"
-          class="flex w-72 shrink-0 flex-col border-r border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900"
+          class="elevation-1 border-secondary flex w-72 shrink-0 flex-col border-r"
           :aria-label="t('visual_plan.palette.title')"
         >
           <NodePalette
@@ -1477,7 +1483,7 @@ function goBack() {
         </aside>
         <div
           v-else
-          class="flex w-14 shrink-0 flex-col items-center border-r border-gray-200 bg-gray-50 pt-3 dark:border-gray-700 dark:bg-gray-900"
+          class="elevation-1 border-secondary flex w-14 shrink-0 flex-col items-center border-r pt-3"
         >
           <div class="flex h-13.5 items-center">
             <IconButton
@@ -1602,7 +1608,7 @@ function goBack() {
 
       <aside
         v-if="isLarge && panelMode"
-        class="flex w-96 shrink-0 flex-col border-l border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900"
+        class="elevation-1 border-secondary flex w-96 shrink-0 flex-col border-l"
         :aria-label="
           panelMode === 'simulation'
             ? t('visual_plan.simulation.title')
@@ -1643,7 +1649,7 @@ function goBack() {
     </NeSideDrawer>
 
     <footer
-      class="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-200 bg-white px-4 py-3 sm:px-6 dark:border-gray-700 dark:bg-gray-950"
+      class="elevation-0 border-secondary flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-3 sm:px-6"
     >
       <template v-if="!readOnly">
         <IconButton
@@ -1716,11 +1722,11 @@ function goBack() {
 
     <NeModal
       :visible="unsavedModalShown"
-      :title="t('visual_plan.discard_title')"
+      :title="t('common.unsaved_changes')"
       kind="warning"
-      :primary-label="t('visual_plan.discard')"
-      primary-button-kind="primary"
-      :cancel-label="t('common.cancel')"
+      :primary-label="t('common.discard_changes')"
+      primary-button-kind="danger"
+      :cancel-label="t('common.keep_editing')"
       :close-aria-label="t('common.close')"
       @close="unsavedModalShown = false"
       @primary-click="confirmLeave"

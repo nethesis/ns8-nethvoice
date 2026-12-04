@@ -10,12 +10,11 @@ import { useMediaQuery } from '@vueuse/core'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faChevronDown,
+  faCircleCheck,
+  faCircleMinus,
   faCirclePlus,
   faClone,
   faEye,
-  faGauge,
-  faGaugeHigh,
-  faGaugeSimple,
   faMagnifyingGlass,
   faPenToSquare,
   faStar,
@@ -66,9 +65,9 @@ const isShownDeleteModal = ref(false)
 const CARDS_GRID_CLASSES = 'grid grid-cols-1 gap-6 xl:grid-cols-2 2xl:grid-cols-3'
 
 const DEFAULT_PROFILE_ICONS: Record<number, IconDefinition> = {
-  1: faGaugeSimple,
-  2: faGauge,
-  3: faGaugeHigh,
+  1: faCircleMinus,
+  2: faCircleCheck,
+  3: faCirclePlus,
 }
 
 const isSmallScreenUp = useMediaQuery('(min-width: 640px)')
@@ -155,7 +154,7 @@ function reload() {
       @retry="reload"
     />
     <template v-if="!loadError || hasData">
-      <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+      <div class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
         <p class="text-tertiary-neutral max-w-2xl">
           {{ t('profiles.description', { brand: runtimeConfigStore.config.brandName }) }}
         </p>
@@ -210,9 +209,6 @@ function reload() {
           :clear-search-label="t('ne_text_input.clear_search')"
           class="max-w-48 sm:max-w-sm"
         />
-        <NeButton kind="tertiary" @click="textFilter = ''">
-          {{ t('common.clear_filter') }}
-        </NeButton>
       </div>
       <ul v-if="loading" :class="CARDS_GRID_CLASSES">
         <li

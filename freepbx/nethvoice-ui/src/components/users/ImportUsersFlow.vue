@@ -419,7 +419,7 @@ const formatDevices = (row: ImportRow) => {
             class="mt-1 underline"
             @click="showAllErrors = true"
           >
-            {{ t('common.plus_n_more', { count: hiddenErrorsCount }) }}
+            {{ t('common.plus_n_more', { count: hiddenErrorsCount }, hiddenErrorsCount) }}
           </button>
         </template>
       </NeInlineNotification>
@@ -546,7 +546,7 @@ const formatDevices = (row: ImportRow) => {
             class="mt-1 underline"
             @click="showAllErrors = true"
           >
-            {{ t('common.plus_n_more', { count: hiddenErrorsCount }) }}
+            {{ t('common.plus_n_more', { count: hiddenErrorsCount }, hiddenErrorsCount) }}
           </button>
         </template>
       </NeInlineNotification>
@@ -568,7 +568,13 @@ const formatDevices = (row: ImportRow) => {
             </li>
           </ul>
           <span v-if="analysis.existing.length > IMPORT_ISSUES_SHOWN">
-            {{ t('common.plus_n_more', { count: analysis.existing.length - IMPORT_ISSUES_SHOWN }) }}
+            {{
+              t(
+                'common.plus_n_more',
+                { count: analysis.existing.length - IMPORT_ISSUES_SHOWN },
+                analysis.existing.length - IMPORT_ISSUES_SHOWN,
+              )
+            }}
           </span>
         </template>
       </NeInlineNotification>

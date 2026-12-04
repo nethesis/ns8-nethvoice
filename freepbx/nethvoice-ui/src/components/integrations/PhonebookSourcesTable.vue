@@ -20,6 +20,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTooltip,
@@ -40,13 +41,13 @@ import {
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditPhonebookSourceDrawer from './CreateOrEditPhonebookSourceDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
-import IntegrationsPaginator from './IntegrationsPaginator.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import { usePhonebookServerMessage } from '@/composables/usePhonebookServerMessage'
 import { usePolling } from '@/composables/usePolling'
 import { getApiErrorType } from '@/lib/api/errors'
-import { PAGE_SIZES } from '@/lib/common'
 import {
   deletePhonebookSource,
   getLastSyncDisplay,
@@ -92,11 +93,39 @@ const now = ref(new Date())
 
 const sources = computed(() => state.value.data ?? [])
 
-const { pageNum, pageSize, page: sourcesPage } = useClientPagination(sources)
+const PHONEBOOK_SOURCE_SORT_KEYS = ['name', 'type'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  PHONEBOOK_SOURCE_SORT_KEYS,
+  undefined,
+)
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('integrations.name') },
+  { id: 'type', label: t('integrations.phonebook.type') },
+])
+
+const sortedSources = computed(() =>
+  sortRows(
+    sources.value,
+    sortKey.value,
+    sortDescending.value,
+    {
+      name: byText((source: PhonebookSource) => source.name),
+      type: byText(describeKind),
+    },
+    'name',
+  ),
+)
+
+const { pageNum, pageSize, page: sourcesPage } = useClientPagination(sortedSources)
 
 useViewState(
   'phonebookSourcesTable',
-  paginationFields(pageNum, pageSize, () => sources.value.length),
+  {
+    ...sortFields,
+    ...paginationFields(pageNum, pageSize, () => sources.value.length),
+  },
   { ready: () => state.value.data !== undefined },
 )
 
@@ -295,7 +324,7 @@ function deleteCurrentSource() {
         {{ t('integrations.phonebook.sources') }}
       </NeHeading>
     </div>
-    <div v-if="!isEmpty" class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div v-if="!isEmpty" class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
         {{
           t('integrations.phonebook.sources_description', {
@@ -348,6 +377,21 @@ function deleteCurrentSource() {
         :title="t('integrations.phonebook.cannot_load_sync_status')"
         :description="describeError(statusState.error)"
       />
+      <div v-if="isTableShown" class="flex">
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('ne_dropdown.open_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
+      </div>
       <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
         <NeTable
           :aria-label="t('integrations.phonebook.sources')"
@@ -355,10 +399,16 @@ function deleteCurrentSource() {
           :loading="state.status === 'pending'"
           :skeleton-columns="6"
           :skeleton-rows="4"
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
         >
           <NeTableHead>
-            <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('integrations.phonebook.type') }}</NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="name" @sort="onSort">
+              {{ t('integrations.name') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="type" @sort="onSort">
+              {{ t('integrations.phonebook.type') }}
+            </NeTableHeadCell>
             <NeTableHeadCell>{{ t('integrations.phonebook.visible_to') }}</NeTableHeadCell>
             <NeTableHeadCell>{{ t('integrations.phonebook.sync') }}</NeTableHeadCell>
             <NeTableHeadCell>{{ t('integrations.phonebook.last_sync') }}</NeTableHeadCell>
@@ -468,8 +518,8 @@ function deleteCurrentSource() {
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="sources.length > PAGE_SIZES[0]" #paginator>
-            <IntegrationsPaginator
+          <template #paginator>
+            <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"
               :total-rows="sources.length"

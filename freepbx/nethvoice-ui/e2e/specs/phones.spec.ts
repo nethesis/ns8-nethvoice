@@ -105,17 +105,20 @@ test.describe('physical phones: inventory', () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('00:15:65:AB:CD:01')
   })
 
-  test('names the section Devices and its first tab Phones', async ({ page, mockApi }) => {
+  test('names the section Physical phones and its first tab Phones', async ({ page, mockApi }) => {
     mockPhonesApi(mockApi)
     await page.goto('./phones/phones')
 
-    await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible()
-    await expect(page).toHaveTitle(/^Devices - /)
+    await expect(page.getByRole('heading', { name: 'Physical phones', level: 1 })).toBeVisible()
+    await expect(page).toHaveTitle(/^Physical phones - /)
     await expect(
-      page.getByRole('navigation').getByRole('link', { name: 'Devices', exact: true }).first(),
+      page
+        .getByRole('navigation')
+        .getByRole('link', { name: 'Physical phones', exact: true })
+        .first(),
     ).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Phones', exact: true })).toBeVisible()
-    await expect(page.getByText('Physical phones', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Phones', exact: true })).toBeVisible()
+    await expect(page.getByText('Devices', { exact: true })).toHaveCount(0)
   })
 
   test('lists phones with model, user and encryption', async ({ page, mockApi }) => {
@@ -228,17 +231,17 @@ test.describe('physical phones: inventory', () => {
     await expect(drawer.getByText('Changes will apply after the next provisioning.')).toBeVisible()
     await drawer.getByLabel('New password', { exact: true }).fill('weak')
     await drawer.getByLabel('Confirm password').fill('weak')
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(drawer.getByText('The password does not meet the requirements')).toBeVisible()
 
     await drawer.getByLabel('New password', { exact: true }).fill('Phones-2026!')
     await drawer.getByLabel('Confirm password').fill('Phones-2026?')
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(drawer.getByText('Passwords do not match')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)).toHaveLength(0)
 
     await drawer.getByLabel('Confirm password').fill('Phones-2026!')
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(page.getByText('Admin password updated')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)[0].body).toEqual({
@@ -278,7 +281,7 @@ test.describe('physical phones: inventory', () => {
     const drawer = page.getByRole('dialog')
     await drawer.getByLabel('New password', { exact: true }).fill('Phones-2026!')
     await drawer.getByLabel('Confirm password').fill('Phones-2026!')
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(drawer.getByText('Cannot change password')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`).map((call) => call.body)).toEqual([
@@ -362,13 +365,13 @@ test.describe('physical phones: inventory', () => {
 
     await page.getByRole('button', { name: 'Add phones' }).click()
     const modal = page.getByRole('dialog')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(modal.getByText('Enter at least one MAC address')).toBeVisible()
 
     await modal
       .getByRole('textbox', { name: 'MAC addresses' })
       .fill('00:15:65:ab:cd:01\n001565ABCD02\n0c-38-3e-00-00-09')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(modal.getByText('3 phones to configure')).toBeVisible()
     await expect(modal.getByText('A phone with this MAC address already exists')).toBeVisible()
@@ -426,11 +429,11 @@ test.describe('physical phones: inventory', () => {
     const modal = page.getByRole('dialog')
     const macs = modal.getByRole('textbox', { name: 'MAC addresses' })
     await macs.fill('FF:FF:FF:FF:FF:FF\n0011.2233.4455\nxyz')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(modal.getByText('Enter valid MAC addresses: FF:FF:FF:FF:FF:FF, xyz')).toBeVisible()
 
     await macs.fill(Array.from({ length: 12 }, (_, index) => `bad-${index + 1}`).join('\n'))
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(
       modal.getByText(
         'Enter valid MAC addresses: bad-1, bad-2, bad-3, bad-4, bad-5, bad-6, bad-7, bad-8, bad-9, bad-10 and 2 more',
@@ -438,11 +441,11 @@ test.describe('physical phones: inventory', () => {
     ).toBeVisible()
 
     await macs.fill(Array.from({ length: 11 }, (_, index) => `bad-${index + 1}`).join('\n'))
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(modal.getByText(/bad-10 and 1 more$/)).toBeVisible()
 
     await macs.fill('0011.2233.4455\n00 11 22 33 44 56')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(modal.getByText('2 phones to configure')).toBeVisible()
     await expect(modal.getByTestId('phone-row-0').getByRole('textbox')).toHaveValue(
       '00:11:22:33:44:55',
@@ -473,7 +476,7 @@ test.describe('physical phones: inventory', () => {
     await page.getByRole('button', { name: 'Add phones' }).click()
     const modal = page.getByRole('dialog')
     await modal.getByRole('textbox', { name: 'MAC addresses' }).fill('00:15:65:00:00:07')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     const row = modal.getByTestId('phone-row-0')
     await row.getByRole('combobox').nth(0).click()
     await page.getByRole('option', { name: 'Yealink T54' }).click()
@@ -542,7 +545,7 @@ test.describe('physical phones: inventory', () => {
     await page.getByRole('button', { name: 'Add phones' }).click()
     const modal = page.getByRole('dialog')
     await modal.getByRole('textbox', { name: 'MAC addresses' }).fill('00:15:65:00:00:08')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await modal.getByTestId('phone-row-0').getByRole('combobox').nth(0).click()
     await page.getByRole('option', { name: 'Yealink T54' }).click()
     await modal.getByRole('button', { name: 'Add', exact: true }).click()
@@ -565,7 +568,7 @@ test.describe('physical phones: inventory', () => {
     await modal
       .getByRole('textbox', { name: 'MAC addresses' })
       .fill('00:11:22:33:44:55\n00:11:22:33:44:56')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
 
     const lastRow = modal.getByTestId('phone-row-1')
     await lastRow.getByRole('combobox').nth(0).click()
@@ -597,7 +600,7 @@ test.describe('physical phones: inventory', () => {
     await page.getByRole('button', { name: 'Add phones' }).click()
     const modal = page.getByRole('dialog')
     await modal.getByRole('textbox', { name: 'MAC addresses' }).fill('E0:E6:56:00:00:07')
-    await modal.getByRole('button', { name: 'Next' }).click()
+    await modal.getByRole('button', { name: 'Next', exact: true }).click()
     await modal.getByRole('combobox', { name: 'Model', exact: true }).click()
     await page.getByRole('option', { name: 'Snom D785' }).click()
     await modal.getByRole('button', { name: 'Add', exact: true }).click()
@@ -921,7 +924,7 @@ test.describe('physical phones: inventory', () => {
       await page.getByRole('button', { name: 'Add phones' }).click()
       const modal = page.getByRole('dialog')
       await modal.getByRole('textbox', { name: 'MAC addresses' }).fill('001565ABCD02')
-      await modal.getByRole('button', { name: 'Next' }).click()
+      await modal.getByRole('button', { name: 'Next', exact: true }).click()
       await modal.getByRole('button', { name: 'Add', exact: true }).click()
       await modal.getByTestId('phone-row-0').getByRole('combobox').nth(0).click()
       await page.getByRole('option', { name: 'Yealink T54' }).click()

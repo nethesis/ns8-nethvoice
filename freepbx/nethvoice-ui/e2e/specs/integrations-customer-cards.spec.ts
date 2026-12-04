@@ -168,14 +168,14 @@ test.describe('integrations: customer cards', () => {
   test('opens on Customer cards and orders the tabs as the design', async ({ page }) => {
     await page.goto('./integrations')
 
-    await expect(page.getByRole('navigation', { name: 'Tabs' }).locator('a')).toHaveText([
+    await expect(page.getByRole('navigation', { name: 'Tabs' }).getByRole('button')).toHaveText([
       'Customer cards',
       'Video sources',
       'Phonebook',
       'Parameterized URLs',
     ])
     await expect(
-      page.locator('a[aria-current="page"]', { hasText: 'Customer cards' }),
+      page.locator('nav button[aria-current="page"]', { hasText: 'Customer cards' }),
     ).toBeVisible()
     await expect(page.getByText(CARDS_DESCRIPTION)).toBeVisible()
   })
@@ -186,7 +186,7 @@ test.describe('integrations: customer cards', () => {
     await expect(page).toHaveURL(/\/integrations\/customer-cards$/)
     await expect(page.getByRole('heading', { name: 'Integrations', level: 1 })).toBeVisible()
     await expect(
-      page.locator('a[aria-current="page"]', { hasText: 'Customer cards' }),
+      page.locator('nav button[aria-current="page"]', { hasText: 'Customer cards' }),
     ).toBeVisible()
     await expect(page.getByText(CARDS_DESCRIPTION)).toBeVisible()
   })

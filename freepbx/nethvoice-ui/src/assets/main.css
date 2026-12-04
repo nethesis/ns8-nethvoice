@@ -175,6 +175,7 @@
   --ring-button: var(--color-gray-300);
   --ring-input: var(--color-gray-300);
   --accent-rose: var(--color-rose-700);
+  --presence-dnd: var(--color-gray-950);
   --accent-green: var(--color-green-500);
   --accent-gray: var(--color-gray-700);
   --accent-blue: var(--color-blue-700);
@@ -191,6 +192,8 @@
   --background-input: var(--color-white);
   --icon-enabled: var(--color-green-700);
   --icon-neutral: var(--color-gray-600);
+  --icon-warning: var(--color-amber-700);
+  --icon-info: var(--color-blue-700);
 }
 
 /* Apply dark theme when .dark class is present (overrides media query) */
@@ -218,6 +221,7 @@
   --ring-button: var(--color-gray-500);
   --ring-input: var(--color-gray-500);
   --accent-rose: var(--color-rose-500);
+  --presence-dnd: var(--color-gray-200);
   --accent-green: var(--color-green-400);
   --accent-gray: var(--color-gray-500);
   --accent-blue: var(--color-blue-500);
@@ -234,6 +238,8 @@
   --background-input: var(--color-gray-950);
   --icon-enabled: var(--color-green-500);
   --icon-neutral: var(--color-gray-400);
+  --icon-warning: var(--color-amber-500);
+  --icon-info: var(--color-blue-500);
 }
 
 /* Reference the CSS custom properties in @theme inline */
@@ -260,9 +266,12 @@
   --color-border-secondary: var(--border-secondary);
   --color-icon-enabled: var(--icon-enabled);
   --color-icon-neutral: var(--icon-neutral);
+  --color-icon-warning: var(--icon-warning);
+  --color-icon-info: var(--icon-info);
   --color-accent-green: var(--accent-green);
   --color-accent-gray: var(--accent-gray);
   --color-accent-rose: var(--accent-rose);
+  --color-presence-dnd: var(--presence-dnd);
   --color-accent-blue: var(--accent-blue);
   --color-accent-indigo: var(--accent-indigo);
   --color-accent-amber: var(--accent-amber);

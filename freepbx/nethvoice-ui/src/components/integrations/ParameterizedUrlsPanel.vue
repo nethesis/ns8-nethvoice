@@ -15,6 +15,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTextInput,
@@ -34,11 +35,12 @@ import ClickToCopy from '@/components/common/ClickToCopy.vue'
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditParameterizedUrlDrawer from './CreateOrEditParameterizedUrlDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
-import IntegrationsPaginator from './IntegrationsPaginator.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import { describeError } from '@/stores/notifications'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
-import { matchesText, PAGE_SIZES } from '@/lib/common'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
+import { matchesText } from '@/lib/common'
 import {
   areAllProfilesBound,
   deleteParameterizedUrl,
@@ -85,7 +87,34 @@ const filteredUrls = computed(() =>
   ),
 )
 
-const { pageNum, pageSize, page: urlsPage } = useClientPagination(filteredUrls)
+const URL_SORT_KEYS = ['name', 'url', 'profile'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  URL_SORT_KEYS,
+  'name',
+)
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('integrations.name') },
+  { id: 'url', label: t('integrations.url') },
+  { id: 'profile', label: t('integrations.param_urls.profile') },
+])
+
+const sortedUrls = computed(() =>
+  sortRows(
+    filteredUrls.value,
+    sortKey.value,
+    sortDescending.value,
+    {
+      name: byText((item: ParameterizedUrl) => item.name),
+      url: byText((item: ParameterizedUrl) => item.url),
+      profile: byText((item: ParameterizedUrl) => getProfileName(item.profileId, profiles.value)),
+    },
+    'name',
+  ),
+)
+
+const { pageNum, pageSize, page: urlsPage } = useClientPagination(sortedUrls)
 
 const isNoDataEmptyStateShown = computed(
   () => state.value.status === 'success' && urls.value.length === 0,
@@ -104,7 +133,7 @@ const isTableShown = computed(
   () => isLoading.value || (state.value.data !== undefined && filteredUrls.value.length > 0),
 )
 
-watch(textFilter, () => {
+watch([textFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
 
@@ -112,6 +141,7 @@ useViewState(
   'parameterizedUrlsTable',
   {
     text: textField(textFilter),
+    ...sortFields,
     ...paginationFields(pageNum, pageSize, () => filteredUrls.value.length),
   },
   { ready: () => !isLoading.value },
@@ -165,7 +195,7 @@ function deleteCurrentUrl() {
   <div>
     <div
       v-if="!isNoDataEmptyStateShown"
-      class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center"
+      class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center"
     >
       <p class="text-tertiary-neutral max-w-2xl">
         {{
@@ -220,9 +250,19 @@ function deleteCurrentUrl() {
           class="max-w-48 sm:max-w-sm"
           @blur="textFilter = textFilter.trim()"
         />
-        <NeButton kind="tertiary" @click="textFilter = ''">
-          {{ t('common.clear_filter') }}
-        </NeButton>
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('ne_dropdown.open_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
       </div>
       <LoadError
         v-if="state.status === 'error'"
@@ -272,11 +312,19 @@ function deleteCurrentUrl() {
         :loading="isLoading"
         :skeleton-columns="readOnly ? 4 : 5"
         :skeleton-rows="5"
+        :sort-key="sortKey"
+        :sort-descending="sortDescending"
       >
         <NeTableHead>
-          <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.url') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.param_urls.profile') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="name" @sort="onSort">
+            {{ t('integrations.name') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="url" @sort="onSort">
+            {{ t('integrations.url') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="profile" @sort="onSort">
+            {{ t('integrations.param_urls.profile') }}
+          </NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.param_urls.calls') }}</NeTableHeadCell>
           <NeTableHeadCell v-if="!readOnly">
             <span class="sr-only">{{ t('common.actions') }}</span>
@@ -314,8 +362,8 @@ function deleteCurrentUrl() {
             </NeTableCell>
           </NeTableRow>
         </NeTableBody>
-        <template v-if="filteredUrls.length > PAGE_SIZES[0]" #paginator>
-          <IntegrationsPaginator
+        <template #paginator>
+          <TablePaginator
             v-model:page-num="pageNum"
             v-model:page-size="pageSize"
             :total-rows="filteredUrls.length"

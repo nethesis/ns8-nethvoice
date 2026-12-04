@@ -24,7 +24,7 @@
     "request_failed": "Richiesta non riuscita",
     "cannot_load_data": "Impossibile caricare i dati",
     "retry": "Riprova",
-    "plus_n_more": "+ altri {count}",
+    "plus_n_more": "+{count} altro | +{count} altri",
     "none": "Nessuno",
     "section_under_construction": "Questa sezione non è ancora disponibile qui",
     "section_under_construction_description": "È in fase di spostamento nella nuova interfaccia. Nel frattempo puoi continuare a usarla da quella precedente.",
@@ -56,7 +56,9 @@
     "select_all": "Seleziona tutto",
     "deselect_all": "Deseleziona tutto",
     "details_of": "Dettagli di {name}",
-    "updating": "Aggiornamento…"
+    "updating": "Aggiornamento…",
+    "breadcrumb": "Percorso di navigazione",
+    "change": "Cambia"
   },
   "shell": {
     "open_sidebar": "Apri barra laterale",
@@ -119,7 +121,9 @@
     "previous_interface_session": "Accesso all'interfaccia precedente",
     "previous_interface_session_description": "Hai effettuato l'accesso all'interfaccia precedente come {user}, che non può usare questa interfaccia. Accedi con un account del dominio utenti oppure torna all'interfaccia precedente. Se accedi qui, la sessione dell'interfaccia precedente viene sostituita.",
     "previous_interface_account": "Impossibile accedere",
-    "previous_interface_account_description": "L'account admin può accedere solo all'interfaccia precedente. Accedi con un account del dominio utenti oppure vai all'interfaccia precedente."
+    "previous_interface_account_description": "L'account admin può accedere solo all'interfaccia precedente. Accedi con un account del dominio utenti oppure vai all'interfaccia precedente.",
+    "access_removed": "Accesso rimosso",
+    "access_removed_description": "Il tuo accesso all'amministrazione è stato rimosso. Chiedi a un superamministratore se ti serve ancora."
   },
   "notifications": {
     "title": "Notifiche",
@@ -222,7 +226,7 @@
       "no_calls": "Nessuna chiamata oggi"
     },
     "hourly_calls": {
-      "title": "Chiamate per ora",
+      "title": "Chiamate in ingresso per coda",
       "legend": "Chiamate",
       "summary": "{period}: {total} chiamate, ora di picco {time} con {calls}",
       "no_calls": "Nessuna chiamata nel periodo",
@@ -239,16 +243,28 @@
         "last_7_days": "Ultimi 7 giorni",
         "last_15_days": "Ultimi 15 giorni",
         "custom": "Personalizzato"
-      }
+      },
+      "queue_label": "{name} ({number})",
+      "queue_number": "Coda {number}",
+      "other_queues": "Altre {count} code",
+      "legend_label": "Code",
+      "no_queues": "Nessuna coda",
+      "no_queues_description": "Crea una coda per vedere le sue chiamate in ingresso per ora.",
+      "no_calls_description": "Sono conteggiate solo le chiamate che entrano in una coda.",
+      "table_caption": "Chiamate per coda, {period}",
+      "table_queue": "Coda",
+      "table_calls": "Chiamate",
+      "table_peak": "Ora di picco",
+      "table_peak_value": "{time} ({calls})"
     },
     "cannot_load_calls": "Impossibile recuperare le chiamate di oggi",
-    "cannot_load_calls_per_hour": "Impossibile recuperare le chiamate per ora",
+    "cannot_load_calls_per_hour": "Impossibile recuperare le chiamate in ingresso per coda",
     "phone_status": {
       "title": "Stato dei telefoni",
-      "provisioned": "Provisionati",
+      "provisioned": "Registrati",
       "pending": "In attesa",
       "unassigned": "Non assegnati",
-      "failed": "Falliti",
+      "failed": "Non registrati",
       "no_phones": "Nessun telefono fisico"
     },
     "cannot_load_phones": "Impossibile recuperare lo stato dei telefoni",
@@ -351,7 +367,7 @@
     "password_rule_special": "@:{'account.password_requirements.special'}",
     "password_rule_met": "@:{'settings.password_requirements.requirement_met'}",
     "password_rule_unmet": "@:{'settings.password_requirements.requirement_not_met'}",
-    "extension_invalid": "Usa solo cifre",
+    "extension_invalid": "Inserisci un numero da 2 a 6 cifre",
     "extension_already_assigned": "Questo interno è già assegnato a un altro utente",
     "extension_in_use": "Questo interno è già in uso",
     "mobile_invalid": "Inserisci un numero di telefono valido",
@@ -360,7 +376,7 @@
     "remove_extension_confirmation": "L'interno {extension} di {name} verrà rimosso insieme a tutti i dispositivi dell'utente (web phone, app e telefoni fisici) e alle appartenenze ai gruppi. L'account utente viene mantenuto.",
     "cannot_remove_extension": "Impossibile rimuovere l'interno",
     "extension_removed": "Interno rimosso",
-    "extension_removed_description": "L'interno {extension} di {name} è stato rimosso",
+    "extension_removed_description": "L'interno {extension} di {name} è stato rimosso.",
     "import_users": "Importa utenti",
     "import_users_from_csv": "Importa utenti da CSV",
     "export_users_to_csv": "Esporta utenti in CSV",
@@ -411,7 +427,7 @@
     "cannot_set_voicemail": "Impossibile impostare la casella vocale",
     "profile_assigned": "Profilo assegnato",
     "voicemail_updated": "Casella vocale aggiornata",
-    "users_updated_description": "{count} utente è stato aggiornato | {count} utenti sono stati aggiornati",
+    "users_updated_description": "{count} utente è stato aggiornato. | {count} utenti sono stati aggiornati.",
     "set_devices": "Imposta dispositivi",
     "devices_updated": "Dispositivi aggiornati",
     "cannot_set_devices": "Impossibile impostare i dispositivi",
@@ -492,7 +508,7 @@
     "synchronizing_users": "Sincronizzazione utenti…",
     "cannot_sync_users": "Impossibile sincronizzare gli utenti",
     "users_synchronized": "Utenti sincronizzati",
-    "users_synchronized_description": "Nomi, nuovi utenti e utenti eliminati del provider di account sono stati applicati",
+    "users_synchronized_description": "Nomi, nuovi utenti e utenti eliminati del provider di account sono stati applicati.",
     "orphan_extensions_found": "{count} interno appartiene a un utente rimosso | {count} interni appartengono a utenti rimossi",
     "orphan_extensions_found_description": "Il provider di account può aggiungere di nuovo gli utenti per ripristinare tutto, oppure puoi eliminare gli interni.",
     "show_orphan_extensions": "Mostra interni",
@@ -666,8 +682,7 @@
       "disabled": "Disabilitato"
     },
     "voip": {
-      "description_line_1": "Configura le linee VoIP per gestire le chiamate in ingresso e in uscita su reti IP.",
-      "description_line_2": "Imposta le connessioni ai provider e i parametri necessari all'instradamento delle chiamate.",
+      "description": "Configura le linee VoIP per fare e ricevere chiamate su reti IP tramite i tuoi provider.",
       "no_trunks": "Nessuna linea VoIP configurata",
       "no_trunks_setup_description": "Crea una linea VoIP per abilitare le chiamate in ingresso e in uscita.",
       "add_voip_trunk": "Crea linea VoIP",
@@ -731,8 +746,7 @@
       "go_to_voice_agents": "Vai ad @:{'agents.title'}"
     },
     "physical": {
-      "description_line_1": "Configura le linee fisiche per collegare il centralino alla rete telefonica tradizionale.",
-      "description_line_2": "Usa un gateway supportato per comunicare con le reti analogiche o ISDN.",
+      "description": "Configura le linee fisiche per collegare il centralino alle reti analogiche o ISDN tramite un gateway supportato.",
       "no_trunks": "Nessuna linea fisica configurata",
       "no_trunks_setup_description": "Crea una linea fisica se il centralino è collegato a linee analogiche o digitali. Altrimenti puoi proseguire senza.",
       "add_physical_trunk": "Crea linea fisica",
@@ -862,7 +876,7 @@
     "create_default_routes_description": "Le rotte per chiamate nazionali, verso cellulari, internazionali e a numeri speciali vengono create con le regole di composizione del paese scelto. A ogni rotta vengono assegnate tutte le linee abilitate, escluse quelle degli agenti vocali.",
     "country_required": "Scegli un paese",
     "default_routes_created": "Rotte in uscita create",
-    "default_routes_created_description": "Le rotte in uscita predefinite sono state create",
+    "default_routes_created_description": "Le rotte in uscita predefinite sono state create.",
     "cannot_create_default_routes": "Impossibile creare le rotte in uscita predefinite",
     "route_advanced_settings": "Impostazioni avanzate della rotta",
     "custom_route": "Rotta personalizzata",
@@ -980,7 +994,7 @@
       "added_but_not_assigned": "Il telefono è stato aggiunto ma non è stato possibile assegnarlo all'utente: {error}",
       "cannot_add_phones": "Impossibile aggiungere i telefoni",
       "phones_added": "Telefono aggiunto | Telefoni aggiunti",
-      "phones_added_description": "{n} telefono è stato aggiunto | {n} telefoni sono stati aggiunti",
+      "phones_added_description": "{n} telefono è stato aggiunto. | {n} telefoni sono stati aggiunti.",
       "rps_failed": "Provisioning remoto non configurato per {n} telefono | Provisioning remoto non configurato per {n} telefoni",
       "rps_failed_description": "Scegli @:{'phones.inventory.copy_provisioning_url'} dal menu del telefono e imposta l'URL manualmente sul dispositivo.",
       "filter_phones": "Filtra i telefoni",
@@ -998,12 +1012,12 @@
       "run_provisioning": "Esegui provisioning",
       "run_provisioning_unassigned": "Esegui provisioning (assegna prima un utente)",
       "provisioning_started": "Provisioning avviato",
-      "provisioning_started_description": "La configurazione è in corso di applicazione su {n} telefono | La configurazione è in corso di applicazione su {n} telefoni",
+      "provisioning_started_description": "La configurazione è in corso di applicazione su {n} telefono. | La configurazione è in corso di applicazione su {n} telefoni.",
       "provisioning_failed": "Provisioning non riuscito",
       "provisioning_failed_description": "Non è stato possibile raggiungere {n} telefono. Verifica che sia registrato. | Non è stato possibile raggiungere {n} telefoni. Verifica che siano registrati.",
       "copy_provisioning_url": "Copia URL di provisioning",
       "provisioning_url_copied": "URL di provisioning copiato",
-      "provisioning_url_copied_description": "L'URL di provisioning di {mac} è stato copiato negli appunti",
+      "provisioning_url_copied_description": "L'URL di provisioning di {mac} è stato copiato negli appunti.",
       "provisioning_url_missing": "Il telefono non ha un URL di provisioning",
       "cannot_copy_provisioning_url": "Impossibile copiare l'URL di provisioning",
       "edit_phone": "Modifica telefono",
@@ -1086,7 +1100,7 @@
       "reset_confirmation": "Tutte le personalizzazioni di {name} andranno perse definitivamente. I telefoni che usano questo modello verranno aggiornati al prossimo provisioning.",
       "cannot_reset_model": "Impossibile reimpostare il modello",
       "model_reset": "Modello reimpostato",
-      "model_reset_description": "{name} è stato reimpostato alle impostazioni originali",
+      "model_reset_description": "{name} è stato reimpostato alle impostazioni originali.",
       "delete_model": "Elimina modello",
       "delete_model_in_use": "Elimina (modello in uso)",
       "delete_model_confirmation": "Il modello {name} verrà eliminato definitivamente.",
@@ -1581,7 +1595,7 @@
       "codec_warning": "Questo codec video non può essere riprodotto nel browser. Configura il dispositivo per inviare H.264.",
       "collapse_name": "Comprimi {name}",
       "connected": "Connessa",
-      "connected_description": "La sorgente video {name} è connessa",
+      "connected_description": "La sorgente video {name} è connessa.",
       "connection_verified": "Connessione verificata",
       "create_from_door_phone": "Crea da un citofono",
       "credential_too_long": "Usa al massimo {max} caratteri",
@@ -1803,7 +1817,7 @@
       "cannot_load_connections": "Impossibile recuperare i database",
       "cannot_load_connection_types": "Impossibile recuperare i tipi di database",
       "no_connections": "Nessun database configurato",
-      "built_in": "Predefinita",
+      "built_in": "Predefinito",
       "test_connection": "Verifica connessione",
       "test_failed": "Impossibile connettersi al database",
       "test_failed_description": "Il database non è raggiungibile con questi dati.",
@@ -1968,7 +1982,7 @@
       "status_active": "Attiva",
       "status_revoked": "Revocata",
       "status_expired": "Scaduta",
-      "no_keys": "Nessuna API key",
+      "no_keys": "Nessuna API key configurata",
       "no_keys_description": "Non hai ancora creato nessuna API key.",
       "no_keys_found": "Nessuna API key trovata",
       "filter_api_keys": "Filtra API key",
@@ -1977,7 +1991,7 @@
       "revoke_api_key": "Revoca API key",
       "revoke_confirmation": "L'API key {name} verrà revocata e smetterà di funzionare immediatamente. L'operazione non è reversibile.",
       "key_revoked": "API key revocata",
-      "key_revoked_description": "L'API key {name} è stata revocata",
+      "key_revoked_description": "L'API key {name} è stata revocata.",
       "cannot_revoke": "Impossibile revocare l'API key",
       "cannot_load": "Impossibile recuperare le API key",
       "key_created": "API key creata",
@@ -1986,7 +2000,7 @@
       "hide_key": "Nascondi key",
       "copy_and_close": "Copia e chiudi",
       "key_copied": "API key copiata",
-      "key_copied_description": "L'API key è stata copiata negli appunti",
+      "key_copied_description": "L'API key è stata copiata negli appunti.",
       "cannot_copy": "Impossibile copiare l'API key",
       "cannot_copy_description": "Il browser non ha consentito la copia. Copia la key mostrata sopra, poi chiudi.",
       "key_created_warning_title": "Non vedrai più questa key",
@@ -1996,7 +2010,7 @@
       "remove_api_key": "Rimuovi API key",
       "remove_confirmation": "L'API key {name} verrà rimossa dall'elenco. Non funziona più: la sua attività resta nel registro di audit.",
       "key_removed": "API key rimossa",
-      "key_removed_description": "L'API key {name} è stata rimossa",
+      "key_removed_description": "L'API key {name} è stata rimossa.",
       "cannot_remove": "Impossibile rimuovere l'API key",
       "name_in_use": "Hai già una chiave API attiva con questo nome"
     }
@@ -2033,7 +2047,11 @@
       "pbx_time_zone": "Fuso orario del centralino",
       "current_time": "Ora attuale",
       "pbx_time_zone_helper": "Per cambiare il fuso orario, modifica le impostazioni dell'applicazione {brand} in NethServer 8.",
-      "time_zone_unavailable": "Non disponibile"
+      "time_zone_unavailable": "Non disponibile",
+      "replace_routes_title": "Sostituisci le rotte in uscita",
+      "replace_routes": "Sostituisci rotte",
+      "replace_routes_description": "Le rotte in uscita sono state modificate. Con {country} come paese del centralino possono essere sostituite dalle sue rotte predefinite: le modifiche vanno perse e le linee VoIP restano assegnate alle rotte. Se mantieni le rotte attuali, controllale nel passo Rotte in uscita.",
+      "keep_routes": "Mantieni le rotte attuali"
     },
     "users": {
       "title": "Utenti e interni",
@@ -2067,7 +2085,7 @@
       "title": "Rotte in uscita",
       "description_line_1": "Controlla le rotte in uscita create per il tuo paese e le linee VoIP disponibili.",
       "description_line_2": "Per ogni rotta le chiamate usano le linee dall'alto verso il basso.",
-      "no_voip_trunks_description": "Le chiamate in uscita richiedono almeno una linea VoIP. Creane una nel passo Linee VoIP."
+      "no_voip_trunks_description": "Le chiamate in uscita richiedono almeno una linea VoIP. Creane una nella scheda VoIP del passo Linee."
     },
     "summary": {
       "title": "Riepilogo",
@@ -2084,12 +2102,12 @@
       "warnings_title": "Alcune impostazioni potrebbero richiedere attenzione",
       "warning": {
         "no_extensions": "Nessun utente ha un interno: nessuno può effettuare o ricevere chiamate.",
-        "no_trunks": "Nessun trunk utilizzabile: le chiamate da e verso numeri esterni non sono possibili.",
+        "no_trunks": "Nessuna linea utilizzabile: le chiamate da e verso numeri esterni non sono possibili.",
         "no_inbound_routes": "Nessuna rotta in ingresso configurata: le chiamate in arrivo non ricevono risposta.",
         "no_outbound_routes": "Nessuna rotta in uscita configurata: non è possibile chiamare numeri esterni.",
-        "outbound_routes_without_trunks": "Alcune rotte in uscita non hanno trunk: i numeri che gestiscono non possono essere chiamati.",
-        "all_outbound_routes_without_trunks": "Nessuna rotta in uscita ha trunk: non è possibile chiamare numeri esterni.",
-        "outbound_routes_with_unusable_trunks": "Alcune rotte in uscita hanno solo trunk non utilizzabili: i numeri che gestiscono non possono essere chiamati."
+        "outbound_routes_without_trunks": "Alcune rotte in uscita non hanno linee: i numeri che gestiscono non possono essere chiamati.",
+        "all_outbound_routes_without_trunks": "Nessuna rotta in uscita ha linee: non è possibile chiamare numeri esterni.",
+        "outbound_routes_with_unusable_trunks": "Alcune rotte in uscita hanno solo linee non utilizzabili: i numeri che gestiscono non possono essere chiamati."
       },
       "completing": "Applicazione della configurazione a {brand}…",
       "cannot_complete_setup": "Impossibile completare la configurazione",
@@ -2147,7 +2165,7 @@
     "select_a_tab": "Seleziona una scheda"
   },
   "sort": {
-    "sort_by": "Ordina",
+    "sort_by": "Ordina per",
     "direction": "Direzione",
     "ascending": "Crescente",
     "descending": "Decrescente",
@@ -2533,7 +2551,7 @@
     "reset": "Reimposta",
     "reset_two_factor_confirmation": "L'autenticazione a due fattori di {name} verrà disabilitata e ogni sessione delle sue applicazioni verrà chiusa. Potrà abilitarla di nuovo da @:{'account.title'}.",
     "two_factor_reset": "Autenticazione a due fattori reimpostata",
-    "two_factor_reset_description": "L'autenticazione a due fattori di {name} è stata disabilitata",
+    "two_factor_reset_description": "L'autenticazione a due fattori di {name} è stata disabilitata.",
     "cannot_reset_two_factor": "Impossibile reimpostare l'autenticazione a due fattori",
     "grant": "Concedi",
     "revoke": "Revoca",
@@ -2577,12 +2595,12 @@
       "codes_warning_description": "Conservali in un posto sicuro. Se perdi il dispositivo e i codici, chiedi a un superamministratore di reimpostare la tua autenticazione a due fattori.",
       "copy_and_close": "Copia e chiudi",
       "codes_copied": "Codici di recupero copiati",
-      "codes_copied_description": "I codici di recupero sono stati copiati negli appunti",
+      "codes_copied_description": "I codici di recupero sono stati copiati negli appunti.",
       "cannot_copy_codes": "Impossibile copiare i codici di recupero",
       "cannot_copy_codes_description": "Il browser non ha consentito la copia. Annota i codici mostrati sopra, poi chiudi.",
       "disable_confirmation": "Gli accessi chiederanno solo la password, anche in {cti} e NethLink, e ogni sessione di {cti} e NethLink verrà chiusa.",
       "disabled_title": "Autenticazione a due fattori disabilitata",
-      "disabled_description": "Gli accessi chiedono solo la password"
+      "disabled_description": "Gli accessi chiedono solo la password."
     },
     "general": "Generale",
     "api_keys": "API key",
@@ -2612,7 +2630,7 @@
       "requirement_not_met": "Requisito non soddisfatto"
     },
     "password_changed": "Password cambiata",
-    "password_changed_description": "La tua password è stata cambiata",
+    "password_changed_description": "La tua password è stata cambiata.",
     "cannot_change_password": "Impossibile cambiare password",
     "password_change_disabled": "La modifica della password è disabilitata",
     "password_change_disabled_external_description": "Il tuo account appartiene a un provider di account esterno. Cambia la password dove è gestito il provider di account.",
@@ -2690,7 +2708,7 @@
     "audio_file_dropzone": "Trascina qui il file o fai clic per sceglierlo",
     "recording_name": "Nome della registrazione",
     "recording_uploaded": "Registrazione caricata",
-    "recording_uploaded_description": "La registrazione {name} è stata caricata",
+    "recording_uploaded_description": "La registrazione {name} è stata caricata.",
     "cannot_upload_recording": "Impossibile caricare la registrazione",
     "saved": "Flusso di chiamata salvato",
     "saved_description": "Il flusso di chiamata di {name} è stato salvato",
@@ -2950,7 +2968,6 @@
     "time_group": {
       "create": "Crea gruppo orario",
       "edit": "Modifica gruppo orario",
-      "apply": "Applica",
       "rule": "Fascia oraria {number}",
       "add_rule": "Aggiungi fascia oraria",
       "any": "Qualsiasi",
@@ -2985,7 +3002,6 @@
         "nov": "Novembre",
         "dec": "Dicembre"
       },
-      "create_button": "Crea gruppo orario",
       "day_of_month_helper": "Da 1 a 31.",
       "shared": "Questo gruppo orario è usato anche da {count} altra condizione temporale. Le modifiche valgono anche per essa. | Questo gruppo orario è usato anche da {count} altre condizioni temporali. Le modifiche valgono anche per esse."
     },
@@ -3092,9 +3108,9 @@
     },
     "reload": "Ricarica",
     "cannot_load": "Impossibile caricare il flusso di chiamata",
-    "go_to_inbound_routes": "Vai alle Rotte in ingresso",
+    "go_to_inbound_routes": "Vai a @:{'routes.inbound_routes'}",
     "read_only_title": "Accesso in sola lettura",
-    "read_only_description": "Puoi vedere questo flusso di chiamata e simulare le chiamate. Solo il superamministratore può modificarlo.",
+    "read_only_description": "Puoi vedere questo flusso di chiamata e simulare le chiamate, ma non puoi modificarlo.",
     "issues_list": "Problemi",
     "errors_to_fix": "Correggi {count} elemento prima di salvare | Correggi {count} elementi prima di salvare",
     "layout_saved": "Disposizione salvata",
@@ -3133,7 +3149,7 @@
     "show_warnings": "Mostra avvisi",
     "save_unavailable_description": "Alcuni dati non sono stati caricati. Ricaricali, poi salva di nuovo.",
     "create_not_allowed": "Non puoi creare rotte in ingresso",
-    "create_not_allowed_description": "Solo il superamministratore può creare rotte in ingresso. Puoi vedere il flusso di chiamata delle rotte esistenti."
+    "create_not_allowed_description": "Hai accesso in sola lettura alle rotte. Puoi vedere il flusso di chiamata delle rotte esistenti."
   },
   "delete_object_modal": {
     "type_to_confirm": "Digita '{confirmationText}' per confermare",
@@ -3142,7 +3158,7 @@
   "agents": {
     "title": "Agenti vocali",
     "tab_agents": "Agenti",
-    "tab_trunks": "Trunk",
+    "tab_trunks": "Connessioni ai provider",
     "tab_activity": "Attività",
     "unavailable_title": "Agenti vocali non disponibili",
     "unavailable_description": "Gli agenti vocali non sono abilitati su questo NethVoice.",
@@ -3160,11 +3176,11 @@
       "configure": "Configura webhook",
       "failed_title": "Impossibile configurare il webhook",
       "configured_title": "Webhook configurato",
-      "configured_help": "L'endpoint del webhook è configurato per il trunk {name}",
-      "manual_help": "Lascia vuoto, salva il trunk e seleziona Configura webhook nell’elenco dei trunk, oppure inserisci un segreto di firma per la configurazione manuale."
+      "configured_help": "L'endpoint del webhook è configurato per la connessione al provider {name}.",
+      "manual_help": "Lascia vuoto, salva la connessione al provider e seleziona Configura webhook nell’elenco delle connessioni ai provider, oppure inserisci un segreto di firma per la configurazione manuale."
     },
     "trunk_form": {
-      "provider_locked": "Il provider non può essere modificato dopo la creazione del trunk.",
+      "provider_locked": "Il provider non può essere modificato dopo la creazione della connessione al provider.",
       "clever_ai_title": "Webhook configurato in OpenAI",
       "clever_ai_help": "CleverAI usa il trasporto SIP di OpenAI. Punta il webhook delle chiamate in arrivo di OpenAI verso CleverAI. NethVoice richiede solo l'ID progetto.",
       "name_placeholder": "es. OpenAI produzione",
@@ -3174,7 +3190,7 @@
       "secret_encrypted": "Le credenziali vengono cifrate prima del salvataggio.",
       "copy_endpoint": "Copia endpoint",
       "endpoint_copied": "Endpoint copiato",
-      "endpoint_copied_help": "L'endpoint del webhook è stato copiato negli appunti",
+      "endpoint_copied_help": "L'endpoint del webhook è stato copiato negli appunti.",
       "openai_endpoint_help": "Usa Configura webhook dopo il salvataggio per OpenAI Realtime SIP, oppure registra manualmente questo endpoint per le chiamate in arrivo. GPT-Live non usa questo webhook.",
       "grok_endpoint_help": "Registra questo endpoint e il segreto di firma su Grok prima di effettuare chiamate.",
       "enter_name": "Inserisci un nome",
@@ -3232,9 +3248,9 @@
       "unpublished": "Non pubblicato",
       "draft_not_published": "Bozza non pubblicata",
       "draft_not_published_help": "Le nuove chiamate usano la versione {published} finché non pubblichi questa bozza.",
-      "no_trunks": "Nessun trunk del provider",
+      "no_trunks": "Nessuna connessione al provider",
       "name_placeholder": "es. Reception",
-      "trunk_placeholder": "Seleziona un trunk del provider",
+      "trunk_placeholder": "Seleziona una connessione al provider",
       "language_help": "Lingua usata dall'agente per rispondere alla chiamata.",
       "duration_help": "In secondi. L'agente chiude la chiamata quando raggiunge questo limite.",
       "instructions_help": "Come si comporta l'agente: ruolo, tono, cosa chiedere e quando trasferire.",
@@ -3254,20 +3270,20 @@
     "hide_api_key": "Nascondi chiave API",
     "show_api_key": "Mostra chiave API",
     "not_selected": "Non selezionato",
-    "trunk_deleted_help": "Il trunk {name} è stato eliminato",
-    "trunk_deleted": "Trunk eliminato",
-    "trunk_updated_help": "Il trunk {name} è stato aggiornato",
-    "trunk_updated": "Trunk aggiornato",
-    "trunk_created_help": "Il trunk {name} è stato creato",
-    "trunk_created": "Trunk creato",
-    "agent_published_help": "L'agente {name} è stato pubblicato",
+    "trunk_deleted_help": "La connessione al provider {name} è stata eliminata.",
+    "trunk_deleted": "Connessione al provider eliminata",
+    "trunk_updated_help": "La connessione al provider {name} è stata aggiornata.",
+    "trunk_updated": "Connessione al provider aggiornata",
+    "trunk_created_help": "La connessione al provider {name} è stata creata.",
+    "trunk_created": "Connessione al provider creata",
+    "agent_published_help": "L'agente {name} è stato pubblicato.",
     "agent_published": "Agente pubblicato",
     "draft_saved": "Bozza salvata",
-    "agent_saved_help": "L'agente {name} è stato salvato",
+    "agent_saved_help": "L'agente {name} è stato salvato.",
     "agent_saved": "Agente salvato",
-    "agent_created_help": "L'agente {name} è stato creato",
+    "agent_created_help": "L'agente {name} è stato creato.",
     "agent_created": "Agente creato",
-    "agent_deleted_help": "L'agente {name} è stato eliminato",
+    "agent_deleted_help": "L'agente {name} è stato eliminato.",
     "agent_deleted": "Agente eliminato",
     "caller_run": "Conversazione del chiamante",
     "internal_assistant": "Assistente interno per le consultazioni",
@@ -3282,7 +3298,7 @@
     "no_results": "Nessun risultato",
     "retry": "Ricarica",
     "kind": "Tipo",
-    "agents_help": "Configura gli agenti vocali AI e pubblicali per usarli nelle rotte in entrata.",
+    "agents_help": "Configura gli agenti vocali AI e pubblicali per usarli nelle rotte in ingresso.",
     "new_agent": "Crea agente",
     "default_language": "Lingua predefinita",
     "voice_catalog_error": "Impossibile caricare le voci del provider. Riprova prima di pubblicare.",
@@ -3293,16 +3309,16 @@
     "success": "Salvataggio completato",
     "filter_agents": "Filtra agenti",
     "no_agents": "Nessun agente configurato",
-    "no_agents_help": "Crea un agente vocale per rispondere alle chiamate, poi usalo in una rotta in entrata.",
-    "no_trunks": "Nessun trunk del provider configurato",
-    "no_trunks_help": "Gli agenti hanno bisogno di un trunk del provider per collegarsi a OpenAI, Grok o CleverAI.",
+    "no_agents_help": "Crea un agente vocale per rispondere alle chiamate, poi usalo in una rotta in ingresso.",
+    "no_trunks": "Nessuna connessione al provider configurata",
+    "no_trunks_help": "Gli agenti hanno bisogno di una connessione al provider per collegarsi a OpenAI, Grok o CleverAI.",
     "delete_agent": "Elimina agente",
-    "delete_agent_help": "L'agente \"{name}\" verrà eliminato. Le rotte in entrata che lo usano non lo raggiungeranno più. Gli agenti usati da una rotta non possono essere eliminati.",
-    "delete_trunk": "Elimina trunk",
+    "delete_agent_help": "L'agente \"{name}\" verrà eliminato. Le rotte in ingresso che lo usano non lo raggiungeranno più. Gli agenti usati da una rotta non possono essere eliminati.",
+    "delete_trunk": "Elimina connessione al provider",
     "view_activity": "Vai ad @:{'agents.tab_activity'}",
     "credentials": "Credenziali",
     "credential_source": {
-      "stored": "Chiave API del trunk",
+      "stored": "Chiave API della connessione al provider",
       "environment": "Chiave API da Integrazioni",
       "missing": "Chiave API mancante",
       "project": "ID progetto"
@@ -3364,7 +3380,7 @@
       "consultation_chat_model_required": "Imposta un modello di testo sull’assistente interno prima di abilitare la consultazione in chat.",
       "consultation_chat_model_unsupported": "Scegli un modello di testo per la consultazione in chat.",
       "internal_agent_not_public": "Gli assistenti interni non possono essere destinazioni pubbliche.",
-      "webhook_not_configured": "Configura automaticamente il webhook del trunk o salva un segreto di firma manuale prima di pubblicare un agente SIP.",
+      "webhook_not_configured": "Configura automaticamente il webhook della connessione al provider o salva un segreto di firma manuale prima di pubblicare un agente SIP.",
       "webhook_url_unavailable": "Configura un nome host pubblico valido per NethVoice prima di configurare il webhook.",
       "webhook_permission_denied": "La chiave API non può gestire i webhook. Concedi i permessi per i webhook nel progetto OpenAI e riprova.",
       "webhook_provider_rejected": "OpenAI ha rifiutato la richiesta. Verifica i permessi per i webhook e i limiti del progetto, poi riprova.",
@@ -3375,8 +3391,8 @@
       "webhook_secret_recovery_required": "L’endpoint esiste già, ma il segreto di firma non è disponibile. Inserisci manualmente il segreto conservato oppure ruotalo esplicitamente in OpenAI e salva qui il nuovo segreto.",
       "webhook_creation_uncertain": "Una creazione precedente non è risolta. Verifica il progetto della chiave API in OpenAI e recupera o ruota esplicitamente il segreto dell’endpoint; la creazione automatica è bloccata.",
       "webhook_persistence_failed": "Impossibile salvare le impostazioni del webhook. Verifica il database e la chiave di cifratura, poi riprova Configura webhook; potrebbe servire il recupero manuale del segreto.",
-      "webhook_unsupported": "La configurazione automatica è disponibile solo per i trunk SIP OpenAI Realtime locali.",
-      "provider_credentials_unavailable": "Salva una chiave API di progetto nel trunk o configura la chiave dell’integrazione OpenAI, poi riprova.",
+      "webhook_unsupported": "La configurazione automatica è disponibile solo per le connessioni al provider OpenAI Realtime SIP locali.",
+      "provider_credentials_unavailable": "Salva una chiave API di progetto nella connessione al provider o configura la chiave dell’integrazione OpenAI, poi riprova.",
       "model_required": "Seleziona un modello di conversazione nella pagina agente.",
       "invalid_model_options": "Verifica le opzioni supportate dal modello selezionato.",
       "backend_model_unavailable": "Il modello di testo selezionato non è disponibile con queste credenziali.",
@@ -3402,16 +3418,16 @@
       "formula_values_require_export": "Esporta i valori delle formule prima di importare il file.",
       "invalid_columns": "Verifica il mapping delle colonne.",
       "invalid_secret": "Controlla le credenziali e il formato del segreto di firma del webhook.",
-      "incompatible_trunk": "Il trunk non è compatibile con questo tipo di agente.",
+      "incompatible_trunk": "La connessione al provider non è compatibile con questo tipo di agente.",
       "invalid_agent_type": "Il tipo di agente non può essere modificato dopo la creazione.",
       "external_agent_not_publishable": "Gli agenti CleverAI usano Salva anziché Pubblica.",
-      "provider_required": "Scegli un trunk del provider.",
-      "trunk_not_ready": "Sincronizza prima il trunk.",
+      "provider_required": "Scegli una connessione al provider.",
+      "trunk_not_ready": "Sincronizza prima la connessione al provider.",
       "fallback_required": "Scegli un interno per la destinazione alternativa.",
       "conversation_required": "Voce e istruzioni sono obbligatorie.",
       "invalid_configuration": "Controlla configurazione e limiti.",
       "destination_unavailable": "Interno non disponibile. Aggiorna l’elenco.",
-      "trunk_in_use": "Il trunk è usato da un agente.",
+      "trunk_in_use": "La connessione al provider è usata da un agente.",
       "agent_in_use": "L’agente è usato da una rotta.",
       "credentials_required": "Inserisci le credenziali.",
       "invalid_provider_configuration": "Controlla progetto, numero e autenticazione SIP.",
@@ -3421,7 +3437,7 @@
       "not_found": "Non trovato. Potrebbe essere stato eliminato: torna indietro e ricarica l'elenco.",
       "load_timeout": "Il server non ha risposto in tempo. Controlla la connessione e ricarica la pagina.",
       "builtin_protected": "Gli agenti predefiniti non possono essere eliminati.",
-      "transcription_provider_unsupported": "La trascrizione di debug è supportata solo per i trunk OpenAI."
+      "transcription_provider_unsupported": "La trascrizione di debug è supportata solo per le connessioni al provider OpenAI."
     },
     "conversation_settings": "Conversazione",
     "voice_model": "Modello vocale",
@@ -3439,7 +3455,7 @@
       "provider_managed": "Grok sceglie il modello per le chiamate SIP in ingresso. L’API ignora la selezione del modello per queste sessioni."
     },
     "webhook_endpoint": "Endpoint webhook del provider",
-    "trunk": "Trunk del provider",
+    "trunk": "Connessione al provider",
     "save_draft": "Salva bozza",
     "published_version": "Versione pubblicata",
     "retry_sync": "Riprova sincronizzazione",
@@ -3447,8 +3463,8 @@
     "greeting": "Saluto iniziale",
     "trunks": "@:{'agents.tab_trunks'}",
     "trunks_help": "Connessioni ai provider AI usati dagli agenti: OpenAI, Grok e CleverAI.",
-    "new_trunk": "Crea trunk",
-    "edit_trunk": "Modifica trunk",
+    "new_trunk": "Crea connessione al provider",
+    "edit_trunk": "Modifica connessione al provider",
     "openai_project": "ID progetto OpenAI",
     "grok_number": "Numero Direct SIP Grok",
     "sip_authentication": "Autenticazione SIP",
@@ -3604,7 +3620,7 @@
     },
     "trunks_page": {
       "description_open_ai": "Connessioni a OpenAI usate dagli agenti.",
-      "empty_open_ai": "Gli agenti hanno bisogno di un trunk del provider per collegarsi a OpenAI.",
+      "empty_open_ai": "Gli agenti hanno bisogno di una connessione al provider per collegarsi a OpenAI.",
       "webhook": {
         "configured": "Configurato",
         "verified": "Verificato",
@@ -3617,11 +3633,11 @@
         "manual_setup": "Configurazione manuale",
         "external_setup": "Configurato in OpenAI"
       },
-      "delete_help": "Il trunk {name} verrà eliminato.",
-      "in_use": "L'agente {names} usa questo trunk. Seleziona un altro trunk del provider nell'agente, poi elimina questo trunk. | Gli agenti {names} usano questo trunk. Seleziona un altro trunk del provider in questi agenti, poi elimina questo trunk.",
+      "delete_help": "La connessione al provider {name} verrà eliminata.",
+      "in_use": "L'agente {names} usa questa connessione al provider. Seleziona un'altra connessione al provider nell'agente, poi elimina questa. | Gli agenti {names} usano questa connessione al provider. Seleziona un'altra connessione al provider in questi agenti, poi elimina questa.",
       "key_rejected": "Chiave API rifiutata",
-      "key_rejected_help": "{source} rifiutata dal provider nell’ultima verifica. Modifica il trunk e verifica di nuovo la credenziale.",
-      "delete_in_use_help": "Il trunk {name} non può essere eliminato finché un agente lo usa."
+      "key_rejected_help": "{source} rifiutata dal provider nell’ultima verifica. Modifica la connessione al provider e verifica di nuovo la credenziale.",
+      "delete_in_use_help": "La connessione al provider {name} non può essere eliminata finché un agente la usa."
     },
     "trunk_drawer": {
       "project_placeholder": "es. proj_A1b2C3d4",
@@ -3631,7 +3647,7 @@
       "number_help": "In formato internazionale, senza spazi.",
       "test_failed": "Credenziale non verificata",
       "webhook_check": {
-        "not_configured": "Webhook non configurato: inserisci il segreto di firma, oppure salva il trunk e seleziona Configura webhook.",
+        "not_configured": "Webhook non configurato: inserisci il segreto di firma, oppure salva la connessione al provider e seleziona Configura webhook.",
         "verified_by_call": "Webhook verificato da una chiamata firmata.",
         "signed_call_required": "Webhook non ancora verificato: effettua una chiamata di prova per verificare il segreto di firma."
       },
@@ -3641,7 +3657,7 @@
       },
       "rejected_dialog": {
         "title": "Il provider ha rifiutato la credenziale",
-        "description": "Gli agenti che usano questo trunk non risponderanno alle chiamate finché la chiave API non viene corretta.",
+        "description": "Gli agenti che usano questa connessione al provider non risponderanno alle chiamate finché la chiave API non viene corretta.",
         "create": "Crea comunque",
         "save": "Salva comunque"
       }
@@ -3697,7 +3713,7 @@
       "usage_partial": "Consumo parziale: il conteggio finale del provider non è stato confermato.",
       "phases_map": {
         "snapshot": "Caricamento configurazione",
-        "binding": "Caricamento del trunk del provider",
+        "binding": "Caricamento della connessione al provider",
         "admission": "Ammissione chiamata",
         "origination": "Avvio della chiamata verso il provider",
         "webhook_wait": "Attesa del webhook del provider",
@@ -3839,15 +3855,15 @@
       "setup": {
         "title": "Gli agenti non possono ancora rispondere alle chiamate",
         "description": "I chiamanti raggiungono un agente quando completi questi passaggi:",
-        "trunk": "Crea un trunk del provider",
-        "webhook": "Configura il webhook del trunk del provider",
+        "trunk": "Crea una connessione al provider",
+        "webhook": "Configura il webhook della connessione al provider",
         "publish": "Pubblica un agente",
-        "route": "Usa un agente in una rotta in entrata"
+        "route": "Usa un agente in una rotta in ingresso"
       }
     },
     "create_wizard": {
       "saved_as_draft": "Agente salvato come bozza",
-      "saved_as_draft_help": "L'agente {name} è stato salvato come bozza",
+      "saved_as_draft_help": "L'agente {name} è stato salvato come bozza.",
       "publish_rejected_help": "L'agente {name} è stato salvato come bozza. Correggi l'errore, poi pubblicalo.",
       "check_agents": "Vai all'elenco degli agenti",
       "cannot_create": "Impossibile creare l'agente"
@@ -3862,16 +3878,16 @@
         "cleverai": "Agente configurato in CleverAI. NethVoice gli invia le chiamate."
       },
       "type_locked": "Il tipo non può essere modificato dopo la creazione dell'agente.",
-      "no_trunks_help": "Crea un trunk del provider in @:{'agents.trunks'} per collegare l'agente a OpenAI, Grok o CleverAI. Puoi salvare l'agente come bozza e selezionare il trunk in seguito.",
-      "no_trunks_external_help": "Crea un trunk CleverAI in @:{'agents.trunks'} per collegare l'agente a CleverAI.",
+      "no_trunks_help": "Crea una connessione al provider in @:{'agents.trunks'} per collegare l'agente a OpenAI, Grok o CleverAI. Puoi salvare l'agente come bozza e selezionare la connessione al provider in seguito.",
+      "no_trunks_external_help": "Crea una connessione al provider CleverAI in @:{'agents.trunks'} per collegare l'agente a CleverAI.",
       "trunk_help": "Connessione al provider AI.",
       "duration_placeholder": "es. 600",
       "greeting_help": "Cosa dice l'agente quando risponde. Lascia vuoto per far salutare il chiamante con parole sue.",
       "chat_model": "ID del modello per la chat",
       "chat_model_placeholder": "es. gpt-6-luna",
       "chat_model_help": "Modello di testo di questo provider che risponde alle consultazioni in chat. Lascia vuoto per usare il modello di testo di GPT Live 1. I modelli solo voce richiedono un modello di testo separato per la chat.",
-      "select_trunk_title": "Seleziona un trunk del provider",
-      "select_trunk_help": "I modelli vocali e le voci dipendono dal trunk del provider. Selezionalo in @:{'agents.general_settings'}.",
+      "select_trunk_title": "Seleziona una connessione al provider",
+      "select_trunk_help": "I modelli vocali e le voci dipendono dalla connessione al provider. Selezionala in @:{'agents.general_settings'}.",
       "live_experimental": "Sperimentale: le chiamate usano la connessione WebSocket del servizio degli agenti.",
       "sip_model_unavailable": "Il modello salvato è un modello SIP Realtime sperimentale, non attivo su questo sistema. Seleziona GPT Live 1 per pubblicare l'agente.",
       "advanced_settings_of": "Impostazioni avanzate di {model}",
@@ -3916,7 +3932,7 @@
           "priority_help": "Risposte più rapide, a un costo più alto"
         }
       },
-      "clever_ai_help": "CleverAI gestisce la conversazione, gli strumenti e il monitoraggio. Il salvataggio rende l'agente disponibile per le rotte in entrata.",
+      "clever_ai_help": "CleverAI gestisce la conversazione, gli strumenti e il monitoraggio. Il salvataggio rende l'agente disponibile per le rotte in ingresso.",
       "consultation_conversation_help": "Voce e istruzioni che l'assistente usa per chiamare il collega. Gestisce solo consultazioni private, senza destinazione pubblica né strumenti di instradamento PBX.",
       "tools_help": "Azioni che l'agente può eseguire durante una chiamata. Gli strumenti disabilitati mantengono le impostazioni.",
       "troubleshooting": "Risoluzione dei problemi",
@@ -3939,7 +3955,7 @@
       "fallback_registration_unavailable": "Stato dei dispositivi dell'interno alternativo non disponibile",
       "fallback_registration_unavailable_help": "Controlla la registrazione dei dispositivi dell'interno {extension} in FreePBX.",
       "saved_as_draft": "Le modifiche sono state salvate come bozza.",
-      "draft_saved_help": "La bozza dell'agente {name} è stata salvata",
+      "draft_saved_help": "La bozza dell'agente {name} è stata salvata.",
       "consultation": {
         "direct_help": "L'agente collega subito il chiamante alla persona.",
         "attended": "Consulta prima di collegare",
@@ -3962,7 +3978,7 @@
       },
       "errors": {
         "name": "Inserisci un nome",
-        "trunk": "Seleziona un trunk del provider",
+        "trunk": "Seleziona una connessione al provider",
         "range": "Inserisci un valore da {min} a {max}",
         "model": "Seleziona un modello vocale",
         "voice": "Seleziona una voce",
@@ -3979,10 +3995,10 @@
         "invalid_configuration": "Controlla questo valore",
         "invalid_field_name": "Inserisci un nome di massimo 100 caratteri",
         "invalid_model_options": "Controlla le opzioni supportate dal modello vocale selezionato",
-        "provider_required": "Seleziona un trunk del provider",
-        "provider_credentials_unavailable": "Il trunk non ha una chiave API. Aggiungila in @:{'agents.trunks'} o nell'integrazione OpenAI.",
-        "openai_project_required": "Inserisci l'ID progetto OpenAI di questo trunk in @:{'agents.trunks'}.",
-        "webhook_not_configured": "Il webhook di questo trunk non è configurato, quindi il provider non può inviare chiamate a NethVoice. Configuralo in @:{'agents.trunks'}, poi pubblica di nuovo l'agente.",
+        "provider_required": "Seleziona una connessione al provider",
+        "provider_credentials_unavailable": "La connessione al provider non ha una chiave API. Aggiungila in @:{'agents.trunks'} o nell'integrazione OpenAI.",
+        "openai_project_required": "Inserisci l'ID progetto OpenAI di questa connessione al provider in @:{'agents.trunks'}.",
+        "webhook_not_configured": "Il webhook di questa connessione al provider non è configurato, quindi il provider non può inviare chiamate a NethVoice. Configuralo in @:{'agents.trunks'}, poi pubblica di nuovo l'agente.",
         "conversation_required_voice": "Seleziona una voce",
         "conversation_required_instructions": "Inserisci le istruzioni di conversazione",
         "model_required": "Seleziona un modello vocale",
@@ -3994,7 +4010,7 @@
       },
       "publish_check": {
         "checking": "Verifica di modello e voce con il provider in corso…",
-        "rejected": "Il provider ha rifiutato la chiave API del trunk. Correggi il trunk prima di pubblicare.",
+        "rejected": "Il provider ha rifiutato la chiave API della connessione al provider. Correggi la connessione al provider prima di pubblicare.",
         "model_unavailable": "Il modello selezionato non è disponibile. Scegline un altro prima di pubblicare.",
         "voice_unavailable": "La voce selezionata non è disponibile. Scegline un’altra prima di pubblicare."
       },
@@ -4019,14 +4035,14 @@
       "keep": "Salva le mie modifiche",
       "discard": "Scarta le mie modifiche",
       "loaded": "Impostazioni salvate caricate",
-      "loaded_help": "Le tue modifiche sono state scartate"
+      "loaded_help": "Le tue modifiche sono state scartate."
     },
-    "go_to_inbound_routes": "Vai a Rotte in entrata",
+    "go_to_inbound_routes": "Vai a @:{'routes.inbound_routes'}",
     "collapse_item": "Comprimi {name}",
     "expand_item": "Espandi {name}",
     "open_agent_menu": "Apri il menu di {name}",
     "open_trunk_menu": "Apri il menu di {name}",
     "cannot_delete_agent": "Impossibile eliminare l'agente",
-    "cannot_delete_trunk": "Impossibile eliminare il trunk"
+    "cannot_delete_trunk": "Impossibile eliminare la connessione al provider"
   }
 }

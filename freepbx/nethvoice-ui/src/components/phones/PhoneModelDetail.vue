@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import {
   onBeforeRouteLeave,
   onBeforeRouteUpdate,
+  useRoute,
   useRouter,
   type RouteLocationRaw,
 } from 'vue-router'
@@ -18,7 +19,6 @@ import {
   NeButton,
   NeCombobox,
   NeEmptyState,
-  NeHeading,
   NeInlineNotification,
   NeModal,
   NeSkeleton,
@@ -27,7 +27,6 @@ import {
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faArrowLeft,
   faArrowRotateLeft,
   faMagnifyingGlass,
   faChevronDown,
@@ -35,6 +34,8 @@ import {
   faFloppyDisk,
 } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
+import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
+import PageTitle from '@/components/common/PageTitle.vue'
 import ReadOnlyNotice from '@/components/common/ReadOnlyNotice.vue'
 import { isApiError } from '@/lib/api/errors'
 import ModelFileField from './ModelFileField.vue'
@@ -67,9 +68,8 @@ import { editablePlaceholder } from '@/lib/common'
 
 const { modelName } = defineProps<{ modelName: string }>()
 
-const emit = defineEmits<{ back: [] }>()
-
 const { t, locale } = useI18n()
+const route = useRoute()
 const router = useRouter()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
@@ -248,21 +248,17 @@ function confirmDiscard() {
   discardChanges()
 }
 
-function requestBack() {
-  if (isDirty.value) {
-    pendingLocation.value = null
-    isShownUnsavedModal.value = true
-    return
-  }
-  emit('back')
-}
+const modelsList = computed<RouteLocationRaw>(() => {
+  const query = { ...route.query }
+  delete query.model
+  return { query }
+})
 
 async function confirmLeave() {
   isShownUnsavedModal.value = false
   discardChanges()
 
   if (!pendingLocation.value) {
-    emit('back')
     return
   }
   leaveConfirmed = true
@@ -299,12 +295,12 @@ function onReset() {
 
 <template>
   <div>
-    <NeButton kind="tertiary" class="mb-6 -ml-3" @click="requestBack">
-      <template #prefix>
-        <FontAwesomeIcon :icon="faArrowLeft" class="size-4" aria-hidden="true" />
-      </template>
-      {{ $t('phones.tab_models') }}
-    </NeButton>
+    <PageBreadcrumb
+      :section="$t('phones.tab_models')"
+      :to="modelsList"
+      :current="model?.displayName ?? modelName"
+      :loading="loading"
+    />
     <ReadOnlyNotice v-if="readOnly" class="mb-6" />
     <NeEmptyState
       v-if="isModelNotFound"
@@ -328,7 +324,7 @@ function onReset() {
     </template>
     <template v-if="!isModelNotFound && !loading && isContentShown && model">
       <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <NeHeading tag="h3">{{ model.displayName }}</NeHeading>
+        <PageTitle>{{ model.displayName }}</PageTitle>
         <NeButton
           v-if="!model.custom && !readOnly"
           kind="tertiary"
@@ -493,7 +489,13 @@ function onReset() {
           :description="describeError(saveError)"
         />
         <div v-if="!readOnly" class="flex flex-wrap gap-4">
-          <NeButton type="submit" kind="primary" :loading="saving" :disabled="saving || !isDirty">
+          <NeButton
+            type="submit"
+            kind="primary"
+            size="lg"
+            :loading="saving"
+            :disabled="saving || !isDirty"
+          >
             <template #prefix>
               <FontAwesomeIcon :icon="faFloppyDisk" class="size-4" aria-hidden="true" />
             </template>
@@ -501,6 +503,7 @@ function onReset() {
           </NeButton>
           <NeButton
             kind="secondary"
+            size="lg"
             :disabled="saving || !isDirty"
             @click.prevent="isShownDiscardModal = true"
           >

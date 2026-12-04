@@ -391,7 +391,7 @@ test.describe('profiles', () => {
     mockProfiles(mockApi)
     await page.goto('./users/profiles')
 
-    await expect(page.getByRole('button', { name: 'Clear filter' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(0)
     await card(page, 2).getByRole('button', { name: 'Edit Standard' }).click()
     await page.keyboard.press('Escape')
     await expect(drawerHeading(page, 'Edit Standard profile')).toBeHidden()

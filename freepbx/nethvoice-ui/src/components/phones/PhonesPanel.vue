@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMutation } from '@pinia/colada'
 import {
@@ -19,6 +19,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTextInput,
@@ -48,10 +49,11 @@ import EditPhoneDrawer from './EditPhoneDrawer.vue'
 import DeletePhoneModal from './DeletePhoneModal.vue'
 import PhonePasswordDrawer from './PhonePasswordDrawer.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { useCompactTable } from '@/composables/useCompactTable'
 import { optionsField, paginationFields, textField, useViewState } from '@/composables/useViewState'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
 import { usePolling } from '@/composables/usePolling'
-import { PAGE_SIZES } from '@/lib/common'
 import { formatMac } from '@/lib/phones/mac'
 import { getPhoneWebPassword, isDefaultAdminPassword } from '@/lib/phones/defaults'
 import {
@@ -74,6 +76,8 @@ import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.v
 const COPIED_FEEDBACK_MS = 2000
 
 const { t } = useI18n()
+
+const compactTable = useCompactTable(useTemplateRef('phonesTable'))
 const notificationsStore = useNotificationsStore()
 const { phones, models, users, loading, updating, error, refetch } = usePhones()
 const { state: defaultsState, refetch: refetchDefaults } = usePhoneDefaults()
@@ -105,24 +109,45 @@ onBeforeUnmount(() => clearTimeout(copiedTimeout))
 
 const registrations = computed(() => registrationsState.value.data)
 
+const PHONE_SORT_KEYS = ['mac', 'model', 'user'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, resetSort, sortFields } =
+  useTableSort(PHONE_SORT_KEYS, undefined)
+
+const sortOptions = computed(() => [
+  { id: 'mac', label: t('phones.mac_address') },
+  { id: 'model', label: t('phones.model') },
+  { id: 'user', label: t('phones.user') },
+])
+
 const filteredPhones = computed(() =>
-  filterPhones(
-    phones.value,
+  sortRows(
+    filterPhones(
+      phones.value,
+      {
+        text: textFilter.value,
+        models: modelFilter.value.map((option) => option.id),
+        users: userFilter.value.map((option) => option.id),
+        statuses: statusFilter.value.flatMap((option) =>
+          PHONE_STATUSES.filter((status) => status === option.id),
+        ),
+      },
+      registrations.value,
+    ),
+    sortKey.value,
+    sortDescending.value,
     {
-      text: textFilter.value,
-      models: modelFilter.value.map((option) => option.id),
-      users: userFilter.value.map((option) => option.id),
-      statuses: statusFilter.value.flatMap((option) =>
-        PHONE_STATUSES.filter((status) => status === option.id),
-      ),
+      mac: byText((phone: Phone) => phone.mac),
+      model: byText((phone: Phone) => phone.modelLabel),
+      user: byText((phone: Phone) => phone.user?.displayName),
     },
-    registrations.value,
+    'mac',
   ),
 )
 
 const { pageNum, pageSize, page } = useClientPagination(filteredPhones)
 
-watch([textFilter, modelFilter, userFilter, statusFilter], () => {
+watch([textFilter, modelFilter, userFilter, statusFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
 
@@ -167,6 +192,7 @@ useViewState(
     models: optionsField(modelFilter, () => modelFilterOptions.value),
     users: optionsField(userFilter, () => userFilterOptions.value),
     statuses: optionsField(statusFilter, () => statusFilterOptions.value),
+    ...sortFields,
     ...paginationFields(pageNum, pageSize, () => filteredPhones.value.length),
   },
   { ready: () => !loading.value },
@@ -331,6 +357,7 @@ function resetFilters() {
   modelFilter.value = []
   userFilter.value = []
   statusFilter.value = []
+  resetSort()
 }
 
 const phoneStatus = (phone: Phone) => getPhoneStatus(phone, registrations.value)
@@ -420,8 +447,8 @@ function showDeletePhoneModal(phone: Phone) {
       </div>
     </NeEmptyState>
     <template v-else-if="!error || hasPhones">
-      <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
-        <p class="text-secondary-neutral max-w-2xl">
+      <div class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+        <p class="text-tertiary-neutral max-w-2xl">
           {{
             readOnly
               ? $t('phones.inventory.description_read_only')
@@ -491,6 +518,19 @@ function showDeletePhoneModal(phone: Phone) {
           :options="statusFilterOptions"
           v-bind="filterLabels"
         />
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="$t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="$t('ne_dropdown.open_menu')"
+          :sort-by-label="$t('sort.sort_by')"
+          :sort-direction-label="$t('sort.direction')"
+          :ascending-label="$t('sort.ascending')"
+          :descending-label="$t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
         <NeButton kind="tertiary" @click="resetFilters">
           {{ $t('common.reset_filters') }}
         </NeButton>
@@ -507,18 +547,29 @@ function showDeletePhoneModal(phone: Phone) {
       </NeEmptyState>
       <UpdatingTableContainer v-else :updating="updating">
         <NeTable
+          ref="phonesTable"
           :aria-label="$t('phones.inventory.phones_table')"
           card-breakpoint="xl"
           :loading="loading"
           :skeleton-columns="readOnly ? 5 : 6"
           :skeleton-rows="6"
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
         >
           <NeTableHead>
-            <NeTableHeadCell>{{ $t('phones.mac_address') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ $t('phones.model') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ $t('phones.user') }}</NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="mac" @sort="onSort">
+              {{ $t('phones.mac_address') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="model" @sort="onSort">
+              {{ $t('phones.model') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="user" @sort="onSort">
+              {{ $t('phones.user') }}
+            </NeTableHeadCell>
             <NeTableHeadCell>{{ $t('phones.inventory.status') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ $t('phones.inventory.encryption') }}</NeTableHeadCell>
+            <NeTableHeadCell v-if="!compactTable">{{
+              $t('phones.inventory.encryption')
+            }}</NeTableHeadCell>
             <NeTableHeadCell v-if="!readOnly">
               <span class="sr-only">{{ $t('common.actions') }}</span>
             </NeTableHeadCell>
@@ -600,7 +651,7 @@ function showDeletePhoneModal(phone: Phone) {
                   {{ $t('phones.inventory.not_registered') }}
                 </span>
               </NeTableCell>
-              <NeTableCell :data-label="$t('phones.inventory.encryption')">
+              <NeTableCell v-if="!compactTable" :data-label="$t('phones.inventory.encryption')">
                 <span v-if="!phone.user" class="text-tertiary-neutral">-</span>
                 <div v-else-if="phone.encrypted" class="flex items-center gap-2">
                   <FontAwesomeIcon
@@ -639,7 +690,7 @@ function showDeletePhoneModal(phone: Phone) {
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="filteredPhones.length > PAGE_SIZES[0]" #paginator>
+          <template #paginator>
             <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"

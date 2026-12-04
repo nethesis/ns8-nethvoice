@@ -19,7 +19,7 @@ import {
   NeButton,
   NeDropdown,
   NeEmptyState,
-  NePaginator,
+  NeSortDropdown,
   NeTable,
   NeTableBody,
   NeTableCell,
@@ -31,10 +31,12 @@ import {
   type NeDropdownItem,
 } from '@nethesis/vue-components'
 import LoadError from '@/components/common/LoadError.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import CreateOrEditGroupDrawer from '@/components/groups/CreateOrEditGroupDrawer.vue'
 import DeleteGroupModal from '@/components/groups/DeleteGroupModal.vue'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
-import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
+import { byNumber, byText, sortRows, useTableSort } from '@/composables/useTableSort'
+import { DEFAULT_PAGE_SIZE, paginate } from '@/lib/common'
 import {
   filterGroups,
   getGroupUsernames,
@@ -72,7 +74,30 @@ const groups = computed(() => groupsState.value.data ?? [])
 
 const users = computed(() => usersState.value.data ?? [])
 
-const filteredGroups = computed(() => filterGroups(groups.value, users.value, textFilter.value))
+const GROUP_SORT_KEYS = ['name', 'users'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  GROUP_SORT_KEYS,
+  'name',
+)
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('groups.group') },
+  { id: 'users', label: t('groups.users') },
+])
+
+const filteredGroups = computed(() =>
+  sortRows(
+    filterGroups(groups.value, users.value, textFilter.value),
+    sortKey.value,
+    sortDescending.value,
+    {
+      name: byText((group: Group) => group.name),
+      users: byNumber((group: Group) => getGroupUsernames(group, users.value).length),
+    },
+    'name',
+  ),
+)
 
 const groupsPage = computed(() => paginate(filteredGroups.value, pageNum.value, pageSize.value))
 
@@ -80,6 +105,7 @@ useViewState(
   'groupsTable',
   {
     text: textField(textFilter),
+    ...sortFields,
     ...paginationFields(pageNum, pageSize, () => filteredGroups.value.length),
   },
   { ready: () => hasData.value },
@@ -97,7 +123,7 @@ const isNoMatchEmptyStateShown = computed(
     filteredGroups.value.length === 0,
 )
 
-watch([textFilter, pageSize], () => {
+watch([textFilter, pageSize, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
 
@@ -176,7 +202,7 @@ function reload() {
       </NeButton>
     </NeEmptyState>
     <template v-else-if="!loadError || hasData">
-      <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+      <div class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
         <p class="text-tertiary-neutral max-w-2xl">
           {{ t('groups.description') }}
         </p>
@@ -203,9 +229,19 @@ function reload() {
           :clear-search-label="t('ne_text_input.clear_search')"
           class="max-w-48 sm:max-w-sm"
         />
-        <NeButton kind="tertiary" @click="textFilter = ''">
-          {{ t('common.clear_filter') }}
-        </NeButton>
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('ne_dropdown.open_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
       </div>
       <NeEmptyState
         v-if="isNoMatchEmptyStateShown"
@@ -225,10 +261,16 @@ function reload() {
         :loading="loading"
         :skeleton-columns="readOnly ? 2 : 3"
         :skeleton-rows="7"
+        :sort-key="sortKey"
+        :sort-descending="sortDescending"
       >
         <NeTableHead>
-          <NeTableHeadCell>{{ t('groups.group') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('groups.users') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="name" @sort="onSort">
+            {{ t('groups.group') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="users" @sort="onSort">
+            {{ t('groups.users') }}
+          </NeTableHeadCell>
           <NeTableHeadCell v-if="!readOnly">
             <span class="sr-only">{{ t('common.actions') }}</span>
           </NeTableHeadCell>
@@ -241,7 +283,7 @@ function reload() {
                   trigger-event="mouseenter focus"
                   placement="top"
                   :tippy-props="{ onShow: showOnlyIfTruncated }"
-                  class="block min-w-0 md:max-w-xs"
+                  class="block min-w-0 md:max-w-3xs xl:max-w-xs"
                 >
                   <template #trigger>
                     <span class="block wrap-anywhere md:truncate" data-group-name>{{
@@ -277,9 +319,11 @@ function reload() {
                       class="text-primary-700 dark:text-primary-500 text-left font-medium whitespace-nowrap"
                     >
                       {{
-                        t('common.plus_n_more', {
-                          count: getUsernames(group).length - MAX_GROUP_USERS_SHOWN,
-                        })
+                        t(
+                          'common.plus_n_more',
+                          { count: getUsernames(group).length - MAX_GROUP_USERS_SHOWN },
+                          getUsernames(group).length - MAX_GROUP_USERS_SHOWN,
+                        )
                       }}
                     </button>
                   </template>
@@ -307,19 +351,10 @@ function reload() {
           </NeTableRow>
         </NeTableBody>
         <template #paginator>
-          <NePaginator
-            v-if="!loading"
-            :current-page="pageNum"
+          <TablePaginator
+            v-model:page-num="pageNum"
+            v-model:page-size="pageSize"
             :total-rows="filteredGroups.length"
-            :page-size="pageSize"
-            :page-sizes="PAGE_SIZES"
-            :nav-pagination-label="t('ne_table.pagination')"
-            :next-label="t('ne_table.go_to_next_page')"
-            :previous-label="t('ne_table.go_to_previous_page')"
-            :range-of-total-label="t('ne_table.of')"
-            :page-size-label="t('ne_table.show')"
-            @select-page="(page: number) => (pageNum = page)"
-            @select-page-size="(size: number) => (pageSize = size)"
           />
         </template>
       </NeTable>

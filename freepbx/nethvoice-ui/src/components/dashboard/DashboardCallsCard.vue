@@ -22,6 +22,7 @@ import {
   faArrowDown,
   faArrowRightArrowLeft,
   faArrowUp,
+  faPhone,
   faPhoneSlash,
   faUsers,
   type IconDefinition,
@@ -29,9 +30,9 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useI18n } from 'vue-i18n'
 import LoadError from '@/components/common/LoadError.vue'
+import DashboardCardTitle from './DashboardCardTitle.vue'
 import TablePaginator from '@/components/common/TablePaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
-import { needsPaginator } from '@/lib/common'
 import { DASHBOARD_LIST_PAGE_SIZE } from '@/lib/dashboard/routing'
 import {
   formatCallDuration,
@@ -82,11 +83,9 @@ pageSize.value = DASHBOARD_LIST_PAGE_SIZE
 <template>
   <NeCard data-testid="calls-card">
     <template #title>
-      <span class="flex items-center gap-2">
+      <span class="flex pr-8">
         <slot name="handle" />
-        <span class="text-secondary-neutral text-sm font-normal">
-          {{ t('dashboard.calls.title') }}
-        </span>
+        <DashboardCardTitle :title="t('dashboard.calls.title')" :icon="faPhone" />
       </span>
     </template>
     <NeSkeleton v-if="loading" :lines="6" class="w-full" />
@@ -166,10 +165,7 @@ pageSize.value = DASHBOARD_LIST_PAGE_SIZE
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template
-            v-if="needsPaginator(rows.length, pageSize, DASHBOARD_LIST_PAGE_SIZE)"
-            #paginator
-          >
+          <template #paginator>
             <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"

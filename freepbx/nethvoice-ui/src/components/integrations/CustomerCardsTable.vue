@@ -16,6 +16,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTooltip,
@@ -35,10 +36,10 @@ import {
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditCustomerCardDrawer from './CreateOrEditCustomerCardDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
-import IntegrationsPaginator from './IntegrationsPaginator.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
-import { PAGE_SIZES } from '@/lib/common'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import {
   CUSTOMER_CARDS_KEY,
   type CustomerCard,
@@ -76,11 +77,41 @@ const isShownDeleteModal = ref(false)
 const cards = computed(() => state.value.data ?? [])
 const profiles = computed(() => profilesState.value.data ?? [])
 
-const { pageNum, pageSize, page: cardsPage } = useClientPagination(cards)
+const CUSTOMER_CARD_SORT_KEYS = ['name', 'database', 'template'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  CUSTOMER_CARD_SORT_KEYS,
+  undefined,
+)
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('integrations.name') },
+  { id: 'database', label: t('integrations.database') },
+  { id: 'template', label: t('integrations.cards.template') },
+])
+
+const sortedCards = computed(() =>
+  sortRows(
+    cards.value,
+    sortKey.value,
+    sortDescending.value,
+    {
+      name: byText((card: CustomerCard) => card.name),
+      database: byText((card: CustomerCard) => describeConnection(card.dbConnectionId)),
+      template: byText((card: CustomerCard) => card.templateName),
+    },
+    'name',
+  ),
+)
+
+const { pageNum, pageSize, page: cardsPage } = useClientPagination(sortedCards)
 
 useViewState(
   'customerCardsTable',
-  paginationFields(pageNum, pageSize, () => cards.value.length),
+  {
+    ...sortFields,
+    ...paginationFields(pageNum, pageSize, () => cards.value.length),
+  },
   { ready: () => state.value.data !== undefined },
 )
 
@@ -141,7 +172,7 @@ function deleteCurrentCard() {
     <NeHeading id="customer-cards-heading" tag="h5" class="mb-2">
       {{ t('integrations.cards.cards') }}
     </NeHeading>
-    <div v-if="!isEmpty" class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div v-if="!isEmpty" class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
         {{
           t('integrations.cards.cards_description', {
@@ -194,6 +225,21 @@ function deleteCurrentCard() {
         :title="t('integrations.cannot_load_profiles')"
         :description="describeError(profilesState.error)"
       />
+      <div v-if="isTableShown" class="flex">
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('ne_dropdown.open_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
+      </div>
       <NeTable
         v-if="isTableShown"
         :aria-label="t('integrations.cards.cards')"
@@ -201,11 +247,19 @@ function deleteCurrentCard() {
         :loading="isLoading"
         :skeleton-columns="5"
         :skeleton-rows="3"
+        :sort-key="sortKey"
+        :sort-descending="sortDescending"
       >
         <NeTableHead>
-          <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.database') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.cards.template') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="name" @sort="onSort">
+            {{ t('integrations.name') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="database" @sort="onSort">
+            {{ t('integrations.database') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="template" @sort="onSort">
+            {{ t('integrations.cards.template') }}
+          </NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.profiles') }}</NeTableHeadCell>
           <NeTableHeadCell>
             <span class="sr-only">{{ t('common.actions') }}</span>
@@ -305,8 +359,8 @@ function deleteCurrentCard() {
             </NeTableCell>
           </NeTableRow>
         </NeTableBody>
-        <template v-if="cards.length > PAGE_SIZES[0]" #paginator>
-          <IntegrationsPaginator
+        <template #paginator>
+          <TablePaginator
             v-model:page-num="pageNum"
             v-model:page-size="pageSize"
             :total-rows="cards.length"

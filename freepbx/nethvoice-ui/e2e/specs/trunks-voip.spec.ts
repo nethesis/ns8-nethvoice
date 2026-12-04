@@ -246,7 +246,7 @@ test.describe('trunks: VoIP', () => {
         },
       ],
     })
-    await page.setViewportSize({ width: 1360, height: 900 })
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('./trunks/voip')
 
     const codecs = page.getByRole('row', { name: /backup_trunk/ }).getByTestId('codecs')
@@ -268,7 +268,7 @@ test.describe('trunks: VoIP', () => {
     await page.getByRole('textbox', { name: 'Filter VoIP trunks' }).fill('nothing')
     await expect(page.getByText('No VoIP trunks found')).toBeVisible()
     await expect(page.getByText('Try different or fewer words.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(2)
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Clear filter' }).last().click()
     await expect(page.getByRole('row')).toHaveCount(3)
@@ -597,6 +597,61 @@ test.describe('trunks: VoIP', () => {
     })
   })
 
+  test('shows the saved codecs when the trunk is opened again during the refresh', async ({
+    page,
+    mockApi,
+  }) => {
+    mockTrunksApi(mockApi)
+    let saved = false
+    let release = () => undefined as void
+    const refreshed = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mockApi.on('PATCH', `${REST_V2}/trunks/:id`, () => {
+      saved = true
+      return v2()
+    })
+    mockApi.on('GET', `${REST_V2}/trunks`, async () => {
+      if (!saved) {
+        return v2Trunks([VOIP_TRUNK, BACKUP_TRUNK, GATEWAY_TRUNK])
+      }
+      await refreshed
+      return v2Trunks([
+        { ...VOIP_TRUNK, details: { ...VOIP_TRUNK.details, codecs: 'g729,alaw' } },
+        BACKUP_TRUNK,
+        GATEWAY_TRUNK,
+      ])
+    })
+    await page.goto('./trunks/voip')
+
+    const edit = () =>
+      page
+        .getByRole('row', { name: /main_trunk/ })
+        .getByRole('button', { name: /Edit/ })
+        .click()
+    await edit()
+    await page.getByRole('combobox', { name: 'Allowed codecs' }).click()
+    await page.getByRole('option', { name: 'G.711 A-law' }).click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('VoIP trunk main_trunk has been updated.')).toBeVisible()
+
+    await edit()
+    const drawer = page.getByRole('dialog', { name: 'Edit VoIP trunk' })
+    await expect(drawer.getByRole('button', { name: /G\.729/ })).toBeVisible()
+    release()
+    await expect(drawer.getByRole('button', { name: /G\.711 A-law/ })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Allowed codecs' }).click()
+    await expect(page.getByRole('option', { name: 'G.711 A-law' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await page.keyboard.press('Escape')
+    await drawer.getByRole('button', { name: 'Cancel' }).click()
+    await expect(drawer).toBeHidden()
+    expect(mockApi.callsTo('PATCH', `${REST_V2}/trunks/:id`)).toHaveLength(1)
+  })
+
   test('keeps the codecs forced when they change', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
     mockApi.on('PATCH', `${REST_V2}/trunks/:id`, v2())
@@ -828,6 +883,10 @@ test.describe('trunks: VoIP, special cases', () => {
     let release: () => void = () => {}
     const pending = new Promise<void>((resolve) => (release = resolve))
     mockTrunksApi(mockApi)
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
     mockApi.on('PATCH', `${REST_V2}/trunks/:id`, async () => {
       await pending
       return v2()
@@ -851,13 +910,14 @@ test.describe('trunks: VoIP, special cases', () => {
     release()
     await expect(page.getByText('VoIP trunk main_trunk has been updated.')).toBeVisible()
     await expect(heading).toBeHidden()
+    expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
   })
 
   test('reaches the tabs with the keyboard', async ({ page, mockApi }) => {
     mockTrunksApi(mockApi)
     await page.goto('./trunks/voip')
 
-    const physicalTab = page.getByRole('link', { name: 'Physical', exact: true })
+    const physicalTab = page.getByRole('button', { name: 'Physical', exact: true })
     await physicalTab.focus()
     await expect(physicalTab).toBeFocused()
     await page.keyboard.press('Enter')

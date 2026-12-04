@@ -158,7 +158,7 @@ function selectTab(value: string) {
           </div>
         </li>
       </ul>
-      <hr />
+      <hr class="my-2" />
       <div class="flex justify-end gap-3">
         <NeButton kind="tertiary" size="lg" @click="emit('close')">
           {{ t('common.cancel') }}

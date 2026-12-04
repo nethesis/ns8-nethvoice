@@ -456,8 +456,8 @@ test.describe('groups', () => {
     mockGroups(mockApi)
     await page.goto('./users/groups')
 
-    await expect(page.getByRole('button', { name: 'Clear filter' })).toBeEnabled()
-    await page.getByRole('textbox', { name: 'Filter groups' }).fill('sales')
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(0)
+    await page.getByRole('textbox', { name: 'Filter groups' }).fill('nothing')
     await page.getByRole('button', { name: 'Clear filter' }).click()
     await expect(page.getByRole('textbox', { name: 'Filter groups' })).toHaveValue('')
 

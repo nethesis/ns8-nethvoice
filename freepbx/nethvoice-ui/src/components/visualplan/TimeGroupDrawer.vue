@@ -211,7 +211,7 @@ function save() {
           t('common.cancel')
         }}</NeButton>
         <NeButton kind="primary" size="lg" type="submit">{{
-          group ? t('visual_plan.time_group.apply') : t('visual_plan.time_group.create_button')
+          group ? t('common.save') : t('common.create')
         }}</NeButton>
       </div>
     </form>

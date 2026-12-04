@@ -4,43 +4,28 @@
 -->
 
 <script setup lang="ts">
-import { NeButton } from '@nethesis/vue-components'
-import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faArrowLeft } from '@fortawesome/free-solid-svg-icons'
+import PageTitle from '@/components/common/PageTitle.vue'
 
-const {
-  title = '',
-  description = '',
-  backLabel = '',
-} = defineProps<{
+const { title = '', description = '' } = defineProps<{
   title?: string
   description?: string
-  backLabel?: string
 }>()
-
-const emit = defineEmits<{ back: [] }>()
 </script>
 
 <template>
   <div>
-    <NeButton v-if="backLabel" kind="tertiary" class="mb-6 -ml-3" @click="emit('back')">
-      <template #prefix>
-        <FontAwesomeIcon :icon="faArrowLeft" class="size-4" aria-hidden="true" />
-      </template>
-      {{ backLabel }}
-    </NeButton>
     <div v-if="title || $slots.badges" class="mb-2 flex flex-wrap items-center gap-3">
-      <h1 class="text-primary-neutral text-2xl font-medium wrap-anywhere">{{ title }}</h1>
+      <PageTitle>{{ title }}</PageTitle>
       <slot name="badges" />
     </div>
     <div
       v-if="description || $slots.default"
       :class="[
-        $slots.notice ? 'mb-4' : 'mb-8',
+        $slots.notice || !title ? 'mb-4' : 'mb-8',
         'flex flex-col items-start justify-between gap-4 sm:flex-row',
       ]"
     >
-      <p v-if="description" class="text-secondary-neutral max-w-2xl">{{ description }}</p>
+      <p v-if="description" class="text-tertiary-neutral max-w-2xl">{{ description }}</p>
       <div v-if="$slots.default" class="flex shrink-0 flex-wrap gap-4">
         <slot />
       </div>

@@ -114,7 +114,7 @@ test.describe('shell', () => {
       'Users and groups',
       'Trunks',
       'Dialplan',
-      'Devices',
+      'Physical phones',
       'Integrations',
       'Access control',
     ])
@@ -136,7 +136,7 @@ test.describe('shell', () => {
       'Users and groups',
       'Trunks',
       'Dialplan',
-      'Devices',
+      'Physical phones',
       'Integrations',
       'Access control',
     ])
@@ -250,14 +250,14 @@ test.describe('shell', () => {
     await expect(menu).toBeHidden()
   })
 
-  test('lays out the top bar and the page as My Nethesis', async ({ page }) => {
+  test('lays out the top bar as My Nethesis and the page top as the mockups', async ({ page }) => {
     await page.goto('./dashboard')
 
     const separator = page.locator('div.lg\\:h-6.lg\\:w-px')
     expect(await separator.boundingBox()).toMatchObject({ width: 1, height: 24 })
     expect(
       await page.getByRole('main').evaluate((element) => getComputedStyle(element).paddingTop),
-    ).toBe('40px')
+    ).toBe('24px')
     const heading = page.getByRole('heading', { level: 1 })
     expect(await heading.evaluate((element) => getComputedStyle(element).fontSize)).toBe('24px')
   })

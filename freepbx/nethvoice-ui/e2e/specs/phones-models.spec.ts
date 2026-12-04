@@ -400,11 +400,11 @@ test.describe('physical phones: models', () => {
     await page.goto('./phones/models?model=yealink-T46')
 
     await expect(page.getByRole('heading', { name: 'Yealink T46' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Devices' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Models', exact: true })).toHaveCount(1)
-    await page.getByRole('button', { name: 'Models', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Physical phones' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Models', exact: true })).toHaveCount(1)
+    await page.getByRole('link', { name: 'Models', exact: true }).click()
     await expect(page.getByRole('row', { name: /Yealink T46/ })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Devices' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Physical phones' })).toBeVisible()
     await expect(page).toHaveURL(/\/phones\/models$/)
   })
 
@@ -441,7 +441,7 @@ test.describe('physical phones: models', () => {
 
     await expect(page.getByText('Model not found')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Models', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Models', exact: true }).first().click()
     await expect(page).toHaveURL(/\/phones\/models$/)
   })
 
@@ -457,14 +457,14 @@ test.describe('physical phones: models', () => {
       .click()
     await page.getByRole('button', { name: 'Network' }).click()
     await page.getByRole('textbox', { name: 'Phone VLAN ID' }).fill('30')
-    await page.getByRole('button', { name: 'Models', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Models', exact: true }).first().click()
 
     const modal = page.getByRole('dialog')
     await expect(modal.getByRole('heading', { name: 'Unsaved changes' })).toBeVisible()
     await modal.getByRole('button', { name: 'Keep editing' }).click()
     await expect(page.getByRole('textbox', { name: 'Phone VLAN ID' })).toHaveValue('30')
 
-    await page.getByRole('button', { name: 'Models', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Models', exact: true }).first().click()
     await page.getByRole('dialog').getByRole('button', { name: 'Discard changes' }).click()
     await expect(page.getByRole('row', { name: /Yealink T46/ })).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/models/:id`)).toHaveLength(0)
@@ -493,7 +493,7 @@ test.describe('physical phones: models', () => {
         .click()
       await expect(page.getByRole('heading', { name })).toBeVisible()
       if (name === 'Fanvil X4U') {
-        await page.getByRole('button', { name: 'Models', exact: true }).first().click()
+        await page.getByRole('link', { name: 'Models', exact: true }).first().click()
       }
     }
     await page.getByRole('button', { name: 'Network' }).click()
@@ -583,7 +583,7 @@ test.describe('physical phones: models', () => {
       })
       await page.goto('./phones/models')
 
-      await page.getByRole('button', { name: 'Sort', exact: true }).click()
+      await page.getByRole('button', { name: 'Sort by', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Last update' }).click()
       await expect(page.getByRole('row').nth(-1)).toContainText('Reception desk')
     })
@@ -615,7 +615,7 @@ test.describe('physical phones: models', () => {
       await page.getByRole('textbox', { name: 'Phone VLAN ID' }).fill('30')
       await page.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(page.getByText('Model saved')).toBeVisible()
-      await page.getByRole('button', { name: 'Models', exact: true }).first().click()
+      await page.getByRole('link', { name: 'Models', exact: true }).first().click()
 
       await expect(lastUpdate).toContainText(EDITED_LABEL)
     })

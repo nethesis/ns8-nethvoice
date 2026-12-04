@@ -9,7 +9,7 @@ import OutboundRoutesTable from './OutboundRoutesTable.vue'
 
 <template>
   <div>
-    <p class="text-secondary-neutral mb-8 max-w-2xl">
+    <p class="text-tertiary-neutral mb-4 max-w-2xl">
       {{ $t('routes.outbound_description') }}
     </p>
     <OutboundRoutesTable />

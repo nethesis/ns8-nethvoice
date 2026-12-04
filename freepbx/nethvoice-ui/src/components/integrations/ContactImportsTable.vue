@@ -16,6 +16,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTooltip,
@@ -24,10 +25,10 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCircleArrowUp, faCircleInfo, faClockRotateLeft } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
 import ImportContactsDrawer from './ImportContactsDrawer.vue'
-import IntegrationsPaginator from './IntegrationsPaginator.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
-import { PAGE_SIZES } from '@/lib/common'
+import { byNumber, byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import { describeOwner, type PhonebookImport } from '@/lib/integrations/phonebookImports'
 import { useImportOwners, usePhonebookImports } from '@/queries/integrations/phonebookSources'
 import { useSectionReadOnly } from '@/queries/permissions/me'
@@ -51,11 +52,43 @@ const imports = computed(() => state.value.data ?? [])
 
 const owners = computed(() => ownersState.value.data ?? [])
 
-const { pageNum, pageSize, page: importsPage } = useClientPagination(imports)
+const PHONEBOOK_IMPORT_SORT_KEYS = ['date', 'owner', 'file', 'contacts'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  PHONEBOOK_IMPORT_SORT_KEYS,
+  undefined,
+)
+
+const sortOptions = computed(() => [
+  { id: 'date', label: t('integrations.phonebook.date') },
+  { id: 'owner', label: t('integrations.phonebook.owner') },
+  { id: 'file', label: t('integrations.phonebook.file') },
+  { id: 'contacts', label: t('integrations.phonebook.contacts') },
+])
+
+const sortedImports = computed(() =>
+  sortRows(
+    imports.value,
+    sortKey.value,
+    sortDescending.value,
+    {
+      date: byNumber((item: PhonebookImport) => item.createdAt.getTime()),
+      owner: byText((item: PhonebookImport) => describeOwner(item.owner, owners.value)),
+      file: byText((item: PhonebookImport) => item.filename),
+      contacts: byNumber((item: PhonebookImport) => item.imported),
+    },
+    'date',
+  ),
+)
+
+const { pageNum, pageSize, page: importsPage } = useClientPagination(sortedImports)
 
 useViewState(
   'contactImportsTable',
-  paginationFields(pageNum, pageSize, () => imports.value.length),
+  {
+    ...sortFields,
+    ...paginationFields(pageNum, pageSize, () => imports.value.length),
+  },
   { ready: () => state.value.data !== undefined },
 )
 
@@ -80,7 +113,7 @@ function describeVisibility(item: PhonebookImport): string {
         {{ t('integrations.phonebook.import_contacts') }}
       </NeHeading>
     </div>
-    <div v-if="!isEmpty" class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div v-if="!isEmpty" class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
         {{
           t('integrations.phonebook.imports_description', {
@@ -133,6 +166,21 @@ function describeVisibility(item: PhonebookImport): string {
         :title="t('integrations.phonebook.cannot_load_owners')"
         :description="describeError(ownersState.error)"
       />
+      <div v-if="isTableShown" class="flex">
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('ne_dropdown.open_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
+      </div>
       <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
         <NeTable
           :aria-label="t('integrations.phonebook.imported_contacts')"
@@ -140,12 +188,22 @@ function describeVisibility(item: PhonebookImport): string {
           :loading="state.status === 'pending'"
           :skeleton-columns="5"
           :skeleton-rows="3"
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
         >
           <NeTableHead>
-            <NeTableHeadCell>{{ t('integrations.phonebook.date') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('integrations.phonebook.owner') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('integrations.phonebook.file') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('integrations.phonebook.contacts') }}</NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="date" @sort="onSort">
+              {{ t('integrations.phonebook.date') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="owner" @sort="onSort">
+              {{ t('integrations.phonebook.owner') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="file" @sort="onSort">
+              {{ t('integrations.phonebook.file') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="contacts" @sort="onSort">
+              {{ t('integrations.phonebook.contacts') }}
+            </NeTableHeadCell>
             <NeTableHeadCell>{{ t('integrations.phonebook.visible_to') }}</NeTableHeadCell>
           </NeTableHead>
           <NeTableBody>
@@ -206,8 +264,8 @@ function describeVisibility(item: PhonebookImport): string {
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="imports.length > PAGE_SIZES[0]" #paginator>
-            <IntegrationsPaginator
+          <template #paginator>
+            <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"
               :total-rows="imports.length"

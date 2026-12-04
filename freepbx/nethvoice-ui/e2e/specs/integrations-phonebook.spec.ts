@@ -1048,7 +1048,7 @@ test.describe('integrations: phonebook', () => {
     }
 
     await page.goto('./integrations/video-sources')
-    await page.getByRole('link', { name: 'Phonebook' }).click()
+    await page.getByRole('button', { name: 'Phonebook' }).click()
     await uploadAndRead()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Discard changes' }).click()
@@ -1542,7 +1542,7 @@ test.describe('integrations: phonebook', () => {
     await page.clock.runFor(30_000)
     await expect(sourceRow(page, 'CRM contacts')).toContainText('Today at 11:00 AM')
 
-    await page.getByRole('link', { name: 'Video sources' }).click()
+    await page.getByRole('button', { name: 'Video sources' }).click()
     await expect(page).toHaveURL(/\/integrations\/video-sources$/)
     const calls = mockApi.callsTo('GET', SYNC_STATUS).length
     await page.clock.runFor(180_000)
@@ -1813,7 +1813,7 @@ test.describe('integrations: phonebook', () => {
       .allowUnmockedCalls()
 
     await page.goto('./integrations/video-sources')
-    await page.getByRole('link', { name: 'Phonebook' }).click()
+    await page.getByRole('button', { name: 'Phonebook' }).click()
     await page.getByRole('button', { name: 'Import contacts' }).click()
     await drawer(page)
       .locator('input[type=file]')
@@ -2027,7 +2027,7 @@ test.describe('integrations: phonebook', () => {
     await page.goto('./integrations/phonebook')
     const info = importsGrid(page).getByRole('button', { name: '7 rows skipped' })
 
-    await expect(importsGrid(page).getByRole('button')).toHaveCount(1)
+    await expect(importsGrid(page).locator('tbody').getByRole('button')).toHaveCount(1)
     await info.focus()
     await expect(
       page.getByText("7 rows have been skipped because they have no name or aren't valid"),

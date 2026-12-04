@@ -15,6 +15,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTextInput,
@@ -45,16 +46,17 @@ import {
   getGatewayLabel,
   getGatewayModelDescription,
   getGatewayStatus,
+  hasGatewayLines,
   type Gateway,
 } from '@/lib/trunks/gateways'
 import { TRUNKS_LIVE_STATE_REFRESH_INTERVAL } from '@/lib/trunks/liveState'
 import { canCallThroughTrunks, getCallableLines, getGatewayCallLines } from '@/lib/trunks/trunkCall'
-import { PAGE_SIZES } from '@/lib/common'
 import { useGatewayModels, useGateways } from '@/queries/trunks/gateways'
 import { useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import LiveDataUnavailableNotice from '@/components/common/LiveDataUnavailableNotice.vue'
 import { usePolling } from '@/composables/usePolling'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
@@ -113,9 +115,36 @@ const models = computed(() => modelsState.value.data ?? [])
 
 const existingMacAddresses = computed(() => gateways.value.map((gateway) => gateway.macAddress))
 
-const filteredGateways = computed(() =>
-  filterGateways(gateways.value, textFilter.value, models.value),
+const GATEWAY_SORT_KEYS = ['name', 'ipAddress', 'macAddress'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  GATEWAY_SORT_KEYS,
+  undefined,
 )
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('trunks.trunk') },
+  { id: 'ipAddress', label: t('trunks.physical.ip_address_column') },
+  { id: 'macAddress', label: t('trunks.physical.mac_column') },
+])
+
+const filteredGateways = computed(() => {
+  const filtered = filterGateways(gateways.value, textFilter.value, models.value)
+
+  return variant === 'admin'
+    ? sortRows(
+        filtered,
+        sortKey.value,
+        sortDescending.value,
+        {
+          name: byText((gateway: Gateway) => getGatewayLabel(gateway, models.value)),
+          ipAddress: byText((gateway: Gateway) => gateway.ipAddress),
+          macAddress: byText((gateway: Gateway) => gateway.macAddress),
+        },
+        'name',
+      )
+    : filtered
+})
 
 const { pageNum, pageSize, page } = useClientPagination(filteredGateways)
 
@@ -156,7 +185,7 @@ const currentLabel = computed(() =>
   currentGateway.value ? getGatewayLabel(currentGateway.value, models.value) : '',
 )
 
-watch(textFilter, () => {
+watch([textFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
 
@@ -164,6 +193,7 @@ useViewState(
   variant === 'admin' ? 'physicalTrunksTable' : undefined,
   {
     text: textField(textFilter),
+    ...sortFields,
     ...paginationFields(pageNum, pageSize, () => filteredGateways.value.length),
   },
   { ready: () => isLoaded.value },
@@ -196,7 +226,7 @@ function getCallLines(gateway: Gateway) {
 const callLines = computed(() => (currentGateway.value ? getCallLines(currentGateway.value) : []))
 
 function getCallUnavailableReason(gateway: Gateway): string {
-  if (variant !== 'admin') {
+  if (variant !== 'admin' || !hasGatewayLines(gateway)) {
     return ''
   }
   if (!canCallThroughTrunks(permissions.value)) {
@@ -244,7 +274,7 @@ function getKebabMenuItems(gateway: Gateway): NeDropdownItem[] {
       icon: faPenToSquare,
       action: () => showEditDrawer(gateway),
     },
-    ...(variant === 'admin'
+    ...(variant === 'admin' && hasGatewayLines(gateway)
       ? [
           {
             id: 'callThroughTrunk',
@@ -273,12 +303,9 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
   <div>
     <div
       v-if="variant === 'admin' && !isNoDataEmptyStateShown"
-      class="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row"
+      class="mb-4 flex flex-col items-start justify-between gap-4 sm:flex-row"
     >
-      <div class="text-secondary-neutral max-w-2xl">
-        <p>{{ t('trunks.physical.description_line_1') }}</p>
-        <p>{{ t('trunks.physical.description_line_2') }}</p>
-      </div>
+      <p class="text-tertiary-neutral max-w-2xl">{{ t('trunks.physical.description') }}</p>
       <NeButton
         v-if="!readOnly"
         kind="primary"
@@ -307,9 +334,20 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             class="max-w-48 sm:max-w-sm"
             @blur="textFilter = textFilter.trim()"
           />
-          <NeButton v-if="variant === 'admin'" kind="tertiary" @click="textFilter = ''">
-            {{ t('common.clear_filter') }}
-          </NeButton>
+          <NeSortDropdown
+            v-if="variant === 'admin'"
+            :sort-key="sortKey"
+            :sort-descending="sortDescending"
+            :label="t('sort.sort_by')"
+            :options="sortOptions"
+            :open-menu-aria-label="t('ne_dropdown.open_menu')"
+            :sort-by-label="t('sort.sort_by')"
+            :sort-direction-label="t('sort.direction')"
+            :ascending-label="t('sort.ascending')"
+            :descending-label="t('sort.descending')"
+            @update:sort-key="setSortKey"
+            @update:sort-descending="setSortDescending"
+          />
         </div>
       </div>
       <LoadError
@@ -367,15 +405,23 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       <UpdatingTableContainer v-if="isTableShown" :updating="variant === 'admin' && isUpdating">
         <NeTable
           :aria-label="t('trunks.physical_trunks')"
-          card-breakpoint="lg"
+          card-breakpoint="xl"
           :loading="isLoading"
           :skeleton-columns="showsLiveStatus ? 5 : 4"
           :skeleton-rows="3"
+          :sort-key="variant === 'admin' ? sortKey : undefined"
+          :sort-descending="sortDescending"
         >
           <NeTableHead>
-            <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('trunks.physical.ip_address_column') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('trunks.physical.mac_column') }}</NeTableHeadCell>
+            <NeTableHeadCell :sortable="variant === 'admin'" column-key="name" @sort="onSort">
+              {{ t('trunks.trunk') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell :sortable="variant === 'admin'" column-key="ipAddress" @sort="onSort">
+              {{ t('trunks.physical.ip_address_column') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell :sortable="variant === 'admin'" column-key="macAddress" @sort="onSort">
+              {{ t('trunks.physical.mac_column') }}
+            </NeTableHeadCell>
             <NeTableHeadCell v-if="showsLiveStatus">{{ t('common.status') }}</NeTableHeadCell>
             <NeTableHeadCell>
               <span class="sr-only">{{ t('common.actions') }}</span>
@@ -454,7 +500,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="filteredGateways.length > PAGE_SIZES[0]" #paginator>
+          <template #paginator>
             <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"
