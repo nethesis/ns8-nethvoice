@@ -122,12 +122,17 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
         self.assertEqual(calls.count('fwconsole moduleadmin --skipchown install nethhotel'), 1)
         self.assertNotIn('Removing obsolete module nethhotel', result.stdout)
 
-    def test_failed_module_listing_stops_initialization(self):
-        result, calls = self.run_init(TEST_MODULE_LIST_EXIT='4')
-        self.assertEqual(result.returncode, 4)
-        self.assertNotIn('fwconsole moduleadmin --skipchown install', calls)
-        self.assertFalse(self.ready.exists())
-        self.assertTrue((self.root / 'freepbx-failed').exists())
+    def test_failed_module_listing_installs_every_module(self):
+        # The listing is the first FreePBX bootstrap: it dies once while
+        # FreePBX deletes deprecated settings. Its partial output is ignored.
+        result, calls = self.run_init(TEST_MODULE_LIST_EXIT='255',
+                                      TEST_MODULE_LIST='| framework | 17.0 | Enabled |')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Could not list the FreePBX modules', result.stderr)
+        self.assertIn('fwconsole moduleadmin --skipchown install framework', calls)
+        self.assertIn('fwconsole moduleadmin --skipchown install core', calls)
+        self.assertTrue(self.ready.exists())
+        self.assertFalse((self.root / 'freepbx-failed').exists())
 
     def test_failed_reload_stops_remaining_initialization(self):
         result, calls = self.run_init(TEST_RELOAD_EXIT='1')

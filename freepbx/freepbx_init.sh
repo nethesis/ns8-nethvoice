@@ -100,11 +100,17 @@ else
 fi
 
 # FreePBX sets its language at bootstrap, so force English for this listing only.
-module_list=$(php -r '
+# This is the first FreePBX bootstrap of the container. When the database still
+# holds deprecated settings, FreePBX deletes one and the bootstrap dies with
+# "Undefined property: FreePBX::$Config". Install every module then, as before.
+if ! module_list=$(php -r '
     require "/etc/freepbx.conf";
     FreePBX::View()->setLanguage("en_US");
     require "/var/lib/asterisk/bin/fwconsole";
-' -- ma list) || exit $?
+' -- ma list); then
+    echo "Could not list the FreePBX modules, installing all of them" >&2
+    module_list=
+fi
 module_status=$(mktemp) || exit $?
 awk -F '|' '
     function trim(cell) {
