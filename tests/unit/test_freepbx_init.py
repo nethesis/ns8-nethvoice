@@ -41,6 +41,14 @@ curl)
 php)
     if [[ "${*: -2}" == 'ma list' ]]; then
         [[ "$*" == *'FreePBX::View()->setLanguage("en_US")'* ]] || exit 2
+        list_count_file="$TEST_CALLS.list-count"
+        list_count=0
+        if test -f "$list_count_file"; then read -r list_count < "$list_count_file"; fi
+        echo "$((++list_count))" > "$list_count_file"
+        if ((list_count <= ${TEST_MODULE_LIST_FAILURES:-0})); then
+            echo 'Whoops\\Exception\\ErrorException: Undefined property: FreePBX::$Config'
+            exit 255
+        fi
         printf '%s\\n' "${TEST_MODULE_LIST-'| core | 17.0 | Disabled |'}"
         exit "${TEST_MODULE_LIST_EXIT:-0}"
     fi
@@ -122,15 +130,30 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
         self.assertEqual(calls.count('fwconsole moduleadmin --skipchown install nethhotel'), 1)
         self.assertNotIn('Removing obsolete module nethhotel', result.stdout)
 
+    def test_module_listing_is_retried_once(self):
+        # A bootstrap that deletes a deprecated setting dies once; the
+        # second listing gives the inventory, so enabled modules are skipped
+        # and obsolete ones are still removed.
+        result, calls = self.run_init(TEST_MODULE_LIST_FAILURES='1',
+                                      TEST_MODULE_LIST="""| framework | 17.0 | Enabled |
+| nethhotel | 1.0 | Enabled |""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Could not list the FreePBX modules', result.stderr)
+        self.assertNotIn('fwconsole moduleadmin --skipchown install framework', calls)
+        self.assertIn('Removing obsolete module nethhotel', result.stdout)
+        self.assertTrue(self.ready.exists())
+
     def test_failed_module_listing_installs_every_module(self):
-        # The listing is the first FreePBX bootstrap: it dies once while
-        # FreePBX deletes deprecated settings. Its partial output is ignored.
-        result, calls = self.run_init(TEST_MODULE_LIST_EXIT='255',
+        # Without an inventory, install every module and remove the obsolete
+        # ones, as before the listing became fatal.
+        result, calls = self.run_init(TEST_MODULE_LIST_FAILURES='2',
                                       TEST_MODULE_LIST='| framework | 17.0 | Enabled |')
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls.count(' -- ma list'), 2)
         self.assertIn('Could not list the FreePBX modules', result.stderr)
         self.assertIn('fwconsole moduleadmin --skipchown install framework', calls)
         self.assertIn('fwconsole moduleadmin --skipchown install core', calls)
+        self.assertIn('Removing obsolete module nethhotel', result.stdout)
         self.assertTrue(self.ready.exists())
         self.assertFalse((self.root / 'freepbx-failed').exists())
 

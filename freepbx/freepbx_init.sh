@@ -100,14 +100,18 @@ else
 fi
 
 # FreePBX sets its language at bootstrap, so force English for this listing only.
-# This is the first FreePBX bootstrap of the container. When the database still
-# holds deprecated settings, FreePBX deletes one and the bootstrap dies with
-# "Undefined property: FreePBX::$Config". Install every module then, as before.
-if ! module_list=$(php -r '
-    require "/etc/freepbx.conf";
-    FreePBX::View()->setLanguage("en_US");
-    require "/var/lib/asterisk/bin/fwconsole";
-' -- ma list); then
+list_modules() {
+    php -r '
+        require "/etc/freepbx.conf";
+        FreePBX::View()->setLanguage("en_US");
+        require "/var/lib/asterisk/bin/fwconsole";
+    ' -- ma list
+}
+# This is the first FreePBX bootstrap of the container. A deprecated setting
+# left in the database (initdb.php removes the known ones) makes FreePBX delete
+# it and die, and the next bootstrap succeeds: try twice. Without a listing,
+# install every module and remove the obsolete ones, as before.
+if ! module_list=$(list_modules) && ! module_list=$(list_modules); then
     echo "Could not list the FreePBX modules, installing all of them" >&2
     module_list=
 fi
@@ -150,7 +154,7 @@ php /apply-instance-bindings.php --save-transports || exit $?
 
     # Remove obsolete modules if required
     for module in "${obsolete_modules[@]}"; do
-        if grep -q "^${module}|" "$module_status"; then
+        if [[ ! -s "$module_status" ]] || grep -q "^${module}|" "$module_status"; then
             echo Removing obsolete module "$module"
             fwconsole moduleadmin uninstall "$module" &>/dev/null || true # ignore errors, we know module files are missing
         fi

@@ -98,13 +98,20 @@ if (empty($res)) {
         $db->query("UPDATE `asterisk`.`admin` SET `value` = 'true' WHERE `variable` = 'need_reload'");
 }
 
-// Cleanup freepbx_settings from deprecated entries
+// Cleanup freepbx_settings from deprecated entries: all the keys of
+// FreePBX\Config::$depreciatedSettings in the pinned framework (17.0.34).
+// The first bootstrap that finds one deletes it and then dies with
+// "Undefined property: FreePBX::$Config", so remove them before FreePBX starts.
 $deprecated = array(
-	'AST_FUNC_CONNECTEDLINE',
-	'AST_FUNC_MASTER_CHANNEL',
-	'AST_FUNC_SHARED',
+	'USEDEVSTATE',
+	'USEQUEUESTATE',
+	'ALWAYS_SHOW_DEVICE_DETAILS',
+	'AST_FUNC_DEVICE_STATE',
 	'AST_FUNC_EXTENSION_STATE',
-	'AST_FUNC_PRESENCE_STATE'
+	'AST_FUNC_PRESENCE_STATE',
+	'AST_FUNC_SHARED',
+	'AST_FUNC_CONNECTEDLINE',
+	'AST_FUNC_MASTER_CHANNEL'
 );
 $sql = 'DELETE FROM `asterisk`.`freepbx_settings` WHERE `keyword` IN ("'.implode('","',$deprecated).'")';
 $db->query($sql);
