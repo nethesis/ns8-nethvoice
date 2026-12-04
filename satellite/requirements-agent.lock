@@ -11,7 +11,9 @@ annotated-doc==0.0.7
 annotated-types==0.8.0
     # via pydantic
 anyio==4.15.1
-    # via starlette
+    # via
+    #   fastapi
+    #   starlette
 attrs==26.1.0
     # via
     #   aiohttp
@@ -21,7 +23,7 @@ cffi==2.1.1
     # via pynacl
 click==8.5.1
     # via uvicorn
-fastapi==0.143.5
+fastapi==0.165.0
     # via -r requirements-agent.in
 frozenlist==1.8.0
     # via
