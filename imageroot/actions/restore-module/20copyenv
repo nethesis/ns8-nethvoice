@@ -90,7 +90,7 @@ restore_envs = [
     'NETHVOICE_LDAP_SCHEMA',
     'NETHVOICE_LDAP_USER',
     'NETHVOICE_ALERTS_ENABLED',
-    'NETHVOICE_MIDDLEWARE_GIN_MODE',
+    'NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS',
     'NETHVOICE_PROXY_FQDN',
     'NETHVOICE_PROXY_SIP_PORT',
     'NETHVOICE_PROXY_SIPS_PORT',
@@ -146,6 +146,11 @@ restore_envs = [
 for env in restore_envs:
     if env in old_envs:
         agent.set_env(env, old_envs[env])
+
+# Backups taken before the middleware CORS setting carry the Gin debug mode
+# that was forced for CORS: keep the release default, as update-module.d does
+if 'NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS' in old_envs and 'NETHVOICE_MIDDLEWARE_GIN_MODE' in old_envs:
+    agent.set_env('NETHVOICE_MIDDLEWARE_GIN_MODE', old_envs['NETHVOICE_MIDDLEWARE_GIN_MODE'])
 
 # Backups taken before the Mobile App rebranding toggle: QR codes kept the
 # brand name on rebranded installations, as update-module.d does
