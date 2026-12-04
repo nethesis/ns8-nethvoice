@@ -77,6 +77,7 @@ module.exports = function(options, imports, register) {
       getUsernamesWithData: controllerUser.getUsernamesWithData,
       getPresenceListOnBusy: controllerUser.getPresenceListOnBusy,
       updateUserMainPresence: controllerUser.updateUserMainPresence,
+      updateAllUsersMainPresence: controllerUser.updateAllUsersMainPresence,
       getPresenceOnUnavailable: controllerUser.getPresenceOnUnavailable,
       setPresenceOnUnavailable: controllerUser.setPresenceOnUnavailable,
       getPresenceCallforwardTo: controllerUser.getPresenceCallforwardTo,
