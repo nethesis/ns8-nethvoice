@@ -79,8 +79,6 @@
     "limited_access": "Limited access",
     "advanced_settings": "Advanced settings",
     "read_only_access": "Read-only access",
-    "telephony": "Telephony",
-    "administration": "Administration",
     "open_advanced_settings": "Open advanced settings"
   },
   "login": {
@@ -2001,23 +1999,7 @@
       "key_removed": "API key removed",
       "key_removed_description": "API key {name} has been removed",
       "cannot_remove": "Cannot remove API key"
-    },
-    "title": "Settings",
-    "description": "General settings of the PBX, which apply to the whole system.",
-    "advanced_settings": "Advanced settings",
-    "pbx_language": "PBX language",
-    "pbx_language_description": "Language of the system prompts and automated voice messages. It also sets the call tones, such as the ringback tone.",
-    "language": "Language",
-    "language_required": "Choose a language",
-    "language_saved": "PBX language saved",
-    "language_saved_description": "System prompts and voice messages are now in {language}",
-    "cannot_retrieve_language": "Cannot retrieve PBX language",
-    "pbx_country": "PBX country",
-    "pbx_country_description": "Country used to generate the default outbound routes. It is chosen when they are created and cannot be changed afterwards, so the existing routes stay as they are.",
-    "country": "Country",
-    "country_not_set": "Not set",
-    "country_not_set_description": "There are no default outbound routes yet. Choose the country when you create them in Routes.",
-    "cannot_retrieve_country": "Cannot retrieve PBX country"
+    }
   },
   "setup": {
     "progress": "Setup progress",

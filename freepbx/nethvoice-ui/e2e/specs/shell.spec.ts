@@ -103,39 +103,61 @@ test.describe('shell', () => {
     ).not.toHaveAttribute('aria-current')
   })
 
-  test('groups the side menu into sections below the dashboard', async ({ page }) => {
+  test('lists the side menu as a single list with access control after the integrations', async ({
+    page,
+  }) => {
     await page.goto('./dashboard')
 
     const navigation = page.getByRole('navigation')
-    const telephony = navigation.getByRole('list', { name: 'Telephony' })
-    const administration = navigation.getByRole('list', { name: 'Administration' })
-
-    await expect(telephony.getByRole('link')).toHaveText([
+    await expect(navigation.getByRole('link')).toHaveText([
+      'Dashboard',
       'Users and groups',
       'Trunks',
       'Routes',
       'Devices',
       'Integrations',
+      'Access control',
     ])
-    await expect(administration.getByRole('link')).toHaveText(['Settings', 'Access control'])
-    await expect(telephony.getByRole('link', { name: 'Dashboard' })).toHaveCount(0)
-    await expect(navigation.getByText('Telephony', { exact: true })).toHaveCSS(
-      'text-transform',
-      'uppercase',
-    )
-    await expect(navigation.getByRole('link').first()).toHaveText('Dashboard')
+    await expect(navigation.getByRole('list', { name: 'Telephony' })).toHaveCount(0)
+    await expect(navigation.getByRole('list', { name: 'Administration' })).toHaveCount(0)
+    await expect(navigation.getByText('Telephony', { exact: true })).toHaveCount(0)
+    await expect(navigation.getByText('Administration', { exact: true })).toHaveCount(0)
+    await expect(navigation.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
   })
 
-  test('groups the side menu into sections on a phone', async ({ page }) => {
+  test('lists the side menu as a single list on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('./dashboard')
+    await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Open sidebar' }).click()
 
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('list', { name: 'Telephony' }).getByRole('link')).toHaveCount(5)
-    await expect(
-      dialog.getByRole('list', { name: 'Administration' }).getByRole('link'),
-    ).toHaveCount(2)
+    await expect(dialog.getByRole('link')).toHaveText([
+      'Dashboard',
+      'Users and groups',
+      'Trunks',
+      'Routes',
+      'Devices',
+      'Integrations',
+      'Access control',
+    ])
+    await expect(dialog.getByRole('link', { name: 'Access control' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(dialog.getByText('Telephony', { exact: true })).toHaveCount(0)
+
+    await dialog.getByRole('link', { name: 'Integrations' }).click()
+    await expect(page).toHaveURL(/\/integrations\//)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('leads the old settings addresses to the dashboard', async ({ page }) => {
+    for (const path of ['./settings', './settings/general']) {
+      await page.goto(path)
+      await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+      await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+    }
+    await expect(page.getByText('Section not available')).toHaveCount(0)
   })
 
   test('shows the instance name in the top bar on Enterprise', async ({ page, mockApi }) => {
