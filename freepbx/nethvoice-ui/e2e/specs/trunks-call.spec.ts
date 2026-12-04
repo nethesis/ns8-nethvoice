@@ -218,10 +218,9 @@ test.describe('trunks: call through a trunk', () => {
     await page
       .getByRole('button', { name: 'Open the menu of Grandstream HT802 SIP 2 Porte FXS' })
       .click()
-    await expect(page.getByRole('menuitem', { name: 'Call through this trunk' })).toBeDisabled()
-    await expect(page.getByTestId('trunk-call-disabled-4')).toHaveText(
-      'This gateway has only FXS ports, so there are no lines to call through',
-    )
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Call through this trunk' })).toHaveCount(0)
+    await expect(page.getByTestId('trunk-call-disabled-4')).toHaveCount(0)
     await closeRowMenu(page)
 
     await page.getByRole('button', { name: 'Open the menu of Patton TRINITY ISDN 2 Porte' }).click()

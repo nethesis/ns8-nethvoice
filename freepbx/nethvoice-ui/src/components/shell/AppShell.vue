@@ -116,7 +116,7 @@ watch(
       </Dialog>
     </TransitionRoot>
 
-    <div class="hidden lg:fixed lg:z-50 lg:flex lg:h-screen lg:w-72 lg:flex-col">
+    <div class="hidden lg:fixed lg:z-50 lg:flex lg:h-screen lg:w-75 lg:flex-col">
       <div
         class="flex grow flex-col gap-y-5 overflow-y-auto border-r border-gray-200 bg-white px-2 pb-4 dark:border-gray-700 dark:bg-gray-950"
       >
@@ -135,12 +135,12 @@ watch(
       </div>
     </div>
 
-    <div :class="['lg:pl-72', { 'flex h-full flex-col': route.meta.fullBleed }]">
+    <div :class="['lg:pl-75', { 'flex h-full flex-col': route.meta.fullBleed }]">
       <TopBar ref="topBarRef" @open-sidebar="sidebarOpen = true" />
       <main v-if="route.meta.fullBleed" class="min-h-0 flex-1">
         <RouterView />
       </main>
-      <main v-else class="py-10">
+      <main v-else class="pt-6 pb-10">
         <div class="px-4 sm:px-6 lg:px-8">
           <RouterView />
         </div>

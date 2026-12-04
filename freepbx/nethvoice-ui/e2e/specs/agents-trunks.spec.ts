@@ -16,7 +16,7 @@ import { AI_AGENT_TRUNK, VOIP_TRUNK, mockTrunksApi } from './trunks-data'
 const trunkDrawer = (page: Page, title: string) =>
   page.getByRole('dialog').filter({ hasText: title })
 
-const trunksGrid = (page: Page) => page.getByRole('grid', { name: 'Trunks' })
+const trunksGrid = (page: Page) => page.getByRole('grid', { name: 'Provider connections' })
 
 test.describe('voice agents: trunks', () => {
   test.beforeEach(({ signedIn }) => {
@@ -38,7 +38,7 @@ test.describe('voice agents: trunks', () => {
     const production = trunksGrid(page).getByRole('row', { name: /OpenAI production/ })
     await expect(production).toContainText('OpenAI')
     await expect(production).toContainText('Synchronized')
-    await expect(production).toContainText('Trunk API key')
+    await expect(production).toContainText('Provider connection API key')
     await expect(production.getByRole('gridcell').nth(4)).toContainText('1')
     await expect(trunksGrid(page).getByRole('row', { name: /No key/ })).toContainText(
       'Missing API key',
@@ -59,9 +59,9 @@ test.describe('voice agents: trunks', () => {
     })
     await page.goto('./agents/trunks')
 
-    await expect(page.getByText('No provider trunks configured')).toBeVisible()
-    await page.getByRole('button', { name: 'Create trunk' }).click()
-    const drawer = trunkDrawer(page, 'Create trunk')
+    await expect(page.getByText('No provider connections configured')).toBeVisible()
+    await page.getByRole('button', { name: 'Create provider connection' }).click()
+    const drawer = trunkDrawer(page, 'Create provider connection')
     await expect(drawer.getByRole('combobox', { name: 'Voice provider' })).toBeDisabled()
 
     await drawer.getByRole('radio', { name: /Dedicated key/ }).check()
@@ -78,7 +78,7 @@ test.describe('voice agents: trunks', () => {
     await drawer.getByLabel('Provider API key').fill('sk-test-key')
     await drawer.getByRole('button', { name: 'Create', exact: true }).click()
 
-    await expect(page.getByText('Trunk created', { exact: true })).toBeVisible()
+    await expect(page.getByText('Provider connection created', { exact: true })).toBeVisible()
     await expect(trunksGrid(page).getByRole('row', { name: /OpenAI staging/ })).toBeVisible()
     expect(mockApi.callsTo('POST', `${AGENTS_PATH}/trunks`)[0]?.body).toEqual({
       trunk: {
@@ -97,7 +97,7 @@ test.describe('voice agents: trunks', () => {
     await page.goto('./agents/trunks')
 
     await page.getByRole('button', { name: 'Edit OpenAI production' }).click()
-    const drawer = trunkDrawer(page, 'Edit trunk')
+    const drawer = trunkDrawer(page, 'Edit provider connection')
     await drawer.getByRole('button', { name: 'Test credential' }).click()
 
     await expect(drawer.getByTestId('credential-test-result')).toContainText('Credential verified')
@@ -134,8 +134,8 @@ test.describe('voice agents: trunks', () => {
     })
     await page.goto('./agents/trunks')
 
-    await page.getByRole('button', { name: 'Create trunk' }).click()
-    const drawer = trunkDrawer(page, 'Create trunk')
+    await page.getByRole('button', { name: 'Create provider connection' }).click()
+    const drawer = trunkDrawer(page, 'Create provider connection')
     await drawer.getByLabel('Name', { exact: true }).fill('OpenAI staging')
     await drawer.getByRole('radio', { name: /Dedicated key/ }).check()
     await drawer.getByLabel('Provider API key').fill('sk-rejected')
@@ -152,7 +152,7 @@ test.describe('voice agents: trunks', () => {
 
     await drawer.getByRole('button', { name: 'Create', exact: true }).click()
     await dialog.getByRole('button', { name: 'Create anyway' }).click()
-    await expect(page.getByText('Trunk created', { exact: true })).toBeVisible()
+    await expect(page.getByText('Provider connection created', { exact: true })).toBeVisible()
     const row = trunksGrid(page).getByRole('row', { name: /OpenAI staging/ })
     await expect(row.getByTestId('credential-rejected')).toContainText('API key rejected')
     await expect(row).toContainText('Synchronized')
@@ -169,11 +169,11 @@ test.describe('voice agents: trunks', () => {
     await page.goto('./agents/trunks')
 
     await page.getByRole('button', { name: 'Edit OpenAI production' }).click()
-    const drawer = trunkDrawer(page, 'Edit trunk')
+    const drawer = trunkDrawer(page, 'Edit provider connection')
     await drawer.getByLabel('Name', { exact: true }).fill('OpenAI main')
     await drawer.getByRole('button', { name: 'Save', exact: true }).click()
 
-    await expect(page.getByText('Trunk updated', { exact: true })).toBeVisible()
+    await expect(page.getByText('Provider connection updated', { exact: true })).toBeVisible()
     expect(mockApi.callsTo('PUT', `${AGENTS_PATH}/trunks/trunk_openai`)[0]?.body).toMatchObject({
       trunk: { name: 'OpenAI main' },
       expected_revision: 1,
@@ -198,10 +198,10 @@ test.describe('voice agents: trunks', () => {
 
     await page.getByRole('button', { name: 'Open the menu of OpenAI production' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
-    const modal = page.getByRole('dialog').filter({ hasText: 'Delete trunk' })
+    const modal = page.getByRole('dialog').filter({ hasText: 'Delete provider connection' })
     await expect(modal.getByTestId('trunk-in-use')).toContainText('Front desk')
     await expect(modal).toContainText(
-      'Trunk OpenAI production can’t be deleted while an agent uses it.',
+      'Provider connection OpenAI production can’t be deleted while an agent uses it.',
     )
     await expect(modal).not.toContainText('will be deleted')
     await expect(modal.getByRole('button', { name: 'Delete' })).toBeDisabled()
@@ -209,10 +209,10 @@ test.describe('voice agents: trunks', () => {
 
     await page.getByRole('button', { name: 'Open the menu of Spare' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
-    await expect(modal).toContainText('Trunk Spare will be deleted.')
+    await expect(modal).toContainText('Provider connection Spare will be deleted.')
     await modal.getByRole('button', { name: 'Delete' }).click()
 
-    await expect(page.getByText('Trunk deleted', { exact: true })).toBeVisible()
+    await expect(page.getByText('Provider connection deleted', { exact: true })).toBeVisible()
     expect(mockApi.callsTo('DELETE', `${AGENTS_PATH}/trunks/trunk_spare`)).toHaveLength(1)
     expect(revisions).toEqual(['1'])
     await expect(trunksGrid(page).getByRole('row', { name: /Spare/ })).toHaveCount(0)

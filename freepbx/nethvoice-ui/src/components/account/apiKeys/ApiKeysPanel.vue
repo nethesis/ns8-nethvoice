@@ -41,7 +41,6 @@ import CreateApiKeyDrawer from './CreateApiKeyDrawer.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import * as v from 'valibot'
 import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
-import { PAGE_SIZES } from '@/lib/common'
 import {
   API_KEYS_KEY,
   canRemoveApiKey,
@@ -211,7 +210,7 @@ function confirmRemove() {
 <template>
   <div>
     <NeHeading tag="h4" class="mb-5">{{ t('settings.api_keys.api_keys') }}</NeHeading>
-    <div class="mb-8 flex flex-col items-start justify-between gap-6 xl:flex-row">
+    <div class="mb-4 flex flex-col items-start justify-between gap-6 xl:flex-row">
       <p class="text-tertiary-neutral max-w-2xl">{{ t('settings.api_keys.description') }}</p>
       <NeButton
         kind="primary"
@@ -254,9 +253,6 @@ function confirmRemove() {
           :ascending-label="t('sort.ascending')"
           :descending-label="t('sort.descending')"
         />
-        <NeButton kind="tertiary" @click="resetFilters">
-          {{ t('common.reset_filters') }}
-        </NeButton>
       </div>
       <NeEmptyState
         v-if="hasNoKeys"
@@ -272,7 +268,7 @@ function confirmRemove() {
         :icon="faMagnifyingGlass"
         class="elevation-0"
       >
-        <NeButton kind="tertiary" @click="resetFilters">{{ t('common.reset_filters') }}</NeButton>
+        <NeButton kind="tertiary" @click="resetFilters">{{ t('common.clear_filter') }}</NeButton>
       </NeEmptyState>
       <UpdatingTableContainer v-if="isTableShown" :updating="isUpdating">
         <NeTable
@@ -376,7 +372,7 @@ function confirmRemove() {
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="filteredKeys.length > PAGE_SIZES[0]" #paginator>
+          <template #paginator>
             <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"

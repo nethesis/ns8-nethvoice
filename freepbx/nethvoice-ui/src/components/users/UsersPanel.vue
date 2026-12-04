@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import {
@@ -107,11 +107,14 @@ import { useUsersProviderSync } from '@/queries/users/usersSync'
 import { useLoginStore } from '@/stores/login'
 import { useNotificationsStore } from '@/stores/notifications'
 import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
+import { useCompactTable } from '@/composables/useCompactTable'
 import EnabledStatus from '@/components/common/EnabledStatus.vue'
 
 const MAX_GROUPS_SHOWN = 2
 
 const { t } = useI18n()
+
+const compactTable = useCompactTable(useTemplateRef('usersTable'))
 const notificationsStore = useNotificationsStore()
 const usersQuery = useUsers()
 const { state: phoneModelsState } = usePhoneModels()
@@ -544,7 +547,7 @@ const filterLabels = computed(() => ({
 
 <template>
   <div>
-    <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
         {{ t('users.description') }}
       </p>
@@ -678,7 +681,7 @@ const filterLabels = computed(() => ({
         <NeSortDropdown
           :sort-key="sortKey"
           :sort-descending="sortDescending"
-          :label="t('sort.sort')"
+          :label="t('sort.sort_by')"
           :options="sortOptions"
           :open-menu-aria-label="t('sort.open_sort_menu')"
           :sort-by-label="t('sort.sort_by')"
@@ -743,6 +746,7 @@ const filterLabels = computed(() => ({
       </NeEmptyState>
       <UpdatingTableContainer v-else :updating="isUpdating">
         <NeTable
+          ref="usersTable"
           :aria-label="t('users.tab_users')"
           card-breakpoint="xl"
           :loading="loading"
@@ -760,8 +764,8 @@ const filterLabels = computed(() => ({
             </NeTableHeadCell>
             <NeTableHeadCell>{{ t('users.groups') }}</NeTableHeadCell>
             <NeTableHeadCell>{{ t('users.profile') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('users.devices') }}</NeTableHeadCell>
-            <NeTableHeadCell>
+            <NeTableHeadCell v-if="!compactTable">{{ t('users.devices') }}</NeTableHeadCell>
+            <NeTableHeadCell v-if="!compactTable">
               <span class="whitespace-nowrap">{{ t('users.physical_phones') }}</span>
             </NeTableHeadCell>
             <NeTableHeadCell>
@@ -776,14 +780,12 @@ const filterLabels = computed(() => ({
               :data-testid="`user-${row.username}`"
             >
               <NeTableCell :data-label="t('users.user')">
-                <div class="flex max-w-xs min-w-0 flex-col">
+                <div class="flex max-w-xs min-w-40 flex-col">
                   <span
                     class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 xl:flex-nowrap"
                     :class="row.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral'"
                   >
-                    <span class="truncate" :title="row.displayName" data-user-name>{{
-                      row.displayName
-                    }}</span>
+                    <span class="wrap-anywhere" data-user-name>{{ row.displayName }}</span>
                     <NeTooltip
                       v-if="row.voicemail"
                       trigger-event="mouseenter focus"
@@ -811,11 +813,10 @@ const filterLabels = computed(() => ({
                     </NeBadgeV2>
                   </span>
                   <span
-                    class="truncate"
+                    class="wrap-anywhere"
                     :class="
                       row.locked === true ? 'text-tertiary-neutral' : 'text-secondary-neutral'
                     "
-                    :title="row.username"
                   >
                     {{ row.username }}
                   </span>
@@ -855,7 +856,11 @@ const filterLabels = computed(() => ({
                         class="text-primary-700 dark:text-primary-500 focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 rounded-sm text-left font-medium focus:outline-hidden focus-visible:ring-2"
                       >
                         {{
-                          t('common.plus_n_more', { count: row.groups.length - MAX_GROUPS_SHOWN })
+                          t(
+                            'common.plus_n_more',
+                            { count: row.groups.length - MAX_GROUPS_SHOWN },
+                            row.groups.length - MAX_GROUPS_SHOWN,
+                          )
                         }}
                       </button>
                     </template>
@@ -868,10 +873,10 @@ const filterLabels = computed(() => ({
               <NeTableCell :data-label="t('users.profile')">{{
                 row.profileName || '-'
               }}</NeTableCell>
-              <NeTableCell :data-label="t('users.devices')">
+              <NeTableCell v-if="!compactTable" :data-label="t('users.devices')">
                 <UserDeviceIcons :devices="row.softwareDevices" />
               </NeTableCell>
-              <NeTableCell :data-label="t('users.physical_phones')">
+              <NeTableCell v-if="!compactTable" :data-label="t('users.physical_phones')">
                 <span v-if="row.physicalPhones.length === 0">-</span>
                 <NeTooltip v-else trigger-event="mouseenter focus" placement="top">
                   <template #trigger>

@@ -18,13 +18,14 @@ import {
 } from '@nethesis/vue-components'
 import type { IconDefinition } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
+import DashboardCardTitle from './DashboardCardTitle.vue'
 import TablePaginator from '@/components/common/TablePaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
-import { needsPaginator } from '@/lib/common'
 import { DASHBOARD_LIST_PAGE_SIZE } from '@/lib/dashboard/routing'
 
 const {
   title,
+  icon,
   items,
   labelHeader,
   valueHeader,
@@ -36,6 +37,7 @@ const {
   hasData = false,
 } = defineProps<{
   title: string
+  icon: IconDefinition
   items: TItem[]
   labelHeader: string
   valueHeader: string
@@ -58,9 +60,9 @@ pageSize.value = DASHBOARD_LIST_PAGE_SIZE
 <template>
   <NeCard>
     <template #title>
-      <span class="flex items-center gap-2">
+      <span class="flex pr-8">
         <slot name="handle" />
-        <span class="text-secondary-neutral text-sm font-normal">{{ title }}</span>
+        <DashboardCardTitle :title="title" :icon="icon" />
       </span>
     </template>
     <NeSkeleton v-if="loading" :lines="6" class="w-full" />
@@ -87,10 +89,7 @@ pageSize.value = DASHBOARD_LIST_PAGE_SIZE
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template
-            v-if="needsPaginator(items.length, pageSize, DASHBOARD_LIST_PAGE_SIZE)"
-            #paginator
-          >
+          <template #paginator>
             <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"

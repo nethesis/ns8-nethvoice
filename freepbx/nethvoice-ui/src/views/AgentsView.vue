@@ -4,6 +4,7 @@
 -->
 
 <script setup lang="ts">
+import PageTitle from '@/components/common/PageTitle.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NeTabs } from '@nethesis/vue-components'
@@ -39,7 +40,7 @@ function selectTab(tabName: string) {
 
 <template>
   <div>
-    <h1 class="text-primary-neutral mb-7 text-2xl font-medium">{{ t('agents.title') }}</h1>
+    <PageTitle class="mb-8">{{ t('agents.title') }}</PageTitle>
     <ReadOnlyNotice v-if="readOnly" class="mb-8" />
     <div class="mb-8 overflow-x-auto">
       <NeTabs

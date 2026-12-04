@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { watch } from 'vue'
+import { useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NeTooltip } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -17,10 +17,13 @@ const emit = defineEmits<{ grab: [event: PointerEvent]; move: [direction: CardMo
 
 const { t } = useI18n()
 
+const grip = useTemplateRef<HTMLElement>('grip')
+
 let tooltip: { hide: () => void } | undefined
 
 const TOOLTIP_PROPS = {
   delay: [500, 0] as [number, number],
+  getReferenceClientRect: () => grip.value?.getBoundingClientRect() ?? new DOMRect(),
   onCreate: (instance: { hide: () => void }) => {
     tooltip = instance
   },
@@ -79,14 +82,15 @@ function onTouchMove(event: TouchEvent) {
           @keydown="onKeydown"
           @touchmove="onTouchMove"
         />
-        <FontAwesomeIcon
-          :icon="faGripVertical"
+        <span
+          ref="grip"
           :class="[
-            'peer-hover:text-primary-neutral peer-focus-visible:text-primary-neutral size-4',
+            'peer-hover:text-primary-neutral peer-focus-visible:text-primary-neutral pointer-events-none absolute top-6 right-4 flex sm:right-6',
             dragging ? 'text-primary-neutral' : 'text-secondary-neutral',
           ]"
-          aria-hidden="true"
-        />
+        >
+          <FontAwesomeIcon :icon="faGripVertical" class="size-4" aria-hidden="true" />
+        </span>
       </span>
     </template>
     <template #content>{{ t('dashboard.drag_to_reorder') }}</template>

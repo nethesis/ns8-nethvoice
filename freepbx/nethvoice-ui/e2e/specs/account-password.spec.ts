@@ -39,7 +39,7 @@ test.describe('account, change password', () => {
     await expect(drawer.getByText('Minimum 8 characters')).toBeVisible()
     await expect(drawer.getByText('At least one special character (!@#$%…)')).toBeVisible()
 
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(drawer.getByText('Enter the current password')).toBeVisible()
     await expect(drawer.getByText('Enter the new password')).toBeVisible()
     await expect(drawer.getByText('Confirm the new password')).toBeVisible()
@@ -48,18 +48,18 @@ test.describe('account, change password', () => {
     await drawer.getByLabel('Current password', { exact: true }).fill(CURRENT_PASSWORD)
     await drawer.getByLabel('New password', { exact: true }).fill('weak')
     await drawer.getByLabel('Confirm password', { exact: true }).fill('weak')
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(drawer.getByText('Choose a password that meets all requirements')).toBeVisible()
     await expect(drawer.getByLabel('New password', { exact: true })).toBeFocused()
 
     await drawer.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
     await drawer.getByLabel('Confirm password', { exact: true }).fill('Brand,new2027')
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(drawer.getByText('Passwords do not match')).toBeVisible()
 
     await drawer.getByLabel('New password', { exact: true }).fill(CURRENT_PASSWORD)
     await drawer.getByLabel('Confirm password', { exact: true }).fill(CURRENT_PASSWORD)
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(
       drawer.getByText('New password must be different from current password'),
     ).toBeVisible()
@@ -81,7 +81,7 @@ test.describe('account, change password', () => {
     await drawer.getByLabel('Current password', { exact: true }).fill('Wrong,pass1')
     await drawer.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
     await drawer.getByLabel('Confirm password', { exact: true }).fill(NEW_PASSWORD)
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(drawer.getByText('Current password is incorrect')).toBeVisible()
     await expect(drawer.getByLabel('Current password', { exact: true })).toBeFocused()
@@ -102,7 +102,7 @@ test.describe('account, change password', () => {
     await drawer.getByLabel('Current password', { exact: true }).fill(CURRENT_PASSWORD)
     await drawer.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
     await drawer.getByLabel('Confirm password', { exact: true }).fill(NEW_PASSWORD)
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(
       drawer.getByText('This password was used recently. Choose a different one.'),
@@ -115,7 +115,7 @@ test.describe('account, change password', () => {
     await drawer.getByLabel('Current password', { exact: true }).fill(CURRENT_PASSWORD)
     await drawer.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
     await drawer.getByLabel('Confirm password', { exact: true }).fill(NEW_PASSWORD)
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(page.getByText('Password changed', { exact: true })).toBeVisible()
     await expect(page.getByText('Your password has been changed')).toBeVisible()
@@ -136,7 +136,7 @@ test.describe('account, change password', () => {
     await drawer.getByLabel('Current password', { exact: true }).fill(CURRENT_PASSWORD)
     await drawer.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD)
     await drawer.getByLabel('Confirm password', { exact: true }).fill(NEW_PASSWORD)
-    await drawer.getByRole('button', { name: 'Change password' }).click()
+    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
 
     await expect(drawer.getByText('Cannot change password')).toBeVisible()
     await expect(drawer.getByLabel('New password', { exact: true })).toHaveValue(NEW_PASSWORD)

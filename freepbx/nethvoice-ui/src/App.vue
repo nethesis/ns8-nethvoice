@@ -122,7 +122,7 @@ onMounted(() => {
       :aria-label="t('common.loading')"
       data-testid="app-loading"
     >
-      <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-72 lg:flex-col">
+      <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-75 lg:flex-col">
         <div
           class="flex grow flex-col gap-y-5 border-r border-gray-200 bg-white px-2 pb-4 dark:border-gray-700 dark:bg-gray-950"
         >
@@ -132,11 +132,11 @@ onMounted(() => {
           <NeSkeleton :lines="7" class="px-4" />
         </div>
       </div>
-      <div class="lg:pl-72">
+      <div class="lg:pl-75">
         <div
           class="h-16 border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-950"
         ></div>
-        <div class="flex flex-col gap-7 px-4 py-10 sm:px-6 lg:px-8">
+        <div class="flex flex-col gap-8 px-4 pt-6 pb-10 sm:px-6 lg:px-8">
           <NeSkeleton size="lg" class="max-w-xs" />
           <NeSkeleton :lines="8" />
         </div>

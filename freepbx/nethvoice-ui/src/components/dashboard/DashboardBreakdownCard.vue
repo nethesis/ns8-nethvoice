@@ -7,12 +7,15 @@
 import { computed } from 'vue'
 import { NeCard, NeSkeleton } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { type IconDefinition } from '@fortawesome/free-solid-svg-icons'
 import LoadError from '@/components/common/LoadError.vue'
 import DashboardBarChart from './DashboardBarChart.vue'
+import DashboardCardTitle from './DashboardCardTitle.vue'
 import type { ChartBar, ChartOrientation } from '@/lib/dashboard/chart'
 
 const {
   title,
+  icon,
   bars,
   orientation,
   emptyText = '',
@@ -23,6 +26,7 @@ const {
   hasData = false,
 } = defineProps<{
   title: string
+  icon: IconDefinition
   bars: ChartBar[]
   orientation: ChartOrientation
   emptyText?: string
@@ -41,9 +45,9 @@ const empty = computed(() => Boolean(emptyText) && bars.every((bar) => bar.value
 <template>
   <NeCard>
     <template #title>
-      <span class="flex items-center gap-2">
+      <span class="flex pr-8">
         <slot name="handle" />
-        <span class="text-secondary-neutral text-sm font-normal">{{ title }}</span>
+        <DashboardCardTitle :title="title" :icon="icon" />
       </span>
     </template>
     <NeSkeleton v-if="loading" :lines="8" class="w-full" />

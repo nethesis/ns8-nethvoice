@@ -11,8 +11,9 @@ import {
   faCircleArrowRight,
   faCircleCheck,
   faCirclePlay,
-  faCircleQuestion,
+  faCircleInfo,
   faCircleXmark,
+  faFileLines,
   faTriangleExclamation,
   type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
@@ -32,14 +33,12 @@ const { t, te } = useI18n()
 type Appearance = { icon: IconDefinition; color: string }
 
 const SUCCESS: Appearance = { icon: faCircleCheck, color: 'text-icon-enabled' }
-const WARNING: Appearance = {
-  icon: faTriangleExclamation,
-  color: 'text-amber-700 dark:text-amber-500',
-}
+const WARNING: Appearance = { icon: faTriangleExclamation, color: 'text-icon-warning' }
 const DANGER: Appearance = { icon: faCircleXmark, color: 'text-danger' }
-const INFO: Appearance = { icon: faCirclePlay, color: 'text-blue-700 dark:text-blue-500' }
+const INFO: Appearance = { icon: faCirclePlay, color: 'text-icon-info' }
 const NEUTRAL: Appearance = { icon: faCircleXmark, color: 'text-icon-neutral' }
-const UNKNOWN: Appearance = { icon: faCircleQuestion, color: 'text-icon-neutral' }
+const DRAFT: Appearance = { icon: faFileLines, color: 'text-icon-neutral' }
+const UNKNOWN: Appearance = { icon: faCircleInfo, color: 'text-icon-neutral' }
 
 const APPEARANCES: Record<string, Appearance> = {
   ready: SUCCESS,
@@ -49,7 +48,7 @@ const APPEARANCES: Record<string, Appearance> = {
   published: SUCCESS,
   synced: SUCCESS,
   enabled: SUCCESS,
-  transferred: { icon: faCircleArrowRight, color: 'text-blue-700 dark:text-blue-500' },
+  transferred: { icon: faCircleArrowRight, color: 'text-icon-info' },
   modified: WARNING,
   pending_sync: WARNING,
   pending: WARNING,
@@ -67,7 +66,7 @@ const APPEARANCES: Record<string, Appearance> = {
   processing: INFO,
   queued: INFO,
   accepted: INFO,
-  draft: NEUTRAL,
+  draft: DRAFT,
   disabled: NEUTRAL,
   cancelled: NEUTRAL,
   revoked: NEUTRAL,

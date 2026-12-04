@@ -200,14 +200,26 @@ export const SETUP_PATH = `${REST_V2}/setup`
 
 export const SETUP_COMPLETE_PATH = `${REST_V2}/setup/complete`
 
-export const mockWizardState = (mockApi: MockApi, step: number | null, inProgress = true) => {
+export const SETUP_COUNTRY_PATH = `${REST_V2}/setup/country`
+
+export const mockWizardState = (
+  mockApi: MockApi,
+  step: number | null,
+  inProgress = true,
+  country: string | null = null,
+) => {
   let setup = { step, in_progress: step === null ? true : inProgress }
+  let savedCountry = country
 
   return mockApi
-    .on('GET', SETUP_PATH, () => v2({ setup }))
+    .on('GET', SETUP_PATH, () => v2({ setup: { ...setup, country: savedCountry } }))
     .on('PUT', SETUP_PATH, (request) => {
-      setup = { step: (request.body as { step: number }).step, in_progress: true }
+      setup = { step: (request.body as { step: number | null }).step, in_progress: true }
       return v2({ setup })
+    })
+    .on('PUT', SETUP_COUNTRY_PATH, (request) => {
+      savedCountry = (request.body as { country: string }).country
+      return v2({ country: savedCountry })
     })
     .on('POST', SETUP_COMPLETE_PATH, () => {
       setup = { step: 13, in_progress: false }
@@ -297,7 +309,11 @@ export const test = base.extend<Fixtures>({
         const today = { total: 0, answered: 0, missed: 0, invalid: 0, calls_by_hour: [] }
         const range = request.query.get('range')
 
-        return v2({ calls: range ? { ...today, range, history_start: null, series: [] } : today })
+        return v2({
+          calls: range
+            ? { ...today, range, history_start: null, queue_count: 0, queues: [] }
+            : today,
+        })
       })
       .on(
         'GET',

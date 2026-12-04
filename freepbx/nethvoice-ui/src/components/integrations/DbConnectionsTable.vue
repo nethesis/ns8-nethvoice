@@ -16,6 +16,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeSpinner,
   NeTableRow,
@@ -36,10 +37,10 @@ import {
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditDbConnectionDrawer from './CreateOrEditDbConnectionDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
-import IntegrationsPaginator from './IntegrationsPaginator.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, useViewState } from '@/composables/useViewState'
-import { PAGE_SIZES } from '@/lib/common'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import { getCardsUsingConnection } from '@/lib/integrations/customerCards'
 import {
   DB_CONNECTIONS_KEY,
@@ -74,11 +75,43 @@ const isShownDeleteModal = ref(false)
 
 const connections = computed(() => state.value.data ?? [])
 
-const { pageNum, pageSize, page: connectionsPage } = useClientPagination(connections)
+const DB_CONNECTION_SORT_KEYS = ['name', 'type', 'address'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
+  DB_CONNECTION_SORT_KEYS,
+  undefined,
+)
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('integrations.name') },
+  { id: 'type', label: t('integrations.cards.database_type') },
+  { id: 'address', label: t('integrations.cards.database_address') },
+])
+
+const sortedConnections = computed(() =>
+  sortRows(
+    connections.value,
+    sortKey.value,
+    sortDescending.value,
+    {
+      name: byText((connection: DbConnection) => connection.name),
+      type: byText((connection: DbConnection) =>
+        getDbConnectionTypeLabel(connection.type, typesState.value.data ?? []),
+      ),
+      address: byText((connection: DbConnection) => connection.host),
+    },
+    'name',
+  ),
+)
+
+const { pageNum, pageSize, page: connectionsPage } = useClientPagination(sortedConnections)
 
 useViewState(
   'dbConnectionsTable',
-  paginationFields(pageNum, pageSize, () => connections.value.length),
+  {
+    ...sortFields,
+    ...paginationFields(pageNum, pageSize, () => connections.value.length),
+  },
   { ready: () => state.value.data !== undefined },
 )
 
@@ -138,7 +171,7 @@ function deleteCurrentConnection() {
     <NeHeading id="db-connections-heading" tag="h5" class="mb-2">
       {{ t('integrations.cards.connections') }}
     </NeHeading>
-    <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
       <p class="text-tertiary-neutral max-w-2xl">
         {{ t('integrations.cards.connections_description') }}
       </p>
@@ -169,6 +202,21 @@ function deleteCurrentConnection() {
         :icon="faDatabase"
         class="elevation-0"
       />
+      <div v-if="isTableShown" class="flex">
+        <NeSortDropdown
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
+          :label="t('sort.sort_by')"
+          :options="sortOptions"
+          :open-menu-aria-label="t('ne_dropdown.open_menu')"
+          :sort-by-label="t('sort.sort_by')"
+          :sort-direction-label="t('sort.direction')"
+          :ascending-label="t('sort.ascending')"
+          :descending-label="t('sort.descending')"
+          @update:sort-key="setSortKey"
+          @update:sort-descending="setSortDescending"
+        />
+      </div>
       <NeTable
         v-if="isTableShown"
         :aria-label="t('integrations.cards.connections')"
@@ -176,11 +224,19 @@ function deleteCurrentConnection() {
         :loading="state.status === 'pending'"
         :skeleton-columns="readOnly ? 5 : 6"
         :skeleton-rows="3"
+        :sort-key="sortKey"
+        :sort-descending="sortDescending"
       >
         <NeTableHead>
-          <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.cards.database_type') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ t('integrations.cards.database_address') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="name" @sort="onSort">
+            {{ t('integrations.name') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="type" @sort="onSort">
+            {{ t('integrations.cards.database_type') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="address" @sort="onSort">
+            {{ t('integrations.cards.database_address') }}
+          </NeTableHeadCell>
           <NeTableHeadCell>{{ t('integrations.cards.used_by') }}</NeTableHeadCell>
           <NeTableHeadCell v-if="!readOnly">{{ t('common.status') }}</NeTableHeadCell>
           <NeTableHeadCell>
@@ -191,7 +247,7 @@ function deleteCurrentConnection() {
           <NeTableRow v-for="connection in connectionsPage" :key="connection.id">
             <NeTableCell :data-label="t('integrations.name')">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="wrap-break-word">{{ connection.name }}</span>
+                <span class="wrap-anywhere">{{ connection.name }}</span>
                 <NeBadgeV2 v-if="connection.builtIn" kind="gray" size="xs">
                   {{ t('integrations.cards.built_in') }}
                 </NeBadgeV2>
@@ -201,7 +257,7 @@ function deleteCurrentConnection() {
               {{ getDbConnectionTypeLabel(connection.type, typesState.data ?? []) }}
             </NeTableCell>
             <NeTableCell :data-label="t('integrations.cards.database_address')">
-              <span class="wrap-break-word">{{ connection.host }}:{{ connection.port }}</span>
+              <span class="wrap-anywhere">{{ connection.host }}:{{ connection.port }}</span>
             </NeTableCell>
             <NeTableCell :data-label="t('integrations.cards.used_by')">
               <span class="wrap-break-word">
@@ -281,8 +337,8 @@ function deleteCurrentConnection() {
             </NeTableCell>
           </NeTableRow>
         </NeTableBody>
-        <template v-if="connections.length > PAGE_SIZES[0]" #paginator>
-          <IntegrationsPaginator
+        <template #paginator>
+          <TablePaginator
             v-model:page-num="pageNum"
             v-model:page-size="pageSize"
             :total-rows="connections.length"

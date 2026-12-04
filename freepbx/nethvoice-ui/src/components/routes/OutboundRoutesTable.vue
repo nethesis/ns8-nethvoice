@@ -20,6 +20,7 @@ import {
   NeTableRow,
   NeTextInput,
   type NeDropdownItem,
+  type SortEvent,
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
@@ -60,7 +61,7 @@ import {
   type OutboundRouteSortKey,
   type RouteTrunk,
 } from '@/lib/routes/outbound'
-import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
+import { DEFAULT_PAGE_SIZE, paginate } from '@/lib/common'
 import * as v from 'valibot'
 import { paginationFields, textField, useViewState, valueField } from '@/composables/useViewState'
 import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
@@ -104,6 +105,11 @@ const sortOptions = computed(() => [
   { id: 'position', label: t('routes.sort_position') },
   { id: 'name', label: t('routes.sort_name') },
 ])
+
+function onSort(event: SortEvent) {
+  sortKey.value = event.key
+  sortDescending.value = event.descending
+}
 
 const routes = computed(() => state.value.data ?? [])
 
@@ -207,10 +213,6 @@ onMounted(() => {
   }
 })
 
-function clearFilters() {
-  textFilter.value = ''
-}
-
 function showEditRouteDrawer(route: OutboundRoute) {
   currentRoute.value = route
   isShownEditRouteDrawer.value = true
@@ -243,7 +245,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
       <NeSortDropdown
         v-model:sort-key="sortKey"
         v-model:sort-descending="sortDescending"
-        :label="t('sort.sort')"
+        :label="t('sort.sort_by')"
         :options="sortOptions"
         :open-menu-aria-label="t('sort.open_sort_menu')"
         :sort-by-label="t('sort.sort_by')"
@@ -251,9 +253,6 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
         :ascending-label="t('sort.ascending')"
         :descending-label="t('sort.descending')"
       />
-      <NeButton kind="tertiary" @click="clearFilters">
-        {{ t('common.clear_filter') }}
-      </NeButton>
     </div>
     <LoadError
       v-if="state.status === 'error' && !busy"
@@ -304,9 +303,13 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
         :loading="loading"
         :skeleton-columns="readOnly ? 2 : 3"
         :skeleton-rows="4"
+        :sort-key="sortKey"
+        :sort-descending="sortDescending"
       >
         <NeTableHead>
-          <NeTableHeadCell>{{ t('routes.route') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="name" @sort="onSort">
+            {{ t('routes.route') }}
+          </NeTableHeadCell>
           <NeTableHeadCell>{{ t('routes.trunk_priority') }}</NeTableHeadCell>
           <NeTableHeadCell v-if="!readOnly">
             <span class="sr-only">{{ t('common.actions') }}</span>
@@ -326,8 +329,10 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
                   />
                 </span>
                 <div class="flex min-w-0 flex-col">
-                  <span class="text-secondary-neutral break-words">{{ getRouteTitle(item) }}</span>
-                  <span class="text-secondary-neutral break-words">{{
+                  <span class="text-secondary-neutral wrap-anywhere">{{
+                    getRouteTitle(item)
+                  }}</span>
+                  <span class="text-secondary-neutral wrap-anywhere">{{
                     getRouteDescription(item)
                   }}</span>
                 </div>
@@ -337,7 +342,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
               <div class="flex flex-col gap-1">
                 <span v-if="isNoTrunksNotificationShown && !item.trunks.length">-</span>
                 <ol v-else-if="item.trunks.length" class="list-outside list-decimal pl-5">
-                  <li v-for="trunk in item.trunks" :key="trunk.id" class="break-words">
+                  <li v-for="trunk in item.trunks" :key="trunk.id" class="wrap-anywhere">
                     {{ getTrunkLabel(trunk) }}
                     <RouteTrunkBadge :state="getTrunkState(trunk)" class="ml-1" />
                   </li>
@@ -382,7 +387,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
             </NeTableCell>
           </NeTableRow>
         </NeTableBody>
-        <template v-if="filteredRoutes.length > PAGE_SIZES[0]" #paginator>
+        <template #paginator>
           <TablePaginator
             v-model:page-num="pageNum"
             v-model:page-size="pageSize"

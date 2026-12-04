@@ -12,13 +12,18 @@ import OverviewAvatar from '@/components/overview/OverviewAvatar.vue'
 import OverviewStatusLabel from '@/components/overview/OverviewStatusLabel.vue'
 import { DEVICE_ICONS } from '@/components/overview/deviceIcons'
 import { PRESENCE_DOT } from '@/components/overview/presence'
-import type { OverviewUser } from '@/lib/overview/overview'
+import type { OverviewDevice, OverviewUser } from '@/lib/overview/overview'
 
 const { user, favorite = false } = defineProps<{ user: OverviewUser; favorite?: boolean }>()
 
 const emit = defineEmits<{ details: [] }>()
 
 const { t } = useI18n()
+
+const deviceLabel = (device: OverviewDevice) =>
+  device.type === 'physical' && device.model
+    ? device.model
+    : t(`user_overview.devices.${device.type}`)
 </script>
 
 <template>
@@ -62,13 +67,13 @@ const { t } = useI18n()
                   ]"
                 ></span>
                 <span class="sr-only">
-                  {{ t(`user_overview.devices.${device.type}`) }} {{ device.extension }}
+                  {{ deviceLabel(device) }} {{ device.extension }}
                   {{ t(`user_overview.status.${device.status}`) }}
                 </span>
               </span>
             </template>
             <template #content>
-              {{ t(`user_overview.devices.${device.type}`) }} {{ device.extension }} ·
+              {{ deviceLabel(device) }} {{ device.extension }} ·
               {{ t(`user_overview.status.${device.status}`) }}
             </template>
           </NeTooltip>

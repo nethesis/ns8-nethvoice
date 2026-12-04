@@ -92,9 +92,15 @@ test.describe('view state', () => {
     await expect(page).toHaveURL(/\/users\/users$/)
     await expectRestored()
 
-    await page.getByRole('link', { name: 'Groups', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Groups', exact: true })
+      .click()
     await expect(page).toHaveURL(/\/users\/groups$/)
-    await page.getByRole('link', { name: 'Users', exact: true }).last().click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Users', exact: true })
+      .click()
     await expectRestored()
 
     await page.getByRole('button', { name: 'Reset filters' }).click()
@@ -129,7 +135,10 @@ test.describe('view state', () => {
 
     await page.goto('./trunks')
     await expect(page).toHaveURL(/\/trunks\/voip$/)
-    await page.getByRole('link', { name: 'Physical', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Physical', exact: true })
+      .click()
     await expect(page).toHaveURL(/\/trunks\/physical$/)
 
     await sideMenuLink(page, 'Dashboard').click()
@@ -139,12 +148,16 @@ test.describe('view state', () => {
 
     await page.goto('./trunks')
     await expect(page).toHaveURL(/\/trunks\/physical$/)
-    await expect(page.getByRole('link', { name: 'Physical', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Tabs' })
+        .getByRole('button', { name: 'Physical', exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
 
-    await page.getByRole('link', { name: 'VoIP', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'VoIP', exact: true })
+      .click()
     await expect(page).toHaveURL(/\/trunks\/voip$/)
     await expect.poll(() => savedViewState(page, 'trunksTabs')).toBeNull()
     await page.goto('./trunks')
@@ -170,9 +183,15 @@ test.describe('view state', () => {
       .poll(() => savedViewState(page, 'inboundRoutesTable'))
       .toEqual({ text: 'office', sortDescending: true })
 
-    await page.getByRole('link', { name: 'Outbound', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Outbound', exact: true })
+      .click()
     await expect(page).toHaveURL(/\/routes\/outbound$/)
-    await page.getByRole('link', { name: 'Inbound', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Inbound', exact: true })
+      .click()
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('office')
     await expect(rows).toHaveCount(3)
     await expect(rows.nth(1)).toContainText('Main office')
@@ -197,9 +216,15 @@ test.describe('view state', () => {
       .poll(() => savedViewState(page, 'videoSourcesTable'))
       .toEqual({ profiles: [expect.any(String)] })
 
-    await page.getByRole('link', { name: 'Parameterized URLs', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Parameterized URLs', exact: true })
+      .click()
     await expect(page).toHaveURL(/\/integrations\/parameterized-urls$/)
-    await page.getByRole('link', { name: 'Video sources', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Video sources', exact: true })
+      .click()
     await expect(grid.getByRole('row')).toHaveCount(2)
     await expect(grid.getByRole('row', { name: /Parking gate/ })).toBeVisible()
 

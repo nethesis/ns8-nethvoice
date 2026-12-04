@@ -4,11 +4,13 @@
 -->
 
 <script setup lang="ts">
+import PageTitle from '@/components/common/PageTitle.vue'
 import { computed, nextTick, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RouteLocationRaw } from 'vue-router'
 import { NeInlineNotification } from '@nethesis/vue-components'
 import {
+  faLaptop,
   faNetworkWired,
   faPhone,
   faRoute,
@@ -509,8 +511,8 @@ usePolling(() => {
 
 <template>
   <div>
-    <div class="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <h1 class="text-primary-neutral text-2xl font-medium">{{ $t('dashboard.title') }}</h1>
+    <div class="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <PageTitle>{{ $t('dashboard.title') }}</PageTitle>
       <p v-if="updatedAt" class="text-tertiary-neutral" data-testid="updated-at">
         {{ $t('dashboard.updated_at', { time: updatedAt }) }}
       </p>
@@ -599,6 +601,7 @@ usePolling(() => {
                 class="h-full"
                 data-testid="presence-card"
                 :title="$t('dashboard.presence.title')"
+                :icon="faUserGroup"
                 :bars="presenceBars"
                 orientation="vertical"
                 outlined
@@ -622,6 +625,7 @@ usePolling(() => {
                 class="h-full"
                 data-testid="devices-card"
                 :title="$t('dashboard.devices.title')"
+                :icon="faLaptop"
                 :empty-text="$t('dashboard.devices.no_devices')"
                 :bars="deviceBars"
                 orientation="horizontal"
@@ -645,6 +649,7 @@ usePolling(() => {
                 class="h-full"
                 data-testid="phone-status-card"
                 :title="$t('dashboard.phone_status.title')"
+                :icon="faOfficePhone"
                 :empty-text="$t('dashboard.phone_status.no_phones')"
                 :bars="phoneStatusBars"
                 orientation="vertical"
@@ -668,6 +673,7 @@ usePolling(() => {
                 class="h-full"
                 data-testid="calls-summary-card"
                 :title="$t('dashboard.calls_summary.title')"
+                :icon="faPhone"
                 :empty-text="$t('dashboard.calls_summary.no_calls')"
                 :bars="callOutcomeBars"
                 orientation="horizontal"
@@ -727,6 +733,7 @@ usePolling(() => {
                 class="h-full"
                 data-testid="trunks-card"
                 :title="$t('dashboard.trunks.title')"
+                :icon="faNetworkWired"
                 :items="trunkRows"
                 :label-header="$t('common.name')"
                 :value-header="$t('common.status')"
@@ -755,6 +762,7 @@ usePolling(() => {
                 class="h-full"
                 data-testid="inbound-routes-card"
                 :title="$t('dashboard.inbound_routes.title')"
+                :icon="faRoute"
                 :items="inboundRouteRows"
                 :label-header="$t('routes.route')"
                 :value-header="$t('routes.destination')"

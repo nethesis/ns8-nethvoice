@@ -242,7 +242,7 @@ const issueMessage = (field: ChangeOwnPasswordField) => {
           {{ $t('common.cancel') }}
         </NeButton>
         <NeButton type="submit" kind="primary" size="lg" :disabled="changing" :loading="changing">
-          {{ $t('account.change_password') }}
+          {{ $t('common.change') }}
         </NeButton>
       </div>
     </form>

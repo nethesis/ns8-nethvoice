@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@pinia/colada'
@@ -67,6 +67,7 @@ import type {
 } from '@/lib/agents/types'
 import { useLoadError } from '@/composables/agents/useLoadError'
 import { usePolling } from '@/composables/usePolling'
+import { useCompactTable } from '@/composables/useCompactTable'
 import {
   AGENT_MONITORING_KEY,
   AGENT_RUNS_KEY,
@@ -124,6 +125,14 @@ const PHASE_ORDER = [
 ]
 
 const { t, te, locale } = useI18n()
+
+const compactCalls = useCompactTable(useTemplateRef('callsTable'))
+
+const compactDays = useCompactTable(useTemplateRef('daysTable'))
+
+const shownDayColumns = computed(() =>
+  compactDays.value ? DAY_COLUMNS.filter((column) => column !== 'ended_by_agent') : DAY_COLUMNS,
+)
 const loadError = useLoadError()
 const route = useRoute()
 const router = useRouter()
@@ -842,6 +851,7 @@ function resetEmptyFilters() {
         </AppEmptyState>
         <UpdatingTableContainer v-else :updating="!runsLoading && runsFetching">
           <NeTable
+            ref="callsTable"
             data-testid="calls-table"
             :aria-label="t('agents.monitoring_page.calls')"
             :loading="runsLoading"
@@ -856,7 +866,7 @@ function resetEmptyFilters() {
               <NeTableHeadCell class="whitespace-nowrap">
                 {{ t('agents.monitoring_page.caller') }}
               </NeTableHeadCell>
-              <NeTableHeadCell class="whitespace-nowrap">
+              <NeTableHeadCell v-if="!compactCalls">
                 {{ t('agents.monitoring_page.called_number') }}
               </NeTableHeadCell>
               <NeTableHeadCell class="whitespace-nowrap">
@@ -875,14 +885,17 @@ function resetEmptyFilters() {
             <NeTableBody>
               <NeTableRow v-for="run in runs?.items ?? []" :key="run.run_id">
                 <NeTableCell :data-label="t('agents.monitoring_page.started')">
-                  <span class="whitespace-nowrap">{{ formatDateTime(run.started_at, lang) }}</span>
+                  <span>{{ formatDateTime(run.started_at, lang) }}</span>
                 </NeTableCell>
                 <NeTableCell :data-label="t('agents.monitoring_page.caller')">
                   <span class="whitespace-nowrap" data-testid="run-caller">
                     {{ phoneNumber(run.caller_number) }}
                   </span>
                 </NeTableCell>
-                <NeTableCell :data-label="t('agents.monitoring_page.called_number')">
+                <NeTableCell
+                  v-if="!compactCalls"
+                  :data-label="t('agents.monitoring_page.called_number')"
+                >
                   <span class="whitespace-nowrap" data-testid="run-called">
                     {{ phoneNumber(run.called_number) }}
                   </span>
@@ -988,7 +1001,12 @@ function resetEmptyFilters() {
           {{ t('agents.monitoring_page.daily_utc') }}
         </p>
         <AppEmptyState v-if="!days.length" :title="t('agents.no_results')" />
-        <NeTable v-else :aria-label="t('agents.monitoring_page.daily')" card-breakpoint="xl">
+        <NeTable
+          v-else
+          ref="daysTable"
+          :aria-label="t('agents.monitoring_page.daily')"
+          card-breakpoint="xl"
+        >
           <NeTableHead>
             <NeTableHeadCell class="whitespace-nowrap">
               {{ t('agents.monitoring_page.date') }}
@@ -996,7 +1014,7 @@ function resetEmptyFilters() {
             <NeTableHeadCell class="whitespace-nowrap">
               {{ t('agents.monitoring_page.calls') }}
             </NeTableHeadCell>
-            <NeTableHeadCell v-for="column in DAY_COLUMNS" :key="column">
+            <NeTableHeadCell v-for="column in shownDayColumns" :key="column">
               {{ t(`agents.monitoring.columns.${column}`) }}
             </NeTableHeadCell>
           </NeTableHead>
@@ -1009,7 +1027,7 @@ function resetEmptyFilters() {
                 {{ formatNumber(day.row.total, lang) }}
               </NeTableCell>
               <NeTableCell
-                v-for="column in DAY_COLUMNS"
+                v-for="column in shownDayColumns"
                 :key="column"
                 :data-label="t(`agents.monitoring.columns.${column}`)"
               >
@@ -1099,7 +1117,7 @@ function resetEmptyFilters() {
                         <NeTableCell data-label="p95">{{ row.p95 }}</NeTableCell>
                       </NeTableRow>
                     </NeTableBody>
-                    <template v-if="table.rows.length > TABLE_PAGE_SIZE" #paginator>
+                    <template #paginator>
                       <div class="relative max-w-full overflow-x-auto">
                         <NePaginator
                           :current-page="tablePages[table.id] ?? 1"

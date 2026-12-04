@@ -11,7 +11,7 @@ const sideMenu = (page: Page) => page.getByRole('navigation').first()
 
 const agentsGrid = (page: Page) => page.getByRole('grid', { name: 'Agents' })
 
-const trunksGrid = (page: Page) => page.getByRole('grid', { name: 'Trunks' })
+const trunksGrid = (page: Page) => page.getByRole('grid', { name: 'Provider connections' })
 
 const mutations = (mockApi: MockApi) =>
   mockApi.calls.filter(
@@ -81,9 +81,9 @@ test.describe('voice agents for an administrator of the section', () => {
 
     await page
       .getByRole('navigation', { name: 'Tabs' })
-      .getByRole('link', { name: 'Trunks' })
+      .getByRole('button', { name: 'Provider connections' })
       .click()
-    await expect(page.getByRole('button', { name: 'Create trunk' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create provider connection' })).toBeVisible()
     await expect(
       trunksGrid(page).getByRole('button', { name: 'Edit OpenAI production' }),
     ).toBeVisible()
@@ -161,7 +161,7 @@ test.describe('voice agents for a read-only administrator', () => {
     await expect(page.getByTestId('read-only-notice')).toBeVisible()
     const form = page.locator('form')
     await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Front desk')
-    await expect(form.getByRole('textbox', { name: 'Provider trunk' })).toHaveValue(
+    await expect(form.getByRole('textbox', { name: 'Provider connection' })).toHaveValue(
       'OpenAI production',
     )
     await expect(form.getByRole('textbox', { name: 'Voice model' })).toHaveValue('gpt-live-1')
@@ -193,7 +193,11 @@ test.describe('voice agents for a read-only administrator', () => {
 
     const row = trunksGrid(page).getByRole('row', { name: /OpenAI production/ })
     await expect(row).toContainText('Not configured')
-    for (const name of ['Create trunk', 'Retry synchronization', 'Configure webhook']) {
+    for (const name of [
+      'Create provider connection',
+      'Retry synchronization',
+      'Configure webhook',
+    ]) {
       await expect(page.getByRole('button', { name })).toHaveCount(0)
     }
     await expect(

@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
@@ -16,6 +16,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTextInput,
@@ -54,7 +55,6 @@ import {
   getTrunkRegistrationStatus,
   TRUNKS_LIVE_STATE_REFRESH_INTERVAL,
 } from '@/lib/trunks/liveState'
-import { PAGE_SIZES } from '@/lib/common'
 import { useTrunkProviders, useTrunks, useTrunksLiveState } from '@/queries/trunks/trunks'
 import { useGateways } from '@/queries/trunks/gateways'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
@@ -62,9 +62,11 @@ import { AGENTS_SECTION } from '@/lib/permissions/permissions'
 import { useAgentsAvailability } from '@/queries/agents/agents'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { paginationFields, textField, useViewState } from '@/composables/useViewState'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
 import { usePolling } from '@/composables/usePolling'
 import { describeError } from '@/stores/notifications'
 import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
+import { useCompactTable } from '@/composables/useCompactTable'
 import EnabledStatus from '@/components/common/EnabledStatus.vue'
 
 const { variant = 'admin' } = defineProps<{ variant?: 'admin' | 'setup' }>()
@@ -72,6 +74,8 @@ const { variant = 'admin' } = defineProps<{ variant?: 'admin' | 'setup' }>()
 const showsLiveStatus = variant === 'admin'
 
 const { t } = useI18n()
+
+const compactTable = useCompactTable(useTemplateRef('voipTable'))
 const { state: trunksState, asyncStatus: trunksAsyncStatus, refetch: refetchTrunks } = useTrunks()
 const { state: gatewaysState, refetch: refetchGateways } = useGateways()
 const { state: providersState } = useTrunkProviders()
@@ -103,7 +107,13 @@ usePolling(() => {
 }, TRUNKS_LIVE_STATE_REFRESH_INTERVAL)
 
 const textFilter = ref('')
-const currentTrunk = ref<Trunk | undefined>()
+const selectedTrunk = ref<Trunk | undefined>()
+const currentTrunk = computed(() =>
+  selectedTrunk.value
+    ? ((trunksState.value.data ?? []).find((trunk) => trunk.id === selectedTrunk.value?.id) ??
+      selectedTrunk.value)
+    : undefined,
+)
 const isShownDrawer = ref(false)
 const isShownDeleteModal = ref(false)
 const isShownCallModal = ref(false)
@@ -123,9 +133,41 @@ const voipTrunks = computed(() =>
 
 const existingNames = computed(() => (trunksState.value.data ?? []).map((trunk) => trunk.name))
 
-const filteredTrunks = computed(() =>
-  filterVoipTrunks(voipTrunks.value, textFilter.value, getProviderLabel, getCodecLabel),
+const TRUNK_SORT_KEYS = ['name', 'provider', 'phoneNumber'] as const
+
+const { sortKey, sortDescending, setSortKey, setSortDescending, sortFields } = useTableSort(
+  TRUNK_SORT_KEYS,
+  undefined,
 )
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('trunks.trunk') },
+  { id: 'provider', label: t('trunks.voip.provider') },
+  { id: 'phoneNumber', label: t('trunks.voip.phone_number') },
+])
+
+const filteredTrunks = computed(() => {
+  const trunks = filterVoipTrunks(
+    voipTrunks.value,
+    textFilter.value,
+    getProviderLabel,
+    getCodecLabel,
+  )
+
+  return variant === 'admin'
+    ? sortRows(
+        trunks,
+        sortKey.value,
+        sortDescending.value,
+        {
+          name: byText((trunk: Trunk) => trunk.name),
+          provider: byText(getProviderLabel),
+          phoneNumber: byText((trunk: Trunk) => trunk.phoneNumber),
+        },
+        'name',
+      )
+    : trunks
+})
 
 const { pageNum, pageSize, page } = useClientPagination(filteredTrunks)
 
@@ -163,7 +205,7 @@ const isUpdating = computed(
     (trunksAsyncStatus.value === 'loading' || liveAsyncStatus.value === 'loading'),
 )
 
-watch(textFilter, () => {
+watch([textFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
 
@@ -171,6 +213,7 @@ useViewState(
   variant === 'admin' ? 'voipTrunksTable' : undefined,
   {
     text: textField(textFilter),
+    ...sortFields,
     ...paginationFields(pageNum, pageSize, () => filteredTrunks.value.length),
   },
   { ready: () => isLoaded.value },
@@ -211,22 +254,22 @@ function retry() {
 }
 
 function showCreateDrawer() {
-  currentTrunk.value = undefined
+  selectedTrunk.value = undefined
   isShownDrawer.value = true
 }
 
 function showEditDrawer(trunk: Trunk) {
-  currentTrunk.value = trunk
+  selectedTrunk.value = trunk
   isShownDrawer.value = true
 }
 
 function showDeleteModal(trunk: Trunk) {
-  currentTrunk.value = trunk
+  selectedTrunk.value = trunk
   isShownDeleteModal.value = true
 }
 
 function showCallModal(trunk: Trunk) {
-  currentTrunk.value = trunk
+  selectedTrunk.value = trunk
   isShownCallModal.value = true
 }
 
@@ -275,12 +318,9 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
   <div>
     <div
       v-if="variant === 'admin' && !isNoDataEmptyStateShown"
-      class="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row"
+      class="mb-4 flex flex-col items-start justify-between gap-4 sm:flex-row"
     >
-      <div class="text-secondary-neutral max-w-2xl">
-        <p>{{ t('trunks.voip.description_line_1') }}</p>
-        <p>{{ t('trunks.voip.description_line_2') }}</p>
-      </div>
+      <p class="text-tertiary-neutral max-w-2xl">{{ t('trunks.voip.description') }}</p>
       <NeButton
         v-if="!readOnly"
         kind="primary"
@@ -309,9 +349,20 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             class="max-w-48 sm:max-w-sm"
             @blur="textFilter = textFilter.trim()"
           />
-          <NeButton v-if="variant === 'admin'" kind="tertiary" @click="textFilter = ''">
-            {{ t('common.clear_filter') }}
-          </NeButton>
+          <NeSortDropdown
+            v-if="variant === 'admin'"
+            :sort-key="sortKey"
+            :sort-descending="sortDescending"
+            :label="t('sort.sort_by')"
+            :options="sortOptions"
+            :open-menu-aria-label="t('ne_dropdown.open_menu')"
+            :sort-by-label="t('sort.sort_by')"
+            :sort-direction-label="t('sort.direction')"
+            :ascending-label="t('sort.ascending')"
+            :descending-label="t('sort.descending')"
+            @update:sort-key="setSortKey"
+            @update:sort-descending="setSortDescending"
+          />
         </div>
       </div>
       <LoadError
@@ -371,6 +422,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
       </NeEmptyState>
       <UpdatingTableContainer v-if="isTableShown" :updating="variant === 'admin' && isUpdating">
         <NeTable
+          ref="voipTable"
           :aria-label="t('trunks.voip_trunks')"
           card-breakpoint="xl"
           :loading="isLoading"
@@ -380,10 +432,8 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
           <NeTableHead>
             <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
             <NeTableHeadCell>{{ t('trunks.voip.provider') }}</NeTableHeadCell>
-            <NeTableHeadCell>
-              <span class="whitespace-nowrap">{{ t('trunks.voip.phone_number') }}</span>
-            </NeTableHeadCell>
-            <NeTableHeadCell>{{ t('trunks.voip.codecs') }}</NeTableHeadCell>
+            <NeTableHeadCell>{{ t('trunks.voip.phone_number') }}</NeTableHeadCell>
+            <NeTableHeadCell v-if="!compactTable">{{ t('trunks.voip.codecs') }}</NeTableHeadCell>
             <template v-if="showsLiveStatus">
               <NeTableHeadCell>{{ t('trunks.voip.provider_status') }}</NeTableHeadCell>
               <NeTableHeadCell>{{ t('trunks.voip.sip_registration') }}</NeTableHeadCell>
@@ -410,7 +460,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
               <NeTableCell :data-label="t('trunks.voip.phone_number')">
                 <span class="break-words">{{ item.phoneNumber || '-' }}</span>
               </NeTableCell>
-              <NeTableCell :data-label="t('trunks.voip.codecs')">
+              <NeTableCell v-if="!compactTable" :data-label="t('trunks.voip.codecs')">
                 <span v-if="item.codecs.length" data-testid="codecs">
                   <template v-for="(label, index) in getCodecLabels(item)" :key="index">
                     <span class="whitespace-nowrap">{{ label }}</span
@@ -501,7 +551,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="filteredTrunks.length > PAGE_SIZES[0]" #paginator>
+          <template #paginator>
             <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"

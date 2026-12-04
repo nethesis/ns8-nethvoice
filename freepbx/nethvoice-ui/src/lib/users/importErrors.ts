@@ -30,7 +30,7 @@ export const KNOWN_IMPORT_PROBLEMS = [
   'account_created',
 ] as const
 
-type Translate = (key: string, values?: Record<string, unknown>) => string
+type Translate = (key: string, values?: Record<string, unknown>, plural?: number) => string
 
 const problemKey = (code: string): string =>
   (KNOWN_IMPORT_PROBLEMS as readonly string[]).includes(code)
@@ -71,5 +71,8 @@ export const describeImportProblems = (
     .map((problem) => describeImportProblem(problem, t, rowOfLine))
   const hidden = problems.length - shown.length
 
-  return [...shown, ...(hidden > 0 ? [t('common.plus_n_more', { count: hidden })] : [])].join(' ')
+  return [
+    ...shown,
+    ...(hidden > 0 ? [t('common.plus_n_more', { count: hidden }, hidden)] : []),
+  ].join(' ')
 }

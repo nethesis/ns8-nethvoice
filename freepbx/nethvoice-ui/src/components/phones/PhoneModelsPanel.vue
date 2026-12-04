@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -23,6 +23,7 @@ import {
   NeTextInput,
   type NeDropdownFilterV2Option,
   type NeDropdownItem,
+  type SortEvent,
 } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
@@ -46,6 +47,7 @@ import ImportTemplateDrawer from './ImportTemplateDrawer.vue'
 import ResetModelModal from './ResetModelModal.vue'
 import PhoneModelDetail from './PhoneModelDetail.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
+import { useCompactTable } from '@/composables/useCompactTable'
 import * as v from 'valibot'
 import {
   optionsField,
@@ -54,7 +56,7 @@ import {
   useViewState,
   valueField,
 } from '@/composables/useViewState'
-import { compareNatural, matchesText, PAGE_SIZES } from '@/lib/common'
+import { compareNatural, matchesText } from '@/lib/common'
 import {
   buildModelRows,
   formatModelLastUpdate,
@@ -72,6 +74,8 @@ type SortKey = (typeof SORT_KEYS)[number]
 const DEFAULT_SORT_KEY: SortKey = 'displayName'
 
 const { t, locale } = useI18n()
+
+const compactTable = useCompactTable(useTemplateRef('modelsTable'))
 const route = useRoute()
 const router = useRouter()
 const { state: modelsState, refetch: refetchModels } = usePhoneModels()
@@ -226,6 +230,11 @@ function getRowMenuItems(row: PhoneModelRow): NeDropdownItem[] {
   return items
 }
 
+function onSort(event: SortEvent) {
+  sortKey.value = event.key
+  sortDescending.value = event.descending
+}
+
 function resetFilters() {
   textFilter.value = ''
   brandFilter.value = []
@@ -241,12 +250,6 @@ function retry() {
 
 function openModel(name: string) {
   router.push({ query: { ...route.query, model: name } })
-}
-
-function closeModel() {
-  const query = { ...route.query }
-  delete query.model
-  router.push({ query })
 }
 
 function showCreateDrawer(duplicateOf?: PhoneModelRow) {
@@ -277,7 +280,7 @@ function onModelCreated(model: PhoneModel) {
 </script>
 
 <template>
-  <PhoneModelDetail v-if="selectedModelName" :model-name="selectedModelName" @back="closeModel" />
+  <PhoneModelDetail v-if="selectedModelName" :model-name="selectedModelName" />
   <div v-else>
     <LoadError
       v-if="loadError"
@@ -300,8 +303,8 @@ function onModelCreated(model: PhoneModel) {
       </NeButton>
     </NeEmptyState>
     <template v-else-if="isContentShown">
-      <div class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
-        <p class="text-secondary-neutral max-w-2xl">{{ $t('phones.models.description') }}</p>
+      <div class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center">
+        <p class="text-tertiary-neutral max-w-2xl">{{ $t('phones.models.description') }}</p>
         <div class="mt-2 flex flex-wrap gap-4 justify-self-start sm:mt-0 sm:justify-self-end">
           <NeButton
             v-if="isSuperadmin"
@@ -376,18 +379,29 @@ function onModelCreated(model: PhoneModel) {
       </NeEmptyState>
       <NeTable
         v-else
+        ref="modelsTable"
         :aria-label="$t('phones.models.models_table')"
         card-breakpoint="xl"
         :loading="loading"
         :skeleton-columns="6"
         :skeleton-rows="5"
+        :sort-key="sortKey"
+        :sort-descending="sortDescending"
       >
         <NeTableHead>
-          <NeTableHeadCell>{{ $t('phones.model') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.models.brand') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.models.phones') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="displayName" @sort="onSort">
+            {{ $t('phones.model') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell v-if="!compactTable" sortable column-key="brand" @sort="onSort">
+            {{ $t('phones.models.brand') }}
+          </NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="phones" @sort="onSort">
+            {{ $t('phones.models.phones') }}
+          </NeTableHeadCell>
           <NeTableHeadCell>{{ $t('phones.models.type') }}</NeTableHeadCell>
-          <NeTableHeadCell>{{ $t('phones.models.last_update') }}</NeTableHeadCell>
+          <NeTableHeadCell sortable column-key="lastUpdate" @sort="onSort">
+            {{ $t('phones.models.last_update') }}
+          </NeTableHeadCell>
           <NeTableHeadCell>
             <span class="sr-only">{{ $t('common.actions') }}</span>
           </NeTableHeadCell>
@@ -404,7 +418,9 @@ function onModelCreated(model: PhoneModel) {
                 {{ row.displayName }}
               </div>
             </NeTableCell>
-            <NeTableCell :data-label="$t('phones.models.brand')">{{ row.brand }}</NeTableCell>
+            <NeTableCell v-if="!compactTable" :data-label="$t('phones.models.brand')">{{
+              row.brand
+            }}</NeTableCell>
             <NeTableCell :data-label="$t('phones.models.phones')">{{ row.phones }}</NeTableCell>
             <NeTableCell :data-label="$t('phones.models.type')">
               <NeBadgeV2 :kind="row.custom ? 'indigo' : 'gray'" size="xs">
@@ -449,7 +465,7 @@ function onModelCreated(model: PhoneModel) {
             </NeTableCell>
           </NeTableRow>
         </NeTableBody>
-        <template v-if="filteredRows.length > PAGE_SIZES[0]" #paginator>
+        <template #paginator>
           <TablePaginator
             v-model:page-num="pageNum"
             v-model:page-size="pageSize"

@@ -80,6 +80,6 @@ describe('describeImportProblems', () => {
 
     expect(text).toContain('Row 1 (u1): the account provider did not create the user.')
     expect(text).not.toContain('(u6)')
-    expect(text.endsWith('+ 2 more')).toBe(true)
+    expect(text.endsWith('+2 more')).toBe(true)
   })
 })

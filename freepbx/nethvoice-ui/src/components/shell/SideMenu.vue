@@ -122,7 +122,7 @@ function linkClasses(itemPath: string) {
     isCurrentRoute(itemPath)
       ? 'border-primary-700 dark:border-primary-500 bg-elevation-2 text-primary-neutral'
       : 'text-tertiary-neutral hover:text-primary-neutral border-transparent',
-    'group hover:bg-elevation-2 flex cursor-pointer items-center gap-x-3 rounded-md border-l-4 px-3 py-2 text-sm leading-6 font-medium transition-colors duration-(--duration-small)',
+    'group hover:bg-elevation-2 flex min-h-12.5 cursor-pointer items-center gap-x-4 rounded-md border-l-4 py-2 pr-3 pl-2 text-base leading-6 font-medium transition-colors duration-(--duration-small)',
   ]
 }
 </script>

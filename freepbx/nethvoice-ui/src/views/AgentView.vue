@@ -37,6 +37,7 @@ import {
   useAgentTrunks,
 } from '@/queries/agents/agents'
 import PageHeader from '@/components/agents/PageHeader.vue'
+import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import SettingsSection from '@/components/agents/SettingsSection.vue'
 import AgentGeneralFields from '@/components/agents/AgentGeneralFields.vue'
 import AgentConversationFields from '@/components/agents/AgentConversationFields.vue'
@@ -460,12 +461,13 @@ function setRetention(value: string) {
 </script>
 <template>
   <div ref="root" class="pb-40 sm:pb-28">
-    <PageHeader
-      :title="record ? record.name : ''"
-      :description="record ? subtitle : undefined"
-      :back-label="t('agents.tab_agents')"
-      @back="goBack"
-    >
+    <PageBreadcrumb
+      :section="t('agents.tab_agents')"
+      :to="AGENTS_LIST"
+      :current="record?.name"
+      :loading="loading"
+    />
+    <PageHeader :title="record ? record.name : ''" :description="record ? subtitle : undefined">
       <template v-if="record" #badges>
         <NeBadgeV2 v-if="record.kind === 'builtin'" kind="gray" size="xs">
           {{ t('agents.builtin') }}
@@ -619,7 +621,7 @@ function setRetention(value: string) {
         </AppExpandable>
       </section>
       <div
-        class="bg-elevation-0 fixed right-0 bottom-0 left-0 z-10 border-t border-gray-200 px-4 py-4 sm:px-6 lg:left-72 lg:px-8 dark:border-gray-700"
+        class="bg-elevation-0 fixed right-0 bottom-0 left-0 z-10 border-t border-gray-200 px-4 py-4 sm:px-6 lg:left-75 lg:px-8 dark:border-gray-700"
       >
         <div class="flex max-w-2xl flex-wrap items-center justify-between gap-4">
           <div class="flex flex-col gap-1">

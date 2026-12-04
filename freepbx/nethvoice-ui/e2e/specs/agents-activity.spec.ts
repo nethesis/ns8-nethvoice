@@ -258,7 +258,7 @@ test.describe('voice agents activity', () => {
     await expect(page).toHaveURL(new RegExp(`/agents/activity/${RUN_ID}$`))
     await expect(page.getByRole('heading', { name: 'Call details' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Activity' }).click()
+    await page.getByRole('link', { name: 'Activity', exact: true }).click()
     await expect(page).toHaveURL(/\/agents\/activity$/)
     await expect(page.getByTestId('monitoring-total')).toHaveText('180')
   })

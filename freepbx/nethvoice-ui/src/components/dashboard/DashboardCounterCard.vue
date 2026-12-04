@@ -63,7 +63,7 @@ const titleLinkAttrs = computed(() => (to ? { to, tabindex: -1, 'aria-hidden': '
           :class="['text-secondary-neutral min-w-0', to && 'hover:underline']"
           data-testid="counter-title"
         >
-          <NeHeading tag="h6" class="inline text-inherit uppercase">{{ title }}</NeHeading>
+          <NeHeading tag="h6" class="inline text-inherit">{{ title }}</NeHeading>
         </component>
       </div>
     </template>
