@@ -78,32 +78,49 @@ export const saveCallsRange = (range: CallsRange, username: string) => {
 
 const UnixTimeSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
+const CallsPointSchema = v.object({
+  time: UnixTimeSchema,
+  calls: v.nullable(v.pipe(v.number(), v.minValue(0))),
+})
+
+const QueueCallsSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1)),
+  name: v.nullable(v.string()),
+  total: v.pipe(v.number(), v.minValue(0)),
+  series: v.array(CallsPointSchema),
+})
+
 const CallsHistorySchema = v.object({
   range: v.picklist(CALLS_RANGES),
   history_start: v.nullable(UnixTimeSchema),
-  series: v.array(
-    v.object({
-      time: UnixTimeSchema,
-      calls: v.nullable(v.pipe(v.number(), v.minValue(0))),
-    }),
-  ),
+  queue_count: CountSchema,
+  queues: v.array(QueueCallsSchema),
 })
 
 export type CallsPoint = { time: number; calls: number | null }
 
+export type QueueCalls = { id: string; name: string | null; total: number; series: CallsPoint[] }
+
 export type CallsHistory = {
   range: CallsRange
   historyStart: number | null
-  series: CallsPoint[]
+  queueCount: number
+  queues: QueueCalls[]
 }
 
 export const parseCallsHistory = (raw: unknown): CallsHistory => {
-  const { range, history_start, series } = v.parse(CallsHistorySchema, raw)
+  const { range, history_start, queue_count, queues } = v.parse(CallsHistorySchema, raw)
 
   return {
     range,
     historyStart: history_start === null ? null : history_start * 1000,
-    series: series.map(({ time, calls }) => ({ time: time * 1000, calls })),
+    queueCount: queue_count,
+    queues: queues.map(({ id, name, total, series }) => ({
+      id,
+      name: name?.trim() ? name : null,
+      total,
+      series: series.map(({ time, calls }) => ({ time: time * 1000, calls })),
+    })),
   }
 }
 
@@ -116,7 +133,7 @@ export const getDashboardCallsHistory = async (signal?: AbortSignal): Promise<Ca
 }
 
 export const isHistoryPartial = (history: CallsHistory): boolean => {
-  const first = history.series[0]
+  const first = history.queues[0]?.series[0]
 
   return history.historyStart !== null && first !== undefined && history.historyStart > first.time
 }

@@ -15,7 +15,7 @@ import {
   NeSkeleton,
   type NeListboxOption,
 } from '@nethesis/vue-components'
-import { faPhoneSlash } from '@fortawesome/free-solid-svg-icons'
+import { faChartLine, faPhoneSlash, faUsers } from '@fortawesome/free-solid-svg-icons'
 import { faEmptySet } from '@nethesis/nethesis-solid-svg-icons'
 import {
   VisArea,
@@ -27,6 +27,7 @@ import {
 } from '@unovis/vue'
 import { AxisType, CurveType, type XYContainer } from '@unovis/ts'
 import LoadError from '@/components/common/LoadError.vue'
+import DashboardCardTitle from './DashboardCardTitle.vue'
 import {
   CALLS_RANGE_HOURS,
   CALLS_RANGES,
@@ -35,7 +36,6 @@ import {
   readCallsRange,
   saveCallsRange,
   type CallsHistory,
-  type CallsPoint,
   type CallsRange,
 } from '@/lib/dashboard/calls'
 import {
@@ -58,10 +58,17 @@ import {
   summarizeSeries,
   type TimeDomain,
 } from '@/lib/dashboard/chart'
+import {
+  escapeHtml,
+  groupQueues,
+  summarizeQueues,
+  type QueueRow,
+  type QueueSeries,
+} from '@/lib/dashboard/queues'
 import { useLoginStore } from '@/stores/login'
 
 const CHART_HEIGHT = 304
-const AREA_OPACITY = 0.6
+const AREA_OPACITY = 0.85
 const ZOOM_IN_FACTOR = 0.5
 const ZOOM_OUT_FACTOR = 2
 const PAN_RATIO = 0.25
@@ -93,7 +100,11 @@ const loginStore = useLoginStore()
 
 const hintId = useId()
 
-const series = computed<CallsPoint[]>(() => history?.series ?? [])
+const queueChart = computed(() => groupQueues(history?.queues ?? []))
+
+const series = computed<QueueRow[]>(() => queueChart.value.rows)
+
+const queueSeries = computed<QueueSeries[]>(() => queueChart.value.series)
 
 const dataDomain = computed<TimeDomain>(() => [
   series.value[0]?.time ?? 0,
@@ -167,6 +178,15 @@ function openRangesWithClick(event: KeyboardEvent) {
 
 const summary = computed(() => summarizeSeries(visibleSeries.value))
 
+const queueSummaries = computed(() => summarizeQueues(queueChart.value, visibleSeries.value))
+
+const queueLabel = (queue: QueueSeries) =>
+  queue.queueCount > 1
+    ? t('dashboard.hourly_calls.other_queues', { count: queue.queueCount })
+    : queue.name
+      ? t('dashboard.hourly_calls.queue_label', { name: queue.name, number: queue.id })
+      : t('dashboard.hourly_calls.queue_number', { number: queue.id })
+
 const period = computed(() => formatPeriod(visibleDomain.value, locale.value))
 
 const availableFrom = computed(() =>
@@ -176,7 +196,7 @@ const availableFrom = computed(() =>
 )
 
 const chartElement = useTemplateRef<HTMLElement>('chart')
-const container = useTemplateRef<{ component?: XYContainer<CallsPoint> }>('container')
+const container = useTemplateRef<{ component?: XYContainer<QueueRow> }>('container')
 const { width: chartWidth } = useElementSize(chartElement)
 
 const shownPeriod = computed(() =>
@@ -325,29 +345,47 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-const getTime = (point: CallsPoint) => point.time
-const getCalls = (point: CallsPoint) => point.calls
+const getTime = (row: QueueRow) => row.time
 
-const describePoint = (point: CallsPoint) => {
-  const value =
-    point.calls === null
-      ? t('dashboard.hourly_calls.tooltip_no_data')
-      : t('dashboard.hourly_calls.tooltip_calls', {
-          calls: formatCallCount(point.calls, locale.value),
-        })
+const stackedCalls = computed(() =>
+  queueSeries.value.map((_, index) => (row: QueueRow) => row.values[index] ?? 0),
+)
 
-  return `<div class="text-secondary-neutral">${formatPointTime(point.time, locale.value)}</div><div class="font-medium">${value}</div>`
+const getColor = (_: QueueRow[], index: number) => queueSeries.value[index]?.color
+
+const getCrosshairColor = (_: QueueRow, index: number) => queueSeries.value[index]?.color
+
+const swatch = (color: string, width: number, height: number) =>
+  `<svg width="${width}" height="${height}" aria-hidden="true" class="shrink-0"><rect width="${width}" height="${height}" rx="1" fill="${color}" /></svg>`
+
+const describePoint = (row: QueueRow) => {
+  const time = `<div class="text-secondary-neutral">${formatPointTime(row.time, locale.value)}</div>`
+
+  if (row.calls === null) {
+    return `${time}<div class="font-medium">${escapeHtml(t('dashboard.hourly_calls.tooltip_no_data'))}</div>`
+  }
+  const queues = queueSeries.value
+    .map((queue, index) => ({ queue, calls: row.values[index] ?? 0 }))
+    .reverse()
+    .map(
+      ({ queue, calls }) =>
+        `<li class="flex items-center gap-2">${swatch(queue.color, 12, 3)}<span class="font-medium tabular-nums">${formatCallCount(calls, locale.value)}</span> <span class="text-secondary-neutral">${escapeHtml(queueLabel(queue))}</span></li>`,
+    )
+    .join('')
+  const total = escapeHtml(
+    t('dashboard.hourly_calls.tooltip_calls', { calls: formatCallCount(row.calls, locale.value) }),
+  )
+
+  return `${time}<div class="font-medium">${total}</div><ul class="mt-1 flex flex-col gap-1" data-testid="hourly-chart-tooltip-queues">${queues}</ul>`
 }
 </script>
 
 <template>
-  <NeCard data-testid="hourly-calls-card">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <h3 class="text-primary-neutral flex items-center gap-2 leading-6 font-medium">
+  <NeCard class="dashboard-hourly-card" data-testid="hourly-calls-card">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:pr-8">
+      <h3 class="flex pr-8 leading-6 sm:pr-0">
         <slot name="handle" />
-        <span class="text-secondary-neutral text-sm font-normal whitespace-nowrap">
-          {{ $t('dashboard.hourly_calls.title') }}
-        </span>
+        <DashboardCardTitle :title="$t('dashboard.hourly_calls.title')" :icon="faChartLine" />
       </h3>
       <div
         v-if="!loading && history && history.historyStart !== null"
@@ -418,9 +456,17 @@ const describePoint = (point: CallsPoint) => {
         :icon="faEmptySet"
       />
       <NeEmptyState
+        v-else-if="history.queues.length === 0 && history.queueCount === 0"
+        data-testid="hourly-calls-no-queues"
+        :title="$t('dashboard.hourly_calls.no_queues')"
+        :description="$t('dashboard.hourly_calls.no_queues_description')"
+        :icon="faUsers"
+      />
+      <NeEmptyState
         v-else-if="total === 0"
         data-testid="hourly-calls-empty"
         :title="$t('dashboard.hourly_calls.no_calls')"
+        :description="$t('dashboard.hourly_calls.no_calls_description')"
         :icon="faPhoneSlash"
       />
       <div v-else class="flex flex-col gap-6">
@@ -449,10 +495,13 @@ const describePoint = (point: CallsPoint) => {
                 :key="segment[0].time"
                 :data="segment"
                 :x="getTime"
-                :y="getCalls"
-                color="var(--accent-indigo)"
+                :y="stackedCalls"
+                :color="getColor"
                 :opacity="AREA_OPACITY"
                 :curve-type="CurveType.MonotoneX"
+                :line="true"
+                line-color="var(--elevation-0)"
+                :line-width="1"
               />
               <VisAxis
                 type="x"
@@ -471,9 +520,9 @@ const describePoint = (point: CallsPoint) => {
               <VisCrosshair
                 :data="visibleSeries"
                 :x="getTime"
-                :y="getCalls"
+                :y-stacked="stackedCalls"
                 :template="describePoint"
-                color="var(--accent-indigo)"
+                :color="getCrosshairColor"
               />
               <VisTooltip />
               <VisPlotband
@@ -496,16 +545,78 @@ const describePoint = (point: CallsPoint) => {
             {{ announcement }}
           </p>
         </div>
-        <p class="text-primary-neutral flex items-center justify-center gap-2.5 py-3 font-medium">
-          <span class="bg-accent-indigo/60 h-4 w-6 shrink-0 rounded-sm" aria-hidden="true" />
-          {{ $t('dashboard.hourly_calls.legend') }}
-        </p>
+        <ul
+          class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 py-3"
+          :aria-label="$t('dashboard.hourly_calls.legend_label')"
+          data-testid="hourly-chart-legend"
+        >
+          <li
+            v-for="queue in queueSummaries"
+            :key="queue.id"
+            class="flex min-w-0 items-center gap-2.5"
+            :data-testid="`hourly-chart-legend-${queue.id}`"
+          >
+            <svg width="24" height="16" aria-hidden="true" class="shrink-0">
+              <rect width="24" height="16" rx="2" :fill="queue.color" :opacity="AREA_OPACITY" />
+            </svg>
+            <span class="text-primary-neutral truncate font-medium">{{ queueLabel(queue) }}</span>
+            <span class="text-tertiary-neutral text-sm tabular-nums">
+              {{ formatCallCount(queue.total, locale) }}
+            </span>
+          </li>
+        </ul>
+        <table class="sr-only" data-testid="hourly-chart-table">
+          <caption>
+            {{
+              $t('dashboard.hourly_calls.table_caption', { period })
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ $t('dashboard.hourly_calls.table_queue') }}</th>
+              <th scope="col">{{ $t('dashboard.hourly_calls.table_calls') }}</th>
+              <th scope="col">{{ $t('dashboard.hourly_calls.table_peak') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="queue in queueSummaries" :key="queue.id">
+              <th scope="row">{{ queueLabel(queue) }}</th>
+              <td>{{ formatCallCount(queue.total, locale) }}</td>
+              <td>
+                {{
+                  queue.peak
+                    ? $t('dashboard.hourly_calls.table_peak_value', {
+                        time: formatPointTime(queue.peak.time, locale),
+                        calls: formatCallCount(queue.peak.calls, locale),
+                      })
+                    : '-'
+                }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </NeCard>
 </template>
 
 <style scoped>
+.dashboard-hourly-card {
+  --queue-chart-1: var(--color-indigo-500);
+  --queue-chart-2: var(--color-orange-500);
+  --queue-chart-3: var(--color-emerald-600);
+  --queue-chart-4: var(--color-pink-400);
+  --queue-chart-5: var(--color-sky-600);
+  --queue-chart-6: var(--color-yellow-500);
+  --queue-chart-other: var(--color-gray-400);
+}
+
+:global(.dark) .dashboard-hourly-card {
+  --queue-chart-1: var(--color-indigo-400);
+  --queue-chart-5: var(--color-sky-500);
+  --queue-chart-other: var(--color-gray-500);
+}
+
 .dashboard-hourly-chart {
   --vis-font-family: inherit;
   --vis-axis-font-family: inherit;

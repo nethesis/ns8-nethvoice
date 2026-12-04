@@ -48,42 +48,97 @@ const HISTORY = {
   invalid: 0,
   calls_by_hour: [1],
   range: '24h',
-  source: 'cdr',
   history_start: 1_763_290_800,
-  series: [
-    { time: 1_763_290_800, calls: 2.5 },
-    { time: 1_763_294_400, calls: null },
-    { time: 1_763_298_000, calls: 0 },
+  queue_count: 3,
+  queues: [
+    {
+      id: '401',
+      name: 'Sales',
+      total: 2.5,
+      series: [
+        { time: 1_763_290_800, calls: 2.5 },
+        { time: 1_763_294_400, calls: null },
+        { time: 1_763_298_000, calls: 0 },
+      ],
+    },
+    {
+      id: '409',
+      name: null,
+      total: 1,
+      series: [
+        { time: 1_763_290_800, calls: 0 },
+        { time: 1_763_294_400, calls: null },
+        { time: 1_763_298_000, calls: 1 },
+      ],
+    },
   ],
 }
 
 describe('parseCallsHistory', () => {
-  it('should read the range, the start of the history and the series in milliseconds', () => {
+  it('should read the range, the start of the history and the series of each queue in milliseconds', () => {
     expect(parseCallsHistory(HISTORY)).toEqual({
       range: '24h',
       historyStart: 1_763_290_800_000,
-      series: [
-        { time: 1_763_290_800_000, calls: 2.5 },
-        { time: 1_763_294_400_000, calls: null },
-        { time: 1_763_298_000_000, calls: 0 },
+      queueCount: 3,
+      queues: [
+        {
+          id: '401',
+          name: 'Sales',
+          total: 2.5,
+          series: [
+            { time: 1_763_290_800_000, calls: 2.5 },
+            { time: 1_763_294_400_000, calls: null },
+            { time: 1_763_298_000_000, calls: 0 },
+          ],
+        },
+        {
+          id: '409',
+          name: null,
+          total: 1,
+          series: [
+            { time: 1_763_290_800_000, calls: 0 },
+            { time: 1_763_294_400_000, calls: null },
+            { time: 1_763_298_000_000, calls: 1 },
+          ],
+        },
       ],
     })
   })
 
-  it('should not expose where the data come from', () => {
-    expect(parseCallsHistory(HISTORY)).not.toHaveProperty('source')
+  it('should not expose the calls of today', () => {
+    expect(parseCallsHistory(HISTORY)).not.toHaveProperty('total')
   })
 
-  it('should accept a history without data', () => {
-    expect(parseCallsHistory({ ...HISTORY, history_start: null }).historyStart).toBeNull()
+  it('should accept a history without data and without queues', () => {
+    const empty = parseCallsHistory({ ...HISTORY, history_start: null, queue_count: 0, queues: [] })
+
+    expect(empty.historyStart).toBeNull()
+    expect(empty.queues).toEqual([])
+    expect(empty.queueCount).toBe(0)
   })
 
-  it('should reject an unknown range, negative calls and a missing series', () => {
+  it('should treat a blank queue name as no name', () => {
+    const [queue] = HISTORY.queues
+
+    expect(
+      parseCallsHistory({ ...HISTORY, queues: [{ ...queue, name: '  ' }] }).queues[0].name,
+    ).toBeNull()
+  })
+
+  it('should reject an unknown range, negative calls, a queue without number and missing queues', () => {
+    const [queue] = HISTORY.queues
+
     expect(() => parseCallsHistory({ ...HISTORY, range: '1h' })).toThrow()
     expect(() =>
-      parseCallsHistory({ ...HISTORY, series: [{ time: 1_763_290_800, calls: -1 }] }),
+      parseCallsHistory({
+        ...HISTORY,
+        queues: [{ ...queue, series: [{ time: 1_763_290_800, calls: -1 }] }],
+      }),
     ).toThrow()
-    expect(() => parseCallsHistory({ ...HISTORY, series: undefined })).toThrow()
+    expect(() => parseCallsHistory({ ...HISTORY, queues: [{ ...queue, id: '' }] })).toThrow()
+    expect(() => parseCallsHistory({ ...HISTORY, queues: undefined })).toThrow()
+    expect(() => parseCallsHistory({ ...HISTORY, queue_count: undefined })).toThrow()
+    expect(() => parseCallsHistory({ ...HISTORY, series: [], queues: undefined })).toThrow()
   })
 })
 
@@ -105,12 +160,15 @@ describe('isHistoryPartial', () => {
   const history = parseCallsHistory(HISTORY)
 
   it('should be partial when the history starts after the first hour of the period', () => {
-    expect(isHistoryPartial({ ...history, historyStart: history.series[1].time })).toBe(true)
+    expect(isHistoryPartial({ ...history, historyStart: history.queues[0].series[1].time })).toBe(
+      true,
+    )
   })
 
-  it('should not be partial when the history covers the period or is empty', () => {
+  it('should not be partial when the history covers the period, is empty or has no queues', () => {
     expect(isHistoryPartial(history)).toBe(false)
     expect(isHistoryPartial({ ...history, historyStart: null })).toBe(false)
+    expect(isHistoryPartial({ ...history, queues: [] })).toBe(false)
   })
 })
 

@@ -114,10 +114,11 @@ export const formatCallCount = (calls: number, locale: string): string =>
 
 export type DefinedCallsPoint = { time: number; calls: number }
 
-const isDefinedPoint = (point: CallsPoint): point is DefinedCallsPoint => point.calls !== null
+const isDefinedPoint = <T extends CallsPoint>(point: T): point is T & DefinedCallsPoint =>
+  point.calls !== null
 
-export const splitIntoSegments = (series: CallsPoint[]): DefinedCallsPoint[][] =>
-  series.reduce<DefinedCallsPoint[][]>((segments, point, index) => {
+export const splitIntoSegments = <T extends CallsPoint>(series: T[]): (T & DefinedCallsPoint)[][] =>
+  series.reduce<(T & DefinedCallsPoint)[][]>((segments, point, index) => {
     if (!isDefinedPoint(point)) {
       return segments
     }
@@ -157,8 +158,10 @@ export const getPeriodDomain = ([start, end]: TimeDomain, hours: number): TimeDo
   end,
 ]
 
-export const getVisiblePoints = (series: CallsPoint[], [start, end]: TimeDomain): CallsPoint[] =>
-  series.filter((point) => point.time >= start && point.time <= end)
+export const getVisiblePoints = <T extends CallsPoint>(
+  series: T[],
+  [start, end]: TimeDomain,
+): T[] => series.filter((point) => point.time >= start && point.time <= end)
 
 const snapToHour = (time: number, origin: number) =>
   origin + Math.round((time - origin) / HOUR_MS) * HOUR_MS

@@ -88,7 +88,7 @@ paths:
           - 24h
           - 7d
           - 15d
-        description: Adds range, history_start and series.
+        description: 'Adds range, history_start, queue_count and queues: the calls per hour of each queue in the period.'
   /dashboard/system:
     get:
       summary: Release, uptime, load and memory of the system
@@ -334,8 +334,38 @@ components:
           type: integer
           nullable: true
           description: Unix time of the oldest call record.
+        queue_count:
+          type: integer
+          minimum: 0
+          description: Number of configured queues.
+        queues:
+          type: array
+          description: Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log.
+          items:
+            $ref: '#/components/schemas/V2DashboardQueueCalls'
+      required:
+      - total
+      - answered
+      - missed
+      - invalid
+      - calls_by_hour
+    V2DashboardQueueCalls:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Number of the queue.
+        name:
+          type: string
+          nullable: true
+          description: Null for a queue without a name or deleted.
+        total:
+          type: integer
+          minimum: 1
+          description: Calls of the period.
         series:
           type: array
+          description: One point per hour of the period, oldest first.
           items:
             type: object
             properties:
@@ -351,11 +381,10 @@ components:
             - time
             - calls
       required:
+      - id
+      - name
       - total
-      - answered
-      - missed
-      - invalid
-      - calls_by_hour
+      - series
     V2DashboardSystem:
       type: object
       properties:

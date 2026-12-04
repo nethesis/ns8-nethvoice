@@ -65,7 +65,7 @@ function nethvoiceV2DashboardCalls(Request $request, Response $response, array $
     if (array_key_exists('range', $query) && !array_key_exists($query['range'], DASHBOARD_CALLS_RANGES)) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('range', 'out_of_range', $query['range'])]);
     }
-    $report = dashboardCallsReport($query['range'] ?? null);
+    $report = dashboardCallsReport(null);
     $calls = [
         'total' => (int) $report['total'],
         'answered' => (int) $report['answered'],
@@ -73,11 +73,13 @@ function nethvoiceV2DashboardCalls(Request $request, Response $response, array $
         'invalid' => (int) $report['invalid'],
         'calls_by_hour' => array_values($report['calls_by_hour']),
     ];
-    if (array_key_exists('range', $report)) {
+    if (array_key_exists('range', $query)) {
+        $history = dashboardQueueCallsReport($query['range']);
         $calls += [
-            'range' => $report['range'],
-            'history_start' => $report['history_start'],
-            'series' => $report['series'],
+            'range' => $query['range'],
+            'history_start' => $history['history_start'],
+            'queue_count' => $history['queue_count'],
+            'queues' => $history['queues'],
         ];
     }
 

@@ -333,6 +333,18 @@ const DASHBOARD_CALLS_PER_HOUR_QUERY = "SELECT DATE_FORMAT(started, '%Y-%m-%d %H
     )
     GROUP BY local_hour";
 const DASHBOARD_CALLS_OLDEST_QUERY = 'SELECT MIN(calldate) FROM asteriskcdrdb.cdr';
+const DASHBOARD_QUEUE_CALLS_PER_HOUR_QUERY = "SELECT local_hour, queue, COUNT(DISTINCT callid) AS calls
+    FROM (
+        SELECT LEFT(time, 13) AS local_hour, queuename AS queue, callid
+        FROM asteriskcdrdb.queue_log
+        WHERE event = 'ENTERQUEUE' AND time >= ? AND time < ?
+        UNION ALL
+        SELECT LEFT(time, 13) AS local_hour, queuename AS queue, callid
+        FROM asteriskcdrdb.queue_log_history
+        WHERE event = 'ENTERQUEUE' AND time >= ? AND time < ?
+    ) AS entries
+    GROUP BY local_hour, queue";
+const DASHBOARD_QUEUE_NAMES_QUERY = 'SELECT extension, descr FROM asterisk.queues_config';
 
 function dashboardCallsRange(array $query): ?string
 {
@@ -417,8 +429,33 @@ function dashboardRefreshStart(array $entry, int $first, DateTimeZone $zone): in
     return $from;
 }
 
-function dashboardReadCallsCache(string $cacheFile, DateTimeZone $zone, int $first, int $current, int $now): ?array
+function dashboardCallsBucketValid($bucket): bool
 {
+    return is_int($bucket) && $bucket >= 0;
+}
+
+function dashboardQueueBucketValid($bucket): bool
+{
+    if (!is_array($bucket)) {
+        return false;
+    }
+    foreach ($bucket as $queue => $calls) {
+        if ((string) $queue === '' || !is_int($calls) || $calls < 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function dashboardReadCallsCache(
+    string $cacheFile,
+    DateTimeZone $zone,
+    int $first,
+    int $current,
+    int $now,
+    ?callable $valid = null
+): ?array {
+    $valid ??= 'dashboardCallsBucketValid';
     $cached = @file_get_contents($cacheFile);
     $entry = $cached === false ? null : json_decode($cached, true);
     if (!is_array($entry) || ($entry['zone'] ?? null) !== $zone->getName()
@@ -430,7 +467,7 @@ function dashboardReadCallsCache(string $cacheFile, DateTimeZone $zone, int $fir
         return null;
     }
     for ($time = $first; $time <= $entry['current']; $time += 3600) {
-        if (!is_int($entry['buckets'][$time] ?? null) || $entry['buckets'][$time] < 0) {
+        if (!$valid($entry['buckets'][$time] ?? null)) {
             return null;
         }
     }
@@ -488,24 +525,24 @@ function dashboardCallsSeries(array $buckets, int $first, int $hours, ?int $hist
     return $series;
 }
 
-function dashboardCallsHistory(
-    string $range,
+function dashboardHourlyBuckets(
+    int $hours,
     int $now,
     DateTimeZone $zone,
-    callable $query,
+    callable $count,
+    callable $valid,
     callable $oldest,
     string $cacheFile,
-    int $ttl = DASHBOARD_CALLS_HISTORY_TTL
+    int $ttl
 ): array {
-    $hours = DASHBOARD_CALLS_RANGES[$range];
     $first = dashboardFirstBucket($now, $zone->getOffset(new DateTimeImmutable("@$now")), $hours);
     $current = $first + ($hours - 1) * 3600;
-    $entry = dashboardReadCallsCache($cacheFile, $zone, $first, $current, $now);
+    $entry = dashboardReadCallsCache($cacheFile, $zone, $first, $current, $now, $valid);
 
     if (!dashboardCallsCacheFresh($entry, $current, $now, $ttl)) {
         $lock = dashboardLockCallsCache($cacheFile);
         try {
-            $entry = dashboardReadCallsCache($cacheFile, $zone, $first, $current, $now + $ttl - 1);
+            $entry = dashboardReadCallsCache($cacheFile, $zone, $first, $current, $now + $ttl - 1, $valid);
             if (!dashboardCallsCacheFresh($entry, $current, $now, $ttl)) {
                 $full = $entry === null || !is_int($entry['full_time'] ?? null)
                     || $now - $entry['full_time'] >= DASHBOARD_CALLS_FULL_REFRESH;
@@ -514,7 +551,7 @@ function dashboardCallsHistory(
                 for ($time = $first; $time < $from; $time += 3600) {
                     $buckets[$time] = $entry['buckets'][$time];
                 }
-                $buckets += dashboardCountCallsPerHour($query, $first, $from, $current, $zone);
+                $buckets += $count($first, $from, $current);
                 $entry = [
                     'zone' => $zone->getName(),
                     'time' => $now,
@@ -530,10 +567,113 @@ function dashboardCallsHistory(
         }
     }
 
+    return [$entry, $first];
+}
+
+function dashboardCallsHistory(
+    string $range,
+    int $now,
+    DateTimeZone $zone,
+    callable $query,
+    callable $oldest,
+    string $cacheFile,
+    int $ttl = DASHBOARD_CALLS_HISTORY_TTL
+): array {
+    $hours = DASHBOARD_CALLS_RANGES[$range];
+    [$entry, $first] = dashboardHourlyBuckets(
+        $hours,
+        $now,
+        $zone,
+        fn(int $first, int $from, int $current) => dashboardCountCallsPerHour($query, $first, $from, $current, $zone),
+        'dashboardCallsBucketValid',
+        $oldest,
+        $cacheFile,
+        $ttl
+    );
+
     return [
         'source' => 'cdr',
         'history_start' => $entry['history_start'],
         'series' => dashboardCallsSeries($entry['buckets'], $first, $hours, $entry['history_start']),
+    ];
+}
+
+function dashboardCountQueueCallsPerHour(callable $query, int $first, int $from, int $current, DateTimeZone $zone): array
+{
+    $hours = [];
+    for ($time = $first; $time <= $current; $time += 3600) {
+        $hours[dashboardLocalTime($time, $zone, 'Y-m-d H')] ??= $time;
+    }
+    $buckets = array_fill_keys(range($from, $current, 3600), []);
+    foreach (dashboardCallsWindows($from, $current, $zone) as [$since, $until]) {
+        foreach ($query($since, $until) as $row) {
+            $time = $hours[$row['local_hour'] ?? ''] ?? null;
+            $queue = (string) ($row['queue'] ?? '');
+            $calls = (int) ($row['calls'] ?? 0);
+            if ($time !== null && $time >= $from && $queue !== '' && $calls > 0) {
+                $buckets[$time][$queue] = ($buckets[$time][$queue] ?? 0) + $calls;
+            }
+        }
+    }
+    return $buckets;
+}
+
+function dashboardQueueCallsSeries(array $buckets, int $first, int $hours, ?int $historyStart, array $names): array
+{
+    $totals = [];
+    for ($index = 0; $index < $hours; $index++) {
+        foreach ($buckets[$first + $index * 3600] ?? [] as $queue => $calls) {
+            $totals[(string) $queue] = ($totals[(string) $queue] ?? 0) + $calls;
+        }
+    }
+    uksort($totals, fn($a, $b) => $totals[$b] <=> $totals[$a] ?: strnatcmp((string) $a, (string) $b));
+
+    $queues = [];
+    foreach ($totals as $queue => $total) {
+        $series = [];
+        for ($index = 0; $index < $hours; $index++) {
+            $time = $first + $index * 3600;
+            $before = $historyStart !== null && $time + 3600 <= $historyStart;
+            $series[] = ['time' => $time, 'calls' => $before ? null : ($buckets[$time][$queue] ?? 0)];
+        }
+        $name = $names[(string) $queue] ?? null;
+        $queues[] = [
+            'id' => (string) $queue,
+            'name' => is_string($name) && trim($name) !== '' ? $name : null,
+            'total' => $total,
+            'series' => $series,
+        ];
+    }
+    return $queues;
+}
+
+function dashboardQueueCallsHistory(
+    string $range,
+    int $now,
+    DateTimeZone $zone,
+    callable $query,
+    callable $oldest,
+    callable $names,
+    string $cacheFile,
+    int $ttl = DASHBOARD_CALLS_HISTORY_TTL
+): array {
+    $hours = DASHBOARD_CALLS_RANGES[$range];
+    [$entry, $first] = dashboardHourlyBuckets(
+        $hours,
+        $now,
+        $zone,
+        fn(int $first, int $from, int $current) => dashboardCountQueueCallsPerHour($query, $first, $from, $current, $zone),
+        'dashboardQueueBucketValid',
+        $oldest,
+        $cacheFile,
+        $ttl
+    );
+    $configured = $names();
+
+    return [
+        'history_start' => $entry['history_start'],
+        'queue_count' => count($configured),
+        'queues' => dashboardQueueCallsSeries($entry['buckets'], $first, $hours, $entry['history_start'], $configured),
     ];
 }
 
@@ -544,6 +684,24 @@ function dashboardQueryCallsPerHour(string $since, string $until): array
     $statement = FreePBX::Database()->prepare(DASHBOARD_CALLS_PER_HOUR_QUERY);
     $statement->execute([$since, $until, ...$admin, $since, $until, ...$outside, ...$outside]);
     return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+}
+
+function dashboardQueryQueueCallsPerHour(string $since, string $until): array
+{
+    $statement = FreePBX::Database()->prepare(DASHBOARD_QUEUE_CALLS_PER_HOUR_QUERY);
+    $statement->execute([$since, $until, $since, $until]);
+    return $statement->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function dashboardQueryQueueNames(): array
+{
+    $statement = FreePBX::Database()->prepare(DASHBOARD_QUEUE_NAMES_QUERY);
+    $statement->execute([]);
+    $names = [];
+    foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $names[(string) $row['extension']] = (string) ($row['descr'] ?? '');
+    }
+    return $names;
 }
 
 function dashboardQueryOldestCall(): ?string
@@ -579,6 +737,21 @@ function dashboardCallsReport(?string $range): array
     }
 
     return $summary;
+}
+
+function dashboardQueueCallsReport(string $range): array
+{
+    $now = new DateTimeImmutable();
+
+    return dashboardQueueCallsHistory(
+        $range,
+        $now->getTimestamp(),
+        $now->getTimezone(),
+        'dashboardQueryQueueCallsPerHour',
+        'dashboardQueryOldestCall',
+        'dashboardQueryQueueNames',
+        sys_get_temp_dir() . "/nethvoice-dashboard-queue-calls-$range.json"
+    );
 }
 
 function dashboardSystemReport(): array
