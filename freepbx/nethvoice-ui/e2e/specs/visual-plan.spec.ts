@@ -35,11 +35,11 @@ test.describe('visual plan', () => {
     await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled()
     await expect(
       page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem'),
-    ).toHaveText(['Routes', 'Inbound routes', 'Main number'])
+    ).toHaveText(['Dialplan', 'Inbound routes', 'Main number'])
     await expect(
       page
         .getByRole('navigation', { name: 'Breadcrumb' })
-        .getByRole('link', { name: 'Routes', exact: true }),
+        .getByRole('link', { name: 'Dialplan', exact: true }),
     ).toHaveAttribute('href', /\/routes\/inbound$/)
   })
 

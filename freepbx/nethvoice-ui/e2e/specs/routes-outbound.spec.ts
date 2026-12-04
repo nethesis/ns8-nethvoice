@@ -234,15 +234,15 @@ test.describe('routes: outbound', () => {
     await expect(routeRow(page, 'National (United States)')).toBeVisible()
   })
 
-  test('opens the FreePBX pages of all routes and of one route', async ({ page }) => {
+  test('opens the FreePBX page of one route only from its menu', async ({ page }) => {
     await page.goto('./routes/outbound')
 
-    await page.getByRole('button', { name: /Advanced settings/ }).click()
+    await expect(routeRow(page, 'Emergency')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Advanced settings/ })).toHaveCount(0)
     await page.getByRole('button', { name: 'Open the menu of route Emergency' }).click()
     await page.getByRole('menuitem', { name: 'Route advanced settings' }).click()
 
     expect(await openedUrls(page)).toEqual([
-      '/freepbx/admin/config.php?display=routing',
       '/freepbx/admin/config.php?display=routing&view=form&id=8',
     ])
   })

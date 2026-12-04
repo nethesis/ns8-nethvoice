@@ -409,7 +409,7 @@ test.describe('admin control', () => {
     expect(mockApi.callsTo('PUT', `${REST_V2}/admins/:username`)).toHaveLength(0)
 
     await drawer.getByRole('checkbox', { name: /^Trunks/ }).check()
-    await drawer.getByRole('checkbox', { name: /^Routes/ }).check()
+    await drawer.getByRole('checkbox', { name: /^Dialplan/ }).check()
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
@@ -418,7 +418,7 @@ test.describe('admin control', () => {
       permissions: ['trunks', 'routes'],
     })
     await expect(row(page, 'c.davis')).toContainText('Trunks')
-    await expect(row(page, 'c.davis')).toContainText('Routes')
+    await expect(row(page, 'c.davis')).toContainText('Dialplan')
   })
 
   test('grants the voice agents like the other sections', async ({ page, mockApi }) => {
@@ -458,7 +458,7 @@ test.describe('admin control', () => {
     const drawer = page.getByRole('dialog', { name: 'Grant access' })
     await pickUser(page, 'c.davis')
     await drawer.getByText('Read-only access', { exact: true }).click()
-    for (const section of ['Dashboard', 'Users and groups', 'Trunks', 'Routes', 'Devices']) {
+    for (const section of ['Dashboard', 'Users and groups', 'Trunks', 'Dialplan', 'Devices']) {
       await drawer.getByRole('checkbox', { name: new RegExp(`^${section}`) }).check()
     }
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
@@ -503,7 +503,7 @@ test.describe('admin control', () => {
     await expect(drawer.getByRole('combobox', { name: 'User' })).toHaveCount(0)
     await fillNewUser(drawer, { email: 'zoe@example.org' })
     await drawer.getByRole('checkbox', { name: /^Dashboard/ }).check()
-    await drawer.getByRole('checkbox', { name: /^Routes/ }).check()
+    await drawer.getByRole('checkbox', { name: /^Dialplan/ }).check()
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
@@ -517,7 +517,7 @@ test.describe('admin control', () => {
     })
     expect(mockApi.callsTo('PUT', `${REST_V2}/admins/:username`)).toHaveLength(0)
     await expect(row(page, 'z.hart')).toContainText('Zoe Hart')
-    await expect(row(page, 'z.hart')).toContainText('Routes')
+    await expect(row(page, 'z.hart')).toContainText('Dialplan')
   })
 
   test('checks the new user before creating it', async ({ page, mockApi }) => {
@@ -775,7 +775,7 @@ test.describe('admin control', () => {
     await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
     await expect(drawer.getByRole('radio', { name: /^Read-only access/ })).toBeChecked()
-    await expect(drawer.getByRole('checkbox', { name: /^Routes/ })).toBeChecked()
+    await expect(drawer.getByRole('checkbox', { name: /^Dialplan/ })).toBeChecked()
     await drawer.getByText('Limited access', { exact: true }).click()
     await drawer.getByRole('button', { name: 'Save' }).click()
 
@@ -880,13 +880,13 @@ test.describe('admin control', () => {
       'Dashboard',
       'Users and groups',
       'Trunks',
-      'Routes',
+      'Dialplan',
       'Devices',
       'Voice agents',
     ]) {
       await drawer
         .getByRole('checkbox', { name: new RegExp(`^${section}`) })
-        .setChecked(section === 'Users and groups' || section === 'Routes')
+        .setChecked(section === 'Users and groups' || section === 'Dialplan')
     }
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).setChecked(false)
     await drawer.getByRole('button', { name: 'Save' }).click()
@@ -895,7 +895,7 @@ test.describe('admin control', () => {
     const quickly = { timeout: 2_000 }
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0, quickly)
     await expect(row(page, 'c.davis')).toContainText('Users and groups', quickly)
-    await expect(row(page, 'c.davis')).toContainText('Routes', quickly)
+    await expect(row(page, 'c.davis')).toContainText('Dialplan', quickly)
     await expect(groupRow(page, 'routes')).toContainText('1 member: c.davis', quickly)
     await expect(groupRow(page, 'full_access')).toContainText('1 member: b.smith', quickly)
     await expect(groupRow(page, 'read_only')).toContainText('No members', quickly)
@@ -903,7 +903,7 @@ test.describe('admin control', () => {
 
     release()
     await expect.poll(() => mockApi.callsTo('GET', `${REST_V2}/admins`).length).toBe(2)
-    await expect(row(page, 'c.davis')).toContainText('Routes')
+    await expect(row(page, 'c.davis')).toContainText('Dialplan')
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
   })
 

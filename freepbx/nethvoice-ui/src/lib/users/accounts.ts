@@ -226,6 +226,9 @@ export const getAccountRestriction = ({
   return null
 }
 
+export const isPbxAdministrator = (access: AdminAccess | null | undefined): boolean =>
+  access === 'superadmin' || access === 'full_access' || access === 'sections'
+
 export const splitDisplayName = (displayName: string): { name: string; surname: string } => {
   const words = displayName.trim().split(/\s+/).filter(Boolean)
 

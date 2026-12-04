@@ -342,30 +342,42 @@ const describePoint = (point: CallsPoint) => {
 
 <template>
   <NeCard data-testid="hourly-calls-card">
-    <template #title>
-      <span class="flex items-center gap-2">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <h3 class="text-primary-neutral flex items-center gap-2 leading-6 font-medium">
         <slot name="handle" />
         <span class="text-secondary-neutral text-sm font-normal whitespace-nowrap">
           {{ $t('dashboard.hourly_calls.title') }}
         </span>
-      </span>
-    </template>
-    <template #topRight>
+      </h3>
       <div
         v-if="!loading && history && history.historyStart !== null"
-        class="w-44 [&_button]:text-sm [&_label]:sr-only"
-        data-testid="hourly-calls-range"
-        @keydown.capture="openRangesWithClick"
+        class="relative ml-auto flex flex-wrap items-center justify-end gap-2 sm:-my-1.5"
       >
-        <NeListbox
-          v-model="selectedRange"
-          :label="$t('dashboard.hourly_calls.period')"
-          :options="rangeOptions"
-          :no-options-label="$t('ne_combobox.no_options_label')"
-          :optional-label="$t('common.optional')"
-        />
+        <NeButton
+          v-if="zoom"
+          kind="tertiary"
+          size="sm"
+          class="shrink-0"
+          data-testid="hourly-calls-reset-zoom"
+          @click="resetZoomFromButton"
+        >
+          {{ $t('dashboard.hourly_calls.reset_zoom') }}
+        </NeButton>
+        <div
+          class="w-44 shrink-0 [&_button]:text-sm [&_label]:sr-only"
+          data-testid="hourly-calls-range"
+          @keydown.capture="openRangesWithClick"
+        >
+          <NeListbox
+            v-model="selectedRange"
+            :label="$t('dashboard.hourly_calls.period')"
+            :options="rangeOptions"
+            :no-options-label="$t('ne_combobox.no_options_label')"
+            :optional-label="$t('common.optional')"
+          />
+        </div>
       </div>
-    </template>
+    </div>
     <div class="flex flex-col gap-4">
       <p
         v-if="!loading && availableFrom"
@@ -381,23 +393,13 @@ const describePoint = (point: CallsPoint) => {
         :server-detail="false"
         @retry="emit('retry')"
       />
-      <div
+      <p
         v-if="zoom && !loading && history && history.historyStart !== null"
-        class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+        class="text-secondary-neutral text-sm"
+        data-testid="hourly-calls-period"
       >
-        <span class="text-secondary-neutral text-sm" data-testid="hourly-calls-period">
-          {{ shownPeriod }}
-        </span>
-        <NeButton
-          kind="tertiary"
-          size="sm"
-          class="ml-auto"
-          data-testid="hourly-calls-reset-zoom"
-          @click="resetZoomFromButton"
-        >
-          {{ $t('dashboard.hourly_calls.reset_zoom') }}
-        </NeButton>
-      </div>
+        {{ shownPeriod }}
+      </p>
       <NeSkeleton v-if="loading" :lines="10" class="w-full" />
       <template v-else-if="!history">
         <p

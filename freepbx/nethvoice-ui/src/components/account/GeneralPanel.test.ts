@@ -48,8 +48,8 @@ describe('GeneralPanel', () => {
     const panel = mountPanel()
 
     expect(panel.findAll('h2').map((heading) => heading.text())).toEqual([
-      'User interface language',
-      'User interface theme',
+      'Interface language',
+      'Interface theme',
       'Profile',
       'Change password',
       'Two-factor authentication',

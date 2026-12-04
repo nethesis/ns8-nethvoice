@@ -1099,13 +1099,14 @@ test.describe('dashboard', () => {
       expect(box.x).toBeGreaterThanOrEqual(cardBox.x)
       expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
     }
-    const shown = (await card.getByTestId('hourly-calls-period').boundingBox())!
     const reset = (await card.getByRole('button', { name: 'Reset zoom' }).boundingBox())!
+    const periodBox = (await periodButton.boundingBox())!
     const chartBox = (await chart.boundingBox())!
-    expect(Math.abs(shown.y + shown.height / 2 - (reset.y + reset.height / 2))).toBeLessThanOrEqual(
-      2,
-    )
-    expect(reset.y + reset.height).toBeLessThanOrEqual(chartBox.y)
+    expect(
+      Math.abs(periodBox.y + periodBox.height / 2 - (reset.y + reset.height / 2)),
+    ).toBeLessThanOrEqual(2)
+    expect(reset.x + reset.width).toBeLessThanOrEqual(periodBox.x)
+    expect(periodBox.y + periodBox.height).toBeLessThanOrEqual(chartBox.y)
   })
 
   test('drops the zoom when a period is chosen', async ({ page }) => {
@@ -1983,7 +1984,7 @@ test.describe('dashboard in Italian on a phone', () => {
     mockDashboard(mockApi)
   })
 
-  test('fits the zoomed period and its reset on one line, then wraps them on a narrower phone', async ({
+  test('keeps the zoom reset on the left of the period on one line, then wraps them on a narrower phone', async ({
     page,
   }) => {
     await page.goto('./dashboard')
@@ -2006,20 +2007,22 @@ test.describe('dashboard in Italian on a phone', () => {
     )
 
     const middle = (box: { y: number; height: number }) => box.y + box.height / 2
-    const shownBox = (await shown.boundingBox())!
+    const periodBox = (await periodButton.boundingBox())!
     const resetBox = (await reset.boundingBox())!
-    expect(Math.abs(middle(shownBox) - middle(resetBox))).toBeLessThanOrEqual(2)
+    expect(Math.abs(middle(periodBox) - middle(resetBox))).toBeLessThanOrEqual(2)
+    expect(resetBox.x + resetBox.width).toBeLessThanOrEqual(periodBox.x)
+    expect(resetBox.y + resetBox.height).toBeLessThanOrEqual((await shown.boundingBox())!.y)
 
     await page.setViewportSize({ width: 320, height: 844 })
     await expect
-      .poll(async () => (await reset.boundingBox())!.y)
-      .toBeGreaterThan((await shown.boundingBox())!.y + 10)
+      .poll(async () => (await periodButton.boundingBox())!.y)
+      .toBeGreaterThan((await reset.boundingBox())!.y + 10)
     const cardBox = (await card.boundingBox())!
-    const wrappedShown = (await shown.boundingBox())!
-    const wrappedReset = (await reset.boundingBox())!
-    expect(wrappedShown.x + wrappedShown.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
-    expect(wrappedReset.x + wrappedReset.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
-    expect(wrappedReset.x).toBeGreaterThan(wrappedShown.x)
+    for (const item of [shown, reset, periodButton]) {
+      const box = (await item.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(cardBox.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    }
   })
 })
 

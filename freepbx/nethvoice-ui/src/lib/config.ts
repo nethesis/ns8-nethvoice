@@ -17,8 +17,6 @@ export const FREEPBX_ADMIN_URL = '/freepbx/admin/'
 
 export const OUTBOUND_ROUTE_ADVANCED_URL = '/freepbx/admin/config.php?display=routing&view=form&id='
 
-export const OUTBOUND_ROUTES_ADVANCED_URL = '/freepbx/admin/config.php?display=routing'
-
 export const RUNTIME_CONFIG_URL = `${APP_BASE_PATH}config.json`
 
 export const CREDENTIALS_STORAGE_KEY = 'secretkey'

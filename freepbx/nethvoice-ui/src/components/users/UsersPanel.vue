@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import {
+  NeBadgeV2,
   NeButton,
   NeDropdown,
   NeDropdownFilterV2,
@@ -71,7 +72,7 @@ import {
 import { DEFAULT_PAGE_SIZE, paginate } from '@/lib/common'
 import { buildModelLabels, getPhoneModelLabel } from '@/lib/overview/overview'
 import { formatMac } from '@/lib/phones/mac'
-import { findAccount, getAccountRestriction } from '@/lib/users/accounts'
+import { findAccount, getAccountRestriction, isPbxAdministrator } from '@/lib/users/accounts'
 import { buildExportFileName, downloadTextFile, getCsvExport } from '@/lib/users/csv'
 import {
   buildUserRows,
@@ -777,7 +778,7 @@ const filterLabels = computed(() => ({
               <NeTableCell :data-label="t('users.user')">
                 <div class="flex max-w-xs min-w-0 flex-col">
                   <span
-                    class="flex min-w-0 items-center gap-2"
+                    class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 xl:flex-nowrap"
                     :class="row.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral'"
                   >
                     <span class="truncate" :title="row.displayName" data-user-name>{{
@@ -799,6 +800,15 @@ const filterLabels = computed(() => ({
                       </template>
                       <template #content>{{ t('users.voicemail_enabled') }}</template>
                     </NeTooltip>
+                    <NeBadgeV2
+                      v-if="isPbxAdministrator(row.account?.adminAccess)"
+                      kind="amber"
+                      size="xs"
+                      class="shrink-0"
+                      :data-testid="`admin-badge-${row.username}`"
+                    >
+                      {{ t('users.admin_badge') }}
+                    </NeBadgeV2>
                   </span>
                   <span
                     class="truncate"

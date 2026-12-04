@@ -579,9 +579,7 @@ usePolling(() => {
           :class="[
             'rounded-lg',
             CARD_SPANS[card],
-            draggedCard === card
-              ? 'bg-primary-50 outline-primary-500 dark:bg-primary-950 dark:outline-primary-300 outline-2 -outline-offset-2 outline-dashed'
-              : '',
+            draggedCard === card ? 'bg-elevation-2 border-secondary border' : '',
           ]"
           :style="draggedCard === card ? placeholderStyle : undefined"
           :data-testid="draggedCard === card ? 'card-placeholder' : undefined"

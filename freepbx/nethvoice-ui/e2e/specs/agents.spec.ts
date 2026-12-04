@@ -104,7 +104,7 @@ test.describe('voice agents: menu and access', () => {
       'Dashboard',
       'Users and groups',
       'Trunks',
-      'Routes',
+      'Dialplan',
       'Devices',
       'Voice agents',
       'Integrations',

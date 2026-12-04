@@ -13,8 +13,8 @@ test.describe('trunks filter on a phone', () => {
   })
 
   for (const { path, name } of [
-    { path: './trunks/voip', name: 'Filtra trunk VoIP' },
-    { path: './trunks/physical', name: 'Filtra trunk fisici' },
+    { path: './trunks/voip', name: 'Filtra linee VoIP' },
+    { path: './trunks/physical', name: 'Filtra linee fisiche' },
   ]) {
     test(`shows the whole placeholder of the filter of ${path}`, async ({ page }) => {
       await page.goto(path)

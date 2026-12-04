@@ -41,7 +41,9 @@ npm run openapi:generate    # regenerate src/lib/api/schema.d.ts (v1) and schema
   `src/i18n/it/translation.json`, same order. Add keys with
   `python3 scripts/i18n-merge.py <<< '{"en": {...}, "it": {...}}'` (it merges and locks the files).
   Keys are `snake_case`, the top-level namespace is the section (`users`, `trunks`, `setup`, ...).
-  Product terms that stay English in Italian: "Presence", "Web phone", "trunk" is "fascio".
+  Product terms that stay English in Italian: "Presence", "Web phone", "Dialplan". A trunk is a
+  "linea" in Italian ("Linee", "Linee VoIP", "Linee fisiche"), except the provider trunks of the
+  voice agents.
 - Type-safe always: no `any`, no non-null assertions. Parse every API response with a valibot
   schema at the boundary (`src/lib/**`), so a contract drift fails loudly in one place.
 - No inline `style` attributes except for values computed at runtime. Tailwind utilities only, using

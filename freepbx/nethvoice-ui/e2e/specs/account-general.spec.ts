@@ -22,8 +22,8 @@ test.describe('account, general', () => {
 
     const headings = page.getByRole('main').getByRole('heading', { level: 2 })
     await expect(headings).toHaveText([
-      'User interface language',
-      'User interface theme',
+      'Interface language',
+      'Interface theme',
       'Profile',
       'Change password',
       'Two-factor authentication',
@@ -103,7 +103,7 @@ test.describe('account, general', () => {
     mockPermissions(mockApi, ['users'], 'alice')
     await page.goto('./account')
 
-    await expect(page.getByRole('heading', { name: 'User interface language' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Interface language' })).toBeVisible()
     await expect(page.getByRole('button', { name: /^Language/ })).toContainText('English')
   })
 })
