@@ -29,7 +29,7 @@ import {
 import { canCreatePhonebookContacts, canWritePhonebookVisibility } from '../../../lib/phonebook'
 import { t } from 'i18next'
 import { callPhoneNumber, transferCallToExtension, customScrollbarClass } from '../../../lib/utils'
-import { useSelector } from 'react-redux'
+import { useSelector, shallowEqual } from 'react-redux'
 import { RootState } from '../../../store'
 import { Tooltip } from 'react-tooltip'
 import { CustomThemedTooltip } from '../CustomThemedTooltip'
@@ -83,7 +83,15 @@ export const SpeedDialContent = () => {
   const [firstRender, setFirstRender] = useState(true)
 
   const { profile } = useSelector((state: RootState) => state.user)
-  const operators: any = useSelector((state: RootState) => state.operators)
+  // only the fields used here, not the whole operators slice
+  const operators: any = useSelector(
+    (state: RootState) => ({
+      operators: state.operators.operators,
+      extensions: state.operators.extensions,
+      avatars: state.operators.avatars,
+    }),
+    shallowEqual,
+  )
   const authStore: any = useSelector((state: RootState) => state.authentication)
   const speedDialStore = useSelector((state: RootState) => state.speedDial)
   const canCreateSpeedDials = canCreatePhonebookContacts(profile)

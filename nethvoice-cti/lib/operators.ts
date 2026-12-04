@@ -5,7 +5,7 @@ import axios from 'axios'
 import { callPhoneNumber, handleNetworkError, isNethlinkOnline, sortByFavorite } from '../lib/utils'
 import { store } from '../store'
 import { loadCache, loadPreference, saveCache, savePreference, clearPreference } from './storage'
-import { isEmpty, cloneDeep } from 'lodash'
+import { isEmpty, cloneDeep, isEqual } from 'lodash'
 import { createSpeedDialFavorite, deleteSpeedDial, getSpeedDials } from '../services/phonebook'
 
 export const AVAILABLE_STATUSES = ['online', 'cellphone', 'callforward', 'voicemail']
@@ -477,6 +477,14 @@ export const buildOperators = (operatorsStore: any) => {
   for (const [username, avatarBase64] of Object.entries(operatorsStore.avatars)) {
     if (operators[username]) {
       operators[username].avatarBase64 = avatarBase64
+    }
+  }
+
+  // keep the objects of the operators that did not change, so their cards do not render again
+  const previousOperators: any = store.getState().operators.operators || {}
+  for (const username of Object.keys(operators)) {
+    if (previousOperators[username] && isEqual(previousOperators[username], operators[username])) {
+      operators[username] = previousOperators[username]
     }
   }
   store.dispatch.operators.setOperators(operators)

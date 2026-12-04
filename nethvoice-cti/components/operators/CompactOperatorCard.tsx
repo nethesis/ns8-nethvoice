@@ -69,9 +69,11 @@ const CompactOperatorCard = ({
     [liveOperatorData],
   )
 
-  const operatorsStore = useSelector((state: RootState) => state.operators)
-  const currentUserIsInConversation =
-    operatorsStore?.operators?.[authUsername]?.mainPresence !== 'online'
+  // only the presence of the current user: the whole slice changes on every realtime event
+  const authUserMainPresence = useSelector(
+    (state: RootState) => state.operators.operators?.[authUsername]?.mainPresence,
+  )
+  const currentUserIsInConversation = authUserMainPresence !== 'online'
 
   return (
     <div className='group flex w-full items-center justify-between rounded-lg py-2 px-3 h-16 gap-3 text-left focus:outline-none focus:ring-2 focus:ring-offset-2 bg-cardBackgroud dark:bg-cardBackgroudDark focus:ring-primary dark:focus:ring-primary'>
