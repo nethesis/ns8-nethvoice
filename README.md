@@ -188,6 +188,41 @@ image (see `ejabberd/README.md`): `chat-server` (ejabberd: XMPP over WebSocket, 
   api-cli run module/nethvoice1/set-integrations --data '{"chat_enabled": true, "chat_retention_days": 180}'
   ```
 
+## Softphone codecs
+
+Softphone devices (web client, NethLink, mobile app) get the codec list
+`opus,g722,ulaw,alaw,h264,vp8`, physical phones `g722,ulaw,alaw,h264,vp8`.
+Every module update, restore and import rewrites the lists of existing devices,
+so a list changed by hand does not last.
+
+An instance can keep a different softphone list, for example to avoid the
+Opus transcoding cost on a busy call center whose provider line is G.711 or G.729:
+
+    api-cli run module/nethvoice1/set-softphone-codecs --data '{"softphone_codecs": "alaw,h264,vp8"}'
+
+The list is stored in `NETHVOICE_SOFTPHONE_CODECS`. The action rewrites the
+codec list of the existing softphone devices and reloads FreePBX: calls in
+progress stay up and the next call of each device uses the new list. Softphone
+devices created from then on get it too. Physical phones are not changed.
+Updates, restores and clones keep the setting. An empty value restores the
+default:
+
+    api-cli run module/nethvoice1/set-softphone-codecs --data '{"softphone_codecs": ""}'
+
+- Codecs are comma separated, lowercase, in order of preference: audio `opus`,
+  `g722`, `ulaw`, `alaw`; video `h264`, `vp8`. At least one audio codec is
+  required. These are the codecs that the web client, NethLink and the mobile
+  app all support.
+- List only one audio codec. Asterisk uses the first codec in the order of the
+  side that starts the call, so a softphone that still offers Opus keeps Opus
+  even when G.711 comes first in the list.
+- Calls between two softphones use the configured codec too (G.711 instead of
+  Opus): lower audio quality and less tolerance to packet loss.
+- A value set by hand in the environment that is not valid is ignored with a
+  warning at the next update and softphones keep the default list.
+- Device creation reads the list that the database migration stores in the
+  `softphone_codecs` row of the `asterisk.admin` table; do not edit it by hand.
+
 ## Video sources and video gateway
 
 Video sources (door intercoms, cameras, NethServer/dev#7535) are configured in the wizard

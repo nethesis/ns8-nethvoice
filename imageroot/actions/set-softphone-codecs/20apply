@@ -1,0 +1,19 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Rewrite the codec list of existing softphone devices and store it for
+# the devices created from now on, then regenerate the endpoints. A reload
+# keeps calls in progress; a stopped FreePBX reads the list when it starts.
+# Reload as asterisk like the GUI: as root, FreePBX would leave files that
+# later reloads cannot read, such as the saved agent fallbacks.
+
+set -euo pipefail
+exec 1>&2
+runagent mysql-update-postprocess --softphone-codecs
+if systemctl --user --quiet is-active freepbx; then
+    podman exec --user asterisk freepbx fwconsole reload
+fi

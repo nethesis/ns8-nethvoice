@@ -1,0 +1,27 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Set the softphone codecs",
+    "$id": "http://nethserver.org/json-schema/task/input/nethvoice/set-softphone-codecs",
+    "description": "Set the codec list of the web client, NethLink and mobile app devices",
+    "examples": [
+        {
+            "softphone_codecs": "alaw,h264,vp8"
+        },
+        {
+            "softphone_codecs": ""
+        }
+    ],
+    "type": "object",
+    "required": [
+        "softphone_codecs"
+    ],
+    "properties": {
+        "softphone_codecs": {
+            "description": "Comma separated codecs in order of preference: audio opus, g722, ulaw, alaw (at least one), video h264, vp8. Empty restores the default list",
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^$|^((h264|vp8),)*(opus|g722|ulaw|alaw)(,(opus|g722|ulaw|alaw|h264|vp8))*$"
+        }
+    },
+    "additionalProperties": false
+}
