@@ -899,12 +899,35 @@ test.describe('admin control', () => {
     await expect(groupRow(page, 'routes')).toContainText('1 member: c.davis', quickly)
     await expect(groupRow(page, 'full_access')).toContainText('1 member: b.smith', quickly)
     await expect(groupRow(page, 'read_only')).toContainText('No members', quickly)
-    expect(loads).toBe(2)
-
     release()
-    await expect.poll(() => mockApi.callsTo('GET', `${REST_V2}/admins`).length).toBe(2)
+    await page.waitForTimeout(500)
+    expect(loads).toBe(1)
     await expect(row(page, 'c.davis')).toContainText('Dialplan')
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0)
+  })
+
+  test('keeps a saved access when the user domain answers with the previous one', async ({
+    page,
+    mockApi,
+  }) => {
+    mockAdminsApi(mockApi)
+    await page.goto('./admin-control')
+    await row(page, 'a.miller').getByRole('button', { name: 'Edit a.miller' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit access' })
+    await drawer.getByRole('checkbox', { name: /^Devices/ }).uncheck()
+    await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
+    const accountLoads = mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`).length
+    await drawer.getByRole('button', { name: 'Save' }).click()
+
+    await expect(toasts(page).getByText('Access updated')).toBeVisible()
+    await expect(row(page, 'a.miller')).toContainText('Integrations')
+    await expect(row(page, 'a.miller')).not.toContainText('Devices')
+    await page.waitForTimeout(500)
+    await expect(row(page, 'a.miller')).toContainText('Integrations')
+    expect(mockApi.callsTo('GET', `${REST_V2}/admins`)).toHaveLength(1)
+    await expect
+      .poll(() => mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`).length)
+      .toBeGreaterThan(accountLoads)
   })
 
   test('shows why the server refused a change in the drawer', async ({ page, mockApi }) => {

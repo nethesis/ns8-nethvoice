@@ -533,7 +533,7 @@ function nethvoiceV2GatewaysParams(array $body, array $model, $exceptId, array $
     ];
 }
 
-function nethvoiceV2GatewaysSaved(array $result, string $what): int
+function nethvoiceV2GatewaysSaved(array $result, string $what, ?string $mac = null): int
 {
     if (!empty($result['status'])) {
         foreach ($result['warnings'] ?? [] as $warning) {
@@ -547,7 +547,7 @@ function nethvoiceV2GatewaysSaved(array $result, string $what): int
         nethvoiceV2Fail(404, 'gateway not found', 'gateway_not_found');
     }
     if ($status === 409) {
-        nethvoiceV2Invalid([nethvoiceV2FieldError('mac', 'already_exists')]);
+        nethvoiceV2Invalid([nethvoiceV2FieldError('mac', 'already_exists', $mac)]);
     }
     if ($status === 400) {
         nethvoiceV2Fail(400, $message, 'bad_request');
@@ -568,7 +568,7 @@ function nethvoiceV2CreateGateway(Request $request, Response $response, array $a
         nethvoiceV2Invalid([nethvoiceV2FieldError('model_id', 'not_found', $modelId)]);
     }
     $params = nethvoiceV2GatewaysParams($body, $model, null);
-    $id = nethvoiceV2GatewaysSaved(addEditGateway($params, true), 'gateway creation');
+    $id = nethvoiceV2GatewaysSaved(addEditGateway($params, true), 'gateway creation', $params['mac'] ?? null);
     nethvoiceV2Log('INFO', NETHVOICE_V2_TRUNKS_COMPONENT, "gateway $id created");
 
     return nethvoiceV2Created($response, 'gateway created', ['id' => $id]);
@@ -590,7 +590,7 @@ function nethvoiceV2UpdateGateway(Request $request, Response $response, array $a
     $currentFxs = array_map(fn($port) => (string) $port['linked_extension'], $current[0] ?? []);
     $params = nethvoiceV2GatewaysParams($body, $model, $id, $currentFxs);
     $params['name'] = $config['name'];
-    nethvoiceV2GatewaysSaved(updateGateway($id, $params, true), "gateway $id update");
+    nethvoiceV2GatewaysSaved(updateGateway($id, $params, true), "gateway $id update", $params['mac'] ?? null);
     nethvoiceV2Log('INFO', NETHVOICE_V2_TRUNKS_COMPONENT, "gateway $id updated");
 
     return nethvoiceV2Ok($response, 'gateway updated');

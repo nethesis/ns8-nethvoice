@@ -33,6 +33,7 @@ const API_KEYS_MESSAGES = [
     'max_keys_reached' => 'You have reached the maximum number of API keys',
     'not_found' => 'API key not found',
     'key_active' => 'Revoke the API key before removing it',
+    'name_in_use' => 'An active API key with this name already exists',
     'too_many_attempts' => 'Too many failed attempts, try again later',
     'domain_unavailable' => 'The user domain is not reachable',
     'throttle_unavailable' => 'Sign-in is temporarily unavailable, try again later',
@@ -169,7 +170,7 @@ class ApiKeys
         return [200, ['api_keys' => array_map(fn($row) => $this->publicRow($row), $rows)], []];
     }
 
-    public function create(string $username, $body, callable $verifyPassword, bool $writeAllowed = true): array
+    public function create(string $username, $body, callable $verifyPassword, bool $writeAllowed = true, bool $uniqueName = false): array
     {
         if (!is_array($body) || array_diff(array_keys($body), ['name', 'mode', 'expires_in_days', 'password'])) {
             return apiKeysError(400, 'invalid_request');
@@ -202,8 +203,11 @@ class ApiKeys
             return $verified;
         }
 
-        return $this->locked(function () use ($username, $name, $mode, $days) {
+        return $this->locked(function () use ($username, $name, $mode, $days, $uniqueName) {
             $now = ($this->clock)();
+            if ($uniqueName && $this->query('SELECT id FROM rest_api_keys WHERE username = ? AND LOWER(name) = LOWER(?) AND revoked_at IS NULL AND expires_at > ?', [$username, $name, $this->time($now)])) {
+                return apiKeysError(400, 'name_in_use', 'name');
+            }
             $active = $this->query('SELECT COUNT(*) AS active FROM rest_api_keys WHERE username = ? AND revoked_at IS NULL AND expires_at > ?', [$username, $this->time($now)]);
             if ((int) ($active[0]['active'] ?? 0) >= API_KEYS_MAX_ACTIVE) {
                 return apiKeysError(409, 'max_keys_reached', 'limit', ['value' => (string) API_KEYS_MAX_ACTIVE]);

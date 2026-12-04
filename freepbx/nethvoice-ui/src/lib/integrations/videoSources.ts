@@ -428,6 +428,25 @@ export const parseVideoSourceCheck = (raw: unknown): VideoSourceCheck => {
   }
 }
 
+export const toCachedCheck = (check: VideoSourceCheck) => ({
+  success: check.success,
+  type: check.type,
+  image: '',
+  mime: '',
+  video: check.video,
+  warnings: check.warnings,
+  reason: check.reason,
+  message: check.message,
+})
+
+export const fromCachedCheck = (raw: unknown): VideoSourceCheck | null => {
+  try {
+    return raw === undefined ? null : parseVideoSourceCheck(raw)
+  } catch {
+    return null
+  }
+}
+
 export const failedCheck = (message = '', reason: CheckReason = 'unknown'): VideoSourceCheck => ({
   success: false,
   type: 'image',

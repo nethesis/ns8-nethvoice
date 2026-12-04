@@ -272,7 +272,7 @@ function nethvoiceV2IntegrationsCheckDbTarget(Request $request, ?int $id, array 
 function nethvoiceV2IntegrationsDbConnectionDuplicated($dbh, array $connection, ?int $id): void
 {
     if (ctiDbConnectionDuplicated($dbh, $connection, $id)) {
-        nethvoiceV2AlreadyExists('name', null, CTI_DBCONN_DUPLICATE);
+        nethvoiceV2AlreadyExists('name', is_scalar($connection['name'] ?? null) ? (string) $connection['name'] : null, CTI_DBCONN_DUPLICATE);
     }
 }
 
@@ -806,7 +806,7 @@ function nethvoiceV2IntegrationsStreamingField(string $field): string
     return preg_replace('/\[(\d+)\]/', '.$1', $field);
 }
 
-function nethvoiceV2IntegrationsStreamingFail(Throwable $e): never
+function nethvoiceV2IntegrationsStreamingFail(Throwable $e, $name = null): never
 {
     if ($e instanceof StreamingValidationException) {
         if ($e->getDetail() !== '') {
@@ -818,7 +818,7 @@ function nethvoiceV2IntegrationsStreamingFail(Throwable $e): never
         nethvoiceV2NotFound($e->getMessage());
     }
     if ($e instanceof StreamingConflictException) {
-        nethvoiceV2AlreadyExists('descr', null, $e->getMessage());
+        nethvoiceV2AlreadyExists('descr', is_string($name) ? trim($name) : null, $e->getMessage());
     }
     throw $e;
 }
@@ -900,7 +900,7 @@ function nethvoiceV2CreateVideoSource(Request $request, Response $response, arra
         try {
             return ctiCreateStreamingSource(nethvoiceV2IntegrationsStreamingDb(), $data, nethvoiceV2IntegrationsSuperadmin($request));
         } catch (StreamingValidationException|StreamingNotFoundException|StreamingConflictException $e) {
-            nethvoiceV2IntegrationsStreamingFail($e);
+            nethvoiceV2IntegrationsStreamingFail($e, $data['descr'] ?? null);
         }
     });
     nethvoiceV2IntegrationsApply();
@@ -920,7 +920,7 @@ function nethvoiceV2UpdateVideoSource(Request $request, Response $response, arra
             ctiStreamingCheckDoorPhoneConfirmation($data, $superadmin);
             return ctiUpdateStreamingSource(nethvoiceV2IntegrationsStreamingDb(), $data, $superadmin, $current);
         } catch (StreamingValidationException|StreamingNotFoundException|StreamingConflictException $e) {
-            nethvoiceV2IntegrationsStreamingFail($e);
+            nethvoiceV2IntegrationsStreamingFail($e, $data['descr'] ?? null);
         }
     });
     nethvoiceV2IntegrationsApply();

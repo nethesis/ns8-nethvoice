@@ -75,7 +75,7 @@ class UsersAdminTokenCache
         if ($temporary === false) {
             return;
         }
-        if (dirname($temporary) !== $directory || !@chmod($temporary, 0600)
+        if (dirname($temporary) !== (realpath($directory) ?: $directory) || !@chmod($temporary, 0600)
             || @file_put_contents($temporary, json_encode(['key' => $this->key, 'token' => $token, 'stored_at' => ($this->clock)()])) === false
             || !@rename($temporary, $this->file)) {
             @unlink($temporary);
@@ -92,6 +92,7 @@ class UsersAdminClient
 {
     private ?string $token = null;
     private bool $tokenFromCache = false;
+    private array $remembered = [];
 
     public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null, private $multiTransport = null)
     {
@@ -122,8 +123,17 @@ class UsersAdminClient
         return $token;
     }
 
+    public function remember(array $handlers): void
+    {
+        $this->remembered = $this->callAll($handlers);
+    }
+
     public function call(string $handler, array $payload = []): array
     {
+        if ($payload === [] && isset($this->remembered[$handler])) {
+            return $this->remembered[$handler];
+        }
+        $this->remembered = [];
         $result = $this->send($handler, $payload);
         if ($this->tokenFromCache && in_array($result['status'], [401, 403], true)) {
             $this->tokenCache->drop();
@@ -327,7 +337,7 @@ function usersAdminStartSynchronization(?callable $system = null, string $lockFi
     if (usersAdminSynchronizationRunning($lockFile)) {
         return false;
     }
-    ($system ?? 'system')('/usr/bin/flock -n ' . escapeshellarg($lockFile) . ' /bin/sh -c ' . escapeshellarg('/usr/bin/fwconsole userman --syncall --force; /usr/bin/php ' . USERS_ADMIN_DOMAIN_GROUPS_SCRIPT) . ' > /dev/null 2>&1 &');
+    ($system ?? 'system')('/usr/bin/flock -n ' . escapeshellarg($lockFile) . ' /bin/sh -c ' . escapeshellarg('/usr/bin/fwconsole userman --syncall --force; /usr/bin/php ' . USERS_ADMIN_DOMAIN_GROUPS_SCRIPT . ' 2>&3 3>&-') . ' 3>&2 > /dev/null 2>&1 &');
     return true;
 }
 
@@ -550,6 +560,13 @@ function usersAdminAccountError(UsersAdminClient $client, string $username): ?ar
         }
     }
     return usersAdminError(404, 'user_not_found');
+}
+
+function usersAdminRememberDirectory(UsersAdminClient $client): void
+{
+    if ($client->isConfigured()) {
+        $client->remember(['list-users', 'list-groups']);
+    }
 }
 
 function usersAdminTargetError(string $username, array $caller, bool $selfAllowed): ?array
@@ -783,7 +800,11 @@ function usersAdminChangePassword(UsersAdminClient $client, string $username, $b
         return usersAdminError(400, 'invalid_request');
     }
     $error = usersAdminTargetError($username, $caller, false)
-        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client)
+        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client);
+    if ($error === null) {
+        usersAdminRememberDirectory($client);
+    }
+    $error = $error
         ?? usersAdminAvailabilityError($client)
         ?? usersAdminAccountError($client, $username)
         ?? usersAdminProtectedTargetError($client, $username, $caller);
@@ -849,7 +870,11 @@ function usersAdminUpdateAccount(UsersAdminClient $client, string $username, $bo
     }
     $locking = array_key_exists('locked', $changes);
     $error = usersAdminTargetError($username, $caller, !$locking)
-        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client)
+        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client);
+    if ($error === null) {
+        usersAdminRememberDirectory($client);
+    }
+    $error = $error
         ?? usersAdminAvailabilityError($client)
         ?? usersAdminAccountError($client, $username)
         ?? usersAdminProtectedTargetError($client, $username, $caller);
@@ -877,7 +902,11 @@ function usersAdminUpdateAccount(UsersAdminClient $client, string $username, $bo
 function usersAdminDeleteAccount(UsersAdminClient $client, string $username, array $caller, callable $synchronize, ?callable $cleanup = null, ?callable $isInstanceUser = null): array
 {
     $error = usersAdminTargetError($username, $caller, false)
-        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client)
+        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client);
+    if ($error === null) {
+        usersAdminRememberDirectory($client);
+    }
+    $error = $error
         ?? usersAdminAvailabilityError($client)
         ?? usersAdminAccountError($client, $username)
         ?? usersAdminProtectedTargetError($client, $username, $caller);

@@ -485,6 +485,7 @@ test.describe('groups', () => {
         'Phonebook sources and contacts shared with this group will no longer be shared with it, also if you create a group with the same name later.',
       ),
     ).toBeVisible()
+    await expect(page.getByText(/will not be imported again/)).toHaveCount(0)
     await page.getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByText('Group Sales will be permanently deleted.')).toBeHidden()
@@ -514,7 +515,16 @@ test.describe('groups', () => {
     await expect(sales.getByTestId('group-source-user-domain')).toHaveText('From the user domain')
     await expect(support.getByTestId('group-source-user-domain')).toHaveCount(0)
 
+    await support.getByRole('button', { name: 'Edit' }).click()
+    await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeVisible()
+    await expect(page.getByTestId('imported-group-notice')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
+
     await sales.getByRole('button', { name: 'Edit' }).click()
+    await expect(page.getByTestId('imported-group-notice')).toHaveText(
+      'This group comes from the user domain: the users added to it in the user domain keep being added here too.',
+    )
     await page.getByRole('textbox', { name: 'Name' }).fill('Vendite')
     await page.getByRole('button', { name: 'Remove b.smith' }).click()
     await page.getByRole('button', { name: 'Save' }).click()
@@ -526,6 +536,11 @@ test.describe('groups', () => {
 
     await sales.getByRole('button', { name: 'Sales actions' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await expect(
+      page.getByText(
+        'This group comes from the user domain: it will not be imported again, even if it still exists in the user domain.',
+      ),
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Delete' }).click()
     expect(mockApi.callsTo('DELETE', `${REST_V2}/groups/:id`).map((c) => c.path)).toEqual([
       `${REST_V2}/groups/2`,

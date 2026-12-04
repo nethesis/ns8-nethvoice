@@ -178,6 +178,7 @@ $tests['database connections are created, changed and deleted with the PBX datab
     check(call('POST', '/db-connections', ['host' => '127.0.0.1'] + $body, ['rows' => $connectionRows()])[0] === 201, 'the superadmin cannot use the PBX database');
     $duplicate = call('POST', '/db-connections', $body, ['rows' => $connectionRows(1)]);
     expectError($duplicate, 400, 'validation_error', ['name:already_exists'], 'duplicate');
+    check($duplicate[1]['data']['errors'][0]['value'] === $body['name'], 'the duplicate must carry the rejected name: ' . json_encode($duplicate[1]));
     check($duplicate[1]['message'] === 'validation failed' && $duplicate[1]['data']['details'] === ['message' => CTI_DBCONN_DUPLICATE], 'the duplicate must keep the library sentence in the details: ' . json_encode($duplicate[1]));
     expectError(call('PATCH', '/db-connections/9', ['name' => 'x'], ['rows' => $connectionRows()]), 404, 'not_found', null, 'missing connection');
     expectError(call('PATCH', '/db-connections/x', ['name' => 'x']), 400, 'bad_request', null, 'invalid id');
@@ -282,7 +283,9 @@ $tests['video sources keep their secrets and refuse invalid sources'] = function
     check(!array_key_exists('frame-rate', $source) && !array_key_exists('open', $source) && !str_contains(json_encode($json), 'Cam-Secret'), 'legacy fields or secrets listed');
     expectError(call('POST', '/video-sources', ['name' => '', 'url' => 5, 'tls_skip_verify' => 'no', 'profiles' => [9]], $profiles), 400, 'validation_error', ['name:required', 'url:invalid_format', 'tls_skip_verify:invalid_format', 'profiles:not_found'], 'invalid source');
     expectError(call('POST', '/video-sources', ['name' => 'Cam', 'url' => 'http://127.0.0.1/a.jpg'], $profiles), 400, 'validation_error', ['url:invalid_format'], 'loopback device');
-    expectError(call('POST', '/video-sources', ['name' => 'Gate', 'url' => 'http://192.0.2.21/a.jpg'], $profiles), 400, 'validation_error', ['name:already_exists'], 'name in use');
+    $taken = call('POST', '/video-sources', ['name' => 'Gate', 'url' => 'http://192.0.2.21/a.jpg'], $profiles);
+    expectError($taken, 400, 'validation_error', ['name:already_exists'], 'name in use');
+    check($taken[1]['data']['errors'][0]['value'] === 'Gate', 'the name in use must be in the error: ' . json_encode($taken[1]));
     expectError(call('POST', '/video-sources', ['descr' => 'Cam', 'url' => 'http://192.0.2.21/a.jpg', 'user' => 'x', 'secret' => 'y', 'exten' => '201'], $profiles), 400, 'validation_error', ['descr:unknown_field', 'user:unknown_field', 'secret:unknown_field', 'exten:unknown_field'], 'database-style names');
     [$status, , $effects] = call('PUT', '/video-sources/Gate', ['name' => 'Front gate', 'url' => 'http://192.0.2.20/gate.jpg', 'username' => 'cam', 'extension' => '201', 'profiles' => [1]], $profiles, INTEGRATOR);
     check($status === 200 && applied($effects), 'the source was not replaced');

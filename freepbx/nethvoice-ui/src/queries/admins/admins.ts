@@ -38,10 +38,14 @@ export function useInvalidateAdmins() {
 export function useApplyAdminAccess() {
   const queryCache = useQueryCache()
 
-  return (username: string, granted: readonly AdminGrant[], readOnly: boolean) => {
+  return (username: string, granted: readonly AdminGrant[], readOnly: boolean): boolean => {
+    let applied = false
     queryCache.cancelQueries({ key: [ADMINS_KEY] })
-    queryCache.setQueryData<AdminControl | undefined>([ADMINS_KEY], (control) =>
-      control ? applyAdminAccess(control, username, granted, readOnly) : control,
-    )
+    queryCache.setQueryData<AdminControl | undefined>([ADMINS_KEY], (control) => {
+      const changed = control ? applyAdminAccess(control, username, granted, readOnly) : control
+      applied = changed !== control
+      return changed
+    })
+    return applied
   }
 }

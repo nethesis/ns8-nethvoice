@@ -50,7 +50,12 @@ const SERVER_FIELDS: Record<string, ApiKeyFormField> = {
 }
 
 const SERVER_FIELD_CODES: Record<ApiKeyFormField, Record<string, string>> = {
-  name: { required: 'name_required', too_long: 'name_too_long', invalid_format: 'name_too_long' },
+  name: {
+    required: 'name_required',
+    too_long: 'name_too_long',
+    invalid_format: 'name_too_long',
+    already_exists: 'name_in_use',
+  },
   mode: {
     required: 'mode_required',
     invalid_format: 'mode_required',

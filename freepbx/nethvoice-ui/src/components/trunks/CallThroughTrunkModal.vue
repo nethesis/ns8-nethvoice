@@ -85,7 +85,9 @@ const phoneNotice = computed(() => {
         error: stripTrailingPeriod(adminPhoneStore.errorMessage),
       })
     case 'elsewhere':
-      return t('admin_phone.status_elsewhere')
+      return adminPhoneStore.takenOver
+        ? t('admin_phone.status_taken_over')
+        : t('admin_phone.status_elsewhere')
     default:
       return ''
   }

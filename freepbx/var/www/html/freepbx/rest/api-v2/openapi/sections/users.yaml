@@ -6,6 +6,7 @@ paths:
   /users:
     get:
       summary: List the users of the PBX with their main extension, profile and devices
+      description: Every administrator can read the list. The MAC addresses of the devices are returned only to administrators of the users or phones section (also read-only) and to the superadmin; the others get `mac` null.
       operationId: listUsers
       tags:
       - Users
@@ -2113,6 +2114,7 @@ components:
         mac:
           type: string
           nullable: true
+          description: MAC address of a physical phone; null for the other devices and for administrators without the users or phones section.
         vendor:
           type: string
           nullable: true

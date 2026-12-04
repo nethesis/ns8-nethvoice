@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/libUsersAdmin.php';
 require_once __DIR__ . '/libCTIGroups.php';
+require_once __DIR__ . '/../api-v2/lib/Response.php';
 
 const CTI_DOMAIN_GROUPS_TABLE = 'rest_cti_domain_groups';
 const CTI_DOMAIN_GROUPS_LOCK = '/var/run/nethvoice/domain-groups.lock';
@@ -58,6 +59,11 @@ const CTI_DOMAIN_GROUPS_BUILTIN = [
     'event log readers',
     'certificate service dcom access',
 ];
+
+function ctiDomainGroupsLog(string $level, string $message): void
+{
+    nethvoiceV2Log($level, 'USERS', 'user domain groups: ' . $message);
+}
 
 function ctiDomainGroupExcluded(string $name, ?string $prefix): bool
 {
@@ -151,7 +157,7 @@ function ctiDomainGroupsLinkedIds($db): array
         }
         return $ids;
     } catch (Throwable $e) {
-        error_log('domain groups: cannot read the imported groups: ' . $e->getMessage());
+        ctiDomainGroupsLog('ERROR', 'cannot read the imported groups: ' . $e->getMessage());
         return [];
     }
 }
@@ -261,7 +267,7 @@ function ctiDomainGroupsImport(PDO $db, ?string $prefix, ?callable $create = nul
                 $issue = ctiGroupNameIssue($wizard, null, $name);
                 if ($issue !== null) {
                     if ($link === null) {
-                        error_log('domain groups: group "' . $name . '" not imported: ' . $issue[1]);
+                        ctiDomainGroupsLog('WARNING', 'group "' . $name . '" not imported: ' . $issue[1]);
                     }
                     ctiDomainGroupsSaveLink($db, $key, $link, $name, null, CTI_DOMAIN_GROUPS_SKIPPED, [], $now);
                     $report['skipped'][] = $name;
@@ -289,11 +295,26 @@ function ctiDomainGroupsImport(PDO $db, ?string $prefix, ?callable $create = nul
             }
             $links[$key] = ['domain_name' => $name, 'group_id' => $groupId, 'state' => CTI_DOMAIN_GROUPS_LINKED, 'members' => $members];
         } catch (Throwable $e) {
-            error_log('domain groups: cannot import the group "' . $name . '": ' . $e->getMessage());
+            ctiDomainGroupsLog('ERROR', 'cannot import the group "' . $name . '": ' . $e->getMessage());
             $report['failed'][] = $name;
         }
     }
     return $report;
+}
+
+function ctiDomainGroupsSummary(array $report): string
+{
+    $parts = [];
+    foreach (['created' => 'created', 'linked' => 'linked to an existing group'] as $key => $label) {
+        if ($report[$key] !== []) {
+            $parts[] = count($report[$key]) . ' ' . $label . ' (' . implode(', ', $report[$key]) . ')';
+        }
+    }
+    if ($report['members_added'] > 0) {
+        $parts[] = $report['members_added'] . ' members added';
+    }
+
+    return 'import done, ' . implode(', ', $parts);
 }
 
 function ctiDomainGroupsChanged(array $report): bool
@@ -308,12 +329,12 @@ function ctiDomainGroupsSync(?PDO $db = null, ?string $prefix = null, ?callable 
         $prefix = $prefix ?? usersAdminGroupPrefix();
         $report = usersAdminWithMembersLock($lockFile, fn() => ctiDomainGroupsImport($db, $prefix, $create));
         if (ctiDomainGroupsChanged($report)) {
-            error_log('domain groups: ' . count($report['created']) . ' created, ' . count($report['linked']) . ' linked, ' . $report['members_added'] . ' members added');
+            ctiDomainGroupsLog('INFO', ctiDomainGroupsSummary($report));
             ($apply ?? 'ctiDomainGroupsApply')();
         }
         return $report['failed'] === [];
     } catch (Throwable $e) {
-        error_log('domain groups: import failed: ' . $e->getMessage());
+        ctiDomainGroupsLog('ERROR', 'import failed: ' . $e->getMessage());
         return false;
     }
 }

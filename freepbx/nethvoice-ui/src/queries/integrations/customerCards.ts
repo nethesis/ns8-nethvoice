@@ -25,6 +25,7 @@ import {
   getDbConnectionTypes,
 } from '@/lib/integrations/dbConnections'
 import { LOOKUP_STALE_TIME } from '@/lib/integrations/lookups'
+import { forgetCachedCheck, readCachedCheck, writeCachedCheck } from '@/lib/integrations/checkCache'
 import { useMe, usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
 
@@ -99,6 +100,14 @@ export function useCardTemplatePreview(input: Ref<CardTemplatePreviewInput | und
   })
 }
 
+const cachedStatusKey = (connection: Pick<DbConnection, 'id'>) => `db:${connection.id}`
+
+export const forgetDbConnectionStatus = (username: string, id: string) =>
+  forgetCachedCheck(username, cachedStatusKey({ id }))
+
+const isCachedStatus = (value: unknown): value is DbConnectionStatus =>
+  value === 'connected' || value === 'notConnected'
+
 export const useDbConnectionStatuses = defineQuery(() => {
   const loginStore = useLoginStore()
   const { state: connectionsState } = useDbConnections()
@@ -129,16 +138,48 @@ export const useDbConnectionStatuses = defineQuery(() => {
           ? []
           : connections.value.filter((connection) => connection.pbxServer)
 
+      const cached: Record<string, DbConnectionStatus> = {}
+      const pending: DbConnection[] = []
+
+      for (const connection of connections.value.filter((item) => !skipped.includes(item))) {
+        const status = readCachedCheck(
+          loginStore.username,
+          cachedStatusKey(connection),
+          getDbConnectionSignature(connection),
+          DB_CONNECTION_STATUS_STALE_TIME,
+        )
+
+        if (isCachedStatus(status)) {
+          cached[connection.id] = status
+        } else {
+          pending.push(connection)
+        }
+      }
+      const tested = await getDbConnectionStatuses(pending)
+
+      for (const connection of pending) {
+        remember(connection, tested[connection.id])
+      }
       return {
         ...Object.fromEntries(
           skipped.map((connection): [string, DbConnectionStatus] => [connection.id, 'unknown']),
         ),
-        ...(await getDbConnectionStatuses(
-          connections.value.filter((connection) => !skipped.includes(connection)),
-        )),
+        ...cached,
+        ...tested,
       }
     },
   })
+
+  function remember(connection: DbConnection, status: DbConnectionStatus | undefined) {
+    if (isCachedStatus(status)) {
+      writeCachedCheck(
+        loginStore.username,
+        cachedStatusKey(connection),
+        getDbConnectionSignature(connection),
+        status,
+      )
+    }
+  }
 
   watch(
     () => state.value.data,
@@ -165,6 +206,7 @@ export const useDbConnectionStatuses = defineQuery(() => {
     testingIds.value = [...testingIds.value, connection.id]
     const status = await getDbConnectionStatus(connection)
 
+    remember(connection, status)
     retested.value = { ...retested.value, [connection.id]: status }
     testingIds.value = testingIds.value.filter((id) => id !== connection.id)
   }

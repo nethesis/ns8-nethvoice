@@ -11,6 +11,7 @@ import {
   ADMIN_PHONE_HOLDER_TIMEOUT,
   ADMIN_PHONE_RELOAD_DELAY,
   ADMIN_PHONE_RENEW_LIMIT,
+  ADMIN_PHONE_TAKEOVER_WINDOW,
   getServiceExtension,
 } from '@/lib/adminPhone/adminPhone'
 import { apiV2 } from '@/lib/api/v2'
@@ -300,7 +301,7 @@ describe('useAdminPhoneStore', () => {
     await store.enable()
     mockSession({ ...SESSION, secret: 'beefcafe' })
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
-    expect(store.state).toBe('error')
+    expect(store.state).toBe('registering')
     expect(store.isEnabled).toBe(true)
     await vi.runAllTimersAsync()
 
@@ -341,6 +342,96 @@ describe('useAdminPhoneStore', () => {
     await vi.runAllTimersAsync()
     expect(apiV2.POST).toHaveBeenCalledTimes(2 + ADMIN_PHONE_RENEW_LIMIT)
     expect(store.state).toBe('registering')
+  })
+
+  it('hands the phone over to another session that took it after a recovery', async () => {
+    let sessions = 0
+    vi.mocked(apiV2.POST).mockImplementation(async () => ({
+      data: sessionEnvelope({ ...SESSION, secret: `f00d${++sessions}` }),
+      response: new Response(),
+    }))
+    const store = createStore()
+    const states: string[] = []
+    store.$subscribe(() => states.push(store.state))
+
+    await store.enable()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    expect(store.state).toBe('ready')
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(ADMIN_PHONE_TAKEOVER_WINDOW - 1000)
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
+    expect(store.state).toBe('elsewhere')
+    expect(store.takenOver).toBe(true)
+    expect(store.isEnabled).toBe(false)
+    expect(store.dataConfig).toBe('')
+    expect(states).not.toContain('error')
+
+    const starts = callStarts()
+    await store.call('300')
+    expect(apiV2.POST).toHaveBeenCalledTimes(3)
+    expect(store.takenOver).toBe(false)
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    await vi.runAllTimersAsync()
+    expect(starts.numbers).toEqual(['300'])
+    starts.stop()
+  })
+
+  it('recovers again when the connection is lost long after a recovery', async () => {
+    let sessions = 0
+    vi.mocked(apiV2.POST).mockImplementation(async () => ({
+      data: sessionEnvelope({ ...SESSION, secret: `f00d${++sessions}` }),
+      response: new Response(),
+    }))
+    const store = createStore()
+
+    await store.enable()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+
+    await vi.advanceTimersByTimeAsync(ADMIN_PHONE_TAKEOVER_WINDOW + 1000)
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+
+    expect(apiV2.POST).toHaveBeenCalledTimes(3)
+    expect(store.state).toBe('registering')
+    expect(store.takenOver).toBe(false)
+  })
+
+  it('takes the phone back on request after another session took it', async () => {
+    let sessions = 0
+    vi.mocked(apiV2.POST).mockImplementation(async () => ({
+      data: sessionEnvelope({ ...SESSION, secret: `f00d${++sessions}` }),
+      response: new Response(),
+    }))
+    const store = createStore()
+
+    store.start()
+    await vi.runAllTimersAsync()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+    expect(store.takenOver).toBe(true)
+    const posts = vi.mocked(apiV2.POST).mock.calls.length
+
+    store.useHere()
+    await vi.runAllTimersAsync()
+
+    expect(apiV2.POST).toHaveBeenCalledTimes(posts + 1)
+    expect(store.takenOver).toBe(false)
+    expect(store.state).toBe('registering')
+    store.stop()
   })
 
   it('keeps the phone in error when the new credentials are the same', async () => {

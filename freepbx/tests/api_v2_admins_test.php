@@ -90,4 +90,22 @@ $tests['the two-factor authentication of another administrator is reset'] = func
     expectV2Error(v2Call('DELETE', '/admins/alice/two-factor', null, BOSS), 503, 'two_factor_unavailable', null, 'service down');
 };
 
+$tests['changes are logged with their outcome and without HTTP status codes'] = function () {
+    $file = tempnam(sys_get_temp_dir(), 'v2log');
+    $previous = ini_set('error_log', $file);
+    try {
+        v2Call('PUT', '/admins/alice', ['permissions' => ['trunks'], 'read_only' => true], BOSS);
+        v2Call('PUT', '/admins/boss', ['permissions' => ['trunks']], BOSS);
+        v2Call('DELETE', '/admins/alice', null, BOSS);
+    } finally {
+        ini_set('error_log', $previous === false ? '' : $previous);
+    }
+    $log = (string) file_get_contents($file);
+    unlink($file);
+    check(str_contains($log, '[INFO][ADMINS] permissions of alice set to [trunks,read_only]'), 'the saved permissions must be logged: ' . $log);
+    check(str_contains($log, '[WARNING][ADMINS] permissions of boss not set to [trunks]: own_account'), 'a refusal must be logged with its reason: ' . $log);
+    check(str_contains($log, '[INFO][ADMINS] administrator alice removed'), 'the removal must be logged: ' . $log);
+    check(preg_match('/: (200|201|204|403)\b/', $log) !== 1, 'no HTTP status code in the log: ' . $log);
+};
+
 runV2Tests('API v2 admins section', $tests);

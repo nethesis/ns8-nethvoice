@@ -129,4 +129,24 @@ $tests['the active keys are limited'] = function () {
     check(v2Call('POST', '/me/api-keys', ['name' => 'One more', 'mode' => 'read', 'password' => WORLD_PASSWORD], ALICE)[1]['data']['details'] === ['limit' => API_KEYS_MAX_ACTIVE], 'the limit must be in the details');
 };
 
+$tests['an active key name is used once per administrator'] = function () {
+    World::key('alice', 'Deploy', 'read', '2999-01-01 00:00:00');
+    World::key('alice', 'Old', 'read', '2020-01-01 00:00:00');
+    World::key('alice', 'Gone', 'read', '2999-01-01 00:00:00', '2026-01-01 00:00:00');
+    World::key('boss', 'Shared', 'read', '2999-01-01 00:00:00');
+    [$status, $json] = v2Call('POST', '/me/api-keys', ['name' => ' deploy ', 'mode' => 'read', 'password' => WORLD_PASSWORD], ALICE);
+    expectV2Error([$status, $json], 400, 'validation_error', ['name:already_exists'], 'duplicate active name');
+    check($json['data']['errors'][0]['value'] === 'deploy', 'the rejected name must be in the error: ' . json_encode($json));
+    check(count(World::rows('SELECT id FROM rest_api_keys WHERE username = ?', ['alice'])) === 3, 'a duplicate must not be created');
+    foreach (['Old', 'Gone', 'Shared'] as $name) {
+        check(v2Call('POST', '/me/api-keys', ['name' => $name, 'mode' => 'read', 'password' => WORLD_PASSWORD], ALICE)[0] === 201, "$name must be accepted: expired, revoked or of another administrator");
+    }
+};
+
+$tests['the active key refusal has a lowercase message'] = function () {
+    $key = World::key('alice', 'Live', 'read', '2999-01-01 00:00:00');
+    [$status, $json] = v2Call('DELETE', "/me/api-keys/$key", null, ALICE);
+    check($status === 409 && $json['message'] === 'revoke the api key before removing it' && $json['data']['type'] === 'key_active', 'unexpected refusal: ' . json_encode($json));
+};
+
 runV2Tests('API v2 account section', $tests);

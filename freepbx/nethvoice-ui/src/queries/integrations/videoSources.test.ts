@@ -92,6 +92,7 @@ describe('useVideoSourceChecks', () => {
   })
 
   beforeEach(() => {
+    sessionStorage.clear()
     pending.length = 0
     vi.mocked(checkStoredVideoSource).mockReset()
     vi.mocked(checkStoredVideoSource).mockImplementation(
@@ -168,6 +169,49 @@ describe('useVideoSourceChecks', () => {
     await flush()
     expect(checkStoredVideoSource).toHaveBeenCalledTimes(3 + VIDEO_STATUS_CONCURRENCY)
     expect(third.checks.statusOf('a')).toBe('testing')
+  })
+
+  it('reuses the results after the page is loaded again in the same session', async () => {
+    vi.useFakeTimers()
+    const sources = ['a', 'b'].map((name) => source(name))
+    const first = setup(sources)
+    await flush()
+    while (pending.length > 0) {
+      pending.shift()?.(check(pending.length === 0))
+      await flush()
+    }
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(2)
+    first.scope.stop()
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('base64')
+
+    const reloaded = setup(sources)
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(2)
+    expect([reloaded.checks.statusOf('a'), reloaded.checks.statusOf('b')].sort()).toEqual([
+      'connected',
+      'notConnected',
+    ])
+    reloaded.scope.stop()
+
+    vi.advanceTimersByTime(VIDEO_STATUS_CACHE_TIME + 1000)
+    setup(sources)
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(2 + VIDEO_STATUS_CONCURRENCY)
+  })
+
+  it('tests again after the administrator signs in again', async () => {
+    const first = setup([source('a')])
+    await flush()
+    pending.shift()?.(check(true))
+    await flush()
+    first.scope.stop()
+    vi.spyOn(api, 'GET').mockResolvedValue({ data: {}, response: new Response() } as never)
+    await useLoginStore().logout()
+
+    setup([source('a')])
+    await flush()
+    expect(checkStoredVideoSource).toHaveBeenCalledTimes(2)
   })
 
   it('waits until the sources are loaded', async () => {

@@ -205,6 +205,7 @@ class AdminGroupPrefixWiringTest(unittest.TestCase):
         self.assertIn("ExecCondition=/usr/bin/systemctl --user --quiet is-active freepbx.service", service)
         job = "/var/www/html/freepbx/rest/lib/domainAdminsSync.php"
         self.assertIn(job, service)
+        self.assertIn("runuser -u asterisk -- php " + job + " 2>/proc/1/fd/2", service)
         self.assertTrue((ROOT.parent / "freepbx" / "var" / "www" / "html" / "freepbx" / "rest" / "lib" / "domainAdminsSync.php").is_file())
         self.assertIn("OnCalendar=*-*-* *:*:00", (ROOT / "systemd" / "user" / "nethvoice-admins-sync.timer").read_text())
 

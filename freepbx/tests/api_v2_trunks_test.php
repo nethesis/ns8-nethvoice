@@ -257,6 +257,7 @@ $tests['a gateway is created after its ports are validated against the model'] =
     check(count($added) === 2 && $added[0][11] === 'off' && $added[0][1] === 'Patton_000002_fxo_0' && applied($effects), 'the gateway must create one trunk per FXO port and be applied: ' . json_encode($added));
     $inUse = call('POST', '/gateways', $gateway, $saveCase([['/WHERE UPPER\(`mac`\) = \?/', [['id' => '4']]]]));
     expectError($inUse, INVALID, 'validation_error', ['mac:already_exists'], 'MAC in use');
+    check(isset($inUse[1]['data']['errors'][0]['value']), 'the MAC in use must be in the error: ' . json_encode($inUse[1]));
     check(called($inUse[2], 'core', 'trunks_add') === [] && !changed($inUse[2]), 'a gateway with a MAC in use must not create trunks');
     expectError(call('POST', '/gateways', ['model_id' => 99] + $gateway, $saveCase()), INVALID, 'validation_error', ['model_id:not_found'], 'unknown model');
     expectError(call('POST', '/gateways', ['fxo_ports' => [['number' => '1']]] + $gateway, $saveCase()), INVALID, 'validation_error', ['fxo_ports:invalid_format'], 'wrong port count');

@@ -9,6 +9,7 @@ import { apiV2 } from '@/lib/api/v2'
 import { CREDENTIALS_STORAGE_KEY } from '@/lib/config'
 import { checkStoredAccount, postSignIn, SignInError } from '@/lib/auth'
 import { isSuperadmin, ME_KEY } from '@/lib/permissions/permissions'
+import { clearCachedChecks } from '@/lib/integrations/checkCache'
 
 const LAST_USER_STORAGE_KEY = 'lastUser'
 const REMEMBERED_USERNAME_STORAGE_KEY = 'nethvoiceRememberedUsername'
@@ -82,6 +83,7 @@ export const useLoginStore = defineStore('login', () => {
 
   const clearSession = () => {
     queryCache.cancelQueries()
+    clearCachedChecks()
     storeCredentials(null)
     queryCache.invalidateQueries(undefined, false).catch(() => undefined)
   }

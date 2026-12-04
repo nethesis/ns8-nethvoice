@@ -30,6 +30,12 @@ const NETHVOICE_AUDIT_SKIPPED_ROUTES = [
     '/provisioning/connectivitycheck',
     '/adminphone/session',
     '/v2/admin-phone/sessions',
+    '/v2/customer-cards/preview',
+    '/v2/customer-card-templates/preview',
+    '/v2/db-connections/test',
+    '/v2/video-sources/test',
+    '/v2/video-sources/reachability',
+    '/v2/phonebook-sources/test',
 ];
 
 class AuditLogContext

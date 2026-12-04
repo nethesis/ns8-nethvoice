@@ -143,6 +143,10 @@ describe('the create form', () => {
       fields: { name: 'settings.api_keys.name_too_long' },
       limit: null,
     })
+    expect(getApiKeyCreateFailure(apiError(400, invalid('name', 'already_exists')))).toEqual({
+      fields: { name: 'settings.api_keys.name_in_use' },
+      limit: null,
+    })
     expect(
       getApiKeyCreateFailure(
         apiError(409, {

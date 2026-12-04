@@ -259,6 +259,12 @@ function discardChanges() {
           :title="t('groups.rename_group_title')"
           :description="t('groups.rename_group_description')"
         />
+        <NeInlineNotification
+          v-if="currentGroup?.source === 'user_domain'"
+          kind="info"
+          :description="t('groups.imported_group_members')"
+          data-testid="imported-group-notice"
+        />
         <MultiselectWithSelectAll
           v-model="selectedUsers"
           :label="t('groups.users')"

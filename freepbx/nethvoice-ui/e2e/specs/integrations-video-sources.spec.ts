@@ -103,6 +103,12 @@ test.describe('integrations: video sources', () => {
     await page.getByRole('link', { name: 'Video sources' }).click()
     await expect(row(page, 'Warehouse')).toContainText('Not connected')
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(3)
+
+    await page.reload()
+    await expect(row(page, 'Main entrance')).toContainText('Connected')
+    await expect(row(page, 'Warehouse')).toContainText('Not connected')
+    await page.waitForTimeout(500)
+    expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(3)
   })
 
   test('runs at most two tests at once', async ({ page, mockApi }) => {

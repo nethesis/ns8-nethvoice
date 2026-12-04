@@ -22,6 +22,7 @@ require_once __DIR__ . '/../../lib/libCTIDomainGroups.php';
 require_once __DIR__ . '/../../lib/libCTIProfiles.php';
 require_once __DIR__ . '/../../lib/libBulk.php';
 require_once __DIR__ . '/../../lib/libPhonebook.php';
+require_once __DIR__ . '/account.php';
 
 const NETHVOICE_V2_USERS_COMPONENT = 'USERS';
 const NETHVOICE_V2_SOFTWARE_DEVICES = ['webrtc', 'nethlink', 'mobile'];
@@ -188,6 +189,9 @@ function nethvoiceV2UsersList(Request $request, Response $response, array $args)
     if ($configured !== null) {
         $users = array_values(array_filter($users, fn($user) => ($user['main_extension'] !== null) === ($configured === 'true')));
     }
+    if (!array_intersect([NETHVOICE_SUPERADMIN, 'users', 'phones'], nethvoiceRequestPermissions($request))) {
+        $users = array_map(fn($user) => array_replace($user, ['devices' => array_map(fn($device) => array_replace($device, ['mac' => null]), $user['devices'])]), $users);
+    }
 
     return nethvoiceV2Ok($response, 'users listed', ['users' => $users]);
 }
@@ -258,6 +262,11 @@ function nethvoiceV2UsersImportStatus(Request $request, Response $response, arra
         nethvoiceV2Fail(404, 'import not found');
     }
     $failed = $state['state'] === 'failed';
+    if ($failed) {
+        nethvoiceV2Log('WARNING', NETHVOICE_V2_USERS_COMPONENT, "CSV import $id failed");
+    } elseif ($state['state'] === 'completed') {
+        nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "CSV import $id completed");
+    }
 
     return nethvoiceV2Ok($response, 'import ' . $state['state'], [
         'id' => $id,
@@ -292,8 +301,19 @@ function nethvoiceV2UsersSetMobile(Request $request, Response $response, array $
     nethvoiceV2UsersUserId($username);
     usersSetMobile($username, $mobile);
     nethvoiceV2UsersApply();
+    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "mobile number of $username " . (usersNormalizeMobile($mobile) === null ? 'removed' : 'saved'));
 
     return nethvoiceV2Ok($response, 'mobile number saved', ['mobile' => usersNormalizeMobile($mobile)]);
+}
+
+function nethvoiceV2UsersAccountChanges(array $body): string
+{
+    $changes = array_values(array_intersect(['display_name', 'mail'], array_keys($body)));
+    if (array_key_exists('locked', $body)) {
+        $changes[] = $body['locked'] === true ? 'locked' : 'unlocked';
+    }
+
+    return implode(', ', $changes);
 }
 
 function nethvoiceV2UsersUpdateAccount(Request $request, Response $response, array $args): Response
@@ -305,6 +325,7 @@ function nethvoiceV2UsersUpdateAccount(Request $request, Response $response, arr
         domainAdminsDefault()->sync();
         revokeMiddlewareUser($username);
     }
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_USERS_COMPONENT, $result, "account $username updated: " . nethvoiceV2UsersAccountChanges($body), "account $username not updated");
 
     return nethvoiceV2Result($response, $result, 'account updated', null, NETHVOICE_V2_ACCOUNT_FIELDS);
 }
@@ -312,7 +333,9 @@ function nethvoiceV2UsersUpdateAccount(Request $request, Response $response, arr
 function nethvoiceV2UsersSetAccountPassword(Request $request, Response $response, array $args): Response
 {
     $body = nethvoiceV2Body($request, ['password']);
-    $result = usersAdminChangePassword(usersAdminDefaultClient(), (string) $args['username'], $body, nethvoiceV2UsersCaller($request));
+    $username = (string) $args['username'];
+    $result = usersAdminChangePassword(usersAdminDefaultClient(), $username, $body, nethvoiceV2UsersCaller($request));
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_USERS_COMPONENT, $result, "password of $username changed", "password of $username not changed");
 
     return nethvoiceV2Result($response, $result, 'password changed', fn() => null, NETHVOICE_V2_ACCOUNT_FIELDS);
 }
@@ -409,6 +432,7 @@ function nethvoiceV2UsersSetGroups(Request $request, Response $response, array $
     }
     ctiSetUserGroups($db, $userId, $groupIds);
     nethvoiceV2UsersApplyProfiles();
+    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, 'groups of ' . $args['username'] . ' set to [' . implode(',', $groupIds) . ']');
 
     return nethvoiceV2Ok($response, 'groups saved', ['group_ids' => $groupIds]);
 }
@@ -437,6 +461,7 @@ function nethvoiceV2UsersSetProfile(Request $request, Response $response, array 
         nethvoiceV2Fail(500, 'cannot assign the profile');
     }
     nethvoiceV2UsersApplyProfiles();
+    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "profile $profileId assigned to " . $args['username']);
 
     return nethvoiceV2Ok($response, 'profile assigned', ['profile_id' => $profileId]);
 }
@@ -521,10 +546,12 @@ function nethvoiceV2ReassignMainExtension(Request $request, Response $response, 
 
 function nethvoiceV2UsersVoicemail(array $args, bool $enabled): void
 {
-    if (!voicemailSetState(nethvoiceV2UsersExtensionArg($args), $enabled)) {
+    $extension = nethvoiceV2UsersExtensionArg($args);
+    if (!voicemailSetState($extension, $enabled)) {
         nethvoiceV2Fail(404, 'extension not found');
     }
     nethvoiceV2UsersApply();
+    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "voicemail of $extension " . ($enabled ? 'enabled' : 'disabled'));
 }
 
 function nethvoiceV2EnableVoicemail(Request $request, Response $response, array $args): Response
@@ -586,7 +613,7 @@ function nethvoiceV2AddSoftwareDevice(Request $request, Response $response, arra
         nethvoiceV2Fail(500, 'cannot associate the extension to the device');
     }
     nethvoiceV2UsersApply();
-    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "$type device $device added to $extension");
+    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "$type device $device added to main extension $extension");
 
     return nethvoiceV2Ok($response, 'device added', ['extension' => (string) $device]);
 }
@@ -602,7 +629,7 @@ function nethvoiceV2RemoveSoftwareDevice(Request $request, Response $response, a
     }
     if ($devices) {
         nethvoiceV2UsersApply();
-        nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "$type device removed from $extension");
+        nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "$type device " . implode(',', $devices) . " removed from main extension $extension");
     }
 
     return nethvoiceV2Ok($response, $devices ? 'device removed' : 'no device to remove');
@@ -696,7 +723,7 @@ function nethvoiceV2UsersGroups($db): array
     return array_map(fn($group) => ['id' => (int) $group['id'], 'name' => (string) $group['name'], 'source' => isset($imported[(int) $group['id']]) ? 'user_domain' : 'nethvoice'], ctiGroupsList($db));
 }
 
-function nethvoiceV2UsersGroupNameFailure(int $status, string $message): never
+function nethvoiceV2UsersGroupNameFailure(int $status, string $message, $name = null): never
 {
     $code = match (true) {
         str_starts_with($message, 'Enter the group name') => 'required',
@@ -710,10 +737,10 @@ function nethvoiceV2UsersGroupNameFailure(int $status, string $message): never
     if ($code === null) {
         nethvoiceV2Fail($status, $message);
     }
-    nethvoiceV2Invalid([nethvoiceV2FieldError('name', $code)], ['message' => $message]);
+    nethvoiceV2Invalid([nethvoiceV2FieldError('name', $code, in_array($code, ['already_exists', 'too_similar'], true) && is_string($name) ? trim($name) : null)], ['message' => $message]);
 }
 
-function nethvoiceV2UsersGroupFailure(int $status, $body): never
+function nethvoiceV2UsersGroupFailure(int $status, $body, $name = null): never
 {
     $message = is_array($body) && is_string($body['message'] ?? null) ? $body['message'] : (NETHVOICE_V2_MESSAGES[$status] ?? 'error');
     if (is_array($body) && is_array($body['errors'] ?? null)) {
@@ -722,7 +749,7 @@ function nethvoiceV2UsersGroupFailure(int $status, $body): never
     if ($status === 404) {
         nethvoiceV2Fail(404, 'group not found');
     }
-    nethvoiceV2UsersGroupNameFailure($status, $message);
+    nethvoiceV2UsersGroupNameFailure($status, $message, $name);
 }
 
 function nethvoiceV2Groups(Request $request, Response $response, array $args): Response
@@ -736,7 +763,7 @@ function nethvoiceV2CreateGroup(Request $request, Response $response, array $arg
     $db = FreePBX::Database();
     $issue = ctiGroupNameIssue(ctiGroupsList($db), null, $body['name'] ?? null);
     if ($issue !== null) {
-        nethvoiceV2UsersGroupNameFailure($issue[0], $issue[1]);
+        nethvoiceV2UsersGroupNameFailure($issue[0], $issue[1], $body['name'] ?? null);
     }
     $id = ctiCreateGroup(trim($body['name']));
     if ($id === false) {
@@ -758,7 +785,7 @@ function nethvoiceV2RenameGroup(Request $request, Response $response, array $arg
         nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "group $id renamed");
     }
     if ($status !== 200) {
-        nethvoiceV2UsersGroupFailure($status, $result);
+        nethvoiceV2UsersGroupFailure($status, $result, $body['name'] ?? null);
     }
 
     return nethvoiceV2Ok($response, 'group renamed', is_array($result) && $result !== [] ? $result : null);
@@ -810,6 +837,7 @@ function nethvoiceV2SetGroupMembers(Request $request, Response $response, array 
     nethvoiceV2UsersRequireGroup($db, $id);
     ctiSetGroupMembers($db, $id, $userIds);
     nethvoiceV2UsersApplyProfiles();
+    nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "members of group $id set to " . ($userIds === [] ? 'none' : 'the users ' . implode(',', $userIds)));
 
     return nethvoiceV2Ok($response, 'group members saved', ['user_ids' => $userIds]);
 }
@@ -851,10 +879,10 @@ function nethvoiceV2UsersProfileBody(Request $request): array
     return $body;
 }
 
-function nethvoiceV2UsersProfileCheck(?int $status, ?string $message): void
+function nethvoiceV2UsersProfileCheck(?int $status, ?string $message, $name = null): void
 {
     if ($status === 409) {
-        nethvoiceV2AlreadyExists('name', null, $message);
+        nethvoiceV2AlreadyExists('name', is_string($name) ? trim($name) : null, $message);
     }
     if ($status === 422) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('name', 'invalid')], (string) $message === '' ? null : ['message' => (string) $message]);
@@ -869,8 +897,9 @@ function nethvoiceV2UsersProfileCheck(?int $status, ?string $message): void
 
 function nethvoiceV2CreateProfile(Request $request, Response $response, array $args): Response
 {
-    [$status, $message, $profile] = ctiProfileCreateCheck(nethvoiceV2UsersProfileBody($request));
-    nethvoiceV2UsersProfileCheck($status, $message);
+    $body = nethvoiceV2UsersProfileBody($request);
+    [$status, $message, $profile] = ctiProfileCreateCheck($body);
+    nethvoiceV2UsersProfileCheck($status, $message, $body['name'] ?? null);
     $id = postCTIProfile($profile);
     if (!$id) {
         nethvoiceV2Fail(500, 'cannot create the profile');
@@ -884,8 +913,9 @@ function nethvoiceV2CreateProfile(Request $request, Response $response, array $a
 function nethvoiceV2UpdateProfile(Request $request, Response $response, array $args): Response
 {
     $id = nethvoiceV2UsersId($args);
-    [$status, $message, $profile] = ctiProfileUpdateCheck($id, nethvoiceV2UsersProfileBody($request));
-    nethvoiceV2UsersProfileCheck($status, $message);
+    $body = nethvoiceV2UsersProfileBody($request);
+    [$status, $message, $profile] = ctiProfileUpdateCheck($id, $body);
+    nethvoiceV2UsersProfileCheck($status, $message, $body['name'] ?? null);
     $outcome = ctiProfileWithLock(fn() => postCTIProfile($profile, $id));
     if ($outcome === null) {
         nethvoiceV2Fail(423, strtolower(CTI_PROFILES_LOCKED));
