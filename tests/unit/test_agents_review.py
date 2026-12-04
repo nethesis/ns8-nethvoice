@@ -17,6 +17,8 @@ def test_agent_install_failure_does_not_skip_core_updates(tmp_path):
     source = source.replace("include_once '/etc/freepbx_db.conf';", '')
     for name in ('Schema', 'RuntimeAccounts'):
         source = source.replace(f"'/var/www/html/freepbx/rest/lib/agents/{name}.php'", repr(str(empty)))
+    source = source.replace("'/var/www/html/freepbx/rest/lib/libParamUrls.php'",
+                            repr(str(ROOT / 'freepbx/var/www/html/freepbx/rest/lib/libParamUrls.php')))
     update = tmp_path / 'update.php'
     update.write_text(source)
     driver = tmp_path / 'driver.php'

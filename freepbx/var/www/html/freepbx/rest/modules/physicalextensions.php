@@ -23,6 +23,7 @@ use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
 include_once('lib/libExtensions.php');
+include_once('lib/libPhones.php');
 
 $app->get('/physicalextensions', function (Request $request, Response $response, $args) {
     $physicalextensions = FreePBX::create()->Core->getAllUsersByDeviceType('pjsip');
@@ -45,6 +46,9 @@ $app->post('/physicalextensions', function (Request $request, Response $response
     try {
         $params = $request->getParsedBody();
         $mac = str_replace('-',':',$params['mac']);
+        if (!nethvoiceRequestIsSuperadmin($request) && !empty($mac) && (!is_string($mac) || preg_match('/^[0-9A-Fa-f]{12}$/', str_replace(array(':', '.'), '', $mac)) !== 1)) {
+            return jsonResponse($response, array("status"=>"Invalid MAC address"), 400);
+        }
         $model = $params['model'];
         $web_user = $params['web_user'];
         $web_password = $params['web_password'];
@@ -57,37 +61,25 @@ $app->post('/physicalextensions', function (Request $request, Response $response
         }
 
         if (empty($params['mainextension'])) {
-            $vendor = getVendorFromMac($mac);
-            if (!empty($mac) && addPhone($mac, $vendor, $model)) {
+            if (phonesAddToInventory($mac, $model)) {
                 return $response->withStatus(200);
             } else {
                 return jsonResponse($response, array("status"=>"Error adding phone"), 500);
             }
         }
 
-        $extension = createExtension($params['mainextension'],$delete);
-        if ($extension === false ) {
-            return jsonResponse($response, array("status"=>"Error creating extension"), 500);
+        if (!nethvoiceRequestIsSuperadmin($request) && !isExtensionNumber($params['mainextension'])) {
+            return jsonResponse($response, array("status"=>"Invalid extension"), 400);
         }
-
-        if (!empty($mac) && !empty($model)) {
-            if ($model === 'GS Wave') {
-                if (useExtensionAsGSWaveApp($extension,$mac,$model) === false) {
-                    return jsonResponse($response, array("status"=>"Error associating app extension"), 500);
-                }
-            } else {
-                if (useExtensionAsPhysical($extension,$mac,$model,$line,$web_user,$web_password) === false) {
-                    return jsonResponse($response, array("status"=>"Error associating physical extension"), 500);
-                }
+        if (!nethvoiceRequestHasSection($request, 'phones')) {
+            $web_password = getDefaultPhoneWebPassword();
+            if ($web_password === '') {
+                return jsonResponse($response, array("status"=>"Default phone web password not available"), 500);
             }
-        } else {
-            if (!empty($mac) && getProvisioningEngine() === 'tancredi') {
-                if (useExtensionAsPhysical($extension,$mac,$model,$line) === false) {
-                    return jsonResponse($response, array("status"=>"Error associating physical extension without model"), 500);
-                }
-            } elseif (useExtensionAsCustomPhysical($extension,false,'physical',$web_user,$web_password) === false) {
-                return jsonResponse($response, array("status"=>"Error creating custom extension"), 500);
-            }
+        }
+        [$assigned, $extension] = phonesAssignToMainExtension($params['mainextension'],$mac,$model,$line,$web_user,$web_password,$delete);
+        if ($assigned === false) {
+            return jsonResponse($response, array("status"=>$extension), 500);
         }
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return jsonResponse($response, array('extension' => $extension), 200);
@@ -104,15 +96,8 @@ $app->delete('/physicalextensions/{id}', function (Request $request, Response $r
         $extension = $id;
         if (preg_match('/[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}/', $id) === 1) {
             // $id provided is a mac address, get extension from rest_devices_phone
-            $dbh = FreePBX::Database();
             $id = str_replace('-',':',$id);
-            $sql = 'SELECT `extension` FROM `rest_devices_phones` WHERE `mac` = ? LIMIT 1';
-            $stmt = $dbh->prepare($sql);
-            $stmt->execute(array($id));
-            $res = $stmt->fetchColumn();
-            $sql = 'DELETE FROM `rest_devices_phones` WHERE `mac` = ?';
-            $stmt = $dbh->prepare($sql);
-            $stmt->execute(array($id));
+            $res = phonesRemoveFromInventory($id);
             if ($res === false || $res === null) {
                 system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
                 return $response->withStatus(200);
@@ -120,7 +105,7 @@ $app->delete('/physicalextensions/{id}', function (Request $request, Response $r
                 $extension = $res;
             }
         }
-        if (deletePhysicalExtension($extension) && deleteExtension($extension)) {
+        if (phonesDeleteExtension($extension)) {
             system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
             return $response->withStatus(200);
         } else {
@@ -135,10 +120,7 @@ $app->delete('/physicalextensions/{id}', function (Request $request, Response $r
 $app->post('/physicalextensions/adminpw', function (Request $request, Response $response, $args) {
     $params = $request->getParsedBody();
     $adminpw = $params['password'];
-    $dbh = FreePBX::Database();
-    $sql = 'UPDATE rest_devices_phones SET web_user = "admin", web_password = ? WHERE type = "physical" AND mac IS NOT NULL';
-    $stmt = $dbh->prepare($sql);
-    $stmt->execute(array($adminpw));
+    phonesSetWebPassword($adminpw);
     system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
     return $response->withStatus(200);
 });
@@ -159,10 +141,7 @@ $app->patch('/physicalextensions/{mac}', function (Request $request, Response $r
         }
 
         $mac = str_replace('-',':',$mac);
-        $dbh = FreePBX::Database();
-        $sql = 'UPDATE `rest_devices_phones` SET `model` = ? WHERE `mac` = ?';
-        $stmt = $dbh->prepare($sql);
-        $stmt->execute(array($model, $mac));
+        phonesSetModel($mac, $model);
         return $response->withStatus(200);
     } catch (Exception $e) {
         error_log($e->getMessage());
@@ -174,6 +153,9 @@ $app->post('/mobileapp', function (Request $request, Response $response, $args) 
     try {
         $params = $request->getParsedBody();
         $mainextension = $params['mainextension'];
+        if (!nethvoiceRequestIsSuperadmin($request) && !isExtensionNumber($mainextension)) {
+            return jsonResponse($response, array("status"=>"Invalid extension"), 400);
+        }
         $fpbx = FreePBX::create();
 
         $extension = createExtension($mainextension,false);
@@ -210,6 +192,10 @@ $app->delete('/mobileapp/{extension}', function (Request $request, Response $res
     try {
         $route = $request->getAttribute('route');
         $extension = $route->getArgument('extension');
+        $mainextension = getMainExtension($extension);
+        if (!is_string($extension) || $mainextension === -1 || (string) getMobileAppExtension($mainextension) !== $extension) {
+            return jsonResponse($response, array('message' => 'Mobile app extension not found'), 404);
+        }
         if (deleteExtension($extension)) {
             system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
             return $response->withStatus(204);
@@ -229,6 +215,9 @@ $app->post('/extension/{mainextension}', function (Request $request, Response $r
         $mainextension = $route->getArgument('mainextension');
         $params = $request->getParsedBody();
         $displayname = $params['displayname'];
+        if (!nethvoiceRequestIsSuperadmin($request) && is_string($displayname) && preg_match('/[\x00-\x1F\x7F]/', $displayname) === 1) {
+            return $response->withStatus(400);
+        }
         //get extensions
         $extensions = [$mainextension];
         foreach (FreePBX::create()->Core->getAllUsers() as $ext) {

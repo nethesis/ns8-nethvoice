@@ -1,0 +1,51 @@
+<?php
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+return [
+    ['GET', '/db-connections', 'nethvoiceV2DbConnections', ['access' => 'integrations']],
+    ['GET', '/db-connections/types', 'nethvoiceV2DbConnectionTypes', ['access' => 'integrations']],
+    ['POST', '/db-connections', 'nethvoiceV2CreateDbConnection', ['access' => 'integrations']],
+    ['POST', '/db-connections/test', 'nethvoiceV2TestDbConnection', ['access' => 'integrations']],
+    ['PATCH', '/db-connections/{id}', 'nethvoiceV2UpdateDbConnection', ['access' => 'integrations']],
+    ['DELETE', '/db-connections/{id}', 'nethvoiceV2DeleteDbConnection', ['access' => 'integrations']],
+    ['GET', '/customer-cards', 'nethvoiceV2CustomerCards', ['access' => 'integrations']],
+    ['POST', '/customer-cards', 'nethvoiceV2CreateCustomerCard', ['access' => 'integrations']],
+    ['POST', '/customer-cards/preview', 'nethvoiceV2PreviewCustomerCard', ['access' => 'integrations']],
+    ['PATCH', '/customer-cards/{id}', 'nethvoiceV2UpdateCustomerCard', ['access' => 'integrations']],
+    ['DELETE', '/customer-cards/{id}', 'nethvoiceV2DeleteCustomerCard', ['access' => 'integrations']],
+    ['GET', '/customer-card-templates', 'nethvoiceV2CardTemplates', ['access' => 'integrations']],
+    ['POST', '/customer-card-templates', 'nethvoiceV2CreateCardTemplate', ['access' => 'superadmin']],
+    ['POST', '/customer-card-templates/preview', 'nethvoiceV2PreviewCardTemplate', ['access' => 'superadmin']],
+    ['PUT', '/customer-card-templates/{id}', 'nethvoiceV2UpdateCardTemplate', ['access' => 'superadmin']],
+    ['DELETE', '/customer-card-templates/{id}', 'nethvoiceV2DeleteCardTemplate', ['access' => 'superadmin']],
+    ['GET', '/parameterized-urls', 'nethvoiceV2ParameterizedUrls', ['access' => 'integrations']],
+    ['POST', '/parameterized-urls', 'nethvoiceV2CreateParameterizedUrl', ['access' => 'integrations']],
+    ['PUT', '/parameterized-urls/{id}', 'nethvoiceV2UpdateParameterizedUrl', ['access' => 'integrations']],
+    ['DELETE', '/parameterized-urls/{id}', 'nethvoiceV2DeleteParameterizedUrl', ['access' => 'integrations']],
+    ['GET', '/video-sources', 'nethvoiceV2VideoSources', ['access' => 'integrations']],
+    ['POST', '/video-sources', 'nethvoiceV2CreateVideoSource', ['access' => 'integrations']],
+    ['POST', '/video-sources/test', 'nethvoiceV2TestVideoSource', ['access' => 'integrations']],
+    ['POST', '/video-sources/reachability', 'nethvoiceV2VideoSourceReachability', ['access' => 'integrations']],
+    ['GET', '/video-sources/gateway', 'nethvoiceV2VideoGateway', ['access' => 'integrations']],
+    ['GET', '/video-sources/door-phones', 'nethvoiceV2DoorPhones', ['access' => 'integrations']],
+    ['POST', '/video-sources/door-phones/{mac}/credentials', 'nethvoiceV2DoorPhoneCredentials', ['access' => 'integrations']],
+    ['PUT', '/video-sources/{name}', 'nethvoiceV2UpdateVideoSource', ['access' => 'integrations']],
+    ['DELETE', '/video-sources/{name}', 'nethvoiceV2DeleteVideoSource', ['access' => 'integrations']],
+    ['GET', '/phonebook-sources', 'nethvoiceV2PhonebookSources', ['access' => 'integrations']],
+    ['POST', '/phonebook-sources', 'nethvoiceV2CreatePhonebookSource', ['access' => 'integrations']],
+    ['POST', '/phonebook-sources/test', 'nethvoiceV2TestPhonebookSource', ['access' => 'integrations']],
+    ['GET', '/phonebook-sources/sync/status', 'nethvoiceV2PhonebookSyncStatus', ['access' => 'integrations']],
+    ['PUT', '/phonebook-sources/{id}', 'nethvoiceV2UpdatePhonebookSource', ['access' => 'integrations']],
+    ['DELETE', '/phonebook-sources/{id}', 'nethvoiceV2DeletePhonebookSource', ['access' => 'integrations']],
+    ['POST', '/phonebook-sources/{id}/sync', 'nethvoiceV2SyncPhonebookSource', ['access' => 'integrations']],
+    ['GET', '/phonebook-fields', 'nethvoiceV2PhonebookFields', ['access' => 'integrations']],
+    ['POST', '/phonebook-uploads', 'nethvoiceV2UploadPhonebookFile', ['access' => 'integrations']],
+    ['DELETE', '/phonebook-uploads/{name}', 'nethvoiceV2DeletePhonebookUpload', ['access' => 'integrations']],
+    ['GET', '/phonebook-imports', 'nethvoiceV2PhonebookImports', ['access' => 'integrations']],
+    ['POST', '/phonebook-imports', 'nethvoiceV2ImportPhonebook', ['access' => 'integrations']],
+    ['GET', '/extensions', 'nethvoiceV2Extensions', ['access' => 'lookup']],
+];

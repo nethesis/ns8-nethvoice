@@ -1,0 +1,124 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the trunks section (api-v2/routes/trunks.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/trunks": {
+      "intent": "lookup",
+      "callers": [
+        "ui:trunks",
+        "ui:routes",
+        "ui:setup",
+        "ui:dashboard"
+      ],
+      "reason": "Trunk list read by the trunks, routes and setup screens; never returns trunk secrets or authentication details, to any caller.",
+      "domain_only": true
+    },
+    "POST /v2/trunks": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Creates a VoIP trunk with its secret; every field is validated for every caller before the PBX is touched.",
+      "domain_only": true
+    },
+    "PATCH /v2/trunks/{id}": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks"
+      ],
+      "reason": "Changes username, secret, number or codecs of a PJSIP trunk; an omitted password keeps the secret, trunks of the voice agents and of gateways are refused.",
+      "domain_only": true
+    },
+    "DELETE /v2/trunks/{id}": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks"
+      ],
+      "reason": "Deletes a VoIP trunk; trunks of the voice agents and of gateways are refused.",
+      "domain_only": true
+    },
+    "GET /v2/providers": {
+      "intent": "lookup",
+      "callers": [
+        "ui:trunks",
+        "ui:routes",
+        "ui:setup"
+      ],
+      "reason": "VoIP provider catalog used to label trunks on several screens.",
+      "domain_only": true
+    },
+    "GET /v2/codecs": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Codecs selectable for a VoIP trunk.",
+      "domain_only": true
+    },
+    "GET /v2/host-networks": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Networks of the host, suggested in the gateway form.",
+      "domain_only": true
+    },
+    "GET /v2/gateway-models": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Gateway models with their port counts.",
+      "domain_only": true
+    },
+    "GET /v2/gateways": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Configured gateways with their ports; no trunk or port secrets.",
+      "domain_only": true
+    },
+    "POST /v2/gateways": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup"
+      ],
+      "reason": "Creates a gateway and its trunks; a MAC address already configured is refused, so an existing gateway is never recreated.",
+      "domain_only": true
+    },
+    "PUT /v2/gateways/{id}": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks"
+      ],
+      "reason": "Changes a gateway in place, keeping its trunks and their state.",
+      "domain_only": true
+    },
+    "DELETE /v2/gateways/{id}": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks"
+      ],
+      "reason": "Deletes a gateway with its trunks and FXS extensions.",
+      "domain_only": true
+    },
+    "GET /v2/gateways/{id}/configuration": {
+      "intent": "trunks",
+      "callers": [
+        "ui:trunks"
+      ],
+      "reason": "Configuration file of a gateway, which holds the trunk and FXS secrets: needs the writable section.",
+      "write_access": true,
+      "domain_only": true
+    }
+  }
+}

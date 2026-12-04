@@ -1,0 +1,1260 @@
+{
+    "trunk created with provider codecs": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT trunkid FROM trunks"
+            ],
+            [
+                "execute",
+                "SELECT trunkid FROM trunks",
+                []
+            ],
+            [
+                "prepare",
+                "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    3,
+                    "pjsip",
+                    "Main-Line",
+                    "Main-Line",
+                    "0000000001",
+                    "off",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "acme",
+                    "off",
+                    "off"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES (?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?) ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES (?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?) ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)",
+                [
+                    3,
+                    "sip_server",
+                    "sip.example.org",
+                    0,
+                    3,
+                    "outbound_proxy",
+                    "sip:192.0.2.1:5060;lr",
+                    0,
+                    3,
+                    "extdisplay",
+                    "OUT_3",
+                    0,
+                    3,
+                    "sv_channelid",
+                    "Main-Line",
+                    0,
+                    3,
+                    "sv_trunk_name",
+                    "Main-Line",
+                    0,
+                    3,
+                    "trunk_name",
+                    "Main-Line",
+                    0,
+                    3,
+                    "username",
+                    "u100",
+                    0,
+                    3,
+                    "secret",
+                    "Trunk-Secret-1",
+                    0,
+                    3,
+                    "codecs",
+                    "ulaw,alaw,g729",
+                    0,
+                    3,
+                    "from_user",
+                    "0000000001",
+                    0,
+                    3,
+                    "contact_user",
+                    "u100-x",
+                    0
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "setConfig",
+                [
+                    "disable_topos_header",
+                    "1",
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "setConfig",
+                [
+                    "disable_srtp_header",
+                    0,
+                    3
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk created with forced codecs and the provider as name": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT trunkid FROM trunks"
+            ],
+            [
+                "execute",
+                "SELECT trunkid FROM trunks",
+                []
+            ],
+            [
+                "prepare",
+                "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    3,
+                    "pjsip",
+                    "acme",
+                    "acme",
+                    "0000000001",
+                    "off",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "acme",
+                    "off",
+                    "off"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES (?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?) ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES (?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?) ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)",
+                [
+                    3,
+                    "sip_server",
+                    "sip.example.org",
+                    0,
+                    3,
+                    "outbound_proxy",
+                    "sip:192.0.2.1:5060;lr",
+                    0,
+                    3,
+                    "extdisplay",
+                    "OUT_3",
+                    0,
+                    3,
+                    "sv_channelid",
+                    "acme",
+                    0,
+                    3,
+                    "sv_trunk_name",
+                    "acme",
+                    0,
+                    3,
+                    "trunk_name",
+                    "acme",
+                    0,
+                    3,
+                    "username",
+                    "u100",
+                    0,
+                    3,
+                    "secret",
+                    "Trunk-Secret-1",
+                    0,
+                    3,
+                    "codecs",
+                    "alaw,g722",
+                    0,
+                    3,
+                    "from_user",
+                    "0000000001",
+                    0,
+                    3,
+                    "contact_user",
+                    "u100-x",
+                    0
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "setConfig",
+                [
+                    "disable_topos_header",
+                    "1",
+                    3
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "setConfig",
+                [
+                    "disable_srtp_header",
+                    0,
+                    3
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk created without codecs and a provider proxy": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "prepare",
+                "SELECT trunkid FROM trunks"
+            ],
+            [
+                "execute",
+                "SELECT trunkid FROM trunks",
+                []
+            ],
+            [
+                "prepare",
+                "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `trunks` (`trunkid`,`tech`,`channelid`,`name`,`outcid`,`keepcid`,`maxchans`,`failscript`,`dialoutprefix`,`usercontext`,`provider`,`disabled`,`continue`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    1,
+                    "pjsip",
+                    "Main-Line",
+                    "Main-Line",
+                    "0000000001",
+                    "off",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "acme",
+                    "off",
+                    "off"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_defaults` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `keyword`,`data` FROM `rest_pjsip_trunks_specialopts` WHERE `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "prepare",
+                "INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES (?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?) ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)"
+            ],
+            [
+                "execute",
+                "INSERT INTO `pjsip` (`id`,`keyword`,`data`,`flags`) VALUES (?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?),(?,?,?,?) ON DUPLICATE KEY UPDATE `keyword`=VALUES(`keyword`), `data`=VALUES(`data`)",
+                [
+                    1,
+                    "outbound_proxy",
+                    "sip:proxy.example.org;lr",
+                    0,
+                    1,
+                    "contact_user",
+                    "u100",
+                    0,
+                    1,
+                    "extdisplay",
+                    "OUT_1",
+                    0,
+                    1,
+                    "from_user",
+                    "u100",
+                    0,
+                    1,
+                    "sv_channelid",
+                    "Main-Line",
+                    0,
+                    1,
+                    "sv_trunk_name",
+                    "Main-Line",
+                    0,
+                    1,
+                    "trunk_name",
+                    "Main-Line",
+                    0,
+                    1,
+                    "username",
+                    "u100",
+                    0,
+                    1,
+                    "secret",
+                    "Trunk-Secret-1",
+                    0
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_topos_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "setConfig",
+                [
+                    "disable_topos_header",
+                    0,
+                    1
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)"
+            ],
+            [
+                "execute",
+                "SELECT `value` FROM `rest_pjsip_trunks_custom_flags` WHERE `keyword` = 'disable_srtp_header' AND `provider_id` IN (SELECT `id` FROM `rest_pjsip_providers` WHERE `provider` = ?)",
+                [
+                    "acme"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "setConfig",
+                [
+                    "disable_srtp_header",
+                    0,
+                    1
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk without a parameter": {
+        "status": 400,
+        "content_type": "",
+        "body": "",
+        "effects": []
+    },
+    "trunk with codecs that are not a list": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"codecs must be an array\"}",
+        "effects": []
+    },
+    "trunk with a control character for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"Invalid control character\"}",
+        "effects": []
+    },
+    "trunk with a long name for a limited administrator": {
+        "status": 422,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Trunk name must be a string of at most 50 characters\"}",
+        "effects": []
+    },
+    "trunk changed": {
+        "status": 204,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\""
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\"",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` IN (?,?,?)"
+            ],
+            [
+                "execute",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` IN (?,?,?)",
+                [
+                    "u200",
+                    "5",
+                    "username",
+                    "contact_user",
+                    "from_user"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = ?",
+                [
+                    "Trunk-Secret-2",
+                    "5",
+                    "secret"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `trunks` SET `outcid` = ? WHERE `trunkid` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `trunks` SET `outcid` = ? WHERE `trunkid` = ?",
+                [
+                    "0000000003",
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `data` FROM `rest_pjsip_trunks_defaults` WHERE `keyword` = \"codecs\" AND `provider_id` IN ( SELECT `provider_id` FROM `rest_pjsip_trunks_defaults` WHERE `keyword` = \"sip_server\" AND `data` IN ( SELECT `data` FROM `pjsip` WHERE `keyword` = \"sip_server\" AND `id` = ?))"
+            ],
+            [
+                "execute",
+                "SELECT `data` FROM `rest_pjsip_trunks_defaults` WHERE `keyword` = \"codecs\" AND `provider_id` IN ( SELECT `provider_id` FROM `rest_pjsip_trunks_defaults` WHERE `keyword` = \"sip_server\" AND `data` IN ( SELECT `data` FROM `pjsip` WHERE `keyword` = \"sip_server\" AND `id` = ?))",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"codecs\""
+            ],
+            [
+                "execute",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"codecs\"",
+                [
+                    "ulaw,alaw,g729",
+                    "5"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk phone changed with an empty password": {
+        "status": 204,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\""
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\"",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` IN (?,?)"
+            ],
+            [
+                "execute",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` IN (?,?)",
+                [
+                    "0000000004",
+                    "5",
+                    "contact_user",
+                    "from_user"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `trunks` SET `outcid` = ? WHERE `trunkid` = ?"
+            ],
+            [
+                "execute",
+                "UPDATE `trunks` SET `outcid` = ? WHERE `trunkid` = ?",
+                [
+                    "0000000004",
+                    "5"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk codecs forced": {
+        "status": 204,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\""
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\"",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"codecs\""
+            ],
+            [
+                "execute",
+                "UPDATE `pjsip` SET `data` = ? WHERE `id` = ? AND `keyword` = \"codecs\"",
+                [
+                    "g729,alaw",
+                    "5"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk of the voice agents not changed": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"managed_by_agents\"}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "trunk of another technology not changed": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"Can't patch trunk 5\"}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\""
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\"",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "trunk codecs that are not strings": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"codecs must contain strings\"}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\""
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\"",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "trunk change with a control character for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"Invalid control character\"}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\""
+            ],
+            [
+                "execute",
+                "SELECT COUNT(*) AS n FROM `trunks` WHERE `trunkid` = ? AND `tech` = \"pjsip\"",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "trunk deleted": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "deleteTrunk",
+                [
+                    "5"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "delConfig",
+                [
+                    "disable_topos_header",
+                    "5"
+                ]
+            ],
+            [
+                "call",
+                "Nethcti3",
+                "delConfig",
+                [
+                    "disable_srtp_header",
+                    "5"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "trunk of the voice agents not deleted": {
+        "status": 409,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"error\":\"managed_by_agents\"}",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getTrunkByID",
+                [
+                    "5"
+                ]
+            ]
+        ]
+    },
+    "voip codecs": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"codec\":\"alaw\",\"enabled\":true},{\"codec\":\"ulaw\",\"enabled\":true},{\"codec\":\"g729\",\"enabled\":true}]",
+        "effects": []
+    },
+    "host networks": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"network\":\"192.0.2.0\",\"ip\":\"192.0.2.5\",\"netmask\":\"255.255.255.0\",\"gateway\":\"192.0.2.1\"}]",
+        "effects": []
+    },
+    "host networks unknown": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": []
+    },
+    "configured gateways": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":\"4\",\"model_id\":\"12\",\"name\":\"Patton-SN4112\",\"mac\":\"00:A0:BA:00:00:01\",\"ipv4\":\"\",\"ipv4_new\":\"192.0.2.50\",\"gateway\":\"192.0.2.1\",\"ipv4_green\":\"192.0.2.5\",\"netmask_green\":\"255.255.255.0\",\"proxy\":\"sip:192.0.2.1:5060;lr\",\"model\":\"12\",\"manufacturer\":\"Patton\",\"isConfigured\":true,\"trunks_fxo\":[{\"linked_trunk\":\"7\",\"number\":\"0000000002\"},{\"linked_trunk\":\"8\",\"number\":\"\"}],\"trunks_isdn\":[{\"name\":\"9\",\"type\":\"pmp\"}],\"isConnected\":false},{\"id\":\"6\",\"model_id\":\"20\",\"name\":\"Grandstream-HT802\",\"mac\":\"00:0B:82:00:00:02\",\"ipv4\":\"\",\"ipv4_new\":\"192.0.2.51\",\"gateway\":\"192.0.2.1\",\"ipv4_green\":\"192.0.2.5\",\"netmask_green\":\"255.255.255.0\",\"proxy\":\"\",\"model\":\"20\",\"manufacturer\":\"Grandstream\",\"isConfigured\":true,\"trunks_fxs\":[{\"linked_extension\":\"201\"}],\"isConnected\":false}]",
+        "effects": [
+            [
+                "sql",
+                "SELECT `gateway_config`.*, `gateway_config`.model_id AS model, `gateway_models`.manufacturer FROM `gateway_config` LEFT JOIN `gateway_models` ON `gateway_models`.id = `gateway_config`.model_id",
+                "getAll"
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_fxo`.trunk AS linked_trunk,`gateway_config_fxo`.number FROM `gateway_config` JOIN `gateway_config_fxo` ON `gateway_config_fxo`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_fxo`.trunk AS linked_trunk,`gateway_config_fxo`.number FROM `gateway_config` JOIN `gateway_config_fxo` ON `gateway_config_fxo`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:A0:BA:00:00:01"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_fxs`.extension AS linked_extension FROM `gateway_config` JOIN `gateway_config_fxs` ON `gateway_config_fxs`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_fxs`.extension AS linked_extension FROM `gateway_config` JOIN `gateway_config_fxs` ON `gateway_config_fxs`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:A0:BA:00:00:01"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_pri`.trunk AS linked_trunk FROM `gateway_config` JOIN `gateway_config_pri` ON `gateway_config_pri`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_pri`.trunk AS linked_trunk FROM `gateway_config` JOIN `gateway_config_pri` ON `gateway_config_pri`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:A0:BA:00:00:01"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_isdn`.trunk AS name,`gateway_config_isdn`.protocol AS type FROM `gateway_config` JOIN `gateway_config_isdn` ON `gateway_config_isdn`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_isdn`.trunk AS name,`gateway_config_isdn`.protocol AS type FROM `gateway_config` JOIN `gateway_config_isdn` ON `gateway_config_isdn`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:A0:BA:00:00:01"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_fxo`.trunk AS linked_trunk,`gateway_config_fxo`.number FROM `gateway_config` JOIN `gateway_config_fxo` ON `gateway_config_fxo`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_fxo`.trunk AS linked_trunk,`gateway_config_fxo`.number FROM `gateway_config` JOIN `gateway_config_fxo` ON `gateway_config_fxo`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:0B:82:00:00:02"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_fxs`.extension AS linked_extension FROM `gateway_config` JOIN `gateway_config_fxs` ON `gateway_config_fxs`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_fxs`.extension AS linked_extension FROM `gateway_config` JOIN `gateway_config_fxs` ON `gateway_config_fxs`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:0B:82:00:00:02"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_pri`.trunk AS linked_trunk FROM `gateway_config` JOIN `gateway_config_pri` ON `gateway_config_pri`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_pri`.trunk AS linked_trunk FROM `gateway_config` JOIN `gateway_config_pri` ON `gateway_config_pri`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:0B:82:00:00:02"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `gateway_config_isdn`.trunk AS name,`gateway_config_isdn`.protocol AS type FROM `gateway_config` JOIN `gateway_config_isdn` ON `gateway_config_isdn`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?"
+            ],
+            [
+                "execute",
+                "SELECT `gateway_config_isdn`.trunk AS name,`gateway_config_isdn`.protocol AS type FROM `gateway_config` JOIN `gateway_config_isdn` ON `gateway_config_isdn`.config_id = `gateway_config`.id WHERE `gateway_config`.mac = ?",
+                [
+                    "00:0B:82:00:00:02"
+                ]
+            ]
+        ]
+    },
+    "no configured gateways": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": [
+            [
+                "sql",
+                "SELECT `gateway_config`.*, `gateway_config`.model_id AS model, `gateway_models`.manufacturer FROM `gateway_config` LEFT JOIN `gateway_models` ON `gateway_models`.id = `gateway_config`.model_id",
+                "getAll"
+            ]
+        ]
+    },
+    "gateway models": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"Patton\":[{\"id\":\"12\",\"model\":\"SN4112\",\"manufacturer\":\"Patton\",\"tech\":\"fxo\",\"n_pri_trunks\":\"0\",\"n_isdn_trunks\":\"1\",\"n_fxo_trunks\":\"2\",\"n_fxs_ext\":\"0\",\"description\":\"SN4112 2 FXO\",\"proxy\":\"sip:192.0.2.1:5060;lr\",\"ipv4_green\":\"pbx.example.org\"}],\"Grandstream\":[{\"id\":\"20\",\"model\":\"HT802\",\"manufacturer\":\"Grandstream\",\"tech\":\"fxs\",\"n_pri_trunks\":\"0\",\"n_isdn_trunks\":\"0\",\"n_fxo_trunks\":\"0\",\"n_fxs_ext\":\"2\",\"description\":\"\",\"proxy\":\"sip:192.0.2.1:5060;lr\",\"ipv4_green\":\"pbx.example.org\"},{\"id\":\"21\",\"model\":\"HT814\",\"manufacturer\":\"Grandstream\",\"tech\":\"fxs\",\"n_pri_trunks\":\"0\",\"n_isdn_trunks\":\"0\",\"n_fxo_trunks\":\"0\",\"n_fxs_ext\":\"4\",\"description\":\"HT814\",\"proxy\":\"sip:192.0.2.1:5060;lr\",\"ipv4_green\":\"pbx.example.org\"}]}",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM gateway_models",
+                "getAll"
+            ]
+        ]
+    },
+    "gateway deleted": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":true}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?",
+                [
+                    "4"
+                ]
+            ],
+            [
+                "system",
+                "php /var/www/html/freepbx/rest/lib/tftpDeleteConfig.php 'Patton-SN4112' '00:A0:BA:00:00:01'"
+            ],
+            [
+                "prepare",
+                "SELECT `trunk` FROM `gateway_config_fxo` WHERE `config_id` = ? UNION SELECT `physical_extension` FROM `gateway_config_fxs` WHERE `config_id` = ? UNION SELECT `trunk` FROM `gateway_config_isdn` WHERE `config_id` = ? UNION SELECT `trunk` FROM `gateway_config_pri` WHERE `config_id` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `trunk` FROM `gateway_config_fxo` WHERE `config_id` = ? UNION SELECT `physical_extension` FROM `gateway_config_fxs` WHERE `config_id` = ? UNION SELECT `trunk` FROM `gateway_config_isdn` WHERE `config_id` = ? UNION SELECT `trunk` FROM `gateway_config_pri` WHERE `config_id` = ?",
+                [
+                    "4",
+                    "4",
+                    "4",
+                    "4"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "deleteTrunk",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "deleteTrunkDialRulesByID",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "deleteTrunkRouteById",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delUser",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDevice",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "/device"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "7"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "deleteTrunk",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "deleteTrunkDialRulesByID",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "deleteTrunkRouteById",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "prepare",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `username` FROM `userman_users` WHERE `default_extension` = ?",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delUser",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDevice",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "call",
+                "astman",
+                "database_get",
+                [
+                    "AMPUSER",
+                    "/device"
+                ]
+            ],
+            [
+                "prepare",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE extension = ?",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL"
+            ],
+            [
+                "execute",
+                "DELETE FROM `rest_devices_phones` WHERE user_id IS NULL AND mac IS NULL",
+                []
+            ],
+            [
+                "prepare",
+                "DELETE FROM `pin` WHERE extension = ?"
+            ],
+            [
+                "execute",
+                "DELETE FROM `pin` WHERE extension = ?",
+                [
+                    "8"
+                ]
+            ],
+            [
+                "prepare",
+                "DELETE IGNORE FROM `gateway_config` WHERE `id` = ?"
+            ],
+            [
+                "execute",
+                "DELETE IGNORE FROM `gateway_config` WHERE `id` = ?",
+                [
+                    "4"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "gateway to delete not found": {
+        "status": 404,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Gateway configuration not found\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?",
+                [
+                    "4"
+                ]
+            ]
+        ]
+    },
+    "gateway files not deleted": {
+        "status": 500,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Unable to delete gateway provisioning files\"}",
+        "effects": [
+            [
+                "prepare",
+                "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?"
+            ],
+            [
+                "execute",
+                "SELECT `name`,`mac` FROM `gateway_config` WHERE `id` = ?",
+                [
+                    "4"
+                ]
+            ],
+            [
+                "system",
+                "php /var/www/html/freepbx/rest/lib/tftpDeleteConfig.php 'Patton-SN4112' '00:A0:BA:00:00:01'"
+            ]
+        ]
+    }
+}

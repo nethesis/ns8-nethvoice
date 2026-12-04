@@ -41,7 +41,47 @@
           />
         </cv-column>
       </cv-row>
-      <cv-row v-if="!rebranding_active && !loading.getRebranding">
+      <cv-row
+        v-if="
+          rebranding_check_failed && rebranding_cached && !loading.getRebranding
+        "
+      >
+        <cv-column>
+          <NsInlineNotification
+            kind="warning"
+            :title="$t('rebranding.rebranding_check_failed')"
+            :description="
+              $t('rebranding.rebranding_cached_description', {
+                date: formatCheckedAt(rebranding_checked_at),
+              })
+            "
+            :showCloseButton="false"
+          />
+        </cv-column>
+      </cv-row>
+      <cv-row
+        v-if="
+          rebranding_check_failed &&
+          !rebranding_cached &&
+          !loading.getRebranding
+        "
+      >
+        <cv-column>
+          <NsInlineNotification
+            kind="error"
+            :title="$t('rebranding.rebranding_check_failed')"
+            :description="$t('rebranding.rebranding_check_failed_description')"
+            :showCloseButton="false"
+          />
+        </cv-column>
+      </cv-row>
+      <cv-row
+        v-if="
+          !rebranding_active &&
+          !rebranding_check_failed &&
+          !loading.getRebranding
+        "
+      >
         <cv-column>
           <NsInlineNotification
             kind="info"
@@ -51,6 +91,20 @@
             "
             :actionLabel="$t('rebranding.contact_sales')"
             @action="openMailtoLink"
+          />
+        </cv-column>
+      </cv-row>
+      <cv-row v-if="canRemoveBranding">
+        <cv-column>
+          <NsInlineNotification
+            kind="warning"
+            :title="$t('rebranding.custom_branding_still_applied')"
+            :description="
+              $t('rebranding.custom_branding_still_applied_description')
+            "
+            :actionLabel="$t('rebranding.remove_branding')"
+            @action="showRemoveBrandingModal"
+            :showCloseButton="false"
           />
         </cv-column>
       </cv-row>
@@ -248,23 +302,6 @@
                             $t('rebranding.public_url_image_helper')
                           "
                         />
-                        <NsToggle
-                          :label="$t('rebranding.login_illustration')"
-                          value="loginIllustration"
-                          :form-item="true"
-                          v-model="rebranding_login_people"
-                          :disabled="loading.setRebranding"
-                        >
-                          <template slot="tooltip">
-                            {{ $t("rebranding.login_illustration_tooltip") }}
-                          </template>
-                          <template slot="text-left">{{
-                            $t("common.disabled")
-                          }}</template>
-                          <template slot="text-right">{{
-                            $t("common.enabled")
-                          }}</template>
-                        </NsToggle>
                         <div class="rebranding-save-actions">
                           <NsButton
                             kind="ghost"
@@ -386,16 +423,6 @@
                                     </div>
                                   </div>
                                 </div>
-                                <div
-                                  class="login-svg"
-                                  v-if="rebranding_login_people"
-                                >
-                                  <img
-                                    src="../assets/action_voice-cti.svg"
-                                    alt="Login illustration"
-                                    class="svg-image"
-                                  />
-                                </div>
                               </div>
                             </div>
                           </div>
@@ -432,6 +459,29 @@
                           "
                           :helper-text="
                             $t('rebranding.public_url_image_helper')
+                          "
+                        />
+                        <NsTextInput
+                          :label="
+                            $t(
+                              'rebranding.rebranding_wizard_logo_light_url_label'
+                            ) +
+                            ' (' +
+                            $t('common.optional') +
+                            ')'
+                          "
+                          v-model="rebranding_wizard_logo_light_url"
+                          :placeholder="
+                            $t('common.eg_value', {
+                              value: 'https://mydomain.com/path/to/image.svg',
+                            })
+                          "
+                          :disabled="loading.setRebranding"
+                          :invalid-message="
+                            error.rebranding_wizard_logo_light_url
+                          "
+                          :helper-text="
+                            $t('rebranding.wizard_logo_light_url_helper')
                           "
                         />
                         <NsTextInput
@@ -744,8 +794,11 @@
                               </span>
                             </div>
                           </div>
-                          <div class="reports-login-shell">
-                            <div class="reports-login-panel">
+                          <div
+                            class="reports-login-shell"
+                            :style="reportsBackgroundStyle"
+                          >
+                            <div class="reports-login-card">
                               <div class="reports-login-brand">
                                 <img
                                   :src="reportsLogoUrl"
@@ -770,10 +823,6 @@
                                 </div>
                               </div>
                             </div>
-                            <div
-                              class="reports-login-side"
-                              :style="reportsBackgroundStyle"
-                            ></div>
                           </div>
                         </div>
                       </div>
@@ -985,6 +1034,33 @@
         </cv-column>
       </cv-row>
     </template>
+    <NsModal
+      size="default"
+      kind="danger"
+      :visible="isRemoveBrandingModalShown"
+      :isLoading="loading.removeBranding"
+      :primary-button-disabled="loading.removeBranding"
+      @modal-hidden="hideRemoveBrandingModal"
+      @primary-click="removeBranding"
+    >
+      <template slot="title">{{ $t("rebranding.remove_branding") }}</template>
+      <template slot="content">
+        <p>{{ $t("rebranding.remove_branding_warning") }}</p>
+        <NsInlineNotification
+          v-if="error.removeBranding"
+          kind="error"
+          :title="$t('action.set-rebranding')"
+          :description="error.removeBranding"
+          :showCloseButton="false"
+        />
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{
+        $t("rebranding.remove_branding")
+      }}</template>
+    </NsModal>
   </cv-grid>
 </template>
 
@@ -997,6 +1073,7 @@ import {
   TaskService,
   IconService,
   PageTitleService,
+  DateTimeService,
 } from "@nethserver/ns8-ui-lib";
 import ResumeConfigNotification from "@/components/first-configuration/ResumeConfigNotification.vue";
 import Sun20 from "@carbon/icons-vue/es/sun/20";
@@ -1019,6 +1096,7 @@ export default {
     UtilService,
     QueryParamService,
     PageTitleService,
+    DateTimeService,
   ],
   pageTitle() {
     return this.$t("rebranding.title") + " - " + this.appName;
@@ -1032,6 +1110,9 @@ export default {
       Reset20,
       Save20,
       rebranding_active: false,
+      rebranding_cached: false,
+      rebranding_check_failed: false,
+      rebranding_checked_at: "",
       rebranding_brand_name: "",
       rebranding_navbar_logo_url: "",
       rebranding_navbar_logo_dark_url: "",
@@ -1039,7 +1120,6 @@ export default {
       rebranding_favicon_url: "",
       rebranding_login_logo_url: "",
       rebranding_login_logo_dark_url: "",
-      rebranding_login_people: false,
       rebranding_reports_brand_name: "",
       rebranding_reports_login_background_url: "",
       rebranding_reports_favicon_url: "",
@@ -1048,6 +1128,7 @@ export default {
       rebranding_wizard_login_background_url: "",
       rebranding_wizard_favicon_url: "",
       rebranding_wizard_login_logo_url: "",
+      rebranding_wizard_logo_light_url: "",
       rebranding_freepbx_admin_logo_url: "",
       rebranding_freepbx_admin_favicon_url: "",
       rebranding_nethlink_company_name: "",
@@ -1056,18 +1137,22 @@ export default {
       lastSubmittedRebrandingPayloads: {
         setBrandName: null,
         setRebranding: null,
+        removeBranding: null,
       },
+      isRemoveBrandingModalShown: false,
       savedRebrandingConfig: {},
       isDarkMode: false,
       loading: {
         getRebranding: false,
         setBrandName: false,
         setRebranding: false,
+        removeBranding: false,
       },
       error: {
         getRebranding: "",
         setBrandName: "",
         setRebranding: "",
+        removeBranding: "",
       },
     };
   },
@@ -1146,7 +1231,7 @@ export default {
       }
 
       return {
-        backgroundImage: `url(${require("../assets/reports_login_background.png")})`,
+        backgroundImage: `url(${require("../assets/reports_login_background_dark.svg")})`,
         backgroundSize: "cover",
         backgroundPosition: "center",
       };
@@ -1209,6 +1294,27 @@ export default {
     },
     nethlinkDockIconUrl() {
       return require("../assets/nethlink_dock_icon.svg");
+    },
+    isStockBranding() {
+      const stock = this.getPayloadDefaults();
+
+      return Object.keys(stock).every((key) => {
+        const saved = this.savedRebrandingConfig[key];
+        if (typeof stock[key] === "boolean") {
+          return (saved ?? stock[key]) === stock[key];
+        }
+        const value = typeof saved === "string" ? saved.trim() : "";
+        return value === "" || value === stock[key];
+      });
+    },
+    canRemoveBranding() {
+      return (
+        !this.rebranding_active &&
+        !this.rebranding_check_failed &&
+        !this.loading.getRebranding &&
+        !this.error.getRebranding &&
+        !this.isStockBranding
+      );
     },
   },
   beforeRouteEnter(to, from, next) {
@@ -1285,6 +1391,9 @@ export default {
     getRebrandingCompleted(taskContext, taskAction) {
       const config = taskAction.output;
       this.rebranding_active = config.rebranding_active;
+      this.rebranding_cached = !!config.rebranding_cached;
+      this.rebranding_check_failed = !!config.rebranding_check_failed;
+      this.rebranding_checked_at = config.rebranding_checked_at || "";
       const sharedBrandName =
         this.normalizeBrandName(config.rebranding_brand_name) ||
         this.normalizeBrandName(config.rebranding_wizard_brand_name) ||
@@ -1299,7 +1408,6 @@ export default {
       this.rebranding_login_logo_url = config.rebranding_login_logo_url;
       this.rebranding_login_logo_dark_url =
         config.rebranding_login_logo_dark_url;
-      this.rebranding_login_people = config.rebranding_login_people !== "hide";
       this.rebranding_reports_brand_name = sharedBrandName;
       this.rebranding_reports_login_background_url =
         config.rebranding_reports_login_background_url;
@@ -1313,6 +1421,8 @@ export default {
       this.rebranding_wizard_favicon_url = config.rebranding_wizard_favicon_url;
       this.rebranding_wizard_login_logo_url =
         config.rebranding_wizard_login_logo_url;
+      this.rebranding_wizard_logo_light_url =
+        config.rebranding_wizard_logo_light_url || "";
       this.rebranding_freepbx_admin_logo_url =
         config.rebranding_freepbx_admin_logo_url;
       this.rebranding_freepbx_admin_favicon_url =
@@ -1323,7 +1433,6 @@ export default {
         config.rebranding_nethlink_company_url;
       this.rebranding_mobile_app = !!config.rebranding_mobile_app;
       this.savedRebrandingConfig = this.getPayloadDefaults({
-        rebranding_login_people: config.rebranding_login_people,
         rebranding_brand_name: sharedBrandName,
         rebranding_navbar_logo_url: config.rebranding_navbar_logo_url,
         rebranding_navbar_logo_dark_url: config.rebranding_navbar_logo_dark_url,
@@ -1340,6 +1449,8 @@ export default {
         rebranding_wizard_brand_name: sharedBrandName,
         rebranding_wizard_login_logo_url:
           config.rebranding_wizard_login_logo_url,
+        rebranding_wizard_logo_light_url:
+          config.rebranding_wizard_logo_light_url || "",
         rebranding_wizard_favicon_url: config.rebranding_wizard_favicon_url,
         rebranding_wizard_login_background_url:
           config.rebranding_wizard_login_background_url,
@@ -1380,7 +1491,6 @@ export default {
     },
     getPayloadDefaults(overrides = {}) {
       return {
-        rebranding_login_people: "show",
         rebranding_brand_name: "",
         rebranding_navbar_logo_url: "",
         rebranding_navbar_logo_dark_url: "",
@@ -1394,6 +1504,7 @@ export default {
         rebranding_reports_login_background_url: "",
         rebranding_wizard_brand_name: "",
         rebranding_wizard_login_logo_url: "",
+        rebranding_wizard_logo_light_url: "",
         rebranding_wizard_favicon_url: "",
         rebranding_wizard_login_background_url: "",
         rebranding_freepbx_admin_logo_url: "",
@@ -1433,7 +1544,6 @@ export default {
           this.rebranding_navbar_logo_dark_url = "";
           this.rebranding_favicon_url = "";
           this.rebranding_login_background_url = "";
-          this.rebranding_login_people = false;
           this.clearTabErrors([
             "rebranding_login_logo_url",
             "rebranding_login_logo_dark_url",
@@ -1445,12 +1555,14 @@ export default {
           break;
         case "wizard":
           this.rebranding_wizard_login_logo_url = "";
+          this.rebranding_wizard_logo_light_url = "";
           this.rebranding_wizard_favicon_url = "";
           this.rebranding_wizard_login_background_url = "";
           this.rebranding_freepbx_admin_logo_url = "";
           this.rebranding_freepbx_admin_favicon_url = "";
           this.clearTabErrors([
             "rebranding_wizard_login_logo_url",
+            "rebranding_wizard_logo_light_url",
             "rebranding_wizard_favicon_url",
             "rebranding_wizard_login_background_url",
             "rebranding_freepbx_admin_logo_url",
@@ -1555,9 +1667,6 @@ export default {
       await this.submitRebranding(
         {
           ...snapshot,
-          rebranding_login_people: this.rebranding_login_people
-            ? "show"
-            : "hide",
           rebranding_navbar_logo_url: this.rebranding_navbar_logo_url,
           rebranding_navbar_logo_dark_url: this.rebranding_navbar_logo_dark_url,
           rebranding_login_logo_url: this.rebranding_login_logo_url,
@@ -1571,6 +1680,8 @@ export default {
             this.rebranding_reports_login_background_url,
           rebranding_wizard_login_logo_url:
             this.rebranding_wizard_login_logo_url,
+          rebranding_wizard_logo_light_url:
+            this.rebranding_wizard_logo_light_url,
           rebranding_wizard_favicon_url: this.rebranding_wizard_favicon_url,
           rebranding_wizard_login_background_url:
             this.rebranding_wizard_login_background_url,
@@ -1604,8 +1715,22 @@ export default {
       for (const validationError of validationErrors) {
         const param = validationError.parameter;
 
+        if (param === "rebranding_active") {
+          this.error[submissionKey] = this.$t(
+            "rebranding." + validationError.error
+          );
+          continue;
+        }
+
         // set i18n error message
-        this.error[param] = this.$t("settings." + validationError.error);
+        const errorKey = "settings." + validationError.error;
+        if (this.$te(errorKey)) {
+          this.error[param] = this.$t(errorKey);
+        } else if (param.endsWith("_url")) {
+          this.error[param] = this.$t("rebranding.invalid_image_url");
+        } else {
+          this.error[param] = this.$t("rebranding.invalid_name");
+        }
       }
     },
     setRebrandingCompleted(submissionKey = "setRebranding") {
@@ -1614,6 +1739,25 @@ export default {
           this.savedRebrandingConfig
       );
       this.loading[submissionKey] = false;
+
+      if (submissionKey === "removeBranding") {
+        this.isRemoveBrandingModalShown = false;
+        this.getRebranding();
+      }
+    },
+    showRemoveBrandingModal() {
+      this.error.removeBranding = "";
+      this.isRemoveBrandingModalShown = true;
+    },
+    hideRemoveBrandingModal() {
+      this.isRemoveBrandingModalShown = false;
+    },
+    removeBranding() {
+      this.submitRebranding(this.getPayloadDefaults(), "removeBranding");
+    },
+    formatCheckedAt(checkedAt) {
+      const date = new Date(checkedAt);
+      return isNaN(date) ? checkedAt : this.formatDate(date, "Pp");
     },
     openMailtoLink() {
       const encodedSubject = encodeURIComponent(
@@ -1832,7 +1976,7 @@ export default {
 
 .login-container {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   height: 100%;
   padding: 1.5rem 2rem;
@@ -1851,17 +1995,6 @@ export default {
   border-radius: 4px;
   width: 100%;
   max-width: 220px;
-}
-
-.login-svg {
-  width: 40%;
-  min-width: 160px;
-}
-
-.svg-image {
-  width: 100%;
-  height: auto;
-  margin-left: 0;
 }
 
 .login-logo {
@@ -2004,23 +2137,32 @@ export default {
 }
 
 .reports-login-preview {
-  background: #111827;
+  background: #1f2937;
 }
 
 .reports-login-shell {
   display: flex;
   flex: 1;
   min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  background-color: #1f2937;
+  box-sizing: border-box;
 }
 
-.reports-login-panel {
-  width: 320px;
-  padding: 1.75rem;
+.reports-login-card {
+  width: 100%;
+  max-width: 300px;
+  padding: 2rem 1.5rem;
+  border-radius: 12px;
   background: #111827;
   color: #f9fafb;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -4px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: 1.25rem;
   box-sizing: border-box;
 }
 
@@ -2032,47 +2174,46 @@ export default {
 }
 
 .reports-login-logo {
-  max-width: 220px;
-  max-height: 48px;
+  max-width: 100%;
+  height: 28px;
+  object-fit: contain;
 }
 
 .reports-login-subtitle {
   color: #10b981;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
   text-align: center;
 }
 
 .reports-login-form {
-  margin-top: 2rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
 .reports-login-label {
   text-align: left;
   font-size: 0.875rem;
+  font-weight: 500;
+  color: #e5e7eb;
 }
 
 .reports-login-input {
-  height: 2.5rem;
-  border-radius: 4px;
+  height: 2.25rem;
+  border-radius: 6px;
   background: #030712;
-  border: 1px solid #374151;
+  box-shadow: inset 0 0 0 1px #6b7280;
 }
 
 .reports-login-button {
   margin-top: 1rem;
-  border-radius: 4px;
-  background: #059669;
-  color: #fff;
+  border-radius: 6px;
+  background: #10b981;
+  color: #030712;
   text-align: center;
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-}
-
-.reports-login-side {
-  flex: 1;
-  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  font-weight: 500;
 }
 
 .wizard-login-preview {
@@ -2372,20 +2513,11 @@ export default {
   }
 
   .reports-login-shell {
-    flex-direction: column;
     min-height: 360px;
   }
 
   .rebranding-shared-save-content {
     align-items: flex-start;
-  }
-
-  .reports-login-panel {
-    width: 100%;
-  }
-
-  .reports-login-side {
-    min-height: 180px;
   }
 
   .wizard-login-shell {

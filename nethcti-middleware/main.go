@@ -8,6 +8,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -159,6 +160,9 @@ func createRouter() *gin.Engine {
 	router.DELETE("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminRemovePersistentToken)
 	router.GET("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminGet2FAStatus)
 	router.DELETE("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminDisable2FA)
+	router.POST("/admin/2fa/:username/qr-code", middleware.RequireSuperAdmin(), methods.AdminQRCode2FA)
+	router.POST("/admin/2fa/:username/verify-otp", middleware.RequireSuperAdmin(), middleware.BodyLimit(32<<10), methods.AdminVerifyOTP)
+	router.POST("/admin/2fa/:username/recovery-codes", middleware.RequireSuperAdmin(), methods.AdminGet2FARecoveryCodes)
 
 	// Define api group
 	api := router.Group("")
@@ -294,6 +298,12 @@ func createRouter() *gin.Engine {
 		} else if isFreePBXAdmin && isFreePBXAPI {
 			// Handle FreePBX API call - add authorization_user header and forward directly
 			c.Request.Header.Set("Authorization-User", "admin")
+			methods.ProxyV1Request(c, path, false)
+		} else if isFreePBXAPI && methods.IsDomainAdminFreePBXRequest(c) {
+			if status := methods.AuthorizeDomainAdminFreePBXRequest(c, path); status != http.StatusOK {
+				c.JSON(status, gin.H{"code": status, "message": http.StatusText(status)})
+				return
+			}
 			methods.ProxyV1Request(c, path, false)
 		} else {
 			// Apply JWT middleware for regular APIs

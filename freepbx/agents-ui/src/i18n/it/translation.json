@@ -536,7 +536,7 @@
     "projectPlaceholder": "es. proj_A1b2C3d4",
     "projectHelp": "Nella piattaforma OpenAI, in Settings > Project > General.",
     "projectSipHelp": "Necessario per i modelli vocali SIP e per il webhook. Nella piattaforma OpenAI, in Settings > Project > General.",
-    "numberPlaceholder": "es. +390721405516",
+    "numberPlaceholder": "es. +390000000000",
     "numberHelp": "In formato internazionale, senza spazi.",
     "testFailed": "Credenziale non verificata",
     "webhookCheck": {

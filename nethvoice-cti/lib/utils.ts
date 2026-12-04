@@ -5,6 +5,7 @@ import { PropsWithChildren } from 'react'
 import axios from 'axios'
 import { store } from '../store'
 import { eventDispatch } from './hooks/eventDispatch'
+import { getFaviconUrl } from './loginAppearance'
 
 export interface ClearProps {
   key: string
@@ -309,21 +310,7 @@ export function getConfiguredFaviconUrl() {
   }
 
   // @ts-ignore
-  return window.CONFIG.FAVICON_URL || '/favicon.ico'
-}
-
-export function getConfiguredNavbarLogoUrl(preferDarkTheme: boolean = false) {
-  if (typeof window === 'undefined') {
-    return preferDarkTheme ? '/navbar_logo_dark.svg' : '/navbar_logo.svg'
-  }
-
-  // @ts-ignore
-  const { NAVBAR_LOGO_URL, NAVBAR_LOGO_DARK_URL } = window.CONFIG
-  const lightLogoUrl = NAVBAR_LOGO_URL || '/navbar_logo.svg'
-  // a custom logo without a dark variant is used in both themes
-  const darkLogoUrl = NAVBAR_LOGO_DARK_URL || NAVBAR_LOGO_URL || '/navbar_logo_dark.svg'
-
-  return preferDarkTheme ? darkLogoUrl : lightLogoUrl
+  return getFaviconUrl(window.CONFIG)
 }
 
 export function convertToCSV(objArray: any) {
@@ -500,14 +487,6 @@ export function getNethvoiceUrl() {
   }
   // @ts-ignore
   return `${window.CONFIG.API_SCHEME + window.CONFIG.VOICE_ENDPOINT}`
-}
-
-export function getPeopleImageVisibilityValue() {
-  if (typeof window === 'undefined') {
-    return ''
-  }
-  // @ts-ignore
-  return `${window.CONFIG.LOGIN_PEOPLE}`
 }
 
 

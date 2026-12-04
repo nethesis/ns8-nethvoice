@@ -1,0 +1,126 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the account section (api-v2/routes/account.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "GET /v2/me/password": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: whether the signed-in administrator can change their password here, or the user domain is managed elsewhere.",
+      "domain_only": true
+    },
+    "PUT /v2/me/password": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: the signed-in administrator changes their own password in the user domain after typing the current one; failures share the sign-in limits.",
+      "domain_only": true
+    },
+    "GET /v2/me/avatar": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:shell",
+        "ui:account"
+      ],
+      "reason": "Self-service: returns only the profile picture of the signed-in administrator, base64 in the envelope.",
+      "domain_only": true
+    },
+    "PUT /v2/me/avatar": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: the signed-in administrator replaces only their own profile picture, a small PNG, JPEG or WebP image.",
+      "domain_only": true
+    },
+    "DELETE /v2/me/avatar": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: the signed-in administrator removes only their own profile picture.",
+      "domain_only": true
+    },
+    "GET /v2/me/two-factor": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: whether two-factor authentication is enabled for the signed-in administrator.",
+      "domain_only": true
+    },
+    "POST /v2/me/two-factor/setup": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: returns the authenticator secret of the signed-in administrator while two-factor authentication is not enabled yet.",
+      "domain_only": true
+    },
+    "PUT /v2/me/two-factor": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: enables two-factor authentication of the signed-in administrator with a valid code and returns the recovery codes once.",
+      "domain_only": true
+    },
+    "DELETE /v2/me/two-factor": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: disables two-factor authentication of the signed-in administrator with their password and a valid code.",
+      "domain_only": true
+    },
+    "GET /v2/me/api-keys": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: an administrator lists only their own API keys, never the secrets; a key cannot manage keys.",
+      "domain_only": true
+    },
+    "POST /v2/me/api-keys": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: an administrator creates a key for their own account after typing their password again; the token is returned once.",
+      "domain_only": true
+    },
+    "PATCH /v2/me/api-keys/{id}": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: an administrator revokes only their own keys.",
+      "domain_only": true
+    },
+    "DELETE /v2/me/api-keys/{id}": {
+      "intent": "lookup",
+      "session_only": true,
+      "callers": [
+        "ui:account"
+      ],
+      "reason": "Self-service: an administrator removes only their own revoked or expired keys; the audit trail of the key stays.",
+      "domain_only": true
+    }
+  }
+}

@@ -13,6 +13,7 @@ final class FreePBX {
 FreePBX::$db = new PDO(getenv('M0_TEST_DSN'), 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 FreePBX::$db->exec('CREATE TABLE IF NOT EXISTS asterisk.ampusers (username VARCHAR(64), password_sha1 VARCHAR(40), sections VARCHAR(64))');
 FreePBX::$db->exec("INSERT INTO asterisk.ampusers VALUES ('admin', SHA1('synthetic-password'), '*'), ('operator', SHA1('synthetic-password'), '')");
+FreePBX::$db->exec('CREATE TABLE IF NOT EXISTS asterisk.rest_domain_admins (username VARCHAR(190) PRIMARY KEY, domain VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL, synced_at DATETIME NULL, key_issued_at DATETIME NULL)');
 $factory = new Slim\Psr7\Factory\ResponseFactory();
 $middleware = new AuthMiddleware('synthetic-config', $factory);
 $handler = new class($factory) implements RequestHandlerInterface {
