@@ -25,15 +25,19 @@ db() { mariadb "${mysql_args[@]}" "$@"; }
 # Codec list of softphone devices (web client, NethLink, mobile app), same
 # default as NETHVOICE_CODECS_SOFTPHONE in
 # freepbx/var/www/html/freepbx/rest/lib/libExtensions.php.
-# NETHVOICE_SOFTPHONE_CODECS replaces it when it matches the pattern of
-# imageroot/actions/set-softphone-codecs/validate-input.json: codecs every
-# softphone supports, at least one of them audio. Device creation reads the
-# resulting list from admin.softphone_codecs.
+# NETHVOICE_SOFTPHONE_CODECS replaces it when it matches the pattern and the
+# maxLength of imageroot/actions/set-softphone-codecs/validate-input.json:
+# codecs every softphone supports, at least one of them audio, and a list that
+# fits admin.value (VARCHAR(80)). Device creation reads the resulting list
+# from admin.softphone_codecs.
 apply_softphone_codecs() {
     local codecs='opus,g722,ulaw,alaw,h264,vp8'
     local pattern='^((h264|vp8),)*(opus|g722|ulaw|alaw)(,(opus|g722|ulaw|alaw|h264|vp8))*$'
+    local max_length=64
     if [[ -n "${NETHVOICE_SOFTPHONE_CODECS:-}" ]]; then
-        if [[ "$NETHVOICE_SOFTPHONE_CODECS" =~ $pattern ]]; then
+        if (( ${#NETHVOICE_SOFTPHONE_CODECS} > max_length )); then
+            echo "Invalid NETHVOICE_SOFTPHONE_CODECS (longer than $max_length characters), softphones keep $codecs" >&2
+        elif [[ "$NETHVOICE_SOFTPHONE_CODECS" =~ $pattern ]]; then
             codecs=$NETHVOICE_SOFTPHONE_CODECS
         else
             echo "Invalid NETHVOICE_SOFTPHONE_CODECS, softphones keep $codecs" >&2
