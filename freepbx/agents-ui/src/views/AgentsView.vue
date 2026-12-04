@@ -269,10 +269,12 @@ onBeforeRouteUpdate(async (to, from) => {
             v-if="item.to"
             :to="item.to"
             class="font-medium underline"
-            >{{ item.link }}</RouterLink
-          ><a v-else :href="item.href" class="font-medium underline">{{
-            item.link
-          }}</a>
+            >{{ item.link }}</RouterLink><a
+            v-else
+            :href="item.href"
+            class="font-medium underline"
+            >{{ item.link }}</a
+          >
         </li>
       </ol>
     </template>
@@ -314,8 +316,7 @@ onBeforeRouteUpdate(async (to, from) => {
         <RouterLink
           :to="'/agents/' + row.agent_id"
           class="text-left font-medium hover:underline"
-          >{{ row.name }}</RouterLink
-        ><NeBadgeV2
+          >{{ row.name }}</RouterLink><NeBadgeV2
           v-if="row.kind === 'builtin'"
           kind="gray"
           class="whitespace-nowrap"

@@ -6,7 +6,7 @@ import { CallTypes, getEffectiveCnam } from '../../lib/history'
 import { getOperatorByPhoneNumber, openShowOperatorDrawer } from '../../lib/operators'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faMessage } from '@fortawesome/free-solid-svg-icons'
-import { openChatWith, useChatAllowed } from '../chat'
+import { openChatWith, useCanChatWith } from '../chat'
 import classNames from 'classnames'
 import {
   callPhoneNumber,
@@ -58,7 +58,7 @@ export const CallDetails: FC<CallDetailsProps> = ({
 }) => {
   const authStore = useSelector((state: RootState) => state.authentication)
   const operatorsStore = useSelector((state: RootState) => state.operators)
-  const chatAllowed = useChatAllowed()
+  const canChatWith = useCanChatWith()
   const incomingNumber = call.src || call.cnum
   const chatWith: string | undefined = (getOperatorByPhoneNumber(direction === 'in' ? incomingNumber : call.dst, operators) as any)?.username
 
@@ -156,7 +156,7 @@ export const CallDetails: FC<CallDetailsProps> = ({
                 } ${fromHistory || (!fromHistory && isQueueBadgeAvailable) ? 'truncate' : ''}`}
               >
                 {direction === 'in' ? incomingNumber : call.dst}
-                {chatAllowed && !hideChat && chatWith && chatWith !== authStore?.username && (
+                {canChatWith(chatWith) && !hideChat && chatWith !== authStore?.username && (
                   <button
                     type='button'
                     className='ml-2 text-gray-500 dark:text-gray-300 hover:text-primary dark:hover:text-primaryDark'

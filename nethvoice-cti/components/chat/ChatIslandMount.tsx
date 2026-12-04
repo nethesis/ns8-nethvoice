@@ -38,6 +38,14 @@ export const chatEnabled = () => typeof window !== 'undefined' && String((window
 export const useChatAllowed = () =>
   useSelector((state: RootState) => chatEnabled() && !!(state.user as any)?.profile?.macro_permissions?.nethvoice_cti?.permissions?.chat?.value)
 
+/** Whether I can chat with a colleague: the chat allowed to me and in their profile too (everyone while the chat server has not said). */
+export const useCanChatWith = () => {
+  const allowed = useChatAllowed()
+  const chatUsers = useSelector((state: RootState) => state.chat.chatUsers)
+  const set = useMemo(() => (chatUsers ? new Set(chatUsers) : null), [chatUsers])
+  return useCallback((username?: string): username is string => allowed && !!username && (!set || set.has(username)), [allowed, set])
+}
+
 const MOVE_TO_NETHLINK = { host: 'nethlink' as const, label: 'NethLink' }
 
 export function ChatIslandMount() {
@@ -71,6 +79,7 @@ export function ChatIslandMount() {
       on('chat-island-unread', (d) => store.dispatch.chat.setUnread(d.total)),
       on('chat-island-conversations', (d) => store.dispatch.chat.setConversations(d)),
       on('chat-island-call', (d) => d?.number && callPhoneNumber(d.number)),
+      on('chat-island-chat-users', (d) => Array.isArray(d?.users) && store.dispatch.chat.setChatUsers(d.users)),
       on('chat-island-host', (d) => (d?.host === 'cti' || d?.host === 'nethlink') && store.dispatch.chat.setHost(d.host)),
       // Messages from the same conversation add up in one toast.
       on('chat-island-notify', (d) => d?.body && setNotice((n) => ({ ...d, count: n && n.peer === d.peer ? n.count + 1 : 1 }))),
