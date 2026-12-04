@@ -94,7 +94,8 @@ func main() {
 }
 
 func createRouter() *gin.Engine {
-	// Disable log to stdout when running in release mode
+	// Release mode drops the per-request access log, written by Gin to
+	// stdout. The service log (logs.Log) goes to stderr and is not affected.
 	if gin.Mode() == gin.ReleaseMode {
 		gin.DefaultWriter = io.Discard
 	}
@@ -102,6 +103,12 @@ func createRouter() *gin.Engine {
 	// Init routers
 	router := gin.New()
 	router.RedirectTrailingSlash = false
+
+	// The client IP, used by the rate limits and the super admin allow list,
+	// is read from X-Forwarded-For only for the requests of the trusted
+	// proxies, in every Gin mode
+	setTrustedProxies(router)
+
 	router.Use(
 		gin.LoggerWithFormatter(func(params gin.LogFormatterParams) string {
 			proxyFlag := ""
@@ -129,53 +136,66 @@ func createRouter() *gin.Engine {
 	// Add default compression
 	router.Use(gzip.Gzip(gzip.DefaultCompression))
 
-	// Cors configuration only in debug mode GIN_MODE=debug
-	if gin.Mode() == gin.DebugMode {
-		// gin gonic cors conf
-		corsConf := cors.DefaultConfig()
-		corsConf.AllowHeaders = []string{"Authorization", "Content-Type", "Accept"}
-		corsConf.AllowAllOrigins = true
-		router.Use(cors.New(corsConf))
-	} else {
-		// This should not be strictly required:
-		// when deployed inside NethServer, Traefik already take care to avoid header forgery
-		router.SetTrustedProxies([]string{configuration.Config.TrustedProxy})
+	// CORS for the integrations (Phone Island in third-party pages, NethLink),
+	// in every Gin mode
+	if corsHandler := newCorsHandler(configuration.Config.CorsAllowedOrigins); corsHandler != nil {
+		router.Use(corsHandler)
 	}
 
-	// Generous global per-IP rate limit as a coarse safety net across all
-	// routes. Set NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE=0 to disable.
-	if configuration.Config.GlobalRateLimitAverage > 0 {
-		router.Use(middleware.RateLimiter(
-			rate.Limit(configuration.Config.GlobalRateLimitAverage),
-			configuration.Config.GlobalRateLimitBurst,
-		))
-	}
+	// Rate limits (an average of 0 disables one):
+	// - public routes and failed authentications: per client IP
+	// - authenticated routes: per user, so the users of an office behind one
+	//   NAT address do not share a bucket
+	// - websocket upgrade: per client IP, in a larger bucket of its own, since
+	//   the token is checked later in the socket.io login message
+	ipLimiter := middleware.NewKeyedRateLimiter(
+		rate.Limit(configuration.Config.GlobalRateLimitAverage),
+		configuration.Config.GlobalRateLimitBurst,
+	)
+	userLimiter := middleware.NewKeyedRateLimiter(
+		rate.Limit(configuration.Config.UserRateLimitAverage),
+		configuration.Config.UserRateLimitBurst,
+	)
+	wsLimiter := middleware.NewKeyedRateLimiter(
+		rate.Limit(configuration.Config.WsRateLimitAverage),
+		configuration.Config.WsRateLimitBurst,
+	)
 
-	// Super admin endpoints (no JWT required) - must be registered on router, not api group
-	router.POST("/admin/phonebook/import", middleware.RequireSuperAdmin(), methods.AdminImportPhonebookCSV)
-	router.POST("/admin/reload/profiles", middleware.RequireSuperAdmin(), methods.AdminReloadProfiles)
-	router.GET("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminCheckPersistentToken)
-	router.POST("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminCreatePersistentToken)
-	router.DELETE("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminRemovePersistentToken)
-	router.GET("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminGet2FAStatus)
-	router.DELETE("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminDisable2FA)
+	// Public endpoints, rate limited per client IP
+	public := router.Group("", middleware.RateLimitByIP(ipLimiter))
+
+	// Super admin endpoints (no JWT required) - must not be registered on the api group
+	public.POST("/admin/phonebook/import", middleware.RequireSuperAdmin(), methods.AdminImportPhonebookCSV)
+	public.POST("/admin/reload/profiles", middleware.RequireSuperAdmin(), methods.AdminReloadProfiles)
+	public.GET("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminCheckPersistentToken)
+	public.POST("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminCreatePersistentToken)
+	public.DELETE("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminRemovePersistentToken)
+	public.GET("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminGet2FAStatus)
+	public.DELETE("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminDisable2FA)
+
+	// Pre-authentication endpoints. BodyLimit caps each request's size, the
+	// per-IP rate limiter bounds the request frequency.
+	public.POST("/login", middleware.BodyLimit(32<<10), middleware.InstanceJWT().LoginHandler)
+	// SSO mint endpoint, on the full /api/sso-login path so a single Traefik
+	// set-route can guard it with forwardAuth (injects the verified Remote-User)
+	public.POST("/api/sso-login", middleware.BodyLimit(32<<10), middleware.InstanceJWT().LoginHandler)
+	// Change an expired password: the current password authenticates the request
+	public.POST("/password/change", middleware.BodyLimit(32<<10), methods.ChangePassword)
+
+	// The websocket authenticates in the socket.io login message, after the
+	// upgrade: its own per-IP bucket lets a whole office reconnect at once
+	router.GET("/ws/", middleware.RateLimitByIP(wsLimiter), socket.WsProxyHandler)
 
 	// Define api group
 	api := router.Group("")
 
-	// Define public endpoints. BodyLimit caps each request's size; the global
-	// per-IP rate limiter (see above) bounds request frequency across every
-	// route, including this pre-authentication one.
-	api.POST("/login", middleware.BodyLimit(32<<10), middleware.InstanceJWT().LoginHandler)
-	// SSO mint endpoint, on the full /api/sso-login path so a single Traefik
-	// set-route can guard it with forwardAuth (injects the verified Remote-User)
-	api.POST("/api/sso-login", middleware.BodyLimit(32<<10), middleware.InstanceJWT().LoginHandler)
-	api.GET("/ws/", socket.WsProxyHandler)
-	// Change an expired password: the current password authenticates the request
-	api.POST("/password/change", middleware.BodyLimit(32<<10), methods.ChangePassword)
-
-	// Authentication required endpoints
-	api.Use(middleware.InstanceJWT().MiddlewareFunc())
+	// Authentication required endpoints: a failed authentication counts
+	// against the per-IP bucket, an authorized request against the user's one
+	api.Use(
+		middleware.ThrottleAuthFailuresByIP(ipLimiter),
+		middleware.InstanceJWT().MiddlewareFunc(),
+		middleware.RateLimitByUser(userLimiter),
+	)
 	{
 		// Transcription
 		api.GET("/transcripts/:uniqueid", middleware.RequireCapabilities("nethvoice_cti.satellite_stt"), methods.GetTranscriptionByUniqueID)
@@ -250,6 +270,9 @@ func createRouter() *gin.Engine {
 
 		// Serve static assets through legacy V1 without enforcing JWT auth
 		if strings.HasPrefix(path, "/static/") {
+			if !middleware.AllowByIP(c, ipLimiter) {
+				return
+			}
 			methods.ProxyV1Request(c, path, true)
 			return
 		}
@@ -279,6 +302,14 @@ func createRouter() *gin.Engine {
 			}
 		}
 
+		if isFreePBXAPI && (isSupportUser || isFreePBXAdmin) {
+			// FreePBX API calls authenticate with the User/Secretkey headers
+			// (checked by the legacy backend): rate limited per client IP
+			if !middleware.AllowByIP(c, ipLimiter) {
+				return
+			}
+		}
+
 		if isFreePBXAPI && isSupportUser {
 			// Support user on FreePBX API: validate and rewrite to admin credentials
 			if methods.SupportAuthThrottled(c.ClientIP(), c.GetHeader("User")) {
@@ -296,9 +327,15 @@ func createRouter() *gin.Engine {
 			c.Request.Header.Set("Authorization-User", "admin")
 			methods.ProxyV1Request(c, path, false)
 		} else {
-			// Apply JWT middleware for regular APIs
+			// Apply JWT middleware for regular APIs: a failed authentication
+			// counts against the per-IP bucket, an authorized request
+			// against the user's one
+			middleware.ThrottleAuthFailures(c, ipLimiter)
 			middleware.InstanceJWT().MiddlewareFunc()(c)
 			if c.IsAborted() {
+				return
+			}
+			if !middleware.AllowByUser(c, userLimiter) {
 				return
 			}
 			// Fallback to proxy logic for legacy V1 API
@@ -307,4 +344,54 @@ func createRouter() *gin.Engine {
 	})
 
 	return router
+}
+
+// setTrustedProxies applies the trusted proxies of the configuration, and
+// falls back to 127.0.0.1 if they are not valid: Gin would otherwise keep
+// trusting every proxy and any client could choose its address
+func setTrustedProxies(router *gin.Engine) {
+	trusted := configuration.Config.TrustedProxies
+	if err := router.SetTrustedProxies(trusted); err != nil {
+		logs.Log("[ERROR][ENV] invalid NETHVOICE_MIDDLEWARE_TRUSTED_PROXY: " + err.Error() + "; trusting 127.0.0.1 only")
+		trusted = []string{"127.0.0.1"}
+		router.SetTrustedProxies(trusted)
+	}
+	if !configuration.Config.TrustProxyPeers {
+		return
+	}
+	peers, err := middleware.TrustProxyPeers(trusted)
+	if err != nil {
+		logs.Log("[ERROR][ENV] NETHVOICE_MIDDLEWARE_TRUST_PROXY_PEERS ignored: " + err.Error())
+		return
+	}
+	router.Use(peers)
+}
+
+// newCorsHandler returns the CORS handler for the allowed origins: "*" allows
+// any origin, without credentials. It returns nil when no origin is allowed.
+func newCorsHandler(origins []string) gin.HandlerFunc {
+	corsConf := cors.DefaultConfig()
+	corsConf.AllowHeaders = []string{"Authorization", "Content-Type", "Accept"}
+	if len(origins) == 1 && origins[0] == "*" {
+		corsConf.AllowAllOrigins = true
+		return cors.New(corsConf)
+	}
+
+	// cors.New panics on an invalid origin: skip them one by one
+	for _, origin := range origins {
+		check := corsConf
+		check.AllowOrigins = []string{origin}
+		if err := check.Validate(); err != nil || strings.Contains(origin, "*") {
+			logs.Log("[ERROR][ENV] NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS: invalid origin " + origin + " skipped")
+			continue
+		}
+		corsConf.AllowOrigins = append(corsConf.AllowOrigins, origin)
+	}
+	if len(corsConf.AllowOrigins) == 0 {
+		if len(origins) > 0 {
+			logs.Log("[ERROR][ENV] NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS: no valid origin, CORS is disabled")
+		}
+		return nil
+	}
+	return cors.New(corsConf)
 }

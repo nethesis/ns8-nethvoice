@@ -36,8 +36,8 @@ The module environment carries the configured log levels
     Environment should contain    TANCREDI_LOG_LEVEL=WARNING
     Environment should contain    FREEPBX_LOG_LEVEL=warn
     Environment should contain    SATELLITE_LOG_LEVEL=WARNING
-    # Gin debug mode preserves middleware CORS behavior for integrations.
-    Environment should contain    NETHVOICE_MIDDLEWARE_GIN_MODE=debug
+    # CORS has a setting of its own: the middleware runs in release mode
+    Environment should contain    NETHVOICE_MIDDLEWARE_GIN_MODE=release
     Environment should contain    REPORTS_GIN_MODE=release
 
 The containers receive their log level
@@ -51,7 +51,15 @@ The containers receive their log level
     Wait Until Keyword Succeeds    120s    5s
     ...    Container environment should be    satellite    LOG_LEVEL    WARNING
     Wait Until Keyword Succeeds    120s    5s
-    ...    Container environment should be    nethcti-middleware    GIN_MODE    debug
+    ...    Container environment should be    nethcti-middleware    GIN_MODE    release
+    Container environment should be    nethcti-middleware    NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS    *
+
+The middleware answers CORS preflights in release mode
+    # Phone Island in third-party pages and NethLink need CORS (#1062)
+    ${output} =    Execute Command
+    ...    runagent -m ${module_id} sh -c 'curl -s -o /dev/null -w "%{http_code} " -D - -X OPTIONS -H "Origin: https://integration.example.com" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: authorization,content-type" http://127.0.0.1:$NETHVOICE_MIDDLEWARE_PORT/user/me'
+    Should Contain    ${output}    204
+    Should Contain    ${output}    Access-Control-Allow-Origin: *
 
 Raising the tancredi level reaches its container
     [Teardown]    Restore tancredi log level
