@@ -30,6 +30,28 @@ function queue_stats_test_assert_schedule_exception(callable $callback, string $
     throw new RuntimeException($message);
 }
 
+/**
+ * Run the scheduler at $time with a temporary last-minute file.
+ */
+function queue_stats_test_run($database, $astman, string $file, string $time, DateTimeZone $zone): int
+{
+    ob_start();
+    try {
+        return queue_stats_main($database, $astman, new DateTimeImmutable($time, $zone), $file);
+    } finally {
+        ob_end_clean();
+    }
+}
+
+function queue_stats_test_minute_file(?string $time, DateTimeZone $zone): string
+{
+    $file = tempnam(sys_get_temp_dir(), 'queue-stats-test');
+    if ($time !== null) {
+        file_put_contents($file, (string) intdiv((new DateTimeImmutable($time, $zone))->getTimestamp(), 60));
+    }
+    return $file;
+}
+
 function queue_stats_test_schedule(array $overrides = []): array
 {
     return array_merge(
@@ -51,10 +73,67 @@ final class QueueStatsTestAstman
 {
     public array $requests = [];
 
+    public array $failing = [];
+
+    public function connected(): bool
+    {
+        return true;
+    }
+
     public function send_request(string $action, array $parameters): array
     {
         $this->requests[] = [$action, $parameters];
+        foreach ($this->failing as $queueId) {
+            if (($parameters['Command'] ?? '') === "queue reset stats $queueId") {
+                return ['Response' => 'Error', 'Message' => 'test failure'];
+            }
+        }
         return ['Response' => 'Success'];
+    }
+
+    public function resetQueues(): array
+    {
+        $queues = [];
+        foreach ($this->requests as [$action, $parameters]) {
+            if ($action === 'Command') {
+                $queues[] = substr($parameters['Command'], strlen('queue reset stats '));
+            }
+        }
+        return $queues;
+    }
+}
+
+final class QueueStatsTestDatabase
+{
+    public array $queues;
+    public bool $fail = false;
+
+    public function __construct(array $queues)
+    {
+        $this->queues = $queues;
+    }
+
+    public function query(string $sql)
+    {
+        if ($this->fail) {
+            return false;
+        }
+        return new QueueStatsTestStatement($this->queues);
+    }
+}
+
+final class QueueStatsTestStatement
+{
+    private array $rows;
+
+    public function __construct(array $rows)
+    {
+        $this->rows = $rows;
+    }
+
+    public function fetchAll(int $mode): array
+    {
+        return $this->rows;
     }
 }
 
@@ -203,7 +282,7 @@ $tests['processor resets only due queues'] = static function () use ($rome): voi
             queue_stats_test_schedule(['id' => '609', 'cron_minute' => '58']),
             queue_stats_test_schedule(['id' => '610', 'cron_random' => 'true']),
         ],
-        new DateTimeImmutable('2026-08-07 23:59:00', $rome),
+        [new DateTimeImmutable('2026-08-07 23:59:00', $rome)],
         static function (string $queueId) use (&$resets): void {
             $resets[] = $queueId;
         },
@@ -229,7 +308,7 @@ $tests['processor reports reset failures'] = static function () use ($rome): voi
     $errors = [];
     $status = queue_stats_process_schedules(
         [queue_stats_test_schedule()],
-        new DateTimeImmutable('2026-08-07 23:59:00', $rome),
+        [new DateTimeImmutable('2026-08-07 23:59:00', $rome)],
         static function (): void {
             throw new RuntimeException('test failure');
         },
@@ -260,7 +339,7 @@ $tests['slow start resets the queues of its own minute'] = static function () us
         $late = $trigger->modify("+$delay seconds");
         queue_stats_process_schedules(
             $queues,
-            queue_stats_run_time((string) $trigger->getTimestamp(), $late),
+            [queue_stats_run_time((string) $trigger->getTimestamp(), $late)],
             static function (string $queueId) use (&$resets): void {
                 $resets[] = $queueId;
             },
@@ -290,22 +369,106 @@ $tests['run time falls back to the current time'] = static function () use ($rom
     );
 };
 
-$tests['each minute is processed once'] = static function () use ($rome): void {
-    $file = tempnam(sys_get_temp_dir(), 'queue-stats-test');
+$tests['late start resets the missed minute once'] = static function () use ($rome): void {
+    $database = new QueueStatsTestDatabase([
+        queue_stats_test_schedule(['id' => '601', 'cron_minute' => '0', 'cron_hour' => '12']),
+        queue_stats_test_schedule(['id' => '602', 'cron_minute' => '1', 'cron_hour' => '12']),
+    ]);
+    $astman = new QueueStatsTestAstman();
+    $file = queue_stats_test_minute_file('2026-08-07 11:59:45', $rome);
     try {
-        $minute = new DateTimeImmutable('2026-08-07 12:00:45', $rome);
-        queue_stats_test_assert(queue_stats_claim_minute($file, $minute), 'first run of the minute was skipped');
-        queue_stats_test_assert(
-            !queue_stats_claim_minute($file, $minute->modify('+10 seconds')),
-            'second run of the same minute was not skipped'
-        );
-        queue_stats_test_assert(
-            queue_stats_claim_minute($file, $minute->modify('+20 seconds')),
-            'run of the next minute was skipped'
-        );
+        // The 12:00:45 activation reaches the shell at 12:01:01, then the
+        // regular 12:01 and 12:02 runs follow
+        foreach (['2026-08-07 12:01:01', '2026-08-07 12:01:45', '2026-08-07 12:02:45'] as $time) {
+            queue_stats_test_assert(
+                queue_stats_test_run($database, $astman, $file, $time, $rome) === 0,
+                "run at $time failed"
+            );
+        }
     } finally {
         unlink($file);
     }
+
+    queue_stats_test_assert(
+        $astman->resetQueues() === ['601', '602'],
+        'queues were not reset once each: ' . implode(',', $astman->resetQueues())
+    );
+};
+
+$tests['failed query leaves the minute to the next run'] = static function () use ($rome): void {
+    $database = new QueueStatsTestDatabase([
+        queue_stats_test_schedule(['id' => '601', 'cron_minute' => '0', 'cron_hour' => '12']),
+    ]);
+    $astman = new QueueStatsTestAstman();
+    $file = queue_stats_test_minute_file('2026-08-07 11:59:45', $rome);
+    try {
+        $database->fail = true;
+        try {
+            queue_stats_test_run($database, $astman, $file, '2026-08-07 12:00:45', $rome);
+            throw new LogicException('failed query did not fail the run');
+        } catch (RuntimeException $exception) {
+        }
+        $database->fail = false;
+        queue_stats_test_run($database, $astman, $file, '2026-08-07 12:00:50', $rome);
+    } finally {
+        unlink($file);
+    }
+
+    queue_stats_test_assert($astman->resetQueues() === ['601'], 'retry did not reset the queue');
+};
+
+$tests['missed minutes are recovered within the limit'] = static function () use ($rome): void {
+    $database = new QueueStatsTestDatabase([
+        queue_stats_test_schedule(['id' => '601', 'cron_minute' => '45', 'cron_hour' => '11']),
+        queue_stats_test_schedule(['id' => '602', 'cron_minute' => '46', 'cron_hour' => '11']),
+        queue_stats_test_schedule(['id' => '603', 'cron_minute' => '0', 'cron_hour' => '12']),
+    ]);
+    $cases = [
+        // Last run two hours ago: only the 15 minutes up to 12:00
+        ['2026-08-07 10:00:30', ['602', '603']],
+        // No last minute: only the current minute
+        [null, ['603']],
+        // Last minute in the future: the clock moved back
+        ['2026-08-07 13:00:30', ['603']],
+    ];
+    foreach ($cases as [$lastRun, $expected]) {
+        $astman = new QueueStatsTestAstman();
+        $file = queue_stats_test_minute_file($lastRun, $rome);
+        try {
+            queue_stats_test_run($database, $astman, $file, '2026-08-07 12:00:45', $rome);
+            queue_stats_test_run($database, $astman, $file, '2026-08-07 12:00:50', $rome);
+        } finally {
+            unlink($file);
+        }
+        queue_stats_test_assert(
+            $astman->resetQueues() === $expected,
+            'last run ' . var_export($lastRun, true) . ': reset ' . implode(',', $astman->resetQueues())
+        );
+    }
+};
+
+$tests['failed reset is reported and not repeated'] = static function () use ($rome): void {
+    $database = new QueueStatsTestDatabase([
+        queue_stats_test_schedule(['id' => '601', 'cron_minute' => '0', 'cron_hour' => '12']),
+        queue_stats_test_schedule(['id' => '602', 'cron_minute' => '0', 'cron_hour' => '12']),
+    ]);
+    $astman = new QueueStatsTestAstman();
+    $astman->failing = ['601'];
+    $file = queue_stats_test_minute_file('2026-08-07 11:59:45', $rome);
+    try {
+        // The failure is reported on stderr
+        $first = queue_stats_test_run($database, $astman, $file, '2026-08-07 12:00:45', $rome);
+        $second = queue_stats_test_run($database, $astman, $file, '2026-08-07 12:00:50', $rome);
+    } finally {
+        unlink($file);
+    }
+
+    queue_stats_test_assert($first === 1, 'failed reset did not fail the run');
+    queue_stats_test_assert($second === 0, 'second run of the minute failed');
+    queue_stats_test_assert(
+        $astman->resetQueues() === ['601', '602'],
+        'second run reset queues again: ' . implode(',', $astman->resetQueues())
+    );
 };
 
 $tests['AMI reset command and event'] = static function (): void {
