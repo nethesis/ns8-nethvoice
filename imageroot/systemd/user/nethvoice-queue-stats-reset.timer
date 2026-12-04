@@ -3,6 +3,11 @@ Description=Run scheduled NethVoice queue statistics resets every minute
 
 [Timer]
 OnCalendar=*-*-* *:*:00
+# Run at a fixed second of the minute that differs between instances and
+# timers. A run that starts late also resets the queues of the minutes
+# it missed
+RandomizedDelaySec=45
+FixedRandomDelay=true
 AccuracySec=1s
 Unit=nethvoice-queue-stats-reset.service
 

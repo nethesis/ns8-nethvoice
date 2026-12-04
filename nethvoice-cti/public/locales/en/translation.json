@@ -1177,6 +1177,12 @@
     "Call": "Call"
   },
   "Devices": {
+    "Headset call controls": "Headset call controls",
+    "Headset call controls description": "Answer, end, mute and hold calls with the buttons of a USB headset.",
+    "Connect headset": "Connect headset",
+    "Disconnect headset": "Disconnect headset",
+    "Headset in use": "In use: {{name}}",
+    "No headset connected": "No headset connected",
     "No keys found": "No keys found",
     "No devices available": "No devices available",
     "Download app": "Download app",

@@ -76,7 +76,7 @@ test("CleverAI trunk accepts only name and project, without local secrets or dis
     .click();
   await expect(
     page.getByText(externalTrunk.name, { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(
     page.getByLabel("OpenAI project ID", { exact: true }),
@@ -197,7 +197,7 @@ test("CleverAI creates and edits through Save, filters trunks and exposes no loc
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(page).toHaveURL(/#\/agents$/);
-  expect(mutations).toEqual([
+  await expect.poll(() => mutations).toEqual([
     "/profiles",
     "/profiles/agent_external",
     "/profiles/agent_external",

@@ -20,7 +20,7 @@ import { faPhoneArrowDownLeft } from '@nethesis/nethesis-solid-svg-icons'
 import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 import { useOperatorStates } from '../../hooks/useOperatorStates'
 import TextScroll from '../common/TextScroll'
-import { openChatWith, useChatAllowed } from '../chat'
+import { openChatWith, useCanChatWith } from '../chat'
 
 interface OperatorCardProps {
   operator: any
@@ -37,7 +37,7 @@ const OperatorCard = ({
   actionInformation,
   index,
 }: OperatorCardProps) => {
-  const chatAllowed = useChatAllowed()
+  const canChatWith = useCanChatWith()
   const liveOperatorData = useSelector(
     (state: RootState) => state.operators.operators[operator?.username] || operator,
   )
@@ -245,7 +245,7 @@ const OperatorCard = ({
             )}
 
           {/* Message: hidden while the operator rings, the call is the focus */}
-          {chatAllowed && !isRinging && liveOperatorData?.username !== authUsername && (
+          {canChatWith(liveOperatorData?.username) && !isRinging && liveOperatorData?.username !== authUsername && (
             <Button
               variant='dashboard'
               className='text-primaryActive dark:text-primaryActiveDark'

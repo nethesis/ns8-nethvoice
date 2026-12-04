@@ -199,7 +199,7 @@ for (const language of ['en', 'it']) {
     await expect(pagination).toContainText(en ? '1 - 25 of 28' : '1 - 25 di 28');
     await pagination.getByRole('button', {name: '2', exact: true}).click();
     await expect(pagination).toContainText(en ? '26 - 28 of 28' : '26 - 28 di 28');
-    expect(seen.runs.at(-1)!.get('page')).toBe('2');
+    await expect.poll(() => seen.runs.at(-1)!.get('page')).toBe('2');
     expect(seen.runs.at(-1)!.has('page_size')).toBe(false);
   });
 }

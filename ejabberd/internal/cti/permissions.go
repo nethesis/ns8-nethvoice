@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ChatUsers reads the CTI's own configuration, the files the middleware loads: users.json (each
 // user's profile) and profiles.json (each profile's permissions). It returns the users whose
-// profile has the chat, the same permission /user/me reports.
+// profile has the chat, the same permission /user/me reports. Usernames are lower case, as
+// the CTI server and XMPP use them (users.json keeps the directory's case, e.g. "AliceSmith").
 func ChatUsers(dir string) (map[string]bool, error) {
 	var users map[string]struct {
 		ProfileID string `json:"profile_id"`
@@ -43,7 +45,7 @@ func ChatUsers(dir string) (map[string]bool, error) {
 	allowed := map[string]bool{}
 	for user, u := range users {
 		if chat[u.ProfileID] {
-			allowed[user] = true
+			allowed[strings.ToLower(user)] = true
 		}
 	}
 	return allowed, nil

@@ -25,6 +25,13 @@ require_once __DIR__.'/libPhoneKeyLabels.php';
 define('NETHVOICE_CODECS_SOFTPHONE', 'opus,g722,ulaw,alaw,h264,vp8');
 define('NETHVOICE_CODECS_PHONE', 'g722,ulaw,alaw,h264,vp8');
 
+// nethvoice-db-init stores the softphone list, NETHVOICE_SOFTPHONE_CODECS
+// once validated or the default, where it can change without a restart.
+function getSoftphoneCodecs() {
+    $codecs = FreePBX::Database()->query("SELECT `value` FROM `admin` WHERE `variable` = 'softphone_codecs'")->fetchColumn();
+    return $codecs ?: NETHVOICE_CODECS_SOFTPHONE;
+}
+
 function setExtensionCodecs($extension, $codecs) {
     return setSipData($extension, 'allow', $codecs);
 }
@@ -199,7 +206,7 @@ function useExtensionAsWebRTC($extension) {
         global $astman;
         $astman->database_del("CW",$extension);
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
 
         //Set SIP options
         // Set rewrite contact = no
@@ -255,7 +262,7 @@ function useExtensionAsNethLink($extension) {
         global $astman;
         $astman->database_del("CW",$extension);
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
 
         //Set SIP options
         // Set rewrite contact = no
@@ -368,7 +375,7 @@ function useExtensionAsMobileApp($extension) {
             throw new Exception("Error creating custom device");
         }
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
         // Set force_rport to no
         setSipData($extension,'force_rport','no');
         // Set maximum_expiration

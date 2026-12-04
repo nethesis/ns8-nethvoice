@@ -7,10 +7,12 @@ export LC_ALL=C
 export MYSQL_PWD="${MARIADB_ROOT_PASSWORD}"
 socket=false
 migrate=false
+softphone_codecs_only=false
 for option in "$@"; do
     case "$option" in
         --socket) socket=true ;;
         --migrate) migrate=true ;;
+        --softphone-codecs) softphone_codecs_only=true ;;
         *) echo "Unknown option: $option" >&2; exit 2 ;;
     esac
 done
@@ -19,6 +21,40 @@ if ! $socket; then
     mysql_args+=(-h 127.0.0.1 -P "${NETHVOICE_MARIADB_PORT}" --skip-ssl)
 fi
 db() { mariadb "${mysql_args[@]}" "$@"; }
+
+# Codec list of softphone devices (web client, NethLink, mobile app), same
+# default as NETHVOICE_CODECS_SOFTPHONE in
+# freepbx/var/www/html/freepbx/rest/lib/libExtensions.php.
+# NETHVOICE_SOFTPHONE_CODECS replaces it when it matches the pattern and the
+# maxLength of imageroot/actions/set-softphone-codecs/validate-input.json:
+# codecs every softphone supports, at least one of them audio, and a list that
+# fits admin.value (VARCHAR(80)). Device creation reads the resulting list
+# from admin.softphone_codecs.
+apply_softphone_codecs() {
+    local codecs='opus,g722,ulaw,alaw,h264,vp8'
+    local pattern='^((h264|vp8),)*(opus|g722|ulaw|alaw)(,(opus|g722|ulaw|alaw|h264|vp8))*$'
+    local max_length=64
+    if [[ -n "${NETHVOICE_SOFTPHONE_CODECS:-}" ]]; then
+        if (( ${#NETHVOICE_SOFTPHONE_CODECS} > max_length )); then
+            echo "Invalid NETHVOICE_SOFTPHONE_CODECS (longer than $max_length characters), softphones keep $codecs" >&2
+        elif [[ "$NETHVOICE_SOFTPHONE_CODECS" =~ $pattern ]]; then
+            codecs=$NETHVOICE_SOFTPHONE_CODECS
+        else
+            echo "Invalid NETHVOICE_SOFTPHONE_CODECS, softphones keep $codecs" >&2
+        fi
+    fi
+    db asterisk <<SQL
+REPLACE INTO admin (variable, value) VALUES ('softphone_codecs', '$codecs');
+UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
+SET s.data = '$codecs'
+WHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');
+SQL
+}
+# The set-softphone-codecs action changes only the softphone lists.
+if $softphone_codecs_only; then
+    apply_softphone_codecs
+    exit 0
+fi
 
 # Validate all allocated bindings before changing the database.
 for name in ASTERISK_RTPSTART ASTERISK_RTPEND ASTERISK_SIP_UDP_PORT ASTERISK_SIP_PORT ASTERISK_SIPS_PORT ASTERISK_IAX_PORT ASTERISK_WS_PORT ASTERISK_WSS_PORT ASTMANAGERPORT; do
@@ -130,10 +166,8 @@ fi
 # freepbx/var/www/html/freepbx/rest/lib/libExtensions.php: existing devices
 # converge on update and import. Lists edited by hand are overwritten.
 if $migrate; then
+    apply_softphone_codecs
     db asterisk <<'SQL'
-UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
-SET s.data = 'opus,g722,ulaw,alaw,h264,vp8'
-WHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');
 UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
 SET s.data = 'g722,ulaw,alaw,h264,vp8'
 WHERE s.keyword = 'allow' AND (d.type IS NULL OR d.type NOT IN ('webrtc','nethlink','mobile'));

@@ -20,5 +20,6 @@ podman run --rm --network=host \
     --env-file=./passwords.env \
     --env=NETHVOICE_MARIADB_PORT --env=AMPDBUSER \
     --env=ASTERISK_* --env=ASTMANAGERPORT --env=PROXY_IP --env=PROXY_PORT \
+    --env=NETHVOICE_SOFTPHONE_CODECS \
     --entrypoint=/usr/local/bin/nethvoice-db-init \
     "${NETHVOICE_MARIADB_IMAGE}" "$@"

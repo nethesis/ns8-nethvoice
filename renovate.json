@@ -7,8 +7,8 @@
     "enabled": true
   },
   "postUpdateOptions": ["gomodTidy"],
-  "pip_requirements": {
-    "managerFilePatterns": ["/^satellite\\/requirements-agent\\.lock$/"]
+  "pip-compile": {
+    "managerFilePatterns": ["/^satellite\\/requirements-agent\\.(lock|hashes\\.txt)$/"]
   },
   "ignorePaths": [
     "**/node_modules/**",
@@ -139,6 +139,11 @@
       "matchFileNames": ["satellite/**"],
       "matchPackageNames": ["deepgram-sdk"],
       "allowedVersions": "<4"
+    },
+    {
+      "description": "Satellite runs on Python 3.12 and its voice-agent locks are compiled for it (uv pip compile --python-version=3.12): its images and the workflows that test it stay on 3.12.x until a planned migration",
+      "matchPackageNames": ["actions/python-versions", "docker.io/library/python"],
+      "allowedVersions": "/^3\\.12(\\.|-|$)/"
     },
     {
       "description": "Reports UI is Vue 2 on vue-cli 4: no major updates of the Vue toolchain without a migration",
