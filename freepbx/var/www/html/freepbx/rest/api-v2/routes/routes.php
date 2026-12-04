@@ -9,6 +9,7 @@ return [
     ['GET', '/outbound-routes', 'nethvoiceV2OutboundRoutes', ['access' => 'lookup']],
     ['GET', '/outbound-routes/templates', 'nethvoiceV2OutboundRouteTemplates', ['access' => 'lookup']],
     ['POST', '/outbound-routes/defaults', 'nethvoiceV2CreateDefaultOutboundRoutes', ['access' => 'routes']],
+    ['PUT', '/outbound-routes/defaults', 'nethvoiceV2ReplaceDefaultOutboundRoutes', ['access' => 'routes']],
     ['PUT', '/outbound-routes/{id}/trunks', 'nethvoiceV2SetOutboundRouteTrunks', ['access' => 'routes']],
     ['GET', '/inbound-routes', 'nethvoiceV2InboundRoutes', ['access' => 'lookup']],
     ['DELETE', '/inbound-routes', 'nethvoiceV2DeleteInboundRoute', ['access' => 'routes']],

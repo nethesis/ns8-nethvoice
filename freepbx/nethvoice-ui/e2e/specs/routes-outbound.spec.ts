@@ -152,7 +152,7 @@ test.describe('routes: outbound', () => {
     await expect(rows).toHaveCount(6)
   })
 
-  test('clears only the text filter from the toolbar and keeps the sort', async ({ page }) => {
+  test('clears only the text filter from the empty state and keeps the sort', async ({ page }) => {
     await page.goto('./routes/outbound')
 
     const rows = page.getByRole('grid', { name: 'Outbound routes' }).getByRole('row')
@@ -160,21 +160,20 @@ test.describe('routes: outbound', () => {
 
     await expect(rows).toHaveCount(6)
     await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
-    await expect(clearFilter).toBeEnabled()
+    await expect(clearFilter).toHaveCount(0)
     await page.getByRole('button', { name: 'Open sort menu' }).click()
     await page.getByRole('menuitem', { name: 'Descending' }).click()
     await page.keyboard.press('Escape')
     await expect(rows.nth(1)).toContainText('Emergency')
-    await expect(clearFilter).toBeEnabled()
 
-    await page.getByRole('textbox', { name: 'Filter routes' }).fill('Toll')
-    await expect(rows).toHaveCount(2)
+    await page.getByRole('textbox', { name: 'Filter routes' }).fill('nothing matches')
+    await expect(page.getByText('No routes found')).toBeVisible()
     await clearFilter.click()
 
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
     await expect(rows).toHaveCount(6)
     await expect(rows.nth(1)).toContainText('Emergency')
-    await expect(clearFilter).toBeEnabled()
+    await expect(clearFilter).toHaveCount(0)
     await expect
       .poll(() => savedViewState(page, 'outboundRoutesTable'))
       .toEqual({ sortDescending: true })
@@ -231,7 +230,7 @@ test.describe('routes: outbound', () => {
     await page.goto('./routes/outbound')
 
     await expect(routeRow(page, 'National (Italy)')).toBeVisible()
-    await expect(routeRow(page, 'National (United States)')).toBeVisible()
+    await expect(routeRow(page, 'National (United Kingdom)')).toBeVisible()
   })
 
   test('opens the FreePBX page of one route only from its menu', async ({ page }) => {

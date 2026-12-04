@@ -67,6 +67,7 @@ import {
   getExtensionErrorKind,
   isChangingExtension,
   isRemovingExtension,
+  isValidExtension,
 } from '@/lib/users/extensions'
 import {
   getAssignedPhoneMacs,
@@ -803,6 +804,14 @@ function validate(): boolean {
     collectIssues(settings.issues, issues)
   }
 
+  if (
+    isEdit.value &&
+    ![savedExtension.value, ''].includes(extension.value.trim()) &&
+    !isValidExtension(extension.value.trim())
+  ) {
+    issues.extension ??= 'users.extension_invalid'
+  }
+
   if (accountEditable.value) {
     const mail = v.safeParse(EmailSchema, email.value)
 
@@ -896,7 +905,7 @@ const extensionChangeWarning = computed(
         />
         <NeSkeleton
           v-if="accountsPending"
-          :lines="isEdit ? 10 : 4"
+          :lines="isEdit ? 2 : 4"
           data-testid="user-account-skeleton"
         />
         <ReadOnlyField
@@ -920,13 +929,13 @@ const extensionChangeWarning = computed(
             }}
           </p>
         </div>
-        <template v-if="isEdit && showAccount && !accountsPending">
+        <template v-if="isEdit && showAccount">
           <NeTextInput
             ref="nameRef"
             v-model="name"
             :label="t('users.name')"
             :invalid-message="issue('name')"
-            :disabled="!readOnly && (saving || identityLocked)"
+            :disabled="!readOnly && (saving || identityLocked || accountsPending)"
             :readonly="readOnly"
           />
           <NeTextInput
@@ -934,7 +943,7 @@ const extensionChangeWarning = computed(
             v-model="surname"
             :label="t('users.surname')"
             :invalid-message="issue('surname')"
-            :disabled="!readOnly && (saving || identityLocked)"
+            :disabled="!readOnly && (saving || identityLocked || accountsPending)"
             :readonly="readOnly"
             :optional="!readOnly"
             :optional-label="t('common.optional')"
@@ -948,7 +957,7 @@ const extensionChangeWarning = computed(
             :invalid-message="issue('email')"
             :optional="!readOnly"
             :optional-label="t('common.optional')"
-            :disabled="!readOnly && (saving || identityLocked)"
+            :disabled="!readOnly && (saving || identityLocked || accountsPending)"
             :readonly="readOnly"
             autocomplete="off"
           />

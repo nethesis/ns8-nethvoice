@@ -108,7 +108,7 @@ test.describe('setup wizard: inbound routes', () => {
     )
     await expect(page.getByRole('button', { name: /Create route/ })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
@@ -145,7 +145,7 @@ test.describe('setup wizard: inbound routes', () => {
     mockWizardState(mockApi, 13)
 
     await page.goto('./setup/inbound-routes')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
@@ -159,7 +159,7 @@ test.describe('setup wizard: inbound routes', () => {
     await page.goto('./setup/inbound-routes')
     await expect(page.getByRole('heading', { name: 'Inbound routes', level: 1 })).toBeVisible()
     mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
@@ -176,7 +176,7 @@ test.describe('setup wizard: inbound routes', () => {
       page.getByText('Create inbound routes with the Visual Plan to handle incoming calls.'),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Create route' })).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
   })
 
   test('shows the name first and filters the routes without a reset button', async ({ page }) => {
@@ -270,7 +270,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(editor.getByRole('button', { name: 'Create', exact: true })).toBeEnabled()
     expect(
       await page
-        .getByRole('button', { name: 'Next' })
+        .getByRole('button', { name: 'Next', exact: true })
         .evaluate((button) => button.closest('[inert]') !== null),
     ).toBe(true)
     expect(await editorTransition(page)).toMatch(/opacity.* 0\.6s/)
@@ -303,7 +303,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await page.getByRole('button', { name: /Edit route Main number/ }).click()
 
-    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0000000000(%2F|\/)$/)
+    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor\?route=0000000000$/)
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await expect(
       editor.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem'),
@@ -336,17 +336,14 @@ test.describe('setup wizard: inbound route editor', () => {
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
-  test('goes back to the step with Escape once nothing is selected', async ({ page }) => {
+  test('goes back to the step with Escape like a drawer, also with an item selected', async ({
+    page,
+  }) => {
     await page.goto('./setup/inbound-routes')
     await page.getByRole('button', { name: /Edit route Main number/ }).click()
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await editor.locator('.vue-flow').getByText('Main menu').click()
-    const inspector = editor.getByRole('complementary', { name: 'Properties' })
-    await expect(inspector).toBeVisible()
-
-    await page.keyboard.press('Escape')
-    await expect(inspector).toHaveCount(0)
-    await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
+    await expect(editor.getByRole('complementary', { name: 'Properties' })).toBeVisible()
 
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
@@ -354,19 +351,45 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(page.getByRole('button', { name: /Edit route Main number/ })).toBeFocused()
   })
 
+  test('closes a new route with Escape as soon as it opens', async ({ page }) => {
+    inboundRoutes = []
+    await page.goto('./setup/inbound-routes')
+    await page.getByRole('button', { name: 'Create route', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+    await expect(editor.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(editor).toHaveCount(0)
+  })
+
+  test('opens a new route on a phone with the properties closed and the footer reachable', async ({
+    page,
+  }) => {
+    inboundRoutes = []
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('./setup/inbound-routes')
+    await page.getByRole('button', { name: 'Create route', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: 'Visual Plan' })
+
+    await expect(editor.getByRole('button', { name: 'Cancel' })).toBeInViewport()
+    await expect(editor.getByRole('button', { name: 'Create', exact: true })).toBeInViewport()
+    await expect(page.getByRole('heading', { name: 'Properties' })).toHaveCount(0)
+    await editor.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+  })
+
   test('asks before discarding the changes when leaving with Escape', async ({ page, mockApi }) => {
     await page.goto('./setup/inbound-routes/editor?route=0000000000%2F')
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await editNameOfMainMenu(page, 'Changed')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Discard changes' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0)
 
     await editor.getByRole('button', { name: 'Fit to screen' }).click()
     await page.keyboard.press('Escape')
-    await expect(editor.getByRole('complementary', { name: 'Properties' })).toHaveCount(0)
-    await page.keyboard.press('Escape')
 
-    const modal = page.getByRole('dialog', { name: 'Discard changes' })
+    const modal = page.getByRole('dialog', { name: 'Unsaved changes' })
     await expect(
       modal.getByText('The changes to inbound route Main number will be lost.'),
     ).toBeVisible()
@@ -409,15 +432,15 @@ test.describe('setup wizard: inbound route editor', () => {
     await editNameOfMainMenu(page, 'Changed')
 
     await editor.getByRole('link', { name: 'Setup wizard' }).click()
-    const modal = page.getByRole('dialog', { name: 'Discard changes' })
+    const modal = page.getByRole('dialog', { name: 'Unsaved changes' })
     await expect(
       modal.getByText('The changes to inbound route Main number will be lost.'),
     ).toBeVisible()
-    await modal.getByRole('button', { name: 'Cancel' }).click()
+    await modal.getByRole('button', { name: 'Keep editing' }).click()
     await expect(page).toHaveURL(/\/setup\/inbound-routes\/editor/)
 
     await editor.getByRole('button', { name: 'Cancel' }).click()
-    await modal.getByRole('button', { name: 'Discard' }).click()
+    await modal.getByRole('button', { name: 'Discard changes' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
     await expect(editor).toHaveCount(0)
@@ -473,7 +496,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
-    await expect(page.getByRole('dialog', { name: 'Discard changes' })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0)
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
@@ -525,7 +548,7 @@ test.describe('setup wizard: outbound routes', () => {
     await page.goto('./setup/outbound-routes')
 
     await expect(page.getByText('No outbound routes')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
     await expect(page.locator('main button.bg-primary-700')).toHaveText(['Next'])
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
 
@@ -570,7 +593,7 @@ test.describe('setup wizard: outbound routes', () => {
     await page.goto('./setup/outbound-routes')
 
     await expect(page.getByText('No outbound routes')).toBeVisible()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
@@ -587,7 +610,7 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Open the menu of route/ })).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
@@ -638,7 +661,7 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
     await expect(
       page.getByText(
-        'Outbound calls need at least one VoIP trunk. Create one in the VoIP trunks step.',
+        'Outbound calls need at least one VoIP trunk. Create one in the VoIP tab of the Trunks step.',
       ),
     ).toBeVisible()
     const row = page
@@ -765,12 +788,12 @@ test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
   }
 
   const next = async (page: Page, path: string) => {
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/nethvoice/setup/${path}$`))
   }
 
   const previous = async (page: Page, path: string) => {
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/nethvoice/setup/${path}$`))
   }
 
@@ -864,7 +887,7 @@ test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
     await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
     await expect(
       page.getByText(
-        'Outbound calls need at least one VoIP trunk. Create one in the VoIP trunks step.',
+        'Outbound calls need at least one VoIP trunk. Create one in the VoIP tab of the Trunks step.',
       ),
     ).toBeVisible()
     for (const route of ['National', 'Cellphone', 'International', 'Toll']) {
@@ -884,13 +907,45 @@ test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
     expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(0)
   })
 
+  test('adds the VoIP trunks created later when the outbound routes step opens again', async ({
+    page,
+    mockApi,
+  }) => {
+    mockFlow(mockApi, TRUNKS)
+    await setCountry(page, 'it')
+    await page.goto('./setup/trunks')
+    await next(page, 'inbound-routes')
+    await next(page, 'outbound-routes')
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(0)
+
+    mockApi.on('GET', `${REST_V2}/trunks`, v2Trunks([...TRUNKS, { ...TIM, tech: 'pjsip' }]))
+    await page.goBack()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await page.goForward()
+    await page.goForward()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
+
+    await expect(trunkPriority(page, 'Toll').getByRole('listitem')).toHaveText([
+      /TWT-0212345678/,
+      /Vodafone-0698765432/,
+      /TIM-0114455667/,
+    ])
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(4)
+
+    routes = routes.map((route) => ({ ...route, trunks: toRouteTrunks([TIM.trunkid]) }))
+    await page.reload()
+    await expect(trunkPriority(page, 'Toll').getByRole('listitem')).toHaveText([/TIM-0114455667/])
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(4)
+  })
+
   test('stays on the trunks step when the routes cannot be prepared', async ({ page, mockApi }) => {
     mockFlow(mockApi, TRUNKS)
     mockApi.on('POST', CREATE_DEFAULTS, v2Error(500, 'internal_error'))
     await setCountry(page, 'it')
     await page.goto('./setup/trunks')
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page.getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)

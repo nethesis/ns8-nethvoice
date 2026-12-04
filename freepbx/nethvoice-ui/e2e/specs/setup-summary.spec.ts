@@ -151,13 +151,28 @@ test.describe('setup wizard: summary', () => {
     await expect(physical.getByText('Patton TRINITY ISDN 2 Porte')).toHaveClass(/font-medium/)
   })
 
+  test('shows the country saved on the server even when the routes are of another country', async ({
+    page,
+    mockApi,
+  }) => {
+    mockWizardState(mockApi, 12, true, 'de')
+    mockApi.on(
+      'GET',
+      `${REST_V2}/outbound-routes/templates`,
+      v2OutboundRouteTemplates(['it', 'en', 'de']),
+    )
+    await page.goto('./setup/summary')
+
+    await expect(section(page, '1. System settings')).toContainText('PBX country: Germany')
+  })
+
   test('shows the country of the existing outbound routes', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('nethvoiceSetupCountry', 'en'))
     await page.goto('./setup/summary')
 
     await expect(section(page, '5. Outbound routes')).toContainText('National: TWT-0212345678')
     await expect(section(page, '1. System settings')).toContainText('PBX country: Italy')
-    await expect(section(page, '1. System settings')).not.toContainText('United States')
+    await expect(section(page, '1. System settings')).not.toContainText('United Kingdom')
   })
 
   test('shows the country chosen in this browser when there are no outbound routes', async ({
@@ -169,7 +184,7 @@ test.describe('setup wizard: summary', () => {
     await page.goto('./setup/summary')
 
     await expect(section(page, '5. Outbound routes')).toContainText('No outbound routes')
-    await expect(section(page, '1. System settings')).toContainText('PBX country: United States')
+    await expect(section(page, '1. System settings')).toContainText('PBX country: United Kingdom')
   })
 
   test('warns about missing pieces, once for the outbound calls without trunks', async ({

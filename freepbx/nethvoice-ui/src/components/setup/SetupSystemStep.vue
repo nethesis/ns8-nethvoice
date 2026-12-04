@@ -12,6 +12,7 @@ import {
   focusElement,
   NeCombobox,
   NeInlineNotification,
+  NeModal,
   NeSkeleton,
 } from '@nethesis/vue-components'
 import SetupStepLayout from './SetupStepLayout.vue'
@@ -21,11 +22,14 @@ import { useSetupNavigation } from '@/composables/useSetupNavigation'
 import { usePbxCountries, usePbxLanguages } from '@/queries/settings/system'
 import {
   getCountryLabel,
-  getLanguageLabel,
   PBX_LANGUAGES_KEY,
   savePbxLanguage,
   SystemSettingsSchema,
 } from '@/lib/settings/system'
+import { OUTBOUND_ROUTES_KEY } from '@/lib/routes/outbound'
+import { replaceSetupOutboundRoutes } from '@/lib/setup/outboundRoutes'
+import { getLanguageName } from '@/lib/setup/summary'
+import { saveSetupCountry } from '@/lib/setup/wizard'
 import { usePbxCountry } from '@/queries/setup/pbxCountry'
 import { useSetupStore } from '@/stores/setup'
 import { describeError } from '@/stores/notifications'
@@ -38,8 +42,9 @@ const { state: countriesState, refetch: refetchCountries } = usePbxCountries()
 const { advancing, goToNextStep } = useSetupNavigation('system')
 const { country: pbxCountry, settled: pbxCountrySettled } = usePbxCountry()
 
-const country = ref(setupStore.country)
+const country = ref('')
 const language = ref('')
+const isShownReplaceRoutes = ref(false)
 const validationIssues = ref<Partial<Record<'country' | 'language', string>>>({})
 const countryRef = useTemplateRef<InstanceType<typeof NeCombobox>>('countryRef')
 const languageRef = useTemplateRef<InstanceType<typeof NeCombobox>>('languageRef')
@@ -73,7 +78,7 @@ const countryOptions = computed(() =>
 const languageOptions = computed(() =>
   (languagesState.value.data?.languages ?? []).map((item) => ({
     id: item,
-    label: getLanguageLabel(item),
+    label: getLanguageName(item, locale.value),
   })),
 )
 
@@ -143,7 +148,31 @@ function validate(): boolean {
   return false
 }
 
-function saveAndContinue() {
+type RoutesChoice = 'ask' | 'replace' | 'keep'
+
+async function applyCountry(routesChoice: RoutesChoice): Promise<boolean> {
+  if (country.value !== pbxCountry.value && routesChoice !== 'keep') {
+    try {
+      const force = routesChoice === 'replace'
+
+      if ((await replaceSetupOutboundRoutes(country.value, { force })) === 'modified') {
+        isShownReplaceRoutes.value = true
+        return false
+      }
+    } finally {
+      await queryCache.invalidateQueries({ key: [OUTBOUND_ROUTES_KEY] }).catch(() => undefined)
+    }
+  }
+  await saveSetupCountry(country.value)
+  return true
+}
+
+function continueWithRoutes(routesChoice: RoutesChoice) {
+  isShownReplaceRoutes.value = false
+  saveAndContinue(routesChoice)
+}
+
+function saveAndContinue(routesChoice: RoutesChoice = 'ask') {
   resetSaveLanguage()
 
   if (!validate()) {
@@ -151,6 +180,10 @@ function saveAndContinue() {
   }
 
   goToNextStep(async () => {
+    if (!(await applyCountry(routesChoice))) {
+      return false
+    }
+
     if (language.value !== languagesState.value.data?.defaultLanguage) {
       try {
         await saveLanguage(language.value)
@@ -169,8 +202,8 @@ function saveAndContinue() {
     :title="t('setup.system.title')"
     :description="t('setup.system.description')"
     :next-loading="advancing"
-    :next-disabled="loading || !hasData"
-    @next="saveAndContinue"
+    :next-disabled="loading || !hasData || !pbxCountrySettled"
+    @next="saveAndContinue()"
   >
     <SetupPbxTimeZone class="mb-2 w-full max-w-105" />
     <LoadError
@@ -187,7 +220,7 @@ function saveAndContinue() {
     <form
       v-else-if="hasData"
       class="flex w-full max-w-105 flex-col gap-8"
-      @submit.prevent="saveAndContinue"
+      @submit.prevent="saveAndContinue()"
     >
       <NeCombobox
         ref="countryRef"
@@ -229,5 +262,24 @@ function saveAndContinue() {
         :description="describeError(saveLanguageError, { serverDetail: false })"
       />
     </form>
+    <NeModal
+      :visible="isShownReplaceRoutes"
+      kind="warning"
+      :title="t('setup.system.replace_routes_title')"
+      :primary-label="t('setup.system.replace_routes')"
+      primary-button-kind="danger"
+      :secondary-label="t('setup.system.keep_routes')"
+      :cancel-label="t('common.cancel')"
+      :close-aria-label="t('common.close')"
+      @primary-click="continueWithRoutes('replace')"
+      @secondary-click="continueWithRoutes('keep')"
+      @close="isShownReplaceRoutes = false"
+    >
+      {{
+        t('setup.system.replace_routes_description', {
+          country: getCountryLabel(country, locale),
+        })
+      }}
+    </NeModal>
   </SetupStepLayout>
 </template>

@@ -69,7 +69,7 @@ export const getLegacyStepToSave = (nextLegacyStep: number, state?: WizardState)
   )
 
 export const getPreviousLegacyStepToSave = (stepId: SetupStepId): number =>
-  (getPreviousStep(stepId) ?? SETUP_STEPS[0]).legacyStep
+  getPreviousStep(stepId)?.legacyStep ?? LEGACY_NOT_STARTED_STEP
 
 export const getInternalRedirect = (redirect: unknown): string | null =>
   typeof redirect === 'string' &&

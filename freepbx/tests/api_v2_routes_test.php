@@ -151,6 +151,11 @@ $tests['default outbound routes are created only when there are none'] = functio
     check($status === 201 && $json['data'] === ['names' => ['national_it', 'cellphone_it']], 'the default routes must be created: ' . json_encode($json));
     $added = called($effects, 'Outboundrouting', 'add');
     check(count($added) === 2 && $added[0][0] === 'national_it' && $added[0][9] === [3, 4] && count($added[0][8]) === 1 && $added[1][8] === [] && applied($effects), 'unexpected routes: ' . json_encode($added));
+    check(array_column($added, 10) === ['bottom', 'bottom'], 'each default route must be appended after the previous one: ' . json_encode($added));
+    $reversed = ['/SELECT DISTINCT `key`/', [['key' => 'toll'], ['key' => 'international'], ['key' => 'cellphone'], ['key' => 'national']]];
+    [$status, $json, $effects] = call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => []], ['rows' => [$templates[0], $reversed, $templates[2]]] + $locales, ROUTER);
+    check($status === 201 && $json['data']['names'] === ['national_it', 'cellphone_it', 'international_it', 'toll_it'], 'the default routes must be in the designed order: ' . json_encode($json));
+    check(array_column(called($effects, 'Outboundrouting', 'add'), 0) === ['national_it', 'cellphone_it', 'international_it', 'toll_it'], 'the routes must be created from the highest priority');
     $existing = call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], ['returns' => $routing, 'rows' => $locales['rows']]);
     expectError($existing, 409, 'routes_already_exist', null, 'routes already exist');
     check(called($existing[2], 'Outboundrouting', 'add') === [], 'existing routes must not be duplicated');
@@ -159,6 +164,65 @@ $tests['default outbound routes are created only when there are none'] = functio
     expectError(call('POST', '/outbound-routes/defaults', ['it' => []], $locales), INVALID, 'validation_error', ['it:unknown_field'], 'v1 body');
     expectError(call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], $locales, TRUNKER), 403, 'forbidden', null, 'another section');
     expectError(call('POST', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], $locales, READ_ROUTER), 403, 'forbidden', null, 'read-only section');
+};
+
+$tests['the default outbound routes are replaced with the ones of another country'] = function () use ($routing, $templates) {
+    $patterns = ['national_it' => [['match_pattern_prefix' => '', 'match_pattern_pass' => '0ZXXX.', 'match_cid' => '', 'prepend_digits' => '']]];
+    $routes = [
+        ['route_id' => '1', 'name' => 'national_it', 'seq' => '0', 'outcid' => '', 'password' => '', 'emergency_route' => '', 'intracompany_route' => '', 'dest' => ''],
+        ['route_id' => '2', 'name' => 'cellphone_it', 'seq' => '1', 'outcid' => '', 'password' => '', 'emergency_route' => '', 'intracompany_route' => '', 'dest' => ''],
+    ];
+    $byId = ['1' => 'national_it', '2' => 'cellphone_it'];
+    $case = fn(array $routes, array $patterns) => [
+        'returns' => ['Core' => ['getAllRoutes' => $routes] + $routing['Core'], 'Outboundrouting' => [
+            'getRouteTrunksById' => fn($id) => $id === '1' ? ['4', '3'] : [],
+            'getRoutePatternsById' => fn($id) => $patterns[$byId[$id] ?? ''] ?? [],
+        ]] + $routing,
+        'rows' => [$templates[0], $templates[1], ['/SELECT \* FROM `outbound_routes_locales` where locale=\?/', []]],
+    ];
+    $twoKinds = fn($sql, $params) => $params[0] === 'it'
+        ? [['locale' => 'it', 'key' => 'national', 'prefix_value' => '', 'pattern_value' => '0ZXXX.'], ['locale' => 'it', 'key' => 'cellphone', 'prefix_value' => '', 'pattern_value' => '3XXXXXX.']]
+        : [['locale' => 'en', 'key' => 'national', 'prefix_value' => '', 'pattern_value' => '0[1235]XXX.']];
+    $cellphone = [['match_pattern_prefix' => '', 'match_pattern_pass' => '3XXXXXX.', 'match_cid' => '', 'prepend_digits' => '']];
+    $defaults = $case($routes, ['national_it' => $patterns['national_it'], 'cellphone_it' => $cellphone]);
+    $defaults['rows'][2][1] = $twoKinds;
+
+    [$status, $json, $effects] = call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3]], $defaults, ROUTER);
+    check($status === 200 && $json['data'] === ['names' => ['national_en', 'cellphone_en'], 'replaced' => true], 'the routes must be replaced: ' . json_encode($json));
+    check(called($effects, 'Outboundrouting', 'deleteById') === [['1'], ['2']] && applied($effects), 'the routes of the previous country must be deleted: ' . json_encode($effects));
+    $added = called($effects, 'Outboundrouting', 'add');
+    check(array_column($added, 0) === ['national_en', 'cellphone_en'] && $added[0][9] === [4, 3] && $added[1][9] === [] && array_column($added, 10) === ['bottom', 'bottom'], 'each kind must keep its trunks in order: ' . json_encode($added));
+
+    [$status, $json, $effects] = call('PUT', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], $defaults, ROUTER);
+    check($status === 200 && $json['data']['replaced'] === false && called($effects, 'Outboundrouting', 'add') === [] && !applied($effects), 'the defaults of the same country must stay: ' . json_encode($json));
+
+    $edited = $case($routes, ['national_it' => [['match_pattern_prefix' => '0', 'match_pattern_pass' => '0ZXXX.', 'match_cid' => '', 'prepend_digits' => '']], 'cellphone_it' => $cellphone]);
+    $edited['rows'][2][1] = $twoKinds;
+    $modified = call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3]], $edited, ROUTER);
+    expectError($modified, 409, 'routes_modified', null, 'edited pattern');
+    check(called($modified[2], 'Outboundrouting', 'deleteById') === [] && !applied($modified[2]), 'modified routes must not be touched');
+    $withCid = $routes;
+    $withCid[1]['outcid'] = '0000000000';
+    $custom = $case($withCid, ['national_it' => $patterns['national_it'], 'cellphone_it' => $cellphone]);
+    $custom['rows'][2][1] = $twoKinds;
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3]], $custom, ROUTER), 409, 'routes_modified', null, 'caller id set');
+    $extra = $case(array_merge($routes, [['route_id' => '9', 'name' => 'Custom', 'seq' => '2']]), []);
+    $extra['rows'][2][1] = $twoKinds;
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3]], $extra, ROUTER), 409, 'routes_modified', null, 'extra route');
+
+    [$status, $json, $effects] = call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3], 'force' => true], $extra, ROUTER);
+    check($status === 200 && $json['data']['replaced'] === true && called($effects, 'Outboundrouting', 'deleteById') === [['1'], ['2'], ['9']], 'forced replacement must remove every route: ' . json_encode($effects));
+    check(array_column(called($effects, 'Outboundrouting', 'add'), 9) === [[4, 3], []], 'each kind must keep its trunks also when forced');
+
+    $none = $case([], []);
+    [$status, $json, $effects] = call('PUT', '/outbound-routes/defaults', ['locale' => 'it', 'trunk_ids' => [3]], $none, ROUTER);
+    check($status === 200 && $json['data']['replaced'] === true && array_column(called($effects, 'Outboundrouting', 'add'), 9) === [[3], [3]], 'without routes the defaults must be created with the trunks of the request: ' . json_encode($json));
+
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3], 'force' => 'yes'], $defaults), INVALID, 'validation_error', ['force:invalid_format'], 'force not boolean');
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'xx', 'trunk_ids' => [3]], $defaults), INVALID, 'validation_error', ['locale:not_found'], 'unknown locale');
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'en'], $defaults), INVALID, 'validation_error', ['trunk_ids:required'], 'missing trunks');
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3]], $defaults, TRUNKER), 403, 'forbidden', null, 'another section');
+    expectError(call('PUT', '/outbound-routes/defaults', ['locale' => 'en', 'trunk_ids' => [3]], $defaults, READ_ROUTER), 403, 'forbidden', null, 'read-only section');
 };
 
 $tests['the trunks of one outbound route are replaced'] = function () use ($routing) {
@@ -196,7 +260,7 @@ $tests['an inbound route is deleted by number and caller id'] = function () {
     expectError(call('DELETE', '/inbound-routes?did=1', null, $found, TRUNKER), 403, 'forbidden', null, 'another section');
 };
 
-$tests['the visual plan is read by the routes section and saved only by a superadmin'] = function () {
+$tests['the visual plan is read by the routes section and saved by its writable section'] = function () {
     $case = ['returns' => [
         'Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '', 'description' => 'Main', 'destination' => 'app-blackhole,hangup,1']], 'getAll' => ['0000000001/' => ['ringGroup-600' => ['x' => 1, 'y' => 2]]]],
         'Ringgroups' => ['getAllGroups' => [['grpnum' => '600', 'description' => 'Support', 'grplist' => '201-202', 'strategy' => 'ringall', 'grptime' => '20', 'postdest' => '']]],
@@ -225,7 +289,10 @@ $tests['the visual plan is read by the routes section and saved only by a supera
     $walk($plan, '');
     check($camel === [], 'no camelCase key may be returned: ' . json_encode($camel));
     expectError(call('GET', '/visual-plan', null, $case, TRUNKER), 403, 'forbidden', null, 'another section');
-    expectError(call('POST', '/visual-plan/changes', ['changes' => []], $case, ROUTER), 403, 'forbidden', null, 'routes administrator');
+    [$status, $json, $effects] = call('POST', '/visual-plan/changes', ['changes' => []], $case, ROUTER);
+    check($status === 200 && $json['data'] === ['refs' => []] && !applied($effects), 'a routes administrator must save the visual plan: ' . json_encode($json));
+    expectError(call('POST', '/visual-plan/changes', ['changes' => []], $case, READ_ROUTER), 403, 'forbidden', null, 'read-only routes administrator');
+    expectError(call('POST', '/visual-plan/changes', ['changes' => []], $case, TRUNKER), 403, 'forbidden', null, 'another section');
     [$status, $json, $effects] = call('POST', '/visual-plan/changes', ['changes' => []], $case);
     check($status === 200 && $json['data'] === ['refs' => []] && !applied($effects), 'an empty save must not reload: ' . json_encode($json));
     [$status, $json] = call('POST', '/visual-plan/changes', ['changes' => [['type' => 'nothing', 'ref' => 'new:1', 'is_new' => true, 'data' => ['x' => 1]], ['type' => 'queue', 'ref' => '401', 'isNew' => false, 'data' => []]]], $case);
@@ -264,7 +331,9 @@ $tests['the canvas layout of an inbound route'] = function () {
     check($status === 200 && $json['data'] === null && called($effects, 'Core', 'setConfig') !== [], 'the layout must be saved: ' . json_encode($json));
     expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000009/', 'positions' => []], $case), INVALID, 'validation_error', ['route:not_found'], 'unknown route');
     expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => ['n1' => ['x' => 'a', 'y' => 1]]], $case), INVALID, 'validation_error', ['positions.n1.x:invalid'], 'invalid coordinate');
-    expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => []], $case, ROUTER), 403, 'forbidden', null, 'routes administrator');
+    [$status, $json, $effects] = call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => ['n1' => ['x' => 4, 'y' => 8]]], $case, ROUTER);
+    check($status === 200 && $json['data'] === null && called($effects, 'Core', 'setConfig') !== [], 'a routes administrator must save the layout: ' . json_encode($json));
+    expectError(call('PUT', '/visual-plan/layout', ['route' => '0000000001/', 'positions' => []], $case, READ_ROUTER), 403, 'forbidden', null, 'read-only routes administrator');
 };
 
 $tests['a recording is uploaded as multipart form data'] = function () {
@@ -288,7 +357,10 @@ $tests['a recording is uploaded as multipart form data'] = function () {
     expectError(call('POST', '/recordings', null, $case, SUPERADMIN, $upload(null, false)), INVALID, 'validation_error', ['name:required', 'file:required'], 'missing fields');
     expectError(call('POST', '/recordings', null, $case, SUPERADMIN, fn($request) => $upload('Hello', false)($request)->withParsedBody(['name' => 'Hello', 'lang' => 'en'])), INVALID, 'validation_error', ['lang:unknown_field'], 'unknown field');
     expectError(call('POST', '/recordings', ['name' => 'Hello'], $case), 400, 'bad_request', null, 'JSON body');
-    expectError(call('POST', '/recordings', null, $case, ROUTER, $upload('Hello', true)), 403, 'forbidden', null, 'routes administrator');
+    [$status, $json] = call('POST', '/recordings', null, $case, ROUTER, $upload('Hello', true));
+    check($status === 201 && $json['data']['recording']['id'] === 15, 'a routes administrator must upload a recording: ' . json_encode($json));
+    expectError(call('POST', '/recordings', null, $case, READ_ROUTER, $upload('Hello', true)), 403, 'forbidden', null, 'read-only routes administrator');
+    expectError(call('POST', '/recordings', null, $case, TRUNKER, $upload('Hello', true)), 403, 'forbidden', null, 'another section');
 };
 
 $tests['the PBX language is a lookup'] = function () {

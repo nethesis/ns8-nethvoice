@@ -47,8 +47,8 @@ test.describe('setup: trunks', () => {
       'Step 3 of 6: Trunks',
     )
     await expect(page).toHaveTitle('Trunks - NethVoice')
-    const voipTab = page.getByRole('link', { name: 'VoIP', exact: true })
-    const physicalTab = page.getByRole('link', { name: 'Physical', exact: true })
+    const voipTab = page.getByRole('button', { name: 'VoIP', exact: true })
+    const physicalTab = page.getByRole('button', { name: 'Physical', exact: true })
     await expect(voipTab).toHaveAttribute('aria-current', 'page')
     await expect(physicalTab).not.toHaveAttribute('aria-current')
     await expect(
@@ -89,7 +89,7 @@ test.describe('setup: trunks', () => {
     await expect(
       page.getByText('Create a VoIP trunk to enable inbound and outbound calls.'),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
@@ -107,7 +107,7 @@ test.describe('setup: trunks', () => {
     await expect(page.getByRole('heading', { name: 'Create physical trunk' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 4,
@@ -125,19 +125,19 @@ test.describe('setup: trunks', () => {
     const saved = () => mockApi.callsTo('PUT', SETUP_PATH).map((call) => call.body)
 
     await page.goto('./setup/trunks')
-    await page.getByRole('link', { name: 'Physical', exact: true }).click()
+    await page.getByRole('button', { name: 'Physical', exact: true }).click()
     await expect(page).toHaveURL(/\/setup\/trunks\/physical$/)
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/setup\/inbound-routes$/)
     await expect(page.getByText('Step 4/6')).toBeVisible()
     expect(saved()).toEqual([{ step: 4 }])
 
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
     await expect(page).toHaveURL(/\/setup\/trunks$/)
     await expect(page.getByText('Step 3/6')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'VoIP', exact: true })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: 'VoIP', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -146,7 +146,7 @@ test.describe('setup: trunks', () => {
     await page.goto('./setup/inbound-routes')
     await expect(page).toHaveURL(/\/setup\/trunks$/)
 
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
     await expect(page).toHaveURL(/\/setup\/users$/)
     await expect(page.getByText('Step 2/6')).toBeVisible()
@@ -160,7 +160,7 @@ test.describe('setup: trunks', () => {
     mockTrunksApi(mockApi)
     await page.goto('./setup/trunks')
 
-    const physicalTab = page.getByRole('link', { name: 'Physical', exact: true })
+    const physicalTab = page.getByRole('button', { name: 'Physical', exact: true })
     await physicalTab.focus()
     await expect(physicalTab).toBeFocused()
     await page.keyboard.press('Enter')

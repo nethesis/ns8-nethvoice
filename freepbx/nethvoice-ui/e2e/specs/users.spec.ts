@@ -75,14 +75,13 @@ test.describe('users', () => {
     await anna.getByTestId('phones-count-a.miller').hover()
     const phonesTooltip = page.getByTestId('phones-tooltip-a.miller')
     await expect(phonesTooltip).toContainText('Yealink T46 (00:15:65:AB:CD:01)')
-    await expect(phonesTooltip.getByRole('link', { name: 'Go to Devices' })).toHaveAttribute(
-      'href',
-      /\/phones\/phones$/,
-    )
+    await expect(
+      phonesTooltip.getByRole('link', { name: 'Go to Physical phones' }),
+    ).toHaveAttribute('href', /\/phones\/phones$/)
 
     const christopher = page.getByTestId('user-c.davis')
     await expect(christopher).toContainText('Backoffice, Sales')
-    await expect(christopher).toContainText('+ 1 more')
+    await expect(christopher).toContainText('+1 more')
     await expect(christopher.getByTestId('device-nethlink')).toBeVisible()
 
     const daniel = page.getByTestId('user-d.jones')
@@ -101,7 +100,7 @@ test.describe('users', () => {
     await expect(voicemail).toBeFocused()
     await expect.poll(() => voicemail.evaluate(ring)).not.toBe('none')
 
-    const more = page.getByTestId('user-c.davis').getByRole('button', { name: '+ 1 more' })
+    const more = page.getByTestId('user-c.davis').getByRole('button', { name: '+1 more' })
     await more.focus()
     await expect(more).toBeFocused()
     await expect.poll(() => more.evaluate(ring)).not.toBe('none')
@@ -357,7 +356,11 @@ test.describe('users', () => {
 
     await drawer.getByRole('textbox', { name: 'Extension' }).fill('30a')
     await drawer.getByRole('button', { name: 'Save' }).click()
-    await expect(drawer.getByText('Use only digits')).toBeVisible()
+    await expect(drawer.getByText('Enter a number from 2 to 6 digits')).toBeVisible()
+
+    await drawer.getByRole('textbox', { name: 'Extension' }).fill('3000001')
+    await drawer.getByRole('button', { name: 'Save' }).click()
+    await expect(drawer.getByText('Enter a number from 2 to 6 digits')).toBeVisible()
 
     await drawer.getByRole('textbox', { name: 'Extension' }).fill('301')
     await drawer.getByRole('button', { name: 'Save' }).click()
@@ -1514,7 +1517,7 @@ test.describe('users', () => {
     await expect(modal).toContainText('Fix the errors in the CSV file and try uploading it again.')
     await expect(modal).toContainText('Row 2 (b.boone): invalid extension')
     await expect(modal).not.toContainText('Row 5 (f.hart)')
-    const more = modal.getByRole('button', { name: '+ 2 more' })
+    const more = modal.getByRole('button', { name: '+2 more' })
     expect(await more.evaluate((element) => getComputedStyle(element).fontWeight)).toBe('400')
     await more.click()
     await expect(modal).toContainText('Row 6 (g.cole): invalid extension')
@@ -1579,7 +1582,7 @@ test.describe('users', () => {
     await expect(modal).toContainText('Row 2 (a.miller)')
     await expect(modal.getByRole('button', { name: 'Import', exact: true })).toBeVisible()
     await expect(modal.getByTestId('import-summary')).not.toContainText('Import summary')
-    await expect(modal.getByRole('button', { name: 'Previous' })).toHaveCount(0)
+    await expect(modal.getByRole('button', { name: 'Previous', exact: true })).toHaveCount(0)
     await expect(modal.getByRole('button', { name: 'Cancel' })).toBeVisible()
     const summaryBox = await modal.getByTestId('import-summary').boundingBox()
     const errorsBox = await modal.getByText('2 users contain errors').boundingBox()
@@ -1986,7 +1989,7 @@ test.describe('users', () => {
     await expect(page.getByTestId('user-a.miller')).toContainText('Sales')
     await page
       .getByRole('navigation', { name: 'Tabs' })
-      .getByRole('link', { name: 'Groups' })
+      .getByRole('button', { name: 'Groups' })
       .click()
     await page.getByRole('button', { name: 'Create group' }).click()
     await page.getByRole('textbox', { name: 'Name' }).fill('Marketing')
@@ -1998,7 +2001,7 @@ test.describe('users', () => {
 
     await page
       .getByRole('navigation', { name: 'Tabs' })
-      .getByRole('link', { name: 'Users' })
+      .getByRole('button', { name: 'Users' })
       .click()
     await expect(page.getByTestId('user-a.miller')).toContainText('Marketing')
   })
@@ -2217,7 +2220,10 @@ test.describe('user accounts', () => {
     await expect(page.getByTestId('disabled-badge-c.davis')).toBeVisible()
     await expect(page.getByTestId('disabled-badge-a.miller')).toHaveCount(0)
     await expect(
-      page.getByRole('button', { name: /^(Status|Voicemail|Groups|Profiles|Devices)$/ }).first(),
+      page
+        .locator('main button:not(nav button)')
+        .filter({ hasText: /^(Status|Voicemail|Groups|Profiles|Devices)$/ })
+        .first(),
     ).toHaveText('Status')
 
     await page.getByRole('button', { name: 'Status', exact: true }).click()
@@ -2802,7 +2808,7 @@ test.describe('user accounts', () => {
     await expect(page.getByRole('button', { name: 'Create user' })).toBeVisible()
   })
 
-  test('waits for the accounts before showing the identity of an edited user', async ({
+  test('shows the identity of an edited user at once and enables it when the accounts arrive', async ({
     page,
     mockApi,
   }) => {
@@ -2822,6 +2828,11 @@ test.describe('user accounts', () => {
     await expect(
       drawer.getByText('The user accounts are not loaded', { exact: false }),
     ).toHaveCount(0)
+    for (const name of [/^First name/, /^Last name/, /^Email/]) {
+      await expect(drawer.getByRole('textbox', { name })).toBeDisabled()
+    }
+    await expect(drawer.getByRole('textbox', { name: /^First name/ })).toHaveValue('Anna')
+    await expect(drawer.getByRole('button', { name: 'Add phone' })).toBeVisible()
     releaseAccounts()
 
     await expect(drawer.getByTestId('user-account-skeleton')).toBeHidden()

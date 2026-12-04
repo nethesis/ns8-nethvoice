@@ -43,7 +43,7 @@ paths:
       operationId: saveSetupStep
       tags:
       - Setup
-      description: 'Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration.'
+      description: 'Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration. A null `step` clears the saved step: the configuration is in progress and not started, as on a new PBX (back to the welcome page).'
       responses:
         '200':
           description: Successful response
@@ -73,6 +73,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2SetupCompletedConflict'
         '500':
           $ref: '#/components/responses/ServerError'
       requestBody:
@@ -84,10 +86,62 @@ paths:
               properties:
                 step:
                   type: integer
+                  nullable: true
                   minimum: 0
                   maximum: 12
               required:
               - step
+  /setup/country:
+    put:
+      summary: Save the PBX country chosen in the first configuration
+      operationId: saveSetupCountry
+      tags:
+      - Setup
+      description: 'Superadmin only. The country is one of the locales of the outbound route templates (`GET /outbound-routes/templates`); it is read back by `GET /setup` for every administrator. Saving it does not change the outbound routes: see `PUT /outbound-routes/defaults`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      country:
+                        type: string
+                    required:
+                    - country
+        '400':
+          $ref: '#/components/responses/V2SetupCountryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                country:
+                  type: string
+                  description: Locale of an outbound route template, e.g. it.
+              required:
+              - country
+              additionalProperties: false
   /setup/complete:
     post:
       summary: Complete the first configuration
@@ -137,12 +191,30 @@ components:
           description: Step of the first configuration, shared with the previous wizard; null when it never started.
         in_progress:
           type: boolean
+        country:
+          type: string
+          nullable: true
+          description: PBX country chosen in the first configuration (locale of the outbound route templates); null when not chosen yet. Returned by GET /setup only.
       required:
       - step
       - in_progress
   responses:
+    V2SetupCompletedConflict:
+      description: 'The first configuration is already completed and cannot be reopened: `data.type` `setup_completed`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            SetupCompleted:
+              summary: the setup is already completed
+              value:
+                code: 409
+                message: the setup is already completed
+                data:
+                  type: setup_completed
     V2SetupStepInvalid:
-      description: 'Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      description: 'Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer or null), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
       content:
         application/json:
           schema:
@@ -187,6 +259,34 @@ components:
                 message: invalid request body
                 data:
                   type: bad_request
+    V2SetupCountryInvalid:
+      description: 'Invalid country. `data.type` `validation_error` with `data.errors[]` codes: `country`: `required`, `invalid_format` (not a string), `not_found` (no outbound route template for it); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            CountryRequired:
+              summary: the country is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: country
+                    message: required
+            CountryNotFound:
+              summary: no outbound route template for the country
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: country
+                    message: not_found
+                    value: xx
     V2SetupNoBodyInvalid:
       description: 'The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`.'
       content:

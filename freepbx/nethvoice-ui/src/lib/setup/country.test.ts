@@ -8,6 +8,13 @@ const countries = ['it', 'en', 'de']
 const allCountries = ['de', 'en', 'es', 'fr', 'it']
 
 describe('derivePbxCountry', () => {
+  it('should use the country saved on the server over the outbound routes and this browser', () => {
+    expect(derivePbxCountry({ saved: 'de', cached: 'it', routesLocale: 'it', countries })).toBe(
+      'de',
+    )
+    expect(derivePbxCountry({ saved: 'xx', cached: '', routesLocale: 'it', countries })).toBe('it')
+  })
+
   it('should use the country of the existing outbound routes over the one chosen in this browser', () => {
     expect(derivePbxCountry({ cached: 'de', routesLocale: 'it', countries })).toBe('it')
   })
@@ -54,7 +61,7 @@ describe('derivePbxCountry', () => {
         cached: '',
         routesLocale: '',
         countries,
-        timeZone: 'America/New_York',
+        timeZone: 'Europe/London',
         defaultLanguage: 'it',
       }),
     ).toBe('en')
@@ -94,11 +101,10 @@ describe('getTimeZoneCountry', () => {
     expect(getTimeZoneCountry('Europe/Madrid', allCountries)).toBe('es')
     expect(getTimeZoneCountry('Atlantic/Canary', allCountries)).toBe('es')
     expect(getTimeZoneCountry('Africa/Ceuta', allCountries)).toBe('es')
-    expect(getTimeZoneCountry('America/New_York', allCountries)).toBe('en')
-    expect(getTimeZoneCountry('America/Los_Angeles', allCountries)).toBe('en')
-    expect(getTimeZoneCountry('America/Indiana/Indianapolis', allCountries)).toBe('en')
-    expect(getTimeZoneCountry('Pacific/Honolulu', allCountries)).toBe('en')
-    expect(getTimeZoneCountry('US/Eastern', allCountries)).toBe('en')
+    expect(getTimeZoneCountry('Europe/London', allCountries)).toBe('en')
+    expect(getTimeZoneCountry('Europe/Belfast', allCountries)).toBe('en')
+    expect(getTimeZoneCountry('Europe/Jersey', allCountries)).toBe('en')
+    expect(getTimeZoneCountry('GB', allCountries)).toBe('en')
   })
 
   it('should not map time zones of other countries or unknown values', () => {
@@ -107,13 +113,13 @@ describe('getTimeZoneCountry', () => {
       ' ',
       'UTC',
       'Etc/UTC',
-      'Europe/London',
+      'America/New_York',
+      'US/Eastern',
+      'Europe/Dublin',
       'Europe/Vatican',
       'America/Toronto',
       'America/Argentina/Buenos_Aires',
       'Europe/Rome/',
-      'US/',
-      'America/Indiana/',
       'europe/rome',
     ]) {
       expect(getTimeZoneCountry(timeZone, allCountries)).toBe('')

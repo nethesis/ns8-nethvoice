@@ -65,7 +65,7 @@ test.describe('setup wizard: navigation guard', () => {
       await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
       await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
       await expect(page.getByText('Step 3/6')).toBeVisible()
-      await expect(page.getByRole('link', { name: 'VoIP', exact: true })).toHaveAttribute(
+      await expect(page.getByRole('button', { name: 'VoIP', exact: true })).toHaveAttribute(
         'aria-current',
         'page',
       )

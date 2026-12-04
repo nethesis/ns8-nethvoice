@@ -7,6 +7,7 @@
 
 const SETUP_WIZARD_FINAL_STEP = 13;
 const SETUP_WIZARD_NOTIFICATIONS = ['restart_nethcti-server', 'restart_nethcti-middleware'];
+const SETUP_WIZARD_KVSTORE_ID = 'setup';
 
 function setupWizardRows()
 {
@@ -32,4 +33,26 @@ function setupWizardStore($step, $status): bool
     $sql = "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)";
     $stmt = $dbh->prepare($sql);
     return (bool) $stmt->execute(array($step,$status));
+}
+
+function setupWizardClear(): void
+{
+    sql('TRUNCATE `rest_wizard`');
+}
+
+function setupWizardCountry(): ?string
+{
+    try {
+        $country = FreePBX::Nethcti3()->getConfig('country', SETUP_WIZARD_KVSTORE_ID);
+    } catch (Throwable $e) {
+        error_log('Setup: cannot read the PBX country (' . get_class($e) . ')');
+        return null;
+    }
+
+    return is_string($country) && $country !== '' ? $country : null;
+}
+
+function setupWizardStoreCountry(string $country): void
+{
+    FreePBX::Nethcti3()->setConfig('country', $country, SETUP_WIZARD_KVSTORE_ID);
 }

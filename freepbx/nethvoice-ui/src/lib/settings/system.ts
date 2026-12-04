@@ -51,7 +51,7 @@ export const getPbxCountries = async (): Promise<string[]> =>
   parsePbxCountries(unwrap(await apiV2.GET('/outbound-routes/templates')))
 
 const COUNTRY_REGION_BY_LOCALE: Record<string, string> = {
-  en: 'US',
+  en: 'GB',
 }
 
 export const getCountryLabel = (pbxLocale: string, uiLocale: string): string => {

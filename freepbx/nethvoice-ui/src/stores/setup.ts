@@ -7,12 +7,14 @@ import { useStorage } from '@vueuse/core'
 
 export const useSetupStore = defineStore('setup', () => {
   const country = useStorage('nethvoiceSetupCountry', '')
+  const offeredTrunkKeys = useStorage<string[]>('nethvoiceSetupOfferedTrunks', [])
   const usersSynced = ref(false)
 
   const reset = () => {
     country.value = ''
+    offeredTrunkKeys.value = []
     usersSynced.value = false
   }
 
-  return { country, usersSynced, reset }
+  return { country, offeredTrunkKeys, usersSynced, reset }
 })

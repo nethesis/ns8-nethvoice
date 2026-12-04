@@ -3,7 +3,13 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiV2 } from '@/lib/api/v2'
-import { completeWizard, getWizardState, parseWizardState, saveWizardStep } from './wizard'
+import {
+  completeWizard,
+  getWizardState,
+  parseWizardState,
+  saveSetupCountry,
+  saveWizardStep,
+} from './wizard'
 
 vi.mock('@/lib/api/v2', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/v2')>()),
@@ -17,6 +23,7 @@ describe('parseWizardState', () => {
     expect(parseWizardState({ step: null, in_progress: true })).toEqual({
       inProgress: true,
       legacyStep: -1,
+      country: '',
     })
   })
 
@@ -24,6 +31,7 @@ describe('parseWizardState', () => {
     expect(parseWizardState({ step: 0, in_progress: true })).toEqual({
       inProgress: true,
       legacyStep: 0,
+      country: '',
     })
   })
 
@@ -31,6 +39,7 @@ describe('parseWizardState', () => {
     expect(parseWizardState({ step: 3, in_progress: true })).toEqual({
       inProgress: true,
       legacyStep: 3,
+      country: '',
     })
   })
 
@@ -38,6 +47,15 @@ describe('parseWizardState', () => {
     expect(parseWizardState({ step: 13, in_progress: false })).toEqual({
       inProgress: false,
       legacyStep: 13,
+      country: '',
+    })
+  })
+
+  it('should read the PBX country saved on the server', () => {
+    expect(parseWizardState({ step: 0, in_progress: true, country: 'de' })).toEqual({
+      inProgress: true,
+      legacyStep: 0,
+      country: 'de',
     })
   })
 
@@ -60,10 +78,14 @@ describe('setup state calls', () => {
 
   it('should read the setup state of v2', async () => {
     vi.mocked(apiV2.GET).mockResolvedValue(
-      envelope({ setup: { step: 4, in_progress: true } }) as never,
+      envelope({ setup: { step: 4, in_progress: true, country: 'it' } }) as never,
     )
 
-    await expect(getWizardState()).resolves.toEqual({ inProgress: true, legacyStep: 4 })
+    await expect(getWizardState()).resolves.toEqual({
+      inProgress: true,
+      legacyStep: 4,
+      country: 'it',
+    })
     expect(apiV2.GET).toHaveBeenCalledWith('/setup')
   })
 
@@ -72,6 +94,18 @@ describe('setup state calls', () => {
 
     expect(apiV2.PUT).toHaveBeenCalledWith('/setup', { body: { step: 5 } })
     expect(apiV2.POST).not.toHaveBeenCalled()
+  })
+
+  it('should save the setup as not started with a null step', async () => {
+    await saveWizardStep(-1)
+
+    expect(apiV2.PUT).toHaveBeenCalledWith('/setup', { body: { step: null } })
+  })
+
+  it('should save the PBX country on the server', async () => {
+    await saveSetupCountry('de')
+
+    expect(apiV2.PUT).toHaveBeenCalledWith('/setup/country', { body: { country: 'de' } })
   })
 
   it('should complete the setup with its own action', async () => {

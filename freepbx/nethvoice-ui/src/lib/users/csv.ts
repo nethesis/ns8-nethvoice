@@ -475,7 +475,10 @@ const findRowIssues = (
   directory: UsersDirectory,
 ): ImportRowIssue[] => {
   const issues: ImportIssue[] = []
-  const validExtension = row.extension !== '' && isValidExtension(row.extension)
+  const validExtension =
+    row.extension !== '' &&
+    (isValidExtension(row.extension) ||
+      findUserByUsername(users, row.username)?.mainExtension === row.extension)
 
   if (row.username === '') {
     issues.push('missing_username')

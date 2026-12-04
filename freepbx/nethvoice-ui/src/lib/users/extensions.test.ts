@@ -59,11 +59,24 @@ describe('parseUserLimits', () => {
 })
 
 describe('extension drafts', () => {
-  it('accepts only digits', () => {
+  it('accepts only numbers from 2 to 6 digits', () => {
     expect(isValidExtension('201')).toBe(true)
+    expect(isValidExtension('20')).toBe(true)
+    expect(isValidExtension('200001')).toBe(true)
+    expect(isValidExtension('2')).toBe(false)
+    expect(isValidExtension('2000001')).toBe(false)
     expect(isValidExtension('')).toBe(false)
     expect(isValidExtension('20a')).toBe(false)
     expect(isValidExtension('+201')).toBe(false)
+  })
+
+  it('reports new extensions that are too short or too long but keeps the saved ones', () => {
+    expect(
+      validateExtensionDrafts(
+        { 'a.miller': '2', 'c.davis': '2000001', 'd.jones': '9000001', 'e.johnson': '9000002' },
+        { 'a.miller': '', 'c.davis': '', 'd.jones': '9000001', 'e.johnson': '9000001' },
+      ),
+    ).toEqual({ 'a.miller': 'invalid', 'c.davis': 'invalid', 'e.johnson': 'invalid' })
   })
 
   it('reports invalid and duplicated extensions', () => {

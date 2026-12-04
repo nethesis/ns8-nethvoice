@@ -18,6 +18,7 @@ import { useRouteTab } from '@/composables/useRouteTab'
 import { useSetupNavigation } from '@/composables/useSetupNavigation'
 import { OUTBOUND_ROUTES_KEY } from '@/lib/routes/outbound'
 import { syncSetupOutboundRoutes } from '@/lib/setup/outboundRoutes'
+import { useWizardState } from '@/queries/setup/wizardState'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useSetupStore } from '@/stores/setup'
 
@@ -29,6 +30,7 @@ const { advancing, goToNextStep } = useSetupNavigation('trunks')
 const queryCache = useQueryCache()
 const setupStore = useSetupStore()
 const runtimeConfigStore = useRuntimeConfigStore()
+const { state: wizardState } = useWizardState()
 
 const voipManager = useTemplateRef<InstanceType<typeof VoipTrunksManager>>('voipManager')
 const physicalManager =
@@ -52,9 +54,11 @@ const createLabel = computed(() =>
 function saveAndContinue() {
   goToNextStep(async () => {
     try {
-      await syncSetupOutboundRoutes({
+      setupStore.offeredTrunkKeys = await syncSetupOutboundRoutes({
+        savedCountry: wizardState.value.data?.country,
         cachedCountry: setupStore.country,
         timeZone: runtimeConfigStore.config.timeZone,
+        offeredTrunkKeys: setupStore.offeredTrunkKeys,
       })
     } finally {
       await queryCache.invalidateQueries({ key: [OUTBOUND_ROUTES_KEY] }).catch(() => undefined)

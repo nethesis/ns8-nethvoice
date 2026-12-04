@@ -106,13 +106,48 @@ function nethvoiceV2CreateDefaultOutboundRoutes(Request $request, Response $resp
     if (FreePBX::Core()->getAllRoutes()) {
         nethvoiceV2Fail(409, 'outbound routes already exist', 'routes_already_exist');
     }
-    $names = array_column($defaults[$locale], 'name');
+    $names = outboundRoutesSortDefaultNames(array_column($defaults[$locale], 'name'));
     $trunks = array_map(fn($id) => ['trunkid' => $id], $trunkIds);
-    outboundRoutesAddDefaults($locale, array_map(fn($name) => ['name' => $name, 'trunks' => $trunks], $names), outboundRoutesLocaleRows($locale));
+    outboundRoutesAddDefaults($locale, array_map(fn($name) => ['name' => $name, 'trunks' => $trunks], $names), outboundRoutesLocaleRows($locale), 'bottom');
     nethvoiceV2RoutesApply();
     nethvoiceV2Log('INFO', NETHVOICE_V2_ROUTES_COMPONENT, 'default outbound routes of ' . $locale . ' created: ' . implode(', ', $names));
 
     return nethvoiceV2Created($response, 'default outbound routes created', ['names' => $names]);
+}
+
+function nethvoiceV2ReplaceDefaultOutboundRoutes(Request $request, Response $response, array $args): Response
+{
+    $body = nethvoiceV2Body($request, ['locale', 'trunk_ids', 'force']);
+    $errors = [];
+    $locale = $body['locale'] ?? null;
+    $defaults = outboundRoutesDefaults();
+    if (!is_string($locale) || $locale === '') {
+        $errors[] = nethvoiceV2FieldError('locale', 'required');
+    } elseif (!array_key_exists($locale, $defaults)) {
+        $errors[] = nethvoiceV2FieldError('locale', 'not_found', $locale);
+    }
+    $trunkIds = nethvoiceV2RoutesTrunkIds($body, $errors);
+    $force = $body['force'] ?? false;
+    if (!is_bool($force)) {
+        $errors[] = nethvoiceV2FieldError('force', 'invalid_format', is_scalar($force) ? $force : null);
+    }
+    if ($errors) {
+        nethvoiceV2Invalid($errors);
+    }
+    $names = outboundRoutesSortDefaultNames(array_column($defaults[$locale], 'name'));
+    $routes = FreePBX::Core()->getAllRoutes() ?: [];
+    $current = outboundRoutesUntouchedLocale($routes);
+    if ($routes && $current === $locale) {
+        return nethvoiceV2Ok($response, 'default outbound routes unchanged', ['names' => $names, 'replaced' => false]);
+    }
+    if ($routes && $current === null && !$force) {
+        nethvoiceV2Fail(409, 'outbound routes were modified', 'routes_modified');
+    }
+    outboundRoutesReplaceDefaults($locale, $names, $trunkIds);
+    nethvoiceV2RoutesApply();
+    nethvoiceV2Log('INFO', NETHVOICE_V2_ROUTES_COMPONENT, 'outbound routes replaced with the defaults of ' . $locale . ': ' . implode(', ', $names));
+
+    return nethvoiceV2Ok($response, 'default outbound routes replaced', ['names' => $names, 'replaced' => true]);
 }
 
 function nethvoiceV2SetOutboundRouteTrunks(Request $request, Response $response, array $args): Response

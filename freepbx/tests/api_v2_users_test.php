@@ -203,6 +203,8 @@ $tests['main extensions are validated before any change'] = function () {
     expectError([$status, $json], 409, 'users_limit', null, 'community limit');
     check(!wrote($effects, '/^(INSERT|UPDATE|DELETE)/'), 'the limit must stop before any change');
     expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '20a'], $case), 400, 'validation_error', ['extension:invalid_format'], 'invalid extension');
+    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '4'], $case), 400, 'validation_error', ['extension:invalid_format'], 'extension too short');
+    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '4000001'], $case), 400, 'validation_error', ['extension:invalid_format'], 'extension too long');
     expectError(call('PUT', '/users/newcomer/main-extension', [], $case), 400, 'validation_error', ['extension:required'], 'missing extension');
     expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '400', 'outbound_cid' => "1\n2"], $case), 400, 'validation_error', ['outbound_cid:invalid_format'], 'control characters');
     [$status, $json] = call('GET', '/license/user-limits', null, ['returns' => $case['returns']], PHONER);

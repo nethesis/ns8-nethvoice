@@ -273,6 +273,29 @@ describe('analyzeImport', () => {
     expect(analysis.valid.map((row) => row.username)).toEqual(['n.ray', 'a.miller'])
   })
 
+  it('accepts new extensions from 2 to 6 digits and keeps the current extension of a user', () => {
+    const rows = parseImportFile(
+      [
+        'username,name,extension',
+        'n.short,Short,2',
+        'n.long,Long,2000001',
+        'n.ok,Ok,200001',
+        'a.miller,Anna,9000001',
+      ].join('\n'),
+    )
+    const users = USERS.map((user) =>
+      user.username === 'a.miller' ? { ...user, mainExtension: '9000001' } : user,
+    )
+    const analysis = analyzeImport(rows, users, DIRECTORY, 'overwrite')
+
+    expect(
+      analysis.errors.map(
+        ({ row, issues }) => `${row.username}:${issues.map(({ issue }) => issue)}`,
+      ),
+    ).toEqual(['n.short:invalid_extension', 'n.long:invalid_extension'])
+    expect(analysis.valid.map((row) => row.username)).toEqual(['n.ok', 'a.miller'])
+  })
+
   it('reports every issue of a row together', () => {
     const rows = parseImportFile('username,name,extension,voicemail\nqa_bad,,abc,maybe')
 
