@@ -179,10 +179,10 @@ function nethvoiceV2TrunksEditable(int $id): array
         nethvoiceV2Fail(404, 'trunk not found', 'trunk_not_found');
     }
     if (trunksManagedByAgents($trunk, nethvoiceV2TrunksDetails($id))) {
-        nethvoiceV2Fail(403, 'the trunk is managed by the voice agents', 'managed_by_agents');
+        nethvoiceV2Fail(409, 'the trunk is managed by the voice agents', 'managed_by_agents');
     }
     if (in_array((string) $id, gatewayTrunkIds(), true)) {
-        nethvoiceV2Fail(403, 'the trunk is managed by its gateway', 'managed_by_gateway');
+        nethvoiceV2Fail(409, 'the trunk is managed by its gateway', 'managed_by_gateway');
     }
 
     return $trunk;
@@ -273,7 +273,7 @@ function nethvoiceV2UpdateTrunk(Request $request, Response $response, array $arg
     }
     nethvoiceV2TrunksEditable($id);
     if (!trunksIsPjsip($id)) {
-        nethvoiceV2Fail(403, 'only PJSIP trunks can be changed', 'unsupported_technology');
+        nethvoiceV2Fail(409, 'only PJSIP trunks can be changed', 'unsupported_technology');
     }
     $changes = array_filter([
         'username' => $username,
@@ -550,7 +550,7 @@ function nethvoiceV2GatewaysSaved(array $result, string $what): int
         nethvoiceV2Invalid([nethvoiceV2FieldError('mac', 'already_exists')]);
     }
     if ($status === 400) {
-        nethvoiceV2Fail(400, $message, 'validation_error');
+        nethvoiceV2Fail(400, $message, 'bad_request');
     }
     nethvoiceV2Log('ERROR', NETHVOICE_V2_TRUNKS_COMPONENT, "$what failed: $message");
     nethvoiceV2Fail(500, 'cannot save the gateway');

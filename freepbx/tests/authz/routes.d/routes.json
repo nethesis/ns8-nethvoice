@@ -109,7 +109,7 @@
       "reason": "Default and available PBX languages, read by several screens.",
       "domain_only": true
     },
-    "PUT /v2/freepbx-session": {
+    "POST /v2/freepbx-sessions": {
       "intent": "superadmin",
       "callers": [
         "ui:routes"

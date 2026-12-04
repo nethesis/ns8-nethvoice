@@ -1515,7 +1515,7 @@
         "legacy"
       ],
       "status": "done",
-      "v2": "PUT /freepbx-session",
+      "v2": "POST /freepbx-sessions",
       "audit": {
         "new": "POST /sessions",
         "changes": [
@@ -1529,7 +1529,7 @@
           "LoginService.login (services/loginservice.js)"
         ]
       },
-      "note": "Superadmin, session only. The shell (stores/login.ts) opens it through v2 at sign in."
+      "note": "Superadmin, session only: creates a FreePBX GUI session (201), like POST /admin-phone/sessions. The shell (stores/login.ts) opens it through v2 at sign in."
     },
     {
       "v1": "GET /logout",
@@ -2029,7 +2029,7 @@
         "ui:integrations"
       ],
       "status": "done",
-      "v2": "GET /phonebook-sources/sync-status"
+      "v2": "GET /phonebook-sources/sync/status"
     },
     {
       "v1": "GET /phones/account/{mac}",
@@ -2411,7 +2411,7 @@
       ],
       "status": "done",
       "v2": "GET /visual-plan",
-      "note": "The visual plan document keeps the field names of the editor under data.visual_plan."
+      "note": "Singleton document under data.visual_plan, in snake_case: the v2 handler maps the camelCase names of libVisualPlan both ways (object types and unavailable list names included); layouts keep their route and node ids."
     },
     {
       "v1": "GET /voicemails",
@@ -4208,7 +4208,7 @@
       ],
       "status": "done",
       "v2": "POST /visual-plan/changes",
-      "note": "Superadmin only, as in v1."
+      "note": "Superadmin only, as in v1. Changes, data fields, object types and error keys in snake_case."
     },
     {
       "v1": "POST /visualplan/layout",

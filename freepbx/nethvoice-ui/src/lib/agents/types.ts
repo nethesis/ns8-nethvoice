@@ -189,8 +189,20 @@ export interface DescriptionOverride {
   description: string
 }
 export type ConfigurationValue = number | boolean | string[] | DescriptionOverride[]
-export interface DestinationPage {
-  items: {
+export interface Pagination {
+  page: number
+  page_size: number
+  total_count: number
+  total_pages: number
+  has_next: boolean
+  has_prev: boolean
+}
+export interface CursorPagination {
+  has_next: boolean
+  next_cursor: string | null
+}
+export interface DestinationList {
+  destinations: {
     id: string
     type: string
     name: string
@@ -199,10 +211,17 @@ export interface DestinationPage {
     permitted: boolean
     recent_callback_eligible?: boolean
   }[]
-  next_offset: number | null
-  total: number
   modules: Record<string, boolean>
   unavailable_ids: string[]
+  pagination: Pagination
+}
+export interface RunList {
+  runs: Run[]
+  pagination: Pagination
+}
+export interface TraceList {
+  trace: TraceEvent[]
+  pagination: CursorPagination
 }
 
 export interface TraceEvent extends JsonObject {

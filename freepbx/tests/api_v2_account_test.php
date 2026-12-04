@@ -52,7 +52,7 @@ $tests['the own picture is saved, read in the envelope and removed'] = function 
     check($status === 200 && $json['data'] === ['avatar' => null] && str_contains($response->getHeaderLine('Cache-Control'), 'no-store'), 'no picture expected: ' . json_encode($json));
     expectV2Error(v2Call('PUT', '/me/avatar', [], ALICE), 400, 'validation_error', ['image:required'], 'no image');
     expectV2Error(v2Call('PUT', '/me/avatar', ['image' => base64_encode('not a picture')], ALICE), 400, 'validation_error', ['image:image_invalid'], 'not a picture');
-    expectV2Error(v2Call('PUT', '/me/avatar', ['image' => str_repeat('A', 300000)], ALICE), 413, 'image_too_large', ['image:image_too_large'], 'too large');
+    expectV2Error(v2Call('PUT', '/me/avatar', ['image' => str_repeat('A', 300000)], ALICE), 413, 'payload_too_large', ['image:image_too_large'], 'too large');
     [$status, $json] = v2Call('PUT', '/me/avatar', ['image' => base64_encode(PNG)], ALICE);
     check($status === 200 && $json['data'] === null, 'the picture must be saved: ' . json_encode($json));
     [$status, $json] = v2Call('GET', '/me/avatar', null, ALICE);

@@ -68,13 +68,13 @@ paths:
                     required:
                     - admin
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AdminsCreateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AdminsConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -118,7 +118,7 @@ paths:
                     required:
                     - admin
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AdminsPermissionsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -126,7 +126,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AdminsConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -175,13 +175,13 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AdminsRemoveInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AdminsConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -221,7 +221,7 @@ paths:
                     required:
                     - admin
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AdminsConvertInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -229,7 +229,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AdminsConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -277,7 +277,7 @@ paths:
                     type: string
                   data: *id002
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AdminsUsernameInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -474,3 +474,183 @@ components:
       - admins
       - domain_groups
       - local_admins
+  responses:
+    V2AdminsCreateInvalid:
+      description: 'Invalid administrator, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`; `display_name`: `required`, `invalid_format`, `too_long`; `password`: `required`, `too_long`, `password_rejected` (refused by the password policy of the user domain); `mail`: `invalid_format`, `too_long`, `invalid_mail` (refused by the user domain); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingFields:
+              summary: fields missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: required
+                  - key: display_name
+                    message: required
+                  - key: password
+                    message: required
+                  - key: permissions
+                    message: required
+            PasswordRejected:
+              summary: the user domain refuses the password
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: password_rejected
+            InvalidMail:
+              summary: the user domain refuses the mail address
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mail
+                    message: invalid_mail
+            PermissionsInvalid:
+              summary: full access with other sections
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: permissions
+                    message: invalid_format
+            InvalidBody: &id004
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2AdminsConflict:
+      description: 'The change conflicts with the accounts of the user domain. `data.type`: `local_account` (a local FreePBX account with the same name), `username_taken` (the username exists in the user domain), `domain_not_manageable` (the user domain is managed outside NethVoice).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            LocalAccount:
+              summary: a local account of FreePBX has the same name
+              value:
+                code: 409
+                message: A local administrator has the same username
+                data:
+                  type: local_account
+            UsernameTaken:
+              summary: the user domain already has the username
+              value:
+                code: 409
+                message: The username is already in use in the user domain
+                data:
+                  type: username_taken
+            DomainNotManageable:
+              summary: the user domain is managed outside NethVoice
+              value:
+                code: 409
+                message: The user domain cannot be managed from NethVoice
+                data:
+                  type: domain_not_manageable
+    V2AdminsPermissionsInvalid:
+      description: 'Invalid permissions. `data.type` `validation_error` with `data.errors[]` codes: `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`; any other field: `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PermissionsRequired:
+              summary: no section
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: permissions
+                    message: required
+            PermissionsInvalid:
+              summary: an unknown section
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: permissions
+                    message: invalid_format
+            InvalidUsername: &id005
+              summary: the username in the path is not valid
+              value:
+                code: 400
+                message: invalid username
+                data:
+                  type: bad_request
+            InvalidBody: *id004
+    V2AdminsRemoveInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: the route takes no body fields
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: permissions
+                    message: unknown_field
+            InvalidUsername: *id005
+            InvalidBody: *id004
+    V2AdminsConvertInvalid:
+      description: 'Invalid conversion, nothing is written. With `password` the codes of POST /admins; without it `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`; `display_name`, `mail`: `unknown_field` (only for a new account); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`. An invalid username in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ExistingUserRequired:
+              summary: the user to grant is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: required
+            FieldsOfNewAccount:
+              summary: a name without a new account
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: display_name
+                    message: unknown_field
+            InvalidUsername: *id005
+            InvalidBody: *id004
+    V2AdminsUsernameInvalid:
+      description: 'The username in the path is not valid: `data.type` `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidUsername: *id005

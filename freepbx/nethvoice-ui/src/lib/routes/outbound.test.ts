@@ -349,9 +349,9 @@ describe('REST API v2 calls', () => {
   })
 
   it('should open the FreePBX session without failing', async () => {
-    const put = vi.spyOn(apiV2, 'PUT').mockRejectedValue(new Error('offline'))
+    const post = vi.spyOn(apiV2, 'POST').mockRejectedValue(new Error('offline'))
 
     await expect(refreshFreepbxSession()).resolves.toBeUndefined()
-    expect(put).toHaveBeenCalledWith('/freepbx-session')
+    expect(post).toHaveBeenCalledWith('/freepbx-sessions')
   })
 })

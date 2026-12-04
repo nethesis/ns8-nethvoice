@@ -139,13 +139,48 @@ class Invalid extends Error {
   }
 }
 
+const WIRE_FIELDS: Record<string, string> = {
+  descr: 'name',
+  exten: 'extension',
+  user: 'username',
+  secret: 'password',
+}
+
+const wireField = (field: string) => {
+  const key = field.replace(/\[(\d+)\]/g, '.$1')
+  const [head = '', ...rest] = key.split('.')
+
+  return [WIRE_FIELDS[head] ?? head, ...rest].join('.')
+}
+
+const fieldError = (message: string, field: string, code: string): MockResponse => ({
+  status: 400,
+  json: {
+    code: 400,
+    message: 'validation failed',
+    data: {
+      type: 'validation_error',
+      errors: [{ key: wireField(field), message: code }],
+      details: { message },
+    },
+  },
+})
+
 const invalid = (message: string, field = 'url'): MockResponse =>
-  v2Error(
-    400,
-    'validation_error',
-    [{ key: field.replace(/\[(\d+)\]/g, '.$1'), message: 'invalid_format' }],
-    message,
+  fieldError(message, field, 'invalid_format')
+
+const fromWire = (body: unknown): unknown => {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return body
+  }
+  const internal = Object.fromEntries(
+    Object.entries(WIRE_FIELDS).map(([internalName, wire]) => [wire, internalName]),
   )
+
+  return Object.fromEntries(
+    Object.entries(body).map(([key, value]) => [internal[key] ?? key, value]),
+  )
+}
 
 const permissionOf = (descr: string) =>
   `vs_${descr
@@ -327,12 +362,12 @@ export class VideoBackend {
     const permission = permissionOf(source.descr)
 
     return {
-      descr: source.descr,
+      name: source.descr,
       type,
       url: source.url,
-      user: source.user,
-      has_secret: source.secret !== '',
-      exten: source.exten,
+      username: source.user,
+      has_password: source.secret !== '',
+      extension: source.exten,
       gates: source.gates.map((gate, position) => ({
         id: gate.id,
         position,
@@ -364,7 +399,7 @@ export class VideoBackend {
       relay,
       code: relay === 1 ? phone.dtmfCode : phone.dtmfCode2,
       url: ip ? `http://${ip}/cgi-bin/relay?output=${relay}` : null,
-      user: ip ? 'admin' : null,
+      username: ip ? 'admin' : null,
     }))
     return {
       mac: phone.mac,
@@ -375,8 +410,8 @@ export class VideoBackend {
       ip,
       registered: ip !== null,
       url: ip ? `rtsp://${ip}:554/h264/stream.live0` : '',
-      user: RTSP_USER,
-      has_secret: true,
+      username: RTSP_USER,
+      has_password: true,
       dtmf_code: phone.dtmfCode,
       dtmf_code_2: phone.dtmfCode2,
       door_gates: gates,
@@ -625,15 +660,10 @@ export class VideoBackend {
   ): Promise<MockResponse> {
     await this.pass('save')
     try {
-      const source = this.validate(request.body, current)
+      const source = this.validate(fromWire(request.body), current)
 
       if (this.conflict(source.descr, current?.descr)) {
-        return v2Error(
-          409,
-          'conflict',
-          [{ key: 'descr', message: 'already_exists' }],
-          `video source ${source.descr} already exists`,
-        )
+        return fieldError(`video source ${source.descr} already exists`, 'descr', 'already_exists')
       }
       if (current) {
         this.sources = this.sources.map((item) => (item === current ? source : item))
@@ -650,7 +680,7 @@ export class VideoBackend {
   }
 
   private async test(request: MockRequest): Promise<MockResponse> {
-    const body = (request.body ?? {}) as Record<string, unknown>
+    const body = (fromWire(request.body) ?? {}) as Record<string, unknown>
     const url = typeof body.url === 'string' ? body.url.trim() : ''
     const parsed = parseUrl(url)
 
@@ -857,11 +887,11 @@ export class VideoBackend {
         const api = this.doorPhoneApi(phone)
         return v2({
           video_source: {
-            descr: phone.name || phone.extension,
-            exten: phone.extension,
+            name: phone.name || phone.extension,
+            extension: phone.extension,
             url: api.url,
-            user: RTSP_USER,
-            has_secret: true,
+            username: RTSP_USER,
+            has_password: true,
             door_phone: phone.mac,
             streams: api.streams,
             gates: [

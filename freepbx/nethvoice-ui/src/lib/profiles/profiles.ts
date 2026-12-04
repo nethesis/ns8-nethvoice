@@ -173,7 +173,7 @@ export const getProfileNameIssue = (error: unknown): string | null => {
     return null
   }
 
-  if (error.status === 409) {
+  if (error.status === 409 || getFieldErrors(error).name === 'already_exists') {
     return 'profiles.name_already_exists'
   }
 

@@ -100,7 +100,7 @@ export const useLoginStore = defineStore('login', () => {
     )
 
     if (isSuperadmin(signIn.permissions)) {
-      await apiV2.PUT('/freepbx-session').catch(() => undefined)
+      await apiV2.POST('/freepbx-sessions').catch(() => undefined)
     }
   }
 

@@ -68,7 +68,7 @@ paths:
                     required:
                     - setup
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2SetupStepInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -119,7 +119,7 @@ paths:
                     required:
                     - setup
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2SetupNoBodyInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -140,3 +140,68 @@ components:
       required:
       - step
       - in_progress
+  responses:
+    V2SetupStepInvalid:
+      description: 'Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            StepRequired:
+              summary: the step is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: step
+                    message: required
+            StepNotInteger:
+              summary: the step is not an integer
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: step
+                    message: invalid_format
+                    value: two
+            StepOutOfRange:
+              summary: the step is not a step of the setup
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: step
+                    message: out_of_range
+                    value: '42'
+            InvalidBody: &id001
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2SetupNoBodyInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: the route takes no body fields
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: force
+                    message: unknown_field
+            InvalidBody: *id001

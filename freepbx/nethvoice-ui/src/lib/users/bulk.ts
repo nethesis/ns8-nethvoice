@@ -232,14 +232,14 @@ const NullableTextSchema = v.optional(
 )
 
 const BulkSettingsSchema = v.object({
-  callwaiting: v.optional(v.nullable(v.union([v.boolean(), v.number()])), null),
-  ringtime: NullableTextSchema,
-  callgroup: NullableTextSchema,
-  pickupgroup: NullableTextSchema,
-  noanswerdest: NullableTextSchema,
-  busydest: NullableTextSchema,
-  notreachabledest: NullableTextSchema,
-  outboundcid: NullableTextSchema,
+  call_waiting: v.optional(v.nullable(v.union([v.boolean(), v.number()])), null),
+  ring_time: NullableTextSchema,
+  call_group: NullableTextSchema,
+  pickup_group: NullableTextSchema,
+  no_answer_destination: NullableTextSchema,
+  busy_destination: NullableTextSchema,
+  not_reachable_destination: NullableTextSchema,
+  outbound_cid: NullableTextSchema,
 })
 
 const toDestinationValue = (value: string | null): string => {
@@ -260,15 +260,15 @@ export const parseBulkSettings = (raw: unknown): AdvancedBulkForm => {
   const settings = v.parse(BulkSettingsSchema, raw)
 
   return {
-    callwaiting: toCallWaitingValue(settings.callwaiting),
+    callwaiting: toCallWaitingValue(settings.call_waiting),
     ringtime:
-      settings.ringtime !== null && /^[0-9]+$/.test(settings.ringtime) ? settings.ringtime : '',
-    callgroup: settings.callgroup ?? '',
-    pickupgroup: settings.pickupgroup ?? '',
-    noanswerdest: toDestinationValue(settings.noanswerdest),
-    busydest: toDestinationValue(settings.busydest),
-    notreachabledest: toDestinationValue(settings.notreachabledest),
-    outboundcid: settings.outboundcid ?? '',
+      settings.ring_time !== null && /^[0-9]+$/.test(settings.ring_time) ? settings.ring_time : '',
+    callgroup: settings.call_group ?? '',
+    pickupgroup: settings.pickup_group ?? '',
+    noanswerdest: toDestinationValue(settings.no_answer_destination),
+    busydest: toDestinationValue(settings.busy_destination),
+    notreachabledest: toDestinationValue(settings.not_reachable_destination),
+    outboundcid: settings.outbound_cid ?? '',
     outboundcidDigits: '',
   }
 }
@@ -349,34 +349,38 @@ export const buildBulkRequest = (
   const body: UsersBulkRequest = {}
 
   if (isChanged(initial, form, 'callwaiting')) {
-    body.callwaiting = form.callwaiting === 'enabled'
+    body.call_waiting = form.callwaiting === 'enabled'
   }
 
   if (isChanged(initial, form, 'ringtime')) {
-    body.ringtime = String(Number(form.ringtime.trim()))
+    body.ring_time = String(Number(form.ringtime.trim()))
   }
 
   if (isChanged(initial, form, 'callgroup')) {
-    body.callgroup = form.callgroup.trim()
+    body.call_group = form.callgroup.trim()
   }
 
   if (isChanged(initial, form, 'pickupgroup')) {
-    body.pickupgroup = form.pickupgroup.trim()
+    body.pickup_group = form.pickupgroup.trim()
   }
 
-  for (const field of ['noanswerdest', 'busydest', 'notreachabledest'] as const) {
+  for (const [field, key] of [
+    ['noanswerdest', 'no_answer_destination'],
+    ['busydest', 'busy_destination'],
+    ['notreachabledest', 'not_reachable_destination'],
+  ] as const) {
     if (isChanged(initial, form, field)) {
-      body[field] = form[field] === DEFAULT_DESTINATION ? '' : form[field]
+      body[key] = form[field] === DEFAULT_DESTINATION ? '' : form[field]
     }
   }
 
   const digits = form.outboundcidDigits.trim()
 
   if (form.outboundcid.trim() !== '' && (isChanged(initial, form, 'outboundcid') || digits)) {
-    body.outboundcid_fixed = form.outboundcid.trim()
+    body.outbound_cid_fixed = form.outboundcid.trim()
 
     if (digits) {
-      body.outboundcid_variable = Number(digits)
+      body.outbound_cid_variable = Number(digits)
     }
   }
   return body

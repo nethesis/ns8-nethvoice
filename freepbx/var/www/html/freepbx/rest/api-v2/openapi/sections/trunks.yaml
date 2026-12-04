@@ -70,7 +70,7 @@ paths:
                     required:
                     - id
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2TrunksCreateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -89,7 +89,7 @@ paths:
       operationId: updateTrunk
       tags:
       - Trunks
-      description: 'An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (403).'
+      description: 'An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404); `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (409).'
       responses:
         '200':
           description: Successful response
@@ -111,13 +111,15 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2TrunksUpdateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2TrunksUpdateConflict'
         '500':
           $ref: '#/components/responses/ServerError'
       parameters:
@@ -139,7 +141,7 @@ paths:
       operationId: deleteTrunk
       tags:
       - Trunks
-      description: '`data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway` (403).'
+      description: '`data.type`: `trunk_not_found` (404); `managed_by_agents`, `managed_by_gateway` (409).'
       responses:
         '200':
           description: Successful response
@@ -161,13 +163,15 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2TrunksDeleteConflict'
         '500':
           $ref: '#/components/responses/ServerError'
       parameters:
@@ -398,7 +402,7 @@ paths:
                     required:
                     - id
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2TrunksGatewayCreateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -439,7 +443,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2TrunksGatewayUpdateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -488,7 +492,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -543,7 +547,7 @@ paths:
                     - content_type
                     - content
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -885,3 +889,230 @@ components:
       - network_gateway
       - pbx_address
       additionalProperties: false
+  responses:
+    V2TrunksCreateInvalid:
+      description: 'Invalid trunk, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `provider`: `required`, `not_found`; `name`: `required`, `too_long`, `invalid_format`, `already_exists` (a trunk with the same name, case insensitive); `username`, `password`: `required`, `too_long`, `invalid_format`; `phone_number`: `required`, `invalid_format`; `codecs`: `invalid_format`, `required` (with `force_codecs`); `force_codecs`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameInUse:
+              summary: a trunk with the same name exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: already_exists
+                    value: provider1
+            ProviderNotFound:
+              summary: the provider is not in the list of GET /providers
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: provider
+                    message: not_found
+                    value: acme
+            MissingFields:
+              summary: fields missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: required
+                  - key: password
+                    message: required
+                  - key: phone_number
+                    message: required
+            ForceWithoutCodecs:
+              summary: codecs forced without a list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: codecs
+                    message: required
+            InvalidBody: &id009
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2TrunksUpdateInvalid:
+      description: 'Invalid change, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`, `password`: `required`, `too_long`, `invalid_format`; `phone_number`: `required`, `invalid_format`; `codecs`: `invalid_format`, `required` (with `force_codecs`); `force_codecs`: `invalid_format`; any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            EmptyPassword:
+              summary: an empty secret
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: required
+            PhoneNumberInvalid:
+              summary: not a phone number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: phone_number
+                    message: invalid_format
+                    value: 12a
+            ForceWithoutCodecs:
+              summary: codecs forced without a list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: codecs
+                    message: required
+            InvalidId: &id017
+              summary: the id in the path is not a positive integer
+              value:
+                code: 400
+                message: invalid id
+                data:
+                  type: bad_request
+            InvalidBody: *id009
+    V2TrunksUpdateConflict:
+      description: 'The trunk cannot be changed from this route. `data.type`: `managed_by_agents` (change it from the voice agents), `managed_by_gateway` (change the gateway), `unsupported_technology` (only PJSIP trunks can be changed).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ManagedByAgents: &id010
+              summary: the voice agents manage the trunk
+              value:
+                code: 409
+                message: the trunk is managed by the voice agents
+                data:
+                  type: managed_by_agents
+            ManagedByGateway: &id011
+              summary: a gateway manages the trunk
+              value:
+                code: 409
+                message: the trunk is managed by its gateway
+                data:
+                  type: managed_by_gateway
+            UnsupportedTechnology:
+              summary: a chan_sip trunk
+              value:
+                code: 409
+                message: only PJSIP trunks can be changed
+                data:
+                  type: unsupported_technology
+    V2TrunksDeleteConflict:
+      description: 'The trunk cannot be deleted from this route. `data.type`: `managed_by_agents` (delete it from the voice agents), `managed_by_gateway` (delete the gateway).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ManagedByAgents: *id010
+            ManagedByGateway: *id011
+    V2TrunksGatewayCreateInvalid:
+      description: 'Invalid gateway, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `model_id`: `required`, `invalid_format`, `not_found`; `mac`: `required`, `invalid_format`, `already_exists` (a gateway with the same MAC address); `ip_address`, `network_gateway`: `required`, `invalid_format` (not IPv4); `netmask`: `required`, `invalid_format`; `pbx_address`: `required`, `invalid_format`; `isdn_ports`, `fxo_ports`, `fxs_ports`: `invalid_format` (not a list, or not as many ports as the model); `isdn_ports.<n>.mode`, `fxo_ports.<n>.number`: `invalid_format`; `fxs_ports.<n>.extension`: `invalid_format`, `not_found` (not a main extension), `already_exists` (the same extension on two ports); any other field: `unknown_field`. A body that is not a JSON object, or parameters refused by the gateway library without a field, answer `bad_request` with the sentence of the library.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ModelNotFound:
+              summary: the model is not in GET /gateway-models
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: model_id
+                    message: not_found
+                    value: '999'
+            MacInUse: &id012
+              summary: a gateway with the same MAC address exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mac
+                    message: already_exists
+                    value: 00:A0:BA:00:00:01
+            FxsExtensionTwice: &id013
+              summary: the same extension on two FXS ports
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: fxs_ports.1.extension
+                    message: already_exists
+                    value: '201'
+            PortsOfAnotherModel: &id014
+              summary: not as many ISDN ports as the model
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: isdn_ports
+                    message: invalid_format
+            NetmaskInvalid: &id015
+              summary: not a netmask
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: netmask
+                    message: invalid_format
+                    value: 255.0.255.0
+            GatewayRefused: &id016
+              summary: the gateway library refused the parameters
+              value:
+                code: 400
+                message: Gateway model not found
+                data:
+                  type: bad_request
+            InvalidBody: *id009
+    V2TrunksGatewayUpdateInvalid:
+      description: 'Invalid change, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `required`, `invalid_format`, `already_exists` (a gateway with the same MAC address); `ip_address`, `network_gateway`: `required`, `invalid_format` (not IPv4); `netmask`: `required`, `invalid_format`; `pbx_address`: `required`, `invalid_format`; `isdn_ports`, `fxo_ports`, `fxs_ports`: `invalid_format` (not a list, or not as many ports as the model); `isdn_ports.<n>.mode`, `fxo_ports.<n>.number`: `invalid_format`; `fxs_ports.<n>.extension`: `invalid_format`, `not_found` (not a main extension), `already_exists` (the same extension on two ports); any other field: `unknown_field` (`model_id` cannot change: `unknown_field`). An invalid id, a body that is not a JSON object, or parameters refused by the gateway library without a field, answer `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MacInUse: *id012
+            FxsExtensionTwice: *id013
+            PortsOfAnotherModel: *id014
+            NetmaskInvalid: *id015
+            GatewayRefused: *id016
+            InvalidId: *id017
+            InvalidBody: *id009

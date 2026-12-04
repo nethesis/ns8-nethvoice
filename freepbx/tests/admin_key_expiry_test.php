@@ -6,6 +6,7 @@ $rest = __DIR__ . '/../var/www/html/freepbx/rest';
 require $rest . '/vendor/autoload.php';
 require $rest . '/lib/libDomainAdmins.php';
 require $rest . '/lib/AuthMiddleware.php';
+require $rest . '/api-v2/lib/Middleware.php';
 require __DIR__ . '/../../tancredi/usr/share/tancredi/src/Entity/NethVoiceAuth.php';
 
 use Psr\Http\Message\ResponseInterface;
@@ -156,6 +157,29 @@ function restCall(string $user, string $key, string $path = '/me'): ResponseInte
     return restApp()->handle($request);
 }
 
+function v2AuthCall(?string $user, ?string $key, string $path = '/v2/me'): array {
+    $app = AppFactory::create();
+    $app->setBasePath('/freepbx/rest');
+    $app->get('/me', fn($req, $res) => $res->withStatus(200));
+    $app->get('/v2/me', function ($req, $res) {
+        $res->getBody()->write(json_encode(['code' => 200, 'message' => 'me', 'data' => null]));
+        return $res->withHeader('Content-Type', 'application/json');
+    });
+    $app->addRoutingMiddleware();
+    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory()));
+    $app->addErrorMiddleware(false, false, false);
+    $app->add(new NethvoiceV2EnvelopeMiddleware($app->getResponseFactory()));
+    $request = (new ServerRequestFactory())->createServerRequest('GET', '/freepbx/rest' . $path);
+    if ($user !== null) {
+        $request = $request->withHeader('User', $user);
+    }
+    if ($key !== null) {
+        $request = $request->withHeader('Secretkey', $key);
+    }
+    $response = $app->handle($request);
+    return [$response->getStatusCode(), json_decode((string) $response->getBody(), true)];
+}
+
 class TancrediAuth extends NethVoiceAuth {
     protected function findUser(string $username): array {
         $stmt = FreePBX::$db->prepare('SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?');
@@ -301,6 +325,23 @@ $tests['the re-read job withdraws the sections of rows not re-read for 10 minute
     check($f->admins()->sync() === true, 'an external domain must not fail');
     check($f->sections('alice') === '' && $f->sections('Bob') === '', 'an external domain must withdraw rows that cannot be re-read');
     check($f->sections('admin') === '*' && $f->sections('qa_trunks') === 'nethvoice:trunks', 'local rows must never be touched');
+    $f->cleanup();
+};
+
+$tests['v2 answers 401 for missing or wrong credentials and keeps 403 for local accounts, v1 keeps its answers'] = function () {
+    $f = new Fixture();
+    $key = $f->signIn('alice')[1]['secretkey'];
+    check(v2AuthCall('alice', $key) === [200, ['code' => 200, 'message' => 'me', 'data' => null]], 'a valid key must reach v2');
+    check(v2AuthCall(null, null) === [401, ['code' => 401, 'message' => 'credentials required', 'data' => ['type' => 'unauthorized']]], 'missing credentials must be 401 on v2: ' . json_encode(v2AuthCall(null, null)));
+    check(v2AuthCall('alice', null)[0] === 401, 'a missing key must be 401 on v2');
+    check(v2AuthCall('alice', 'wrong') === [401, ['code' => 401, 'message' => 'invalid credentials', 'data' => ['type' => 'unauthorized']]], 'a wrong key must be 401 on v2');
+    $admin = sha1('admin' . sha1('Admin-Password-1') . SECRET);
+    check(v2AuthCall('admin', $admin) === [403, ['code' => 403, 'message' => 'Forbidden: invalid user', 'data' => ['type' => 'forbidden']]], 'a local account must keep 403 invalid user on v2');
+    check(v2AuthCall('nobody', 'wrong')[0] === 403, 'an unknown user must keep 403 invalid user on v2');
+    $f->age('alice', NETHVOICE_ADMIN_KEY_LIFETIME + 1);
+    check(v2AuthCall('alice', $key) === [401, ['code' => 401, 'message' => 'session expired', 'data' => ['type' => 'session_expired']]], 'an expired key must be 401 session_expired on v2');
+    check(v2AuthCall(null, null, '/me') === [403, ['error' => 'Forbidden: no credentials']], 'v1 must keep 403 for missing credentials');
+    check(v2AuthCall('alice', 'wrong', '/me') === [403, ['error' => 'Forbidden: wrong secret key']], 'v1 must keep 403 for a wrong key');
     $f->cleanup();
 };
 

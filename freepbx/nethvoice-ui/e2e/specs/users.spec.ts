@@ -544,7 +544,7 @@ test.describe('users', () => {
     mockApi,
   }) => {
     mockWrites(mockApi)
-      .on('PUT', `${REST_V2}/users/:username/main-extension`, v2Error(403, 'users_limit'))
+      .on('PUT', `${REST_V2}/users/:username/main-extension`, v2Error(409, 'users_limit'))
       .on('GET', `${REST_V2}/license/user-limits`, v2({ configured: 5, limit: 5, configurable: 0 }))
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Edit d.jones' }).click()
@@ -1173,16 +1173,16 @@ test.describe('users', () => {
         `${REST_V2}/main-extensions/bulk-settings`,
         v2({
           settings: {
-            displayname: null,
+            display_name: null,
             profile: 2,
-            callwaiting: false,
-            ringtime: '0',
-            callgroup: '1',
-            pickupgroup: '1',
-            noanswerdest: '',
-            busydest: '',
-            notreachabledest: '',
-            outboundcid: '',
+            call_waiting: false,
+            ring_time: '0',
+            call_group: '1',
+            pickup_group: '1',
+            no_answer_destination: '',
+            busy_destination: '',
+            not_reachable_destination: '',
+            outbound_cid: '',
           },
         }),
       )
@@ -1234,7 +1234,7 @@ test.describe('users', () => {
     ).toBeGreaterThan(0)
     expect(mockApi.callsTo('PATCH', BULK_SETTINGS)[0].body).toEqual({
       extensions: ['300', '301'],
-      settings: { callwaiting: true, ringtime: '30', busydest: 'ext-queues,401,1' },
+      settings: { call_waiting: true, ring_time: '30', busy_destination: 'ext-queues,401,1' },
     })
   })
 
@@ -1248,16 +1248,16 @@ test.describe('users', () => {
         `${REST_V2}/main-extensions/bulk-settings`,
         v2({
           settings: {
-            displayname: null,
+            display_name: null,
             profile: 2,
-            callwaiting: false,
-            ringtime: '0',
-            callgroup: '1',
-            pickupgroup: '1',
-            noanswerdest: '',
-            busydest: '',
-            notreachabledest: '',
-            outboundcid: '',
+            call_waiting: false,
+            ring_time: '0',
+            call_group: '1',
+            pickup_group: '1',
+            no_answer_destination: '',
+            busy_destination: '',
+            not_reachable_destination: '',
+            outbound_cid: '',
           },
         }),
       )
@@ -1279,7 +1279,7 @@ test.describe('users', () => {
     await expect(page.getByText('Settings updated')).toBeVisible()
     expect(mockApi.callsTo('PATCH', BULK_SETTINGS)[0].body).toEqual({
       extensions: ['300', '301'],
-      settings: { ringtime: '30' },
+      settings: { ring_time: '30' },
     })
   })
 
@@ -1368,16 +1368,16 @@ test.describe('users', () => {
         `${REST_V2}/main-extensions/bulk-settings`,
         v2({
           settings: {
-            displayname: null,
+            display_name: null,
             profile: 2,
-            callwaiting: false,
-            ringtime: '0',
-            callgroup: '1',
-            pickupgroup: '1',
-            noanswerdest: '',
-            busydest: '',
-            notreachabledest: '',
-            outboundcid: '',
+            call_waiting: false,
+            ring_time: '0',
+            call_group: '1',
+            pickup_group: '1',
+            no_answer_destination: '',
+            busy_destination: '',
+            not_reachable_destination: '',
+            outbound_cid: '',
           },
         }),
       )
@@ -1405,7 +1405,7 @@ test.describe('users', () => {
 
     await expect(page.getByText('Settings updated')).toBeVisible()
     expect(mockApi.callsTo('PATCH', BULK_SETTINGS).map((call) => call.body)).toEqual([
-      { extensions: ['300', '301'], settings: { ringtime: '25' } },
+      { extensions: ['300', '301'], settings: { ring_time: '25' } },
     ])
   })
 

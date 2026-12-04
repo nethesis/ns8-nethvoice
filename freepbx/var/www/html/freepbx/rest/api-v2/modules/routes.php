@@ -186,14 +186,69 @@ function nethvoiceV2DeleteInboundRoute(Request $request, Response $response, arr
     return nethvoiceV2Ok($response, 'inbound route deleted');
 }
 
+function nethvoiceV2VisualPlanSnake(string $key): string
+{
+    if (preg_match('/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/D', $key) !== 1) {
+        return $key;
+    }
+
+    return strtolower(preg_replace('/[A-Z]/', '_$0', $key));
+}
+
+function nethvoiceV2VisualPlanCamel(string $key): string
+{
+    return preg_replace_callback('/_([a-z])/', fn($match) => strtoupper($match[1]), $key);
+}
+
+function nethvoiceV2VisualPlanIsSnake(string $key): bool
+{
+    return preg_match('/^[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*$/D', $key) === 1;
+}
+
+function nethvoiceV2VisualPlanOut($value)
+{
+    if (!is_array($value)) {
+        return $value;
+    }
+    $mapped = [];
+    foreach ($value as $key => $item) {
+        $mapped[is_string($key) ? nethvoiceV2VisualPlanSnake($key) : $key] = nethvoiceV2VisualPlanOut($item);
+    }
+
+    return $mapped;
+}
+
+function nethvoiceV2VisualPlanIn($value, string $path, array &$invalid)
+{
+    if (!is_array($value)) {
+        return $value;
+    }
+    $mapped = [];
+    foreach ($value as $key => $item) {
+        $child = $path === '' ? (string) $key : $path . '.' . $key;
+        if (is_string($key) && !nethvoiceV2VisualPlanIsSnake($key)) {
+            $invalid[] = $child;
+            continue;
+        }
+        $mapped[is_string($key) ? nethvoiceV2VisualPlanCamel($key) : $key] = nethvoiceV2VisualPlanIn($item, $child, $invalid);
+    }
+
+    return $mapped;
+}
+
+function nethvoiceV2VisualPlanPath(string $path): string
+{
+    return implode('.', array_map('nethvoiceV2VisualPlanSnake', explode('.', $path)));
+}
+
 function nethvoiceV2VisualPlanErrors(array $errors, bool $withRefs): array
 {
     return array_map(function ($error) use ($withRefs) {
-        $field = $error['field'] === 'isNew' ? 'is_new' : (string) $error['field'];
-        $entry = nethvoiceV2FieldError($field, (string) $error['message']);
+        $field = (string) $error['field'];
+        $entry = nethvoiceV2FieldError($withRefs ? nethvoiceV2VisualPlanPath($field) : $field, (string) $error['message']);
         if ($withRefs) {
             $entry['ref'] = (string) $error['ref'];
-            $entry['object_type'] = (string) $error['type'];
+            $entry['object_type'] = nethvoiceV2VisualPlanSnake((string) $error['type']);
         }
         return $entry;
     }, $errors);
@@ -202,7 +257,11 @@ function nethvoiceV2VisualPlanErrors(array $errors, bool $withRefs): array
 function nethvoiceV2VisualPlanResult(array $result, bool $withRefs): void
 {
     if ($result['status'] === 400 || $result['status'] === 422) {
-        nethvoiceV2Invalid(nethvoiceV2VisualPlanErrors($result['body']['errors'] ?? [], $withRefs));
+        $errors = nethvoiceV2VisualPlanErrors($result['body']['errors'] ?? [], $withRefs);
+        if (!$errors) {
+            nethvoiceV2Fail(500, 'the visual plan could not be saved');
+        }
+        nethvoiceV2Invalid($errors);
     }
     if ($result['status'] >= 300) {
         nethvoiceV2Fail(500, 'the visual plan could not be saved');
@@ -213,8 +272,22 @@ function nethvoiceV2VisualPlan(Request $request, Response $response, array $args
 {
     nethvoiceV2Query($request, []);
     visualplan_include_modules();
+    $plan = visualplan_load();
+    $layouts = $plan['layouts'] ?? new stdClass();
+    unset($plan['layouts']);
+    $plan = nethvoiceV2VisualPlanOut($plan);
+    $plan['unavailable'] = array_map(fn($key) => nethvoiceV2VisualPlanSnake((string) $key), $plan['unavailable'] ?? []);
+    $plan['layouts'] = $layouts;
 
-    return nethvoiceV2Ok($response, 'visual plan read', ['visual_plan' => visualplan_load()]);
+    return nethvoiceV2Ok($response, 'visual plan read', ['visual_plan' => $plan]);
+}
+
+function nethvoiceV2VisualPlanChangeError(array $change, string $key, string $code): array
+{
+    return nethvoiceV2FieldError($key, $code) + [
+        'ref' => is_string($change['ref'] ?? null) ? $change['ref'] : '',
+        'object_type' => is_string($change['type'] ?? null) ? $change['type'] : '',
+    ];
 }
 
 function nethvoiceV2SaveVisualPlan(Request $request, Response $response, array $args): Response
@@ -228,11 +301,24 @@ function nethvoiceV2SaveVisualPlan(Request $request, Response $response, array $
                 continue;
             }
             foreach (array_diff(array_map('strval', array_keys($change)), NETHVOICE_V2_VISUAL_PLAN_CHANGE_KEYS) as $key) {
-                $errors[] = nethvoiceV2FieldError($key, 'unknown_field') + ['ref' => is_string($change['ref'] ?? null) ? $change['ref'] : '', 'object_type' => is_string($change['type'] ?? null) ? $change['type'] : ''];
+                $errors[] = nethvoiceV2VisualPlanChangeError($change, $key, 'unknown_field');
+            }
+            if (is_string($change['type'] ?? null)) {
+                if (!nethvoiceV2VisualPlanIsSnake($change['type'])) {
+                    $errors[] = nethvoiceV2VisualPlanChangeError($change, 'type', 'invalid');
+                }
+                $change['type'] = nethvoiceV2VisualPlanCamel($change['type']);
             }
             if (array_key_exists('is_new', $change)) {
                 $change['isNew'] = $change['is_new'];
                 unset($change['is_new']);
+            }
+            if (is_array($change['data'] ?? null)) {
+                $invalid = [];
+                $change['data'] = nethvoiceV2VisualPlanIn($change['data'], '', $invalid);
+                foreach ($invalid as $key) {
+                    $errors[] = nethvoiceV2VisualPlanChangeError($body['changes'][$index], $key, 'unknown_field');
+                }
             }
             $changes[$index] = $change;
         }
@@ -304,5 +390,5 @@ function nethvoiceV2OpenFreepbxSession(Request $request, Response $response, arr
     nethvoiceV2Body($request, []);
     freepbxOpenSession();
 
-    return nethvoiceV2Ok($response, 'freepbx session opened');
+    return nethvoiceV2Created($response, 'freepbx session opened');
 }

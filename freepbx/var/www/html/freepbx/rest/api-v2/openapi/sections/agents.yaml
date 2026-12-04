@@ -44,7 +44,7 @@ paths:
                     required:
                     - access
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -94,7 +94,7 @@ paths:
                     required:
                     - catalog
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -114,8 +114,9 @@ paths:
       security:
       - FreePBXAuth: []
         FreePBXSecretKey: []
-      description: 'Extensions and queues, filtered and paginated. Codes: `invalid_page`, `invalid_destination`,
-        `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while
+      description: 'Extensions and queues, filtered and paginated like the lists of My Nethesis: `page` and `page_size`
+        in the query, `data.pagination` in the answer. Codes: `invalid_page` (field `page`), `invalid_page_size`
+        (field `page_size`), `invalid_destination`, `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while
         the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors
         of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
         `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
@@ -127,17 +128,22 @@ paths:
         schema:
           type: string
         description: Text searched in id, name and description, at most 100 characters.
-      - name: offset
+      - name: page
         in: query
         required: false
         schema:
-          type: string
-        description: First item, 0 to 100000.
-      - name: limit
+          type: integer
+          minimum: 1
+          default: 1
+        description: Page, from 1; the first item of the page is at most the 100000th.
+      - name: page_size
         in: query
         required: false
         schema:
-          type: string
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
         description: Items per page, 1 to 100.
       - name: type
         in: query
@@ -174,11 +180,28 @@ paths:
                     type: object
                     properties:
                       destinations:
-                        $ref: '#/components/schemas/V2AgentsDestinationPage'
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AgentsDestination'
+                      modules:
+                        type: object
+                        additionalProperties:
+                          type: boolean
+                        description: Destination modules installed on the PBX.
+                      unavailable_ids:
+                        type: array
+                        items:
+                          type: string
+                        description: Destinations allowed by the agent that no longer exist or are disabled.
+                      pagination:
+                        $ref: '#/components/schemas/V2AgentsPagination'
                     required:
                     - destinations
+                    - modules
+                    - unavailable_ids
+                    - pagination
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsDestinationsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -229,7 +252,7 @@ paths:
                     required:
                     - profiles
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -253,7 +276,7 @@ paths:
         API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser
         requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET
         /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object
-        body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type`
+        body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type`
         (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code
         that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
         Unexpected failures answer 503 `request_unavailable`.'
@@ -292,7 +315,7 @@ paths:
                     - id
                     - profile
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsProfileInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -300,7 +323,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsProfileConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -353,7 +376,7 @@ paths:
                     required:
                     - profile
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -375,7 +398,7 @@ paths:
       description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
         preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
         token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
-        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their
         code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
         a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
         in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision`
@@ -420,7 +443,7 @@ paths:
                     required:
                     - profile
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsProfileInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -428,7 +451,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsProfileConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -447,7 +470,7 @@ paths:
         `agent_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while
         the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs
         the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token
-        again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents
+        again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents
         service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
         `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
         and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision`
@@ -490,7 +513,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsDeleteInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -498,7 +521,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsProfileDeleteConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -518,7 +541,7 @@ paths:
         `trunk_not_ready`. Session only: API keys are refused. Answers 404 `not_found` to every request while the
         Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the
         `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token
-        again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents
+        again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents
         service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
         `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
         and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision`
@@ -563,7 +586,7 @@ paths:
                     required:
                     - profile
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsRevisionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -571,7 +594,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsProfileConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -618,7 +641,7 @@ paths:
                     required:
                     - trunks
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -642,7 +665,7 @@ paths:
         Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is
         off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
         token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
-        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their
         code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
         a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
         in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
@@ -681,7 +704,7 @@ paths:
                     - id
                     - trunk
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsTrunkInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -689,7 +712,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsTrunkConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -712,7 +735,7 @@ paths:
         Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is
         off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
         token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
-        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their
         code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
         a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
         in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
@@ -748,7 +771,7 @@ paths:
                     required:
                     - models
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsModelsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -771,7 +794,7 @@ paths:
       description: 'An omitted or empty secret keeps the stored one. Session only: API keys are refused. Answers
         404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same
         origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid`
-        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`).
+        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`).
         Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
         `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
         field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
@@ -816,7 +839,7 @@ paths:
                     required:
                     - trunk
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsTrunkInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -824,7 +847,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsTrunkConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -842,7 +865,7 @@ paths:
       description: 'Trunks used by an agent answer 409 `trunk_in_use`. No body. Session only: API keys are refused.
         Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from
         the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid`
-        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`).
+        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`).
         Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
         `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
         field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
@@ -888,7 +911,7 @@ paths:
                     required:
                     - sync_status
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsDeleteInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -896,7 +919,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsTrunkConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -949,7 +972,7 @@ paths:
                     required:
                     - voices
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -974,7 +997,7 @@ paths:
         refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must
         come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access`
         (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at
-        most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for
+        most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for
         instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that
         names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`.
         Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict`
@@ -1018,7 +1041,7 @@ paths:
                     required:
                     - trunk
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsRevisionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1026,7 +1049,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2AgentsTrunkConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -1045,7 +1068,7 @@ paths:
       description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
         preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF`
         token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry)
-        and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their
+        and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their
         code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`);
         a code that names a field becomes a validation error with the field in `data.errors[].key` and the code
         in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
@@ -1085,7 +1108,7 @@ paths:
                     required:
                     - sync_status
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsSyncInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1105,7 +1128,9 @@ paths:
       security:
       - FreePBXAuth: []
         FreePBXSecretKey: []
-      description: 'Codes: `invalid_page` (field `page`), `invalid_monitoring_filter`. Session only: API keys are
+      description: 'Paginated like the lists of My Nethesis: `page` and `page_size` in the query, `data.pagination`
+        in the answer. Codes: `invalid_page` (field `page`), `invalid_page_size` (field `page_size`), `invalid_monitoring_filter`.
+        Session only: API keys are
         refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must
         come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type`
         (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code
@@ -1116,7 +1141,10 @@ paths:
         in: query
         required: false
         schema:
-          type: string
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 1
         description: Page, from 1.
       - name: from
         in: query
@@ -1176,7 +1204,13 @@ paths:
         in: query
         required: false
         schema:
-          type: string
+          type: integer
+          enum:
+          - 10
+          - 25
+          - 50
+          - 100
+          default: 25
         description: Items per page.
       responses:
         '200':
@@ -1198,11 +1232,16 @@ paths:
                     type: object
                     properties:
                       runs:
-                        $ref: '#/components/schemas/V2AgentsRunPage'
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AgentsRunSummary'
+                      pagination:
+                        $ref: '#/components/schemas/V2AgentsPagination'
                     required:
                     - runs
+                    - pagination
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsRunsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1221,10 +1260,11 @@ paths:
       - FreePBXAuth: []
         FreePBXSecretKey: []
       description: 'A read for the permissions: a POST so that the phone numbers searched stay out of URLs and request
-        logs. The body has the filters of `GET /agents/runs` as strings. Session only: API keys are refused. Answers
+        logs, the one search of v2 that is not a GET with query parameters. The body has the filters of `GET /agents/runs`,
+        and `query` also matches the caller and called numbers. Paginated like `GET /agents/runs`. Session only: API keys are refused. Answers
         404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same
         origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid`
-        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`).
+        when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`).
         Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`,
         `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the
         field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
@@ -1235,9 +1275,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties:
-                type: string
+              $ref: '#/components/schemas/V2AgentsRunSearch'
       responses:
         '200':
           description: Successful response
@@ -1258,11 +1296,16 @@ paths:
                     type: object
                     properties:
                       runs:
-                        $ref: '#/components/schemas/V2AgentsRunPage'
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AgentsRunSummary'
+                      pagination:
+                        $ref: '#/components/schemas/V2AgentsPagination'
                     required:
                     - runs
+                    - pagination
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsRunsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1320,7 +1363,7 @@ paths:
                     required:
                     - run
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1340,9 +1383,12 @@ paths:
       security:
       - FreePBXAuth: []
         FreePBXSecretKey: []
-      description: 'Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents
-        preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the
-        agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
+      description: 'Events of the call, 100 per page in order of time. The trace grows while the call runs, so it
+        is paginated with a cursor instead of page numbers: `data.pagination.next_cursor` is the `cursor` of the
+        next page, `null` with `has_next` false on the last one. A cursor that cannot be read answers 400 `invalid_monitoring_filter`.
+        Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is
+        off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service
+        keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`,
         `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key`
         and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.'
       parameters:
@@ -1379,11 +1425,16 @@ paths:
                     type: object
                     properties:
                       trace:
-                        $ref: '#/components/schemas/V2AgentsTrace'
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AgentsTraceEvent'
+                      pagination:
+                        $ref: '#/components/schemas/V2AgentsCursorPagination'
                     required:
                     - trace
+                    - pagination
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsTraceInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1470,7 +1521,7 @@ paths:
                     required:
                     - summary
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsSummaryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1517,7 +1568,7 @@ paths:
                     required:
                     - health
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2AgentsQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1617,52 +1668,67 @@ components:
             - environment_available
             additionalProperties: false
       additionalProperties: true
-    V2AgentsDestinationPage:
+    V2AgentsDestination:
       type: object
       properties:
-        items:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: string
-              type:
-                type: string
-                enum:
-                - extension
-                - queue
-              name:
-                type: string
-              description:
-                type: string
-              available:
-                type: boolean
-              permitted:
-                type: boolean
-              recent_callback_eligible:
-                type: boolean
-            additionalProperties: true
-        next_offset:
-          type: integer
-          nullable: true
-        total:
-          type: integer
-        modules:
-          type: object
-          additionalProperties:
-            type: boolean
-        unavailable_ids:
-          type: array
-          items:
-            type: string
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+          - extension
+          - queue
+        name:
+          type: string
+        description:
+          type: string
+        available:
+          type: boolean
+        permitted:
+          type: boolean
+        recent_callback_eligible:
+          type: boolean
       required:
-      - items
-      - next_offset
-      - total
-      - modules
-      - unavailable_ids
+      - id
+      - type
+      - name
+      - available
       additionalProperties: true
+    V2AgentsPagination:
+      type: object
+      description: Page of a list, as in My Nethesis.
+      properties:
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_count:
+          type: integer
+        total_pages:
+          type: integer
+        has_next:
+          type: boolean
+        has_prev:
+          type: boolean
+      required:
+      - page
+      - page_size
+      - total_count
+      - total_pages
+      - has_next
+      - has_prev
+    V2AgentsCursorPagination:
+      type: object
+      description: Page of a list that grows while it is read; `next_cursor` is the `cursor` of the next page.
+      properties:
+        has_next:
+          type: boolean
+        next_cursor:
+          type: string
+          nullable: true
+      required:
+      - has_next
+      - next_cursor
     V2AgentsProfile:
       type: object
       properties:
@@ -1952,29 +2018,55 @@ components:
       - error
       - null
       description: Result of applying the changes to the PBX.
-    V2AgentsRunPage:
+    V2AgentsRunSummary:
       type: object
       properties:
-        items:
-          type: array
-          items:
-            type: object
-            additionalProperties: true
+        run_id:
+          type: string
+        agent_id:
+          type: string
+          nullable: true
+        started_at:
+          type: string
+        outcome:
+          type: string
+      additionalProperties: true
+    V2AgentsRunSearch:
+      type: object
+      properties:
+        query:
+          type: string
+          description: Text searched in run id, agent id and name, caller and called number; at most 100 characters.
+        from:
+          type: string
+        to:
+          type: string
+        agent_id:
+          type: string
+        provider:
+          type: string
+        adapter:
+          type: string
+        outcome:
+          type: string
+        error_code:
+          type: string
+        tool_id:
+          type: string
+        phase:
+          type: string
         page:
           type: integer
+          minimum: 1
+          maximum: 10000
         page_size:
           type: integer
-        has_more:
-          type: boolean
-        total:
-          type: integer
-      required:
-      - items
-      - page
-      - page_size
-      - has_more
-      - total
-      additionalProperties: true
+          enum:
+          - 10
+          - 25
+          - 50
+          - 100
+      additionalProperties: false
     V2AgentsRun:
       type: object
       properties:
@@ -2011,20 +2103,15 @@ components:
       - events
       - transcripts
       additionalProperties: true
-    V2AgentsTrace:
+    V2AgentsTraceEvent:
       type: object
       properties:
-        items:
-          type: array
-          items:
-            type: object
-            additionalProperties: true
-        next_cursor:
+        event_id:
           type: string
-          nullable: true
-      required:
-      - items
-      - next_cursor
+        event_type:
+          type: string
+        occurred_at:
+          type: string
       additionalProperties: true
     V2AgentsMonitoringSummary:
       type: object
@@ -2053,3 +2140,503 @@ components:
       - stale
       - observed_at
       additionalProperties: true
+  responses:
+    V2AgentsQueryInvalid:
+      description: "Invalid request. `data.type` is `validation_error` with `unknown_field` for a query parameter the route does not read, or a code of the agents service such as `invalid_identifier` without `data.errors`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownQueryParameter:
+              summary: "a query parameter the route does not know"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "probe"
+                      message: "unknown_field"
+            InvalidIdentifier:
+              summary: "an identifier the agents service cannot read"
+              value:
+                code: 400
+                message: "invalid identifier"
+                data:
+                  type: "invalid_identifier"
+    V2AgentsDestinationsInvalid:
+      description: "Invalid filters. `data.errors[].message` codes: `invalid_page` (`page`), `invalid_page_size` (`page_size`), `unknown_field`. Codes of the agents service in `data.type`: `invalid_destination` (a `type` other than extension or queue), `invalid_identifier` (`agent_id`), `invalid_page` (a `query` over 100 characters)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidPage:
+              summary: "page is not a positive integer"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "page"
+                      message: "invalid_page"
+                      value: "0"
+            InvalidPageSize:
+              summary: "page_size is not between 1 and 100"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "page_size"
+                      message: "invalid_page_size"
+                      value: "101"
+            UnknownQueryParameter:
+              summary: "offset and limit are not filters of v2"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "offset"
+                      message: "unknown_field"
+            InvalidDestinationType:
+              summary: "a destination type other than extension or queue"
+              value:
+                code: 400
+                message: "invalid destination"
+                data:
+                  type: "invalid_destination"
+    V2AgentsRunsInvalid:
+      description: "Invalid filters. `data.errors[].message` codes: `invalid_page` (`page`), `invalid_page_size` (`page_size`: 10, 25, 50 or 100), `invalid_identifier` (`agent_id` that is not text). Any other filter the agents service cannot read answers `data.type` `invalid_monitoring_filter` without `data.errors`; a body that is not a JSON object answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidPage:
+              summary: "page is not a positive integer"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "page"
+                      message: "invalid_page"
+                      value: "0"
+            InvalidPageSize:
+              summary: "page_size is not 10, 25, 50 or 100"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "page_size"
+                      message: "invalid_page_size"
+                      value: "30"
+            InvalidFilter:
+              summary: "a period, outcome or other filter the service cannot read"
+              value:
+                code: 400
+                message: "invalid monitoring filter"
+                data:
+                  type: "invalid_monitoring_filter"
+    V2AgentsTraceInvalid:
+      description: "Invalid request: a `cursor` that was not returned by the previous page or another query parameter answers `data.type` `invalid_monitoring_filter`; a run id that is not a UUID answers `invalid_identifier`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidCursor:
+              summary: "a cursor that was not returned by the previous page"
+              value:
+                code: 400
+                message: "invalid monitoring filter"
+                data:
+                  type: "invalid_monitoring_filter"
+            InvalidIdentifier:
+              summary: "an identifier the agents service cannot read"
+              value:
+                code: 400
+                message: "invalid identifier"
+                data:
+                  type: "invalid_identifier"
+    V2AgentsSummaryInvalid:
+      description: "Invalid filters: `data.type` `invalid_monitoring_filter` for a period or filter the service cannot read, `invalid_monitoring_timezone` for an unknown time zone."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidFilter:
+              summary: "a period that ends before it starts"
+              value:
+                code: 400
+                message: "invalid monitoring filter"
+                data:
+                  type: "invalid_monitoring_filter"
+            InvalidTimezone:
+              summary: "a time zone that is not in the tz database"
+              value:
+                code: 400
+                message: "invalid monitoring timezone"
+                data:
+                  type: "invalid_monitoring_timezone"
+    V2AgentsProfileInvalid:
+      description: "Invalid voice agent. `data.errors[].message` codes of the request: `required` and `invalid_format` (`expected_revision`, `profile`), `unknown_field`. Codes of the agents service on dotted draft fields (`name`, `draft.conversation.voice`, `draft.provider_binding_id`...): `invalid_field`, `invalid_fields`, `invalid_configuration`, `invalid_agent_type`, `invalid_model_options`, `model_required`, `conversation_required`, `provider_required`, `openai_project_required`, `provider_credentials_unavailable`, `webhook_not_configured`, `consultation_chat_model_unsupported`, `fallback_managed_by_visualplan`. Codes without a field stay in `data.type` (`invalid_identifier`, `fallback_cycle`, `destination_unavailable`, `invalid_destination`). A body that is not a JSON object answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RevisionMissing:
+              summary: "expected_revision is required on every change"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "expected_revision"
+                      message: "required"
+            ProfileMissing:
+              summary: "the profile object is missing"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "profile"
+                      message: "required"
+            UnknownField:
+              summary: "a body field the route does not know"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "extra"
+                      message: "unknown_field"
+            VoiceMissing:
+              summary: "the draft has no voice"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "draft.conversation.voice"
+                      message: "conversation_required"
+            InvalidLanguage:
+              summary: "a conversation language the provider does not support"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "draft.conversation.language"
+                      message: "invalid_configuration"
+            BodyNotAnObject:
+              summary: "the body is not a JSON object or not application/json"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+    V2AgentsRevisionInvalid:
+      description: "Invalid request: `expected_revision` `required` or `invalid_format`, `unknown_field` for any other body field. Codes of the agents service without a field stay in `data.type` (`external_agent_not_publishable`, `internal_agent_not_public`, `webhook_unsupported`, `webhook_provider_rejected`, `webhook_permission_denied`, `webhook_url_unavailable`)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RevisionMissing:
+              summary: "expected_revision is required on every change"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "expected_revision"
+                      message: "required"
+            RevisionInvalid:
+              summary: "expected_revision is not a non-negative integer"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "expected_revision"
+                      message: "invalid_format"
+                      value: "x"
+            UnknownField:
+              summary: "a body field the route does not know"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "extra"
+                      message: "unknown_field"
+            WebhookRejected:
+              summary: "the provider refused to create the webhook"
+              value:
+                code: 400
+                message: "webhook provider rejected"
+                data:
+                  type: "webhook_provider_rejected"
+    V2AgentsDeleteInvalid:
+      description: "Invalid request: the `expected_revision` query parameter is `required` or `invalid_format`; a body field is `unknown_field`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RevisionMissing:
+              summary: "expected_revision is required in the query"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "expected_revision"
+                      message: "required"
+            RevisionInvalid:
+              summary: "expected_revision is not a non-negative integer"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "expected_revision"
+                      message: "invalid_format"
+                      value: "x"
+            BodyField:
+              summary: "a delete takes no body fields"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "trunk"
+                      message: "unknown_field"
+    V2AgentsTrunkInvalid:
+      description: "Invalid trunk. `data.errors[].message` codes of the request: `required` and `invalid_format` (`expected_revision`, `trunk`), `unknown_field`. Codes of the agents service on fields: `invalid_secret` (`webhook_secret`, `api_key`), `invalid_provider_configuration` (`openai_project_id`, `sip_auth_mode`), `provider_project_unverified` (`openai_project_id`), `invalid_field`. Codes without a field stay in `data.type` (`invalid_provider`, `credentials_required`, `incompatible_trunk`). Keys and secrets are never echoed in `value`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RevisionMissing:
+              summary: "expected_revision is required on every change"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "expected_revision"
+                      message: "required"
+            TrunkMissing:
+              summary: "the trunk object is missing"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "trunk"
+                      message: "required"
+            InvalidWebhookSecret:
+              summary: "a webhook secret that is not an OpenAI secret"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "webhook_secret"
+                      message: "invalid_secret"
+            ProjectUnverified:
+              summary: "the OpenAI project cannot be verified with the key"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "openai_project_id"
+                      message: "provider_project_unverified"
+            CredentialsRequired:
+              summary: "a new trunk without an API key"
+              value:
+                code: 400
+                message: "credentials required"
+                data:
+                  type: "credentials_required"
+    V2AgentsModelsInvalid:
+      description: "Invalid provider check. `data.errors[].message` codes: `unknown_field`, `provider_credentials_rejected` (`api_key`, with the webhook check in `data.details.webhook_check`), `provider_project_unverified` and `invalid_provider_configuration` (`openai_project_id`), `invalid_secret` (`webhook_secret`). Codes without a field stay in `data.type` (`invalid_provider`, `provider_credentials_rejected`, `provider_permission_denied`). The key is never echoed."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            KeyRejected:
+              summary: "the provider refused the API key"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "api_key"
+                      message: "provider_credentials_rejected"
+                  details:
+                    webhook_check: "signed_call_required"
+            UnknownField:
+              summary: "a body field the route does not know"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "secret"
+                      message: "unknown_field"
+            InvalidProvider:
+              summary: "a provider that is not in the catalog"
+              value:
+                code: 400
+                message: "invalid provider"
+                data:
+                  type: "invalid_provider"
+    V2AgentsSyncInvalid:
+      description: "Invalid request: `unknown_field` for any body field other than `retry`; a body that is not a JSON object answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: "a body field the route does not know"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "force"
+                      message: "unknown_field"
+            BodyNotAnObject:
+              summary: "the body is not a JSON object or not application/json"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+    V2AgentsProfileConflict:
+      description: "The change conflicts with the current state. `data.type` codes: `revision_conflict` (another change was saved first: `data.details.revision` is the current revision, read it again and retry), `configuration_busy` (another change is being applied, retry), `sip_lab_required` (the change needs the SIP lab of the preview), `trunk_not_ready` (the trunk is not synchronized), `agent_not_ready`, `webhook_secret_recovery_required`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RevisionConflict:
+              summary: "another administrator saved the agent first"
+              value:
+                code: 409
+                message: "revision conflict"
+                data:
+                  type: "revision_conflict"
+                  details:
+                    revision: 5
+            ConfigurationBusy:
+              summary: "another change of the voice agents is being applied"
+              value:
+                code: 409
+                message: "configuration busy"
+                data:
+                  type: "configuration_busy"
+            TrunkNotReady:
+              summary: "the trunk of the agent is not synchronized"
+              value:
+                code: 409
+                message: "trunk not ready"
+                data:
+                  type: "trunk_not_ready"
+    V2AgentsProfileDeleteConflict:
+      description: "The agent cannot be deleted now. `data.type` codes: `revision_conflict` (`data.details.revision` is the current revision), `builtin_protected` (built-in agents cannot be deleted), `agent_in_use` (a route, a Visual Plan node or another agent uses it), `configuration_busy`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            AgentInUse:
+              summary: "the agent is used by a route or another agent"
+              value:
+                code: 409
+                message: "agent in use"
+                data:
+                  type: "agent_in_use"
+            BuiltinProtected:
+              summary: "built-in agents cannot be deleted"
+              value:
+                code: 409
+                message: "builtin protected"
+                data:
+                  type: "builtin_protected"
+            RevisionConflict:
+              summary: "another administrator changed the agent first"
+              value:
+                code: 409
+                message: "revision conflict"
+                data:
+                  type: "revision_conflict"
+                  details:
+                    revision: 5
+    V2AgentsTrunkConflict:
+      description: "The trunk change conflicts with the current state. `data.type` codes: `revision_conflict` (`data.details.revision` is the current revision), `configuration_busy`, `trunk_in_use` (an agent uses the trunk), `sip_lab_required`, `webhook_endpoint_conflict` (the OpenAI project already has a different webhook for this PBX), `webhook_secret_recovery_required` (enter the webhook secret again), `webhook_creation_uncertain` (check the OpenAI project before retrying)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            TrunkInUse:
+              summary: "an agent uses the trunk"
+              value:
+                code: 409
+                message: "trunk in use"
+                data:
+                  type: "trunk_in_use"
+            RevisionConflict:
+              summary: "another administrator changed the trunk first"
+              value:
+                code: 409
+                message: "revision conflict"
+                data:
+                  type: "revision_conflict"
+                  details:
+                    revision: 3
+            WebhookEndpointConflict:
+              summary: "the project already has a different webhook for this PBX"
+              value:
+                code: 409
+                message: "webhook endpoint conflict"
+                data:
+                  type: "webhook_endpoint_conflict"

@@ -1963,8 +1963,8 @@ test.describe('dashboard', () => {
       'GET',
       LIVE_EXTENSIONS,
       asV2('extensions', {
-        status: 403,
-        json: { error: 'Forbidden: wrong secret key' },
+        status: 401,
+        json: { error: 'invalid credentials' },
       }),
     )
 

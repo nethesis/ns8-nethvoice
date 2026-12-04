@@ -4,6 +4,7 @@
 import * as v from 'valibot'
 import { isApiError, isValidationError } from '@/lib/api/errors'
 import { apiV2, unwrap } from '@/lib/api/v2'
+import type { paths } from '@/lib/api/schema-v2'
 
 export const VISUAL_PLAN_KEY = 'visualPlan'
 
@@ -243,6 +244,12 @@ export const SAVED_OBJECT_TYPES = [
 
 export type SavedObjectType = (typeof SAVED_OBJECT_TYPES)[number]
 
+type SnakeObjectType = NonNullable<
+  NonNullable<
+    paths['/visual-plan/changes']['post']['requestBody']
+  >['content']['application/json']['changes'][number]['type']
+>
+
 export type VisualPlanChange = {
   type: SavedObjectType
   ref: string
@@ -279,28 +286,71 @@ export class VisualPlanValidationError extends Error {
 export const parseVisualPlanData = (raw: unknown): VisualPlanData =>
   v.parse(VisualPlanDataSchema, raw)
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export const toCamelKey = (key: string): string =>
+  key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+
+export const toSnakeKey = (key: string): string =>
+  key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
+
+const mapKeys = (value: unknown, map: (key: string) => string): unknown => {
+  if (Array.isArray(value)) {
+    return value.map((item) => mapKeys(item, map))
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [map(key), mapKeys(item, map)]),
+    )
+  }
+  return value
+}
+
+export const fromApiVisualPlan = (raw: unknown): unknown => {
+  if (!isRecord(raw)) {
+    return raw
+  }
+  const { layouts, unavailable, ...lists } = raw
+
+  return {
+    ...(mapKeys(lists, toCamelKey) as Record<string, unknown>),
+    unavailable: Array.isArray(unavailable)
+      ? unavailable.map((name) => (typeof name === 'string' ? toCamelKey(name) : name))
+      : unavailable,
+    layouts,
+  }
+}
+
+const fromApiPath = (key: string): string => key.split('.').map(toCamelKey).join('.')
+
 export const parseSaveValidationErrors = (raw: unknown): SaveFieldError[] | null => {
   const result = v.safeParse(ValidationErrorSchema, raw)
 
   return result.success
     ? result.output.data.errors.map((error) => ({
         ref: error.ref,
-        type: error.object_type,
-        field: error.key === 'is_new' ? 'isNew' : error.key,
+        type: toCamelKey(error.object_type),
+        field: fromApiPath(error.key),
         message: error.message,
       }))
     : null
 }
 
 export const getVisualPlanData = async (): Promise<VisualPlanData> =>
-  parseVisualPlanData(unwrap(await apiV2.GET('/visual-plan')).visual_plan)
+  parseVisualPlanData(fromApiVisualPlan(unwrap(await apiV2.GET('/visual-plan')).visual_plan))
 
 export const saveVisualPlan = async (
   changes: VisualPlanChange[],
 ): Promise<Record<string, string>> => {
   try {
     const body = {
-      changes: changes.map(({ isNew, ...change }) => ({ ...change, is_new: isNew })),
+      changes: changes.map(({ type, ref, isNew, data }) => ({
+        type: toSnakeKey(type) as SnakeObjectType,
+        ref,
+        is_new: isNew,
+        data: mapKeys(data, toSnakeKey) as Record<string, unknown>,
+      })),
     }
 
     return v.parse(SaveResponseSchema, unwrap(await apiV2.POST('/visual-plan/changes', { body })))

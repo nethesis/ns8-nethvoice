@@ -38,7 +38,7 @@ return [
     ['GET', '/phonebook-sources', 'nethvoiceV2PhonebookSources', ['access' => 'integrations']],
     ['POST', '/phonebook-sources', 'nethvoiceV2CreatePhonebookSource', ['access' => 'integrations']],
     ['POST', '/phonebook-sources/test', 'nethvoiceV2TestPhonebookSource', ['access' => 'integrations']],
-    ['GET', '/phonebook-sources/sync-status', 'nethvoiceV2PhonebookSyncStatus', ['access' => 'integrations']],
+    ['GET', '/phonebook-sources/sync/status', 'nethvoiceV2PhonebookSyncStatus', ['access' => 'integrations']],
     ['PUT', '/phonebook-sources/{id}', 'nethvoiceV2UpdatePhonebookSource', ['access' => 'integrations']],
     ['DELETE', '/phonebook-sources/{id}', 'nethvoiceV2DeletePhonebookSource', ['access' => 'integrations']],
     ['POST', '/phonebook-sources/{id}/sync', 'nethvoiceV2SyncPhonebookSource', ['access' => 'integrations']],

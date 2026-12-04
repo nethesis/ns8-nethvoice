@@ -186,9 +186,9 @@ $tests['a trunk change keeps the secret unless a new one is sent'] = function ()
     expectError(call('PATCH', '/trunks/1', ['password' => ''], $case), INVALID, 'validation_error', ['password:required'], 'empty password');
     expectError(call('PATCH', '/trunks/1', ['force_codecs' => true], $case), INVALID, 'validation_error', ['codecs:required'], 'force without codecs');
     expectError(call('PATCH', '/trunks/9', ['phone_number' => '1'], $case), 404, 'trunk_not_found', null, 'missing trunk');
-    expectError(call('PATCH', '/trunks/2', ['phone_number' => '1'], $case), 403, 'managed_by_agents', null, 'voice agents trunk');
-    expectError(call('PATCH', '/trunks/7', ['phone_number' => '1'], ['returns' => ['Core' => ['getTrunkByID' => ['trunkid' => '7', 'provider' => null], 'getTrunkDetails' => []]]] + $case), 403, 'managed_by_gateway', null, 'gateway trunk');
-    expectError(call('PATCH', '/trunks/3', ['phone_number' => '1'], $case), 403, 'unsupported_technology', null, 'chan_sip trunk');
+    expectError(call('PATCH', '/trunks/2', ['phone_number' => '1'], $case), 409, 'managed_by_agents', null, 'voice agents trunk');
+    expectError(call('PATCH', '/trunks/7', ['phone_number' => '1'], ['returns' => ['Core' => ['getTrunkByID' => ['trunkid' => '7', 'provider' => null], 'getTrunkDetails' => []]]] + $case), 409, 'managed_by_gateway', null, 'gateway trunk');
+    expectError(call('PATCH', '/trunks/3', ['phone_number' => '1'], $case), 409, 'unsupported_technology', null, 'chan_sip trunk');
     expectError(call('PATCH', '/trunks/x', ['phone_number' => '1'], $case), 400, 'bad_request', null, 'invalid id');
     expectError(call('PATCH', '/trunks/1', ['phone_number' => '1'], $case, READ_TRUNKER), 403, 'forbidden', null, 'read-only section');
 };
@@ -198,7 +198,7 @@ $tests['a trunk is deleted unless the voice agents or a gateway manage it'] = fu
     [$status, , $effects] = call('DELETE', '/trunks/1', null, $case, TRUNKER);
     check($status === 200 && called($effects, 'Core', 'deleteTrunk') === [[1]] && count(called($effects, 'Nethcti3', 'delConfig')) === 2 && applied($effects), 'the trunk must be deleted with its flags');
     $refused = call('DELETE', '/trunks/2', null, $case);
-    expectError($refused, 403, 'managed_by_agents', null, 'voice agents trunk');
+    expectError($refused, 409, 'managed_by_agents', null, 'voice agents trunk');
     check(called($refused[2], 'Core', 'deleteTrunk') === [], 'a refused deletion must not touch the PBX');
     expectError(call('DELETE', '/trunks/9', null, $case), 404, 'trunk_not_found', null, 'missing trunk');
 };

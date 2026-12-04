@@ -42,6 +42,24 @@ export const agentsError = (
 
 export const AGENTS_CSRF = 'e2e-agents-csrf'
 
+export const pagination = (total: number, page = 1, pageSize = 25) => {
+  const totalPages = Math.ceil(total / pageSize)
+
+  return {
+    page,
+    page_size: pageSize,
+    total_count: total,
+    total_pages: totalPages,
+    has_next: page < totalPages,
+    has_prev: page > 1,
+  }
+}
+
+export const runList = (runs: unknown[], total = runs.length, page = 1, pageSize = 25) => ({
+  runs,
+  pagination: pagination(total, page, pageSize),
+})
+
 export const MODEL_CATALOG = {
   items: capabilities.openai.models,
   backend_models: capabilities.openai.backend_models,
@@ -231,13 +249,10 @@ export function mockAgents(
             { id: 'extension:202', name: 'Bob', type: 'extension', available: true },
           ]
     return v2({
-      destinations: {
-        items,
-        next_offset: null,
-        total: items.length,
-        modules: {},
-        unavailable_ids: [],
-      },
+      destinations: items,
+      modules: {},
+      unavailable_ids: [],
+      pagination: pagination(items.length, 1, Number(request.query.get('page_size') ?? 20)),
     })
   })
   on('GET', '/profiles', () => v2({ profiles: Object.values(mock.profiles) }))
@@ -318,8 +333,8 @@ export function mockAgents(
     return v2(null)
   })
   on('POST', '/sync', () => v2({ sync_status: 'synced' }))
-  on('GET', '/runs', () => v2({ runs: { items: mock.runs, next_page: null } }))
-  on('POST', '/runs/search', () => v2({ runs: { items: mock.runs, next_page: null } }))
+  on('GET', '/runs', () => v2(runList(mock.runs)))
+  on('POST', '/runs/search', () => v2(runList(mock.runs)))
   on('GET', '/monitoring/summary', () =>
     v2({
       summary: {

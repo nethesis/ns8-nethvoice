@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../lib/libCsvImport.php';
 require_once __DIR__ . '/../../lib/libUserLimits.php';
 require_once __DIR__ . '/../../lib/libCTI.php';
 require_once __DIR__ . '/../../lib/libCTIGroups.php';
+require_once __DIR__ . '/../../lib/libCTIDomainGroups.php';
 require_once __DIR__ . '/../../lib/libCTIProfiles.php';
 require_once __DIR__ . '/../../lib/libBulk.php';
 require_once __DIR__ . '/../../lib/libPhonebook.php';
@@ -28,6 +29,19 @@ const NETHVOICE_V2_CSV_IMPORT_STATUS = '/var/run/nethvoice/csvimport.code';
 const NETHVOICE_V2_EXTENSION = '/^[0-9]+$/D';
 const NETHVOICE_V2_RING_TIME_MAX = 120;
 const NETHVOICE_V2_BULK_EXTRA_SETTINGS = ['outboundcid_fixed', 'outboundcid_variable'];
+const NETHVOICE_V2_BULK_NAMES = [
+    'displayname' => 'display_name',
+    'callwaiting' => 'call_waiting',
+    'ringtime' => 'ring_time',
+    'callgroup' => 'call_group',
+    'pickupgroup' => 'pickup_group',
+    'noanswerdest' => 'no_answer_destination',
+    'busydest' => 'busy_destination',
+    'notreachabledest' => 'not_reachable_destination',
+    'outboundcid' => 'outbound_cid',
+    'outboundcid_fixed' => 'outbound_cid_fixed',
+    'outboundcid_variable' => 'outbound_cid_variable',
+];
 const NETHVOICE_V2_ACCOUNT_FIELDS = [
     'invalid_display_name' => 'display_name',
     'display_name_too_long' => 'display_name',
@@ -229,7 +243,7 @@ function nethvoiceV2UsersImportStart(Request $request, Response $response, array
         nethvoiceV2Invalid([nethvoiceV2FieldError('file', 'invalid_format')]);
     }
     if ($status !== 200) {
-        nethvoiceV2Fail($status, (string) ($payload['message'] ?? ''), is_string($payload['code'] ?? null) ? $payload['code'] : null);
+        nethvoiceV2Fail($status, (string) ($payload['message'] ?? ''), $status === 413 ? 'payload_too_large' : (is_string($payload['code'] ?? null) ? $payload['code'] : null));
     }
     nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, 'CSV import ' . $payload['id'] . ' started');
 
@@ -323,7 +337,7 @@ function nethvoiceV2UsersMainExtensionFailure(array $result): never
     [$payload, $status] = $result;
     $text = is_array($payload) && is_string($payload['message'] ?? null) ? $payload['message'] : null;
     if ($status === 422) {
-        throw new NethvoiceV2Error(400, $text ?? NETHVOICE_V2_VALIDATION_MESSAGE, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('extension', 'in_use')]]);
+        nethvoiceV2Invalid([nethvoiceV2FieldError('extension', 'in_use')], $text === null ? null : ['message' => $text]);
     }
     if ($status === 404) {
         nethvoiceV2Fail(404, 'user not found', 'user_not_found');
@@ -333,14 +347,14 @@ function nethvoiceV2UsersMainExtensionFailure(array $result): never
 
 function nethvoiceV2UsersSetMainExtension(Request $request, Response $response, array $args): Response
 {
-    $body = nethvoiceV2Body($request, ['extension', 'outboundcid']);
+    $body = nethvoiceV2Body($request, ['extension', 'outbound_cid']);
     $extension = $body['extension'] ?? null;
     if (!is_string($extension) || preg_match(NETHVOICE_V2_EXTENSION, $extension) !== 1) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('extension', $extension === null ? 'required' : 'invalid_format', is_scalar($extension) ? $extension : null)]);
     }
-    $outboundcid = $body['outboundcid'] ?? '';
+    $outboundcid = $body['outbound_cid'] ?? '';
     if (!is_string($outboundcid) || nethvoiceV2UsersHasControlCharacters($outboundcid)) {
-        nethvoiceV2Invalid([nethvoiceV2FieldError('outboundcid', 'invalid_format')]);
+        nethvoiceV2Invalid([nethvoiceV2FieldError('outbound_cid', 'invalid_format')]);
     }
     $username = (string) $args['username'];
     $superadmin = nethvoiceRequestIsSuperadmin($request);
@@ -351,7 +365,7 @@ function nethvoiceV2UsersSetMainExtension(Request $request, Response $response, 
         }
     }
     if (mainExtensionsLimitReached($username, $extension)) {
-        nethvoiceV2Fail(403, 'community version is limited to ' . communityUsersLimit() . ' users', 'users_limit');
+        nethvoiceV2Fail(409, 'community version is limited to ' . communityUsersLimit() . ' users', 'users_limit');
     }
     $result = createMainExtensionForUser($username, $extension, $outboundcid);
     nethvoiceV2UsersApply();
@@ -488,7 +502,7 @@ function nethvoiceV2ReassignMainExtension(Request $request, Response $response, 
         $status = $result[1] ?? 500;
         $text = (string) ($result[0]['message'] ?? '');
         if ($status === 422) {
-            throw new NethvoiceV2Error(400, $text, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('username', 'invalid')]]);
+            nethvoiceV2Invalid([nethvoiceV2FieldError('username', 'invalid')], $text === '' ? null : ['message' => $text]);
         }
         nethvoiceV2Fail($status, $text);
     }
@@ -603,7 +617,12 @@ function nethvoiceV2BulkSettings(Request $request, Response $response, array $ar
     }
     $extensions = nethvoiceV2UsersExtensionList(explode(',', $value), 'extensions');
 
-    return nethvoiceV2Ok($response, 'settings read', ['settings' => bulkSettingsRead($extensions)]);
+    $settings = [];
+    foreach (bulkSettingsRead($extensions) as $key => $value) {
+        $settings[NETHVOICE_V2_BULK_NAMES[$key] ?? $key] = $value;
+    }
+
+    return nethvoiceV2Ok($response, 'settings read', ['settings' => (object) $settings]);
 }
 
 function nethvoiceV2ApplyBulkSettings(Request $request, Response $response, array $args): Response
@@ -615,26 +634,31 @@ function nethvoiceV2ApplyBulkSettings(Request $request, Response $response, arra
         nethvoiceV2Invalid([nethvoiceV2FieldError('settings', $settings === null ? 'required' : 'invalid_format')]);
     }
     $errors = [];
+    $names = array_flip(NETHVOICE_V2_BULK_NAMES);
+    $values = [];
     foreach ($settings as $key => $value) {
         $key = (string) $key;
-        if (!in_array($key, BULK_SETTINGS, true) && !in_array($key, NETHVOICE_V2_BULK_EXTRA_SETTINGS, true)) {
+        $name = $names[$key] ?? ($key === 'profile' ? $key : null);
+        if ($name === null || (!in_array($name, BULK_SETTINGS, true) && !in_array($name, NETHVOICE_V2_BULK_EXTRA_SETTINGS, true))) {
             $errors[] = nethvoiceV2FieldError("settings.$key", 'unknown_field');
         } elseif (nethvoiceV2UsersHasControlCharacters($value)) {
             $errors[] = nethvoiceV2FieldError("settings.$key", 'invalid_format');
+        } else {
+            $values[$name] = $value;
         }
     }
-    $ringtime = $settings['ringtime'] ?? null;
+    $ringtime = $settings['ring_time'] ?? null;
     if ($ringtime !== null && (!(is_int($ringtime) || is_string($ringtime)) || preg_match('/^[0-9]+$/D', (string) $ringtime) !== 1 || (int) $ringtime > NETHVOICE_V2_RING_TIME_MAX)) {
-        $errors[] = nethvoiceV2FieldError('settings.ringtime', 'out_of_range', is_scalar($ringtime) ? $ringtime : null);
+        $errors[] = nethvoiceV2FieldError('settings.ring_time', 'out_of_range', is_scalar($ringtime) ? $ringtime : null);
     }
-    $variable = $settings['outboundcid_variable'] ?? null;
+    $variable = $settings['outbound_cid_variable'] ?? null;
     if ($variable !== null && (!is_int($variable) || $variable < 0)) {
-        $errors[] = nethvoiceV2FieldError('settings.outboundcid_variable', 'invalid_format');
+        $errors[] = nethvoiceV2FieldError('settings.outbound_cid_variable', 'invalid_format');
     }
     if ($errors) {
         nethvoiceV2Invalid($errors);
     }
-    $failure = bulkSettingsApply($extensions, $settings);
+    $failure = bulkSettingsApply($extensions, $values);
     nethvoiceV2UsersApply();
     if ($failure !== '') {
         nethvoiceV2Log('ERROR', NETHVOICE_V2_USERS_COMPONENT, 'bulk settings of ' . implode(',', $extensions) . ': ' . trim($failure));
@@ -668,7 +692,8 @@ function nethvoiceV2Destinations(Request $request, Response $response, array $ar
 
 function nethvoiceV2UsersGroups($db): array
 {
-    return array_map(fn($group) => ['id' => (int) $group['id'], 'name' => (string) $group['name']], ctiGroupsList($db));
+    $imported = ctiDomainGroupsLinkedIds($db);
+    return array_map(fn($group) => ['id' => (int) $group['id'], 'name' => (string) $group['name'], 'source' => isset($imported[(int) $group['id']]) ? 'user_domain' : 'nethvoice'], ctiGroupsList($db));
 }
 
 function nethvoiceV2UsersGroupNameFailure(int $status, string $message): never
@@ -685,7 +710,7 @@ function nethvoiceV2UsersGroupNameFailure(int $status, string $message): never
     if ($code === null) {
         nethvoiceV2Fail($status, $message);
     }
-    throw new NethvoiceV2Error(400, $message, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('name', $code)]]);
+    nethvoiceV2Invalid([nethvoiceV2FieldError('name', $code)], ['message' => $message]);
 }
 
 function nethvoiceV2UsersGroupFailure(int $status, $body): never
@@ -828,8 +853,11 @@ function nethvoiceV2UsersProfileBody(Request $request): array
 
 function nethvoiceV2UsersProfileCheck(?int $status, ?string $message): void
 {
+    if ($status === 409) {
+        nethvoiceV2AlreadyExists('name', null, $message);
+    }
     if ($status === 422) {
-        throw new NethvoiceV2Error(400, (string) $message, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError('name', 'invalid')]]);
+        nethvoiceV2Invalid([nethvoiceV2FieldError('name', 'invalid')], (string) $message === '' ? null : ['message' => (string) $message]);
     }
     if ($status === 404) {
         nethvoiceV2Fail(404, 'profile not found');

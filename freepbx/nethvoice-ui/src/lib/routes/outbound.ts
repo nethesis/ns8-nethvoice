@@ -280,5 +280,5 @@ export const postOutboundRouteTrunks = async (
 }
 
 export const refreshFreepbxSession = async (): Promise<void> => {
-  await apiV2.PUT('/freepbx-session').catch(() => undefined)
+  await apiV2.POST('/freepbx-sessions').catch(() => undefined)
 }

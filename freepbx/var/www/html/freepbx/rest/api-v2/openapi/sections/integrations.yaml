@@ -49,7 +49,7 @@ paths:
       tags:
       - Integrations
       description: 'Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the
-        PBX. 409 when a connection with the same server, port, user and database exists.'
+        PBX. A connection with the same server, port, user and database answers 400 `name`: `already_exists`.'
       requestBody:
         required: true
         content:
@@ -80,13 +80,11 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsDbConnectionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /db-connections/types:
@@ -172,7 +170,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsDbConnectionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -225,15 +223,13 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsDbConnectionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -271,7 +267,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -356,13 +352,11 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsCustomerCardInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /customer-cards/preview:
@@ -412,7 +406,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsCustomerCardPreviewInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -465,15 +459,13 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsCustomerCardInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -509,7 +501,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -602,13 +594,11 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsCardTemplateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /customer-card-templates/preview:
@@ -656,7 +646,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsCardTemplatePreviewInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -714,7 +704,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsCardTemplateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -728,7 +718,7 @@ paths:
       operationId: deleteCardTemplate
       tags:
       - Integrations
-      description: 409 `template_in_use` when cards use it, 403 `built_in_template` for built-in templates.
+      description: 409 `template_in_use` when cards use it, 409 `built_in_template` for built-in templates.
       parameters:
       - name: id
         in: path
@@ -757,7 +747,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -765,7 +755,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2IntegrationsCardTemplateDeleteConflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /parameterized-urls:
@@ -812,7 +802,7 @@ paths:
       operationId: createParameterizedUrl
       tags:
       - Integrations
-      description: 409 when the profile already has one or the name is in use.
+      description: '400 `profile_id` or `name`: `already_exists` when the profile already has one or the name is in use.'
       requestBody:
         required: true
         content:
@@ -843,13 +833,11 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsParameterizedUrlInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /parameterized-urls/{id}:
@@ -892,15 +880,13 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsParameterizedUrlInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -936,7 +922,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1021,13 +1007,11 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsVideoSourceInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /video-sources/test:
@@ -1068,17 +1052,13 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsVideoCheckInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '429':
-          description: Too many checks in the last minute, retry later.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /video-sources/reachability:
@@ -1126,17 +1106,13 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsVideoCheckInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '429':
-          description: Too many checks in the last minute, retry later.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
+          $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/ServerError'
   /video-sources/gateway:
@@ -1219,7 +1195,7 @@ paths:
       operationId: prepareDoorPhoneCredentials
       tags:
       - Integrations
-      description: 'The password is never returned: create the source with `door_phone` and an empty `secret`.'
+      description: 'The password is never returned: create the source with `door_phone` and an empty `password`.'
       parameters:
       - name: mac
         in: path
@@ -1251,7 +1227,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1305,15 +1281,13 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsVideoSourceInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
     delete:
@@ -1431,7 +1405,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsPhonebookSourceInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1475,7 +1449,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsPhonebookSourceInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1484,7 +1458,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/ServerError'
-  /phonebook-sources/sync-status:
+  /phonebook-sources/sync/status:
     get:
       summary: Last synchronization of each phonebook source
       operationId: getPhonebookSyncStatus
@@ -1569,7 +1543,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsPhonebookSourceInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1611,7 +1585,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1750,7 +1724,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsPhonebookUploadInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1793,7 +1767,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1801,7 +1775,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2IntegrationsPhonebookUploadConflict'
         '500':
           $ref: '#/components/responses/ServerError'
   /phonebook-imports:
@@ -1848,7 +1822,7 @@ paths:
       operationId: importPhonebook
       tags:
       - Integrations
-      description: 'The uploaded file is deleted after a successful import. 400 mapping: name_required when no column
+      description: 'The uploaded file is deleted after a successful import. 400 mapping.name: required when no column
         is mapped to name, firstname or lastname. A refused file answers 400 `import_failed` with the problems in
         `data.details.error_messages`, a failure of the middleware 502.'
       requestBody:
@@ -1881,7 +1855,7 @@ paths:
                 - message
                 - data
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2IntegrationsPhonebookImportInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1947,7 +1921,7 @@ components:
           type: string
         port:
           type: string
-        user:
+        username:
           type: string
         has_password:
           type: boolean
@@ -1964,7 +1938,7 @@ components:
       - type
       - host
       - port
-      - user
+      - username
       - has_password
       - builtin
       - pbx_server
@@ -1984,10 +1958,10 @@ components:
           - type: string
           - type: integer
           description: 1-65535.
-        user:
+        username:
           type: string
           maxLength: 64
-        pass:
+        password:
           type: string
           maxLength: 64
           description: Password, write-only.
@@ -1996,8 +1970,8 @@ components:
       - type
       - host
       - port
-      - user
-      - pass
+      - username
+      - password
       additionalProperties: false
     V2IntegrationsDbConnectionPatch:
       type: object
@@ -2015,10 +1989,10 @@ components:
           - type: string
           - type: integer
           description: 1-65535.
-        user:
+        username:
           type: string
           maxLength: 64
-        pass:
+        password:
           type: string
           maxLength: 64
           description: New password; empty or absent keeps the stored one, which is allowed only while type, host
@@ -2040,16 +2014,16 @@ components:
           - type: string
           - type: integer
           description: 1-65535.
-        user:
+        username:
           type: string
           maxLength: 64
-        pass:
+        password:
           type: string
           maxLength: 64
           description: 'Empty: the stored password of `id`, only for the same type, host and port.'
         id:
           type: integer
-          description: Stored connection whose password is used when `pass` is empty.
+          description: Stored connection whose password is used when `password` is empty.
       required:
       - name
       - type
@@ -2235,7 +2209,7 @@ components:
     V2IntegrationsVideoSource:
       type: object
       properties:
-        descr:
+        name:
           type: string
         type:
           type: string
@@ -2245,11 +2219,11 @@ components:
         url:
           type: string
           description: URL without credentials.
-        user:
+        username:
           type: string
-        has_secret:
+        has_password:
           type: boolean
-        exten:
+        extension:
           type: string
           nullable: true
         gates:
@@ -2279,12 +2253,12 @@ components:
           type: boolean
           description: 'The URL or a gate URL points to the PBX node: limited administrators cannot save the source.'
       required:
-      - descr
+      - name
       - type
       - url
-      - user
-      - has_secret
-      - exten
+      - username
+      - has_password
+      - extension
       - gates
       - tls_skip_verify
       - profiles
@@ -2319,17 +2293,17 @@ components:
     V2IntegrationsVideoSourceInput:
       type: object
       properties:
-        descr:
+        name:
           type: string
           description: Name of the source.
         url:
           type: string
-        user:
+        username:
           type: string
-        secret:
+        password:
           type: string
           description: Password, write-only; empty keeps the stored one for the same device.
-        exten:
+        extension:
           type: string
           nullable: true
           description: Extension of the device, for the DTMF gates.
@@ -2348,12 +2322,12 @@ components:
         door_phone:
           type: string
           description: 'MAC of a door phone prepared by POST /video-sources/door-phones/{mac}/credentials: its password
-            is used when `secret` is empty.'
+            is used when `password` is empty.'
         door_phone_confirm_address:
           type: boolean
           description: 'Superadmin only: the URL host is the door phone.'
       required:
-      - descr
+      - name
       - url
       additionalProperties: false
     V2IntegrationsVideoCheckInput:
@@ -2361,11 +2335,11 @@ components:
       properties:
         url:
           type: string
-        user:
+        username:
           type: string
-        secret:
+        password:
           type: string
-        descr:
+        name:
           type: string
           description: Stored source whose password and TLS setting are used for the same device.
         tls_skip_verify:
@@ -2490,9 +2464,9 @@ components:
           type: boolean
         url:
           type: string
-        user:
+        username:
           type: string
-        has_secret:
+        has_password:
           type: boolean
         dtmf_code:
           type: string
@@ -2511,7 +2485,7 @@ components:
                 type: string
               url:
                 type: string
-              user:
+              username:
                 type: string
         max_gates:
           type: integer
@@ -2535,15 +2509,15 @@ components:
     V2IntegrationsDoorPhonePrefill:
       type: object
       properties:
-        descr:
+        name:
           type: string
-        exten:
+        extension:
           type: string
         url:
           type: string
-        user:
+        username:
           type: string
-        has_secret:
+        has_password:
           type: boolean
         door_phone:
           type: string
@@ -2581,7 +2555,7 @@ components:
                 type: string
               url:
                 type: string
-              user:
+              username:
                 type: string
         max_gates:
           type: integer
@@ -2594,10 +2568,10 @@ components:
         credentials_generated:
           type: boolean
       required:
-      - descr
-      - exten
+      - name
+      - extension
       - url
-      - user
+      - username
       - door_phone
       - gates
       - registered
@@ -2607,10 +2581,10 @@ components:
       properties:
         id:
           type: string
-        type:
+        name:
           type: string
           description: Name of the source.
-        dbtype:
+        db_type:
           type: string
           enum:
           - mysql
@@ -2621,11 +2595,12 @@ components:
           type: string
         port:
           type: string
-        user:
+        username:
           type: string
+          description: User of the database (mysql, mssql) or of the Infinity service.
         has_password:
           type: boolean
-        dbname:
+        db_name:
           type: string
         query:
           type: string
@@ -2633,8 +2608,6 @@ components:
           type: string
           description: Credentials and query values are masked with ***; send it back unchanged to keep the stored
             URL.
-        username:
-          type: string
         mapping:
           type: object
           additionalProperties:
@@ -2650,16 +2623,15 @@ components:
           type: boolean
       required:
       - id
-      - type
-      - dbtype
+      - name
+      - db_type
       - host
       - port
-      - user
+      - username
       - has_password
-      - dbname
+      - db_name
       - query
       - url
-      - username
       - mapping
       - interval
       - access
@@ -2667,11 +2639,11 @@ components:
     V2IntegrationsPhonebookSourceInput:
       type: object
       properties:
-        type:
+        name:
           type: string
           maxLength: 255
           description: Name of the source.
-        dbtype:
+        db_type:
           type: string
           enum:
           - mysql
@@ -2684,18 +2656,17 @@ components:
           oneOf:
           - type: string
           - type: integer
-        user:
+        username:
           type: string
+          description: User of the database (mysql, mssql) or of the Infinity service.
         password:
           type: string
           description: Write-only; empty keeps the stored one while the server does not change.
-        dbname:
+        db_name:
           type: string
         query:
           type: string
         url:
-          type: string
-        username:
           type: string
         mapping:
           type: object
@@ -2715,17 +2686,17 @@ components:
           type: boolean
           description: false when absent.
       required:
-      - type
-      - dbtype
+      - name
+      - db_type
       additionalProperties: false
     V2IntegrationsPhonebookTestInput:
       type: object
       properties:
-        type:
+        name:
           type: string
           maxLength: 255
           description: Name of the source.
-        dbtype:
+        db_type:
           type: string
           enum:
           - mysql
@@ -2738,18 +2709,17 @@ components:
           oneOf:
           - type: string
           - type: integer
-        user:
+        username:
           type: string
+          description: User of the database (mysql, mssql) or of the Infinity service.
         password:
           type: string
           description: Write-only; empty keeps the stored one while the server does not change.
-        dbname:
+        db_name:
           type: string
         query:
           type: string
         url:
-          type: string
-        username:
           type: string
         mapping:
           type: object
@@ -2769,7 +2739,7 @@ components:
           type: boolean
           description: 'The CSV is for a one-shot import: its separator must be a comma.'
       required:
-      - dbtype
+      - db_type
       additionalProperties: false
     V2IntegrationsPhonebookTest:
       type: object
@@ -2923,3 +2893,611 @@ components:
       required:
       - extension
       - name
+  responses:
+    V2IntegrationsDbConnectionInvalid:
+      description: "Invalid database connection. `data.type` `validation_error` with `data.errors[]` codes: `name`, `host`, `username`: `required`, `too_long`, `invalid_format`; `type`: `required`, `invalid_format` (not an id of GET /db-connections/types); `port`: `required`, `out_of_range`; `password`: `required` (on create, or when type, host or port change without a new password), `too_long`, `invalid_format`; `name`: `already_exists` when a connection with the same server, port, user and database exists (the sentence of the PBX in `data.details.message`); `id` (test): `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object or an invalid id answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            Required:
+              summary: "fields missing on create"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "required"
+                    - key: "password"
+                      message: "required"
+            PortOutOfRange:
+              summary: "a port outside 1-65535"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "port"
+                      message: "out_of_range"
+                      value: "70000"
+            AlreadyExists:
+              summary: "a connection to the same database exists"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "already_exists"
+                  details:
+                    message: "A database connection with the same server, user and database already exists"
+            PasswordRequired:
+              summary: "the server changed without a new password"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "password"
+                      message: "required"
+                  details:
+                    message: "Enter the password to connect to a different server"
+            UnknownField:
+              summary: "a field the route does not accept"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "pass"
+                      message: "unknown_field"
+            InvalidBody:
+              summary: "the body is not a JSON object"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+            InvalidId:
+              summary: "the identifier in the path is not valid"
+              value:
+                code: 400
+                message: "invalid id"
+                data:
+                  type: "bad_request"
+    V2IntegrationsCustomerCardInvalid:
+      description: "Invalid customer card. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format`, `already_exists` (the sentence of the PBX in `data.details.message`); `query`: `required`, `invalid_format` (not base64); `template`: `required`, `invalid_format`, `not_found`; `dbconn_id`: `required`, `invalid_format`, `not_found`; `profiles`: `invalid_format`, `not_found`; any other field: `unknown_field`. A body that is not a JSON object or an invalid id answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameInUse:
+              summary: "another card has the same name"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "already_exists"
+                      value: "Orders"
+                  details:
+                    message: "Customer card name already in use"
+            InvalidFields:
+              summary: "fields the PBX cannot use"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "query"
+                      message: "invalid_format"
+                    - key: "template"
+                      message: "not_found"
+                      value: "missing"
+                    - key: "dbconn_id"
+                      message: "not_found"
+                      value: "9"
+            InvalidBody:
+              summary: "the body is not a JSON object"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+            InvalidId:
+              summary: "the identifier in the path is not valid"
+              value:
+                code: 400
+                message: "invalid id"
+                data:
+                  type: "bad_request"
+    V2IntegrationsCustomerCardPreviewInvalid:
+      description: "Invalid preview. `data.type` `validation_error` with `data.errors[]` codes: `dbconn_id`: `required`, `invalid_format`; `template`: `required`, `not_found`; `query`: `required`, `invalid_format`. A query the database refuses answers `query_failed` with the error of the database in `data.details.error`; fields the CTI server refuses answer `bad_request` with its sentence."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingFields:
+              summary: "nothing to preview"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "dbconn_id"
+                      message: "required"
+                    - key: "template"
+                      message: "required"
+                    - key: "query"
+                      message: "required"
+            QueryFailed:
+              summary: "the database refused the query"
+              value:
+                code: 400
+                message: "The query cannot be run"
+                data:
+                  type: "query_failed"
+                  details:
+                    error: "Unknown column 'x'"
+            RefusedByCtiServer:
+              summary: "the CTI server refused the fields"
+              value:
+                code: 400
+                message: "Invalid customer card preview fields"
+                data:
+                  type: "bad_request"
+    V2IntegrationsCardTemplateInvalid:
+      description: "Invalid template. `data.type` `validation_error` with `data.errors[]` codes: `name` (create): `required`, `invalid_format` (lowercase letters and digits, at most 64), `already_exists` (a built-in or custom template with that name); `html`: `required`, `invalid_format` (not base64 or empty), `too_long`; any other field: `unknown_field`. A body that is not a JSON object or an invalid id answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameInUse:
+              summary: "a template with that name exists"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "already_exists"
+                      value: "identity"
+                  details:
+                    message: "template name already in use"
+            InvalidName:
+              summary: "a name with characters not allowed"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "invalid_format"
+                      value: "My Template"
+            HtmlTooLong:
+              summary: "a template over the size limit"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "html"
+                      message: "too_long"
+            InvalidBody:
+              summary: "the body is not a JSON object"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+            InvalidId:
+              summary: "the identifier in the path is not valid"
+              value:
+                code: 400
+                message: "invalid id"
+                data:
+                  type: "bad_request"
+    V2IntegrationsCardTemplatePreviewInvalid:
+      description: "Invalid template preview. `data.type` `validation_error` with `data.errors[]` codes: `html`: `required`, `invalid_format`; `results`: `required`, `invalid_format`. A template the CTI server cannot render answers `template_render_failed` with its error in `data.details.error`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingResults:
+              summary: "no sample results"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "results"
+                      message: "required"
+            RenderFailed:
+              summary: "the template cannot be rendered"
+              value:
+                code: 400
+                message: "The CTI server cannot show the preview"
+                data:
+                  type: "template_render_failed"
+                  details:
+                    error: "ejs:1 unexpected token"
+    V2IntegrationsParameterizedUrlInvalid:
+      description: "Invalid parameterized URL. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format`, `already_exists`; `url`: `required`, `too_long`, `invalid_format`; `profile_id`: `required`, `invalid_format`, `not_found`, `already_exists` (the profile has another URL); `only_queues`: `invalid_format`; any other field: `unknown_field`. The sentence of the PBX for `already_exists` is in `data.details.message`. A body that is not a JSON object or an invalid id answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ProfileInUse:
+              summary: "the profile already has a URL"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "profile_id"
+                      message: "already_exists"
+                      value: "1"
+                  details:
+                    message: "the profile already has a parameterized URL"
+            NameInUse:
+              summary: "another URL has the same name"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "already_exists"
+                      value: "CRM"
+                  details:
+                    message: "parameterized URL name already in use"
+            InvalidUrl:
+              summary: "a URL that is not http or https"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "url"
+                      message: "invalid_format"
+                      value: "ftp://crm.example.org"
+            InvalidBody:
+              summary: "the body is not a JSON object"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+            InvalidId:
+              summary: "the identifier in the path is not valid"
+              value:
+                code: 400
+                message: "invalid id"
+                data:
+                  type: "bad_request"
+    V2IntegrationsVideoSourceInvalid:
+      description: "Invalid video source. `data.type` `validation_error` with `data.errors[]` on the keys of the body (gates as `gates.N.field`): `name`, `url`: `required`, `invalid_format`; `name`: `already_exists` (another source has the same name or permission); `username`, `password`, `door_phone`, `extension`, `gates`, `tls_skip_verify`, `door_phone_confirm_address`: `invalid_format`; `profiles`: `invalid_format`, `not_found`; any other field: `unknown_field`. The reason of the PBX (an address refused, a password to type again) is in `data.details.message`. A body that is not a JSON object answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameInUse:
+              summary: "another source has the same name"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "name"
+                      message: "already_exists"
+                  details:
+                    message: "video source Gate already exists"
+            AddressRefused:
+              summary: "an address the PBX refuses"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "url"
+                      message: "invalid_format"
+                  details:
+                    message: "the device address is not allowed: loopback and link-local addresses are refused"
+            PasswordAgain:
+              summary: "the device changed without a new password"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "password"
+                      message: "invalid_format"
+                  details:
+                    message: "the device address changed: type the password again"
+            GateInvalid:
+              summary: "a gate with an invalid DTMF code"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "gates.1.code"
+                      message: "invalid_format"
+                  details:
+                    message: "invalid DTMF code"
+            InvalidBody:
+              summary: "the body is not a JSON object"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+    V2IntegrationsVideoCheckInvalid:
+      description: "Invalid check. `data.type` `validation_error` with `data.errors[]` codes: `url`: `required`, `invalid_format`; `username`, `password`, `name`, `door_phone`, `tls_skip_verify`, `door_phone_confirm_address`: `invalid_format`; any other field: `unknown_field`. The reason of the PBX is in `data.details.message`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UrlRequired:
+              summary: "no URL"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "url"
+                      message: "required"
+            InvalidUrl:
+              summary: "a URL that is not http(s) or rtsp(s)"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "url"
+                      message: "invalid_format"
+                  details:
+                    message: "Invalid source URL"
+            InvalidDoorPhone:
+              summary: "a door phone that is not a MAC address"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "door_phone"
+                      message: "invalid_format"
+    V2IntegrationsPhonebookSourceInvalid:
+      description: "Invalid phonebook source. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`; `db_type`: `required`, `invalid_format`; `host`, `port`, `username`, `password`, `db_name`, `query`, `url`: `required` (by `db_type`), `invalid_format`, `too_long`; `port`: `out_of_range`; `password`: `required` also when the server changes without a new password; `mapping`: `required`, `invalid_format`; `interval`: `out_of_range`; `enabled`, `with_total`, `cti_import`: `invalid_format`; `access`: `invalid_format`, `too_long`, `not_found` (no sharing group exists); `url`: `not_allowed` (an address limited administrators cannot use), `csv_separator` (a CSV for `cti_import` not separated by commas); `id` (test): `invalid_format`; any other field: `unknown_field`. The sentence of the PBX is in `data.details.message`. A body that is not a JSON object or an invalid id answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            DatabaseFields:
+              summary: "a database source without its fields"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "port"
+                      message: "required"
+                    - key: "username"
+                      message: "required"
+                    - key: "password"
+                      message: "required"
+                    - key: "db_name"
+                      message: "required"
+                    - key: "query"
+                      message: "required"
+            SharingGroupMissing:
+              summary: "no sharing group exists"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "access"
+                      message: "not_found"
+                      value: "group:Gone"
+                  details:
+                    message: "None of the selected sharing groups exist"
+            PasswordRequired:
+              summary: "the server changed without a new password"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "password"
+                      message: "required"
+                  details:
+                    message: "Enter the password to connect to a different server"
+            UrlNotAllowed:
+              summary: "an address limited administrators cannot use"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "url"
+                      message: "not_allowed"
+                  details:
+                    message: "Invalid source URL"
+            UnknownField:
+              summary: "a field the route does not accept"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "dbtype"
+                      message: "unknown_field"
+            InvalidBody:
+              summary: "the body is not a JSON object"
+              value:
+                code: 400
+                message: "invalid request body"
+                data:
+                  type: "bad_request"
+            InvalidId:
+              summary: "the identifier in the path is not valid"
+              value:
+                code: 400
+                message: "invalid id"
+                data:
+                  type: "bad_request"
+    V2IntegrationsPhonebookUploadInvalid:
+      description: "Invalid upload. `data.type` `validation_error` with `data.errors[]` codes: `file`: `required` (no file or more than one), `invalid_format` (the upload failed, the sentence in `data.details.message`)."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            FileRequired:
+              summary: "no file"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "file"
+                      message: "required"
+            UploadFailed:
+              summary: "the upload did not complete"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "file"
+                      message: "invalid_format"
+                  details:
+                    message: "File upload error"
+    V2IntegrationsPhonebookImportInvalid:
+      description: "Invalid import. `data.type` `validation_error` with `data.errors[]` codes: `owner`: `required`, `invalid_format`, `not_found` (not a user with an extension); `filename`: `invalid_format`; `mapping`: `required`, `invalid_format`, `no_mapped_columns`; `mapping.name`: `required` (no column mapped to name, firstname or lastname); `url`: `required`, `not_found`, `csv_separator`, `empty_file`; `access`: `invalid_format`, `too_long`, `not_found`; any other field: `unknown_field`. The sentence of the PBX is in `data.details.message`. A file the middleware refuses answers `import_failed` with its problems in `data.details.error_messages`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameColumnMissing:
+              summary: "no column mapped to a name"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "mapping.name"
+                      message: "required"
+            InvalidImport:
+              summary: "an owner and a file that do not exist"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "owner"
+                      message: "not_found"
+                      value: "nobody"
+                    - key: "url"
+                      message: "not_found"
+            CsvSeparator:
+              summary: "a CSV not separated by commas"
+              value:
+                code: 400
+                message: "validation failed"
+                data:
+                  type: "validation_error"
+                  errors:
+                    - key: "url"
+                      message: "csv_separator"
+                  details:
+                    message: "CSV separator must be a comma"
+            ImportFailed:
+              summary: "the middleware refused the file"
+              value:
+                code: 400
+                message: "the phonebook import failed"
+                data:
+                  type: "import_failed"
+                  details:
+                    error_messages:
+                      - "row 3: invalid phone"
+    V2IntegrationsCardTemplateDeleteConflict:
+      description: "The template cannot be deleted: `data.type` `template_in_use` while customer cards use it, `built_in_template` for a template shipped with the PBX."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            TemplateInUse:
+              summary: "customer cards use the template"
+              value:
+                code: 409
+                message: "The template is used by customer cards"
+                data:
+                  type: "template_in_use"
+            BuiltInTemplate:
+              summary: "a built-in template"
+              value:
+                code: 409
+                message: "Built-in templates cannot be deleted"
+                data:
+                  type: "built_in_template"
+    V2IntegrationsPhonebookUploadConflict:
+      description: "The file cannot be deleted while a phonebook source uses it: `data.type` `file_in_use`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            FileInUse:
+              summary: "a phonebook source uses the file"
+              value:
+                code: 409
+                message: "file used by a phonebook source"
+                data:
+                  type: "file_in_use"

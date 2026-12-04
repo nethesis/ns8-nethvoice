@@ -42,6 +42,22 @@ export const v2Error = (
   json: { code: status, message, data: errors.length ? { type, errors } : { type } },
 })
 
+export const v2Invalid = (
+  errors: { key: string; message: string; value?: string }[],
+  detail?: string,
+): MockResponse => ({
+  status: 400,
+  json: {
+    code: 400,
+    message: 'validation failed',
+    data: {
+      type: 'validation_error',
+      errors,
+      ...(detail === undefined ? {} : { details: { message: detail } }),
+    },
+  },
+})
+
 type LegacyUser = {
   id: number | string
   username: string
@@ -231,7 +247,7 @@ export const test = base.extend<Fixtures>({
     const mockApi = new MockApi()
 
     mockApi
-      .on('PUT', `${REST_V2}/freepbx-session`, v2())
+      .on('POST', `${REST_V2}/freepbx-sessions`, v2(null, 201))
       .on('DELETE', `${REST_V2}/sessions/current`, v2())
       .on('GET', `${REST_V2}/admin-phone`, v2({ admin_phone: { enabled: false, extension: null } }))
       .on(

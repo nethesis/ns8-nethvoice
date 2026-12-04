@@ -6,10 +6,40 @@ import {
   ApiError,
   getApiErrorDetail,
   getApiErrorMessage,
+  getServerMessage,
   isApiError,
   isAuthenticationFailure,
   isServiceUnavailable,
 } from './errors'
+
+describe('getServerMessage', () => {
+  it('prefers the sentence of the details of a v2 envelope to its message', () => {
+    const body = {
+      code: 400,
+      message: 'validation failed',
+      data: {
+        type: 'validation_error',
+        errors: [{ key: 'password', message: 'required' }],
+        details: { message: ' Enter the password to connect to a different server ' },
+      },
+    }
+    expect(getServerMessage(body)).toBe('Enter the password to connect to a different server')
+    expect(getApiErrorMessage(body)).toBe('Enter the password to connect to a different server')
+  })
+
+  it('falls back to the message', () => {
+    expect(getServerMessage({ code: 409, message: 'file in use', data: { type: 'x' } })).toBe(
+      'file in use',
+    )
+    expect(
+      getServerMessage({ code: 400, message: 'validation failed', data: { details: ['a'] } }),
+    ).toBe('validation failed')
+    expect(getServerMessage({ message: ' Forbidden: missing permission ' })).toBe(
+      'Forbidden: missing permission',
+    )
+    expect(getServerMessage(null)).toBe('')
+  })
+})
 
 describe('getApiErrorMessage', () => {
   it('should read the legacy error field', () => {

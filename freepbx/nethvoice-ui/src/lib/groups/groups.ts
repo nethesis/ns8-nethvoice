@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { getFieldErrors, isApiError } from '@/lib/api/errors'
+import { getFieldErrors, getServerMessage, isApiError } from '@/lib/api/errors'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import type { User } from '@/lib/users/users'
@@ -19,13 +19,24 @@ export const NumericIdSchema = v.pipe(
   v.integer(),
 )
 
-const GroupsResponseSchema = v.array(v.object({ id: NumericIdSchema, name: v.string() }))
+export const GROUP_SOURCES = ['nethvoice', 'user_domain'] as const
+
+export type GroupSource = (typeof GROUP_SOURCES)[number]
+
+const GroupsResponseSchema = v.array(
+  v.object({
+    id: NumericIdSchema,
+    name: v.string(),
+    source: v.optional(v.picklist(GROUP_SOURCES), 'nethvoice'),
+  }),
+)
 
 const GroupMembersResponseSchema = v.object({ user_ids: v.array(NumericIdSchema) })
 
 export type Group = {
   id: number
   name: string
+  source?: GroupSource
   userIds: number[]
 }
 
@@ -118,7 +129,7 @@ export const getGroupNameIssue = (error: unknown): string | null => {
     return 'groups.name_makes_sharing_too_long'
   }
   const nameIssue = getFieldErrors(error).name
-  const texts = [nameIssue, typeof body.message === 'string' ? body.message : undefined]
+  const texts = [nameIssue, getServerMessage(body) || undefined]
 
   for (const text of texts) {
     if (text === undefined) {
@@ -147,6 +158,9 @@ export const getGroupUsernames = (group: Group, users: User[]): string[] => {
     .map((user) => user.username)
     .sort(compareNatural)
 }
+
+export const isUserDomainGroup = (group: Pick<Group, 'source'>): boolean =>
+  group.source === 'user_domain'
 
 export const filterGroups = (groups: Group[], users: User[], textFilter: string): Group[] =>
   groups.filter((group) =>

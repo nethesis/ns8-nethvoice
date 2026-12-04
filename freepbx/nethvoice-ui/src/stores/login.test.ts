@@ -16,7 +16,7 @@ vi.mock('@/lib/api/client', () => ({
 }))
 
 vi.mock('@/lib/api/v2', () => ({
-  apiV2: { GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
+  apiV2: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn(), use: vi.fn() },
 }))
 
 vi.mock('@/lib/auth', async (importOriginal) => ({
@@ -41,7 +41,7 @@ const signIn = (overrides: Partial<SignInResult> = {}): SignInResult => ({
 })
 
 const sessionCalls = () =>
-  (vi.mocked(apiV2.PUT).mock.calls as unknown[][]).filter(([path]) => path === '/freepbx-session')
+  (vi.mocked(apiV2.POST).mock.calls as unknown[][]).filter(([path]) => path === '/freepbx-sessions')
 
 const logoutCalls = () =>
   (vi.mocked(apiV2.DELETE).mock.calls as unknown[][]).filter(
@@ -49,7 +49,7 @@ const logoutCalls = () =>
   )
 
 const resetServer = () => {
-  vi.mocked(apiV2.PUT)
+  vi.mocked(apiV2.POST)
     .mockReset()
     .mockResolvedValue({ data: {}, response: new Response() } as never)
   vi.mocked(apiV2.DELETE)

@@ -22,7 +22,7 @@ import { v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
 
 const LOGOUT_PATH = `${REST_V2}/sessions/current`
 
-const SESSION_PATH = `${REST_V2}/freepbx-session`
+const SESSION_PATH = `${REST_V2}/freepbx-sessions`
 
 const INVALID_USER = v2Error(403, 'forbidden', [], 'Forbidden: invalid user')
 
@@ -155,7 +155,7 @@ test.describe('login', () => {
       ),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/nethvoice\/login$/)
-    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(0)
   })
 
   test('opens the FreePBX session only for a superadmin', async ({ page, mockApi }) => {
@@ -169,7 +169,7 @@ test.describe('login', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(0)
   })
 
   test('opens the FreePBX session after a superadmin signs in', async ({ page, mockApi }) => {
@@ -181,7 +181,7 @@ test.describe('login', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
-    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(1)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(1)
   })
 
   test('remembers the username after sign out and a reload', async ({ page, mockApi }) => {
@@ -311,7 +311,7 @@ test.describe('login', () => {
       credentials: { user: 'a.miller', hash: E2E_SIGN_IN_KEY },
       remembered: 'a.miller',
     })
-    expect(mockApi.callsTo('PUT', SESSION_PATH)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(0)
     await expect(page.getByRole('link', { name: 'Access control' })).toHaveCount(0)
   })
 
@@ -420,7 +420,7 @@ test.describe('login', () => {
       .on(
         'GET',
         `${REST_V2}/settings/language`,
-        v2Error(403, 'forbidden', [], 'Forbidden: wrong secret key'),
+        v2Error(401, 'unauthorized', [], 'invalid credentials'),
       )
       .on('GET', `${REST_V2}/outbound-routes/templates`, v2OutboundRouteTemplates(['it']))
       .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))
@@ -443,7 +443,7 @@ test.describe('login', () => {
       .on(
         'GET',
         `${REST_V2}/settings/language`,
-        v2Error(401, 'session_expired', [], 'Unauthorized: session expired'),
+        v2Error(401, 'session_expired', [], 'session expired'),
       )
       .on('GET', `${REST_V2}/outbound-routes/templates`, v2OutboundRouteTemplates(['it']))
       .on('GET', `${REST_V2}/outbound-routes`, v2OutboundRoutes([]))

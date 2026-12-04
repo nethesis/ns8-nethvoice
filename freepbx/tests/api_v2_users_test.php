@@ -160,6 +160,7 @@ $tests['CSV imports start once and report their state'] = function () {
     expectError(call('POST', '/users/imports', []), 400, 'validation_error', ['file:required'], 'missing file');
     expectError(call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => 'yes']), 400, 'validation_error', ['rfc4180:invalid_format'], 'invalid flag');
     expectError(call('POST', '/users/imports', ['file' => 'eA==', 'other' => 1]), 400, 'validation_error', ['other:unknown_field'], 'unknown field');
+    expectError(call('POST', '/users/imports', ['file' => str_repeat('A', CSV_IMPORT_MAX_BASE64_LENGTH + 4)]), 413, 'payload_too_large', null, 'file too large');
     [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'data:text/csv;base64,eA==', 'rfc4180' => true], [], USERER);
     check($status === 202 && preg_match('/^[a-f0-9]{16}$/D', $json['data']['id'] ?? '') === 1, 'the import must start: ' . json_encode($json));
     $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
@@ -195,11 +196,11 @@ $tests['main extensions are validated before any change'] = function () {
     );
     $case = ['returns' => ['Userman' => ['getAllUsers' => $configured], 'astman' => ['getDBCache' => []]]];
     [$status, $json, $effects] = call('PUT', '/users/newcomer/main-extension', ['extension' => '400'], $case);
-    expectError([$status, $json], 403, 'users_limit', null, 'community limit');
+    expectError([$status, $json], 409, 'users_limit', null, 'community limit');
     check(!wrote($effects, '/^(INSERT|UPDATE|DELETE)/'), 'the limit must stop before any change');
     expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '20a'], $case), 400, 'validation_error', ['extension:invalid_format'], 'invalid extension');
     expectError(call('PUT', '/users/newcomer/main-extension', [], $case), 400, 'validation_error', ['extension:required'], 'missing extension');
-    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '400', 'outboundcid' => "1\n2"], $case), 400, 'validation_error', ['outboundcid:invalid_format'], 'control characters');
+    expectError(call('PUT', '/users/newcomer/main-extension', ['extension' => '400', 'outbound_cid' => "1\n2"], $case), 400, 'validation_error', ['outbound_cid:invalid_format'], 'control characters');
     [$status, $json] = call('GET', '/license/user-limits', null, ['returns' => $case['returns']], PHONER);
     check($status === 200 && $json['data'] === ['configured' => 8, 'limit' => 8, 'configurable' => 0], 'unexpected limits: ' . json_encode($json));
     [, $json] = call('GET', '/license/user-limits', null, ['returns' => $case['returns'], 'env' => ['SUBSCRIPTION_SYSTEMID' => 's', 'SUBSCRIPTION_SECRET' => 's']]);
@@ -227,13 +228,15 @@ $tests['voicemail and software devices'] = function () {
 $tests['bulk settings are validated for every administrator'] = function () {
     expectError(call('GET', '/main-extensions/bulk-settings'), 400, 'validation_error', ['extensions:required'], 'no extensions');
     expectError(call('GET', '/main-extensions/bulk-settings?extensions=201,x'), 400, 'validation_error', ['extensions:invalid_format'], 'invalid extensions');
-    expectError(call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ringtime' => '500', 'colour' => 'x', 'displayname' => "a\nb"]]), 400, 'validation_error', ['settings.colour:unknown_field', 'settings.displayname:invalid_format', 'settings.ringtime:out_of_range'], 'invalid settings');
+    expectError(call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ring_time' => '500', 'colour' => 'x', 'display_name' => "a\nb", 'ringtime' => '5']]), 400, 'validation_error', ['settings.colour:unknown_field', 'settings.display_name:invalid_format', 'settings.ringtime:unknown_field', 'settings.ring_time:out_of_range'], 'invalid settings');
     $case = ['returns' => ['Core' => ['getAllUsers' => [['extension' => '201']]], 'astman' => ['connected' => true]], 'rows' => [['/./', []]]];
-    [$status, $json, $effects] = call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ringtime' => '25']], $case, USERER);
+    [$status, $json, $effects] = call('PATCH', '/main-extensions/bulk-settings', ['extensions' => ['201'], 'settings' => ['ring_time' => '25']], $case, USERER);
     check($status === 200 && applied($effects), 'valid settings must be applied: ' . json_encode($json));
+    check(in_array(['call', 'astman', 'database_put', ['AMPUSER', '201/ringtimer', '25']], $effects, true), 'the ring time must reach the PBX: ' . json_encode($effects));
     $case['returns']['astman'] = ['connected' => true, 'database_get' => fn($family, $key) => $family === 'CW' ? 'ENABLED' : '20'];
     [$status, $json] = call('GET', '/main-extensions/bulk-settings?extensions=201', null, $case);
-    check($status === 200 && is_array($json['data']['settings']) && array_key_exists('ringtime', $json['data']['settings']), 'unexpected settings: ' . json_encode($json));
+    check($status === 200 && is_array($json['data']['settings']) && array_key_exists('ring_time', $json['data']['settings']) && array_key_exists('call_waiting', $json['data']['settings']), 'unexpected settings: ' . json_encode($json));
+    check(!array_intersect(['ringtime', 'outboundcid', 'callwaiting', 'noanswerdest'], array_keys($json['data']['settings'])), 'database-style names listed: ' . json_encode($json));
     [$status, $json] = call('GET', '/destinations');
     check($status === 200 && isset($json['data']['destinations']['app-blackhole']), 'unexpected destinations: ' . json_encode($json));
 };
@@ -241,12 +244,14 @@ $tests['bulk settings are validated for every administrator'] = function () {
 $tests['groups and their members'] = function () use ($groups) {
     $listed = ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups]]];
     [$status, $json] = call('GET', '/groups', null, $listed, PHONER);
-    check($status === 200 && $json['data']['groups'] === [['id' => 1, 'name' => 'Support'], ['id' => 3, 'name' => 'Sales']], 'unexpected groups: ' . json_encode($json));
+    check($status === 200 && $json['data']['groups'] === [['id' => 1, 'name' => 'Support', 'source' => 'nethvoice'], ['id' => 3, 'name' => 'Sales', 'source' => 'nethvoice']], 'unexpected groups: ' . json_encode($json));
+    [$status, $json] = call('GET', '/groups', null, ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/FROM `rest_cti_domain_groups` WHERE `state` = \\?/', fn($sql, $params) => $params === ['linked'] ? [['group_id' => '3']] : []]]], PHONER);
+    check($status === 200 && array_column($json['data']['groups'], 'source', 'id') === [1 => 'nethvoice', 3 => 'user_domain'], 'the imported group must come from the user domain: ' . json_encode($json));
     expectError(call('POST', '/groups', ['name' => ' '], $listed), 400, 'validation_error', ['name:required'], 'empty name');
     expectError(call('POST', '/groups', ['name' => 'sales'], $listed), 400, 'validation_error', ['name:already_exists'], 'name in use');
     expectError(call('POST', '/groups', ['name' => 'a,b'], $listed), 400, 'validation_error', ['name:invalid_format'], 'comma');
     [$status, $json] = call('POST', '/groups', ['name' => 'Sales'], $listed);
-    check($json['message'] === 'A group with this name already exists', 'the library sentence must be kept as the message: ' . $json['message']);
+    check($json['message'] === 'validation failed' && $json['data']['details'] === ['message' => 'A group with this name already exists'], 'the library sentence must be kept in the details: ' . json_encode($json));
     [$status, $json, $effects] = call('POST', '/groups', ['name' => ' Night '], ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/presence_panel/', [['id' => 2]]], ['/SELECT id FROM rest_cti_permissions WHERE name = \?/', [['id' => 40]]], ['/SELECT id FROM rest_cti_groups WHERE name = \?/', fn($sql, $params) => count(Recorder::$log) > 5 ? [['id' => 9]] : []]]]);
     check($status === 201 && $json['data'] === ['id' => 9] && wrote($effects, '/INSERT INTO rest_cti_groups/') && applied($effects), 'the group must be created: ' . json_encode($json));
     expectError(call('GET', '/groups/9/members', null, $listed), 404, 'not_found', null, 'missing group');
@@ -265,7 +270,7 @@ $tests['groups and their members'] = function () use ($groups) {
 
 $tests['profiles'] = function () {
     expectError(call('POST', '/profiles', ['name' => ' ']), 400, 'validation_error', ['name:invalid'], 'empty profile name');
-    expectError(call('POST', '/profiles', ['name' => 'Base'], ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles`/', [['count' => 1]]]]]), 409, 'conflict', null, 'profile name in use');
+    expectError(call('POST', '/profiles', ['name' => 'Base'], ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles`/', [['count' => 1]]]]]), 400, 'validation_error', ['name:already_exists'], 'profile name in use');
     expectError(call('POST', '/profiles', ['name' => 'Base', 'colour' => 1]), 400, 'validation_error', ['colour:unknown_field'], 'unknown profile field');
     [$status, $json] = call('POST', '/profiles', ['name' => 'Night'], ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles`/', [['count' => 0]]], ['/LAST_INSERT_ID/', [['id' => 12]]], ['/rest_cti_macro_permissions`$/', [['id' => 1, 'name' => 'settings']]]]], USERER);
     check($status === 201 && $json['data'] === ['id' => 12], 'the profile must be created: ' . json_encode($json));

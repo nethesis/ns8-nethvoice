@@ -50,26 +50,26 @@ import en from '@/i18n/en/translation.json'
 
 const rawSources = {
   custom_2: {
-    dbtype: 'csv',
+    db_type: 'csv',
     url: 'https://files.example.com/contacts.csv',
     mapping: { Name: 'name', Phone: 'workphone' },
     interval: '60',
-    type: 'Suppliers',
+    name: 'Suppliers',
     access: 'group:Sales,Marketing',
     enabled: false,
   },
   custom_1: {
-    dbtype: 'mysql',
+    db_type: 'mysql',
     host: 'crm.example.com',
     port: 3306,
-    user: 'reader',
+    username: 'reader',
     password: 'stored-password',
     has_password: true,
-    dbname: 'crm',
+    db_name: 'crm',
     query: 'SELECT * FROM contacts',
     mapping: { full_name: 'name' },
     interval: 1440,
-    type: 'CRM contacts',
+    name: 'CRM contacts',
     access: 'public',
     enabled: true,
   },
@@ -99,7 +99,7 @@ describe('parsePhonebookSources', () => {
 
     expect(parsePhonebookSourceList(list)).toEqual(parsePhonebookSources(rawSources))
     expect(parsePhonebookSourceList([])).toEqual([])
-    expect(() => parsePhonebookSourceList([{ dbtype: 'csv' }])).toThrow()
+    expect(() => parsePhonebookSourceList([{ db_type: 'csv' }])).toThrow()
   })
 
   it('should normalize the sources and sort them by name', () => {
@@ -145,8 +145,8 @@ describe('parsePhonebookSources', () => {
 
   it('should fall back to the database name, then to the id, for unnamed sources', () => {
     const sources = parsePhonebookSources({
-      custom_3: { dbtype: 'mysql', dbname: 'legacy' },
-      custom_4: { dbtype: 'ldap', mapping: [] },
+      custom_3: { db_type: 'mysql', db_name: 'legacy' },
+      custom_4: { db_type: 'ldap', mapping: [] },
     })
 
     expect(sources.map((source) => [source.name, source.kind, source.interval])).toEqual([
@@ -164,7 +164,7 @@ describe('parsePhonebookSources', () => {
   })
 
   it('should read the stored password flag of a redacted source', () => {
-    const [source] = parsePhonebookSources({ custom_5: { dbtype: 'mysql', has_password: true } })
+    const [source] = parsePhonebookSources({ custom_5: { db_type: 'mysql', has_password: true } })
 
     expect(source?.hasPassword).toBe(true)
   })
@@ -542,7 +542,7 @@ describe('toPhonebookSourceForm', () => {
   })
 
   it('should keep a source whose only group was deleted shared with groups', () => {
-    const [source] = parsePhonebookSources({ custom_8: { dbtype: 'csv', access: 'group:' } })
+    const [source] = parsePhonebookSources({ custom_8: { db_type: 'csv', access: 'group:' } })
 
     expect(source?.sharedWithNoGroup).toBe(true)
     expect(toPhonebookSourceForm(source!)).toMatchObject({ sharing: 'groups', groups: [] })
@@ -550,7 +550,7 @@ describe('toPhonebookSourceForm', () => {
 
   it('should open an uploaded CSV file as an upload', () => {
     const [source] = parsePhonebookSources({
-      custom_7: { dbtype: 'csv', url: 'file:///var/lib/nethvoice/phonebook/uploads/abc.csv' },
+      custom_7: { db_type: 'csv', url: 'file:///var/lib/nethvoice/phonebook/uploads/abc.csv' },
     })
 
     expect(toPhonebookSourceForm(source!)).toMatchObject({
@@ -749,7 +749,7 @@ describe('validatePhonebookSourceFields', () => {
   it('should require the password again for a different Infinity address', () => {
     const [infinity] = parsePhonebookSources({
       custom_6: {
-        dbtype: 'infinity',
+        db_type: 'infinity',
         url: 'https://infinity.example.com/api',
         username: 'api',
         has_password: true,
@@ -801,7 +801,7 @@ describe('validatePhonebookSourceFields', () => {
 
   it('should keep the stored local address of an existing CSV source', () => {
     const [source] = parsePhonebookSources({
-      custom_8: { dbtype: 'csv', url: 'file:///srv/contacts.csv', type: 'Local' },
+      custom_8: { db_type: 'csv', url: 'file:///srv/contacts.csv', name: 'Local' },
     })
     const form = toPhonebookSourceForm(source!)
 
@@ -885,15 +885,15 @@ describe('payloads', () => {
         }),
       ),
     ).toEqual({
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: 'crm.example.com',
       port: '3306',
-      user: 'reader',
+      username: 'reader',
       password: 'new-password',
-      dbname: 'crm',
+      db_name: 'crm',
       query: 'SELECT * FROM contacts',
       mapping: { full_name: 'name' },
-      type: 'CRM contacts',
+      name: 'CRM contacts',
       access: 'group:Sales',
       enabled: true,
     })
@@ -928,10 +928,10 @@ describe('payloads', () => {
         }),
       ),
     ).toEqual({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: 'https://files.example.com/contacts.csv',
       mapping: { Name: 'name' },
-      type: 'CRM contacts',
+      name: 'CRM contacts',
       access: 'public',
       enabled: false,
     })
@@ -960,11 +960,11 @@ describe('payloads', () => {
         }),
       ),
     ).toEqual({
-      dbtype: 'infinity',
+      db_type: 'infinity',
       url: 'https://infinity.example.com/api',
       username: 'api',
       password: 'new-password',
-      type: 'CRM contacts',
+      name: 'CRM contacts',
       access: 'public',
       enabled: true,
     })
@@ -972,12 +972,12 @@ describe('payloads', () => {
 
   it('should send the connection fields and ask the total to the read endpoint', () => {
     expect(buildPhonebookTestPayload(databaseForm({ port: '' }))).toEqual({
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: 'crm.example.com',
       port: '3306',
-      user: 'reader',
+      username: 'reader',
       password: 'new-password',
-      dbname: 'crm',
+      db_name: 'crm',
       query: 'SELECT * FROM contacts',
       with_total: true,
     })
@@ -985,16 +985,16 @@ describe('payloads', () => {
       buildPhonebookTestPayload(
         databaseForm({ kind: 'csv', url: 'https://files.example.com/c.csv' }),
       ),
-    ).toEqual({ dbtype: 'csv', url: 'https://files.example.com/c.csv', with_total: true })
+    ).toEqual({ db_type: 'csv', url: 'https://files.example.com/c.csv', with_total: true })
   })
 
   it('should read an edited source with its stored password', () => {
     expect(buildPhonebookTestPayload(databaseForm({ password: '' }), crmSource())).toEqual({
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: 'crm.example.com',
       port: '3306',
-      user: 'reader',
-      dbname: 'crm',
+      username: 'reader',
+      db_name: 'crm',
       query: 'SELECT * FROM contacts',
       id: 'custom_1',
       with_total: true,

@@ -155,9 +155,9 @@ test.describe('visual plan', () => {
             name: 'Reception menu',
             description: 'Sales or support',
             announcement: 3,
-            directDial: true,
-            invalidDestination: 'app-blackhole,hangup,1',
-            timeoutDestination: '',
+            direct_dial: true,
+            invalid_destination: 'app-blackhole,hangup,1',
+            timeout_destination: '',
             entries: [
               { selection: '1', destination: 'ext-queues,401,1' },
               { selection: '2', destination: 'ext-group,600,1' },
@@ -200,7 +200,7 @@ test.describe('visual plan', () => {
     expect(call?.body).toEqual({
       changes: [
         {
-          type: 'inboundRoute',
+          type: 'inbound_route',
           ref: 'new-1',
           is_new: true,
           data: {
@@ -520,10 +520,11 @@ test.describe('visual plan', () => {
   })
 
   test('does not save when some data could not be loaded', async ({ page, mockApi }) => {
-    mockApi.on('GET', PLAN, plan({ ...VISUAL_PLAN, unavailable: ['queues'] }))
+    mockApi.on('GET', PLAN, plan({ ...VISUAL_PLAN, unavailable: ['queues', 'ring_groups'] }))
     await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     await expect(page.getByText('Cannot load some data')).toBeVisible()
+    await expect(page.getByText(/Missing: Queue, Ring group\./)).toBeVisible()
     await page.locator('.vue-flow').getByText('Main menu').click()
     await page
       .getByRole('complementary', { name: 'Properties' })
@@ -647,14 +648,14 @@ test.describe('visual plan', () => {
       PLAN,
       plan({
         ...VISUAL_PLAN,
-        ringGroups: [
-          ...VISUAL_PLAN.ringGroups,
+        ring_groups: [
+          ...VISUAL_PLAN.ring_groups,
           {
             id: '601',
             description: 'Hotline',
             members: ['201'],
             strategy: 'ringall',
-            ringTime: 20,
+            ring_time: 20,
             destination: '',
           },
         ],

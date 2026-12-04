@@ -334,12 +334,26 @@ test.describe('profiles', () => {
   })
 
   test('renames a custom profile and maps the backend errors', async ({ page, mockApi }) => {
-    let status = 409
-    mockProfiles(mockApi).on('PUT', PROFILE_PATH, () =>
-      status === 200
-        ? v2()
-        : { status, json: { code: status, message: 'error', data: { type: 'conflict' } } },
-    )
+    let status = 400
+    mockProfiles(mockApi).on('PUT', PROFILE_PATH, () => {
+      if (status === 200) {
+        return v2()
+      }
+      return status === 400
+        ? {
+            status,
+            json: {
+              code: 400,
+              message: 'validation failed',
+              data: {
+                type: 'validation_error',
+                errors: [{ key: 'name', message: 'already_exists' }],
+                details: { message: 'A profile with this name already exists' },
+              },
+            },
+          }
+        : { status, json: { code: status, message: 'error', data: { type: 'locked' } } }
+    })
     await page.goto('./users/profiles')
 
     await card(page, 1).getByRole('button', { name: 'Edit Base' }).click()

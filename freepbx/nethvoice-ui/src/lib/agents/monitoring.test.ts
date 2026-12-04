@@ -11,9 +11,11 @@ import {
   phoneNumber,
   providerCodeText,
   runErrorText,
+  runPage,
   timeline,
+  tracePage,
 } from '@/lib/agents/monitoring'
-import type { TraceEvent } from '@/lib/agents/types'
+import type { Run, TraceEvent } from '@/lib/agents/types'
 
 const i18n = createI18n({
   legacy: false,
@@ -186,4 +188,37 @@ describe('run event labels', () => {
       ).toEqual([])
     })
   }
+})
+
+describe('paginated answers', () => {
+  it('reads the pagination of the runs like My Nethesis', () => {
+    const runs = [{ run_id: 'run-1' } as Run]
+
+    expect(
+      runPage({
+        runs,
+        pagination: {
+          page: 2,
+          page_size: 25,
+          total_count: 60,
+          total_pages: 3,
+          has_next: true,
+          has_prev: true,
+        },
+      }),
+    ).toEqual({ items: runs, has_more: true, total: 60, page_size: 25 })
+  })
+
+  it('reads the cursor of the next trace page only when there is one', () => {
+    const trace = [{ event_id: 'e1', event_type: 'run_started', occurred_at: '' }]
+
+    expect(tracePage({ trace, pagination: { has_next: true, next_cursor: 'abc' } })).toEqual({
+      items: trace,
+      next_cursor: 'abc',
+    })
+    expect(tracePage({ trace: [], pagination: { has_next: false, next_cursor: 'abc' } })).toEqual({
+      items: [],
+      next_cursor: null,
+    })
+  })
 })

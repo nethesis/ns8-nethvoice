@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, mockPermissions, REST_V2, test, v2, v2Error } from '../fixtures/mockApi'
+import { expect, mockPermissions, REST_V2, test, v2, v2Error, v2Invalid } from '../fixtures/mockApi'
 
 const PROFILES = [
   { id: 1, name: 'Base', macro_permissions: {} },
@@ -433,10 +433,8 @@ test.describe('integrations: parameterized URLs', () => {
     mockApi.on(
       'PUT',
       URL_PATH,
-      v2Error(
-        409,
-        'conflict',
-        [{ key: 'profile_id', message: 'already_exists' }],
+      v2Invalid(
+        [{ key: 'profile_id', message: 'already_exists', value: '2' }],
         'the profile already has a parameterized URL',
       ),
     )

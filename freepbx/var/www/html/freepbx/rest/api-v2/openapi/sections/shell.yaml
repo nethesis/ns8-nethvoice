@@ -50,7 +50,7 @@ paths:
                     required:
                     - me
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2ShellQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -85,7 +85,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2ShellNoBodyInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -131,7 +131,7 @@ paths:
                     required:
                     - admin_phone
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2ShellQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -169,7 +169,7 @@ paths:
                     required:
                     - session
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2ShellAdminPhoneSessionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -217,3 +217,83 @@ components:
       - cti_host
       - reloading
       - trunk_calls
+  responses:
+    V2ShellQueryInvalid:
+      description: 'The route takes no query parameters: any parameter is `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownParameter:
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: page
+                    message: unknown_field
+    V2ShellNoBodyInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: the route takes no body fields
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: force
+                    message: unknown_field
+            InvalidBody: &id001
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2ShellAdminPhoneSessionInvalid:
+      description: 'Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            DisplayNameTooLong:
+              summary: the name shown by the phone is too long
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: display_name
+                    message: too_long
+            DisplayNameInvalid:
+              summary: the name is not a string or holds control characters
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: display_name
+                    message: invalid_format
+            UnknownField:
+              summary: a field the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extension
+                    message: unknown_field
+            InvalidBody: *id001

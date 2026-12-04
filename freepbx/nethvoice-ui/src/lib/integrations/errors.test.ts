@@ -98,12 +98,18 @@ describe('errors of the REST API v2', () => {
   it('should read the message of the envelope unless it is a generic one', () => {
     expect(
       getLegacyStatusMessage(
-        v2Error(400, 'None of the selected sharing groups exist', {
+        v2Error(400, 'validation failed', {
           type: 'validation_error',
           errors: [{ key: 'access', message: 'not_found' }],
+          details: { message: 'None of the selected sharing groups exist' },
         }),
       ),
     ).toBe('None of the selected sharing groups exist')
+    expect(
+      getLegacyStatusMessage(
+        v2Error(409, 'file used by a phonebook source', { type: 'file_in_use' }),
+      ),
+    ).toBe('file used by a phonebook source')
     expect(
       getLegacyStatusMessage(
         v2Error(400, 'validation failed', {
@@ -114,14 +120,19 @@ describe('errors of the REST API v2', () => {
     ).toBe('')
     expect(getLegacyStatusMessage(v2Error(404, 'Not found', { type: 'not_found' }))).toBe('')
     expect(getLegacyStatusMessage(v2Error(502, 'Cannot reach the CTI server', {}))).toBe('')
+    expect(
+      getServerMessageKey(v2Error(404, 'database connection not found', { type: 'not_found' })),
+    ).toBe('integrations.cards.connection_not_found')
   })
 
   it('should read the first invalid field of the envelope', () => {
-    const duplicated = v2Error(
-      409,
-      'A database connection with the same server, user and database already exists',
-      { type: 'conflict', errors: [{ key: 'name', message: 'already_exists' }] },
-    )
+    const duplicated = v2Error(400, 'validation failed', {
+      type: 'validation_error',
+      errors: [{ key: 'name', message: 'already_exists' }],
+      details: {
+        message: 'A database connection with the same server, user and database already exists',
+      },
+    })
 
     expect(getServerErrorField(duplicated)).toBe('name')
     expect(getServerMessageKey(duplicated)).toBe('integrations.cards.database_connection_duplicate')

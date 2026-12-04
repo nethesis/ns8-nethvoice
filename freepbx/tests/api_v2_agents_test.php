@@ -143,8 +143,20 @@ $tests['the lists put the service payload under a named key without secrets'] = 
     check($response->getHeaderLine('Cache-Control') === 'no-store', 'the agents answers must not be cached');
     [$status, $json] = call('GET', '/agents/trunks', null, [], READ_AGENTER, ['trunks' => [$trunk + ['api_key' => 'sk-hidden', 'webhook_secret' => 'whsec_hidden', 'sip_password' => 'hidden']]]);
     check($status === 200 && $json['data'] === ['trunks' => [$trunk]], 'the trunks must not carry secrets: ' . json_encode($json));
-    [$status, $json, $calls] = call('GET', '/agents/destinations?query=sales&limit=5', null, [], AGENTER, ['destinations' => ['items' => [], 'next_offset' => null]]);
-    check($status === 200 && $json['data']['destinations']['items'] === [] && $calls === [['destinations', [['query' => 'sales', 'limit' => '5']]]], 'the destination filters go to the service: ' . json_encode($calls));
+    $destinations = ['items' => [['id' => 'extension:201', 'name' => 'Front desk']], 'next_offset' => 10, 'total' => 12, 'modules' => ['queues' => true], 'unavailable_ids' => ['queue:400']];
+    [$status, $json, $calls] = call('GET', '/agents/destinations?query=sales&page=2&page_size=5', null, [], AGENTER, ['destinations' => $destinations]);
+    check($status === 200 && $calls === [['destinations', [['query' => 'sales', 'offset' => '5', 'limit' => '5']]]], 'the destination filters go to the service as offset and limit: ' . json_encode($calls));
+    check($json['data'] === [
+        'destinations' => [['id' => 'extension:201', 'name' => 'Front desk']],
+        'modules' => ['queues' => true],
+        'unavailable_ids' => ['queue:400'],
+        'pagination' => ['page' => 2, 'page_size' => 5, 'total_count' => 12, 'total_pages' => 3, 'has_next' => true, 'has_prev' => true],
+    ], 'the destinations are paginated like the other lists: ' . json_encode($json));
+    [, , $calls] = call('GET', '/agents/destinations', null, [], AGENTER, ['destinations' => $destinations]);
+    check($calls === [['destinations', [['offset' => '0', 'limit' => '20']]]], 'the first page of 20 destinations is the default: ' . json_encode($calls));
+    expectError(call('GET', '/agents/destinations?offset=5'), 400, 'validation_error', ['offset:unknown_field'], 'offset is not a filter');
+    expectError(call('GET', '/agents/destinations?page_size=101'), 400, 'validation_error', ['page_size:invalid_page_size'], 'too many destinations per page');
+    expectError(call('GET', '/agents/destinations?page=0'), 400, 'validation_error', ['page:invalid_page'], 'destinations page zero');
     expectError(call('GET', '/agents/catalog?all=1'), 400, 'validation_error', ['all:unknown_field'], 'unknown catalog filter');
     expectError(call('GET', '/agents/profiles', null, [], TRUNKER), 403, 'forbidden', null, 'another section');
 };
@@ -161,7 +173,7 @@ $tests['a change needs the CSRF token of the session and a valid JSON body'] = f
     expectError(call('POST', '/agents/profiles', ['expected_revision' => '0', 'profile' => ['name' => 'x']], $csrf), 400, 'validation_error', ['expected_revision:invalid_format'], 'revision as a string');
     expectError(call('POST', '/agents/profiles', '[1,2]', $csrf), 400, 'bad_request', null, 'list body');
     expectError(call('POST', '/agents/profiles', json_encode($body), $csrf + ['Content-Type' => 'text/plain']), 400, 'bad_request', null, 'not JSON');
-    expectError(call('POST', '/agents/profiles', json_encode($body + ['pad' => str_repeat('x', 70000)]), $csrf), 413, 'request_too_large', null, 'large body');
+    expectError(call('POST', '/agents/profiles', json_encode($body + ['pad' => str_repeat('x', 70000)]), $csrf), 413, 'payload_too_large', null, 'large body');
     [$status, $json, $calls] = call('POST', '/agents/profiles', $body, $csrf, AGENTER, ['save' => $profile]);
     check($status === 201 && $json['data'] === ['id' => 'front_desk', 'profile' => $profile], 'unexpected creation: ' . json_encode($json));
     check($calls === [['save', [null, ['name' => 'Front desk'], 0, 'boss']]], 'the service saves as the signed-in administrator: ' . json_encode($calls));
@@ -234,15 +246,22 @@ $tests['agents are deleted, published and synchronized'] = function () use ($pro
 
 $tests['the activity is read, searched and validated'] = function () {
     $csrf = csrf();
-    $page = ['items' => [], 'page' => 1];
+    $page = ['items' => [['run_id' => 'run-1']], 'page' => 2, 'page_size' => 25, 'has_more' => true, 'total' => 60];
+    $paginated = ['runs' => [['run_id' => 'run-1']], 'pagination' => ['page' => 2, 'page_size' => 25, 'total_count' => 60, 'total_pages' => 3, 'has_next' => true, 'has_prev' => true]];
     [$status, $json, $calls] = call('GET', '/agents/runs?page=2&agent_id=front_desk&outcome=completed', null, [], READ_AGENTER, ['runs' => $page]);
-    check($status === 200 && $json['data'] === ['runs' => $page] && $calls === [['runs', ['front_desk', 2, ['page' => '2', 'agent_id' => 'front_desk', 'outcome' => 'completed']]]], 'unexpected runs: ' . json_encode($calls));
+    check($status === 200 && $json['data'] === $paginated && $calls === [['runs', ['front_desk', 2, ['page' => '2', 'agent_id' => 'front_desk', 'outcome' => 'completed']]]], 'unexpected runs: ' . json_encode([$json, $calls]));
+    [$status, $json] = call('GET', '/agents/runs', null, [], READ_AGENTER, ['runs' => ['items' => [], 'page' => 1, 'page_size' => 25, 'has_more' => false, 'total' => 0]]);
+    check($status === 200 && $json['data'] === ['runs' => [], 'pagination' => ['page' => 1, 'page_size' => 25, 'total_count' => 0, 'total_pages' => 0, 'has_next' => false, 'has_prev' => false]], 'unexpected empty runs: ' . json_encode($json));
     expectError(call('GET', '/agents/runs?page=0', null, [], READ_AGENTER), 400, 'validation_error', ['page:invalid_page'], 'invalid page');
+    expectError(call('GET', '/agents/runs?page_size=30', null, [], READ_AGENTER), 400, 'validation_error', ['page_size:invalid_page_size'], 'invalid page size');
     expectError(call('GET', '/agents/runs?from=yesterday', null, [], AGENTER, ['runs' => new RuntimeException('invalid_monitoring_filter', 422)]), 400, 'invalid_monitoring_filter', null, 'invalid filter');
-    [$status, $json, $calls] = call('POST', '/agents/runs/search', ['query' => '200'], $csrf, READ_AGENTER, ['searchRuns' => $page]);
-    check($status === 200 && $json['data'] === ['runs' => $page] && $calls === [['searchRuns', [['query' => '200']]]], 'a read-only section searches the activity: ' . json_encode($json));
-    [$status, $json, $calls] = call('GET', '/agents/runs/run-1/trace?cursor=abc', null, [], READ_AGENTER, ['trace' => ['items' => []]]);
-    check($status === 200 && $json['data'] === ['trace' => ['items' => []]] && $calls === [['trace', ['run-1', ['cursor' => 'abc']]]], 'unexpected trace: ' . json_encode($calls));
+    [$status, $json, $calls] = call('POST', '/agents/runs/search', ['query' => '200', 'page' => '2'], $csrf, READ_AGENTER, ['searchRuns' => $page]);
+    check($status === 200 && $json['data'] === $paginated && $calls === [['searchRuns', [['query' => '200', 'page' => '2']]]], 'a read-only section searches the activity: ' . json_encode($json));
+    expectError(call('POST', '/agents/runs/search', ['query' => '200', 'page_size' => '7'], $csrf, READ_AGENTER), 400, 'validation_error', ['page_size:invalid_page_size'], 'invalid search page size');
+    [$status, $json, $calls] = call('GET', '/agents/runs/run-1/trace?cursor=abc', null, [], READ_AGENTER, ['trace' => ['items' => [['event_id' => 'e1']], 'next_cursor' => 'def']]);
+    check($status === 200 && $json['data'] === ['trace' => [['event_id' => 'e1']], 'pagination' => ['has_next' => true, 'next_cursor' => 'def']] && $calls === [['trace', ['run-1', ['cursor' => 'abc']]]], 'unexpected trace: ' . json_encode([$json, $calls]));
+    [$status, $json] = call('GET', '/agents/runs/run-1/trace', null, [], READ_AGENTER, ['trace' => ['items' => [], 'next_cursor' => null]]);
+    check($status === 200 && $json['data'] === ['trace' => [], 'pagination' => ['has_next' => false, 'next_cursor' => null]], 'the last trace page has no cursor: ' . json_encode($json));
     expectError(call('GET', '/agents/runs/missing', null, [], READ_AGENTER, ['run' => new RuntimeException('run_not_found', 404)]), 404, 'run_not_found', null, 'missing run');
     [$status, $json] = call('GET', '/agents/monitoring/summary?timezone=Europe/Rome', null, [], READ_AGENTER, ['monitoringSummary' => ['monitoring_version' => 2]]);
     check($status === 200 && $json['data'] === ['summary' => ['monitoring_version' => 2]], 'unexpected summary: ' . json_encode($json));

@@ -43,9 +43,14 @@ const NETHVOICE_V2_TYPES = [
 
 class NethvoiceV2Error extends RuntimeException
 {
-    public function __construct(private int $status, string $message, private ?array $data = null)
+    public function __construct(private int $status, string $message, private ?array $data = null, private array $headers = [])
     {
         parent::__construct($message, $status);
+    }
+
+    public function headers(): array
+    {
+        return $this->headers;
     }
 
     public function status(): int
@@ -95,13 +100,41 @@ function nethvoiceV2ErrorData(int $status, ?string $type = null, array $extra = 
     return ['type' => $type ?? (NETHVOICE_V2_TYPES[$status] ?? 'error')] + $extra;
 }
 
+function nethvoiceV2NormalizeError(int $status, ?string $message, ?array $data): array
+{
+    if ($status === 422) {
+        $status = 400;
+        $data = ['type' => 'validation_error'] + ($data ?? []);
+    }
+    $message = $message ?? (NETHVOICE_V2_MESSAGES[$status] ?? 'error');
+    $data = $data ?? nethvoiceV2ErrorData($status);
+    if (($data['type'] ?? null) !== 'validation_error') {
+        return [$status, $message, $data];
+    }
+    if (!is_array($data['errors'] ?? null) || $data['errors'] === []) {
+        unset($data['errors']);
+        $data['type'] = 'bad_request';
+
+        return [$status, $message === NETHVOICE_V2_VALIDATION_MESSAGE ? NETHVOICE_V2_MESSAGES[400] : $message, $data];
+    }
+    $generic = $message === NETHVOICE_V2_VALIDATION_MESSAGE || in_array($message, NETHVOICE_V2_MESSAGES, true);
+    if (!$generic) {
+        $details = $data['details'] ?? null;
+        if ($details === null) {
+            $data['details'] = ['message' => $message];
+        } elseif (is_array($details) && !array_is_list($details) && !isset($details['message'])) {
+            $data['details'] = ['message' => $message] + $details;
+        }
+    }
+
+    return [$status, NETHVOICE_V2_VALIDATION_MESSAGE, $data];
+}
+
 function nethvoiceV2Error(ResponseInterface $response, int $status, ?string $message = null, ?array $data = null): ResponseInterface
 {
-    return nethvoiceV2Json($response, $status, nethvoiceV2Envelope(
-        $status,
-        $message ?? (NETHVOICE_V2_MESSAGES[$status] ?? 'error'),
-        $data ?? nethvoiceV2ErrorData($status)
-    ));
+    [$status, $message, $data] = nethvoiceV2NormalizeError($status, $message, $data);
+
+    return nethvoiceV2Json($response, $status, nethvoiceV2Envelope($status, $message, $data));
 }
 
 function nethvoiceV2Fail(int $status, ?string $message = null, ?string $type = null, array $extra = []): never
@@ -114,6 +147,11 @@ function nethvoiceV2Fail(int $status, ?string $message = null, ?string $type = n
     throw new NethvoiceV2Error($status, $message ?? (NETHVOICE_V2_MESSAGES[$status] ?? 'error'), nethvoiceV2ErrorData($status, $type, $extra));
 }
 
+function nethvoiceV2TooManyRequests(string $message, int $retryAfter): never
+{
+    throw new NethvoiceV2Error(429, $message, nethvoiceV2ErrorData(429), ['Retry-After' => (string) max(1, $retryAfter)]);
+}
+
 function nethvoiceV2FieldError(string $key, string $message, $value = null): array
 {
     $error = ['key' => $key, 'message' => $message];
@@ -124,9 +162,18 @@ function nethvoiceV2FieldError(string $key, string $message, $value = null): arr
     return $error;
 }
 
-function nethvoiceV2Invalid(array $errors): never
+function nethvoiceV2Invalid(array $errors, ?array $details = null): never
 {
-    throw new NethvoiceV2Error(400, NETHVOICE_V2_VALIDATION_MESSAGE, ['type' => 'validation_error', 'errors' => array_values($errors)]);
+    $data = ['type' => 'validation_error', 'errors' => array_values($errors)];
+    if ($details !== null) {
+        $data['details'] = $details;
+    }
+    throw new NethvoiceV2Error(400, NETHVOICE_V2_VALIDATION_MESSAGE, $data);
+}
+
+function nethvoiceV2AlreadyExists(string $key, $value = null, ?string $reason = null): never
+{
+    nethvoiceV2Invalid([nethvoiceV2FieldError($key, 'already_exists', $value)], $reason === null ? null : ['message' => $reason]);
 }
 
 function nethvoiceV2NotFound(string $message = 'not found'): never
@@ -184,6 +231,12 @@ function nethvoiceV2Result(ResponseInterface $response, array $result, string $m
         nethvoiceV2Invalid([nethvoiceV2FieldError($fields[$code], $code)]);
     }
     $text = is_array($payload) && is_string($payload['message'] ?? null) ? $payload['message'] : null;
+    if ($status === 400 && $code === 'invalid_request') {
+        $code = 'bad_request';
+    }
+    if ($status === 413) {
+        $code = 'payload_too_large';
+    }
     nethvoiceV2Fail($status, $text, $code);
 }
 
@@ -194,8 +247,23 @@ function nethvoiceV2Log(string $level, string $component, string $message): void
         $level = 'INFO';
     }
     $component = strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', $component) ?: 'V2');
-    $message = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $message);
+    $message = preg_replace('/[\x00-\x1F\x7F]+/', ' ', nethvoiceV2Sanitize($message));
     error_log('[' . $level . '][' . $component . '] ' . substr((string) $message, 0, 1024));
+}
+
+function nethvoiceV2Sanitize(string $text): string
+{
+    $keys = '[A-Za-z0-9_-]*(?:password|passwd|pass|pwd|secret|token|apikey|api_key|key)';
+    $patterns = [
+        '~\b([a-z][a-z0-9+.-]*://)[^\s/?#@]*@~i' => '$1[******]@',
+        '~"(' . $keys . ')"\s*:\s*"(?:\\\\.|[^"\\\\])*"~i' => '"$1":"[******]"',
+        '~\b(authorization\s*:\s*)?bearer\s+[A-Za-z0-9._+/=-]+~i' => '$1Bearer [******]',
+        '~\bnvk_[A-Za-z0-9._-]+~' => 'nvk_[******]',
+        '~\b(' . $keys . ')(\s*[=:]\s*)(?!\[\*{6}\])[^\s&,;"\']+~i' => '$1$2[******]',
+        '~(?<![A-Za-z0-9+/_-])(?=[A-Za-z0-9+/]*[0-9])(?=[A-Za-z0-9+/]*[A-Za-z])[A-Za-z0-9+/]{40,}={0,2}(?![A-Za-z0-9+/_-])~' => '[******]',
+    ];
+
+    return (string) preg_replace(array_keys($patterns), array_values($patterns), $text);
 }
 
 function nethvoiceV2IsPath(string $path): bool

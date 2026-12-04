@@ -17,5 +17,5 @@ return [
     ['PUT', '/visual-plan/layout', 'nethvoiceV2SaveVisualPlanLayout', ['access' => 'superadmin']],
     ['POST', '/recordings', 'nethvoiceV2UploadRecording', ['access' => 'superadmin']],
     ['GET', '/settings/language', 'nethvoiceV2PbxLanguage', ['access' => 'lookup']],
-    ['PUT', '/freepbx-session', 'nethvoiceV2OpenFreepbxSession', ['access' => 'superadmin', 'session_only' => true]],
+    ['POST', '/freepbx-sessions', 'nethvoiceV2OpenFreepbxSession', ['access' => 'superadmin', 'session_only' => true]],
 ];

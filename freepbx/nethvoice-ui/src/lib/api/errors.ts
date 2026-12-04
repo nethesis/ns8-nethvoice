@@ -92,8 +92,30 @@ const readFieldErrors = (value: unknown, depth: number): string[] => {
   })
 }
 
-export const getApiErrorMessage = (body: unknown): string =>
-  truncate([...new Set(readMessages(body, 0))].join('; '))
+const readDetailsMessage = (body: unknown): string | null => {
+  if (!isRecord(body) || typeof body.code !== 'number' || !isRecord(body.data)) {
+    return null
+  }
+  const details = body.data.details
+  return isRecord(details) && typeof details.message === 'string' && details.message.trim()
+    ? details.message
+    : null
+}
+
+export const getServerMessage = (body: unknown): string => {
+  const details = readDetailsMessage(body)
+  if (details !== null) {
+    return details.trim()
+  }
+  return isRecord(body) && typeof body.message === 'string' ? body.message.trim() : ''
+}
+
+export const getApiErrorMessage = (body: unknown): string => {
+  const details = readDetailsMessage(body)
+  return truncate(
+    details !== null ? toPlainText(details) : [...new Set(readMessages(body, 0))].join('; '),
+  )
+}
 
 const HTML_PATTERN = /<\/?[a-z][^>]*>/i
 const SERVER_DUMP_PATTERN = /\b(fatal error|parse error|stack trace|uncaught \w+)\b/i

@@ -48,14 +48,14 @@ import {
   runErrorReason,
   runErrorText,
   timeline,
+  tracePage,
 } from '@/lib/agents/monitoring'
-import type { Run, TraceEvent } from '@/lib/agents/types'
+import type { Run, TraceEvent, TraceList } from '@/lib/agents/types'
 import { useLoadError } from '@/composables/agents/useLoadError'
 import { usePolling } from '@/composables/usePolling'
 import { AGENT_RUNS_KEY } from '@/queries/agents/agents'
 import { useLoginStore } from '@/stores/login'
 
-type TracePage = { items: TraceEvent[]; next_cursor: string | null }
 type Phase = { event: TraceEvent; children: TraceEvent[] }
 
 const RUNNING_REFRESH_INTERVAL = 5_000
@@ -102,15 +102,15 @@ const {
   enabled: () => loginStore.isAuthenticated && !!run.value,
   initialPageParam: null as string | null,
   query: async ({ pageParam, signal }) =>
-    (
-      await request<{ trace: TracePage }>(
+    tracePage(
+      await request<TraceList>(
         'GET',
         `/runs/${encodeURIComponent(runId.value)}/trace`,
         undefined,
         pageParam ? { cursor: pageParam } : {},
         signal,
-      )
-    ).trace,
+      ),
+    ),
   getNextPageParam: (last) => last.next_cursor || null,
 })
 
