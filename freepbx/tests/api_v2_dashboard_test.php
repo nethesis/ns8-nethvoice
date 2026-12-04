@@ -13,7 +13,7 @@ require __DIR__ . '/characterization/sandbox.php';
 
 [$sandbox, $run] = characterizationSandbox('api_v2_dashboard', [], true);
 
-$caches = array_map(fn($name) => sys_get_temp_dir() . "/nethvoice-dashboard-$name.json", ['phones', 'calls-24h', 'calls-7d', 'calls-15d']);
+$caches = array_map(fn($name) => sys_get_temp_dir() . "/nethvoice-dashboard-$name.json", ['phones', 'calls-24h', 'calls-7d', 'calls-15d', 'queue-calls-24h', 'queue-calls-7d', 'queue-calls-15d']);
 $clean = function () use ($caches) {
     foreach ($caches as $cache) {
         @unlink($cache);
@@ -118,10 +118,22 @@ $tests['the calls of today and the history of a range are typed and validated'] 
     $today = $json['data']['calls'] ?? null;
     check($status === 200 && is_array($today) && array_slice($today, 0, 4) === ['total' => 3, 'answered' => 1, 'missed' => 1, 'invalid' => 1], 'unexpected calls: ' . json_encode($json));
     check(array_keys($today) === ['total', 'answered', 'missed', 'invalid', 'calls_by_hour'] && $today['calls_by_hour'][0] === 3 && count($today['calls_by_hour']) === (int) date('G') + 1, 'the calls per hour must cover today up to now');
-    [$status, $json] = call('GET', '/dashboard/calls?range=7d', ['rows' => [$calls]]);
+    $queues = [
+        ['/^SELECT extension, descr FROM asterisk\.queues_config$/', [['extension' => '401', 'descr' => 'Sales'], ['extension' => '402', 'descr' => 'Support']]],
+        ['/GROUP BY local_hour, queue$/', fn($sql, $params) => $params[1] > date('Y-m-d H:i:s') ? [
+            ['local_hour' => date('Y-m-d H'), 'queue' => '402', 'calls' => '3'],
+            ['local_hour' => date('Y-m-d H'), 'queue' => '409', 'calls' => '1'],
+        ] : []],
+    ];
+    [$status, $json, $effects] = call('GET', '/dashboard/calls?range=7d', ['rows' => [$calls, ...$queues]], READ_DASH);
     $history = $json['data']['calls'];
-    check($status === 200 && $history['range'] === '7d' && $history['history_start'] === null && count($history['series']) === 168, 'unexpected history: ' . json_encode(array_diff_key($history, ['series' => 1])));
-    check(array_keys($history['series'][0]) === ['time', 'calls'] && !array_key_exists('source', $history), 'the series has time and calls only');
+    check($status === 200 && $history['range'] === '7d' && $history['history_start'] === null && $history['queue_count'] === 2, 'unexpected history: ' . json_encode(array_diff_key($history, ['queues' => 1])));
+    check(array_keys($history) === ['total', 'answered', 'missed', 'invalid', 'calls_by_hour', 'range', 'history_start', 'queue_count', 'queues'], 'the range adds the queues, not the total series');
+    check(array_column($history['queues'], 'id') === ['402', '409'] && array_column($history['queues'], 'name') === ['Support', null] && array_column($history['queues'], 'total') === [3, 1], 'the queues with calls, by calls, with their names');
+    check(count($history['queues'][0]['series']) === 168 && array_keys($history['queues'][0]['series'][0]) === ['time', 'calls'] && end($history['queues'][0]['series'])['calls'] === 3, 'each queue has one point per hour of the range');
+    $reads = array_filter($effects, fn($effect) => $effect[0] === 'execute' && str_contains($effect[1], 'queue_log'));
+    check(count($reads) === 8 && !array_filter($reads, fn($effect) => count($effect[2]) !== 4), 'the queue log is read one day per query, both tables in the same query');
+    check(!array_filter($effects, fn($effect) => $effect[0] === 'execute' && str_contains($effect[1], 'GROUP BY local_hour') && !str_contains($effect[1], 'queue')), 'the total calls per hour are not read any more');
     expectError(call('GET', '/dashboard/calls?range=1y'), 400, 'validation_error', ['range:out_of_range'], 'unknown range');
     expectError(call('GET', '/dashboard/calls?from=today'), 400, 'validation_error', ['from:unknown_field'], 'unknown parameter');
     expectError(call('GET', '/dashboard/calls', [], USERER), 403, 'forbidden', null, 'another section');

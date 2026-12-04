@@ -144,15 +144,21 @@ const LAST_HOUR = Date.UTC(2026, 10, 18, 11) / 1000
 
 const RANGE_HOURS: Record<string, number> = { '24h': 24, '7d': 168, '15d': 360 }
 
-const CALLS_AT_HOUR: Record<number, number> = { 8: 1, 9: 4, 10: 2.5 }
+const QUEUE_CALLS_AT_HOUR: Record<string, Record<number, number>> = {
+  '401': { 8: 1, 9: 3, 10: 2.5 },
+  '402': { 9: 1 },
+}
+
+const QUEUE_NAMES: Record<string, string> = { '401': 'Sales', '402': 'Support' }
+
+type HistoryPoint = { time: number; calls: number | null }
+
+type QueueHistory = { id: string; name: string | null; total: number; series: HistoryPoint[] }
 
 const callsHistory = (range: string, historyStart: number | null = LAST_HOUR - 400 * HOUR) => {
   const hours = RANGE_HOURS[range] ?? 24
-
-  return {
-    range,
-    history_start: historyStart,
-    series: Array.from({ length: hours }, (_, index) => {
+  const queues: QueueHistory[] = Object.entries(QUEUE_CALLS_AT_HOUR).map(([id, callsAt]) => {
+    const series = Array.from({ length: hours }, (_, index) => {
       const time = LAST_HOUR - (hours - 1 - index) * HOUR
 
       return {
@@ -160,11 +166,28 @@ const callsHistory = (range: string, historyStart: number | null = LAST_HOUR - 4
         calls:
           historyStart === null || time < historyStart
             ? null
-            : (CALLS_AT_HOUR[new Date(time * 1000).getUTCHours()] ?? 0),
+            : (callsAt[new Date(time * 1000).getUTCHours()] ?? 0),
       }
-    }),
-  }
+    })
+
+    return {
+      id,
+      name: QUEUE_NAMES[id] ?? null,
+      total: series.reduce((sum, point) => sum + (point.calls ?? 0), 0),
+      series,
+    }
+  })
+
+  return { range, history_start: historyStart, queue_count: 3, queues }
 }
+
+const mapPoints = (
+  history: ReturnType<typeof callsHistory>,
+  map: (point: HistoryPoint) => HistoryPoint,
+) => ({
+  ...history,
+  queues: history.queues.map((queue) => ({ ...queue, series: queue.series.map(map) })),
+})
 
 const callsResponse =
   (history: (range: string) => object = callsHistory, ranges: string[] = []) =>
@@ -358,10 +381,10 @@ test.describe('dashboard', () => {
     const phoneStatus = page.getByTestId('phone-status-card')
     await expect(phoneStatus).toContainText('Phone status')
     await expect(phoneStatus.getByRole('term')).toHaveText([
-      'Provisioned',
+      'Registered',
       'Pending',
       'Unassigned',
-      'Failed',
+      'Not registered',
     ])
     await expect(phoneStatus.getByTestId('breakdown-provisioned')).toHaveText('116')
     await expect(phoneStatus.getByTestId('breakdown-pending')).toHaveText('4')
@@ -370,7 +393,7 @@ test.describe('dashboard', () => {
     await expect(phoneStatus.getByTestId('breakdown-unknown')).toHaveCount(0)
     await expect(
       phoneStatus.getByRole('img', {
-        name: 'Provisioned: 116, Pending: 4, Unassigned: 2, Failed: 2',
+        name: 'Registered: 116, Pending: 4, Unassigned: 2, Not registered: 2',
       }),
     ).toBeVisible()
     await expect(page.locator('[data-card]').nth(2)).toHaveAttribute('data-card', 'phoneStatus')
@@ -383,7 +406,7 @@ test.describe('dashboard', () => {
     await expect(callsToday.getByTestId('breakdown-invalid')).toHaveText('1')
 
     const hourlyCard = page.getByTestId('hourly-calls-card')
-    await expect(hourlyCard).toContainText('Calls per hour')
+    await expect(hourlyCard).toContainText('Incoming calls per queue')
     await expect(
       page.getByRole('img', {
         name: `${FULL_PERIOD}: 112.5 calls, busiest hour Wed, Nov 4, 09:00 with 4`,
@@ -399,6 +422,15 @@ test.describe('dashboard', () => {
     await expect(hourlyCard.getByRole('button')).toHaveCount(2)
     await expect(hourlyCard.getByRole('button', { name: /^Period/ })).toContainText('Last 15 days')
     await expect(hourlyCard.getByTestId('hourly-calls-period')).toHaveCount(0)
+    await expect(hourlyCard.getByTestId('hourly-chart-legend')).toHaveAccessibleName('Queues')
+    await expect(hourlyCard.getByTestId('hourly-chart-legend').getByRole('listitem')).toHaveText([
+      /^Sales \(401\)\s*97\.5$/,
+      /^Support \(402\)\s*15$/,
+    ])
+    await expect(hourlyCard.getByRole('table')).toHaveAccessibleName(
+      `Calls per queue, ${FULL_PERIOD}`,
+    )
+    await expect(hourlyCard.getByRole('rowheader')).toHaveText(['Sales (401)', 'Support (402)'])
 
     const rows = page.getByTestId('call-row')
     await expect(rows).toHaveCount(2)
@@ -417,7 +449,7 @@ test.describe('dashboard', () => {
       'Destination',
       'Duration',
     ])
-    await expect(callsCard.getByRole('navigation', { name: 'Table pagination' })).toHaveCount(0)
+    await expect(callsCard.getByRole('navigation', { name: 'Table pagination' })).toBeVisible()
     const queue = rows.nth(0).getByTestId('through-queue')
     await expect(queue).toHaveText('Through a queue')
     await queue.hover()
@@ -500,7 +532,7 @@ test.describe('dashboard', () => {
 
     const trunksCard = page.getByTestId('trunks-card')
     await expect(trunksCard.getByRole('columnheader')).toHaveText(['Name', 'Status'])
-    await expect(trunksCard.getByRole('navigation', { name: 'Table pagination' })).toHaveCount(0)
+    await expect(trunksCard.getByRole('navigation', { name: 'Table pagination' })).toBeVisible()
     const trunkRows = trunksCard.getByTestId('list-row')
     await expect(trunkRows).toHaveCount(2)
     await expect(trunkRows.nth(0)).toContainText('Backup')
@@ -510,7 +542,7 @@ test.describe('dashboard', () => {
 
     const routesCard = page.getByTestId('inbound-routes-card')
     await expect(routesCard.getByRole('columnheader')).toHaveText(['Route', 'Destination'])
-    await expect(routesCard.getByRole('navigation', { name: 'Table pagination' })).toHaveCount(0)
+    await expect(routesCard.getByRole('navigation', { name: 'Table pagination' })).toBeVisible()
     const routeRows = routesCard.getByTestId('list-row')
     await expect(routeRows).toHaveCount(1)
     await expect(routeRows.nth(0)).toContainText('0612345678')
@@ -825,7 +857,7 @@ test.describe('dashboard', () => {
     await page.goto('./dashboard')
 
     const card = page.getByTestId('hourly-calls-card')
-    await expect(card).toContainText('Cannot retrieve calls per hour')
+    await expect(card).toContainText('Cannot retrieve the incoming calls per queue')
     await expect(card).not.toContainText('Prometheus')
     await expect(card.getByTestId('hourly-calls-unavailable')).toHaveCount(0)
     await expect(card.getByRole('button', { name: /^Period/ })).toHaveCount(0)
@@ -936,17 +968,40 @@ test.describe('dashboard', () => {
       DASHBOARD_CALLS,
       asV2(
         'calls',
-        callsResponse((range) => ({
-          ...callsHistory(range),
-          series: callsHistory(range).series.map((point) => ({ ...point, calls: 0 })),
-        })),
+        callsResponse((range) =>
+          mapPoints(callsHistory(range), (point) => ({ ...point, calls: 0 })),
+        ),
       ),
     )
 
     await page.goto('./dashboard')
 
     await expect(page.getByTestId('hourly-calls-empty')).toContainText('No calls in this period')
+    await expect(page.getByTestId('hourly-calls-empty')).toContainText(
+      'Only the calls that enter a queue are counted.',
+    )
     await expect(page.getByTestId('hourly-chart')).toHaveCount(0)
+  })
+
+  test('explains the hourly chart without queues', async ({ page, mockApi }) => {
+    mockApi.on(
+      'GET',
+      DASHBOARD_CALLS,
+      asV2(
+        'calls',
+        callsResponse((range) => ({ ...callsHistory(range), queue_count: 0, queues: [] })),
+      ),
+    )
+
+    await page.goto('./dashboard')
+
+    const empty = page.getByTestId('hourly-calls-no-queues')
+    await expect(empty).toContainText('No queues')
+    await expect(empty).toContainText('Create a queue to see its incoming calls per hour.')
+    await expect(page.getByTestId('hourly-chart')).toHaveCount(0)
+    await expect(
+      page.getByTestId('hourly-calls-card').getByRole('button', { name: /^Period/ }),
+    ).toBeVisible()
   })
 
   test('always requests the last 15 days and shows the saved period', async ({ page, mockApi }) => {
@@ -1266,14 +1321,8 @@ test.describe('dashboard', () => {
     mockApi,
   }) => {
     const ranges: string[] = []
-    const shiftedBy = (hours: number) => (range: string) => {
-      const history = callsHistory(range)
-
-      return {
-        ...history,
-        series: history.series.map((point) => ({ ...point, time: point.time + hours * HOUR })),
-      }
-    }
+    const shiftedBy = (hours: number) => (range: string) =>
+      mapPoints(callsHistory(range), (point) => ({ ...point, time: point.time + hours * HOUR }))
     await page.clock.install()
     await page.goto('./dashboard')
 
@@ -1337,6 +1386,14 @@ test.describe('dashboard', () => {
 
     await expect(page.getByText('Wed, Nov 11, 09:00')).toBeVisible()
     await expect(page.getByText('Calls: 4', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('hourly-chart-tooltip-queues').locator('li')).toHaveText([
+      '1 Support (402)',
+      '3 Sales (401)',
+    ])
+    await expect(card.getByTestId('hourly-chart-legend').getByRole('listitem')).toHaveText([
+      /^Sales \(401\)\s*13$/,
+      /^Support \(402\)\s*2$/,
+    ])
   })
 
   test('explains that no calls have been recorded yet', async ({ page, mockApi }) => {
@@ -1443,7 +1500,7 @@ test.describe('dashboard', () => {
     await expectWholeCard(page, 'presence', 'presence-card')
     await expectWholeCard(page, 'phoneStatus', 'phone-status-card')
     await expectWholeCard(page, 'callsSummary', 'calls-summary-card')
-    await expect(page.getByTestId('phone-status-card')).toContainText('Provisioned')
+    await expect(page.getByTestId('phone-status-card')).toContainText('Registered')
 
     await page.mouse.up()
 
@@ -2002,9 +2059,7 @@ test.describe('dashboard in Italian on a phone', () => {
     await page.mouse.up()
     await expect(shown).toHaveText(period('10/11, 00:00', '12/11, 00:00'))
     await expect(periodButton).toContainText('Personalizzato')
-    expect(await fontSize(periodButton)).toBe(
-      await fontSize(card.getByText('Chiamate per ora', { exact: true })),
-    )
+    expect(await fontSize(periodButton)).toBe(await fontSize(reset))
 
     const middle = (box: { y: number; height: number }) => box.y + box.height / 2
     const periodBox = (await periodButton.boundingBox())!
@@ -2078,16 +2133,13 @@ test.describe('dashboard on a touch screen', () => {
     await expect(placeholder).toHaveCount(0)
 
     const first = await settledBox(page, 'devices')
-    const second = await settledBox(page, 'presence')
+    const swipeStart = { x: first.x + first.width / 2, y: first.y + 20 }
 
-    await touch(
-      page,
-      path(
-        { x: first.x + first.width / 2, y: first.y + 20 },
-        { x: second.x + second.width / 2, y: second.y + second.height / 2 },
-      ),
-    )
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    await touch(page, path(swipeStart, { x: swipeStart.x, y: swipeStart.y - 300 }))
 
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect(page).toHaveURL(/\/dashboard$/)
     await expect(placeholder).toHaveCount(0)
     expect(await cardOrder(page)).toEqual(moved)
   })

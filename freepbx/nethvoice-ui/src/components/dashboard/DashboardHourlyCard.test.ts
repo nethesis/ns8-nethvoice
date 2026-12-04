@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h } from 'vue'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { PiniaColada } from '@pinia/colada'
 import { NeListbox } from '@nethesis/vue-components'
@@ -35,14 +35,25 @@ vi.mock('@unovis/vue', () => {
 
 const LAST_HOUR = new Date(2026, 10, 18, 11).getTime()
 
+const hoursOf = (calls: (time: number) => number) =>
+  Array.from({ length: 360 }, (_, index) => {
+    const time = LAST_HOUR - (359 - index) * HOUR_MS
+
+    return { time, calls: calls(time) }
+  })
+
+const SALES = hoursOf((time) => (new Date(time).getHours() === 9 ? 3 : 1))
+
+const SUPPORT = hoursOf((time) => (new Date(time).getHours() === 9 ? 1 : 0))
+
 const HISTORY: CallsHistory = {
   range: '15d',
   historyStart: LAST_HOUR - 400 * HOUR_MS,
-  series: Array.from({ length: 360 }, (_, index) => {
-    const time = LAST_HOUR - (359 - index) * HOUR_MS
-
-    return { time, calls: new Date(time).getHours() === 9 ? 4 : 1 }
-  }),
+  queueCount: 3,
+  queues: [
+    { id: '402', name: 'Support <team>', total: 15, series: SUPPORT },
+    { id: '401', name: 'Sales', total: 390, series: SALES },
+  ],
 }
 
 const hoursBefore = (hours: number) => LAST_HOUR - hours * HOUR_MS
@@ -66,6 +77,12 @@ const mountCard = async () => {
   await flushPromises()
   return wrapper
 }
+
+const legendText = (item: DOMWrapper<Element>) =>
+  item
+    .findAll('span')
+    .map((span) => span.text())
+    .join(' ')
 
 const chartOf = (card: VueWrapper) => card.get('[data-testid="hourly-chart"]')
 
@@ -198,6 +215,76 @@ describe('DashboardHourlyCard', () => {
 
     expect(selectedOf(card)).toBe('Last 24 hours')
     expect(preferencesOf('admin').dashboardCallsRange).toBe('24h')
+  })
+
+  it('should show a legend and a table with the calls of each queue in the period', async () => {
+    const card = await mountCard()
+    const legend = card.get('[data-testid="hourly-chart-legend"]')
+
+    expect(legend.attributes('aria-label')).toBe('Queues')
+    expect(legend.findAll('li').map((item) => legendText(item))).toEqual([
+      'Sales (401) 390',
+      'Support <team> (402) 15',
+    ])
+    const rows = card.findAll('[data-testid="hourly-chart-table"] tbody tr')
+
+    expect(rows.map((row) => row.find('th').text())).toEqual([
+      'Sales (401)',
+      'Support <team> (402)',
+    ])
+    expect(rows[0].findAll('td')[0].text()).toBe('390')
+
+    await selectRange(card, '24h')
+
+    expect(legend.findAll('li').map((item) => legendText(item))).toEqual([
+      'Sales (401) 26',
+      'Support <team> (402) 1',
+    ])
+  })
+
+  it('should name a queue without a name by its number and fold the queues past the sixth', async () => {
+    const queues = Array.from({ length: 7 }, (_, index) => ({
+      id: `41${index}`,
+      name: index === 0 ? null : `Queue team ${index}`,
+      total: 70 - index,
+      series: hoursOf(() => (index === 0 ? 2 : 1)),
+    }))
+    const pinia = createPinia()
+    wrapper = mount(DashboardHourlyCard, {
+      props: { history: { ...HISTORY, queueCount: 7, queues } },
+      global: { plugins: [pinia, PiniaColada, i18n] },
+    })
+    await flushPromises()
+    const labels = wrapper
+      .findAll('[data-testid="hourly-chart-legend"] li')
+      .map((item) => legendText(item))
+
+    expect(labels).toHaveLength(6)
+    expect(labels[0]).toBe('Queue 410 720')
+    expect(labels[5]).toBe('2 other queues 720')
+  })
+
+  it('should explain that there are no queues', () => {
+    const pinia = createPinia()
+    wrapper = mount(DashboardHourlyCard, {
+      props: { history: { ...HISTORY, queueCount: 0, queues: [] } },
+      global: { plugins: [pinia, PiniaColada, i18n] },
+    })
+
+    expect(wrapper.get('[data-testid="hourly-calls-no-queues"]').text()).toContain('No queues')
+    expect(wrapper.find('[data-testid="hourly-chart"]').exists()).toBe(false)
+  })
+
+  it('should explain that only the calls entering a queue are counted', () => {
+    const pinia = createPinia()
+    wrapper = mount(DashboardHourlyCard, {
+      props: { history: { ...HISTORY, queues: [] } },
+      global: { plugins: [pinia, PiniaColada, i18n] },
+    })
+
+    expect(wrapper.get('[data-testid="hourly-calls-empty"]').text()).toContain(
+      'Only the calls that enter a queue are counted.',
+    )
   })
 
   it('should hide the period without calls recorded', () => {
