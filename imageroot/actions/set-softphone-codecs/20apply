@@ -1,0 +1,15 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Rewrite the codec lists of existing devices as an update does, then
+# restart FreePBX without active calls: it regenerates the endpoints and
+# gives the new list to the softphone devices created from now on.
+
+set -euo pipefail
+exec 1>&2
+runagent mysql-update-postprocess --codecs
+restart-services-when-convenient freepbx

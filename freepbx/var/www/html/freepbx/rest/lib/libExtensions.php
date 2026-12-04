@@ -23,6 +23,21 @@
 define('NETHVOICE_CODECS_SOFTPHONE', 'opus,g722,ulaw,alaw,h264,vp8');
 define('NETHVOICE_CODECS_PHONE', 'g722,ulaw,alaw,h264,vp8');
 
+// NETHVOICE_SOFTPHONE_CODECS replaces the softphone list when it names only
+// known codecs and at least one audio codec, as in nethvoice-db-init.
+function getSoftphoneCodecs() {
+    $codecs = (string) getenv('NETHVOICE_SOFTPHONE_CODECS');
+    $any_codec = '(opus|g722|ulaw|alaw|g729|gsm|h264|vp8|vp9)';
+    if (preg_match("/^($any_codec,)*$any_codec\$/D", $codecs)
+        && preg_match('/(^|,)(opus|g722|ulaw|alaw|g729|gsm)(,|$)/', $codecs)) {
+        return $codecs;
+    }
+    if ($codecs !== '') {
+        error_log('Invalid NETHVOICE_SOFTPHONE_CODECS, softphones keep ' . NETHVOICE_CODECS_SOFTPHONE);
+    }
+    return NETHVOICE_CODECS_SOFTPHONE;
+}
+
 function setExtensionCodecs($extension, $codecs) {
     return setSipData($extension, 'allow', $codecs);
 }
@@ -186,7 +201,7 @@ function useExtensionAsWebRTC($extension) {
         global $astman;
         $astman->database_del("CW",$extension);
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
 
         //Set SIP options
         // Set rewrite contact = no
@@ -242,7 +257,7 @@ function useExtensionAsNethLink($extension) {
         global $astman;
         $astman->database_del("CW",$extension);
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
 
         //Set SIP options
         // Set rewrite contact = no
@@ -355,7 +370,7 @@ function useExtensionAsMobileApp($extension) {
             throw new Exception("Error creating custom device");
         }
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
         // Set force_rport to no
         setSipData($extension,'force_rport','no');
         // Set maximum_expiration

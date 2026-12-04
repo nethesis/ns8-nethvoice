@@ -7,10 +7,12 @@ export LC_ALL=C
 export MYSQL_PWD="${MARIADB_ROOT_PASSWORD}"
 socket=false
 migrate=false
+codecs=false
 for option in "$@"; do
     case "$option" in
         --socket) socket=true ;;
         --migrate) migrate=true ;;
+        --codecs) codecs=true ;;
         *) echo "Unknown option: $option" >&2; exit 2 ;;
     esac
 done
@@ -127,10 +129,24 @@ fi
 # Codec lists per device type, same values as NETHVOICE_CODECS_* in
 # freepbx/var/www/html/freepbx/rest/lib/libExtensions.php: existing devices
 # converge on update and import. Lists edited by hand are overwritten.
-if $migrate; then
-    db asterisk <<'SQL'
+# NETHVOICE_SOFTPHONE_CODECS replaces the softphone list when it names only
+# known codecs and at least one audio codec, otherwise the default applies.
+# --codecs applies the lists alone, for the set-softphone-codecs action.
+softphone_codecs='opus,g722,ulaw,alaw,h264,vp8'
+audio_codec='(opus|g722|ulaw|alaw|g729|gsm)'
+any_codec='(opus|g722|ulaw|alaw|g729|gsm|h264|vp8|vp9)'
+if [[ -n "${NETHVOICE_SOFTPHONE_CODECS:-}" ]]; then
+    if [[ "$NETHVOICE_SOFTPHONE_CODECS" =~ ^($any_codec,)*$any_codec$ &&
+          ",$NETHVOICE_SOFTPHONE_CODECS," =~ ,$audio_codec, ]]; then
+        softphone_codecs=$NETHVOICE_SOFTPHONE_CODECS
+    else
+        echo "Invalid NETHVOICE_SOFTPHONE_CODECS, softphones keep $softphone_codecs" >&2
+    fi
+fi
+if $migrate || $codecs; then
+    db asterisk <<SQL
 UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
-SET s.data = 'opus,g722,ulaw,alaw,h264,vp8'
+SET s.data = '$softphone_codecs'
 WHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');
 UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
 SET s.data = 'g722,ulaw,alaw,h264,vp8'
