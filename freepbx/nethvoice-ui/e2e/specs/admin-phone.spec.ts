@@ -137,6 +137,54 @@ test.describe('administrator phone', () => {
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(2)
   })
 
+  test('leaves the phone to another browser that took it, without error toasts', async ({
+    page,
+    mockApi,
+  }) => {
+    let sessions = 0
+    mockOverview(mockApi).on('POST', SESSION_PATH, () =>
+      v2({ session: { ...SESSION, secret: `e2e-secret-${++sessions}` } }, 201),
+    )
+    await page.goto('./users/overview')
+    await expect(island(page)).toHaveCount(1)
+    const lose = () =>
+      page.evaluate(() =>
+        window.dispatchEvent(
+          new CustomEvent('phone-island-alert-set', { detail: { type: 'webrtc_down' } }),
+        ),
+      )
+    const registered = async (config: number) => {
+      await expect(island(page)).toHaveAttribute(
+        'data-config',
+        Buffer.from(`cti.example.org:::770000:e2e-secret-${config}:127.0.0.1:5060`).toString(
+          'base64',
+        ),
+      )
+      await page.waitForTimeout(300)
+    }
+
+    await registered(1)
+    await lose()
+    await registered(2)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(2)
+
+    await lose()
+    await expect(island(page)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()
+    await expect(page.getByRole('button', { name: 'Use the phone in this tab' })).toBeVisible()
+    await page.getByRole('button', { name: 'Call', exact: true }).hover()
+    await expect(
+      page.getByRole('tooltip', { name: 'The administrator phone is in use in another browser' }),
+    ).toBeVisible()
+    await expect(page.getByText('Cannot connect administrator phone')).toHaveCount(0)
+    await expect(page.getByText('Administrator phone reconnected')).toHaveCount(0)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(2)
+
+    await page.getByRole('button', { name: 'Use the phone in this tab' }).click()
+    await registered(3)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(3)
+  })
+
   test('calls the operator from the overview', async ({ page, mockApi }) => {
     mockOverview(mockApi)
     await page.goto('./users/overview')
@@ -410,5 +458,31 @@ test.describe('administrator phone', () => {
     await page.getByRole('menuitem', { name: '91300' }).click()
 
     await expect(island(page)).toHaveAttribute('data-calls', '91300')
+  })
+})
+
+test.describe('administrator phone after the sign-in', () => {
+  test('opens one phone session at each sign-in', async ({ page, mockApi }) => {
+    mockApi.allowUnmockedCalls()
+    await page.goto('./login')
+    await page.getByRole('textbox', { name: 'Username' }).fill('admin')
+    await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+
+    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(island(page)).toHaveAttribute('data-config', EXPECTED_CONFIG)
+    await page.waitForTimeout(1000)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(1)
+
+    await page.getByRole('button', { name: 'Open account menu' }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL(/\/login/)
+    await page.getByRole('textbox', { name: 'Username' }).fill('admin')
+    await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(island(page)).toHaveAttribute('data-config', EXPECTED_CONFIG)
+    await page.waitForTimeout(1000)
+    expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(2)
   })
 })

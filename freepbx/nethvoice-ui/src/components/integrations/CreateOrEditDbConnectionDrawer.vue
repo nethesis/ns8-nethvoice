@@ -45,7 +45,12 @@ import {
   getServerMessageKey,
 } from '@/lib/integrations/errors'
 import { PORT_RANGE, type FieldIssues } from '@/lib/integrations/validation'
-import { useDbConnections, useDbConnectionTypes } from '@/queries/integrations/customerCards'
+import {
+  forgetDbConnectionStatus,
+  useDbConnections,
+  useDbConnectionTypes,
+} from '@/queries/integrations/customerCards'
+import { useLoginStore } from '@/stores/login'
 import { isApiError } from '@/lib/api/errors'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { editablePlaceholder } from '@/lib/common'
@@ -66,6 +71,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
 const queryCache = useQueryCache()
+const loginStore = useLoginStore()
 const notificationsStore = useNotificationsStore()
 const { state: typesState } = useDbConnectionTypes()
 const { state: connectionsState } = useDbConnections()
@@ -181,7 +187,10 @@ const {
     }, 500)
     emit('close')
   },
-  onSettled: () => {
+  onSettled: (_data, _error, { connectionId }) => {
+    if (connectionId) {
+      forgetDbConnectionStatus(loginStore.username, connectionId)
+    }
     queryCache.invalidateQueries({ key: [DB_CONNECTIONS_KEY] })
     queryCache.invalidateQueries({ key: [DB_CONNECTION_STATUSES_KEY] })
   },

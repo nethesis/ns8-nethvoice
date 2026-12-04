@@ -2035,7 +2035,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** List the users of the PBX with their main extension, profile and devices */
+    /**
+     * List the users of the PBX with their main extension, profile and devices
+     * @description Every administrator can read the list. The MAC addresses of the devices are returned only to administrators of the users or phones section (also read-only) and to the superadmin; the others get `mac` null.
+     */
     get: operations['listUsers']
     put?: never
     post?: never
@@ -3714,6 +3717,7 @@ export interface components {
       /** @description webrtc, nethlink, mobile, physical, temporaryphysical or another device type. */
       type: string
       extension: string | null
+      /** @description MAC address of a physical phone; null for the other devices and for administrators without the users or phones section. */
       mac?: string | null
       vendor?: string | null
       model?: string | null
@@ -4106,7 +4110,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The key is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid_format`, `too_long`; `mode`: `required`, `invalid_format`, `write_not_allowed` (read-only administrators create only read keys); `expires_in_days`: `invalid_format`, `out_of_range` (1-365); `password`: `required`, `incorrect_password`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    /** @description The key is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid_format`, `too_long`, `already_exists` (another active key of the administrator has this name, case ignored); `mode`: `required`, `invalid_format`, `write_not_allowed` (read-only administrators create only read keys); `expires_in_days`: `invalid_format`, `out_of_range` (1-365); `password`: `required`, `incorrect_password`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2AccountApiKeyCreateInvalid: {
       headers: {
         [name: string]: unknown

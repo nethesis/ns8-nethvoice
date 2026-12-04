@@ -80,6 +80,7 @@ function confirmDelete() {
     <div class="flex flex-col gap-2">
       <p>{{ t('groups.delete_group_confirmation', { name: group?.name ?? '' }) }}</p>
       <p>{{ t('groups.delete_group_sharing') }}</p>
+      <p v-if="group?.source === 'user_domain'">{{ t('groups.delete_imported_group') }}</p>
     </div>
   </DeleteObjectModal>
 </template>

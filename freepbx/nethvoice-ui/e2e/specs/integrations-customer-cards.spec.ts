@@ -225,6 +225,11 @@ test.describe('integrations: customer cards', () => {
     await rows.nth(1).getByText('Database erp is not connected').locator('..').hover()
     await expect(page.getByText('Database not connected', { exact: true })).toBeVisible()
     expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(3)
+
+    await page.reload()
+    await expect(rows.nth(1).getByText('Database erp is not connected')).toBeVisible()
+    await page.waitForTimeout(500)
+    expect(mockApi.callsTo('POST', DBCONN_TEST)).toHaveLength(3)
   })
 
   test('waits for the profiles before listing the customer cards', async ({ page, mockApi }) => {

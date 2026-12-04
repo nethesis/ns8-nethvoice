@@ -713,8 +713,7 @@ class DomainAdmins
             return $error;
         }
         return $this->locked(function () use ($username, $permissions, $replacing) {
-            $users = $this->domainUsers();
-            $groups = $users === null ? null : usersAdminGroups($this->client);
+            [$users, $groups] = $this->directory();
             if ($groups === null) {
                 return domainAdminsError(502, 'provider_error');
             }
@@ -807,8 +806,7 @@ class DomainAdmins
             return $error;
         }
         return $this->locked(function () use ($account, $username, $permissions, $replacing) {
-            $users = $this->domainUsers();
-            $groups = $users === null ? null : usersAdminGroups($this->client);
+            [$users, $groups] = $this->directory();
             if ($groups === null) {
                 return domainAdminsError(502, 'provider_error');
             }
@@ -1043,6 +1041,14 @@ class DomainAdmins
     private function isReserved(string $username): bool
     {
         return strtolower($username) === 'admin' || stripos($username, 'support-') === 0;
+    }
+
+    private function directory(): array
+    {
+        $results = $this->client->callAll(['list-users', 'list-groups']);
+        $users = $this->parseUsers($results['list-users']);
+
+        return [$users, $users === null ? null : usersAdminParseGroups($results['list-groups'])];
     }
 
     private function domainUsers(): ?array

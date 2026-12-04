@@ -112,6 +112,9 @@ class NethvoiceV2EnvelopeMiddleware implements MiddlewareInterface
                 $data['type'] = $decoded['code'];
             }
         }
+        if ($message !== null && isset(NETHVOICE_V2_MESSAGES[$status]) && strcasecmp(rtrim($message, '.'), NETHVOICE_V2_MESSAGES[$status]) === 0) {
+            $message = NETHVOICE_V2_MESSAGES[$status];
+        }
         if ($message !== null && isset(NETHVOICE_V2_AUTH_ERRORS[$message]) && in_array($status, [401, 403, 429], true)) {
             [$status, $message, $type] = NETHVOICE_V2_AUTH_ERRORS[$message];
             $data = nethvoiceV2ErrorData($status, $type);

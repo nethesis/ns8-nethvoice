@@ -7037,6 +7037,7 @@ paths:
   /users:
     get:
       summary: List the users of the PBX with their main extension, profile and devices
+      description: Every administrator can read the list. The MAC addresses of the devices are returned only to administrators of the users or phones section (also read-only) and to the superadmin; the others get `mac` null.
       operationId: listUsers
       tags:
         - Users
@@ -11323,6 +11324,7 @@ components:
         mac:
           type: string
           nullable: true
+          description: MAC address of a physical phone; null for the other devices and for administrators without the users or phones section.
         vendor:
           type: string
           nullable: true
@@ -12219,11 +12221,11 @@ components:
               summary: the key is still valid
               value:
                 code: 409
-                message: Revoke the API key before removing it
+                message: revoke the api key before removing it
                 data:
                   type: key_active
     V2AccountApiKeyCreateInvalid:
-      description: "The key is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid_format`, `too_long`; `mode`: `required`, `invalid_format`, `write_not_allowed` (read-only administrators create only read keys); `expires_in_days`: `invalid_format`, `out_of_range` (1-365); `password`: `required`, `incorrect_password`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
+      description: "The key is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid_format`, `too_long`, `already_exists` (another active key of the administrator has this name, case ignored); `mode`: `required`, `invalid_format`, `write_not_allowed` (read-only administrators create only read keys); `expires_in_days`: `invalid_format`, `out_of_range` (1-365); `password`: `required`, `incorrect_password`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
       content:
         application/json:
           schema:
@@ -12250,6 +12252,19 @@ components:
                     - key: expires_in_days
                       message: out_of_range
                       value: "400"
+            NameInUse:
+              summary: another active key has this name
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                    - key: name
+                      message: already_exists
+                      value: deploy
+                  details:
+                    message: an active api key with this name already exists
             IncorrectPassword:
               summary: the password is wrong
               value:

@@ -278,6 +278,31 @@ $tests['the synchronization applies the changes only when something changed and 
     unlink($lock);
 };
 
+$tests['the import log lines have the level, the component and no credentials'] = function () {
+    $db = database();
+    $created = [];
+    $lock = tempnam(sys_get_temp_dir(), 'domain-groups-lock');
+    clearLog();
+    ldapGroup($db, 'uuid-sales', 'Sales', [2, 3]);
+    ldapGroup($db, 'uuid-comma', 'a,b', [2]);
+    ctiDomainGroupsSync($db, 'nethvoice3', function () {}, creator($db, $created), $lock);
+    ldapGroup($db, 'uuid-broken', 'Broken', [2]);
+    ctiDomainGroupsSync($db, 'nethvoice3', function () {}, function () { throw new RuntimeException('cannot reach mysql://root:Db-Secret-1@db.example.org'); }, $lock);
+    unlink($lock);
+    $log = logged();
+    check(str_contains($log, '[INFO][USERS] user domain groups: import done, 1 created (Sales), 2 members added'), 'the import must be logged with its result: ' . $log);
+    check(str_contains($log, '[WARNING][USERS] user domain groups: group "a,b" not imported'), 'a skipped group is a warning: ' . $log);
+    check(str_contains($log, '[ERROR][USERS] user domain groups: cannot import the group "Broken"') && !str_contains($log, 'Db-Secret-1'), 'a failure is an error without credentials: ' . $log);
+};
+
+$tests['the import run by a command keeps its log lines in the container output'] = function () {
+    $rest = $GLOBALS['rest'];
+    $usersAdmin = file_get_contents("$rest/lib/libUsersAdmin.php");
+    check(str_contains($usersAdmin, "USERS_ADMIN_DOMAIN_GROUPS_SCRIPT . ' 2>&3 3>&-') . ' 3>&2 > /dev/null 2>&1 &'"), 'the background import must write its errors to the output of the web server');
+    $service = file_get_contents(__DIR__ . '/../../imageroot/systemd/user/nethvoice-admins-sync.service');
+    check(str_contains($service, "runuser -u asterisk -- php /var/www/html/freepbx/rest/lib/domainAdminsSync.php 2>/proc/1/fd/2"), 'the periodic import must write its errors to the container output');
+};
+
 $tests['every synchronization runs the import'] = function () {
     $rest = $GLOBALS['rest'];
     $usersAdmin = file_get_contents("$rest/lib/libUsersAdmin.php");

@@ -9,6 +9,7 @@ import {
   type MockApi,
   v2,
   v2Error,
+  v2Invalid,
 } from '../fixtures/mockApi'
 
 const KEYS_PATH = `${REST_V2}/me/api-keys`
@@ -224,6 +225,33 @@ test.describe('account, API keys', () => {
     await expect(drawer.getByLabel('Account password')).toBeFocused()
     await expect(page).toHaveURL(/\/account\/api-keys$/)
     expect(mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`)).toHaveLength(0)
+  })
+
+  test('shows a name already used by an active key on the name field', async ({
+    page,
+    mockApi,
+  }) => {
+    mockKeys(mockApi, [key('Deploy')])
+    mockApi.on(
+      'POST',
+      KEYS_PATH,
+      v2Invalid(
+        [{ key: 'name', message: 'already_exists', value: 'deploy' }],
+        'an active api key with this name already exists',
+      ),
+    )
+    await page.goto('./account/api-keys')
+    await page.getByRole('button', { name: 'Create API key' }).click()
+    const drawer = page.getByRole('dialog')
+    await drawer.getByRole('textbox', { name: 'Name' }).fill('deploy')
+    await drawer.getByLabel('Account password').fill('Invented,pass1')
+    await drawer.getByRole('button', { name: 'Create' }).click()
+
+    await expect(
+      drawer.getByText('You already have an active API key with this name'),
+    ).toBeVisible()
+    await expect(drawer.getByRole('textbox', { name: 'Name' })).toBeFocused()
+    await expect(drawer.getByText('Cannot create API key')).toBeHidden()
   })
 
   test('explains the limit of active keys', async ({ page, mockApi }) => {

@@ -302,6 +302,8 @@ const newIssue = (field: NewAdminField) => {
   return key ? t(key, ISSUE_PARAMS[key] ?? {}) : ''
 }
 
+const appliedLocally = new WeakSet<SaveRequest>()
+
 const { mutate, isLoading, error, reset } = useMutation({
   mutation: (request: SaveRequest) => {
     if (request.kind === 'convert') {
@@ -312,8 +314,11 @@ const { mutate, isLoading, error, reset } = useMutation({
       : setAdminPermissions(request.name, request.granted, request.readOnly)
   },
   onSuccess(_data, request) {
-    if (request.kind === 'existing') {
+    if (
+      request.kind === 'existing' &&
       applyAdminAccess(request.name, request.granted, request.readOnly)
+    ) {
+      appliedLocally.add(request)
     }
     const added = !isEdit.value
     const name =
@@ -354,10 +359,13 @@ const { mutate, isLoading, error, reset } = useMutation({
       focusAfterSave.value = issue.field
     }
   },
-  onSettled: (_data, _error, request) => {
+  onSettled: (_data, failure, request) => {
     if (request.kind !== 'existing') {
       void invalidateUsers()
       void invalidateAccounts()
+    }
+    if (!failure && appliedLocally.delete(request)) {
+      return invalidateAccounts()
     }
     return invalidateAdmins()
   },

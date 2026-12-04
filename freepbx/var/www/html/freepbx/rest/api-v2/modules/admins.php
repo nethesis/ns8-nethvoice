@@ -106,7 +106,7 @@ function nethvoiceV2CreateAdmin(Request $request, Response $response, array $arg
     }
     $result = domainAdminsDefault()->create($body, nethvoiceV2AccountCaller($request));
     nethvoiceV2AdminsSynchronize($result);
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ADMINS_COMPONENT, 'administrator ' . $body['username'] . ' created: ' . $result[0]);
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ADMINS_COMPONENT, $result, 'administrator ' . $body['username'] . ' created', 'administrator ' . $body['username'] . ' not created');
 
     return nethvoiceV2AdminsResult($response, $result, 'administrator created', fn($admin) => ['admin' => $admin]);
 }
@@ -121,7 +121,8 @@ function nethvoiceV2SetAdminPermissions(Request $request, Response $response, ar
         nethvoiceV2Invalid($errors);
     }
     $result = domainAdminsDefault()->setPermissions($username, $body, nethvoiceV2AccountCaller($request));
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ADMINS_COMPONENT, "permissions of $username set to [" . implode(',', $body['permissions']) . (empty($body['read_only']) ? '' : ',read_only') . ']: ' . $result[0]);
+    $permissions = '[' . implode(',', $body['permissions']) . (empty($body['read_only']) ? '' : ',read_only') . ']';
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ADMINS_COMPONENT, $result, "permissions of $username set to $permissions", "permissions of $username not set to $permissions");
 
     return nethvoiceV2AdminsResult($response, $result, 'administrator permissions saved', fn($admin) => ['admin' => $admin]);
 }
@@ -135,7 +136,7 @@ function nethvoiceV2RemoveAdmin(Request $request, Response $response, array $arg
         nethvoiceV2Log('INFO', NETHVOICE_V2_ADMINS_COMPONENT, "administrator $username already removed");
         return nethvoiceV2Ok($response, 'administrator already removed');
     }
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ADMINS_COMPONENT, "administrator $username removed: " . $result[0]);
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ADMINS_COMPONENT, $result, "administrator $username removed", "administrator $username not removed");
 
     return nethvoiceV2AdminsResult($response, $result, 'administrator removed');
 }
@@ -164,7 +165,7 @@ function nethvoiceV2ConvertLocalAdmin(Request $request, Response $response, arra
     }
     $result = domainAdminsDefault()->convert($username, $body, nethvoiceV2AccountCaller($request));
     nethvoiceV2AdminsSynchronize($result);
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ADMINS_COMPONENT, "local administrator $username converted to " . $body['username'] . ': ' . $result[0]);
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ADMINS_COMPONENT, $result, "local administrator $username converted to " . $body['username'], "local administrator $username not converted to " . $body['username']);
 
     return nethvoiceV2AdminsResult($response, $result, 'local administrator converted', fn($admin) => ['admin' => $admin]);
 }
@@ -174,7 +175,7 @@ function nethvoiceV2ResetAdminTwoFactor(Request $request, Response $response, ar
     $username = nethvoiceV2AdminsUsername($args);
     nethvoiceV2AccountNoBody($request);
     $result = twoFactorReset(twoFactorDefault(), $username, nethvoiceV2AccountCaller($request));
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ADMINS_COMPONENT, "two-factor authentication of $username reset: " . $result[0]);
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ADMINS_COMPONENT, $result, "two-factor authentication of $username reset", "two-factor authentication of $username not reset");
 
     return nethvoiceV2AdminsResult($response, $result, 'two-factor authentication reset');
 }

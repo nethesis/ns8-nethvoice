@@ -125,6 +125,10 @@ $tests['the users list is an envelope without secrets, with typed fields and fil
     expectError(call('GET', '/users?configured=maybe', null, $usersCase), 400, 'validation_error', ['configured:invalid_format'], 'invalid filter');
     expectError(call('GET', '/users?page=2', null, $usersCase), 400, 'validation_error', ['page:unknown_field'], 'unknown filter');
     check(call('GET', '/users', null, $usersCase, PHONER)[0] === 200, 'the users list is a lookup for every administrator');
+    $macs = fn(array $caller) => array_values(array_filter(array_merge(...array_map(fn($user) => array_column($user['devices'], 'mac'), call('GET', '/users', null, $usersCase, $caller)[1]['data']['users']))));
+    check($macs(PHONER) === ['00:11:22:33:44:55'] && $macs(READ_USERER) === ['00:11:22:33:44:55'], 'the users and phones sections keep the MAC addresses');
+    [, $json] = call('GET', '/users', null, $usersCase, ['permissions' => ['trunks']]);
+    check($macs(['permissions' => ['trunks']]) === [] && $json['data']['users'][0]['devices'][1]['model'] === 'X1' && $json['data']['users'][0]['devices'][1]['extension'] === '201', 'other sections get the devices without their MAC addresses: ' . json_encode($json));
 };
 
 $tests['routes keep the section permissions and answer errors in the envelope'] = function () {
@@ -285,6 +289,83 @@ $tests['profiles'] = function () {
 $tests['the user domain is reported without credentials'] = function () {
     [$status, $json] = call('GET', '/user-domain');
     check($status === 200 && array_keys($json['data']) === ['manageable', 'reason'], 'unexpected domain status: ' . json_encode($json));
+};
+
+function logged(callable $operation): string {
+    $file = tempnam(sys_get_temp_dir(), 'v2log');
+    $previous = ini_set('error_log', $file);
+    try {
+        $operation();
+    } finally {
+        ini_set('error_log', $previous === false ? '' : $previous);
+    }
+    $log = (string) file_get_contents($file);
+    unlink($file);
+    return $log;
+}
+
+$tests['unknown routes and methods answer lowercase messages'] = function () {
+    [, $json] = call('GET', '/nothing');
+    check($json['message'] === 'not found', 'unexpected message: ' . json_encode($json));
+    [, $json] = call('DELETE', '/users/sync/status');
+    check($json['message'] === 'method not allowed', 'unexpected message: ' . json_encode($json));    foreach ([[404, 'Not found', 'not found'], [405, 'Method not allowed', 'method not allowed'], [500, 'Internal server error', 'internal server error'], [404, 'user not found', 'user not found']] as [$status, $legacy, $expected]) {
+        $handler = new class($status, $legacy) implements RequestHandlerInterface {
+            public function __construct(private int $status, private string $legacy) {}
+            public function handle(Request $request): Response {
+                $response = (new \Slim\Psr7\Response())->withStatus($this->status);
+                $response->getBody()->write(json_encode(['error' => $this->legacy]));
+                return $response;
+            }
+        };
+        $wrapped = (new NethvoiceV2EnvelopeMiddleware(new \Slim\Psr7\Factory\ResponseFactory()))->process((new ServerRequestFactory())->createServerRequest('GET', '/freepbx/rest/v2/nothing'), $handler);
+        $json = json_decode((string) $wrapped->getBody(), true);
+        check($json['message'] === $expected, "the default answer $legacy must become $expected: " . json_encode($json));
+    }
+};
+
+$tests['a name in use carries the rejected value'] = function () use ($groups) {
+    $listed = ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups]]];
+    [, $json] = call('POST', '/groups', ['name' => ' sales '], $listed);
+    check($json['data']['errors'] === [['key' => 'name', 'message' => 'already_exists', 'value' => 'sales']], 'unexpected group error: ' . json_encode($json));
+    [, $json] = call('POST', '/profiles', ['name' => 'Base'], ['rows' => [['/SELECT COUNT\(\*\) FROM `rest_cti_profiles`/', [['count' => 1]]]]]);
+    check($json['data']['errors'] === [['key' => 'name', 'message' => 'already_exists', 'value' => 'Base']], 'unexpected profile error: ' . json_encode($json));
+};
+
+$tests['every change is logged with the resource and its outcome'] = function () use ($groups) {
+    $listed = ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/SELECT `id` FROM `userman_users`/', [['id' => 5]]]]];
+    $log = logged(function () use ($listed) {
+        call('PUT', '/groups/3/members', ['user_ids' => [5, 6]], $listed);
+        call('PUT', '/groups/3/members', ['user_ids' => []], $listed);
+        call('PUT', '/users/alice/groups', ['group_ids' => [1, 3]], $listed);
+        call('PUT', '/users/alice/mobile', ['mobile' => '+39 000 1112223'], $listed);
+        call('PUT', '/users/alice/mobile', ['mobile' => ''], $listed);
+        call('PATCH', '/users/alice/account', ['display_name' => 'Alice', 'locked' => false]);
+        call('PUT', '/users/alice/account/password', ['password' => 'Never-Logged-9']);
+    });
+    foreach ([
+        '[INFO][USERS] members of group 3 set to the users 5,6',
+        '[INFO][USERS] members of group 3 set to none',
+        '[INFO][USERS] groups of alice set to [1,3]',
+        '[INFO][USERS] mobile number of alice saved',
+        '[INFO][USERS] mobile number of alice removed',
+        '[WARNING][USERS] account alice not updated: domain_not_manageable',
+        '[WARNING][USERS] password of alice not changed: domain_not_manageable',
+    ] as $line) {
+        check(str_contains($log, $line), "missing log line $line in: $log");
+    }
+    check(!str_contains($log, 'Never-Logged-9') && !str_contains($log, '1112223'), 'passwords and numbers must never be logged: ' . $log);
+    check(preg_match('/: (200|204|409)\b/', $log) !== 1, 'no HTTP status code in the log: ' . $log);
+};
+
+$tests['the outcome of a CSV import is logged once'] = function () {
+    [, $json] = call('POST', '/users/imports', ['file' => 'eA==']);
+    $id = $json['data']['id'];
+    file_put_contents($GLOBALS['run'] . '/csvimport.code', json_encode(['id' => $id, 'progress' => 100, 'exitcode' => 0]));
+    $log = logged(function () use ($id) {
+        call('GET', "/users/imports/$id");
+        call('GET', "/users/imports/$id");
+    });
+    check(substr_count($log, "[INFO][USERS] CSV import $id completed") === 1, 'the completed import must be logged once: ' . $log);
 };
 
 $failures = [];

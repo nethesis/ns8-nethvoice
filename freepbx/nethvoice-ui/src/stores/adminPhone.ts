@@ -11,6 +11,7 @@ import {
   ADMIN_PHONE_RELOAD_DELAY,
   ADMIN_PHONE_RENEW_LIMIT,
   ADMIN_PHONE_STATUS_KEY,
+  ADMIN_PHONE_TAKEOVER_WINDOW,
   applyPhoneIslandSignal,
   buildPhoneIslandConfig,
   forgetServiceExtension,
@@ -44,8 +45,11 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
   const session = shallowRef<AdminPhoneSession | null>(null)
   const pendingNumber = ref('')
   const otherTabInCall = ref(false)
+  const takenOver = ref(false)
   let attempt = 0
   let renewals = 0
+  let recovering = false
+  let recoveredAt: number | null = null
 
   const extension = computed(() => session.value?.extension ?? '')
   const displayName = computed(() => session.value?.displayName ?? '')
@@ -72,6 +76,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     inCall.value = false
     pendingNumber.value = ''
     errorMessage.value = message
+    takenOver.value = false
   }
 
   const requestSession = async (current: number) => {
@@ -95,6 +100,10 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
         session.value &&
         buildPhoneIslandConfig(session.value) === buildPhoneIslandConfig(newSession)
       ) {
+        if (state.value === 'registering' && renewals > 0) {
+          recovering = false
+          state.value = 'error'
+        }
         return
       }
       session.value = newSession
@@ -114,9 +123,26 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     const number = pendingNumber.value
 
     renewals = 0
+    recovering = false
+    recoveredAt = null
     reset('starting')
     pendingNumber.value = number
     await requestSession(current)
+  }
+
+  const reclaim = async (number = '') => {
+    attempt += 1
+    reset('inactive')
+    pendingNumber.value = number
+    await enable()
+  }
+
+  const handOver = () => {
+    attempt += 1
+    recovering = false
+    recoveredAt = null
+    reset('elsewhere')
+    takenOver.value = true
   }
 
   const renew = async () => {
@@ -340,6 +366,10 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
   }
 
   const useHere = () => {
+    if (takenOver.value) {
+      void reclaim()
+      return
+    }
     if (!active || state.value !== 'elsewhere' || otherTabInCall.value) {
       return
     }
@@ -350,6 +380,10 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     const target = number.trim()
 
     if (!isCallableNumber(target) || inCall.value) {
+      return
+    }
+    if (takenOver.value) {
+      await reclaim(target)
       return
     }
     if (state.value === 'elsewhere') {
@@ -387,6 +421,16 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     const previous = { state: state.value, inCall: inCall.value }
     const next = applyPhoneIslandSignal(previous, signal)
 
+    if (
+      signal === 'connection_lost' &&
+      previous.state === 'ready' &&
+      !previous.inCall &&
+      recoveredAt !== null &&
+      Date.now() - recoveredAt < ADMIN_PHONE_TAKEOVER_WINDOW
+    ) {
+      handOver()
+      return
+    }
     state.value = next.state
     inCall.value = next.inCall
 
@@ -399,12 +443,16 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
         !previous.inCall &&
         renewals < ADMIN_PHONE_RENEW_LIMIT
       ) {
+        recovering = recovering || previous.state === 'ready'
+        state.value = 'registering'
         void renew()
       }
     }
     if (next.state === 'ready') {
       renewals = 0
       errorMessage.value = ''
+      recoveredAt = recovering ? Date.now() : recoveredAt
+      recovering = false
 
       if (pendingNumber.value) {
         startCall(pendingNumber.value)
@@ -438,6 +486,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     state,
     inCall,
     otherTabInCall,
+    takenOver,
     errorMessage,
     extension,
     displayName,

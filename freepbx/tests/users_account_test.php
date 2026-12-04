@@ -194,7 +194,7 @@ $tests['starts a background synchronization only when none runs'] = function () 
     flock($holder, LOCK_UN);
     fclose($holder);
     check(usersAdminSynchronizationRunning($lock) === false, 'a finished synchronization is still seen as running');
-    check(usersAdminStartSynchronization($record, $lock) === true && $commands === ['/usr/bin/flock -n ' . escapeshellarg($lock) . " /bin/sh -c '/usr/bin/fwconsole userman --syncall --force; /usr/bin/php /var/www/html/freepbx/rest/lib/domainGroupsSync.php' > /dev/null 2>&1 &"], 'the synchronization was not started under the lock: ' . json_encode($commands));
+    check(usersAdminStartSynchronization($record, $lock) === true && $commands === ['/usr/bin/flock -n ' . escapeshellarg($lock) . " /bin/sh -c '/usr/bin/fwconsole userman --syncall --force; /usr/bin/php /var/www/html/freepbx/rest/lib/domainGroupsSync.php 2>&3 3>&-' 3>&2 > /dev/null 2>&1 &"], 'the synchronization was not started under the lock: ' . json_encode($commands));
     unlink($lock);
 };
 
@@ -585,7 +585,7 @@ $tests['refuses every write on an account missing from the domain'] = function (
             $synced = 0;
             $result = $action($provider->client(), $caller, function () use (&$synced) { $synced++; return true; });
             check($result === usersAdminError(404, 'user_not_found'), "$name: a missing account must be 404, got " . json_encode($result));
-            check($provider->handlers() === ['list-users'], "$name: only one listing may run, got " . json_encode($provider->handlers()));
+            check($provider->handlers() === ['list-users', 'list-groups'], "$name: only the listings read together may run, got " . json_encode($provider->handlers()));
             check($synced === 0, "$name: nothing to synchronize");
         }
     }
@@ -842,6 +842,51 @@ $tests['runs every NethVoice cleanup step and reloads once'] = function () {
 
     $events = [];
     check(usersAdminDeleteNethvoiceData('alice', [$step('pbx', true), $step('cti', false)], $reload) === false && end($events) === 'reload', 'a step that reports a failure must fail the cleanup');
+};
+
+$tests['keeps the token when its directory is reached through a symbolic link'] = function () {
+    $directory = tempDirectory();
+    $link = $directory . '-link';
+    symlink($directory, $link);
+    try {
+        $provider = new FakeProvider();
+        foreach (range(1, 3) as $request) {
+            usersAdminListAccounts($provider->client('https://users-admin.example.org/api', new UsersAdminTokenCache("$link/users-admin-token.json", 'key-a')));
+        }
+        check($provider->logins === 1, 'a linked directory such as /var/run must keep the token, logins: ' . $provider->logins);
+        check(glob("$directory/token*") === [], 'no temporary file may be left behind');
+    } finally {
+        unlink($link);
+        removeDirectory($directory);
+    }
+};
+
+$tests['an account change reads the users and the groups once and together'] = function () {
+    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
+    try {
+        $members = groups([['group' => 'nethvoice3-members', 'users' => ['alice', 'carol']]]);
+        foreach (['superadmin' => SUPERADMIN, 'limited' => LIMITED] as $label => $caller) {
+            foreach ([
+                'rename' => fn($client) => usersAdminUpdateAccount($client, 'alice', ['display_name' => 'Alice White'], $caller, fn() => true),
+                'password' => fn($client) => usersAdminChangePassword($client, 'alice', ['password' => PASSWORD], $caller),
+                'delete' => fn($client) => usersAdminDeleteAccount($client, 'alice', $caller, fn() => true),
+            ] as $name => $action) {
+                $provider = new FakeProvider();
+                $provider->responses['list-groups'] = $members;
+                check($action($provider->client('https://users-admin.example.org/api', null, true))[0] < 300, "$label $name must succeed");
+                $reads = array_values(array_filter($provider->handlers(), fn($handler) => in_array($handler, ['list-users', 'list-groups'], true)));
+                $before = array_slice($provider->handlers(), 0, array_search($provider->writes()[0], $provider->handlers(), true));
+                check(in_array(['list-users', 'list-groups'], $provider->batches, true), "$label $name: the listings must be read together: " . json_encode($provider->batches));
+                check(count(array_keys($before, 'list-users')) === 1 && count(array_keys($before, 'list-groups')) === ($label === 'limited' ? 2 : 1), "$label $name: listings read again before the change: " . json_encode($provider->handlers()));
+            }
+        }
+        $provider = new FakeProvider();
+        $provider->responses['list-groups'] = $members;
+        usersAdminDeleteAccount($provider->client('https://users-admin.example.org/api', null, true), 'alice', SUPERADMIN, fn() => true);
+        check($provider->handlers() === ['list-users', 'list-groups', 'remove-user', 'list-groups', 'alter-group'], 'the members must be read again after the account is removed: ' . json_encode($provider->handlers()));
+    } finally {
+        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
+    }
 };
 
 $tests['reads the accounts and the groups with one parallel request'] = function () {

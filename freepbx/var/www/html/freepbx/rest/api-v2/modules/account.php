@@ -48,6 +48,16 @@ function nethvoiceV2AccountResult(Response $response, array $result, string $mes
     return nethvoiceV2Error($response, $status, $text, nethvoiceV2ErrorData($status, $code === 'invalid_request' ? 'bad_request' : $code, $extra));
 }
 
+function nethvoiceV2AccountLogResult(string $component, array $result, string $done, string $failed): void
+{
+    if ((int) $result[0] < 300) {
+        nethvoiceV2Log('INFO', $component, $done);
+        return;
+    }
+    $code = is_array($result[1] ?? null) && is_string($result[1]['code'] ?? null) ? $result[1]['code'] : (NETHVOICE_V2_TYPES[(int) $result[0]] ?? 'error');
+    nethvoiceV2Log('WARNING', $component, "$failed: $code");
+}
+
 function nethvoiceV2AccountNoBody(Request $request): void
 {
     $body = nethvoiceV2Body($request, []);
@@ -104,7 +114,7 @@ function nethvoiceV2ChangeOwnPassword(Request $request, Response $response, arra
     }
     $caller = nethvoiceV2AccountCaller($request);
     $result = domainAdminsDefault()->changePassword($caller, ['current_password' => $current, 'new_password' => $new], apiKeysClientAddress($request));
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ACCOUNT_COMPONENT, "password change of $caller: " . $result[0]);
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ACCOUNT_COMPONENT, $result, "password of $caller changed", "password of $caller not changed");
 
     return nethvoiceV2AccountResult($response, $result, 'password changed');
 }
@@ -193,7 +203,7 @@ function nethvoiceV2DisableTwoFactor(Request $request, Response $response, array
     $caller = nethvoiceV2AccountCaller($request);
     $address = apiKeysClientAddress($request);
     $result = twoFactorDisable(twoFactorDefault(), $caller, ['password' => $password, 'otp' => $otp], fn($value) => domainAdminsDefault()->verifyPassword($caller, $value, $address));
-    nethvoiceV2Log($result[0] < 300 ? 'INFO' : 'WARNING', NETHVOICE_V2_ACCOUNT_COMPONENT, "two-factor authentication of $caller disabled: " . $result[0]);
+    nethvoiceV2AccountLogResult(NETHVOICE_V2_ACCOUNT_COMPONENT, $result, "two-factor authentication of $caller disabled", "two-factor authentication of $caller not disabled");
 
     return nethvoiceV2AccountResult($response, $result, 'two-factor authentication disabled');
 }
@@ -242,8 +252,12 @@ function nethvoiceV2CreateApiKey(Request $request, Response $response, array $ar
         $caller,
         ['name' => $name, 'mode' => $mode, 'expires_in_days' => $days, 'password' => $password],
         fn($value) => domainAdminsDefault()->verifyPassword($caller, $value, $address),
-        (bool) array_diff(nethvoiceRequestPermissions($request), nethvoiceRequestReadOnly($request))
+        (bool) array_diff(nethvoiceRequestPermissions($request), nethvoiceRequestReadOnly($request)),
+        true
     );
+    if (($result[1]['code'] ?? null) === 'name_in_use') {
+        nethvoiceV2AlreadyExists('name', trim($name), 'an active api key with this name already exists');
+    }
     if ($result[0] === 201) {
         nethvoiceV2Log('INFO', NETHVOICE_V2_ACCOUNT_COMPONENT, 'api key ' . $result[1]['id'] . " of $caller created ($mode)");
     }
@@ -295,6 +309,9 @@ function nethvoiceV2DeleteApiKey(Request $request, Response $response, array $ar
     nethvoiceV2AccountNoBody($request);
     $caller = nethvoiceV2AccountCaller($request);
     $result = apiKeysDefault()->remove($caller, $id);
+    if (($result[1]['code'] ?? null) === 'key_active') {
+        nethvoiceV2Fail(409, 'revoke the api key before removing it', 'key_active');
+    }
     if ($result[0] < 300) {
         nethvoiceV2Log('INFO', NETHVOICE_V2_ACCOUNT_COMPONENT, "api key $id of $caller removed");
     }

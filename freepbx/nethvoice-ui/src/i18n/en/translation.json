@@ -1997,7 +1997,8 @@
       "remove_confirmation": "API key {name} will be removed from the list. It no longer works: its activity stays in the audit log.",
       "key_removed": "API key removed",
       "key_removed_description": "API key {name} has been removed",
-      "cannot_remove": "Cannot remove API key"
+      "cannot_remove": "Cannot remove API key",
+      "name_in_use": "You already have an active API key with this name"
     }
   },
   "setup": {
@@ -2194,7 +2195,9 @@
     "name_makes_sharing_too_long": "With this name, the list of groups that share some phonebook contacts or sources would be too long. Choose a shorter name",
     "delete_group_sharing": "Phonebook sources and contacts shared with this group will no longer be shared with it, also if you create a group with the same name later.",
     "description": "List of user groups, which make it simpler to manage permissions and visibility.",
-    "from_user_domain": "From the user domain"
+    "from_user_domain": "From the user domain",
+    "imported_group_members": "This group comes from the user domain: the users added to it in the user domain keep being added here too.",
+    "delete_imported_group": "This group comes from the user domain: it will not be imported again, even if it still exists in the user domain."
   },
   "profiles": {
     "description_line_1": "Configure permission profiles and default communication settings assigned to users.",
@@ -2387,7 +2390,8 @@
     "status_error": "Cannot connect the phone: {error}. Call again to retry.",
     "status_elsewhere": "The administrator phone is active in another tab",
     "use_here": "Use the phone in this tab",
-    "status_elsewhere_in_call": "The administrator phone is in a call in another tab"
+    "status_elsewhere_in_call": "The administrator phone is in a call in another tab",
+    "status_taken_over": "The administrator phone is in use in another browser"
   },
   "permissions": {
     "no_access_title": "No sections available",

@@ -4,10 +4,12 @@
 import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { defineQuery, useQuery, useQueryCache, type UseQueryEntry } from '@pinia/colada'
 import { LOOKUP_STALE_TIME } from '@/lib/integrations/lookups'
+import { forgetCachedCheck, readCachedCheck, writeCachedCheck } from '@/lib/integrations/checkCache'
 import {
   checkReachability,
   checkStoredVideoSource,
   createLimitedQueue,
+  fromCachedCheck,
   getDoorPhones,
   getGateway,
   getVideoSources,
@@ -15,6 +17,7 @@ import {
   reachabilityKey,
   sourceSignature,
   statusOfCheck,
+  toCachedCheck,
   VIDEO_DOOR_PHONES_KEY,
   VIDEO_GATEWAY_KEY,
   VIDEO_REACHABILITY_KEY,
@@ -114,6 +117,8 @@ const statusQueue = createLimitedQueue(VIDEO_STATUS_CONCURRENCY)
 
 export const videoSourceCheckKey = (name: string) => [VIDEO_SOURCE_CHECKS_KEY, name]
 
+const cachedCheckKey = (name: string) => `video:${name}`
+
 export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () => boolean) => {
   const queryCache = useQueryCache()
   const loginStore = useLoginStore()
@@ -132,9 +137,35 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
       }),
     })
 
-  const run = (entry: UseQueryEntry<StoredCheck>) => {
-    queryCache.fetch(entry).catch(() => {})
+  const remember = (name: string, stored: StoredCheck | undefined) => {
+    const current = queryCache.get<StoredCheck>(videoSourceCheckKey(name))?.state.value.data
+
+    if (stored && stored.signature !== '' && current?.signature === stored.signature) {
+      writeCachedCheck(
+        loginStore.username,
+        cachedCheckKey(name),
+        stored.signature,
+        toCachedCheck(stored.check),
+      )
+    }
   }
+
+  const run = (name: string, entry: UseQueryEntry<StoredCheck>) => {
+    queryCache
+      .fetch(entry)
+      .then((state) => remember(name, state.data))
+      .catch(() => {})
+  }
+
+  const cached = (source: VideoSource, signature: string) =>
+    fromCachedCheck(
+      readCachedCheck(
+        loginStore.username,
+        cachedCheckKey(source.name),
+        signature,
+        VIDEO_STATUS_CACHE_TIME,
+      ),
+    )
 
   watch(
     () => (enabled() && loginStore.isAuthenticated ? sources() : []),
@@ -154,11 +185,21 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
             ...stored,
             signature,
           })
+          remember(source.name, { ...stored, signature })
         } else if (
           entry.asyncStatus.value === 'idle' &&
           (stored === undefined || stored.signature !== signature)
         ) {
-          run(entry)
+          const check = stored === undefined ? cached(source, signature) : null
+
+          if (check) {
+            queryCache.setQueryData<StoredCheck>(videoSourceCheckKey(source.name), {
+              signature,
+              check,
+            })
+          } else {
+            run(source.name, entry)
+          }
         }
       }
       for (const [name, entry] of entries.value) {
@@ -202,6 +243,7 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
     }
     try {
       const state = await queryCache.fetch(entry)
+      remember(name, state.data)
       return state.data?.check ?? null
     } catch {
       return null
@@ -218,6 +260,7 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
   }
 
   const forget = (name: string) => {
+    forgetCachedCheck(loginStore.username, cachedCheckKey(name))
     const entry = queryCache.get(videoSourceCheckKey(name))
 
     if (entry) {

@@ -80,6 +80,9 @@ function buildApp(callable $writer, ?string $moduleId = 'nethvoice3') {
     $app->post('/adminphone/session', fn($request, $response) => $json($response, ['extension' => '770000'], 200));
     $app->delete('/adminphone', fn($request, $response) => $response->withStatus(204));
     $app->delete('/v2/sessions/current', fn($request, $response) => $json($response, ['code' => 200, 'message' => 'signed out', 'data' => null], 200));
+    foreach (['/v2/db-connections/test', '/v2/video-sources/test', '/v2/video-sources/reachability', '/v2/phonebook-sources/test', '/v2/customer-cards/preview', '/v2/customer-card-templates/preview'] as $probe) {
+        $app->post($probe, fn($request, $response) => $json($response, ['code' => 200, 'message' => 'checked', 'data' => null], 200));
+    }
     $app->post('/v2/admin-phone/sessions', fn($request, $response) => $json($response, ['code' => 201, 'message' => 'administrator phone session opened', 'data' => ['session' => ['extension' => '770000']]], 201));
     $app->add(new PermissionMiddleware($app->getResponseFactory()));
     $app->add($audit->capture());
@@ -179,6 +182,11 @@ check(run($app, $lines, request('POST', '/v2/admin-phone/sessions', session('ali
 
 check(run($app, $lines, request('GET', '/trunks', session('admin', 'aaaa')), 200) === null, 'read request recorded');
 check(run($app, $lines, request('POST', '/cti/sources/test', session('admin', 'aaaa'), ['url' => 'rtsp://192.0.2.30/live']), 200) === null, 'a connection test changes nothing and must not be recorded');
+foreach (['/v2/db-connections/test', '/v2/video-sources/test', '/v2/video-sources/reachability', '/v2/phonebook-sources/test', '/v2/customer-cards/preview', '/v2/customer-card-templates/preview'] as $probe) {
+    $lines = [];
+    $app->handle(request('POST', $probe, session('alice', 'bbbb'), ['url' => 'rtsp://192.0.2.30/live']));
+    check($lines === [], "the v2 check $probe changes nothing and must not be recorded");
+}
 check(run($app, $lines, request('POST', '/adminphone/session', session('admin', 'aaaa')), 200) === null, 'the automatic admin phone session must not be recorded');
 $entry = run($app, $lines, request('DELETE', '/adminphone', session('admin', 'aaaa')), 204);
 check($entry['event'] === 'request' && $entry['route'] === '/adminphone' && $entry['method'] === 'DELETE', 'disabling the admin phone must be recorded: ' . json_encode($entry));

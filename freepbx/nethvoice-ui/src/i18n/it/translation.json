@@ -1997,7 +1997,8 @@
       "remove_confirmation": "L'API key {name} verrà rimossa dall'elenco. Non funziona più: la sua attività resta nel registro di audit.",
       "key_removed": "API key rimossa",
       "key_removed_description": "L'API key {name} è stata rimossa",
-      "cannot_remove": "Impossibile rimuovere l'API key"
+      "cannot_remove": "Impossibile rimuovere l'API key",
+      "name_in_use": "Hai già una chiave API attiva con questo nome"
     }
   },
   "setup": {
@@ -2194,7 +2195,9 @@
     "name_makes_sharing_too_long": "Con questo nome, l'elenco dei gruppi con cui sono condivisi alcuni contatti o sorgenti della rubrica sarebbe troppo lungo. Scegli un nome più corto",
     "delete_group_sharing": "Le sorgenti e i contatti della rubrica condivisi con questo gruppo non saranno più condivisi con esso, anche se in seguito crei un gruppo con lo stesso nome.",
     "description": "Elenco dei gruppi di utenti, che semplificano la gestione di permessi e visibilità.",
-    "from_user_domain": "Dal dominio utenti"
+    "from_user_domain": "Dal dominio utenti",
+    "imported_group_members": "Questo gruppo proviene dal dominio utenti: gli utenti aggiunti al gruppo nel dominio utenti continuano a essere aggiunti anche qui.",
+    "delete_imported_group": "Questo gruppo proviene dal dominio utenti: non verrà importato di nuovo, anche se esiste ancora nel dominio utenti."
   },
   "profiles": {
     "description_line_1": "Configura i profili di permessi e le impostazioni di comunicazione predefinite assegnate agli utenti.",
@@ -2387,7 +2390,8 @@
     "status_error": "Impossibile collegare il telefono: {error}. Chiama di nuovo per riprovare.",
     "status_elsewhere": "Il telefono dell'amministratore è attivo in un'altra scheda",
     "use_here": "Usa il telefono in questa scheda",
-    "status_elsewhere_in_call": "Il telefono dell'amministratore è in chiamata in un'altra scheda"
+    "status_elsewhere_in_call": "Il telefono dell'amministratore è in chiamata in un'altra scheda",
+    "status_taken_over": "Il telefono dell'amministratore è in uso in un altro browser"
   },
   "permissions": {
     "no_access_title": "Nessuna sezione disponibile",
