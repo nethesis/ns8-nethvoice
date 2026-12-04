@@ -76,6 +76,9 @@ function triggerMiddlewareProfilesReload() {}
 ''')
         for name in ("libExtensions.php", "libCTI.php", "libMiddleware.php", "libMigration.php", "libCTIGroups.php"):
             (self.root / name).write_text("<?php\n")
+        (self.root / "libCTIDomainGroups.php").write_text(
+            "<?php\nfunction ctiDomainGroupsSync() { file_put_contents(getenv('TEST_SYNCED') . '.groups', file_exists(getenv('TEST_SYNCED')) ? 'after' : 'before'); return true; }\n"
+        )
         shutil.copy(LIB / "libCsvImport.php", self.root / "libCsvImport.php")
         sync = self.root / "fwconsole"
         sync.write_text('''#!/bin/sh
@@ -125,6 +128,7 @@ touch "$TEST_SYNCED"
         result, status = self.run_import()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.lookup.exists())
+        self.assertEqual((self.root / "synced.groups").read_text(), "after")
         self.assertEqual(status, {"exitcode": 0, "errors": "", "progress": 100})
 
     def test_failed_sync_stops_import_and_records_error(self):

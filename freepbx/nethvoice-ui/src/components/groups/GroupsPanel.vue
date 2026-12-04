@@ -15,6 +15,7 @@ import {
   faUsers,
 } from '@fortawesome/free-solid-svg-icons'
 import {
+  NeBadgeV2,
   NeButton,
   NeDropdown,
   NeEmptyState,
@@ -37,6 +38,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZES, paginate } from '@/lib/common'
 import {
   filterGroups,
   getGroupUsernames,
+  isUserDomainGroup,
   MAX_GROUP_USERS_SHOWN,
   type Group,
 } from '@/lib/groups/groups'
@@ -234,19 +236,29 @@ function reload() {
         <NeTableBody>
           <NeTableRow v-for="group in groupsPage" :key="group.id">
             <NeTableCell :data-label="t('groups.group')">
-              <NeTooltip
-                trigger-event="mouseenter focus"
-                placement="top"
-                :tippy-props="{ onShow: showOnlyIfTruncated }"
-                class="block min-w-0 md:max-w-xs"
-              >
-                <template #trigger>
-                  <span class="block wrap-anywhere md:truncate" data-group-name>{{
-                    group.name
-                  }}</span>
-                </template>
-                <template #content>{{ group.name }}</template>
-              </NeTooltip>
+              <div class="flex flex-wrap items-center gap-2">
+                <NeTooltip
+                  trigger-event="mouseenter focus"
+                  placement="top"
+                  :tippy-props="{ onShow: showOnlyIfTruncated }"
+                  class="block min-w-0 md:max-w-xs"
+                >
+                  <template #trigger>
+                    <span class="block wrap-anywhere md:truncate" data-group-name>{{
+                      group.name
+                    }}</span>
+                  </template>
+                  <template #content>{{ group.name }}</template>
+                </NeTooltip>
+                <NeBadgeV2
+                  v-if="isUserDomainGroup(group)"
+                  kind="gray"
+                  size="xs"
+                  data-testid="group-source-user-domain"
+                >
+                  {{ t('groups.from_user_domain') }}
+                </NeBadgeV2>
+              </div>
             </NeTableCell>
             <NeTableCell :data-label="t('groups.users')">
               <span v-if="getUsernames(group).length === 0">-</span>

@@ -2194,7 +2194,8 @@
     "rename_group_description": "Phonebook sources and contacts shared with this group and the operator presence panel of the profiles will use the new name.",
     "name_makes_sharing_too_long": "With this name, the list of groups that share some phonebook contacts or sources would be too long. Choose a shorter name",
     "delete_group_sharing": "Phonebook sources and contacts shared with this group will no longer be shared with it, also if you create a group with the same name later.",
-    "description": "List of user groups, which make it simpler to manage permissions and visibility."
+    "description": "List of user groups, which make it simpler to manage permissions and visibility.",
+    "from_user_domain": "From the user domain"
   },
   "profiles": {
     "description_line_1": "Configure permission profiles and default communication settings assigned to users.",

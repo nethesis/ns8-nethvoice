@@ -43,7 +43,9 @@ export const PBX_USERS = [
   pbxUser(5, 'd.bianchi', 'Dario Bianchi', 'none', null),
 ]
 
-export const GROUPS = [
+export type MockGroup = { id: number; name: string; source?: 'nethvoice' | 'user_domain' }
+
+export const GROUPS: MockGroup[] = [
   { id: 1, name: 'Support' },
   { id: 2, name: 'Sales' },
 ]

@@ -20,5 +20,11 @@ $restAutoloader->register(true);
 
 require_once __DIR__ . '/libUsers.php';
 require_once __DIR__ . '/libDomainAdmins.php';
+require_once __DIR__ . '/libCTIDomainGroups.php';
 
-exit(domainAdminsDefault()->sync() ? 0 : 1);
+try {
+    $synced = domainAdminsDefault()->sync();
+} finally {
+    ctiDomainGroupsSync();
+}
+exit($synced ? 0 : 1);

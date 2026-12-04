@@ -201,6 +201,18 @@ $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_admin_avatars` (
   PRIMARY KEY (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_cti_domain_groups` (
+  `domain_id` varchar(190) NOT NULL,
+  `domain_name` varchar(190) NOT NULL,
+  `group_id` int(10) unsigned DEFAULT NULL,
+  `state` varchar(16) NOT NULL,
+  `members` mediumtext NOT NULL,
+  `created_at` datetime NOT NULL,
+  `synced_at` datetime NOT NULL,
+  PRIMARY KEY (`domain_id`),
+  KEY `group_id` (`group_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 # Create hotel cti context if not exist and NETHVOICE_HOTEL environment variable is set
 # check if hotel profile exists
 $sql = 'SELECT id FROM `asterisk`.`rest_cti_profiles` WHERE name = "Hotel"';
