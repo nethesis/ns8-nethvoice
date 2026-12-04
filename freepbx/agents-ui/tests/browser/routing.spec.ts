@@ -101,7 +101,8 @@ test("routing editor uses permitted destinations, routing descriptions and publi
   await expect(page.getByText("None permitted",{exact:true})).toHaveCount(1);
   await save.click();
   await expect(save).toBeDisabled();
-  expect(agent.draft.tool_bindings[1].config.queues_enabled).toBe(false);
+  // The save request may still be in flight when the button is disabled.
+  await expect.poll(() => agent.draft.tool_bindings[1].config.queues_enabled).toBe(false);
   expect(agent.draft.tool_bindings[1].config.descriptions).toEqual([{destination_id:"extension:203",description:"He is a very cool guy"}]);
   expect(mutations).toEqual(["PUT /profiles/receptionist","POST /profiles/receptionist/publish","PUT /profiles/receptionist"]);
 });
