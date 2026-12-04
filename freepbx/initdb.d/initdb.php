@@ -79,7 +79,7 @@ if (empty($res)) {
         $id = $db->lastInsertId();
 
         // write manager entry
-        $sql = "INSERT INTO `asterisk`.`manager` (`manager_id`, `name`, `secret`, `deny`, `permit`, `read`, `write`, `writetimeout`) VALUES (?,'proxycti',?,'0.0.0.0/0.0.0.0','127.0.0.1/255.255.255.0','system,call,log,verbose,command,agent,user,config,dtmf,reporting,cdr,dialplan,originate','system,call,log,verbose,command,agent,user,config,dtmf,reporting,cdr,dialplan,originate',100);";
+        $sql = "INSERT INTO `asterisk`.`manager` (`manager_id`, `name`, `secret`, `deny`, `permit`, `read`, `write`, `writetimeout`) VALUES (?,'proxycti',?,'0.0.0.0/0.0.0.0','127.0.0.1/255.255.255.0','system,call,log,verbose,command,agent,user,config,dtmf,reporting,cdr,dialplan,originate','system,call,log,verbose,command,agent,user,config,dtmf,reporting,cdr,dialplan,originate',5000);";
         $stmt = $db->prepare($sql);
         $stmt->execute([$id,$_ENV['NETHCTI_AMI_PASSWORD']]);
 
