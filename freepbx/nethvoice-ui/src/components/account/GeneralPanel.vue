@@ -95,7 +95,7 @@ const uiTheme = computed({
           card
           :label="t('account.theme')"
           :options="themeOptions"
-          grid-style="grid-cols-1 gap-3 sm:grid-cols-3"
+          grid-style="grid-cols-1 gap-3 sm:grid-cols-3 md:grid-cols-1"
           data-testid="theme-picker"
         />
       </FormLayout>

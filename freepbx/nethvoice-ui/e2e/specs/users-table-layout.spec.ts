@@ -61,7 +61,7 @@ test.describe('users table layout', () => {
     })
   })
 
-  test('does not show the access of an administrator in the users table', async ({
+  test('shows a read-only administrator with the same administrator badge', async ({
     page,
     mockApi,
   }) => {
@@ -72,9 +72,9 @@ test.describe('users table layout', () => {
     await page.goto('./users/users')
     const row = page.getByTestId('user-qa_manual_user')
 
-    await expect(row).toBeVisible()
+    await expect(row.getByTestId('admin-badge-qa_manual_user')).toHaveText('Admin')
     await expect(row.getByTestId('admin-read-only-badge-qa_manual_user')).toHaveCount(0)
-    await expect(row.getByTestId('admin-badge-qa_manual_user')).toHaveCount(0)
+    await expect(page.getByTestId('admin-badge-a.miller')).toHaveCount(0)
   })
 
   for (const viewport of [
@@ -88,6 +88,7 @@ test.describe('users table layout', () => {
       const row = page.getByTestId('user-qa_manual_user')
 
       await expect(row.getByTestId('disabled-badge-qa_manual_user')).toBeVisible()
+      await expect(row.getByTestId('admin-badge-qa_manual_user')).toBeVisible()
       await expect(row.getByRole('button', { name: /^Modifica/ })).toBeVisible()
       await expect.poll(() => overflowOf(page, 'qa_manual_user')).toEqual([])
       expect(

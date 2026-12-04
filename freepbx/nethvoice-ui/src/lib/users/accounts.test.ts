@@ -11,6 +11,7 @@ import {
   getAccountErrorCode,
   getAccountRestriction,
   isAccountMissing,
+  isPbxAdministrator,
   parseDeleteResult,
   parseSyncResult,
   parseUserAccounts,
@@ -380,5 +381,19 @@ describe('ChangePasswordSchema', () => {
     expect(result.success).toBe(false)
     expect(result.issues?.[0]?.message).toBe('users.passwords_do_not_match')
     expect(result.issues?.[0]?.path?.[0]?.key).toBe('confirmPassword')
+  })
+})
+
+describe('isPbxAdministrator', () => {
+  it('is true for every access to the administration of this PBX', () => {
+    expect(isPbxAdministrator('superadmin')).toBe(true)
+    expect(isPbxAdministrator('full_access')).toBe(true)
+    expect(isPbxAdministrator('sections')).toBe(true)
+  })
+
+  it('is false for an administrator of another PBX and for a plain user', () => {
+    expect(isPbxAdministrator('other_instance')).toBe(false)
+    expect(isPbxAdministrator(null)).toBe(false)
+    expect(isPbxAdministrator(undefined)).toBe(false)
   })
 })

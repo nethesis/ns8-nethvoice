@@ -136,7 +136,7 @@ function linkClasses(itemPath: string) {
     >
       <FontAwesomeIcon
         :icon="isCurrentRoute(item.to) ? item.solidIcon : item.lightIcon"
-        class="h-6 w-8 shrink-0"
+        class="size-6 shrink-0"
         aria-hidden="true"
       />
       {{ t(item.name) }}

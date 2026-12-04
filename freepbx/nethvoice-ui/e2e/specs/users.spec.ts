@@ -3219,7 +3219,10 @@ test.describe('user accounts', () => {
     })
   })
 
-  test('leaves the administrator badges to Access control', async ({ page, mockApi }) => {
+  test('shows one administrator badge next to the name of the administrators of the PBX', async ({
+    page,
+    mockApi,
+  }) => {
     mockApi.on(
       'GET',
       `${REST_V2}/user-domain/accounts`,
@@ -3238,11 +3241,21 @@ test.describe('user accounts', () => {
     )
     await page.goto('./users/users')
 
-    await expect(page.getByTestId('user-a.miller')).toBeVisible()
-    for (const username of ['a.miller', 'c.davis', 'd.jones']) {
-      await expect(page.getByTestId(`admin-badge-${username}`)).toHaveCount(0)
-      await expect(page.getByTestId(`admin-read-only-badge-${username}`)).toHaveCount(0)
+    for (const username of ['a.miller', 'c.davis']) {
+      const badge = page.getByTestId(`admin-badge-${username}`)
+      await expect(badge).toHaveText('Admin')
+      const [name, badgeBox] = await Promise.all([
+        page.getByTestId(`user-${username}`).locator('[data-user-name]').boundingBox(),
+        badge.boundingBox(),
+      ])
+      expect(
+        Math.abs(name!.y + name!.height / 2 - (badgeBox!.y + badgeBox!.height / 2)),
+      ).toBeLessThanOrEqual(2)
+      expect(badgeBox!.x).toBeGreaterThan(name!.x + name!.width)
     }
+    await expect(page.getByTestId('user-d.jones')).toBeVisible()
+    await expect(page.getByTestId('admin-badge-d.jones')).toHaveCount(0)
+    await expect(page.getByTestId('admin-read-only-badge-a.miller')).toHaveCount(0)
   })
 
   test('a superadmin cannot act on domain administrators', async ({ page, mockApi }) => {

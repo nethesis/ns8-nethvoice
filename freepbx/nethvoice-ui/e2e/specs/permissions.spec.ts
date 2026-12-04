@@ -30,7 +30,7 @@ const MENU_SECTIONS = [
   'Dashboard',
   'Users and groups',
   'Trunks',
-  'Routes',
+  'Dialplan',
   'Devices',
   'Integrations',
 ]
@@ -278,7 +278,7 @@ test.describe('section permissions', () => {
     await expect(page.getByTestId('read-only-notice')).toContainText('Read-only access')
     const menu = page.getByRole('navigation')
     await expect(menu.getByRole('link', { name: 'Trunks', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Routes', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Dialplan', exact: true })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Access control' })).toHaveCount(0)
 
     for (const path of ['./setup', './setup/users', './admin-control']) {
@@ -292,7 +292,9 @@ test.describe('section permissions', () => {
     await page.goto('./')
 
     await expect(page).toHaveURL(/\/nethvoice\/trunks/)
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Routes' })).toHaveCount(1)
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Dialplan' })).toHaveCount(
+      1,
+    )
     await expect(
       page.getByTestId('toast-notifications').getByText('Section not available'),
     ).toHaveCount(0)
@@ -395,7 +397,7 @@ test.describe('side menu of a limited administrator', () => {
     await page.goto('./trunks')
 
     const menu = page.getByRole('navigation').first()
-    await expect(menu.getByRole('link')).toHaveText(['Trunks', 'Routes'])
+    await expect(menu.getByRole('link')).toHaveText(['Trunks', 'Dialplan'])
     await expect(menu.getByRole('link', { name: 'Access control', exact: true })).toHaveCount(0)
   })
 

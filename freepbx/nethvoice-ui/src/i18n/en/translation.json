@@ -639,7 +639,8 @@
     "group_no_users_added": "No user of {group} has been added.",
     "group_users_not_listed": "{count} user isn't listed. | {count} users aren't listed.",
     "group_users_removed": "{count} user of {group} has been removed. | {count} users of {group} have been removed.",
-    "description": "List of the PBX users, including their extensions, groups, profiles and devices."
+    "description": "List of the PBX users, including their extensions, groups, profiles and devices.",
+    "admin_badge": "Admin"
   },
   "trunks": {
     "title": "Trunks",
@@ -833,7 +834,7 @@
     "filter_placeholder": "Filter trunks"
   },
   "routes": {
-    "title": "Routes",
+    "title": "Dialplan",
     "tab_inbound": "Inbound",
     "tab_outbound": "Outbound",
     "outbound_description_line_1": "Define how outgoing calls are routed through available trunks.",
@@ -845,7 +846,6 @@
     "sort_position": "Position",
     "sort_name": "Name",
     "create_route": "Create route",
-    "opens_in_new_tab": "(opens in a new tab)",
     "edit_route_in_visual_plan": "route {name} in the Visual Plan",
     "open_route_menu": "Open the menu of route {name}",
     "delete_route_confirmation": "Inbound route {name} will be permanently deleted. Its calls will be handled by the other inbound routes. The items it uses, such as IVRs and queues, are not deleted.",
@@ -864,7 +864,6 @@
     "default_routes_created": "Outbound routes created",
     "default_routes_created_description": "The default outbound routes have been created",
     "cannot_create_default_routes": "Cannot create default outbound routes",
-    "advanced_settings": "Advanced settings",
     "route_advanced_settings": "Route advanced settings",
     "custom_route": "Custom route",
     "no_trunks": "No trunks",
@@ -2613,7 +2612,7 @@
     "cannot_change_password": "Cannot change password",
     "password_change_disabled": "Password change is disabled",
     "password_change_disabled_external_description": "Your account belongs to an external account provider. Change the password where the account provider is managed.",
-    "ui_language": "User interface language",
+    "ui_language": "Interface language",
     "language": "Language",
     "profile": "Profile",
     "username": "Username",
@@ -2631,7 +2630,7 @@
     "cannot_change_picture": "Cannot change picture",
     "remove_picture_confirmation": "Your profile picture will be removed.",
     "cannot_remove_picture": "Cannot remove picture",
-    "ui_theme": "User interface theme",
+    "ui_theme": "Interface theme",
     "theme": "Theme",
     "theme_light": "Light",
     "theme_dark": "Dark",

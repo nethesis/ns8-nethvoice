@@ -129,7 +129,7 @@ test.describe('routes: inbound', () => {
       .on('GET', `${REST_V2}/providers`, v2Providers([]))
     await page.goto('./routes/inbound')
 
-    await expect(page.getByRole('heading', { name: 'Routes', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Dialplan', level: 1 })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Inbound', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Outbound', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Inbound routes', exact: true })).toHaveCount(0)

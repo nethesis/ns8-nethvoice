@@ -13,8 +13,6 @@ import {
   type NeDropdownItem,
   type NeMultiselectComboboxOption,
 } from '@nethesis/vue-components'
-import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faChevronDown, faCircleMinus, faCirclePlus } from '@fortawesome/free-solid-svg-icons'
 import {
   addGroupOptions,
   groupsWithSelectedOptions,
@@ -180,7 +178,10 @@ defineExpose({ focus: () => comboboxRef.value?.focus() })
       :limited-options-label="limitedOptionsLabel"
       class="w-full"
     />
-    <div v-if="selectableOptions.length > 0" class="flex flex-wrap items-center gap-2">
+    <div
+      v-if="selectableOptions.length > 0"
+      class="flex flex-wrap items-center gap-2 whitespace-nowrap sm:flex-nowrap"
+    >
       <NeButton kind="tertiary" size="sm" :disabled="disabled" @click="toggleAll">
         {{ allSelected ? t('common.deselect_all') : t('common.select_all') }}
         <span class="sr-only">{{ label }}</span>
@@ -195,9 +196,7 @@ defineExpose({ focus: () => comboboxRef.value?.focus() })
       >
         <template #button>
           <span aria-hidden="true" :class="GROUP_BUTTON_CLASSES">
-            <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
             {{ t('users.add_group') }}
-            <FontAwesomeIcon :icon="faChevronDown" class="size-4" aria-hidden="true" />
           </span>
         </template>
       </NeDropdown>
@@ -211,9 +210,7 @@ defineExpose({ focus: () => comboboxRef.value?.focus() })
       >
         <template #button>
           <span aria-hidden="true" :class="GROUP_BUTTON_CLASSES">
-            <FontAwesomeIcon :icon="faCircleMinus" class="size-4" aria-hidden="true" />
             {{ t('users.remove_group') }}
-            <FontAwesomeIcon :icon="faChevronDown" class="size-4" aria-hidden="true" />
           </span>
         </template>
       </NeDropdown>
