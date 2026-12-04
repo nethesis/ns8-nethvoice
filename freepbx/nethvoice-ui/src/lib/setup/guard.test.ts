@@ -148,8 +148,8 @@ describe('getPreviousLegacyStepToSave', () => {
     expect(getPreviousLegacyStepToSave('summary')).toBe(5)
   })
 
-  it('should save the first step when leaving the first step for the welcome page', () => {
-    expect(getPreviousLegacyStepToSave('system')).toBe(0)
+  it('should save the setup as not started when leaving the first step for the welcome page', () => {
+    expect(getPreviousLegacyStepToSave('system')).toBe(-1)
   })
 })
 

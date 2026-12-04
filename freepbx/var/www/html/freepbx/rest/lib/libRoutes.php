@@ -86,7 +86,7 @@ function outboundRoutesSetTrunks($routeId, array $trunkIds): void
     $routing->updateTrunks($routeId, $trunkIds, true);
 }
 
-function outboundRoutesAddDefaults($locale, array $routes, array $dblocales): void
+function outboundRoutesAddDefaults($locale, array $routes, array $dblocales, $seq = 'new'): void
 {
     $routing = new \FreePBX\modules\Core\Components\Outboundrouting();
     foreach($routes as $route) {
@@ -118,10 +118,92 @@ function outboundRoutesAddDefaults($locale, array $routes, array $dblocales): vo
             NULL,
             $patterns,
             $trunks,
-            "new",
+            $seq,
             ""
         );
     }
+}
+
+const OUTBOUND_ROUTES_DEFAULT_KINDS = ['national', 'cellphone', 'international', 'toll'];
+
+function outboundRoutesSortDefaultNames(array $names): array
+{
+    $rank = function ($name) {
+        $kind = substr((string) $name, 0, (int) strrpos((string) $name, '_'));
+        $index = array_search($kind, OUTBOUND_ROUTES_DEFAULT_KINDS, true);
+        return $index === false ? count(OUTBOUND_ROUTES_DEFAULT_KINDS) : $index;
+    };
+    $positions = array_flip(array_values($names));
+    usort($names, fn($a, $b) => [$rank($a), $positions[$a]] <=> [$rank($b), $positions[$b]]);
+
+    return $names;
+}
+
+function outboundRoutesDefaultKind(string $name): ?string
+{
+    return preg_match('/^(.+)_([a-z]{2,})$/D', $name, $match) === 1 ? $match[1] : null;
+}
+
+function outboundRoutesUntouchedLocale(array $routes): ?string
+{
+    if (!$routes || preg_match('/_([a-z]{2,})$/D', (string) ($routes[0]['name'] ?? ''), $match) !== 1) {
+        return null;
+    }
+    $locale = $match[1];
+    $expected = [];
+    foreach (outboundRoutesLocaleRows($locale) as $row) {
+        $expected[$row['key'] . '_' . $locale][] = [(string) $row['prefix_value'], (string) $row['pattern_value']];
+    }
+    if (count($routes) !== count($expected)) {
+        return null;
+    }
+    $routing = new \FreePBX\modules\Core\Components\Outboundrouting();
+    foreach ($routes as $route) {
+        $name = (string) ($route['name'] ?? '');
+        if (!isset($expected[$name])) {
+            return null;
+        }
+        foreach (['outcid', 'password', 'emergency_route', 'intracompany_route', 'dest'] as $field) {
+            if (trim((string) ($route[$field] ?? '')) !== '') {
+                return null;
+            }
+        }
+        $patterns = [];
+        foreach ($routing->getRoutePatternsById($route['route_id']) ?: [] as $pattern) {
+            if ((string) ($pattern['match_cid'] ?? '') !== '' || (string) ($pattern['prepend_digits'] ?? '') !== '') {
+                return null;
+            }
+            $patterns[] = [(string) ($pattern['match_pattern_prefix'] ?? ''), (string) ($pattern['match_pattern_pass'] ?? '')];
+        }
+        $defaults = $expected[$name];
+        sort($patterns);
+        sort($defaults);
+        if ($patterns !== $defaults) {
+            return null;
+        }
+        unset($expected[$name]);
+    }
+
+    return $locale;
+}
+
+function outboundRoutesReplaceDefaults(string $locale, array $names, array $trunkIds): void
+{
+    $routing = new \FreePBX\modules\Core\Components\Outboundrouting();
+    $kept = [];
+    foreach (FreePBX::Core()->getAllRoutes() ?: [] as $route) {
+        $kind = outboundRoutesDefaultKind((string) ($route['name'] ?? ''));
+        if ($kind !== null && !array_key_exists($kind, $kept)) {
+            $kept[$kind] = array_map('intval', $routing->getRouteTrunksById($route['route_id']) ?: []);
+        }
+        $routing->deleteById($route['route_id']);
+    }
+    $routes = [];
+    foreach ($names as $name) {
+        $trunks = $kept[outboundRoutesDefaultKind($name)] ?? $trunkIds;
+        $routes[] = ['name' => $name, 'trunks' => array_map(fn($id) => ['trunkid' => $id], $trunks)];
+    }
+    outboundRoutesAddDefaults($locale, $routes, outboundRoutesLocaleRows($locale), 'bottom');
 }
 
 function inboundRoutesDelete($extension, $cidnum): bool

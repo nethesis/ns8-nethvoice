@@ -6,6 +6,7 @@ import { derivePbxCountry } from '@/lib/setup/country'
 import { getRoutesLocale } from '@/lib/routes/outbound'
 import { useOutboundRoutes } from '@/queries/routes/outbound'
 import { usePbxCountries, usePbxLanguages } from '@/queries/settings/system'
+import { useWizardState } from '@/queries/setup/wizardState'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useSetupStore } from '@/stores/setup'
 
@@ -15,10 +16,12 @@ export function usePbxCountry({ remember = true }: { remember?: boolean } = {}) 
   const { state: routesState } = useOutboundRoutes()
   const { state: countriesState } = usePbxCountries()
   const { state: languagesState } = usePbxLanguages()
+  const { state: wizardState } = useWizardState()
 
   const settled = computed(
     () =>
       runtimeConfigStore.loaded &&
+      wizardState.value.status !== 'pending' &&
       routesState.value.status !== 'pending' &&
       countriesState.value.status !== 'pending' &&
       languagesState.value.status !== 'pending',
@@ -26,6 +29,7 @@ export function usePbxCountry({ remember = true }: { remember?: boolean } = {}) 
 
   const country = computed(() =>
     derivePbxCountry({
+      saved: wizardState.value.data?.country,
       cached: setupStore.country,
       routesLocale: getRoutesLocale(routesState.value.data ?? []),
       countries: countriesState.value.data,

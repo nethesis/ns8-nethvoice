@@ -88,7 +88,7 @@ paths:
       operationId: createDefaultOutboundRoutes
       tags:
       - Routes
-      description: 'Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`.'
+      description: 'Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. The routes are created in priority order: national, cellphone, international, toll.'
       responses:
         '201':
           description: Created
@@ -138,6 +138,73 @@ paths:
                   type: array
                   items:
                     type: integer
+              required:
+              - locale
+              - trunk_ids
+              additionalProperties: false
+    put:
+      summary: Replace the outbound routes with the default routes of a country
+      operationId: replaceDefaultOutboundRoutes
+      tags:
+      - Routes
+      description: 'Used when the PBX country changes during the first configuration. The routes are created in priority order: national, cellphone, international, toll. Without outbound routes the defaults are created with `trunk_ids`. When the routes are the untouched defaults of a country (same names, patterns, no caller id, password, emergency, intra-company or destination), they are replaced and each new route keeps the trunks of the route of the same kind; when they are already the defaults of `locale` nothing changes (`replaced` false). Routes that were modified, or other routes, answer 409 with `data.type` `routes_modified` unless `force` is true: then every outbound route is deleted, and each new route keeps the trunks of the previous default route of the same kind, or gets `trunk_ids`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      names:
+                        type: array
+                        items:
+                          type: string
+                      replaced:
+                        type: boolean
+                    required:
+                    - names
+                    - replaced
+        '400':
+          $ref: '#/components/responses/V2RoutesReplaceDefaultsInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2RoutesModified'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale:
+                  type: string
+                  description: Country of a template.
+                trunk_ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Trunks of the routes of a kind that had no route before.
+                force:
+                  type: boolean
+                  default: false
+                  description: Replace also routes that were modified.
               required:
               - locale
               - trunk_ids
@@ -335,7 +402,7 @@ paths:
       operationId: saveVisualPlan
       tags:
       - Routes
-      description: Superadmin only. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
+      description: Needs the writable routes section. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
       responses:
         '200':
           description: Successful response
@@ -390,7 +457,7 @@ paths:
       operationId: saveVisualPlanLayout
       tags:
       - Routes
-      description: Superadmin only. An empty `positions` removes the layout.
+      description: Needs the writable routes section. An empty `positions` removes the layout.
       responses:
         '200':
           description: Successful response
@@ -451,7 +518,7 @@ paths:
       operationId: uploadRecording
       tags:
       - Routes
-      description: Superadmin only, from the editable visual plan.
+      description: Needs the writable routes section, from the editable visual plan.
       responses:
         '201':
           description: Created
@@ -1348,6 +1415,49 @@ components:
                 message: outbound routes already exist
                 data:
                   type: routes_already_exist
+    V2RoutesReplaceDefaultsInvalid:
+      description: 'Invalid request. `data.type` `validation_error` with `data.errors[]` codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; `force`: `invalid_format` (not a boolean); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownLocale:
+              summary: a country without templates
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: locale
+                    message: not_found
+                    value: xx
+            InvalidForce:
+              summary: force is not a boolean
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: force
+                    message: invalid_format
+                    value: 'yes'
+    V2RoutesModified:
+      description: 'The outbound routes are not the untouched default routes of a country: they are replaced only with `force`. `data.type` is `routes_modified`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RoutesModified:
+              summary: the outbound routes were modified
+              value:
+                code: 409
+                message: outbound routes were modified
+                data:
+                  type: routes_modified
     V2OutboundRouteTrunksInvalid:
       description: 'Invalid request. `data.type` `validation_error` with `data.errors[]` codes on `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; any other field: `unknown_field`. An `id` that is not a positive integer or a body that is not a JSON object answers `bad_request`.'
       content:

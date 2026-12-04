@@ -2,7 +2,9 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest'
-import { getLanguageName, getSummaryWarnings } from './summary'
+import en from '@/i18n/en/translation.json'
+import itMessages from '@/i18n/it/translation.json'
+import { getLanguageName, getSummaryWarnings, SUMMARY_WARNINGS } from './summary'
 
 const COMPLETE = {
   usersWithExtension: 3,
@@ -75,5 +77,23 @@ describe('getLanguageName', () => {
 
   it('should fall back to the code', () => {
     expect(getLanguageName('', 'en')).toBe('')
+  })
+})
+
+describe('setup texts', () => {
+  it('should call the trunks "linee" in the Italian warnings of the summary', () => {
+    for (const warning of SUMMARY_WARNINGS) {
+      expect(itMessages.setup.summary.warning[warning]).not.toMatch(/trunk/i)
+    }
+  })
+
+  it('should point to the VoIP tab of the trunks step when there are no VoIP trunks', () => {
+    for (const messages of [en, itMessages]) {
+      const notice = messages.setup.outbound_routes.no_voip_trunks_description
+
+      expect(notice).toContain(messages.setup.trunks.title)
+      expect(notice).toContain(messages.trunks.tab_voip)
+      expect(notice).not.toMatch(/VoIP trunks step|passo Linee VoIP/)
+    }
   })
 })

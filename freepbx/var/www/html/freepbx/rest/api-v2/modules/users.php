@@ -28,6 +28,7 @@ const NETHVOICE_V2_USERS_COMPONENT = 'USERS';
 const NETHVOICE_V2_SOFTWARE_DEVICES = ['webrtc', 'nethlink', 'mobile'];
 const NETHVOICE_V2_CSV_IMPORT_STATUS = '/var/run/nethvoice/csvimport.code';
 const NETHVOICE_V2_EXTENSION = '/^[0-9]+$/D';
+const NETHVOICE_V2_MAIN_EXTENSION = '/^[0-9]{2,6}$/D';
 const NETHVOICE_V2_RING_TIME_MAX = 120;
 const NETHVOICE_V2_BULK_EXTRA_SETTINGS = ['outboundcid_fixed', 'outboundcid_variable'];
 const NETHVOICE_V2_BULK_NAMES = [
@@ -372,7 +373,7 @@ function nethvoiceV2UsersSetMainExtension(Request $request, Response $response, 
 {
     $body = nethvoiceV2Body($request, ['extension', 'outbound_cid']);
     $extension = $body['extension'] ?? null;
-    if (!is_string($extension) || preg_match(NETHVOICE_V2_EXTENSION, $extension) !== 1) {
+    if (!is_string($extension) || preg_match(NETHVOICE_V2_MAIN_EXTENSION, $extension) !== 1) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('extension', $extension === null ? 'required' : 'invalid_format', is_scalar($extension) ? $extension : null)]);
     }
     $outboundcid = $body['outbound_cid'] ?? '';

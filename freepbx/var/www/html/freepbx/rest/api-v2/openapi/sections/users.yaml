@@ -604,7 +604,8 @@ paths:
               properties:
                 extension:
                   type: string
-                  pattern: ^[0-9]+$
+                  pattern: ^[0-9]{2,6}$
+                  description: Main extension, from 2 to 6 digits.
                 outbound_cid:
                   type: string
               required:
@@ -2467,7 +2468,7 @@ components:
                     message: password_history
             InvalidBody: *id001
     V2UsersMainExtensionInvalid:
-      description: 'The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format`, `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      description: 'The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format` (not a number from 2 to 6 digits), `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
       content:
         application/json:
           schema:

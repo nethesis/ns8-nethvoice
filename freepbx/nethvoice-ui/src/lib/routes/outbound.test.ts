@@ -24,6 +24,7 @@ import {
   parseOutboundRouteDefaults,
   parseOutboundRoutes,
   parseRouteName,
+  getSetupTrunkKeys,
   planSetupRouteTrunks,
   postOutboundRouteTrunks,
   refreshFreepbxSession,
@@ -225,6 +226,20 @@ describe('planSetupRouteTrunks', () => {
   it('should keep the routes as they are when every VoIP trunk is already used', () => {
     expect(planSetupRouteTrunks(routes, [toTrunk(TWT), toTrunk(VODAFONE)])).toEqual([])
     expect(planSetupRouteTrunks(routes, [])).toEqual([])
+  })
+
+  it('should not add again the trunks already offered to the routes', () => {
+    const offered = getSetupTrunkKeys(TRUNKS)
+
+    expect(planSetupRouteTrunks(routes, TRUNKS, offered)).toEqual([])
+    const reused = TRUNKS.map((trunk) =>
+      trunk.id === TIM.id ? toTrunk({ id: TIM.id, name: 'Fastweb-0200000000' }) : trunk,
+    )
+
+    expect(planSetupRouteTrunks(routes, reused, offered)).toEqual([
+      { routeId: 1, trunkIds: [VODAFONE.id, TWT.id, TIM.id] },
+      { routeId: 2, trunkIds: [TIM.id] },
+    ])
   })
 
   it('should leave out the trunks deleted in the meantime', () => {

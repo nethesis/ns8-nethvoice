@@ -37,11 +37,48 @@ $tests = [];
 
 $tests['the setup state is read by every administrator'] = function () {
     [$status, $json] = v2Call('GET', '/setup', null, ROUTER);
-    check($status === 200 && $json['data'] === ['setup' => ['step' => null, 'in_progress' => true]], 'not started: ' . json_encode($json));
-    [, $json] = v2Call('GET', '/setup', null, ROUTER, [], ['rows' => [[STATE, [['step' => '4', 'status' => 'true']]]]]);
-    check($json['data'] === ['setup' => ['step' => 4, 'in_progress' => true]], 'in progress: ' . json_encode($json));
+    check($status === 200 && $json['data'] === ['setup' => ['step' => null, 'in_progress' => true, 'country' => null]], 'not started: ' . json_encode($json));
+    [, $json] = v2Call('GET', '/setup', null, ROUTER, [], ['rows' => [[STATE, [['step' => '4', 'status' => 'true']]]], 'returns' => ['Nethcti3' => ['getConfig' => fn($key, $id) => $key === 'country' && $id === 'setup' ? 'de' : false]]]);
+    check($json['data'] === ['setup' => ['step' => 4, 'in_progress' => true, 'country' => 'de']], 'in progress: ' . json_encode($json));
     [, $json] = v2Call('GET', '/setup', null, ROUTER, [], ['rows' => [[STATE, [['step' => '13', 'status' => 'false']]]]]);
-    check($json['data'] === ['setup' => ['step' => 13, 'in_progress' => false]], 'completed: ' . json_encode($json));
+    check($json['data'] === ['setup' => ['step' => 13, 'in_progress' => false, 'country' => null]], 'completed: ' . json_encode($json));
+    [$status, $json] = v2Call('GET', '/setup', null, ROUTER, [], ['returns' => ['Nethcti3' => ['getConfig' => function () {
+        throw new RuntimeException('kvstore');
+    }]]]);
+    check($status === 200 && $json['data']['setup']['country'] === null, 'an unreadable country must not break the setup state: ' . json_encode($json));
+};
+
+$tests['going back to the welcome page clears the step'] = function () {
+    expectV2Error(v2Call('PUT', '/setup', ['step' => null], ROUTER), 403, 'forbidden', null, 'routes administrator');
+    [$status, $json, , $effects] = v2Call('PUT', '/setup', ['step' => null], BOSS);
+    check($status === 200 && $json['data'] === ['setup' => ['step' => null, 'in_progress' => true]], 'not started expected: ' . json_encode($json));
+    check(stored($effects) === null && in_array(['sql', 'TRUNCATE `rest_wizard`', 'query'], $effects, true), 'the row must be removed: ' . json_encode($effects));
+    check(!restarted($effects), 'clearing the step must not restart anything');
+};
+
+$tests['a completed setup cannot be reopened'] = function () {
+    $completed = ['rows' => [[STATE, [['step' => '13', 'status' => 'false']]]]];
+    foreach ([null, 0, 4] as $step) {
+        [$status, $json, , $effects] = v2Call('PUT', '/setup', ['step' => $step], BOSS, [], $completed);
+        check($status === 409 && $json['data']['type'] === 'setup_completed', 'step ' . json_encode($step) . ' must be refused: ' . json_encode($json));
+        check(stored($effects) === null && !in_array(['sql', 'TRUNCATE `rest_wizard`', 'query'], $effects, true), 'the completed row must stay: ' . json_encode($effects));
+    }
+    [$status] = v2Call('PUT', '/setup', ['step' => 5], BOSS, [], ['rows' => [[STATE, [['step' => '4', 'status' => 'true']]]]]);
+    check($status === 200, 'a setup in progress must still move');
+};
+
+$tests['the PBX country of the setup is saved for every administrator'] = function () {
+    $locales = ['rows' => [['/SELECT DISTINCT `locale`/', ['it', 'de']]]];
+    expectV2Error(v2Call('PUT', '/setup/country', ['country' => 'de'], ROUTER, [], $locales), 403, 'forbidden', null, 'routes administrator');
+    expectV2Error(v2Call('PUT', '/setup/country', [], BOSS, [], $locales), 400, 'validation_error', ['country:required'], 'no country');
+    expectV2Error(v2Call('PUT', '/setup/country', ['country' => 7], BOSS, [], $locales), 400, 'validation_error', ['country:invalid_format'], 'not a string');
+    expectV2Error(v2Call('PUT', '/setup/country', ['country' => 'xx'], BOSS, [], $locales), 400, 'validation_error', ['country:not_found'], 'unknown country');
+    expectV2Error(v2Call('PUT', '/setup/country', ['country' => 'de', 'step' => 1], BOSS, [], $locales), 400, 'validation_error', ['step:unknown_field'], 'other field');
+    [$status, $json, , $effects] = v2Call('PUT', '/setup/country', ['country' => 'de'], BOSS, [], $locales);
+    check($status === 200 && $json['data'] === ['country' => 'de'], 'country expected: ' . json_encode($json));
+    $saved = array_values(array_filter($effects, fn($effect) => $effect[0] === 'call' && $effect[1] === 'Nethcti3' && $effect[2] === 'setConfig'));
+    check(count($saved) === 1 && $saved[0][3] === ['country', 'de', 'setup'], 'the country must be stored in the kvstore: ' . json_encode($effects));
+    check(stored($effects) === null && !restarted($effects), 'saving the country must not touch the step');
 };
 
 $tests['a step is saved in the row of the previous wizard without restarting'] = function () {

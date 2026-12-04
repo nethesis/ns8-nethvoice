@@ -94,7 +94,9 @@ export const getReassignTargets = (users: User[], owner: User): User[] =>
     .filter((user) => user.username !== owner.username && !hasMainExtension(user))
     .sort((a, b) => compareNatural(a.displayName, b.displayName))
 
-export const isValidExtension = (extension: string): boolean => /^[0-9]+$/.test(extension)
+export const isValidExtension = (extension: string): boolean => /^[0-9]{2,6}$/.test(extension)
+
+export const isExtensionNumber = (extension: string): boolean => /^[0-9]+$/.test(extension)
 
 export const isRemovingExtension = (saved: string, draft: string): boolean =>
   saved !== '' && draft.trim() === ''
@@ -119,7 +121,7 @@ export const validateExtensionDrafts = (
       continue
     }
 
-    if (!isValidExtension(extension)) {
+    if (extension !== savedExtensions[username] && !isValidExtension(extension)) {
       issues[username] = 'invalid'
       continue
     }

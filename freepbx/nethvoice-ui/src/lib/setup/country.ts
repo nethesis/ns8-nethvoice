@@ -2,6 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 export type PbxCountrySources = {
+  saved?: string
   cached: string
   routesLocale: string
   countries?: readonly string[]
@@ -12,26 +13,12 @@ export type PbxCountrySources = {
 const COUNTRY_TIME_ZONES: Record<string, readonly string[]> = {
   de: ['Europe/Berlin', 'Europe/Busingen'],
   en: [
-    'America/New_York',
-    'America/Detroit',
-    'America/Chicago',
-    'America/Menominee',
-    'America/Denver',
-    'America/Boise',
-    'America/Phoenix',
-    'America/Los_Angeles',
-    'America/Anchorage',
-    'America/Juneau',
-    'America/Sitka',
-    'America/Metlakatla',
-    'America/Yakutat',
-    'America/Nome',
-    'America/Adak',
-    'Pacific/Honolulu',
-    'America/Indiana/',
-    'America/Kentucky/',
-    'America/North_Dakota/',
-    'US/',
+    'Europe/London',
+    'Europe/Belfast',
+    'Europe/Guernsey',
+    'Europe/Isle_of_Man',
+    'Europe/Jersey',
+    'GB',
   ],
   es: ['Europe/Madrid', 'Africa/Ceuta', 'Atlantic/Canary'],
   fr: ['Europe/Paris'],
@@ -49,6 +36,7 @@ export const getTimeZoneCountry = (timeZone: string, countries?: readonly string
   ) ?? ''
 
 export const derivePbxCountry = ({
+  saved = '',
   cached,
   routesLocale,
   countries,
@@ -57,6 +45,10 @@ export const derivePbxCountry = ({
 }: PbxCountrySources): string => {
   const isSupported = (pbxLocale: string) =>
     pbxLocale !== '' && (!countries || countries.includes(pbxLocale))
+
+  if (isSupported(saved)) {
+    return saved
+  }
 
   if (isSupported(routesLocale)) {
     return routesLocale

@@ -90,9 +90,9 @@ test.describe('setup: users and extensions', () => {
     mockWrites(mockApi)
     await page.goto('./setup/users')
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
@@ -106,10 +106,12 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
 
     running = false
-    await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled({ timeout: 10_000 })
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled({
+      timeout: 10_000,
+    })
   })
 
   test('shows the empty state and keeps Next disabled', async ({ page, mockApi }) => {
@@ -121,7 +123,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByRole('button', { name: 'Create user' })).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Import users from CSV' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Actions', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
   })
 
   test('reports a load error', async ({ page, mockApi }) => {
@@ -131,7 +133,7 @@ test.describe('setup: users and extensions', () => {
 
     await expect(page.getByText('Cannot retrieve users')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
   })
 
   test('keeps the users and the edited extensions when a refresh fails', async ({
@@ -162,8 +164,12 @@ test.describe('setup: users and extensions', () => {
     await extensionInput(page, 'Daniel Jones').fill('300')
     await expect(page.getByText('This extension is already assigned to another user')).toBeVisible()
     await extensionInput(page, 'Daniel Jones').fill('3o2')
-    await expect(page.getByText('Use only digits')).toBeVisible()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.getByText('Enter a number from 2 to 6 digits')).toBeVisible()
+    await extensionInput(page, 'Daniel Jones').fill('3')
+    await expect(page.getByText('Enter a number from 2 to 6 digits')).toBeVisible()
+    await extensionInput(page, 'Daniel Jones').fill('3000001')
+    await expect(page.getByText('Enter a number from 2 to 6 digits')).toBeVisible()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
     expect(mainExtensionCalls(mockApi)).toHaveLength(0)
@@ -181,7 +187,7 @@ test.describe('setup: users and extensions', () => {
       '0 out of 3 users configured with an extension',
     )
     await page.getByPlaceholder('Filter users').fill('nothing matches')
-    const next = page.getByRole('button', { name: 'Next' })
+    const next = page.getByRole('button', { name: 'Next', exact: true })
     await expect(next).toBeEnabled()
     await next.click()
 
@@ -211,7 +217,7 @@ test.describe('setup: users and extensions', () => {
 
     await extensionInput(page, 'Daniel Jones').fill('302')
     await expect(page.getByText('Too many users with an extension')).toBeVisible()
-    const next = page.getByRole('button', { name: 'Next' })
+    const next = page.getByRole('button', { name: 'Next', exact: true })
     await expect(next).toBeEnabled()
     await next.click()
 
@@ -225,7 +231,7 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await extensionInput(page, 'Daniel Jones').fill('302')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'd.jones', extension: '302' }])
@@ -248,7 +254,7 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
@@ -266,13 +272,13 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
-    await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
     mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
     mockApi.allowUnmockedCalls()
     const writesBefore = mockApi.calls.filter((call) => call.method !== 'GET').length
 
     await extensionInput(page, 'Daniel Jones').fill('302')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
@@ -286,7 +292,7 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await extensionInput(page, 'Daniel Jones').fill('302')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('Cannot configure users')).toBeVisible()
@@ -313,7 +319,7 @@ test.describe('setup: users and extensions', () => {
     await expect(
       page.getByText('Enter an extension. To remove it, use Remove extension in the user menu.'),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(extensionInput(page, 'Christopher Davis')).toBeFocused()
     expect(mainExtensionCalls(mockApi)).toHaveLength(0)
@@ -341,7 +347,7 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await extensionInput(page, 'Anna Miller').fill('310')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'a.miller', extension: '310' }])
@@ -428,7 +434,7 @@ test.describe('setup: users and extensions', () => {
     )
 
     await extensionInput(page, 'Daniel Jones').fill('302')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.getByText('Configuring users')).toBeVisible()
     await expect
       .poll(() => signOut.evaluate((element) => element.closest('[inert]') !== null))
@@ -471,7 +477,7 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await extensionInput(page, 'Daniel Jones').fill('302')
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page.getByTestId('configuring-users')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Users and extensions' })).toHaveCount(0)
@@ -508,7 +514,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByTestId('users-counter')).toHaveText(
       '3 out of 3 users configured with an extension',
     )
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(
       page.getByTestId('toast-notifications').getByText('Cannot configure users'),
@@ -544,7 +550,7 @@ test.describe('setup: users and extensions', () => {
       await page.goto('./setup/users')
 
       await extensionInput(page, 'Daniel Jones').fill('302')
-      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
 
       const toast = page
         .getByTestId('toast-notifications')
@@ -567,7 +573,7 @@ test.describe('setup: users and extensions', () => {
     })
     await page.goto('./setup/users')
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page.getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByText('Cannot configure users')).toHaveCount(0)
@@ -642,7 +648,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByTestId('users-counter')).toHaveText(
       '3 out of 4 users configured with an extension',
     )
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
     expect(mainExtensionCalls(mockApi)).toHaveLength(0)
@@ -689,7 +695,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
     await page.goto('./setup/trunks')
     await expect(page.getByText('Step 3/6')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
     await expect(page.getByText('Step 2/6')).toBeVisible()
@@ -717,7 +723,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
     await expect(page.getByText('Step 3/6')).toBeVisible()
     mockWizardState(mockApi, 13, false)
 
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
     await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
@@ -739,17 +745,17 @@ test.describe('setup: Previous moves the saved progress back', () => {
     await page.goto('./setup/trunks')
     await expect(page.getByText('Step 3/6')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
-    await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
     release()
 
     await expect(page.getByRole('main').getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
     await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
-    await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Previous', exact: true })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
     expect(mockApi.callsTo('PUT', WIZARD)[0].body).toEqual({ step: 1 })
   })
 })

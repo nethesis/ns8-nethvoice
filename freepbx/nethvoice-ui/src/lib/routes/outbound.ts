@@ -166,12 +166,27 @@ export const getSetupVoipTrunkIds = (trunks: Trunk[]): number[] =>
 
 export type RouteTrunksUpdate = { routeId: number; trunkIds: number[] }
 
+export const getSetupTrunkKeys = (trunks: Trunk[]): string[] => {
+  const ids = getSetupVoipTrunkIds(trunks)
+
+  return trunks
+    .filter((trunk) => ids.includes(trunk.id))
+    .map((trunk) => `${trunk.id}:${trunk.name}`)
+    .sort()
+}
+
 export const planSetupRouteTrunks = (
   routes: OutboundRoute[],
   trunks: Trunk[],
+  offeredTrunkKeys: readonly string[] = [],
 ): RouteTrunksUpdate[] => {
   const assigned = new Set(routes.flatMap((route) => route.trunks.map((trunk) => trunk.id)))
-  const added = getSetupVoipTrunkIds(trunks).filter((id) => !assigned.has(id))
+  const offered = new Set(offeredTrunkKeys)
+  const added = getSetupVoipTrunkIds(trunks).filter(
+    (id) =>
+      !assigned.has(id) &&
+      !trunks.some((trunk) => trunk.id === id && offered.has(`${trunk.id}:${trunk.name}`)),
+  )
 
   if (added.length === 0) {
     return []

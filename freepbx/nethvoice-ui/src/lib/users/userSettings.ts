@@ -6,7 +6,7 @@ import { apiV2 } from '@/lib/api/v2'
 import { postUserGroups } from '@/lib/groups/groups'
 import { postUserProfile } from '@/lib/profiles/profiles'
 import type { UserRow } from '@/lib/users/directory'
-import { isValidExtension, postMainExtension } from '@/lib/users/extensions'
+import { isExtensionNumber, postMainExtension } from '@/lib/users/extensions'
 import {
   MAX_DEVICES_PER_USER,
   SOFTWARE_DEVICE_TYPES,
@@ -55,7 +55,7 @@ export const UserSettingsSchema = v.pipe(
     extension: v.pipe(
       v.string(),
       v.trim(),
-      v.check((value) => value === '' || isValidExtension(value), 'users.extension_invalid'),
+      v.check((value) => value === '' || isExtensionNumber(value), 'users.extension_invalid'),
     ),
     mobile: v.pipe(v.string(), v.trim(), v.regex(MOBILE_NUMBER_REGEX, 'users.mobile_invalid')),
     voicemail: v.boolean(),

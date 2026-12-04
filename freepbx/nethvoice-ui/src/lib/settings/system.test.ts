@@ -46,8 +46,8 @@ describe('getCountryLabel', () => {
     expect(getCountryLabel('de', 'it')).toBe('Germania')
   })
 
-  it('should map the English dial plan to the United States', () => {
-    expect(getCountryLabel('en', 'en')).toBe('United States')
+  it('should map the English dial plan to the United Kingdom', () => {
+    expect(getCountryLabel('en', 'en')).toBe('United Kingdom')
   })
 
   it('should fall back to the locale code', () => {
