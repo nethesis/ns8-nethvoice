@@ -446,7 +446,9 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             <NeTableRow v-for="item in page" :key="item.id">
               <NeTableCell :data-label="t('trunks.trunk')">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="min-w-32 wrap-anywhere">{{ item.name }}</span>
+                  <span :class="[compactTable ? 'min-w-24' : 'min-w-32', 'wrap-anywhere']">{{
+                    item.name
+                  }}</span>
                   <EnabledStatus v-if="item.disabled" :enabled="false" />
                 </div>
               </NeTableCell>
