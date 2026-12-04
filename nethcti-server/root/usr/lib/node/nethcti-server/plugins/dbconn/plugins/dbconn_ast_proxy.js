@@ -6,7 +6,6 @@
  */
 var async = require('async');
 const moment = require('moment-timezone');
-const SQL = require('sql-template-strings')
 
 /**
  * The module identifier used by the logger.
@@ -57,7 +56,7 @@ var compDbconnMain;
 var CACHE_ENABLED = true;
 
 /**
- * Cache period time for some data.
+ * Cache period time of the agents statistics (qmanager_astats).
  *
  * @property CACHE_TIMEOUT
  * @type number
@@ -66,22 +65,139 @@ var CACHE_ENABLED = true;
 var CACHE_TIMEOUT = 20000;
 
 /**
- * The data cache.
+ * Cache period time of the statistics of a single queue (qmanager_qstats).
  *
- * @property cache
- * @type object
+ * @property QSTATS_CACHE_TIMEOUT
+ * @type number
  * @private
  */
-var cache = {};
+var QSTATS_CACHE_TIMEOUT = 10000;
 
 /**
- * The data cache timestamps.
+ * Maximum time a request waits for a shared query result. All the queue_log
+ * queries run on one connection, so a slow statement delays all the others:
+ * answer with an error before the 30 s timeout of the HTTP proxy. The query
+ * keeps running and its result fills the cache for the next request.
  *
- * @property cacheTimestamps
+ * @property SHARED_WAIT_TIMEOUT
+ * @type number
+ * @private
+ */
+var SHARED_WAIT_TIMEOUT = 25000;
+
+/**
+ * Results shared by the identical requests: key -> { ts, data }.
+ *
+ * @property sharedResults
  * @type object
  * @private
  */
-var cacheTimestamps = {};
+var sharedResults = {};
+
+/**
+ * Callbacks waiting for a running shared query: key -> [callbacks].
+ *
+ * @property sharedInflight
+ * @type object
+ * @private
+ */
+var sharedInflight = {};
+
+/**
+ * Run "runner" once for all the concurrent requests with the same key and
+ * keep its result for "ttl" milliseconds. Errors are never cached. The
+ * shared data must be treated as read-only by the callbacks.
+ *
+ * @method sharedQuery
+ * @param {string} key The identifier of the query and of all its parameters
+ * @param {number} ttl The validity of the result in milliseconds (0 only de-duplicates)
+ * @param {function} runner The function executing the query: runner(callback(err, data))
+ * @param {function} cb The callback function: cb(err, data)
+ * @private
+ */
+function sharedQuery(key, ttl, runner, cb) {
+  var now = Date.now();
+  var cached = sharedResults[key];
+  if (ttl > 0 && cached && (now - cached.ts) < ttl) {
+    cb(null, cached.data);
+    return;
+  }
+  var done = false;
+  var timer = setTimeout(function () {
+    if (!done) {
+      done = true;
+      logger.log.warn(IDLOG, 'shared query "' + key.substring(0, 60) + '" still running after ' + SHARED_WAIT_TIMEOUT + ' ms');
+      cb(new Error('database query timeout'));
+    }
+  }, SHARED_WAIT_TIMEOUT);
+  var waiter = function (err, data) {
+    clearTimeout(timer);
+    if (!done) {
+      done = true;
+      cb(err, data);
+    }
+  };
+  if (sharedInflight[key]) {
+    sharedInflight[key].push(waiter);
+    return;
+  }
+  sharedInflight[key] = [waiter];
+  var finished = false;
+  var finish = function (err, data) {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    var waiters = sharedInflight[key] || [];
+    delete sharedInflight[key];
+    if (!err && ttl > 0) {
+      var ts = Date.now();
+      for (var k in sharedResults) {
+        if ((ts - sharedResults[k].ts) >= sharedResults[k].ttl) {
+          delete sharedResults[k];
+        }
+      }
+      sharedResults[key] = { ts: ts, ttl: ttl, data: data };
+    }
+    for (var i = 0; i < waiters.length; i++) {
+      try {
+        waiters[i](err, data);
+      } catch (error) {
+        logger.log.error(IDLOG, error.stack);
+      }
+    }
+  };
+  try {
+    runner(finish);
+  } catch (err) {
+    finish(err);
+  }
+}
+
+/**
+ * Deep copy of plain objects and arrays, keeping the other values as they
+ * are (NaN and undefined included, unlike a JSON round trip).
+ *
+ * @method cloneData
+ * @param {any} value The value to copy
+ * @return {any} The copy
+ * @private
+ */
+function cloneData(value) {
+  if (Array.isArray(value)) {
+    return value.map(cloneData);
+  }
+  if (value !== null && typeof value === 'object' && !(value instanceof Date)) {
+    var copy = {};
+    for (var k in value) {
+      if (Object.prototype.hasOwnProperty.call(value, k)) {
+        copy[k] = cloneData(value[k]);
+      }
+    }
+    return copy;
+  }
+  return value;
+}
 
 /**
  * Set the main dbconn architect component.
@@ -527,22 +643,27 @@ SELECT
     IF(event IN ("EXITWITHTIMEOUT","EXITEMPTY","EXITWITHKEY"), CAST(data3 AS UNSIGNED), NULL)))), 0), 0) AS \`avg_wait\`
 FROM \`queue_log\`
 WHERE event IN ("DID","ENTERQUEUE","COMPLETEAGENT","COMPLETECALLER","ABANDON","EXITEMPTY","EXITWITHKEY","EXITWITHTIMEOUT","FULL","JOINEMPTY","JOINUNAVAIL") AND queuename=?`;
-    compDbconnMain.dbConn['queue_log'].query(
-      query,
-      [qid],
-      (err, results, fields) => {
+    // all the queue manager sessions ask the stats of the same queues: share
+    // one query per queue and its result for QSTATS_CACHE_TIMEOUT ms
+    sharedQuery(['qstats', qid, sla, nullCallPeriod].join('|'), QSTATS_CACHE_TIMEOUT, function (done) {
+      compDbconnMain.dbConn['queue_log'].query(query, [qid], (err, results) => {
+        done(err, results);
+      });
+      compDbconnMain.incNumExecQueries();
+    }, (err, results) => {
       try {
         if (err) {
-          logger.log.info(IDLOG, 'get stats of queue "' + qid + '": not found');
+          logger.log.warn(IDLOG, 'get stats of queue "' + qid + '": ' + err.toString());
           cb(null, {});
           return;
         }
         if (results && results[0]) {
           logger.log.info(IDLOG, 'get stats of queue "' + qid + '" has been successful');
-          results = results[0];
-          results.sla = parseInt(sla);
-          results.nullCallPeriod = parseInt(nullCallPeriod);
-          cb(null, results);
+          // copy: the shared row is not modified
+          const stats = Object.assign({}, results[0]);
+          stats.sla = parseInt(sla);
+          stats.nullCallPeriod = parseInt(nullCallPeriod);
+          cb(null, stats);
         } else {
           logger.log.info(IDLOG, 'get stats of queue "' + qid + '": not found');
           cb(null, {});
@@ -552,7 +673,6 @@ WHERE event IN ("DID","ENTERQUEUE","COMPLETEAGENT","COMPLETECALLER","ABANDON","E
         cb(error);
       }
     });
-    compDbconnMain.incNumExecQueries();
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
     cb(err);
@@ -595,10 +715,20 @@ SELECT queuename,
   COUNT(IF(event="ABANDON" AND data3<${nullCallPeriod}, 1, NULL)) AS \`invalid\`
 FROM \`queue_log\`
 WHERE event IN ("DID","ENTERQUEUE","COMPLETEAGENT","COMPLETECALLER","ABANDON","EXITEMPTY","EXITWITHKEY","EXITWITHTIMEOUT","FULL","JOINEMPTY","JOINUNAVAIL") GROUP BY \`queuename\`, \`date\``;
-    compDbconnMain.dbConn['queue_log'].query(
-      query,
-      (err, results, fields) => {
+    // the concurrent requests (e.g. at the half hour, when the cache of the
+    // caller expires for all the sessions) share one query
+    sharedQuery(['qcallshist', currday, nullCallPeriod].join('|'), 0, function (done) {
+      compDbconnMain.dbConn['queue_log'].query(query, (err, results) => {
+        done(err, results);
+      });
+      compDbconnMain.incNumExecQueries();
+    }, (err, results) => {
       try {
+        if (err) {
+          logger.log.error(IDLOG, 'get hist queues calls stats: ' + err.toString());
+          cb(err);
+          return;
+        }
         let tempdate, i, tempval,
             min = Math.floor(day.minutes()/30)*30,
             currDatetime = currday + '-' + ('0' + day.hours()).slice(-2) + ':' + (min === 0 ? '00' : min),
@@ -670,7 +800,6 @@ WHERE event IN ("DID","ENTERQUEUE","COMPLETEAGENT","COMPLETECALLER","ABANDON","E
         cb(error);
       }
     });
-    compDbconnMain.incNumExecQueries();
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
     cb(err);
@@ -882,6 +1011,157 @@ WHERE \`event\` IN ("PAUSE","UNPAUSE") AND agent IN ("${agents.join('","')}") AN
 }
 
 /**
+ * Lost queue calls with the ENTERQUEUE event of the same call: the caller
+ * number, the time it entered the queue and the queue.
+ *
+ * @property queryRecallLostCalls
+ * @type string
+ * @private
+ */
+const queryRecallLostCalls = `
+SELECT b.callid AS callid, b.data2 AS caller,
+  DATE_FORMAT(CAST(b.time AS DATETIME), '%Y-%m-%d %H:%i:%s') AS time1,
+  b.queuename AS queue
+FROM queue_log a
+  INNER JOIN queue_log b ON b.callid = a.callid
+WHERE a.event IN ("EXITEMPTY", "EXITWITHKEY", "EXITWITHTIMEOUT", "FULL", "JOINEMPTY", "JOINUNAVAIL", "ABANDON")
+  AND b.event = "ENTERQUEUE"
+ORDER BY a.event, a.id, b.id`;
+
+/**
+ * Answered calls of the last day that can be the recall of a lost call.
+ *
+ * @property queryRecallCandidates
+ * @type string
+ * @private
+ */
+const queryRecallCandidates = `
+SELECT dst, cnam, DATE_FORMAT(calldate, '%Y-%m-%d %H:%i:%s') AS calldate
+FROM daily_cdr
+WHERE disposition = "ANSWERED" AND cnam != "NONE" AND billsec > 0 AND calldate > ?
+ORDER BY calldate`;
+
+/**
+ * Match the lost calls with their first recall, as the former single statement
+ * did with "daily_cdr.dst LIKE CONCAT('%', caller, '%') AND calldate > time1",
+ * one row for each lost call and queue, ordered by recall time. The former
+ * statement compared every lost call with every row of daily_cdr in MariaDB
+ * (minutes on a busy day, blocking all the other queue_log queries that share
+ * the same connection): here every daily_cdr row is read once and its dst is
+ * looked up by substring in the set of the lost callers.
+ *
+ * @method matchRecalls
+ * @param {array} lost The rows of queryRecallLostCalls
+ * @param {array} cdrs The rows of queryRecallCandidates, ordered by calldate
+ * @return {array} The recalls: { queue, agent, recall_time }
+ * @private
+ */
+function matchRecalls(lost, cdrs) {
+  var i, j, k, p, l;
+  var asciiNoWildcards = /^[\x20-\x7e]*$/;
+  // matching cdr rows (indexes in calldate order) of each caller
+  var plain = {};
+  var plainLengths = {};
+  var complex = {};
+  for (i = 0; i < lost.length; i++) {
+    var caller = lost[i].caller;
+    if (typeof caller !== 'string' || lost[i].time1 === null) {
+      continue;
+    }
+    if (caller === '') {
+      continue;
+    }
+    if (asciiNoWildcards.test(caller) && !/[%_\\]/.test(caller)) {
+      plain[caller.toLowerCase()] = [];
+      plainLengths[caller.length] = true;
+    } else {
+      complex[caller] = [];
+    }
+  }
+  var lengths = Object.keys(plainLengths).map(Number);
+  var complexCallers = Object.keys(complex);
+  var complexRe = complexCallers.map(function (c) {
+    // LIKE '%c%': % any string, _ any char, backslash escapes
+    var re = '';
+    for (var x = 0; x < c.length; x++) {
+      var ch = c[x];
+      if (ch === '\\' && x + 1 < c.length) {
+        x++;
+        re += c[x].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      } else if (ch === '%') {
+        re += '[\\s\\S]*';
+      } else if (ch === '_') {
+        re += '[\\s\\S]';
+      } else {
+        re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+    }
+    return new RegExp(re, 'i');
+  });
+  for (j = 0; j < cdrs.length; j++) {
+    var dst = typeof cdrs[j].dst === 'string' ? cdrs[j].dst.toLowerCase() : '';
+    for (k = 0; k < lengths.length; k++) {
+      l = lengths[k];
+      for (p = 0; p + l <= dst.length; p++) {
+        var list = plain[dst.substr(p, l)];
+        if (list && list[list.length - 1] !== j) {
+          list.push(j);
+        }
+      }
+    }
+    for (k = 0; k < complexCallers.length; k++) {
+      if (complexRe[k].test(dst)) {
+        complex[complexCallers[k]].push(j);
+      }
+    }
+  }
+  // first matching cdr after "time1" (binary search on calldate)
+  function firstAfter(caller, time1) {
+    if (caller === '') {
+      // LIKE '%%' matches any dst
+      var lo0 = 0, hi0 = cdrs.length;
+      while (lo0 < hi0) {
+        var mid0 = (lo0 + hi0) >> 1;
+        if (cdrs[mid0].calldate > time1) { hi0 = mid0; } else { lo0 = mid0 + 1; }
+      }
+      return lo0 < cdrs.length ? lo0 : -1;
+    }
+    var idx = complex[caller] || plain[caller.toLowerCase()];
+    if (!idx) {
+      return -1;
+    }
+    var lo = 0, hi = idx.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (cdrs[idx[mid]].calldate > time1) { hi = mid; } else { lo = mid + 1; }
+    }
+    return lo < idx.length ? idx[lo] : -1;
+  }
+  // one recall for each lost call and queue: the first lost row with a match
+  var seen = {};
+  var found = [];
+  for (i = 0; i < lost.length; i++) {
+    var key = lost[i].callid + '\u0000' + lost[i].queue;
+    if (seen[key] || typeof lost[i].caller !== 'string' || lost[i].time1 === null) {
+      continue;
+    }
+    var m = firstAfter(lost[i].caller, lost[i].time1);
+    if (m === -1) {
+      continue;
+    }
+    seen[key] = true;
+    var t1 = lost[i].time1;
+    var t2 = cdrs[m].calldate;
+    var secs = (Date.UTC(+t2.substr(0, 4), +t2.substr(5, 2) - 1, +t2.substr(8, 2), +t2.substr(11, 2), +t2.substr(14, 2), +t2.substr(17, 2)) -
+      Date.UTC(+t1.substr(0, 4), +t1.substr(5, 2) - 1, +t1.substr(8, 2), +t1.substr(11, 2), +t1.substr(14, 2), +t1.substr(17, 2))) / 1000;
+    found.push({ pos: m, row: { queue: lost[i].queue, agent: cdrs[m].cnam, recall_time: secs } });
+  }
+  // ordered by recall time (stable)
+  found.sort(function (a, b) { return a.pos - b.pos; });
+  return found.map(function (f) { return f.row; });
+}
+
+/**
  * Provides data to calculate recall_time for queues and agents
  *
  * @method getRecallTimeStats
@@ -891,65 +1171,55 @@ function getRecallTimeStats() {
   try {
     return function (callback) {
       try {
-
-        // prepare the query
-        const query = SQL`
-          SELECT t1.queue, t.cnam AS agent, TIMESTAMPDIFF(SECOND, time1, t.calldate) AS recall_time
-          FROM daily_cdr t
-            RIGHT JOIN
-            (
-              SELECT b.callid, b.data2 AS caller, CAST(b.TIME AS DATETIME) AS time1, b.queuename AS queue
-              FROM queue_log a
-                LEFT JOIN queue_log b
-                ON b.callid = a.callid
-              WHERE a.event IN ("EXITEMPTY", "EXITWITHKEY", "EXITWITHTIMEOUT", "FULL", "JOINEMPTY", "JOINUNAVAIL", "ABANDON") AND b.event = "ENTERQUEUE"
-            ) t1
-            ON t.dst LIKE CONCAT('%', t1.caller ,'%')
-          WHERE t.disposition = "ANSWERED"
-            AND t.cnam IN (
-              SELECT DISTINCT(t.cnam) FROM queue_log WHERE t.cnam IS NOT NULL AND t.cnam!="NONE" AND queuename=t1.queue
-            )
-            AND t.calldate > t1.time1 AND t.billsec > 0
-          GROUP BY t1.callid, t1.queue
-          ORDER BY t.calldate
-        `
-
-        // execute the query
-        compDbconnMain.dbConn['queue_log'].query(
-          query,
-          (err, results) => {
-            try {
-              if (err) {
-                // catch the query error
-                throw new Error(err)
-              }
-
-              // manage results
-              if (results.length > 0) {
-                logger.log.info(IDLOG, 'get recall time stats of queues and agents has been successful')
-
-                // results is an array of objects, there's an object for each recall
-                // the object keys are queue: string, agent: string, recall_time: int
-                callback(null, results)
-
-              } else {
-                logger.log.info(IDLOG, 'recall time stats of queues and agents: not found')
-                callback(null, {})
-              }
-            } catch (error) {
-              logger.log.error(IDLOG, error.stack)
-              callback(error)
+        compDbconnMain.dbConn['queue_log'].query(queryRecallLostCalls, (err, lost) => {
+          try {
+            if (err) {
+              throw new Error(err);
             }
+            var minTime;
+            for (var i = 0; i < lost.length; i++) {
+              if (lost[i].time1 !== null && (minTime === undefined || lost[i].time1 < minTime)) {
+                minTime = lost[i].time1;
+              }
+            }
+            if (minTime === undefined) {
+              logger.log.info(IDLOG, 'recall time stats of queues and agents: not found');
+              callback(null, {});
+              return;
+            }
+            compDbconnMain.dbConn['queue_log'].query(queryRecallCandidates, [minTime], (err2, cdrs) => {
+              try {
+                if (err2) {
+                  throw new Error(err2);
+                }
+                const results = matchRecalls(lost, cdrs);
+                if (results.length > 0) {
+                  logger.log.info(IDLOG, 'get recall time stats of queues and agents has been successful');
+                  // an object for each recall: queue: string, agent: string, recall_time: int
+                  callback(null, results);
+                } else {
+                  logger.log.info(IDLOG, 'recall time stats of queues and agents: not found');
+                  callback(null, {});
+                }
+              } catch (error) {
+                logger.log.error(IDLOG, error.stack);
+                callback(error);
+              }
+            });
+            compDbconnMain.incNumExecQueries();
+          } catch (error) {
+            logger.log.error(IDLOG, error.stack);
+            callback(error);
           }
-        )
-        compDbconnMain.incNumExecQueries()
+        });
+        compDbconnMain.incNumExecQueries();
       } catch (err) {
-        logger.log.error(IDLOG, err.stack)
-        callback(err)
+        logger.log.error(IDLOG, err.stack);
+        callback(err);
       }
     }
   } catch (err) {
-    logger.log.error(IDLOG, err.stack)
+    logger.log.error(IDLOG, err.stack);
   }
 }
 
@@ -1278,32 +1548,32 @@ function getAgentsStatsByList(members, cb, qlist) {
     if (typeof cb !== 'function' || typeof members !== 'object') {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
-    // check if the cache is enabled and result is into the cache
-    if (CACHE_ENABLED &&
-      cache.getAgentsStatsByList &&
-      (new Date().getTime() - cacheTimestamps.getAgentsStatsByList) < CACHE_TIMEOUT) {
-
-      logger.log.info(IDLOG, 'getAgentsStatsByList CACHE HIT for queue agent stats');
-      cb(null, cache.getAgentsStatsByList);
-      return;
-    }
     var agents = Object.keys(members);
-    var functs = {
-      calls_stats: getAgentsStatsCalls(agents),
-      pause_unpause: getAgentsStatsPauseUnpause(agents),
-      login_logout: getAgentsStatsLoginLogout(agents),
-      calls_missed: getAgentsMissedCalls(agents),
-      calls_outgoing: getAgentsOutgoingCalls(agents),
-      pause_durations: getAgentsPauseDurations(agents),
-      logon_durations: getAgentsLogonDurations(agents),
-      recall_time_stats: getRecallTimeStats()
-    };
-    async.parallel(functs, function (err, data) {
+    // the database results are shared by all the requests about the same
+    // agents for CACHE_TIMEOUT ms (one run of the queries at a time); the
+    // result is built for each request from a copy of them, with the
+    // members status and the queues of the requesting user
+    var key = 'agentsstats|' + agents.slice().sort().join(',');
+    sharedQuery(key, CACHE_ENABLED ? CACHE_TIMEOUT : 0, function (done) {
+      logger.log.info(IDLOG, 'getAgentsStatsByList CACHE MISS for queue agent stats');
+      var functs = {
+        calls_stats: getAgentsStatsCalls(agents),
+        pause_unpause: getAgentsStatsPauseUnpause(agents),
+        login_logout: getAgentsStatsLoginLogout(agents),
+        calls_missed: getAgentsMissedCalls(agents),
+        calls_outgoing: getAgentsOutgoingCalls(agents),
+        pause_durations: getAgentsPauseDurations(agents),
+        logon_durations: getAgentsLogonDurations(agents),
+        recall_time_stats: getRecallTimeStats()
+      };
+      async.parallel(functs, done);
+    }, function (err, sharedData) {
       try {
         if (err) {
           logger.log.error(IDLOG, 'getting stats about qmanager agents:', err);
           cb(err);
         } else {
+          var data = cloneData(sharedData);
           var u, q;
           var ret = {};
           // calls stats
@@ -1454,13 +1724,12 @@ function getAgentsStatsByList(members, cb, qlist) {
             }
           }
           // remove not permitted queues from recall stats data
-          for (let i in data.recall_time_stats) {
-            if (!qlist.includes(data.recall_time_stats[i].queue)) {
-              data.recall_time_stats.splice(i, 1)
-            }
+          var recallTimeStats = data.recall_time_stats;
+          if (Array.isArray(recallTimeStats)) {
+            recallTimeStats = recallTimeStats.filter(function (r) { return qlist.includes(r.queue); });
           }
           // art = agent's recall_time
-          const art = agentsRecallTime(data.recall_time_stats)
+          const art = agentsRecallTime(recallTimeStats)
           if (art && Object.keys(art).length > 0) {
             for (u in ret) {
               // set recall_time for agent
@@ -1476,11 +1745,6 @@ function getAgentsStatsByList(members, cb, qlist) {
                 if (art[u] && art[u][q] && art[u][q].avg_recall_time) ret[u][q].avg_recall_time = art[u][q].avg_recall_time
               }
             }
-          }
-          if (CACHE_ENABLED) {
-            cache.getAgentsStatsByList = ret;
-            cacheTimestamps.getAgentsStatsByList = new Date().getTime();
-            logger.log.info(IDLOG, 'getAgentsStatsByList CACHE MISS for queue agent stats');
           }
           cb(null, ret);
         }
