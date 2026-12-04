@@ -142,7 +142,7 @@
     },
     {
       "description": "Satellite runs on Python 3.12 and its voice-agent locks are compiled for it (uv pip compile --python-version=3.12): its images and the workflows that test it stay on 3.12.x until a planned migration",
-      "matchPackageNames": ["python", "docker.io/library/python"],
+      "matchPackageNames": ["actions/python-versions", "docker.io/library/python"],
       "allowedVersions": "/^3\\.12(\\.|-|$)/"
     },
     {
