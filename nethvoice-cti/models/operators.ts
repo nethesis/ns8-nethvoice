@@ -22,6 +22,15 @@ interface DefaultState {
   isFavoritesLoaded: boolean
 }
 
+export interface RealtimeOperatorsBatch {
+  // extension number -> changed extension fields
+  extensions: Record<string, any>
+  // operator username -> conversations list
+  conversations: Record<string, any[]>
+  // operator username -> main presence
+  mainPresence: Record<string, string>
+}
+
 const defaultState: DefaultState = {
   operators: {},
   isOperatorsLoaded: false,
@@ -138,6 +147,36 @@ export const operators = createModel<RootModel>()({
       op.cf = newExtensions
       return state
       // opExtension = newExtensions
+    },
+    // apply a batch of realtime updates (see lib/realtimeBatcher.ts) with a single dispatch
+    applyRealtimeBatch: (state: any, batch: RealtimeOperatorsBatch) => {
+      for (const extenNumber in batch.extensions || {}) {
+        const op = state.extensions[extenNumber]
+        if (!op) {
+          continue
+        }
+        const newExtension = batch.extensions[extenNumber]
+        for (const prop in newExtension) {
+          if (newExtension.hasOwnProperty(prop) && op.hasOwnProperty(prop)) {
+            op[prop] = newExtension[prop]
+          }
+        }
+      }
+
+      for (const operatorName in batch.conversations || {}) {
+        const op = state.operators[operatorName]
+        if (op) {
+          op.conversations = batch.conversations[operatorName]
+        }
+      }
+
+      for (const operatorName in batch.mainPresence || {}) {
+        const op = state.operators[operatorName]
+        if (op) {
+          op.mainPresence = batch.mainPresence[operatorName]
+        }
+      }
+      return state
     },
     //update extensions for user when receiving an exten update from WS
     updateExten: (state: any, operatorName: string, newExtensions: any) => {
