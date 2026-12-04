@@ -377,8 +377,7 @@ const partial = computed(
               v-if="item.id === 'agent'"
               :to="'/agents/' + run.agent_id"
               class="text-primary-700 dark:text-primary-500 hover:underline"
-              >{{ run.agent_name || run.agent_id }}</RouterLink
-            ><StatusBadge
+              >{{ run.agent_name || run.agent_id }}</RouterLink><StatusBadge
               v-else-if="item.id === 'outcome'"
               :status="run.outcome"
             /><template v-else>{{ item.value }}</template>

@@ -586,8 +586,7 @@ function close() {
           kind="tertiary"
           :disabled="task.pending.value"
           @click="close"
-          >{{ t("cancel") }}</NeButton
-        ><NeButton
+          >{{ t("cancel") }}</NeButton><NeButton
           v-if="form.provider === 'openai'"
           kind="secondary"
           :loading="testing"
