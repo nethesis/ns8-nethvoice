@@ -81,18 +81,18 @@ test.describe('integrations: video sources', () => {
       expect.arrayContaining([
         {
           url: MAIN_ENTRANCE_URL,
-          user: 'rtsp-viewer',
-          secret: '',
+          username: 'rtsp-viewer',
+          password: '',
           tls_skip_verify: false,
-          descr: 'Main entrance',
+          name: 'Main entrance',
           door_phone: '0C-38-3E-32-6B-84',
         },
         {
           url: WAREHOUSE_URL,
-          user: 'admin',
-          secret: '',
+          username: 'admin',
+          password: '',
           tls_skip_verify: false,
-          descr: 'Warehouse',
+          name: 'Warehouse',
         },
       ]),
     )
@@ -420,8 +420,8 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Step 1/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.1.52:554/stream1',
-      user: 'admin',
-      secret: 'Secret-1',
+      username: 'admin',
+      password: 'Secret-1',
       tls_skip_verify: false,
     })
 
@@ -505,11 +505,11 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByRole('heading')).toHaveCount(0)
     await expect(page.getByText('Video source Front door has been created.')).toBeVisible()
     expect(mockApi.callsTo('POST', STREAMING_PATH)[0]?.body).toEqual({
-      descr: 'Front door',
+      name: 'Front door',
       url,
-      user: '',
-      secret: '',
-      exten: '303',
+      username: '',
+      password: '',
+      extension: '303',
       tls_skip_verify: false,
       profiles: [1],
       gates: [
@@ -592,8 +592,8 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.5.218:554/h264/stream.live0',
-      user: 'rtsp-viewer',
-      secret: '',
+      username: 'rtsp-viewer',
+      password: '',
       tls_skip_verify: false,
       door_phone: '0C-38-3E-32-7C-01',
     })
@@ -625,11 +625,11 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByRole('heading')).toHaveCount(0)
     await expect(page.getByText('Video source Courtyard has been created.')).toBeVisible()
     expect(mockApi.callsTo('POST', STREAMING_PATH)[0]?.body).toEqual({
-      descr: 'Courtyard',
+      name: 'Courtyard',
       url: 'rtsp://192.168.5.218:554/h264/stream.live0',
-      user: 'rtsp-viewer',
-      secret: '',
-      exten: '305',
+      username: 'rtsp-viewer',
+      password: '',
+      extension: '305',
       tls_skip_verify: false,
       profiles: [7],
       door_phone: '0C-38-3E-32-7C-01',
@@ -694,11 +694,11 @@ test.describe('integrations: video sources', () => {
     const put = mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)[0]
     expect(put?.path).toBe(`${STREAMING_PATH}/Main%20entrance`)
     expect(put?.body).toEqual({
-      descr: 'Main door',
+      name: 'Main door',
       url: MAIN_ENTRANCE_URL,
-      user: 'rtsp-viewer',
-      secret: '',
-      exten: '300',
+      username: 'rtsp-viewer',
+      password: '',
+      extension: '300',
       tls_skip_verify: false,
       profiles: [1],
       door_phone: '0C-38-3E-32-6B-84',
@@ -776,10 +776,10 @@ test.describe('integrations: video sources', () => {
     expect(mockApi.callsTo('PUT', `${STREAMING_PATH}/:name`)).toHaveLength(0)
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.1.52:554/stream2',
-      user: 'admin',
-      secret: '',
+      username: 'admin',
+      password: '',
       tls_skip_verify: false,
-      descr: 'Warehouse',
+      name: 'Warehouse',
     })
 
     backend.check('rtsp://192.168.1.52:554/stream2', { success: true })
@@ -1100,15 +1100,15 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.9.218:554/h264/stream.live0',
-      user: 'rtsp-viewer',
-      secret: 'Typed-1',
+      username: 'rtsp-viewer',
+      password: 'Typed-1',
       tls_skip_verify: false,
     })
 
     await drawer.getByRole('button', { name: 'Create' }).click()
     await expect(page.getByText('Video source Courtyard has been created.')).toBeVisible()
     const body = mockApi.callsTo('POST', STREAMING_PATH)[0]?.body as Record<string, unknown>
-    expect(body).toMatchObject({ user: 'rtsp-viewer', secret: 'Typed-1' })
+    expect(body).toMatchObject({ username: 'rtsp-viewer', password: 'Typed-1' })
     expect(body).not.toHaveProperty('door_phone')
   })
 
@@ -1146,8 +1146,8 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Unknown door phone address')).toHaveCount(0)
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: forwarded,
-      user: 'rtsp-viewer',
-      secret: '',
+      username: 'rtsp-viewer',
+      password: '',
       tls_skip_verify: false,
       door_phone: '0C-38-3E-32-7C-01',
       door_phone_confirm_address: true,
@@ -1159,8 +1159,8 @@ test.describe('integrations: video sources', () => {
     await expect(page.getByText('Video source Courtyard has been created.')).toBeVisible()
     expect(mockApi.callsTo('POST', STREAMING_PATH)[0]?.body).toMatchObject({
       url: forwarded,
-      user: 'rtsp-viewer',
-      secret: '',
+      username: 'rtsp-viewer',
+      password: '',
       door_phone: '0C-38-3E-32-7C-01',
       door_phone_confirm_address: true,
     })
@@ -1201,7 +1201,7 @@ test.describe('integrations: video sources', () => {
       string,
       unknown
     >
-    expect(body).toMatchObject({ url: forwarded, user: 'rtsp-viewer', secret: 'Typed-1' })
+    expect(body).toMatchObject({ url: forwarded, username: 'rtsp-viewer', password: 'Typed-1' })
     expect(body).not.toHaveProperty('door_phone')
     expect(body).not.toHaveProperty('door_phone_confirm_address')
   })
@@ -1239,7 +1239,7 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toMatchObject({
       url: 'rtsp://203.0.113.7:554/h264/stream.live0',
-      secret: '',
+      password: '',
       door_phone: '0C-38-3E-32-7C-01',
     })
   })

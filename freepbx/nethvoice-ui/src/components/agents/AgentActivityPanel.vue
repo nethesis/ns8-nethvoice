@@ -56,8 +56,15 @@ import {
   formatPercent,
   phoneNumber,
   runErrorReason,
+  runPage,
 } from '@/lib/agents/monitoring'
-import type { MonitoringHealth, MonitoringSummary, Performance, Run } from '@/lib/agents/types'
+import type {
+  MonitoringHealth,
+  MonitoringSummary,
+  Performance,
+  Run,
+  RunList,
+} from '@/lib/agents/types'
 import { useLoadError } from '@/composables/agents/useLoadError'
 import { usePolling } from '@/composables/usePolling'
 import {
@@ -67,8 +74,6 @@ import {
   useAgentsCatalog,
 } from '@/queries/agents/agents'
 import { useLoginStore } from '@/stores/login'
-
-type RunPage = { items: Run[]; has_more: boolean; total?: number; page_size?: number }
 
 const REFRESH_INTERVAL = 30_000
 const SEARCH_DELAY = 300
@@ -214,7 +219,7 @@ const pageFiltersChanged = computed(
 const runFilters = computed(() => ({
   ...commonFilters.value,
   page: page.value,
-  ...(pageSize.value !== DEFAULT_RUNS_PAGE_SIZE ? { page_size: String(pageSize.value) } : {}),
+  ...(pageSize.value !== DEFAULT_RUNS_PAGE_SIZE ? { page_size: pageSize.value } : {}),
   ...(debouncedSearch.value ? { query: debouncedSearch.value } : {}),
   ...(outcomeFilter.value.length ? { outcome: ids(outcomeFilter.value) } : {}),
 }))
@@ -304,16 +309,11 @@ const {
   key: () => [...AGENT_RUNS_KEY, runFilters.value],
   enabled: () => loginStore.isAuthenticated && validRange.value,
   query: async ({ signal }) =>
-    (runFilters.value.query
-      ? await request<{ runs: RunPage }>(
-          'POST',
-          '/runs/search',
-          runFilters.value,
-          undefined,
-          signal,
-        )
-      : await request<{ runs: RunPage }>('GET', '/runs', undefined, runFilters.value, signal)
-    ).runs,
+    runPage(
+      runFilters.value.query
+        ? await request<RunList>('POST', '/runs/search', runFilters.value, undefined, signal)
+        : await request<RunList>('GET', '/runs', undefined, runFilters.value, signal),
+    ),
 })
 
 const summary = computed(() => summaryState.value.data)

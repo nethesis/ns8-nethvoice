@@ -82,8 +82,8 @@ const SERVER_FIELDS: Record<string, keyof DbConnectionForm> = {
   host: 'host',
   port: 'port',
   type: 'type',
-  user: 'user',
-  pass: 'password',
+  username: 'user',
+  password: 'password',
   name: 'name',
 }
 

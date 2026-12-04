@@ -260,7 +260,7 @@
       "reason": "Reads the first rows of a source, also with the stored password; addresses are guarded for limited administrators.",
       "domain_only": true
     },
-    "GET /v2/phonebook-sources/sync-status": {
+    "GET /v2/phonebook-sources/sync/status": {
       "intent": "integrations",
       "callers": [
         "ui:integrations"

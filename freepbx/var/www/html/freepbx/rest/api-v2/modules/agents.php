@@ -17,6 +17,10 @@ const NETHVOICE_V2_AGENTS_STATUSES = [403, 404, 409, 413, 422, 503];
 const NETHVOICE_V2_AGENTS_SECRETS = ['api_key', 'webhook_secret', 'sip_password'];
 const NETHVOICE_V2_AGENTS_REVISION = '/^(0|[1-9][0-9]{0,9})$/D';
 const NETHVOICE_V2_AGENTS_PAGE = '/^[1-9][0-9]{0,4}$/D';
+const NETHVOICE_V2_AGENTS_RUNS_PAGE_SIZES = ['10', '25', '50', '100'];
+const NETHVOICE_V2_AGENTS_DESTINATIONS_PAGE_SIZE = 20;
+const NETHVOICE_V2_AGENTS_DESTINATIONS_MAX_PAGE_SIZE = 100;
+const NETHVOICE_V2_AGENTS_DESTINATIONS_MAX_OFFSET = 100000;
 
 function nethvoiceV2AgentsEnabled(): bool
 {
@@ -62,13 +66,13 @@ function nethvoiceV2AgentsBody(Request $request, array $rules): array
 {
     $raw = (string) $request->getBody();
     if (strlen($raw) > NETHVOICE_V2_AGENTS_MAX_BODY) {
-        nethvoiceV2Fail(413, 'request too large', 'request_too_large');
+        nethvoiceV2Fail(413, 'payload too large', 'payload_too_large');
     }
     $body = [];
     if (trim($raw) !== '') {
         $type = strtolower(trim(explode(';', $request->getHeaderLine('Content-Type'))[0]));
         if ($type !== 'application/json') {
-            nethvoiceV2Fail(400, 'the body must be a JSON object');
+            nethvoiceV2Fail(400, 'invalid request body');
         }
         $body = nethvoiceV2Body($request);
     }
@@ -236,9 +240,59 @@ function nethvoiceV2AgentsCatalog(Request $request, Response $response, array $a
     return nethvoiceV2AgentsHandle($request, $response, ['query' => []], fn($service) => [200, 'voice agents catalog', ['catalog' => $service->catalog()]]);
 }
 
+function nethvoiceV2AgentsPagination(int $page, int $pageSize, int $total): array
+{
+    $pages = intdiv($total + $pageSize - 1, $pageSize);
+
+    return [
+        'page' => $page,
+        'page_size' => $pageSize,
+        'total_count' => $total,
+        'total_pages' => $pages,
+        'has_next' => $page < $pages,
+        'has_prev' => $page > 1,
+    ];
+}
+
+function nethvoiceV2AgentsPageNumber(array $query, string $key, int $default, int $max): int
+{
+    if (!array_key_exists($key, $query)) {
+        return $default;
+    }
+    $value = (string) $query[$key];
+    if (preg_match(NETHVOICE_V2_AGENTS_PAGE, $value) !== 1 || (int) $value > $max) {
+        nethvoiceV2Invalid([nethvoiceV2FieldError($key, $key === 'page' ? 'invalid_page' : 'invalid_page_size', $value)]);
+    }
+
+    return (int) $value;
+}
+
+function nethvoiceV2AgentsRunPage(array $result): array
+{
+    $page = (int) ($result['page'] ?? 1);
+    $pageSize = max(1, (int) ($result['page_size'] ?? 1));
+    $items = array_values($result['items'] ?? []);
+
+    return ['runs' => $items, 'pagination' => nethvoiceV2AgentsPagination($page, $pageSize, (int) ($result['total'] ?? 0))];
+}
+
 function nethvoiceV2AgentsDestinations(Request $request, Response $response, array $args): Response
 {
-    return nethvoiceV2AgentsHandle($request, $response, [], fn($service, $input, $query) => [200, 'voice agents destinations', ['destinations' => $service->destinations($query)]]);
+    $rules = ['query' => ['query', 'type', 'agent_id', 'page', 'page_size']];
+
+    return nethvoiceV2AgentsHandle($request, $response, $rules, function ($service, $input, $query) {
+        $pageSize = nethvoiceV2AgentsPageNumber($query, 'page_size', NETHVOICE_V2_AGENTS_DESTINATIONS_PAGE_SIZE, NETHVOICE_V2_AGENTS_DESTINATIONS_MAX_PAGE_SIZE);
+        $page = nethvoiceV2AgentsPageNumber($query, 'page', 1, intdiv(NETHVOICE_V2_AGENTS_DESTINATIONS_MAX_OFFSET, $pageSize) + 1);
+        $filters = array_diff_key($query, ['page' => true, 'page_size' => true]);
+        $result = $service->destinations($filters + ['offset' => (string) (($page - 1) * $pageSize), 'limit' => (string) $pageSize]);
+
+        return [200, 'voice agents destinations', [
+            'destinations' => array_values($result['items'] ?? []),
+            'modules' => (object) ($result['modules'] ?? []),
+            'unavailable_ids' => array_values($result['unavailable_ids'] ?? []),
+            'pagination' => nethvoiceV2AgentsPagination($page, $pageSize, (int) ($result['total'] ?? 0)),
+        ]];
+    });
 }
 
 function nethvoiceV2AgentsProfiles(Request $request, Response $response, array $args): Response
@@ -382,24 +436,39 @@ function nethvoiceV2AgentsSync(Request $request, Response $response, array $args
     });
 }
 
+function nethvoiceV2AgentsRunFilters(array $filters): int
+{
+    $page = $filters['page'] ?? '1';
+    if ((!is_string($page) && !is_int($page)) || preg_match(NETHVOICE_V2_AGENTS_PAGE, (string) $page) !== 1) {
+        nethvoiceV2Invalid([nethvoiceV2FieldError('page', 'invalid_page', is_scalar($page) ? $page : null)]);
+    }
+    $pageSize = $filters['page_size'] ?? null;
+    if ($pageSize !== null && ((!is_string($pageSize) && !is_int($pageSize)) || !in_array((string) $pageSize, NETHVOICE_V2_AGENTS_RUNS_PAGE_SIZES, true))) {
+        nethvoiceV2Invalid([nethvoiceV2FieldError('page_size', 'invalid_page_size', is_scalar($pageSize) ? $pageSize : null)]);
+    }
+    if (isset($filters['agent_id']) && !is_string($filters['agent_id'])) {
+        nethvoiceV2Invalid([nethvoiceV2FieldError('agent_id', 'invalid_identifier')]);
+    }
+
+    return (int) $page;
+}
+
 function nethvoiceV2AgentsRuns(Request $request, Response $response, array $args): Response
 {
     return nethvoiceV2AgentsHandle($request, $response, [], function ($service, $input, $query) {
-        $page = $query['page'] ?? '1';
-        if (!is_scalar($page) || preg_match(NETHVOICE_V2_AGENTS_PAGE, (string) $page) !== 1) {
-            nethvoiceV2Invalid([nethvoiceV2FieldError('page', 'invalid_page', is_scalar($page) ? $page : null)]);
-        }
-        if (isset($query['agent_id']) && !is_string($query['agent_id'])) {
-            nethvoiceV2Invalid([nethvoiceV2FieldError('agent_id', 'invalid_identifier')]);
-        }
+        $page = nethvoiceV2AgentsRunFilters($query);
 
-        return [200, 'voice agents runs', ['runs' => $service->runs($query['agent_id'] ?? null, (int) $page, $query)]];
+        return [200, 'voice agents runs', nethvoiceV2AgentsRunPage($service->runs($query['agent_id'] ?? null, $page, $query))];
     });
 }
 
 function nethvoiceV2AgentsSearchRuns(Request $request, Response $response, array $args): Response
 {
-    return nethvoiceV2AgentsHandle($request, $response, ['query' => [], 'body' => []], fn($service, $input) => [200, 'voice agents runs', ['runs' => $service->searchRuns($input)]]);
+    return nethvoiceV2AgentsHandle($request, $response, ['query' => [], 'body' => []], function ($service, $input) {
+        nethvoiceV2AgentsRunFilters($input);
+
+        return [200, 'voice agents runs', nethvoiceV2AgentsRunPage($service->searchRuns($input))];
+    });
 }
 
 function nethvoiceV2AgentsRun(Request $request, Response $response, array $args): Response
@@ -409,7 +478,15 @@ function nethvoiceV2AgentsRun(Request $request, Response $response, array $args)
 
 function nethvoiceV2AgentsRunTrace(Request $request, Response $response, array $args): Response
 {
-    return nethvoiceV2AgentsHandle($request, $response, [], fn($service, $input, $query) => [200, 'voice agents run trace', ['trace' => $service->trace($args['id'], $query)]]);
+    return nethvoiceV2AgentsHandle($request, $response, [], function ($service, $input, $query) use ($args) {
+        $trace = $service->trace($args['id'], $query);
+        $cursor = is_string($trace['next_cursor'] ?? null) && $trace['next_cursor'] !== '' ? $trace['next_cursor'] : null;
+
+        return [200, 'voice agents run trace', [
+            'trace' => array_values($trace['items'] ?? []),
+            'pagination' => ['has_next' => $cursor !== null, 'next_cursor' => $cursor],
+        ]];
+    });
 }
 
 function nethvoiceV2AgentsMonitoringSummary(Request $request, Response $response, array $args): Response

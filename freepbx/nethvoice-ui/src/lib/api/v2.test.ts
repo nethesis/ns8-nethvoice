@@ -116,6 +116,20 @@ describe('api v2 client', () => {
     expect(onAuthenticationFailure).toHaveBeenCalledTimes(2)
   })
 
+  it('should end the session on a 401 for missing or wrong credentials without a permission notice', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(envelope(401, 'credentials required', { type: 'unauthorized' }), 401),
+    )
+    await apiV2.GET('/users/mobiles').catch(() => undefined)
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(envelope(401, 'invalid credentials', { type: 'unauthorized' }), 401),
+    )
+    await apiV2.GET('/users/mobiles').catch(() => undefined)
+
+    expect(onAuthenticationFailure).toHaveBeenCalledTimes(2)
+    expect(onPermissionDenied).not.toHaveBeenCalled()
+  })
+
   it('should report a local account of the previous interface on every v2 path', async () => {
     const onUnsupportedAccount = vi.fn()
     configureApiClient({

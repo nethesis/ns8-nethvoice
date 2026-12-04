@@ -1,9 +1,26 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { TraceEvent } from '@/lib/agents/types'
+import type { Run, RunList, TraceEvent, TraceList } from '@/lib/agents/types'
 
 const dateLocale = (locale: string): string => (locale === 'en' ? 'en-GB' : locale)
+
+export type RunPage = { items: Run[]; has_more: boolean; total: number; page_size: number }
+
+export type TracePage = { items: TraceEvent[]; next_cursor: string | null }
+
+export function runPage({ runs, pagination }: RunList): RunPage {
+  return {
+    items: runs,
+    has_more: pagination.has_next,
+    total: pagination.total_count,
+    page_size: pagination.page_size,
+  }
+}
+
+export function tracePage({ trace, pagination }: TraceList): TracePage {
+  return { items: trace, next_cursor: pagination.has_next ? pagination.next_cursor : null }
+}
 
 export function formatNumber(value: number, locale = 'en', maximumFractionDigits = 0): string {
   return new Intl.NumberFormat(dateLocale(locale), { maximumFractionDigits }).format(value)

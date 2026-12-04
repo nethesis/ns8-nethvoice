@@ -40,8 +40,8 @@
     {
       "name": "an API key of a superadmin cannot open a FreePBX session through v2",
       "as": "bosswritekey",
-      "method": "PUT",
-      "path": "/v2/freepbx-session",
+      "method": "POST",
+      "path": "/v2/freepbx-sessions",
       "expect": 403
     }
   ]

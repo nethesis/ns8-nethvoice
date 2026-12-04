@@ -175,7 +175,7 @@ export interface paths {
     }
     /**
      * Transfer destinations of the voice agents
-     * @description Extensions and queues, filtered and paginated. Codes: `invalid_page`, `invalid_destination`, `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description Extensions and queues, filtered and paginated like the lists of My Nethesis: `page` and `page_size` in the query, `data.pagination` in the answer. Codes: `invalid_page` (field `page`), `invalid_page_size` (field `page_size`), `invalid_destination`, `invalid_identifier`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     get: operations['getAgentsDestinations']
     put?: never
@@ -241,7 +241,7 @@ export interface paths {
     put?: never
     /**
      * Create a voice agent
-     * @description The draft is validated by the agents service; field codes such as `invalid_field`, `invalid_configuration`, `model_required` name the field in `data.errors[].key` (`name`, `draft.conversation.voice`). Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description The draft is validated by the agents service; field codes such as `invalid_field`, `invalid_configuration`, `model_required` name the field in `data.errors[].key` (`name`, `draft.conversation.voice`). Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     post: operations['createAgentsProfile']
     delete?: never
@@ -264,13 +264,13 @@ export interface paths {
     get: operations['getAgentsProfile']
     /**
      * Save the draft of a voice agent
-     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
      */
     put: operations['updateAgentsProfile']
     post?: never
     /**
      * Delete a voice agent
-     * @description Built-in agents answer 409 `builtin_protected`, agents used by routes or by other agents 409 `agent_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     * @description Built-in agents answer 409 `builtin_protected`, agents used by routes or by other agents 409 `agent_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
      */
     delete: operations['deleteAgentsProfile']
     options?: never
@@ -289,7 +289,7 @@ export interface paths {
     put?: never
     /**
      * Publish the draft of a voice agent
-     * @description Codes: `provider_required`, `model_required`, `conversation_required`, `external_agent_not_publishable`, `trunk_not_ready`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     * @description Codes: `provider_required`, `model_required`, `conversation_required`, `external_agent_not_publishable`, `trunk_not_ready`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
      */
     post: operations['publishAgentsProfile']
     delete?: never
@@ -307,7 +307,7 @@ export interface paths {
     }
     /**
      * Calls handled by the voice agents
-     * @description Codes: `invalid_page` (field `page`), `invalid_monitoring_filter`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description Paginated like the lists of My Nethesis: `page` and `page_size` in the query, `data.pagination` in the answer. Codes: `invalid_page` (field `page`), `invalid_page_size` (field `page_size`), `invalid_monitoring_filter`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     get: operations['listAgentsRuns']
     put?: never
@@ -347,7 +347,7 @@ export interface paths {
     }
     /**
      * Trace of a call handled by a voice agent
-     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description Events of the call, 100 per page in order of time. The trace grows while the call runs, so it is paginated with a cursor instead of page numbers: `data.pagination.next_cursor` is the `cursor` of the next page, `null` with `has_next` false on the last one. A cursor that cannot be read answers 400 `invalid_monitoring_filter`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     get: operations['getAgentsRunTrace']
     put?: never
@@ -369,7 +369,7 @@ export interface paths {
     put?: never
     /**
      * Search the calls handled by the voice agents
-     * @description A read for the permissions: a POST so that the phone numbers searched stay out of URLs and request logs. The body has the filters of `GET /agents/runs` as strings. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description A read for the permissions: a POST so that the phone numbers searched stay out of URLs and request logs, the one search of v2 that is not a GET with query parameters. The body has the filters of `GET /agents/runs`, and `query` also matches the caller and called numbers. Paginated like `GET /agents/runs`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     post: operations['searchAgentsRuns']
     delete?: never
@@ -389,7 +389,7 @@ export interface paths {
     put?: never
     /**
      * Apply the pending voice agents changes to the PBX again
-     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     post: operations['syncAgents']
     delete?: never
@@ -413,7 +413,7 @@ export interface paths {
     put?: never
     /**
      * Create a provider trunk
-     * @description Secrets are stored encrypted and never returned. Codes: `invalid_provider`, `credentials_required`, `invalid_secret`, `invalid_provider_configuration`, `provider_credentials_rejected`, `sip_lab_required`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description Secrets are stored encrypted and never returned. Codes: `invalid_provider`, `credentials_required`, `invalid_secret`, `invalid_provider_configuration`, `provider_credentials_rejected`, `sip_lab_required`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     post: operations['createAgentsTrunk']
     delete?: never
@@ -432,13 +432,13 @@ export interface paths {
     get?: never
     /**
      * Change a provider trunk
-     * @description An omitted or empty secret keeps the stored one. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     * @description An omitted or empty secret keeps the stored one. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
      */
     put: operations['updateAgentsTrunk']
     post?: never
     /**
      * Delete a provider trunk
-     * @description Trunks used by an agent answer 409 `trunk_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     * @description Trunks used by an agent answer 409 `trunk_in_use`. No body. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
      */
     delete: operations['deleteAgentsTrunk']
     options?: never
@@ -477,7 +477,7 @@ export interface paths {
     put?: never
     /**
      * Create or reuse the OpenAI webhook of a trunk
-     * @description Uses the stored key; the signing secret is stored encrypted. Codes: `webhook_unsupported`, `webhook_secret_recovery_required`, `webhook_creation_uncertain`, `webhook_endpoint_conflict`, `sip_lab_required`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
+     * @description Uses the stored key; the signing secret is stored encrypted. Codes: `webhook_unsupported`, `webhook_secret_recovery_required`, `webhook_creation_uncertain`, `webhook_endpoint_conflict`, `sip_lab_required`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`. A stale `expected_revision` answers 409 `revision_conflict` with the current revision in `data.details.revision` when the resource still exists.
      */
     post: operations['configureAgentsTrunkWebhook']
     delete?: never
@@ -497,7 +497,7 @@ export interface paths {
     put?: never
     /**
      * Test provider credentials and list the models
-     * @description A write: it can send a new API key to the provider, so a read-only section is refused. The key travels only in the body and is never returned. Rejected credentials answer 400 with the code (`provider_credentials_rejected`, `provider_permission_denied`, `provider_project_unverified`, `provider_credentials_unavailable`) as a field error of `api_key` or `openai_project_id` when the request tests an OpenAI project, with `data.details.webhook_check`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `request_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
+     * @description A write: it can send a new API key to the provider, so a read-only section is refused. The key travels only in the body and is never returned. Rejected credentials answer 400 with the code (`provider_credentials_rejected`, `provider_permission_denied`, `provider_project_unverified`, `provider_credentials_unavailable`) as a field error of `api_key` or `openai_project_id` when the request tests an OpenAI project, with `data.details.webhook_check`. Session only: API keys are refused. Answers 404 `not_found` to every request while the Agents preview is off. Browser requests must come from the same origin (403 `forbidden_origin`). Needs the `X-Agents-CSRF` token of `GET /agents/access` (403 `csrf_invalid` when missing or stale: read the token again and retry) and a JSON object body of at most 64 KiB (413 `payload_too_large`). Errors of the agents service keep their code in `data.type` (for instance `agent_not_found`, `invalid_identifier`, `configuration_busy`, `native_sync_failed`); a code that names a field becomes a validation error with the field in `data.errors[].key` and the code in `data.errors[].message`. Unexpected failures answer 503 `request_unavailable`.
      */
     post: operations['listAgentsTrunkModels']
     delete?: never
@@ -554,7 +554,7 @@ export interface paths {
     post?: never
     /**
      * Delete a custom template (superadmin)
-     * @description 409 `template_in_use` when cards use it, 403 `built_in_template` for built-in templates.
+     * @description 409 `template_in_use` when cards use it, 409 `built_in_template` for built-in templates.
      */
     delete: operations['deleteCardTemplate']
     options?: never
@@ -730,7 +730,7 @@ export interface paths {
     put?: never
     /**
      * Create a database connection
-     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. 409 when a connection with the same server, port, user and database exists.
+     * @description Limited administrators get 403 (`errors` host or dbconn_id: forbidden) for the database of the PBX. A connection with the same server, port, user and database answers 400 `name`: `already_exists`.
      */
     post: operations['createDbConnection']
     delete?: never
@@ -834,7 +834,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/freepbx-session': {
+  '/freepbx-sessions': {
     parameters: {
       query?: never
       header?: never
@@ -842,12 +842,12 @@ export interface paths {
       cookie?: never
     }
     get?: never
+    put?: never
     /**
      * Open a FreePBX GUI session for the advanced pages
-     * @description Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI.
+     * @description Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI. Creates the session like `POST /admin-phone/sessions` creates the one of the administrator phone.
      */
-    put: operations['openFreepbxSession']
-    post?: never
+    post: operations['openFreepbxSession']
     delete?: never
     options?: never
     head?: never
@@ -940,7 +940,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Groups of users */
+    /**
+     * Groups of users
+     * @description Groups of the user domain are imported at every synchronization of the users, except the access groups of the NethVoice instances, domain admins and the built-in groups of the domain. A group seen for the first time is created with its members that are NethVoice users, or linked to the group with the same name. Later only the members added to the domain group are added: renamed groups, removed members and deleted groups are kept as they are.
+     */
     get: operations['listGroups']
     put?: never
     /** Create a group */
@@ -1017,7 +1020,7 @@ export interface paths {
     post?: never
     /**
      * Delete the inbound route of a number and caller id
-     * @description The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404).
+     * @description Inbound routes have no id of their own: FreePBX identifies a route by its number and caller id, so the route is named by the `did` and `cid` query parameters instead of a path id (both may be empty: the route for any number or any caller). The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404).
      */
     delete: operations['deleteInboundRoute']
     options?: never
@@ -1289,7 +1292,7 @@ export interface paths {
     get: operations['getOwnAvatar']
     /**
      * Replace the profile picture of the signed-in administrator
-     * @description Validation code `image_invalid`; `image_too_large` answers 413. Refused to API keys.
+     * @description Validation code `image_invalid`; a picture over the size limit answers 413 `payload_too_large` with the field error `image`: `image_too_large`. Refused to API keys.
      */
     put: operations['saveOwnAvatar']
     post?: never
@@ -1423,7 +1426,7 @@ export interface paths {
     put?: never
     /**
      * Create the default outbound routes of a country
-     * @description Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. Field codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format`, `not_found`.
+     * @description Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`.
      */
     post: operations['createDefaultOutboundRoutes']
     delete?: never
@@ -1461,7 +1464,7 @@ export interface paths {
     put?: never
     /**
      * Create the parameterized URL of a profile
-     * @description 409 when the profile already has one or the name is in use.
+     * @description 400 `profile_id` or `name`: `already_exists` when the profile already has one or the name is in use.
      */
     post: operations['createParameterizedUrl']
     delete?: never
@@ -1517,7 +1520,7 @@ export interface paths {
     put?: never
     /**
      * Import an uploaded CSV once into the CTI phonebook of a user
-     * @description The uploaded file is deleted after a successful import. 400 mapping: name_required when no column is mapped to name, firstname or lastname. A refused file answers 400 `import_failed` with the problems in `data.details.error_messages`, a failure of the middleware 502.
+     * @description The uploaded file is deleted after a successful import. 400 mapping.name: required when no column is mapped to name, firstname or lastname. A refused file answers 400 `import_failed` with the problems in `data.details.error_messages`, a failure of the middleware 502.
      */
     post: operations['importPhonebook']
     delete?: never
@@ -1588,7 +1591,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/phonebook-sources/sync-status': {
+  '/phonebook-sources/sync/status': {
     parameters: {
       query?: never
       header?: never
@@ -1979,14 +1982,14 @@ export interface paths {
     post?: never
     /**
      * Delete a trunk
-     * @description `data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway` (403).
+     * @description `data.type`: `trunk_not_found` (404); `managed_by_agents`, `managed_by_gateway` (409).
      */
     delete: operations['deleteTrunk']
     options?: never
     head?: never
     /**
      * Change the username, secret, number or codecs of a PJSIP trunk
-     * @description An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404), `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (403).
+     * @description An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404); `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (409).
      */
     patch: operations['updateTrunk']
     trace?: never
@@ -2104,7 +2107,7 @@ export interface paths {
     get?: never
     /**
      * Assign or change the main extension of a user
-     * @description 403 with data.type users_limit when the community user limit is reached, not_instance_user when the account is not a user of this NethVoice; 400 with the key extension when the number is in use.
+     * @description `data.type`: `users_limit` (409) when the community user limit is reached, `not_instance_user` (403) when the account is not a user of this NethVoice and the caller is not the superadmin, `user_not_found` (404). A number in use is a validation error on `extension` (`in_use`).
      */
     put: operations['setUserMainExtension']
     post?: never
@@ -2175,7 +2178,10 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Start an import of users from a CSV file */
+    /**
+     * Start an import of users from a CSV file
+     * @description A file over the size limit answers 413 `payload_too_large`.
+     */
     post: operations['importUsers']
     delete?: never
     options?: never
@@ -2226,7 +2232,10 @@ export interface paths {
     }
     get?: never
     put?: never
-    /** Start the synchronization of the users from the user domain */
+    /**
+     * Start the synchronization of the users from the user domain
+     * @description At the end of the synchronization the groups of the user domain are imported as groups of users, as described in GET /groups.
+     */
     post: operations['syncUsers']
     delete?: never
     options?: never
@@ -2321,7 +2330,7 @@ export interface paths {
     put?: never
     /**
      * Generate the RTSP credentials of a door phone when missing and return the source prefill
-     * @description The password is never returned: create the source with `door_phone` and an empty `secret`.
+     * @description The password is never returned: create the source with `door_phone` and an empty `password`.
      */
     post: operations['prepareDoorPhoneCredentials']
     delete?: never
@@ -2391,7 +2400,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Read every call flow object of the visual plan */
+    /**
+     * Read every call flow object of the visual plan
+     * @description Singleton: the visual plan is one document, so the path has no id. Every list and field is in snake_case, object types and the names in `unavailable` included; the keys of `layouts` are inbound route ids (`number/caller id`) and node ids of the editor and are returned unchanged.
+     */
     get: operations['getVisualPlan']
     put?: never
     post?: never
@@ -2412,7 +2424,7 @@ export interface paths {
     put?: never
     /**
      * Create and change call flow objects, then reload the dialplan
-     * @description Superadmin only. Everything is validated before any change; each entry of `data.errors` also has `ref` and `object_type`, and `key` is the field of the object (codes: `required`, `invalid`, `not_found`, `in_use` and the other codes of the visual plan).
+     * @description Superadmin only. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
      */
     post: operations['saveVisualPlan']
     delete?: never
@@ -2463,10 +2475,10 @@ export type webhooks = Record<string, never>
 export interface components {
   schemas: {
     ErrorData: {
-      /** @description Machine reason: validation_error, bad_request, unauthorized, forbidden, not_found, conflict, locked, internal_error, bad_gateway, service_unavailable or a code of the route. */
+      /** @description Machine reason: validation_error, bad_request, unauthorized, session_expired, forbidden, not_found, conflict, payload_too_large, locked, too_many_requests, internal_error, bad_gateway, service_unavailable or a code of the route. */
       type: string
       errors?: components['schemas']['ValidationError'][]
-      /** @description Additional machine-readable details. */
+      /** @description Additional details: `message` holds the sentence of the PBX that explains a validation error, other keys are documented by the route. */
       details?: unknown
     }
     ErrorEnvelope: {
@@ -2655,25 +2667,20 @@ export interface components {
     } & {
       [key: string]: unknown
     }
-    V2AgentsDestinationPage: {
-      items: ({
-        id?: string
-        /** @enum {string} */
-        type?: 'extension' | 'queue'
-        name?: string
-        description?: string
-        available?: boolean
-        permitted?: boolean
-        recent_callback_eligible?: boolean
-      } & {
-        [key: string]: unknown
-      })[]
-      next_offset: number | null
-      total: number
-      modules: {
-        [key: string]: boolean
-      }
-      unavailable_ids: string[]
+    /** @description Page of a list that grows while it is read; `next_cursor` is the `cursor` of the next page. */
+    V2AgentsCursorPagination: {
+      has_next: boolean
+      next_cursor: string | null
+    }
+    V2AgentsDestination: {
+      id: string
+      /** @enum {string} */
+      type: 'extension' | 'queue'
+      name: string
+      description?: string
+      available: boolean
+      permitted?: boolean
+      recent_callback_eligible?: boolean
     } & {
       [key: string]: unknown
     }
@@ -2721,6 +2728,15 @@ export interface components {
       resolution?: 'day' | 'month'
     } & {
       [key: string]: unknown
+    }
+    /** @description Page of a list, as in My Nethesis. */
+    V2AgentsPagination: {
+      page: number
+      page_size: number
+      total_count: number
+      total_pages: number
+      has_next: boolean
+      has_prev: boolean
     }
     /** @description Voice agent with its draft and published version; no secrets. */
     V2AgentsProfile: {
@@ -2781,14 +2797,27 @@ export interface components {
     } & {
       [key: string]: unknown
     }
-    V2AgentsRunPage: {
-      items: {
-        [key: string]: unknown
-      }[]
-      page: number
-      page_size: number
-      has_more: boolean
-      total: number
+    V2AgentsRunSearch: {
+      /** @description Text searched in run id, agent id and name, caller and called number; at most 100 characters. */
+      query?: string
+      from?: string
+      to?: string
+      agent_id?: string
+      provider?: string
+      adapter?: string
+      outcome?: string
+      error_code?: string
+      tool_id?: string
+      phase?: string
+      page?: number
+      /** @enum {integer} */
+      page_size?: 10 | 25 | 50 | 100
+    }
+    V2AgentsRunSummary: {
+      run_id?: string
+      agent_id?: string | null
+      started_at?: string
+      outcome?: string
     } & {
       [key: string]: unknown
     }
@@ -2797,11 +2826,10 @@ export interface components {
      * @enum {string|null}
      */
     V2AgentsSyncStatus: 'synced' | 'error' | null
-    V2AgentsTrace: {
-      items: {
-        [key: string]: unknown
-      }[]
-      next_cursor: string | null
+    V2AgentsTraceEvent: {
+      event_id?: string
+      event_type?: string
+      occurred_at?: string
     } & {
       [key: string]: unknown
     }
@@ -2864,16 +2892,16 @@ export interface components {
     }
     /** @description Values shared by every selected main extension; a setting is null when they differ. */
     V2BulkSettings: {
-      displayname?: string | null
+      display_name?: string | null
       profile?: number | null
-      callwaiting?: boolean | null
-      ringtime?: string | null
-      callgroup?: string | null
-      pickupgroup?: string | null
-      noanswerdest?: string | null
-      busydest?: string | null
-      notreachabledest?: string | null
-      outboundcid?: string | null
+      call_waiting?: boolean | null
+      ring_time?: string | null
+      call_group?: string | null
+      pickup_group?: string | null
+      no_answer_destination?: string | null
+      busy_destination?: string | null
+      not_reachable_destination?: string | null
+      outbound_cid?: string | null
     } & {
       [key: string]: unknown
     }
@@ -3037,6 +3065,11 @@ export interface components {
     V2Group: {
       id: number
       name: string
+      /**
+       * @description user_domain when the group was imported from the user domain.
+       * @enum {string}
+       */
+      source: 'nethvoice' | 'user_domain'
     }
     V2HostNetwork: {
       network: string | null
@@ -3101,7 +3134,7 @@ export interface components {
       type: string
       host: string
       port: string
-      user: string
+      username: string
       /** @description A password is stored; it is never returned. */
       has_password: boolean
       /** @description Built-in connection to the databases of the PBX. */
@@ -3115,9 +3148,9 @@ export interface components {
       host: string
       /** @description 1-65535. */
       port: string | number
-      user: string
+      username: string
       /** @description Password, write-only. */
-      pass: string
+      password: string
     }
     V2IntegrationsDbConnectionPatch: {
       name?: string
@@ -3125,9 +3158,9 @@ export interface components {
       host?: string
       /** @description 1-65535. */
       port?: string | number
-      user?: string
+      username?: string
       /** @description New password; empty or absent keeps the stored one, which is allowed only while type, host and port do not change. */
-      pass?: string
+      password?: string
     }
     V2IntegrationsDbConnectionTest: {
       name: string
@@ -3135,10 +3168,10 @@ export interface components {
       host: string
       /** @description 1-65535. */
       port: string | number
-      user?: string
+      username?: string
       /** @description Empty: the stored password of `id`, only for the same type, host and port. */
-      pass?: string
-      /** @description Stored connection whose password is used when `pass` is empty. */
+      password?: string
+      /** @description Stored connection whose password is used when `password` is empty. */
       id?: number
     }
     V2IntegrationsDoorPhone: {
@@ -3150,15 +3183,15 @@ export interface components {
       ip?: string | null
       registered?: boolean
       url?: string
-      user?: string
-      has_secret?: boolean
+      username?: string
+      has_password?: boolean
       dtmf_code?: string | null
       dtmf_code_2?: string | null
       door_gates?: {
         relay?: number
         code?: string
         url?: string
-        user?: string
+        username?: string
       }[]
       max_gates?: number | null
       streams?: {
@@ -3170,11 +3203,11 @@ export interface components {
       sources?: string[]
     }
     V2IntegrationsDoorPhonePrefill: {
-      descr: string
-      exten: string
+      name: string
+      extension: string
       url: string
-      user: string
-      has_secret?: boolean
+      username: string
+      has_password?: boolean
       door_phone: string
       streams?: {
         main?: string
@@ -3191,7 +3224,7 @@ export interface components {
         relay?: number
         code?: string
         url?: string
-        user?: string
+        username?: string
       }[]
       max_gates?: number | null
       ip?: string | null
@@ -3249,18 +3282,18 @@ export interface components {
     V2IntegrationsPhonebookSource: {
       id: string
       /** @description Name of the source. */
-      type: string
+      name: string
       /** @enum {string} */
-      dbtype: 'mysql' | 'mssql' | 'csv' | 'infinity'
+      db_type: 'mysql' | 'mssql' | 'csv' | 'infinity'
       host: string
       port: string
-      user: string
+      /** @description User of the database (mysql, mssql) or of the Infinity service. */
+      username: string
       has_password: boolean
-      dbname: string
+      db_name: string
       query: string
       /** @description Credentials and query values are masked with ***; send it back unchanged to keep the stored URL. */
       url: string
-      username: string
       /** @description Source column to phonebook field (GET /phonebook-fields). */
       mapping: {
         [key: string]: string
@@ -3273,18 +3306,18 @@ export interface components {
     }
     V2IntegrationsPhonebookSourceInput: {
       /** @description Name of the source. */
-      type: string
+      name: string
       /** @enum {string} */
-      dbtype: 'mysql' | 'mssql' | 'csv' | 'infinity'
+      db_type: 'mysql' | 'mssql' | 'csv' | 'infinity'
       host?: string
       port?: string | number
-      user?: string
+      /** @description User of the database (mysql, mssql) or of the Infinity service. */
+      username?: string
       /** @description Write-only; empty keeps the stored one while the server does not change. */
       password?: string
-      dbname?: string
+      db_name?: string
       query?: string
       url?: string
-      username?: string
       /** @description Source column to phonebook field (GET /phonebook-fields). */
       mapping?: {
         [key: string]: string
@@ -3320,18 +3353,18 @@ export interface components {
     }
     V2IntegrationsPhonebookTestInput: {
       /** @description Name of the source. */
-      type?: string
+      name?: string
       /** @enum {string} */
-      dbtype: 'mysql' | 'mssql' | 'csv' | 'infinity'
+      db_type: 'mysql' | 'mssql' | 'csv' | 'infinity'
       host?: string
       port?: string | number
-      user?: string
+      /** @description User of the database (mysql, mssql) or of the Infinity service. */
+      username?: string
       /** @description Write-only; empty keeps the stored one while the server does not change. */
       password?: string
-      dbname?: string
+      db_name?: string
       query?: string
       url?: string
-      username?: string
       /** @description Source column to phonebook field (GET /phonebook-fields). */
       mapping?: {
         [key: string]: string
@@ -3377,10 +3410,10 @@ export interface components {
     }
     V2IntegrationsVideoCheckInput: {
       url: string
-      user?: string
-      secret?: string
+      username?: string
+      password?: string
       /** @description Stored source whose password and TLS setting are used for the same device. */
-      descr?: string
+      name?: string
       tls_skip_verify?: boolean
       door_phone?: string
       door_phone_confirm_address?: boolean
@@ -3420,14 +3453,14 @@ export interface components {
       path_prefix: string
     }
     V2IntegrationsVideoSource: {
-      descr: string
+      name: string
       /** @enum {string} */
       type: 'image' | 'rtsp'
       /** @description URL without credentials. */
       url: string
-      user: string
-      has_secret: boolean
-      exten: string | null
+      username: string
+      has_password: boolean
+      extension: string | null
       gates: components['schemas']['V2IntegrationsVideoGate'][]
       tls_skip_verify: boolean
       tls_fingerprint?: string | null
@@ -3441,18 +3474,18 @@ export interface components {
     }
     V2IntegrationsVideoSourceInput: {
       /** @description Name of the source. */
-      descr: string
+      name: string
       url: string
-      user?: string
+      username?: string
       /** @description Password, write-only; empty keeps the stored one for the same device. */
-      secret?: string
+      password?: string
       /** @description Extension of the device, for the DTMF gates. */
-      exten?: string | null
+      extension?: string | null
       gates?: components['schemas']['V2IntegrationsVideoGateInput'][]
       /** @description Skip the TLS verification and pin the certificates the devices present now. */
       tls_skip_verify?: boolean
       profiles?: number[]
-      /** @description MAC of a door phone prepared by POST /video-sources/door-phones/{mac}/credentials: its password is used when `secret` is empty. */
+      /** @description MAC of a door phone prepared by POST /video-sources/door-phones/{mac}/credentials: its password is used when `password` is empty. */
       door_phone?: string
       /** @description Superadmin only: the URL host is the door phone. */
       door_phone_confirm_address?: boolean
@@ -3714,18 +3747,247 @@ export interface components {
       error?: string | null
       problems: components['schemas']['V2UsersCsvImportProblem'][]
     }
-    /** @description Document of the visual plan editor: lists of call flow objects (inboundRoutes, queues, ivrs...), layouts and unavailable lists, with the field names of the editor. */
+    /** @description Document of the visual plan editor, in snake_case. */
     V2VisualPlan: {
-      [key: string]: unknown
+      inbound_routes: components['schemas']['V2VisualPlanInboundRoute'][]
+      extensions: components['schemas']['V2VisualPlanExtension'][]
+      conferences: components['schemas']['V2VisualPlanConference'][]
+      ring_groups: components['schemas']['V2VisualPlanRingGroup'][]
+      queues: components['schemas']['V2VisualPlanQueue'][]
+      ivrs: components['schemas']['V2VisualPlanIvr'][]
+      cqrs: components['schemas']['V2VisualPlanCqr'][]
+      announcements: components['schemas']['V2VisualPlanAnnouncement'][]
+      time_conditions: components['schemas']['V2VisualPlanTimeCondition'][]
+      time_groups: components['schemas']['V2VisualPlanTimeGroup'][]
+      call_flow_controls: components['schemas']['V2VisualPlanCallFlowControl'][]
+      /** @description Codes free for a new call flow control. */
+      available_call_flow_codes: string[]
+      set_caller_ids: components['schemas']['V2VisualPlanSetCallerId'][]
+      direct_dids: components['schemas']['V2VisualPlanDirectDid'][]
+      queue_exits: components['schemas']['V2VisualPlanQueueExit'][]
+      queue_options: components['schemas']['V2VisualPlanQueueOptions'][]
+      queue_priorities: components['schemas']['V2VisualPlanQueuePriority'][]
+      recordings: components['schemas']['V2Recording'][]
+      /** @description Music on hold classes. */
+      music_on_hold: string[]
+      destinations: components['schemas']['V2VisualPlanDestination'][]
+      /** @description Names of the lists that could not be read, such as `ring_groups`: they are empty in this answer. */
+      unavailable: string[]
+      /** @description Canvas positions by inbound route (`number/caller id`) and node id of the editor; the ids are not changed. */
+      layouts: {
+        [key: string]: {
+          [key: string]: {
+            x: number
+            y: number
+          }
+        }
+      }
+    }
+    V2VisualPlanAnnouncement: {
+      id: number
+      description: string
+      recording: number | null
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+    }
+    V2VisualPlanCallFlowControl: {
+      id: string
+      name: string
+      /** @enum {string} */
+      state: 'DAY' | 'NIGHT'
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      normal_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      override_destination: string
     }
     V2VisualPlanChange: {
-      type: string
+      /** @enum {string} */
+      type:
+        | 'inbound_route'
+        | 'voicemail'
+        | 'conference'
+        | 'ring_group'
+        | 'queue'
+        | 'ivr'
+        | 'cqr'
+        | 'announcement'
+        | 'time_condition'
+        | 'time_group'
+        | 'call_flow_control'
+        | 'set_caller_id'
+        | 'direct_did'
+        | 'queue_exit'
+        | 'queue_options'
+        | 'queue_priority'
+      /** @description Key of an existing object, or a ref of the caller for a new one. */
       ref: string
       is_new: boolean
-      /** @description Fields of the object, as in the visual plan document. */
+      /** @description Fields of the object in snake_case, as in the visual plan document; a new time condition may name a new time group of the same request with `time_group_ref`. */
       data: {
         [key: string]: unknown
       }
+    }
+    V2VisualPlanConference: {
+      id: string
+      name: string
+    }
+    V2VisualPlanCqr: {
+      id: number
+      name: string
+      description: string
+      announcement: number | null
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      default_destination: string
+      entries: {
+        condition: string
+        /** @description Destination goto (`context,extension,priority`), empty for none. */
+        destination: string
+      }[]
+    }
+    V2VisualPlanDestination: {
+      destination: string
+      category: string
+      description: string
+    }
+    V2VisualPlanDirectDid: {
+      id: number
+      prefix: string
+      root: string
+      varlength: number
+      timeout: number
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      timeout_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      busy_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      unavailable_destination: string
+    }
+    V2VisualPlanExtension: {
+      extension: string
+      name: string
+      voicemail: boolean
+    }
+    V2VisualPlanInboundRoute: {
+      /** @description Number, empty for any number. */
+      extension: string
+      /** @description Caller id, empty for any caller. */
+      cidnum: string
+      description: string
+      alertinfo: string
+      grppre: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+    }
+    V2VisualPlanIvr: {
+      id: number
+      name: string
+      description: string
+      announcement: number | null
+      direct_dial: boolean
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      invalid_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      timeout_destination: string
+      entries: {
+        selection: string
+        /** @description Destination goto (`context,extension,priority`), empty for none. */
+        destination: string
+      }[]
+    }
+    V2VisualPlanQueue: {
+      id: string
+      name: string
+      static_members: {
+        extension: string
+        penalty: number
+      }[]
+      dynamic_members: string[]
+      strategy: string
+      agent_timeout: number
+      max_wait: number
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+      /** @enum {string} */
+      ringing: 'moh' | 'ring'
+      cid_prefix: string
+      join_announcement: number | null
+      position_announcement: boolean
+      announce_frequency: number
+      breakout_ivr: number | null
+      music_on_hold: string
+    }
+    V2VisualPlanQueueExit: {
+      id: number
+      name: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      timeout_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      full_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      join_empty_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      leave_empty_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      join_unavailable_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      leave_unavailable_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      continue_destination: string
+    }
+    V2VisualPlanQueueOptions: {
+      id: number
+      name: string
+      cid_prefix: string
+      alert_info: string
+      join_announcement: number | null
+      music_on_hold: string
+      position_enabled: boolean
+      position: number
+      max_wait_enabled: boolean
+      max_wait: number
+      failover_enabled: boolean
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      failover_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+    }
+    V2VisualPlanQueuePriority: {
+      id: number
+      description: string
+      priority: number
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+    }
+    V2VisualPlanRingGroup: {
+      id: string
+      description: string
+      members: string[]
+      strategy: string
+      ring_time: number
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+    }
+    V2VisualPlanSetCallerId: {
+      id: number
+      description: string
+      cid_name: string
+      cid_num: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      destination: string
+    }
+    V2VisualPlanTimeCondition: {
+      id: number
+      name: string
+      time_group: number | null
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      true_destination: string
+      /** @description Destination goto (`context,extension,priority`), empty for none. */
+      false_destination: string
+    }
+    V2VisualPlanTimeGroup: {
+      id: number
+      description: string
+      times: string[]
     }
     /** @description Voicemail box; the PIN is never returned. */
     V2Voicemail: {
@@ -3736,7 +3998,7 @@ export interface components {
     ValidationError: {
       /** @description Name of the invalid field. */
       key: string
-      /** @description Code of the problem: required, invalid_format, too_long, already_exists, unknown_field, forbidden or a code of the route. */
+      /** @description Stable code of the problem: required, invalid_format, too_long, out_of_range, already_exists, not_found, unknown_field, forbidden or a code of the route. */
       message: string
       /** @description Rejected value, never for secrets. */
       value?: string
@@ -3752,8 +4014,8 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The resource conflicts with an existing one or with the current state. */
-    Conflict: {
+    /** @description The request cannot be read: `data.type` is `bad_request` (a body that is not a JSON object, an invalid path parameter). */
+    BadRequest: {
       headers: {
         [name: string]: unknown
       }
@@ -3761,7 +4023,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The administrator lacks the section of the route, or the route is reserved. */
+    /** @description The administrator lacks the section of the route, the section is read-only, the route refuses API keys, or the route is reserved. */
     Forbidden: {
       headers: {
         [name: string]: unknown
@@ -3788,7 +4050,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The request body is too large. */
+    /** @description The request body is too large: `data.type` is `payload_too_large`. */
     PayloadTooLarge: {
       headers: {
         [name: string]: unknown
@@ -3815,7 +4077,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Too many failed attempts: retry after the seconds of the Retry-After header. */
+    /** @description Too many attempts: `data.type` is `too_many_requests`; retry after the seconds of the `Retry-After` header. */
     TooManyRequests: {
       headers: {
         /** @description Seconds to wait. */
@@ -3826,7 +4088,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Missing, wrong or expired credentials. */
+    /** @description Missing, wrong or expired credentials: `data.type` is `unauthorized` or `session_expired`. A local FreePBX account gets 403 `Forbidden: invalid user` instead. */
     Unauthorized: {
       headers: {
         [name: string]: unknown
@@ -3835,7 +4097,907 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid request: data.type is validation_error with the invalid fields in data.errors, or bad_request for a body that is not a JSON object or an invalid path parameter. */
+    /** @description The key is still valid: `data.type` `key_active`. Revoke it first. */
+    V2AccountApiKeyActiveConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The key is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid_format`, `too_long`; `mode`: `required`, `invalid_format`, `write_not_allowed` (read-only administrators create only read keys); `expires_in_days`: `invalid_format`, `out_of_range` (1-365); `password`: `required`, `incorrect_password`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AccountApiKeyCreateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no body: any field is `unknown_field`. An invalid key id or a body that is not a JSON object answers `bad_request`. */
+    V2AccountApiKeyDeleteInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The administrator has the maximum number of keys: `data.type` `max_keys_reached`, the limit in `data.details.limit`. Delete a key first. */
+    V2AccountApiKeyLimitConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The key is not revoked. `data.type` `validation_error` with `data.errors[]` codes: `revoked`: `required`, `invalid_format` (only `true` is accepted: a key cannot be restored); any other field: `unknown_field`. An invalid key id or a body that is not a JSON object answers `bad_request`. */
+    V2AccountApiKeyRevokeInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The picture is not saved. `data.type` `validation_error` with `data.errors[]` codes: `image`: `required`, `image_invalid` (not a PNG, JPEG or WebP image); any other field: `unknown_field`. A picture over the size limit answers 413 `payload_too_large` with the field error `image`: `image_too_large`. A body that is not a JSON object answers `bad_request`. */
+    V2AccountAvatarInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The user domain is managed outside NethVoice: `data.type` `domain_not_manageable`. */
+    V2AccountDomainConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AccountNoBodyInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The password is not changed. `data.type` `validation_error` with `data.errors[]` codes: `current_password`: `required`, `too_long`, `incorrect_password`; `new_password`: `required`, `too_long`, `password_same`, `password_complexity`, `password_history`, `password_minimum_age`, `password_rejected` (policy of the user domain); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AccountPasswordInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The two-factor state does not allow the change. `data.type`: `not_enabled`, `setup_required`. */
+    V2AccountTwoFactorDisableConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Two-factor authentication is not disabled. `data.type` `validation_error` with `data.errors[]` codes: `password`: `required`, `too_long`, `incorrect_password`; `otp`: `required`, `invalid_format`, `invalid_otp`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AccountTwoFactorDisableInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The two-factor state does not allow the change. `data.type`: `setup_required`, `already_enabled`. */
+    V2AccountTwoFactorEnableConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Two-factor authentication is not enabled. `data.type` `validation_error` with `data.errors[]` codes: `otp`: `required`, `invalid_format`, `invalid_otp`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AccountTwoFactorEnableInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The two-factor state does not allow the change. `data.type`: `already_enabled`. */
+    V2AccountTwoFactorSetupConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The change conflicts with the accounts of the user domain. `data.type`: `local_account` (a local FreePBX account with the same name), `username_taken` (the username exists in the user domain), `domain_not_manageable` (the user domain is managed outside NethVoice). */
+    V2AdminsConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid conversion, nothing is written. With `password` the codes of POST /admins; without it `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`; `display_name`, `mail`: `unknown_field` (only for a new account); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`. An invalid username in the path or a body that is not a JSON object answers `bad_request`. */
+    V2AdminsConvertInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid administrator, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`; `display_name`: `required`, `invalid_format`, `too_long`; `password`: `required`, `too_long`, `password_rejected` (refused by the password policy of the user domain); `mail`: `invalid_format`, `too_long`, `invalid_mail` (refused by the user domain); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AdminsCreateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid permissions. `data.type` `validation_error` with `data.errors[]` codes: `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`; any other field: `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`. */
+    V2AdminsPermissionsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no body: any field is `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`. */
+    V2AdminsRemoveInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The username in the path is not valid: `data.type` `bad_request`. */
+    V2AdminsUsernameInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request: the `expected_revision` query parameter is `required` or `invalid_format`; a body field is `unknown_field`. */
+    V2AgentsDeleteInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid filters. `data.errors[].message` codes: `invalid_page` (`page`), `invalid_page_size` (`page_size`), `unknown_field`. Codes of the agents service in `data.type`: `invalid_destination` (a `type` other than extension or queue), `invalid_identifier` (`agent_id`), `invalid_page` (a `query` over 100 characters). */
+    V2AgentsDestinationsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid provider check. `data.errors[].message` codes: `unknown_field`, `provider_credentials_rejected` (`api_key`, with the webhook check in `data.details.webhook_check`), `provider_project_unverified` and `invalid_provider_configuration` (`openai_project_id`), `invalid_secret` (`webhook_secret`). Codes without a field stay in `data.type` (`invalid_provider`, `provider_credentials_rejected`, `provider_permission_denied`). The key is never echoed. */
+    V2AgentsModelsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The change conflicts with the current state. `data.type` codes: `revision_conflict` (another change was saved first: `data.details.revision` is the current revision, read it again and retry), `configuration_busy` (another change is being applied, retry), `sip_lab_required` (the change needs the SIP lab of the preview), `trunk_not_ready` (the trunk is not synchronized), `agent_not_ready`, `webhook_secret_recovery_required`. */
+    V2AgentsProfileConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The agent cannot be deleted now. `data.type` codes: `revision_conflict` (`data.details.revision` is the current revision), `builtin_protected` (built-in agents cannot be deleted), `agent_in_use` (a route, a Visual Plan node or another agent uses it), `configuration_busy`. */
+    V2AgentsProfileDeleteConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid voice agent. `data.errors[].message` codes of the request: `required` and `invalid_format` (`expected_revision`, `profile`), `unknown_field`. Codes of the agents service on dotted draft fields (`name`, `draft.conversation.voice`, `draft.provider_binding_id`...): `invalid_field`, `invalid_fields`, `invalid_configuration`, `invalid_agent_type`, `invalid_model_options`, `model_required`, `conversation_required`, `provider_required`, `openai_project_required`, `provider_credentials_unavailable`, `webhook_not_configured`, `consultation_chat_model_unsupported`, `fallback_managed_by_visualplan`. Codes without a field stay in `data.type` (`invalid_identifier`, `fallback_cycle`, `destination_unavailable`, `invalid_destination`). A body that is not a JSON object answers `bad_request`. */
+    V2AgentsProfileInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request. `data.type` is `validation_error` with `unknown_field` for a query parameter the route does not read, or a code of the agents service such as `invalid_identifier` without `data.errors`. */
+    V2AgentsQueryInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request: `expected_revision` `required` or `invalid_format`, `unknown_field` for any other body field. Codes of the agents service without a field stay in `data.type` (`external_agent_not_publishable`, `internal_agent_not_public`, `webhook_unsupported`, `webhook_provider_rejected`, `webhook_permission_denied`, `webhook_url_unavailable`). */
+    V2AgentsRevisionInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid filters. `data.errors[].message` codes: `invalid_page` (`page`), `invalid_page_size` (`page_size`: 10, 25, 50 or 100), `invalid_identifier` (`agent_id` that is not text). Any other filter the agents service cannot read answers `data.type` `invalid_monitoring_filter` without `data.errors`; a body that is not a JSON object answers `bad_request`. */
+    V2AgentsRunsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid filters: `data.type` `invalid_monitoring_filter` for a period or filter the service cannot read, `invalid_monitoring_timezone` for an unknown time zone. */
+    V2AgentsSummaryInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request: `unknown_field` for any body field other than `retry`; a body that is not a JSON object answers `bad_request`. */
+    V2AgentsSyncInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request: a `cursor` that was not returned by the previous page or another query parameter answers `data.type` `invalid_monitoring_filter`; a run id that is not a UUID answers `invalid_identifier`. */
+    V2AgentsTraceInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The trunk change conflicts with the current state. `data.type` codes: `revision_conflict` (`data.details.revision` is the current revision), `configuration_busy`, `trunk_in_use` (an agent uses the trunk), `sip_lab_required`, `webhook_endpoint_conflict` (the OpenAI project already has a different webhook for this PBX), `webhook_secret_recovery_required` (enter the webhook secret again), `webhook_creation_uncertain` (check the OpenAI project before retrying). */
+    V2AgentsTrunkConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid trunk. `data.errors[].message` codes of the request: `required` and `invalid_format` (`expected_revision`, `trunk`), `unknown_field`. Codes of the agents service on fields: `invalid_secret` (`webhook_secret`, `api_key`), `invalid_provider_configuration` (`openai_project_id`, `sip_auth_mode`), `provider_project_unverified` (`openai_project_id`), `invalid_field`. Codes without a field stay in `data.type` (`invalid_provider`, `credentials_required`, `incompatible_trunk`). Keys and secrets are never echoed in `value`. */
+    V2AgentsTrunkInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `range`: `out_of_range` (not one of the periods of the chart); any other parameter: `unknown_field`. */
+    V2DashboardCallsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no query parameters: any parameter is `unknown_field`. */
+    V2DashboardQueryInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description A body that is not empty or a JSON object answers `bad_request`. */
+    V2FreepbxSessionInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `did`: `required`, `too_long` (over 50 characters), `invalid_format` (control characters); `cid`: `too_long`, `invalid_format`; any other parameter: `unknown_field`. */
+    V2InboundRouteDeleteInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The template cannot be deleted: `data.type` `template_in_use` while customer cards use it, `built_in_template` for a template shipped with the PBX. */
+    V2IntegrationsCardTemplateDeleteConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid template. `data.type` `validation_error` with `data.errors[]` codes: `name` (create): `required`, `invalid_format` (lowercase letters and digits, at most 64), `already_exists` (a built-in or custom template with that name); `html`: `required`, `invalid_format` (not base64 or empty), `too_long`; any other field: `unknown_field`. A body that is not a JSON object or an invalid id answers `bad_request`. */
+    V2IntegrationsCardTemplateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid template preview. `data.type` `validation_error` with `data.errors[]` codes: `html`: `required`, `invalid_format`; `results`: `required`, `invalid_format`. A template the CTI server cannot render answers `template_render_failed` with its error in `data.details.error`. */
+    V2IntegrationsCardTemplatePreviewInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid customer card. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format`, `already_exists` (the sentence of the PBX in `data.details.message`); `query`: `required`, `invalid_format` (not base64); `template`: `required`, `invalid_format`, `not_found`; `dbconn_id`: `required`, `invalid_format`, `not_found`; `profiles`: `invalid_format`, `not_found`; any other field: `unknown_field`. A body that is not a JSON object or an invalid id answers `bad_request`. */
+    V2IntegrationsCustomerCardInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid preview. `data.type` `validation_error` with `data.errors[]` codes: `dbconn_id`: `required`, `invalid_format`; `template`: `required`, `not_found`; `query`: `required`, `invalid_format`. A query the database refuses answers `query_failed` with the error of the database in `data.details.error`; fields the CTI server refuses answer `bad_request` with its sentence. */
+    V2IntegrationsCustomerCardPreviewInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid database connection. `data.type` `validation_error` with `data.errors[]` codes: `name`, `host`, `username`: `required`, `too_long`, `invalid_format`; `type`: `required`, `invalid_format` (not an id of GET /db-connections/types); `port`: `required`, `out_of_range`; `password`: `required` (on create, or when type, host or port change without a new password), `too_long`, `invalid_format`; `name`: `already_exists` when a connection with the same server, port, user and database exists (the sentence of the PBX in `data.details.message`); `id` (test): `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object or an invalid id answers `bad_request`. */
+    V2IntegrationsDbConnectionInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid parameterized URL. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format`, `already_exists`; `url`: `required`, `too_long`, `invalid_format`; `profile_id`: `required`, `invalid_format`, `not_found`, `already_exists` (the profile has another URL); `only_queues`: `invalid_format`; any other field: `unknown_field`. The sentence of the PBX for `already_exists` is in `data.details.message`. A body that is not a JSON object or an invalid id answers `bad_request`. */
+    V2IntegrationsParameterizedUrlInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid import. `data.type` `validation_error` with `data.errors[]` codes: `owner`: `required`, `invalid_format`, `not_found` (not a user with an extension); `filename`: `invalid_format`; `mapping`: `required`, `invalid_format`, `no_mapped_columns`; `mapping.name`: `required` (no column mapped to name, firstname or lastname); `url`: `required`, `not_found`, `csv_separator`, `empty_file`; `access`: `invalid_format`, `too_long`, `not_found`; any other field: `unknown_field`. The sentence of the PBX is in `data.details.message`. A file the middleware refuses answers `import_failed` with its problems in `data.details.error_messages`. */
+    V2IntegrationsPhonebookImportInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid phonebook source. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`; `db_type`: `required`, `invalid_format`; `host`, `port`, `username`, `password`, `db_name`, `query`, `url`: `required` (by `db_type`), `invalid_format`, `too_long`; `port`: `out_of_range`; `password`: `required` also when the server changes without a new password; `mapping`: `required`, `invalid_format`; `interval`: `out_of_range`; `enabled`, `with_total`, `cti_import`: `invalid_format`; `access`: `invalid_format`, `too_long`, `not_found` (no sharing group exists); `url`: `not_allowed` (an address limited administrators cannot use), `csv_separator` (a CSV for `cti_import` not separated by commas); `id` (test): `invalid_format`; any other field: `unknown_field`. The sentence of the PBX is in `data.details.message`. A body that is not a JSON object or an invalid id answers `bad_request`. */
+    V2IntegrationsPhonebookSourceInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The file cannot be deleted while a phonebook source uses it: `data.type` `file_in_use`. */
+    V2IntegrationsPhonebookUploadConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid upload. `data.type` `validation_error` with `data.errors[]` codes: `file`: `required` (no file or more than one), `invalid_format` (the upload failed, the sentence in `data.details.message`). */
+    V2IntegrationsPhonebookUploadInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid check. `data.type` `validation_error` with `data.errors[]` codes: `url`: `required`, `invalid_format`; `username`, `password`, `name`, `door_phone`, `tls_skip_verify`, `door_phone_confirm_address`: `invalid_format`; any other field: `unknown_field`. The reason of the PBX is in `data.details.message`. */
+    V2IntegrationsVideoCheckInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid video source. `data.type` `validation_error` with `data.errors[]` on the keys of the body (gates as `gates.N.field`): `name`, `url`: `required`, `invalid_format`; `name`: `already_exists` (another source has the same name or permission); `username`, `password`, `door_phone`, `extension`, `gates`, `tls_skip_verify`, `door_phone_confirm_address`: `invalid_format`; `profiles`: `invalid_format`, `not_found`; any other field: `unknown_field`. The reason of the PBX (an address refused, a password to type again) is in `data.details.message`. A body that is not a JSON object answers `bad_request`. */
+    V2IntegrationsVideoSourceInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request. `data.type` `validation_error` with `data.errors[]` codes on `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; any other field: `unknown_field`. An `id` that is not a positive integer or a body that is not a JSON object answers `bad_request`. */
+    V2OutboundRouteTrunksInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid phone. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `required`, `invalid_format`, `not_unicast` (a multicast address); `model`: `required`, `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2PhonesAddInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid password. `data.type` `validation_error` with `data.errors[]` codes: `password`: `required`, `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2PhonesAdminPasswordInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The phone is assigned to a user: `data.type` `phone_assigned`. Remove the assignment first. */
+    V2PhonesAssignedConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid assignment. `data.type` `validation_error` with `data.errors[]` codes: `main_extension`: `required`, `invalid_format`, `not_found` (not a main extension); `encrypted`: `required`, `invalid_format`; any other field: `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`. */
+    V2PhonesAssignInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The MAC address in the path is not valid: `data.type` `bad_request`. */
+    V2PhonesMacInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes an empty body or `{}`: any field is `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`. */
+    V2PhonesNoBodyInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The phone has no extension: `data.type` `phone_not_assigned`. */
+    V2PhonesNotAssignedConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Tancredi has no first access URL for the phone: `data.type` `provisioning_url_missing`. */
+    V2PhonesProvisioningUrlConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The phone cannot be registered. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `vendor_not_supported` (the redirect service does not handle the vendor of the phone); any body field: `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`. */
+    V2PhonesRemoteProvisioningInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid change. `data.type` `validation_error` with `data.errors[]` codes: `model`: `required` (empty body), `too_long`, `invalid_format`; `encrypted`: `invalid_format`; any other field: `unknown_field`. An invalid MAC address in the path or a body that is not a JSON object answers `bad_request`. */
+    V2PhonesUpdateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid upload. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid`; `file`: `required`, `invalid` (not a wav or mp3 file, over 8 MB, or not convertible); any other form field: `unknown_field`. A request that is not `multipart/form-data` answers `bad_request`. */
+    V2RecordingInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The PBX already has outbound routes: the defaults are created only on an empty PBX. `data.type` is `routes_already_exist`. */
+    V2RoutesAlreadyExist: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request. `data.type` `validation_error` with `data.errors[]` codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2RoutesDefaultsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2SetupNoBodyInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2SetupStepInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2ShellAdminPhoneSessionInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2ShellNoBodyInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The route takes no query parameters: any parameter is `unknown_field`. */
+    V2ShellQueryInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid trunk, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `provider`: `required`, `not_found`; `name`: `required`, `too_long`, `invalid_format`, `already_exists` (a trunk with the same name, case insensitive); `username`, `password`: `required`, `too_long`, `invalid_format`; `phone_number`: `required`, `invalid_format`; `codecs`: `invalid_format`, `required` (with `force_codecs`); `force_codecs`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2TrunksCreateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The trunk cannot be deleted from this route. `data.type`: `managed_by_agents` (delete it from the voice agents), `managed_by_gateway` (delete the gateway). */
+    V2TrunksDeleteConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid gateway, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `model_id`: `required`, `invalid_format`, `not_found`; `mac`: `required`, `invalid_format`, `already_exists` (a gateway with the same MAC address); `ip_address`, `network_gateway`: `required`, `invalid_format` (not IPv4); `netmask`: `required`, `invalid_format`; `pbx_address`: `required`, `invalid_format`; `isdn_ports`, `fxo_ports`, `fxs_ports`: `invalid_format` (not a list, or not as many ports as the model); `isdn_ports.<n>.mode`, `fxo_ports.<n>.number`: `invalid_format`; `fxs_ports.<n>.extension`: `invalid_format`, `not_found` (not a main extension), `already_exists` (the same extension on two ports); any other field: `unknown_field`. A body that is not a JSON object, or parameters refused by the gateway library without a field, answer `bad_request` with the sentence of the library. */
+    V2TrunksGatewayCreateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid change, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `required`, `invalid_format`, `already_exists` (a gateway with the same MAC address); `ip_address`, `network_gateway`: `required`, `invalid_format` (not IPv4); `netmask`: `required`, `invalid_format`; `pbx_address`: `required`, `invalid_format`; `isdn_ports`, `fxo_ports`, `fxs_ports`: `invalid_format` (not a list, or not as many ports as the model); `isdn_ports.<n>.mode`, `fxo_ports.<n>.number`: `invalid_format`; `fxs_ports.<n>.extension`: `invalid_format`, `not_found` (not a main extension), `already_exists` (the same extension on two ports); any other field: `unknown_field` (`model_id` cannot change: `unknown_field`). An invalid id, a body that is not a JSON object, or parameters refused by the gateway library without a field, answer `bad_request`. */
+    V2TrunksGatewayUpdateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The trunk cannot be changed from this route. `data.type`: `managed_by_agents` (change it from the voice agents), `managed_by_gateway` (change the gateway), `unsupported_technology` (only PJSIP trunks can be changed). */
+    V2TrunksUpdateConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid change, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`, `password`: `required`, `too_long`, `invalid_format`; `phone_number`: `required`, `invalid_format`; `codecs`: `invalid_format`, `required` (with `force_codecs`); `force_codecs`: `invalid_format`; any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`. */
+    V2TrunksUpdateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The account is not changed. `data.type` `validation_error` with `data.errors[]` codes of the user domain: `display_name`: `invalid_display_name` (control characters), `display_name_too_long`; `mail`: `invalid_mail`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersAccountInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The password is not changed. `data.type` `validation_error` with `data.errors[]` codes of the user domain: `password`: `password_rejected`, `password_complexity`, `password_history`, `password_same`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersAccountPasswordInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Nothing is applied. `data.type` `validation_error` with `data.errors[]` codes: `extensions`: `required`, `invalid_format`; `settings`: `required`, `invalid_format` (not an object); `settings.<name>`: `unknown_field` (not a setting of this route, also the database names such as `ringtime`), `invalid_format` (control characters); `settings.ring_time`: `out_of_range` (0-120 seconds); `settings.outbound_cid_variable`: `invalid_format` (not a non-negative integer); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersBulkInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `extensions`: `required`, `invalid_format` (not a comma separated list of numbers); any other parameter: `unknown_field`. */
+    V2UsersBulkReadInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The user domain is managed outside NethVoice: `data.type` `domain_not_manageable`. */
+    V2UsersDomainConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The group is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format` (a comma), `needs_letter_or_digit`, `already_exists` (a group with the same name, case insensitive), `too_similar` (a group whose name differs only in spaces or punctuation); the sentence of the PBX is in `data.details.message`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersGroupCreateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The group cannot be deleted because the phonebook sources that share contacts with it would break: `data.type` `conflict`, the problems in `data.details` (a list of sentences). */
+    V2UsersGroupDeleteConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The members are not saved. `data.type` `validation_error` with `data.errors[]` codes: `user_ids`: `required`, `invalid_format` (not a list of positive integers); any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`. */
+    V2UsersGroupMembersInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The group cannot be renamed because the phonebook sources that share contacts with it would break: `data.type` `conflict`, the problems in `data.details` (a list of sentences). */
+    V2UsersGroupRenameConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The group is not renamed. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format` (a comma), `needs_letter_or_digit`, `already_exists` (a group with the same name, case insensitive), `too_similar` (a group whose name differs only in spaces or punctuation); the sentence of the PBX is in `data.details.message`; any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`. */
+    V2UsersGroupRenameInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The groups are not saved. `data.type` `validation_error` with `data.errors[]` codes: `group_ids`: `required`, `invalid_format` (not a list of positive integers), `not_found`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersGroupsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Another CSV import is running: `data.type` `import_running`. */
+    V2UsersImportConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The import does not start. `data.type` `validation_error` with `data.errors[]` codes: `file`: `required`, `invalid_format` (not a base64 CSV file); `rfc4180`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersImportInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The community version allows a limited number of users with a main extension: `data.type` `users_limit`. The limit is in GET /license/user-limits. */
+    V2UsersLimitConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid filter. `data.type` `validation_error` with `data.errors[]` codes: `configured`: `invalid_format` (not `true` or `false`); any other parameter: `unknown_field`. */
+    V2UsersListInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format`, `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersMainExtensionInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid number. `data.type` `validation_error` with `data.errors[]` codes: `mobile`: `required`, `invalid_format` (longer than 32 characters or control characters); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersMobileInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Nothing is released. `data.type` `validation_error` with `data.errors[]` codes: `extensions`: `required` (empty list), `invalid_format` (not a list of numbers); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersOrphansInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The profile is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `invalid_format` (control characters), `invalid` (empty, or the name of the hotel profile changed), `already_exists` (another profile has the name); the sentence of the PBX is in `data.details.message`; `macro_permissions`: `invalid_format` (not an object); `outbound_routes_permissions`: `invalid_format` (not a list); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersProfileCreateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The profile is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `profile_id`: `required`, `invalid_format`, `not_found`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2UsersProfileIdInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The profile is not saved. `data.type` `validation_error` with `data.errors[]` codes: `name`: `invalid_format` (control characters), `invalid` (empty, or the name of the hotel profile changed), `already_exists` (another profile has the name); the sentence of the PBX is in `data.details.message`; `macro_permissions`: `invalid_format` (not an object); `outbound_routes_permissions`: `invalid_format` (not a list); any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`. */
+    V2UsersProfileUpdateInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The extension is not reassigned. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid` (the user cannot take the extension; the sentence of the PBX is in `data.details.message`); any other field: `unknown_field`. An invalid extension in the path or a body that is not a JSON object answers `bad_request`. */
+    V2UsersReassignInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid changes: nothing is saved. `data.type` `validation_error`; each entry of `data.errors[]` also has `ref` and `object_type` (the snake_case type of the change, empty for errors of the request) and `key` is the snake_case field of the object, dotted for nested fields (`entries.0.destination`, `static_members.1.penalty`). Stable `message` codes: `required`, `invalid`, `not_found` (a referenced object, recording, time group or music on hold class that does not exist), `number_in_use` (the number of a new object is taken), `unknown_field` (a change field other than `type`, `ref`, `is_new`, `data`, or a field of `data` that is not snake_case). A body that is not a JSON object answers `bad_request`. */
+    V2VisualPlanChangesInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid layout. `data.type` `validation_error` with `data.errors[]` codes: `route`: `required`, `invalid`, `not_found`; `positions`: `required`, `invalid` (not an object, more than 2000 nodes, or an invalid node id); `positions.<node>.x` and `positions.<node>.y`: `required`, `invalid` (not an integer between -1000000 and 1000000); any other field: `unknown_field`. Node ids are not changed in the keys. */
+    V2VisualPlanLayoutInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid fields: `data.type` is `validation_error`, `message` is `validation failed` and `data.errors` lists every invalid field with a stable code. The routes document their codes. A request that cannot be read answers `bad_request` with the same status (see `BadRequest`). */
     ValidationFailed: {
       headers: {
         [name: string]: unknown
@@ -3882,7 +5044,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2ShellQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -3918,7 +5080,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2ShellAdminPhoneSessionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -3981,10 +5143,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AdminsCreateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -4021,11 +5183,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AdminsPermissionsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -4057,10 +5219,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AdminsRemoveInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -4098,11 +5260,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AdminsConvertInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -4134,7 +5296,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AdminsUsernameInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -4165,7 +5327,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4197,7 +5359,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4210,10 +5372,10 @@ export interface operations {
       query?: {
         /** @description Text searched in id, name and description, at most 100 characters. */
         query?: string
-        /** @description First item, 0 to 100000. */
-        offset?: string
+        /** @description Page, from 1; the first item of the page is at most the 100000th. */
+        page?: number
         /** @description Items per page, 1 to 100. */
-        limit?: string
+        page_size?: number
         /** @description extension or queue. */
         type?: 'extension' | 'queue'
         /** @description Agent whose transfer permissions and descriptions are applied. */
@@ -4235,12 +5397,19 @@ export interface operations {
             code: number
             message: string
             data: {
-              destinations: components['schemas']['V2AgentsDestinationPage']
+              destinations: components['schemas']['V2AgentsDestination'][]
+              /** @description Destination modules installed on the PBX. */
+              modules: {
+                [key: string]: boolean
+              }
+              /** @description Destinations allowed by the agent that no longer exist or are disabled. */
+              unavailable_ids: string[]
+              pagination: components['schemas']['V2AgentsPagination']
             }
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsDestinationsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4272,7 +5441,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -4316,7 +5485,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsSummaryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -4347,7 +5516,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4387,11 +5556,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsProfileInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsProfileConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4424,7 +5593,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4466,11 +5635,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsProfileInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsProfileConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4508,11 +5677,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsDeleteInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsProfileDeleteConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4552,11 +5721,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsRevisionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsProfileConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4566,7 +5735,7 @@ export interface operations {
     parameters: {
       query?: {
         /** @description Page, from 1. */
-        page?: string
+        page?: number
         /** @description Start of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the retention start. */
         from?: string
         /** @description End of the period, UTC `YYYY-MM-DDTHH:MM:SSZ`; defaults to the next hour. */
@@ -4586,7 +5755,7 @@ export interface operations {
         /** @description Phase. */
         phase?: string
         /** @description Items per page. */
-        page_size?: string
+        page_size?: 10 | 25 | 50 | 100
       }
       header?: never
       path?: never
@@ -4604,12 +5773,13 @@ export interface operations {
             code: number
             message: string
             data: {
-              runs: components['schemas']['V2AgentsRunPage']
+              runs: components['schemas']['V2AgentsRunSummary'][]
+              pagination: components['schemas']['V2AgentsPagination']
             }
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsRunsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -4643,7 +5813,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4676,12 +5846,13 @@ export interface operations {
             code: number
             message: string
             data: {
-              trace: components['schemas']['V2AgentsTrace']
+              trace: components['schemas']['V2AgentsTraceEvent'][]
+              pagination: components['schemas']['V2AgentsCursorPagination']
             }
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsTraceInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4701,9 +5872,7 @@ export interface operations {
     }
     requestBody?: {
       content: {
-        'application/json': {
-          [key: string]: string
-        }
+        'application/json': components['schemas']['V2AgentsRunSearch']
       }
     }
     responses: {
@@ -4717,12 +5886,13 @@ export interface operations {
             code: number
             message: string
             data: {
-              runs: components['schemas']['V2AgentsRunPage']
+              runs: components['schemas']['V2AgentsRunSummary'][]
+              pagination: components['schemas']['V2AgentsPagination']
             }
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsRunsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       413: components['responses']['PayloadTooLarge']
@@ -4763,7 +5933,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsSyncInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       413: components['responses']['PayloadTooLarge']
@@ -4795,7 +5965,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -4835,11 +6005,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsTrunkInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsTrunkConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4879,11 +6049,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsTrunkInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsTrunkConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4922,11 +6092,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsDeleteInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsTrunkConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -4959,7 +6129,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -5001,11 +6171,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsRevisionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AgentsTrunkConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -5042,7 +6212,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AgentsModelsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       413: components['responses']['PayloadTooLarge']
@@ -5140,10 +6310,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsCardTemplateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -5179,7 +6348,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsCardTemplateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -5211,11 +6380,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2IntegrationsCardTemplateDeleteConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -5250,7 +6419,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsCardTemplatePreviewInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5316,10 +6485,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsCustomerCardInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -5348,7 +6516,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -5384,11 +6552,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsCustomerCardInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -5423,7 +6590,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsCustomerCardPreviewInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5458,7 +6625,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardCallsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5488,7 +6655,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5518,7 +6685,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5548,7 +6715,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5612,10 +6779,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsDbConnectionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -5644,7 +6810,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -5680,11 +6846,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsDbConnectionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -5716,7 +6881,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsDbConnectionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -5826,8 +6991,8 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description Successful response */
-      200: {
+      /** @description Created */
+      201: {
         headers: {
           [name: string]: unknown
         }
@@ -5840,7 +7005,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2FreepbxSessionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5934,7 +7099,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2TrunksGatewayCreateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -5970,7 +7135,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2TrunksGatewayUpdateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6003,7 +7168,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6040,7 +7205,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6106,10 +7271,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersGroupCreateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -6143,11 +7307,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersGroupRenameInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersGroupRenameConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -6178,7 +7342,7 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersGroupDeleteConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -6246,7 +7410,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersGroupMembersInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6340,7 +7504,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2InboundRouteDeleteInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6400,7 +7564,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -6434,7 +7598,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -6468,7 +7632,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2DashboardQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -6575,7 +7739,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersReassignInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6671,7 +7835,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersBulkReadInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -6689,17 +7853,17 @@ export interface operations {
         'application/json': {
           extensions: string[]
           settings: {
-            displayname?: string
+            display_name?: string
             profile?: number
-            callwaiting?: boolean
-            ringtime?: string
-            callgroup?: string
-            pickupgroup?: string
-            noanswerdest?: string
-            busydest?: string
-            notreachabledest?: string
-            outboundcid_fixed?: string
-            outboundcid_variable?: number
+            call_waiting?: boolean
+            ring_time?: string
+            call_group?: string
+            pickup_group?: string
+            no_answer_destination?: string
+            busy_destination?: string
+            not_reachable_destination?: string
+            outbound_cid_fixed?: string
+            outbound_cid_variable?: number
           }
         }
       }
@@ -6718,7 +7882,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersBulkInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -6781,7 +7945,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersOrphansInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -6817,7 +7981,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2ShellQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -6883,10 +8047,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountApiKeyCreateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AccountApiKeyLimitConflict']
       429: components['responses']['TooManyRequests']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -6918,11 +8082,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountApiKeyDeleteInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AccountApiKeyActiveConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -6960,7 +8124,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountApiKeyRevokeInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -7029,7 +8193,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountAvatarInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       413: components['responses']['PayloadTooLarge']
@@ -7059,7 +8223,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountNoBodyInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -7121,10 +8285,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountPasswordInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AccountDomainConflict']
       429: components['responses']['TooManyRequests']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -7193,10 +8357,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountTwoFactorEnableInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AccountTwoFactorEnableConflict']
       429: components['responses']['TooManyRequests']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -7233,10 +8397,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountTwoFactorDisableInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AccountTwoFactorDisableConflict']
       429: components['responses']['TooManyRequests']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
@@ -7271,10 +8435,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2AccountNoBodyInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2AccountTwoFactorSetupConflict']
       500: components['responses']['ServerError']
       503: components['responses']['ServiceUnavailable']
     }
@@ -7341,7 +8505,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2OutboundRouteTrunksInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -7380,10 +8544,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2RoutesDefaultsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2RoutesAlreadyExist']
       500: components['responses']['ServerError']
     }
   }
@@ -7475,10 +8639,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsParameterizedUrlInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -7511,11 +8674,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsParameterizedUrlInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -7544,7 +8706,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -7639,7 +8801,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsPhonebookImportInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -7705,7 +8867,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsPhonebookSourceInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -7742,7 +8904,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsPhonebookSourceInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -7774,7 +8936,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -7872,7 +9034,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsPhonebookSourceInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -7911,7 +9073,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsPhonebookUploadInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       413: components['responses']['PayloadTooLarge']
@@ -7943,11 +9105,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2IntegrationsPhonebookUploadConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -7984,10 +9146,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesAddInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2PhonesAssignedConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -8017,7 +9179,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesMacInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8057,11 +9219,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesUpdateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2PhonesNotAssignedConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -8100,7 +9262,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesAssignInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -8134,7 +9296,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesMacInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -8167,11 +9329,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesNoBodyInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2PhonesNotAssignedConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
     }
@@ -8202,11 +9364,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesRemoteProvisioningInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2PhonesProvisioningUrlConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -8242,7 +9404,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2PhonesAdminPasswordInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8305,10 +9467,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersProfileCreateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       423: components['responses']['Locked']
       500: components['responses']['ServerError']
     }
@@ -8373,11 +9534,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersProfileUpdateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
       423: components['responses']['Locked']
       500: components['responses']['ServerError']
     }
@@ -8473,7 +9633,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2RecordingInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8502,7 +9662,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2ShellNoBodyInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8635,7 +9795,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2SetupStepInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8665,7 +9825,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2SetupNoBodyInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8728,7 +9888,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2TrunksCreateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8760,10 +9920,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      409: components['responses']['V2TrunksDeleteConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -8797,10 +9958,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2TrunksUpdateInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      409: components['responses']['V2TrunksUpdateConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -8861,7 +10023,7 @@ export interface operations {
       }
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersDomainConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -8894,7 +10056,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersListInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -8931,7 +10093,7 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersDomainConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -8972,11 +10134,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersAccountInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersDomainConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -9014,11 +10176,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersAccountPasswordInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersDomainConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
@@ -9057,7 +10219,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersGroupsInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -9078,7 +10240,7 @@ export interface operations {
       content: {
         'application/json': {
           extension: string
-          outboundcid?: string
+          outbound_cid?: string
         }
       }
     }
@@ -9098,10 +10260,11 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersMainExtensionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      409: components['responses']['V2UsersLimitConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -9170,7 +10333,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersMobileInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -9210,7 +10373,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersProfileIdInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -9284,10 +10447,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2UsersImportInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
+      409: components['responses']['V2UsersImportConflict']
       413: components['responses']['PayloadTooLarge']
       500: components['responses']['ServerError']
     }
@@ -9471,10 +10634,9 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsVideoSourceInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -9509,11 +10671,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsVideoSourceInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
-      409: components['responses']['Conflict']
       500: components['responses']['ServerError']
     }
   }
@@ -9605,7 +10766,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['BadRequest']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
@@ -9673,18 +10834,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsVideoCheckInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      /** @description Too many checks in the last minute, retry later. */
-      429: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorEnvelope']
-        }
-      }
+      429: components['responses']['TooManyRequests']
       500: components['responses']['ServerError']
     }
   }
@@ -9716,18 +10869,10 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2IntegrationsVideoCheckInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
-      /** @description Too many checks in the last minute, retry later. */
-      429: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ErrorEnvelope']
-        }
-      }
+      429: components['responses']['TooManyRequests']
       500: components['responses']['ServerError']
     }
   }
@@ -9793,7 +10938,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2VisualPlanChangesInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -9835,7 +10980,7 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['ValidationFailed']
+      400: components['responses']['V2VisualPlanLayoutInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']

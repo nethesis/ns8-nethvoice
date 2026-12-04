@@ -49,7 +49,7 @@ const DbConnectionsResponseSchema = v.array(
     type: TextSchema,
     host: TextSchema,
     port: TextSchema,
-    user: TextSchema,
+    username: TextSchema,
     has_password: v.boolean(),
     builtin: v.boolean(),
     pbx_server: v.boolean(),
@@ -177,7 +177,7 @@ export const parseDbConnections = (raw: unknown): DbConnection[] =>
       type: connection.type,
       host: connection.host,
       port: connection.port,
-      user: connection.user,
+      user: connection.username,
       hasPassword: connection.has_password,
       builtIn: connection.builtin,
       pbxServer: connection.pbx_server,
@@ -291,8 +291,8 @@ export const buildDbConnectionPayload = (form: DbConnectionForm): DbConnectionIn
   name: form.name.trim(),
   host: form.host.trim(),
   port: getDbConnectionPort(form),
-  user: form.user.trim(),
-  ...(form.password ? { pass: form.password } : {}),
+  username: form.user.trim(),
+  ...(form.password ? { password: form.password } : {}),
 })
 
 export const buildDbConnectionTestPayload = (
@@ -303,8 +303,8 @@ export const buildDbConnectionTestPayload = (
   name: form.name.trim(),
   host: form.host.trim(),
   port: getDbConnectionPort(form),
-  user: form.user.trim(),
-  pass: form.password,
+  username: form.user.trim(),
+  password: form.password,
   ...(existing && !form.password ? { id: Number(existing.id) } : {}),
 })
 

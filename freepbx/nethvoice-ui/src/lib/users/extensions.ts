@@ -192,6 +192,10 @@ export const getExtensionErrorKind = (error: unknown): ExtensionErrorKind => {
     return issue === undefined || issue === 'in_use' ? 'in_use' : 'unknown'
   }
 
+  if (getApiErrorType(error) === 'users_limit') {
+    return 'users_limit'
+  }
+
   switch (error.status) {
     case 403:
       return getApiErrorType(error) === 'not_instance_user' ? 'not_instance_user' : 'users_limit'

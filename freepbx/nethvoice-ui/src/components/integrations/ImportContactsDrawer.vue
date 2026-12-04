@@ -138,7 +138,7 @@ const {
   error: testError,
   data: testResult,
 } = useMutation({
-  mutation: (url: string) => testPhonebookSource({ dbtype: 'csv', url, cti_import: true }),
+  mutation: (url: string) => testPhonebookSource({ db_type: 'csv', url, cti_import: true }),
 })
 
 const {

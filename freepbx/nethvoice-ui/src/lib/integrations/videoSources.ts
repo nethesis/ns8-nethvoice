@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import * as v from 'valibot'
-import { isApiError } from '@/lib/api/errors'
+import { getFieldErrors, isApiError } from '@/lib/api/errors'
 import type { components } from '@/lib/api/schema-v2'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural } from '@/lib/common'
@@ -206,12 +206,12 @@ const GateSchema = v.object({
 })
 
 const SourceSchema = v.object({
-  descr: v.string(),
+  name: v.string(),
   type: v.optional(v.nullable(v.picklist(['image', 'rtsp'])), null),
   url: TextSchema,
-  user: TextSchema,
-  has_secret: FlagSchema,
-  exten: TextSchema,
+  username: TextSchema,
+  has_password: FlagSchema,
+  extension: TextSchema,
   gates: v.optional(v.nullable(v.array(GateSchema)), []),
   tls_skip_verify: FlagSchema,
   tls_unpinned: FlagSchema,
@@ -234,7 +234,7 @@ const RelaySchema = v.object({
   relay: v.number(),
   code: TextSchema,
   url: TextSchema,
-  user: TextSchema,
+  username: TextSchema,
 })
 
 const DoorPhoneSchema = v.object({
@@ -253,10 +253,10 @@ const DoorPhoneSchema = v.object({
 })
 
 const PrefillSchema = v.object({
-  descr: TextSchema,
-  exten: TextSchema,
+  name: TextSchema,
+  extension: TextSchema,
   url: TextSchema,
-  user: TextSchema,
+  username: TextSchema,
   door_phone: v.string(),
   streams: StreamsSchema,
   gates: v.optional(
@@ -331,7 +331,9 @@ const toStreams = (raw: v.InferOutput<typeof StreamsSchema>): VideoStreams | nul
     : null
 
 const toRelays = (raw: v.InferOutput<typeof RelaySchema>[] | null): DoorRelay[] =>
-  (raw ?? []).map((relay) => ({ ...relay })).sort((a, b) => a.relay - b.relay)
+  (raw ?? [])
+    .map(({ username, ...relay }) => ({ ...relay, user: username }))
+    .sort((a, b) => a.relay - b.relay)
 
 export const isRtspUrl = (url: string): boolean => /^rtsps?:\/\//i.test(url.trim())
 
@@ -339,12 +341,12 @@ export const parseVideoSources = (raw: unknown): VideoSource[] =>
   v
     .parse(v.array(SourceSchema), raw)
     .map((source) => ({
-      name: source.descr,
+      name: source.name,
       type: source.type ?? (isRtspUrl(source.url) ? 'rtsp' : 'image'),
       url: source.url,
-      user: source.user,
-      hasSecret: source.has_secret,
-      extension: source.exten === '0' ? '' : source.exten,
+      user: source.username,
+      hasSecret: source.has_password,
+      extension: source.extension === '0' ? '' : source.extension,
       gates: (source.gates ?? []).map((gate) => ({
         id: gate.id,
         name: gate.name,
@@ -385,10 +387,10 @@ export const parseDoorPhonePrefill = (raw: unknown): DoorPhonePrefill => {
   const prefill = v.parse(PrefillSchema, raw)
 
   return {
-    name: prefill.descr,
-    extension: prefill.exten,
+    name: prefill.name,
+    extension: prefill.extension,
     url: prefill.url,
-    user: prefill.user,
+    user: prefill.username,
     doorPhone: prefill.door_phone,
     streams: toStreams(prefill.streams),
     gates: (prefill.gates ?? [])
@@ -952,18 +954,18 @@ const credentialsPayload = (form: VideoSourceForm) => {
   const door = usesDoorPhoneCredentials(form)
 
   return {
-    user,
-    secret: user && !door ? form.password : '',
+    username: user,
+    password: user && !door ? form.password : '',
     ...(door ? { door_phone: form.doorPhone } : {}),
     ...(isDoorAddressConfirmed(form) ? { door_phone_confirm_address: true } : {}),
   }
 }
 
 export const buildVideoSourcePayload = (form: VideoSourceForm): VideoSourceInput => ({
-  descr: form.name.trim(),
+  name: form.name.trim(),
   url: form.url.trim(),
   ...credentialsPayload(form),
-  exten: form.extension || null,
+  extension: form.extension || null,
   tls_skip_verify: isTlsRelevant(form) && form.tlsSkipVerify,
   profiles: toProfileIdNumbers(form.profileIds),
   gates: form.gates.map(toGatePayload),
@@ -971,10 +973,10 @@ export const buildVideoSourcePayload = (form: VideoSourceForm): VideoSourceInput
 
 export type CheckPayload = {
   url: string
-  user: string
-  secret: string
+  username: string
+  password: string
   tls_skip_verify: boolean
-  descr?: string
+  name?: string
   door_phone?: string
   door_phone_confirm_address?: boolean
 }
@@ -986,15 +988,15 @@ export const buildCheckPayload = (
   url: form.url.trim(),
   ...credentialsPayload(form),
   tls_skip_verify: isTlsUrl(form.url) && form.tlsSkipVerify,
-  ...(existing ? { descr: existing.name } : {}),
+  ...(existing ? { name: existing.name } : {}),
 })
 
 export const buildStoredCheckPayload = (source: VideoSource): CheckPayload => ({
   url: source.url,
-  user: source.user,
-  secret: '',
+  username: source.user,
+  password: '',
   tls_skip_verify: source.tlsSkipVerify,
-  descr: source.name,
+  name: source.name,
   ...(source.doorPhone ? { door_phone: source.doorPhone } : {}),
 })
 
@@ -1081,11 +1083,11 @@ const MESSAGE_KEYS: [RegExp, string][] = [
 ]
 
 const FIELD_NAMES: Record<string, string> = {
-  descr: 'name',
+  name: 'name',
   url: 'url',
-  user: 'user',
-  secret: 'password',
-  exten: 'extension',
+  username: 'user',
+  password: 'password',
+  extension: 'extension',
   profiles: 'profileIds',
   tls_skip_verify: 'tlsSkipVerify',
   gates: 'gates',
@@ -1112,7 +1114,7 @@ export const mapSaveError = (error: unknown, gates: GateForm[]): SaveErrorMappin
   if (!isApiError(error) || error.status >= 500 || error.status === 404) {
     return { issues: {}, message: '' }
   }
-  if (error.status === 409) {
+  if (getFieldErrors(error).name === 'already_exists') {
     return { issues: { name: 'integrations.video.name_already_used' }, message: '' }
   }
   const status = getLegacyStatusMessage(error)

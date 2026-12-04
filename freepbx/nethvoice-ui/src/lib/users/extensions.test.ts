@@ -157,6 +157,20 @@ describe('getExtensionErrorKind', () => {
     expect(
       getExtensionErrorKind(
         new ApiError({
+          status: 409,
+          method: 'PUT',
+          url: '/freepbx/rest/v2/users/a/main-extension',
+          body: {
+            code: 409,
+            message: 'community version is limited to 8 users',
+            data: { type: 'users_limit' },
+          },
+        }),
+      ),
+    ).toBe('users_limit')
+    expect(
+      getExtensionErrorKind(
+        new ApiError({
           status: 403,
           method: 'POST',
           url: '/freepbx/rest/mainextensions',

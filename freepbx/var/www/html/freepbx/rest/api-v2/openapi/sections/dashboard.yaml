@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 tags:
 - name: Dashboard
-  description: 'Dashboard section: counters, calls, system, phone provisioning and the live state of extensions,
-    trunks and users read from the CTI server.'
+  description: 'Dashboard section: counters, calls, system, phone provisioning and the live state of extensions, trunks and users read from the CTI server.'
 paths:
   /dashboard/counters:
     get:
@@ -34,7 +33,7 @@ paths:
                     required:
                     - counters
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -72,7 +71,7 @@ paths:
                     required:
                     - calls
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardCallsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -120,7 +119,7 @@ paths:
                     required:
                     - system
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -158,7 +157,7 @@ paths:
                     required:
                     - phones
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -171,8 +170,7 @@ paths:
       operationId: getLiveExtensions
       tags:
       - Dashboard
-      description: Keyed by extension number; only allow-listed fields of the CTI server. 503 when the
-        CTI server is not reachable, 502 when it answers with an error.
+      description: Keyed by extension number; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
       responses:
         '200':
           description: Successful response
@@ -199,7 +197,7 @@ paths:
                     required:
                     - extensions
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -216,8 +214,7 @@ paths:
       operationId: getLiveTrunks
       tags:
       - Dashboard
-      description: Keyed by trunk id; only allow-listed fields of the CTI server. 503 when the CTI server
-        is not reachable, 502 when it answers with an error.
+      description: Keyed by trunk id; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
       responses:
         '200':
           description: Successful response
@@ -244,7 +241,7 @@ paths:
                     required:
                     - trunks
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -261,8 +258,7 @@ paths:
       operationId: getLiveUsers
       tags:
       - Dashboard
-      description: Keyed by username; never secrets or endpoint usernames. 503 when the CTI server is
-        not reachable, 502 when it answers with an error.
+      description: Keyed by username; never secrets or endpoint usernames. 503 when the CTI server is not reachable, 502 when it answers with an error.
       responses:
         '200':
           description: Successful response
@@ -289,7 +285,7 @@ paths:
                     required:
                     - users
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -540,3 +536,40 @@ components:
                     type: string
                   type:
                     type: string
+  responses:
+    V2DashboardQueryInvalid:
+      description: 'The route takes no query parameters: any parameter is `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownParameter: &id002
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: page
+                    message: unknown_field
+    V2DashboardCallsInvalid:
+      description: 'Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `range`: `out_of_range` (not one of the periods of the chart); any other parameter: `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RangeOutOfRange:
+              summary: a period the dashboard does not chart
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: range
+                    message: out_of_range
+                    value: year
+            UnknownParameter: *id002

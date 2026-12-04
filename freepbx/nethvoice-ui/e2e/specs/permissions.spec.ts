@@ -41,14 +41,17 @@ test.describe('section permissions', () => {
     mockApi.allowUnmockedCalls()
   })
 
-  test('shows every section, the settings and the legacy links to superadmin', async ({ page }) => {
+  test('shows every section, access control and the legacy links to superadmin', async ({
+    page,
+  }) => {
     await page.goto('./dashboard')
     const menu = page.getByRole('navigation')
 
     for (const section of MENU_SECTIONS) {
       await expect(menu.getByRole('link', { name: section, exact: true }).first()).toBeVisible()
     }
-    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Access control', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toBeVisible()
@@ -183,7 +186,7 @@ test.describe('section permissions', () => {
       await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
     })
 
-    test('opens the API keys of the account and keeps the settings out of reach', async ({
+    test('opens the API keys of the account and leads the old settings addresses to the dashboard', async ({
       page,
       mockApi,
     }) => {
@@ -318,8 +321,8 @@ test.describe('section permissions', () => {
 
     await page.goto('./routes/outbound')
     await expect(page.getByRole('button', { name: 'Advanced settings' })).toHaveCount(0)
-    expect(mockApi.callsTo('PUT', `${REST_V2}/freepbx-session`)).toHaveLength(0)
-    expect(mockApi.callsTo('PUT', `${REST_V2}/freepbx-session`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`)).toHaveLength(0)
+    expect(mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`)).toHaveLength(0)
   })
 
   test('keeps a phones administrator signed in when Tancredi denies a call', async ({
@@ -378,32 +381,32 @@ test.describe('section permissions', () => {
   })
 })
 
-test.describe('side menu sections of a limited administrator', () => {
+test.describe('side menu of a limited administrator', () => {
   test.beforeEach(({ signedIn, mockApi }) => {
     void signedIn
     mockApi.allowUnmockedCalls()
   })
 
-  test('shows only the sections that hold its pages', async ({ page, mockApi }) => {
+  test('shows only the pages of its sections, without access control', async ({
+    page,
+    mockApi,
+  }) => {
     mockPermissions(mockApi, ['routes', 'trunks'], 'operator')
     await page.goto('./trunks')
 
-    const menu = page.getByRole('navigation')
-    await expect(menu.getByRole('list', { name: 'Telephony' }).getByRole('link')).toHaveText([
-      'Trunks',
-      'Routes',
-    ])
-    await expect(menu.getByRole('list', { name: 'Administration' })).toHaveCount(0)
-    await expect(menu.getByText('Administration', { exact: true })).toHaveCount(0)
+    const menu = page.getByRole('navigation').first()
+    await expect(menu.getByRole('link')).toHaveText(['Trunks', 'Routes'])
+    await expect(menu.getByRole('link', { name: 'Access control', exact: true })).toHaveCount(0)
   })
 
-  test('shows no section to an administrator of the dashboard only', async ({ page, mockApi }) => {
+  test('shows only the dashboard to an administrator of the dashboard only', async ({
+    page,
+    mockApi,
+  }) => {
     mockPermissions(mockApi, ['dashboard'], 'viewer')
     await page.goto('./dashboard')
 
     const menu = page.getByRole('navigation')
     await expect(menu.getByRole('link')).toHaveText(['Dashboard'])
-    await expect(menu.getByRole('list', { name: 'Telephony' })).toHaveCount(0)
-    await expect(menu.getByRole('list', { name: 'Administration' })).toHaveCount(0)
   })
 })

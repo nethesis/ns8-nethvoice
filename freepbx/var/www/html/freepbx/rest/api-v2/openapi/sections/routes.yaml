@@ -88,7 +88,7 @@ paths:
       operationId: createDefaultOutboundRoutes
       tags:
       - Routes
-      description: 'Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. Field codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format`, `not_found`.'
+      description: 'Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`.'
       responses:
         '201':
           description: Created
@@ -115,13 +115,13 @@ paths:
                     required:
                     - names
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2RoutesDefaultsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2RoutesAlreadyExist'
         '500':
           $ref: '#/components/responses/ServerError'
       requestBody:
@@ -170,7 +170,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2OutboundRouteTrunksInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -249,7 +249,7 @@ paths:
       operationId: deleteInboundRoute
       tags:
       - Routes
-      description: 'The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404).'
+      description: 'Inbound routes have no id of their own: FreePBX identifies a route by its number and caller id, so the route is named by the `did` and `cid` query parameters instead of a path id (both may be empty: the route for any number or any caller). The canvas layout of the route is deleted too. `data.type`: `route_not_found` (404).'
       responses:
         '200':
           description: Successful response
@@ -271,7 +271,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2InboundRouteDeleteInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -328,13 +328,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/ServerError'
+      description: 'Singleton: the visual plan is one document, so the path has no id. Every list and field is in snake_case, object types and the names in `unavailable` included; the keys of `layouts` are inbound route ids (`number/caller id`) and node ids of the editor and are returned unchanged.'
   /visual-plan/changes:
     post:
       summary: Create and change call flow objects, then reload the dialplan
       operationId: saveVisualPlan
       tags:
       - Routes
-      description: 'Superadmin only. Everything is validated before any change; each entry of `data.errors` also has `ref` and `object_type`, and `key` is the field of the object (codes: `required`, `invalid`, `not_found`, `in_use` and the other codes of the visual plan).'
+      description: Superadmin only. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
       responses:
         '200':
           description: Successful response
@@ -362,7 +363,7 @@ paths:
                     required:
                     - refs
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2VisualPlanChangesInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -411,7 +412,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2VisualPlanLayoutInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -475,7 +476,7 @@ paths:
                     required:
                     - recording
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2RecordingInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -540,16 +541,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/ServerError'
-  /freepbx-session:
-    put:
+  /freepbx-sessions:
+    post:
       summary: Open a FreePBX GUI session for the advanced pages
       operationId: openFreepbxSession
       tags:
       - Routes
-      description: 'Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI.'
+      description: 'Superadmin only, refused to API keys: the session cookie gives full access to the FreePBX GUI. Creates the session like `POST /admin-phone/sessions` creates the one of the administrator phone.'
       responses:
-        '200':
-          description: Successful response
+        '201':
+          description: Created
           content:
             application/json:
               schema:
@@ -568,7 +569,7 @@ paths:
                     type: object
                     description: Always null.
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2FreepbxSessionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -648,21 +649,164 @@ components:
       - category
     V2VisualPlan:
       type: object
-      additionalProperties: true
-      description: 'Document of the visual plan editor: lists of call flow objects (inboundRoutes, queues, ivrs...), layouts and unavailable lists, with the field names of the editor.'
+      description: Document of the visual plan editor, in snake_case.
+      properties:
+        inbound_routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanInboundRoute'
+        extensions:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanExtension'
+        conferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanConference'
+        ring_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanRingGroup'
+        queues:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanQueue'
+        ivrs:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanIvr'
+        cqrs:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanCqr'
+        announcements:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanAnnouncement'
+        time_conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanTimeCondition'
+        time_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanTimeGroup'
+        call_flow_controls:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanCallFlowControl'
+        available_call_flow_codes:
+          type: array
+          items:
+            type: string
+          description: Codes free for a new call flow control.
+        set_caller_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanSetCallerId'
+        direct_dids:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanDirectDid'
+        queue_exits:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanQueueExit'
+        queue_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanQueueOptions'
+        queue_priorities:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanQueuePriority'
+        recordings:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2Recording'
+        music_on_hold:
+          type: array
+          items:
+            type: string
+          description: Music on hold classes.
+        destinations:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2VisualPlanDestination'
+        unavailable:
+          type: array
+          items:
+            type: string
+          description: 'Names of the lists that could not be read, such as `ring_groups`: they are empty in this answer.'
+        layouts:
+          type: object
+          description: Canvas positions by inbound route (`number/caller id`) and node id of the editor; the ids are not changed.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: object
+              properties:
+                x:
+                  type: integer
+                y:
+                  type: integer
+              required:
+              - x
+              - y
+      required:
+      - inbound_routes
+      - extensions
+      - conferences
+      - ring_groups
+      - queues
+      - ivrs
+      - cqrs
+      - announcements
+      - time_conditions
+      - time_groups
+      - call_flow_controls
+      - available_call_flow_codes
+      - set_caller_ids
+      - direct_dids
+      - queue_exits
+      - queue_options
+      - queue_priorities
+      - recordings
+      - music_on_hold
+      - destinations
+      - unavailable
+      - layouts
     V2VisualPlanChange:
       type: object
       properties:
         type:
           type: string
+          enum:
+          - inbound_route
+          - voicemail
+          - conference
+          - ring_group
+          - queue
+          - ivr
+          - cqr
+          - announcement
+          - time_condition
+          - time_group
+          - call_flow_control
+          - set_caller_id
+          - direct_did
+          - queue_exit
+          - queue_options
+          - queue_priority
         ref:
           type: string
+          description: Key of an existing object, or a ref of the caller for a new one.
         is_new:
           type: boolean
         data:
           type: object
           additionalProperties: true
-          description: Fields of the object, as in the visual plan document.
+          description: Fields of the object in snake_case, as in the visual plan document; a new time condition may name a new time group of the same request with `time_group_ref`.
       required:
       - type
       - ref
@@ -682,3 +826,760 @@ components:
       - id
       - name
       - description
+    V2VisualPlanInboundRoute:
+      type: object
+      properties:
+        extension:
+          type: string
+          description: Number, empty for any number.
+        cidnum:
+          type: string
+          description: Caller id, empty for any caller.
+        description:
+          type: string
+        alertinfo:
+          type: string
+        grppre:
+          type: string
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - extension
+      - cidnum
+      - description
+      - alertinfo
+      - grppre
+      - destination
+    V2VisualPlanExtension:
+      type: object
+      properties:
+        extension:
+          type: string
+        name:
+          type: string
+        voicemail:
+          type: boolean
+      required:
+      - extension
+      - name
+      - voicemail
+    V2VisualPlanConference:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+      - id
+      - name
+    V2VisualPlanRingGroup:
+      type: object
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+        members:
+          type: array
+          items:
+            type: string
+        strategy:
+          type: string
+        ring_time:
+          type: integer
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - description
+      - members
+      - strategy
+      - ring_time
+      - destination
+    V2VisualPlanQueue:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        static_members:
+          type: array
+          items:
+            type: object
+            properties:
+              extension:
+                type: string
+              penalty:
+                type: integer
+            required:
+            - extension
+            - penalty
+        dynamic_members:
+          type: array
+          items:
+            type: string
+        strategy:
+          type: string
+        agent_timeout:
+          type: integer
+        max_wait:
+          type: integer
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        ringing:
+          type: string
+          enum:
+          - moh
+          - ring
+        cid_prefix:
+          type: string
+        join_announcement:
+          type: integer
+          nullable: true
+        position_announcement:
+          type: boolean
+        announce_frequency:
+          type: integer
+        breakout_ivr:
+          type: integer
+          nullable: true
+        music_on_hold:
+          type: string
+      required:
+      - id
+      - name
+      - static_members
+      - dynamic_members
+      - strategy
+      - agent_timeout
+      - max_wait
+      - destination
+      - ringing
+      - cid_prefix
+      - join_announcement
+      - position_announcement
+      - announce_frequency
+      - breakout_ivr
+      - music_on_hold
+    V2VisualPlanIvr:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        announcement:
+          type: integer
+          nullable: true
+        direct_dial:
+          type: boolean
+        invalid_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        timeout_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              selection:
+                type: string
+              destination:
+                type: string
+                description: Destination goto (`context,extension,priority`), empty for none.
+            required:
+            - selection
+            - destination
+      required:
+      - id
+      - name
+      - description
+      - announcement
+      - direct_dial
+      - invalid_destination
+      - timeout_destination
+      - entries
+    V2VisualPlanCqr:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        announcement:
+          type: integer
+          nullable: true
+        default_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              condition:
+                type: string
+              destination:
+                type: string
+                description: Destination goto (`context,extension,priority`), empty for none.
+            required:
+            - condition
+            - destination
+      required:
+      - id
+      - name
+      - description
+      - announcement
+      - default_destination
+      - entries
+    V2VisualPlanAnnouncement:
+      type: object
+      properties:
+        id:
+          type: integer
+        description:
+          type: string
+        recording:
+          type: integer
+          nullable: true
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - description
+      - recording
+      - destination
+    V2VisualPlanTimeCondition:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        time_group:
+          type: integer
+          nullable: true
+        true_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        false_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - name
+      - time_group
+      - true_destination
+      - false_destination
+    V2VisualPlanTimeGroup:
+      type: object
+      properties:
+        id:
+          type: integer
+        description:
+          type: string
+        times:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - description
+      - times
+    V2VisualPlanCallFlowControl:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        state:
+          type: string
+          enum:
+          - DAY
+          - NIGHT
+        normal_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        override_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - name
+      - state
+      - normal_destination
+      - override_destination
+    V2VisualPlanSetCallerId:
+      type: object
+      properties:
+        id:
+          type: integer
+        description:
+          type: string
+        cid_name:
+          type: string
+        cid_num:
+          type: string
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - description
+      - cid_name
+      - cid_num
+      - destination
+    V2VisualPlanDirectDid:
+      type: object
+      properties:
+        id:
+          type: integer
+        prefix:
+          type: string
+        root:
+          type: string
+        varlength:
+          type: integer
+        timeout:
+          type: integer
+        timeout_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        busy_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        unavailable_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - prefix
+      - root
+      - varlength
+      - timeout
+      - timeout_destination
+      - busy_destination
+      - unavailable_destination
+    V2VisualPlanQueueExit:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        timeout_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        full_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        join_empty_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        leave_empty_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        join_unavailable_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        leave_unavailable_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        continue_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - name
+      - timeout_destination
+      - full_destination
+      - join_empty_destination
+      - leave_empty_destination
+      - join_unavailable_destination
+      - leave_unavailable_destination
+      - continue_destination
+    V2VisualPlanQueueOptions:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        cid_prefix:
+          type: string
+        alert_info:
+          type: string
+        join_announcement:
+          type: integer
+          nullable: true
+        music_on_hold:
+          type: string
+        position_enabled:
+          type: boolean
+        position:
+          type: integer
+        max_wait_enabled:
+          type: boolean
+        max_wait:
+          type: integer
+        failover_enabled:
+          type: boolean
+        failover_destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - name
+      - cid_prefix
+      - alert_info
+      - join_announcement
+      - music_on_hold
+      - position_enabled
+      - position
+      - max_wait_enabled
+      - max_wait
+      - failover_enabled
+      - failover_destination
+      - destination
+    V2VisualPlanQueuePriority:
+      type: object
+      properties:
+        id:
+          type: integer
+        description:
+          type: string
+        priority:
+          type: integer
+        destination:
+          type: string
+          description: Destination goto (`context,extension,priority`), empty for none.
+      required:
+      - id
+      - description
+      - priority
+      - destination
+    V2VisualPlanDestination:
+      type: object
+      properties:
+        destination:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+      required:
+      - destination
+      - category
+      - description
+  responses:
+    V2RoutesDefaultsInvalid:
+      description: 'Invalid request. `data.type` `validation_error` with `data.errors[]` codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingLocale:
+              summary: no country selected
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: locale
+                    message: required
+            UnknownLocale:
+              summary: a country without templates
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: locale
+                    message: not_found
+                    value: xx
+            UnknownTrunk:
+              summary: a trunk that does not exist
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: trunk_ids
+                    message: not_found
+                    value: '99'
+            MalformedBody:
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2RoutesAlreadyExist:
+      description: 'The PBX already has outbound routes: the defaults are created only on an empty PBX. `data.type` is `routes_already_exist`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RoutesAlreadyExist:
+              summary: outbound routes already exist
+              value:
+                code: 409
+                message: outbound routes already exist
+                data:
+                  type: routes_already_exist
+    V2OutboundRouteTrunksInvalid:
+      description: 'Invalid request. `data.type` `validation_error` with `data.errors[]` codes on `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; any other field: `unknown_field`. An `id` that is not a positive integer or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingTrunks:
+              summary: no trunk list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: trunk_ids
+                    message: required
+            UnknownTrunk:
+              summary: a trunk that does not exist
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: trunk_ids
+                    message: not_found
+                    value: '99'
+            InvalidId:
+              summary: the route id is not a positive integer
+              value:
+                code: 400
+                message: invalid id
+                data:
+                  type: bad_request
+    V2InboundRouteDeleteInvalid:
+      description: 'Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `did`: `required`, `too_long` (over 50 characters), `invalid_format` (control characters); `cid`: `too_long`, `invalid_format`; any other parameter: `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingDid:
+              summary: the number is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: did
+                    message: required
+            DidTooLong:
+              summary: a number over 50 characters
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: did
+                    message: too_long
+            UnknownParameter:
+              summary: a query parameter that is not did or cid
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extension
+                    message: unknown_field
+    V2VisualPlanChangesInvalid:
+      description: 'Invalid changes: nothing is saved. `data.type` `validation_error`; each entry of `data.errors[]` also has `ref` and `object_type` (the snake_case type of the change, empty for errors of the request) and `key` is the snake_case field of the object, dotted for nested fields (`entries.0.destination`, `static_members.1.penalty`). Stable `message` codes: `required`, `invalid`, `not_found` (a referenced object, recording, time group or music on hold class that does not exist), `number_in_use` (the number of a new object is taken), `unknown_field` (a change field other than `type`, `ref`, `is_new`, `data`, or a field of `data` that is not snake_case). A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingChanges:
+              summary: the changes list is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: changes
+                    message: required
+                    ref: ''
+                    object_type: ''
+            InvalidField:
+              summary: a ring time that is not a number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: ring_time
+                    message: invalid
+                    ref: new-1
+                    object_type: ring_group
+            NestedField:
+              summary: a static member of a queue with an invalid extension
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: static_members.0.extension
+                    message: invalid
+                    ref: '401'
+                    object_type: queue
+            NumberInUse:
+              summary: the number of a new ring group is taken
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: id
+                    message: number_in_use
+                    ref: new-1
+                    object_type: ring_group
+            UnknownField:
+              summary: a camelCase field in data
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: ringTime
+                    message: unknown_field
+                    ref: '600'
+                    object_type: ring_group
+            MissingIsNew:
+              summary: a change without is_new
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: is_new
+                    message: required
+                    ref: '401'
+                    object_type: queue
+    V2VisualPlanLayoutInvalid:
+      description: 'Invalid layout. `data.type` `validation_error` with `data.errors[]` codes: `route`: `required`, `invalid`, `not_found`; `positions`: `required`, `invalid` (not an object, more than 2000 nodes, or an invalid node id); `positions.<node>.x` and `positions.<node>.y`: `required`, `invalid` (not an integer between -1000000 and 1000000); any other field: `unknown_field`. Node ids are not changed in the keys.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownRoute:
+              summary: the inbound route does not exist
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: route
+                    message: not_found
+            InvalidCoordinate:
+              summary: a coordinate that is not an integer
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: positions.n1.x
+                    message: invalid
+            MalformedBody:
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2RecordingInvalid:
+      description: 'Invalid upload. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `invalid`; `file`: `required`, `invalid` (not a wav or mp3 file, over 8 MB, or not convertible); any other form field: `unknown_field`. A request that is not `multipart/form-data` answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingFields:
+              summary: neither the name nor the file
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: required
+                  - key: file
+                    message: required
+            InvalidFile:
+              summary: a file that is not a recording
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: file
+                    message: invalid
+            NotMultipart:
+              summary: the file was sent as JSON
+              value:
+                code: 400
+                message: the recording must be sent as multipart/form-data
+                data:
+                  type: bad_request
+    V2FreepbxSessionInvalid:
+      description: A body that is not empty or a JSON object answers `bad_request`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MalformedBody:
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request

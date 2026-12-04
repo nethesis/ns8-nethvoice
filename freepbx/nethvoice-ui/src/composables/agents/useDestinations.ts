@@ -3,33 +3,33 @@
 
 import { useQuery } from '@pinia/colada'
 import { request } from '@/lib/agents/api'
-import type { DestinationPage } from '@/lib/agents/types'
+import type { DestinationList } from '@/lib/agents/types'
 import { AGENT_DESTINATIONS_KEY, AGENTS_STALE_TIME } from '@/queries/agents/agents'
 import { useLoginStore } from '@/stores/login'
 
 export type Destination = { id: string; name: string; number: string }
 
-const PAGE_LIMIT = 100
+const PAGE_SIZE = 100
 
 async function inventory(type: string, signal?: AbortSignal): Promise<Destination[]> {
   const items: Destination[] = []
-  let offset: number | null = 0
+  let page: number | null = 1
 
-  while (offset !== null) {
-    const { destinations: page }: { destinations: DestinationPage } = await request(
+  while (page !== null) {
+    const { destinations, pagination }: DestinationList = await request(
       'GET',
       '/destinations',
       undefined,
-      { query: '', offset, limit: PAGE_LIMIT, type },
+      { query: '', page, page_size: PAGE_SIZE, type },
       signal,
     )
 
-    for (const row of page.items) {
+    for (const row of destinations) {
       if (row.available) {
         items.push({ id: row.id, name: row.name, number: row.id.split(':')[1] ?? '' })
       }
     }
-    offset = page.next_offset ?? null
+    page = pagination.has_next ? pagination.page + 1 : null
   }
   return items
 }

@@ -41,7 +41,7 @@ function nethvoiceV2AccountResult(Response $response, array $result, string $mes
         return nethvoiceV2Error($response, 400, NETHVOICE_V2_VALIDATION_MESSAGE, ['type' => 'validation_error', 'errors' => [nethvoiceV2FieldError($field, $code ?? 'invalid_format')]]);
     }
     if ($field !== null && $status === 413) {
-        return nethvoiceV2Error($response, 413, $text, ['type' => $code ?? 'payload_too_large', 'errors' => [nethvoiceV2FieldError($field, $code ?? 'too_long')]]);
+        return nethvoiceV2Error($response, 413, $text, ['type' => 'payload_too_large', 'errors' => [nethvoiceV2FieldError($field, $code ?? 'too_long')]]);
     }
     $extra = $field !== null && array_key_exists('value', $body) && is_numeric($body['value']) ? ['details' => [$field => (int) $body['value']]] : [];
 

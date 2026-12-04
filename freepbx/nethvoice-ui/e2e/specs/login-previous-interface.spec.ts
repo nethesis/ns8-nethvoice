@@ -118,7 +118,7 @@ test.describe('login next to the previous interface', () => {
       status: 401,
       json: {
         code: 401,
-        message: 'Unauthorized: session expired',
+        message: 'session expired',
         data: { type: 'session_expired' },
       },
     }

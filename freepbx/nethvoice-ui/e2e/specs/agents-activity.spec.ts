@@ -3,7 +3,7 @@
 
 import type { Page } from '@playwright/test'
 import { expect, test, v2 } from '../fixtures/mockApi'
-import { AGENTS_CSRF, AGENTS_PATH, agentsError } from './agents-data'
+import { AGENTS_CSRF, AGENTS_PATH, agentsError, runList } from './agents-data'
 import {
   CALLED,
   CALLER,
@@ -161,29 +161,24 @@ test.describe('voice agents activity', () => {
     await expect(page.getByRole('button', { name: 'Reset filters' }).first()).toBeEnabled()
   })
 
-  test('pages the calls with the summary total', async ({ page, mockApi }) => {
+  test('pages the calls with the total of the pagination', async ({ page, mockApi }) => {
     const seen = mockActivity(mockApi, {
       summary: { ...SUMMARY_PAGED },
       runsPage: (request) =>
         request.query.get('page') === '2'
-          ? v2({
-              runs: {
-                items: Array.from({ length: 3 }, (_, i) => ({
-                  ...COMPLETED_RUN,
-                  run_id: `p2-${i}`,
-                })),
-                has_more: false,
-              },
-            })
-          : v2({
-              runs: {
-                items: Array.from({ length: 25 }, (_, i) => ({
-                  ...COMPLETED_RUN,
-                  run_id: `p1-${i}`,
-                })),
-                has_more: true,
-              },
-            }),
+          ? v2(
+              runList(
+                Array.from({ length: 3 }, (_, i) => ({ ...COMPLETED_RUN, run_id: `p2-${i}` })),
+                28,
+                2,
+              ),
+            )
+          : v2(
+              runList(
+                Array.from({ length: 25 }, (_, i) => ({ ...COMPLETED_RUN, run_id: `p1-${i}` })),
+                28,
+              ),
+            ),
     })
     await page.goto('./agents/activity')
 
@@ -195,22 +190,28 @@ test.describe('voice agents activity', () => {
     expect(seen.runs.at(-1)?.has('page_size')).toBe(false)
   })
 
-  test('keeps Previous and Next when a search has no total', async ({ page, mockApi }) => {
-    mockActivity(mockApi, {
-      search: () =>
-        v2({
-          runs: {
-            items: Array.from({ length: 25 }, (_, i) => ({ ...COMPLETED_RUN, run_id: `s-${i}` })),
-            has_more: true,
-          },
-        }),
+  test('pages a search with the total of its pagination', async ({ page, mockApi }) => {
+    const seen = mockActivity(mockApi, {
+      search: (body) =>
+        v2(
+          runList(
+            Array.from({ length: body.page === 2 ? 5 : 25 }, (_, i) => ({
+              ...COMPLETED_RUN,
+              run_id: `s-${body.page}-${i}`,
+            })),
+            30,
+            Number(body.page),
+          ),
+        ),
     })
     await page.goto('./agents/activity')
     await page.getByPlaceholder(SEARCH_PLACEHOLDER).fill('Receptionist')
 
     const pagination = page.getByTestId('calls-pagination')
-    await expect(pagination).toContainText('Calls 1–25')
-    await expect(pagination.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
+    await expect(pagination).toContainText('1 - 25 of 30')
+    await pagination.getByRole('button', { name: '2', exact: true }).click()
+    await expect(pagination).toContainText('26 - 30 of 30')
+    expect(seen.searches.at(-1)).toMatchObject({ query: 'Receptionist', page: 2 })
   })
 
   test('shows an empty state without calls', async ({ page, mockApi }) => {

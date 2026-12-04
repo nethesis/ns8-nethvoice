@@ -2,6 +2,8 @@
 
 Version 2 of the FreePBX REST API serves only the new administration UI (`freepbx/nethvoice-ui`, served at `/nethvoice/`). Version 1 (`/freepbx/rest/...`, `modules/*.php`) stays exactly as it is for the previous wizard: same paths, request and response formats, status codes. Both versions run in the same Slim application and share the library functions in `rest/lib`.
 
+The model is the REST API of My Nethesis (`backend/response`, `backend/methods`, its OpenAPI): envelope, error types, validation errors, status codes, pagination and log redaction follow it. nethcti-middleware shares the envelope but is not a REST model (actions in paths, mixed codes): do not copy its routes. The deviations from My are listed at the end, with their reason.
+
 ## Layout
 
 | Path | Content | Who edits it |
@@ -29,9 +31,13 @@ A section that follows this layout touches no shared file: the route table, the 
 - Base: `/freepbx/rest/v2`. The source directory is `api-v2` so that no URL matches a directory on disk (Apache rewrites only paths that are not files or directories, and denies `rest/api-v2` over HTTP).
 - Plural nouns, lowercase, words separated by `-`: `/main-extensions`, `/user-domain`, `/inbound-routes`.
 - Identifiers in the path: `/groups/{id}`, `/users/{username}`, `/main-extensions/{extension}`. Users are always identified by `{username}`; numeric ids are used for resources that only have one (groups, profiles).
-- Sub-resources for what belongs to a parent: `/users/{username}/mobile`, `/main-extensions/{extension}/devices/{type}`.
-- No verbs, no state, no `.../delete`: `DELETE /groups/{id}`, not `POST /groups/delete`. A verb is allowed only for an action that is not a change of a resource, as the last segment: `POST /main-extensions/orphans/release`. Prefer a sub-resource when there is one (`PUT /main-extensions/{extension}/owner` instead of `.../reassign`).
-- Lists filter with query parameters (`?configured=true`, `?extensions=201,202`); unknown parameters are a validation error.
+- Singletons keep a singular name: `/visual-plan`, `/user-domain`, `/license/user-limits`, `/setup`, `/me`, `/admin-phone`.
+- Sub-resources for what belongs to a parent: `/users/{username}/mobile`, `/main-extensions/{extension}/devices/{type}`. The state of a job is its `status` sub-resource: `GET /users/sync/status`, `GET /phonebook-sources/sync/status`.
+- Sessions are created in a `sessions` collection: `POST /admin-phone/sessions`, `POST /freepbx-sessions` (201).
+- No verbs, no state, no `.../delete`: `DELETE /groups/{id}`, not `POST /groups/delete`. A verb is allowed only for an action that is not a change of a resource, as the last segment: `POST /main-extensions/orphans/release`, `POST /db-connections/test`. Prefer a sub-resource when there is one (`PUT /main-extensions/{extension}/owner` instead of `.../reassign`).
+- Lists filter with query parameters (`?configured=true`, `?extensions=201,202`); unknown parameters are a validation error. A resource without an id of its own is addressed by query parameters (`DELETE /inbound-routes?did=&cid=`: FreePBX identifies an inbound route only by DID and CID).
+- Reads use `GET`. A read is a `POST` only when its input must stay out of URLs and access logs: secrets (`POST /agents/trunks/models` sends a provider key) or personal data (`POST /agents/runs/search` matches phone numbers); mark it `read_access`.
+- `/users/imports` (CSV import of the users, a job) and `/phonebook-imports` (contacts imported into the phonebook of one user) are different resources.
 - The route table is the source of truth: patterns are literal strings, a `{name}` without regex, `HEAD` follows `GET`.
 
 ## Methods and status codes
@@ -44,7 +50,24 @@ A section that follows this layout touches no shared file: the route table, the 
 | `PATCH` | change some fields | 200 |
 | `DELETE` | remove; removing what is already absent may answer 200 when the UI needs idempotency (document it) | 200 |
 
-Errors: 400 invalid request, as in My Nethesis and nethcti-middleware: invalid fields (`data.type` `validation_error` with `data.errors`) or a malformed request (`bad_request`: body that is not a JSON object, invalid path parameter), 401 missing or expired credentials, 403 missing permission or refused by a business rule (`data.type` tells which), 404 resource not found (and unknown routes), 405 method not allowed, 409 conflict with the state (name in use, job already running), 413 payload too large, 423 locked by another change, 500 unexpected error, 502/503 a service the PBX depends on answered with an error or is unreachable. 204 is never used: every answer has an envelope.
+Errors, as in My Nethesis:
+
+| Status | `data.type` | When |
+|---|---|---|
+| 400 | `validation_error` | invalid fields; `message` is always `validation failed` and `data.errors` is never empty. A name or a number already in use is a field error `already_exists` |
+| 400 | `bad_request` | a request that cannot be read: body that is not a JSON object, invalid path parameter, a refusal of a library without a field |
+| 401 | `unauthorized`, `session_expired` | missing, wrong or expired credentials |
+| 403 | `forbidden` or a reason | authorization only: missing or read-only section, API key on a session-only route, reserved route, local account, an account the caller may not manage |
+| 404 | `not_found` or a reason | resource not found, unknown route |
+| 405 | `method_not_allowed` | |
+| 409 | a reason | the state of the PBX refuses the request: a business rule (`users_limit`, `managed_by_agents`, `built_in_template`), a job already running, a resource in use |
+| 413 | `payload_too_large` | body over the limit of the route |
+| 423 | `locked` | another change is in progress |
+| 429 | `too_many_requests` | with a `Retry-After` header |
+| 500 | `internal_error` | unexpected error, logged |
+| 502/503 | `bad_gateway`, `service_unavailable` | a service the PBX depends on answered with an error or is unreachable |
+
+204 is never used: every answer has an envelope.
 
 ## Envelope
 
@@ -55,8 +78,8 @@ Every answer, success or error, is JSON with the same three fields, as in My Net
 ```
 
 - `code` is the HTTP status, `message` a short English text (lowercase for the texts of v2; the sentences of the libraries are passed through unchanged).
-- `data` holds the payload under a named key (`users`, `groups`, `profile`...), or `null` when there is nothing to return. Lists are not paginated yet; when a list needs it, add `page`, `page_size` and answer `data.pagination` `{page, page_size, total_count, total_pages, has_next, has_prev}` as My does.
-- Field names are `snake_case`, booleans are booleans, numeric ids are integers, absent values are `null` (never `"none"` or `false`).
+- `data` holds the payload under a named key (`users`, `groups`, `profile`...), or `null` when there is nothing to return. A paginated list takes `page` and `page_size` (integers) and answers `{ "<name>": [...], "pagination": {page, page_size, total_count, total_pages, has_next, has_prev} }` as My does (`GET /agents/runs`). A list read with a cursor, which has no total, answers `pagination` `{has_next, next_cursor}` (`GET /agents/runs/{id}/trace`).
+- Field names are `snake_case`, in requests, answers and error keys, also when the PBX stores them otherwise: the handler maps them (`username`/`password` for the `user`/`pass` columns, `db_type`, `outbound_cid`, the visual plan keys). One name per meaning: `name`, `username`, `password`, `extension`. Booleans are booleans, numeric ids are integers, absent values are `null` (never `"none"` or `false`).
 - Secrets are never returned: no SIP secrets, PINs, passwords or tokens. Return a flag such as `has_password` when the UI needs to know.
 
 Errors put the reason in `data`:
@@ -65,11 +88,13 @@ Errors put the reason in `data`:
 { "code": 400, "message": "validation failed", "data": { "type": "validation_error", "errors": [ { "key": "extension", "message": "in_use", "value": "201" } ] } }
 ```
 
-- `data.type`: machine reason. Generic values follow the status (`bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `locked`, `internal_error`, `bad_gateway`, `service_unavailable`); a route can use a specific one (`users_limit`, `not_instance_user`, `import_running`, `user_not_found`).
-- `data.errors`: one entry per invalid field, `key` is the field name (dotted for nested objects: `settings.ringtime`), `message` is a code the UI translates: `required`, `invalid_format`, `too_long`, `out_of_range`, `already_exists`, `not_found`, `unknown_field`, `forbidden` or a code of the route. `value` is the rejected value, never for secrets.
-- `data.details`: other machine-readable details (for instance the phonebook problems that stop a group rename).
+- `data.type`: machine reason. Generic values follow the status (`bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `payload_too_large`, `locked`, `too_many_requests`, `internal_error`, `bad_gateway`, `service_unavailable`); a route can use a specific one (`users_limit`, `not_instance_user`, `import_running`, `user_not_found`).
+- `data.errors`: one entry per invalid field, `key` is the field name (dotted for nested objects: `settings.ring_time`), `message` is a stable code the UI translates: `required`, `invalid_format`, `too_long`, `out_of_range`, `already_exists`, `not_found`, `unknown_field`, `forbidden` or a code of the route. `value` is the rejected value, never for secrets.
+- `data.details`: other machine-readable details. `details.message` holds the sentence of a library that explains a validation error (`Enter the password to connect to a different server`): the UI may show it, the API clients should use the codes. Other keys are documented by the route (for instance the phonebook problems that stop a group rename).
 
-The errors produced outside the handlers (authentication, permissions, unknown routes, PHP exceptions) are wrapped by `NethvoiceV2EnvelopeMiddleware`, keeping the v1 message (`Forbidden: missing permission`, `Forbidden: invalid user`) and the v1 `code` as `data.type` (`session_expired`).
+`nethvoiceV2Error()` enforces the rules for every error: a `validation_error` without field errors becomes `bad_request` with its sentence, one with field errors gets the message `validation failed` and its sentence in `details.message`, a 422 of a library becomes 400.
+
+The errors produced outside the handlers (authentication, permissions, unknown routes, PHP exceptions) are wrapped by `NethvoiceV2EnvelopeMiddleware`. The answers of the authentication middleware are mapped for v2 only: no credentials and a wrong session key answer 401 `unauthorized` (`credentials required`, `invalid credentials`), an expired key 401 `session_expired`, an invalid API key 401 `unauthorized`, too many API key attempts 429 with `Retry-After`. The permission refusals keep the v1 message (`Forbidden: missing permission`, `Forbidden: invalid user`) with `data.type` `forbidden`: the shared UI client and the redirect of the local accounts to the previous wizard recognise them. v1 answers are not changed.
 
 ## Handlers
 
@@ -84,14 +109,16 @@ function nethvoiceV2CreateGroup(Request $request, Response $response, array $arg
 
 - Read the body with `nethvoiceV2Body($request, $allowedKeys)` and the query with `nethvoiceV2Query($request, $allowedKeys)`: they answer 400 `bad_request` for a malformed body and 400 `validation_error` with `unknown_field`.
 - Validate every field before any side effect (database, shell, files, other services), for every caller: v2 has no superadmin exception to validation.
-- Stop with `nethvoiceV2Invalid([nethvoiceV2FieldError($key, $code, $value)])` (400 `validation_error`) or `nethvoiceV2Fail($status, $message, $type)`; the error middleware turns them into the envelope. Uncaught exceptions become 500 and are logged with the route.
+- Stop with `nethvoiceV2Invalid([nethvoiceV2FieldError($key, $code, $value)], $details)` (400 `validation_error`), `nethvoiceV2AlreadyExists($key, $value, $sentence)` for a name in use, `nethvoiceV2TooManyRequests($message, $seconds)` for a rate limit, or `nethvoiceV2Fail($status, $message, $type)`; the error middleware turns them into the envelope. Uncaught exceptions become 500 and are logged with the route.
+- Business rules answer 409 with a specific `data.type`; 403 is only for authorization.
+- Library field names that are not snake_case are mapped in the handler, both ways, error keys included (`nethvoiceV2IntegrationsNamed()` in the integrations module, the key mapper of the visual plan in the routes module).
 - Answer with `nethvoiceV2Ok`, `nethvoiceV2Created`, `nethvoiceV2Accepted`, or `nethvoiceV2Result($response, [$status, $payload], ...)` for library functions that return `[status, payload]` (the payload `code` becomes `data.type`, codes listed in `$fields` become field errors).
 - No business logic in the handler: call the library function used by the v1 route. When the v1 logic is inline in a v1 closure, move it to a library function first, with the v1 closure calling it and answering byte for byte as before (see Shared logic).
 - Remove secrets in the handler, not with response filters. `limited_check` and `limited_filter` route options exist for checks that must run before the handler.
 
 ## Logs
 
-`nethvoiceV2Log($level, $component, $message)` writes `[LEVEL][COMPONENT] message` to the PHP error log (the container output), like nethcti-middleware: levels `DEBUG`, `INFO`, `WARNING`, `ERROR`; the component is the section in uppercase. Log every change with the resource id and the outcome (`[INFO][USERS] group 9 created`), every unexpected failure with `ERROR`. Never log secrets, request bodies or tokens. The audit log middleware (`nethvoice-audit:` JSON lines) records every write of v1 and v2 without changes.
+`nethvoiceV2Log($level, $component, $message)` writes `[LEVEL][COMPONENT] message` to the PHP error log (the container output), like nethcti-middleware: levels `DEBUG`, `INFO`, `WARNING`, `ERROR`; the component is the section in uppercase. Log every change with the resource id and the outcome (`[INFO][USERS] group 9 created`), every unexpected failure with `ERROR`. Never log secrets, request bodies or tokens. Every line goes through `nethvoiceV2Sanitize()`, like `SanitizeString` of My: credentials in URLs (`scheme://user:pass@`), JSON and `key=value`/`key: value` pairs of passwords, secrets, tokens and keys, Bearer tokens, `nvk_` API keys and long base64 or hex tokens become `[******]`. It is a safety net for the texts of libraries and exceptions, not a licence to log them. The audit log middleware (`nethvoice-audit:` JSON lines) records every write of v1 and v2 without changes.
 
 ## Authentication and permissions
 
@@ -113,7 +140,7 @@ Each entry of a route table declares its access:
 
 ## OpenAPI
 
-Each section documents its routes in `api-v2/openapi/sections/<section>.yaml` (`tags`, `paths`, `components`; schema names prefixed with `V2<Section>` to avoid collisions). `npm run openapi:v2:generate` (in `freepbx/nethvoice-ui`) checks that every route of the tables is documented and every documented path is registered, that paths, operation ids and components are not declared twice, bundles `api-v2/openapi.yaml` and generates `src/lib/api/schema-v2.d.ts`. `npm run openapi:check` and `npm run openapi:lint` cover v1 and v2. Document the success envelope with its `data`, every error status with the shared responses of `base.yaml`, and the `data.type` values specific to the route in the description.
+Each section documents its routes in `api-v2/openapi/sections/<section>.yaml` (`tags`, `paths`, `components`; schema names prefixed with `V2<Section>` to avoid collisions). `npm run openapi:v2:generate` (in `freepbx/nethvoice-ui`) checks that every route of the tables is documented and every documented path is registered, that paths, operation ids and components are not declared twice, bundles `api-v2/openapi.yaml` and generates `src/lib/api/schema-v2.d.ts`. `npm run openapi:check` and `npm run openapi:lint` cover v1 and v2. Document the success envelope with its `data`, every error status with the shared responses of `base.yaml` (`BadRequest`, `ValidationFailed`, `Unauthorized`, `Forbidden`, `NotFound`, `PayloadTooLarge`, `TooManyRequests`, `Locked`, `ServerError`, `BadGateway`, `ServiceUnavailable`) or with a section response, and the `data.type` values specific to the route in the description. As in My, the 400 of a route that validates fields and every 409 have named examples, and the description lists the stable `errors[].message` codes of the route.
 
 ## UI
 
@@ -125,6 +152,16 @@ Each section documents its routes in `api-v2/openapi/sections/<section>.yaml` (`
 2. Move the logic to a library function; keep in the v1 closure what only v1 does (its validation for limited administrators, its answers). Keep the `system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh ...')` calls where they are: other tests count them.
 3. `php freepbx/tests/v1_characterization_test.php` must stay green without re-recording. Re-record only to add cases, and check with `git diff` that the existing answers did not change.
 4. `git diff` of `modules/*.php` must show only calls replacing moved code.
+
+## Deviations from My Nethesis
+
+- Every error has `data.type`, also 401, 403 and 404 (My answers some of them with `data: null`): the UI and the API clients switch on one field.
+- Unknown body fields and query parameters are refused (`unknown_field`): the API of a PBX must not silently ignore a misspelled setting.
+- `POST` that creates answers `{id}` and not the whole resource: the UI reloads the list, and several libraries cannot return the stored object.
+- Actions that are not a change of a resource are verbs as the last path segment (`/test`, `/release`, `/publish`, `/sync`): FreePBX has no resource for them.
+- Some reads are `POST` to keep secrets or phone numbers out of URLs and logs (see Paths).
+- The permission refusals keep the v1 messages `Forbidden: missing permission` and `Forbidden: invalid user`, recognised by the UI client shared with v1 and by the redirect of local accounts to the previous wizard.
+- Library sentences of validation errors are kept in `details.message`: the UI shows some of them while it maps every code to a translation.
 
 ## Mapping
 

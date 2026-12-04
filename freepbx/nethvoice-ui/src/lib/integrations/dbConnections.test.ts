@@ -24,7 +24,7 @@ const rawConnections = [
     host: 'localhost',
     port: '3306',
     type: 'mysql',
-    user: 'ctiuser',
+    username: 'ctiuser',
     has_password: true,
     builtin: true,
     pbx_server: true,
@@ -35,7 +35,7 @@ const rawConnections = [
     host: 'crm.example.com',
     port: '5432',
     type: 'postgres',
-    user: 'reader',
+    username: 'reader',
     has_password: true,
     builtin: false,
     pbx_server: false,
@@ -46,7 +46,7 @@ const rawConnections = [
     host: 'erp.example.com',
     port: '1433',
     type: 'mssql:7_4',
-    user: 'erp',
+    username: 'erp',
     has_password: false,
     builtin: false,
     pbx_server: false,
@@ -60,7 +60,7 @@ const raw = (id: number, changes: Record<string, unknown> = {}) => ({
   type: 'mysql',
   host: 'db.example.com',
   port: '3306',
-  user: 'reader',
+  username: 'reader',
   has_password: false,
   builtin: false,
   pbx_server: false,
@@ -176,7 +176,7 @@ describe('parseDbConnections', () => {
   })
 
   it('should read the stored password flag and never a password', () => {
-    const [connection] = parseDbConnections([raw(2, { has_password: true, pass: 'p' })])
+    const [connection] = parseDbConnections([raw(2, { has_password: true, password: 'p' })])
 
     expect(connection?.hasPassword).toBe(true)
     expect(JSON.stringify(connection)).not.toContain('"p"')
@@ -184,7 +184,9 @@ describe('parseDbConnections', () => {
 
   it('should reject a connection without the flags of the server', () => {
     expect(() =>
-      parseDbConnections([{ id: 2, host: 'h', port: '1', type: 'mysql', user: 'u', name: 'n' }]),
+      parseDbConnections([
+        { id: 2, host: 'h', port: '1', type: 'mysql', username: 'u', name: 'n' },
+      ]),
     ).toThrow()
   })
 
@@ -349,9 +351,9 @@ describe('payloads', () => {
       name: 'crm',
       host: 'crm.example.com',
       port: '5432',
-      user: 'reader',
+      username: 'reader',
     })
-    expect(buildDbConnectionPayload(form()).pass).toBe('new-password')
+    expect(buildDbConnectionPayload(form()).password).toBe('new-password')
   })
 
   it('should test with the stored password of the connection when it was not changed', () => {
@@ -360,8 +362,8 @@ describe('payloads', () => {
       name: 'crm',
       host: 'crm.example.com',
       port: '5432',
-      user: 'reader',
-      pass: '',
+      username: 'reader',
+      password: '',
       id: 5,
     })
   })
@@ -372,8 +374,8 @@ describe('payloads', () => {
       name: 'crm',
       host: 'crm.example.com',
       port: '5432',
-      user: 'reader',
-      pass: 'new-password',
+      username: 'reader',
+      password: 'new-password',
     })
     expect(buildDbConnectionTestPayload(form()).id).toBeUndefined()
   })
@@ -404,8 +406,8 @@ describe('getDbConnectionStatuses', () => {
         name: 'phonebook',
         host: 'localhost',
         port: '3306',
-        user: 'ctiuser',
-        pass: '',
+        username: 'ctiuser',
+        password: '',
         id: 1,
       },
     })

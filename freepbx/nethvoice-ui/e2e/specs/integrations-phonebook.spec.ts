@@ -11,6 +11,7 @@ import {
   test,
   v2,
   v2Error,
+  v2Invalid,
 } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
@@ -69,7 +70,7 @@ const SOURCES = `${REST_V2}/phonebook-sources`
 const SOURCE = `${REST_V2}/phonebook-sources/:id`
 const SOURCE_TEST = `${REST_V2}/phonebook-sources/test`
 const SOURCE_SYNC = `${REST_V2}/phonebook-sources/:id/sync`
-const SYNC_STATUS = `${REST_V2}/phonebook-sources/sync-status`
+const SYNC_STATUS = `${REST_V2}/phonebook-sources/sync/status`
 const UPLOADS = `${REST_V2}/phonebook-uploads`
 const UPLOAD = `${REST_V2}/phonebook-uploads/:name`
 const IMPORTS = `${REST_V2}/phonebook-imports`
@@ -110,53 +111,53 @@ const UPLOADED = 'file:///var/lib/nethvoice/phonebook/uploads/abc123.csv'
 
 const sourcesFixture = (): Record<string, Record<string, unknown>> => ({
   custom_1: {
-    dbtype: 'mysql',
+    db_type: 'mysql',
     host: 'crm-db.example.com',
     port: '3306',
-    user: 'reader',
+    username: 'reader',
     has_password: true,
-    dbname: 'crm',
+    db_name: 'crm',
     query: 'SELECT * FROM contacts',
     mapping: { contact_name: 'name', phone: 'workphone' },
     interval: '1440',
-    type: 'CRM contacts',
+    name: 'CRM contacts',
     access: 'public',
     enabled: true,
   },
   custom_2: {
-    dbtype: 'mssql',
+    db_type: 'mssql',
     host: '192.168.5.12',
     port: '1433',
-    user: 'sa_readonly',
+    username: 'sa_readonly',
     has_password: true,
-    dbname: 'erp',
+    db_name: 'erp',
     query: 'SELECT * FROM suppliers',
     mapping: { RagioneSociale: 'company', Referente: 'name' },
     interval: 60,
-    type: 'ERP suppliers',
+    name: 'ERP suppliers',
     access: 'group:Purchasing,Management',
     enabled: true,
   },
   custom_3: {
-    dbtype: 'csv',
+    db_type: 'csv',
     url: UPLOADED,
     mapping: { Name: 'name' },
     interval: 1440,
-    type: 'Partners',
+    name: 'Partners',
     access: 'public',
     enabled: false,
   },
   custom_4: {
-    dbtype: 'infinity',
+    db_type: 'infinity',
     url: 'https://example.infinity.zucchetti.com',
     username: 'nethvoice',
     has_password: true,
     interval: 360,
-    type: 'HR directory',
+    name: 'HR directory',
     access: 'group:Reception',
     enabled: true,
   },
-  custom_5: { dbtype: 'ldap', type: 'Legacy directory', access: 'public', enabled: true },
+  custom_5: { db_type: 'ldap', name: 'Legacy directory', access: 'public', enabled: true },
 })
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -547,12 +548,12 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
     expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: 'crm-db.example.com',
       port: '3306',
-      user: 'nethvoice',
+      username: 'nethvoice',
       password: 'db-secret',
-      dbname: 'crm',
+      db_name: 'crm',
       query: 'SELECT * FROM contacts',
       with_total: true,
     })
@@ -601,12 +602,12 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', SOURCES)[0].body).toEqual({
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: 'crm-db.example.com',
       port: '3306',
-      user: 'nethvoice',
+      username: 'nethvoice',
       password: 'db-secret',
-      dbname: 'crm',
+      db_name: 'crm',
       query: 'SELECT * FROM contacts',
       mapping: {
         contact_name: 'name',
@@ -617,7 +618,7 @@ test.describe('integrations: phonebook', () => {
         city: 'workcity',
         notes: 'notes',
       },
-      type: 'Customers',
+      name: 'Customers',
       access: 'group:Sales',
       enabled: true,
     })
@@ -779,7 +780,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
     expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toMatchObject({
-      dbtype: 'mssql',
+      db_type: 'mssql',
       host: 'erp-db.example.com',
       port: '1433',
     })
@@ -838,15 +839,15 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: 'https://intranet.example.com/contacts.csv',
       with_total: true,
     })
     expect(mockApi.callsTo('POST', SOURCES)[0].body).toEqual({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: 'https://intranet.example.com/contacts.csv',
       mapping: { Name: 'name', Phone: 'workphone' },
-      type: 'Resellers',
+      name: 'Resellers',
       access: 'public',
       enabled: true,
     })
@@ -902,7 +903,7 @@ test.describe('integrations: phonebook', () => {
     await expect(drawer(page).getByText('First 3 of 5 rows.')).toBeVisible()
     expect(mockApi.callsTo('POST', UPLOADS)).toHaveLength(1)
     expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: UPLOADED,
       with_total: true,
     })
@@ -913,7 +914,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', SOURCES)[0].body).toMatchObject({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: UPLOADED,
       mapping: { Name: 'name', Company: 'company', Phone: 'workphone' },
     })
@@ -1018,7 +1019,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', SOURCES)[0].body).toMatchObject({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: UPLOADED,
     })
   })
@@ -1129,11 +1130,11 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', SOURCES)[0].body).toEqual({
-      dbtype: 'infinity',
+      db_type: 'infinity',
       url: 'https://example.infinity.zucchetti.com',
       username: 'nethvoice',
       password: 'api-secret',
-      type: 'Infinity contacts',
+      name: 'Infinity contacts',
       access: 'public',
       enabled: true,
     })
@@ -1220,14 +1221,14 @@ test.describe('integrations: phonebook', () => {
     const calls = mockApi.callsTo('PUT', SOURCE)
     expect(calls[0].path).toBe(`${SOURCES}/custom_2`)
     expect(calls[0].body).toEqual({
-      dbtype: 'mssql',
+      db_type: 'mssql',
       host: '192.168.5.12',
       port: '1433',
-      user: 'sa_readonly',
-      dbname: 'erp',
+      username: 'sa_readonly',
+      db_name: 'erp',
       query: 'SELECT * FROM suppliers',
       mapping: { RagioneSociale: 'company', Referente: 'name' },
-      type: 'ERP vendors',
+      name: 'ERP vendors',
       access: 'group:Purchasing,Management',
       interval: 60,
       enabled: false,
@@ -1256,11 +1257,11 @@ test.describe('integrations: phonebook', () => {
     await expect(drawer(page).getByRole('grid', { name: 'Preview' })).toContainText('Laura Bianchi')
     await expect(drawer(page).getByText('First 3 of 1,248 rows.')).toBeVisible()
     expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: 'crm-db.example.com',
       port: '3306',
-      user: 'reader',
-      dbname: 'crm',
+      username: 'reader',
+      db_name: 'crm',
       query: 'SELECT * FROM contacts',
       id: 'custom_1',
       with_total: true,
@@ -1715,7 +1716,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page).getByText('Step 2/3')).toBeVisible()
     expect(mockApi.callsTo('POST', SOURCE_TEST)[0].body).toEqual({
-      dbtype: 'csv',
+      db_type: 'csv',
       url: UPLOADED,
       cti_import: true,
     })
@@ -1841,9 +1842,7 @@ test.describe('integrations: phonebook', () => {
       .on(
         'POST',
         IMPORTS,
-        v2Error(
-          400,
-          'validation_error',
+        v2Invalid(
           [{ key: 'access', message: 'not_found' }],
           'None of the selected sharing groups exist',
         ),
@@ -1993,12 +1992,7 @@ test.describe('integrations: phonebook', () => {
 
         if (uploads === 1) {
           await uploadGate
-          return v2Error(
-            400,
-            'validation_error',
-            [{ key: 'file', message: 'invalid_format' }],
-            'File upload error',
-          )
+          return v2Invalid([{ key: 'file', message: 'invalid_format' }], 'File upload error')
         }
         return uploaded(UPLOADED)
       })
@@ -2102,7 +2096,7 @@ test.describe('integrations: phonebook', () => {
 
     await expect(drawer(page)).toBeHidden()
     expect(mockApi.callsTo('POST', SOURCES)[0].body).toMatchObject({
-      type: 'Keyboard source',
+      name: 'Keyboard source',
       host: 'crm-db.example.com',
     })
     await expect(create).toBeFocused()
@@ -2142,16 +2136,16 @@ test.describe('integrations: phonebook', () => {
     mockApi,
   }) => {
     state.sources.custom_6 = {
-      dbtype: 'mysql',
+      db_type: 'mysql',
       host: '127.0.1.1',
       port: '33060',
-      user: 'pbx_reader',
+      username: 'pbx_reader',
       has_password: true,
-      dbname: 'contacts',
+      db_name: 'contacts',
       query: 'SELECT * FROM contacts',
       mapping: { name: 'name' },
       interval: 60,
-      type: 'PBX contacts',
+      name: 'PBX contacts',
       access: 'public',
       enabled: true,
     }
@@ -2185,12 +2179,7 @@ test.describe('integrations: phonebook', () => {
           )
         }
         return body.url === 'http://192.168.5.1/contacts.csv'
-          ? v2Error(
-              400,
-              'validation_error',
-              [{ key: 'url', message: 'not_allowed' }],
-              'Invalid source URL',
-            )
+          ? v2Invalid([{ key: 'url', message: 'not_allowed' }], 'Invalid source URL')
           : testResult({ rows: DB_ROWS, total: 3 })
       })
       .on('PUT', SOURCE, v2({ id: 'custom_1' }))

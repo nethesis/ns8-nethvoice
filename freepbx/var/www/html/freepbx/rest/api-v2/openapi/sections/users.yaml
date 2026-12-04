@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 tags:
 - name: Users
-  description: 'Users and groups section: users, domain accounts, main extensions, software devices, voicemail,
-    bulk settings, groups and profiles.'
+  description: 'Users and groups section: users, domain accounts, main extensions, software devices, voicemail, bulk settings, groups and profiles.'
 paths:
   /users:
     get:
@@ -36,7 +35,7 @@ paths:
                     required:
                     - users
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersListInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -91,6 +90,7 @@ paths:
   /users/sync:
     post:
       summary: Start the synchronization of the users from the user domain
+      description: At the end of the synchronization the groups of the user domain are imported as groups of users, as described in GET /groups.
       operationId: syncUsers
       tags:
       - Users
@@ -126,8 +126,7 @@ paths:
           $ref: '#/components/responses/ServerError'
   /users/export:
     get:
-      summary: Export the users as CSV (the password column is empty for administrators other than the
-        superadmin)
+      summary: Export the users as CSV (the password column is empty for administrators other than the superadmin)
       operationId: exportUsers
       tags:
       - Users
@@ -198,13 +197,13 @@ paths:
                     required:
                     - id
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersImportInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersImportConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '500':
@@ -223,6 +222,7 @@ paths:
                   type: boolean
               required:
               - file
+      description: A file over the size limit answers 413 `payload_too_large`.
   /users/imports/{id}:
     get:
       summary: Progress and result of a CSV import
@@ -339,7 +339,7 @@ paths:
                     required:
                     - mobile
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersMobileInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -364,8 +364,7 @@ paths:
               properties:
                 mobile:
                   type: string
-                  description: Empty to clear it. A leading + becomes 00, other characters but digits
-                    are dropped.
+                  description: Empty to clear it. A leading + becomes 00, other characters but digits are dropped.
               required:
               - mobile
   /users/{username}/account:
@@ -398,7 +397,7 @@ paths:
                     required:
                     - synchronized
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersAccountInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -406,7 +405,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersDomainConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -472,7 +471,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersDomainConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -512,7 +511,7 @@ paths:
                     nullable: true
                     type: object
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersAccountPasswordInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -520,7 +519,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersDomainConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -576,18 +575,18 @@ paths:
                     required:
                     - extension
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersMainExtensionInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2UsersLimitConflict'
         '500':
           $ref: '#/components/responses/ServerError'
-      description: 403 with data.type users_limit when the community user limit is reached, not_instance_user
-        when the account is not a user of this NethVoice; 400 with the key extension when the number is
-        in use.
+      description: '`data.type`: `users_limit` (409) when the community user limit is reached, `not_instance_user` (403) when the account is not a user of this NethVoice and the caller is not the superadmin, `user_not_found` (404). A number in use is a validation error on `extension` (`in_use`).'
       parameters:
       - name: username
         in: path
@@ -605,7 +604,7 @@ paths:
                 extension:
                   type: string
                   pattern: ^[0-9]+$
-                outboundcid:
+                outbound_cid:
                   type: string
               required:
               - extension
@@ -680,7 +679,7 @@ paths:
                     required:
                     - group_ids
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersGroupsInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -739,7 +738,7 @@ paths:
                     required:
                     - profile_id
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersProfileIdInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -845,7 +844,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersDomainConflict'
         '500':
           $ref: '#/components/responses/ServerError'
         '502':
@@ -945,7 +944,7 @@ paths:
                     nullable: true
                     type: object
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersOrphansInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -994,7 +993,7 @@ paths:
                   data:
                     $ref: '#/components/schemas/V2MainExtensionReassignResult'
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersReassignInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1105,8 +1104,7 @@ paths:
         description: Main extension.
   /main-extensions/{extension}/devices/{type}:
     put:
-      summary: Add the web phone, NethLink or mobile app device of a main extension; answers the existing
-        one when present
+      summary: Add the web phone, NethLink or mobile app device of a main extension; answers the existing one when present
       operationId: addSoftwareDevice
       tags:
       - Users
@@ -1160,8 +1158,7 @@ paths:
           - mobile
         description: webrtc (web phone), nethlink (NethLink desktop) or mobile (mobile app).
     delete:
-      summary: Remove the web phone, NethLink or mobile app device of a main extension; nothing to remove
-        is not an error
+      summary: Remove the web phone, NethLink or mobile app device of a main extension; nothing to remove is not an error
       operationId: removeSoftwareDevice
       tags:
       - Users
@@ -1240,7 +1237,7 @@ paths:
                     required:
                     - settings
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersBulkReadInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1280,7 +1277,7 @@ paths:
                     nullable: true
                     type: object
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersBulkInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1303,28 +1300,28 @@ paths:
                 settings:
                   type: object
                   properties:
-                    displayname:
+                    display_name:
                       type: string
                     profile:
                       type: integer
-                    callwaiting:
+                    call_waiting:
                       type: boolean
-                    ringtime:
+                    ring_time:
                       type: string
                       pattern: ^[0-9]+$
-                    callgroup:
+                    call_group:
                       type: string
-                    pickupgroup:
+                    pickup_group:
                       type: string
-                    noanswerdest:
+                    no_answer_destination:
                       type: string
-                    busydest:
+                    busy_destination:
                       type: string
-                    notreachabledest:
+                    not_reachable_destination:
                       type: string
-                    outboundcid_fixed:
+                    outbound_cid_fixed:
                       type: string
-                    outboundcid_variable:
+                    outbound_cid_variable:
                       type: integer
                       minimum: 0
                   additionalProperties: false
@@ -1407,6 +1404,7 @@ paths:
   /groups:
     get:
       summary: Groups of users
+      description: 'Groups of the user domain are imported at every synchronization of the users, except the access groups of the NethVoice instances, domain admins and the built-in groups of the domain. A group seen for the first time is created with its members that are NethVoice users, or linked to the group with the same name. Later only the members added to the domain group are added: renamed groups, removed members and deleted groups are kept as they are.'
       operationId: listGroups
       tags:
       - Users
@@ -1470,13 +1468,11 @@ paths:
                     required:
                     - id
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersGroupCreateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/ServerError'
       requestBody:
@@ -1517,7 +1513,7 @@ paths:
                     nullable: true
                     type: object
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersGroupRenameInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1525,7 +1521,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersGroupRenameConflict'
         '500':
           $ref: '#/components/responses/ServerError'
       parameters:
@@ -1576,7 +1572,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/Conflict'
+          $ref: '#/components/responses/V2UsersGroupDeleteConflict'
         '500':
           $ref: '#/components/responses/ServerError'
       parameters:
@@ -1661,7 +1657,7 @@ paths:
                     required:
                     - user_ids
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersGroupMembersInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1755,13 +1751,11 @@ paths:
                     required:
                     - id
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersProfileCreateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '423':
           $ref: '#/components/responses/Locked'
         '500':
@@ -1840,15 +1834,13 @@ paths:
                     nullable: true
                     type: object
         '400':
-          $ref: '#/components/responses/ValidationFailed'
+          $ref: '#/components/responses/V2UsersProfileUpdateInvalid'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '423':
           $ref: '#/components/responses/Locked'
         '500':
@@ -1964,8 +1956,7 @@ components:
           type: string
         macro_permissions:
           type: object
-          description: Macro permissions keyed by name (settings, phonebook, cdr, customer_card, presence_panel,
-            queue_agent, streaming, off_hour, remote_sites, qmanager, operator_panel, nethvoice_cti).
+          description: Macro permissions keyed by name (settings, phonebook, cdr, customer_card, presence_panel, queue_agent, streaming, off_hour, remote_sites, qmanager, operator_panel, nethvoice_cti).
           additionalProperties:
             $ref: '#/components/schemas/V2CtiMacroPermission'
         outbound_routes_permissions:
@@ -2089,15 +2080,11 @@ components:
         domain_admin:
           type: boolean
           nullable: true
-          description: Member of the domain admins group of the user domain; null when the groups cannot
-            be read.
+          description: Member of the domain admins group of the user domain; null when the groups cannot be read.
         admin_access:
           type: string
           nullable: true
-          description: 'Administrator permissions of the account: `superadmin` (member of the domain admins
-            group), `full_access` (member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>`
-            groups only), `other_instance` (member of the groups of another NethVoice on the same user
-            domain); null when none or when the groups cannot be read.'
+          description: 'Administrator permissions of the account: `superadmin` (member of the domain admins group), `full_access` (member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>` groups only), `other_instance` (member of the groups of another NethVoice on the same user domain); null when none or when the groups cannot be read.'
           enum:
           - superadmin
           - full_access
@@ -2107,15 +2094,11 @@ components:
         read_only:
           type: boolean
           nullable: true
-          description: Administrator with read-only access, a `full_access` or `sections` account that
-            is also a member of `<prefix>-readonly`; null when the groups cannot be read.
+          description: Administrator with read-only access, a `full_access` or `sections` account that is also a member of `<prefix>-readonly`; null when the groups cannot be read.
         member:
           type: boolean
           nullable: true
-          description: Member of the `<prefix>-members` group of this NethVoice, which is created on first
-            use with the users that have a main extension; null when the group cannot be used (no prefix,
-            external or read-only user domain, groups not readable), and then a user of this NethVoice
-            is a user with a main extension.
+          description: Member of the `<prefix>-members` group of this NethVoice, which is created on first use with the users that have a main extension; null when the group cannot be used (no prefix, external or read-only user domain, groups not readable), and then a user of this NethVoice is a user with a main extension.
     V2UsersDevice:
       type: object
       properties:
@@ -2204,9 +2187,16 @@ components:
           type: integer
         name:
           type: string
+        source:
+          type: string
+          enum:
+          - nethvoice
+          - user_domain
+          description: user_domain when the group was imported from the user domain.
       required:
       - id
       - name
+      - source
     V2Voicemail:
       type: object
       properties:
@@ -2252,34 +2242,34 @@ components:
       type: object
       description: Values shared by every selected main extension; a setting is null when they differ.
       properties:
-        displayname:
+        display_name:
           type: string
           nullable: true
         profile:
           type: integer
           nullable: true
-        callwaiting:
+        call_waiting:
           type: boolean
           nullable: true
-        ringtime:
+        ring_time:
           type: string
           nullable: true
-        callgroup:
+        call_group:
           type: string
           nullable: true
-        pickupgroup:
+        pickup_group:
           type: string
           nullable: true
-        noanswerdest:
+        no_answer_destination:
           type: string
           nullable: true
-        busydest:
+        busy_destination:
           type: string
           nullable: true
-        notreachabledest:
+        not_reachable_destination:
           type: string
           nullable: true
-        outboundcid:
+        outbound_cid:
           type: string
           nullable: true
       additionalProperties: true
@@ -2299,3 +2289,647 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/V2CtiOutboundRoutePermission'
+  responses:
+    V2UsersListInvalid:
+      description: 'Invalid filter. `data.type` `validation_error` with `data.errors[]` codes: `configured`: `invalid_format` (not `true` or `false`); any other parameter: `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ConfiguredInvalid:
+              summary: the filter is not a boolean
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: configured
+                    message: invalid_format
+                    value: 'yes'
+            UnknownParameter:
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: page
+                    message: unknown_field
+    V2UsersImportInvalid:
+      description: 'The import does not start. `data.type` `validation_error` with `data.errors[]` codes: `file`: `required`, `invalid_format` (not a base64 CSV file); `rfc4180`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            FileRequired:
+              summary: no file
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: file
+                    message: required
+            FileInvalid:
+              summary: the content is not a base64 CSV file
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: file
+                    message: invalid_format
+            InvalidBody: &id001
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2UsersImportConflict:
+      description: 'Another CSV import is running: `data.type` `import_running`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ImportRunning:
+              summary: another import is running
+              value:
+                code: 409
+                message: Another CSV import is running
+                data:
+                  type: import_running
+    V2UsersMobileInvalid:
+      description: 'Invalid number. `data.type` `validation_error` with `data.errors[]` codes: `mobile`: `required`, `invalid_format` (longer than 32 characters or control characters); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MobileRequired:
+              summary: no number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mobile
+                    message: required
+            MobileInvalid:
+              summary: too long
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mobile
+                    message: invalid_format
+            InvalidBody: *id001
+    V2UsersAccountInvalid:
+      description: 'The account is not changed. `data.type` `validation_error` with `data.errors[]` codes of the user domain: `display_name`: `invalid_display_name` (control characters), `display_name_too_long`; `mail`: `invalid_mail`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidMail:
+              summary: the user domain refuses the mail address
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mail
+                    message: invalid_mail
+            DisplayNameTooLong:
+              summary: the display name is too long
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: display_name
+                    message: display_name_too_long
+            InvalidBody: *id001
+    V2UsersDomainConflict:
+      description: 'The user domain is managed outside NethVoice: `data.type` `domain_not_manageable`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            DomainNotManageable:
+              summary: the user domain cannot be changed from NethVoice
+              value:
+                code: 409
+                message: The user domain cannot be managed from NethVoice
+                data:
+                  type: domain_not_manageable
+    V2UsersAccountPasswordInvalid:
+      description: 'The password is not changed. `data.type` `validation_error` with `data.errors[]` codes of the user domain: `password`: `password_rejected`, `password_complexity`, `password_history`, `password_same`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PasswordComplexity:
+              summary: too simple for the user domain
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: password_complexity
+            PasswordHistory:
+              summary: used recently
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: password_history
+            InvalidBody: *id001
+    V2UsersMainExtensionInvalid:
+      description: 'The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format`, `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ExtensionInUse:
+              summary: the number is in use
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extension
+                    message: in_use
+                  details:
+                    message: Extension 201 already in use
+            ExtensionInvalid:
+              summary: not a number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extension
+                    message: invalid_format
+                    value: 20a
+            OutboundCidInvalid:
+              summary: the caller ID holds control characters
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: outbound_cid
+                    message: invalid_format
+            InvalidBody: *id001
+    V2UsersLimitConflict:
+      description: 'The community version allows a limited number of users with a main extension: `data.type` `users_limit`. The limit is in GET /license/user-limits.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UsersLimit:
+              summary: the community user limit is reached
+              value:
+                code: 409
+                message: community version is limited to 8 users
+                data:
+                  type: users_limit
+    V2UsersGroupsInvalid:
+      description: 'The groups are not saved. `data.type` `validation_error` with `data.errors[]` codes: `group_ids`: `required`, `invalid_format` (not a list of positive integers), `not_found`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            GroupNotFound:
+              summary: a group that does not exist
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: group_ids
+                    message: not_found
+                    value: '9'
+            GroupIdsInvalid:
+              summary: not a list of ids
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: group_ids
+                    message: invalid_format
+            InvalidBody: *id001
+    V2UsersProfileIdInvalid:
+      description: 'The profile is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `profile_id`: `required`, `invalid_format`, `not_found`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ProfileNotFound:
+              summary: a profile that does not exist
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: profile_id
+                    message: not_found
+                    value: '9'
+            ProfileIdRequired:
+              summary: no profile
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: profile_id
+                    message: required
+            InvalidBody: *id001
+    V2UsersOrphansInvalid:
+      description: 'Nothing is released. `data.type` `validation_error` with `data.errors[]` codes: `extensions`: `required` (empty list), `invalid_format` (not a list of numbers); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ExtensionsRequired:
+              summary: an empty list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extensions
+                    message: required
+            ExtensionsInvalid:
+              summary: not a number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extensions
+                    message: invalid_format
+                    value: x
+            InvalidBody: *id001
+    V2UsersReassignInvalid:
+      description: 'The extension is not reassigned. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid` (the user cannot take the extension; the sentence of the PBX is in `data.details.message`); any other field: `unknown_field`. An invalid extension in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UsernameRequired:
+              summary: no user
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: required
+            UserCannotTakeIt:
+              summary: the user already has a main extension
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: invalid
+                  details:
+                    message: The user already has a main extension
+            InvalidExtension:
+              summary: the extension in the path is not a number
+              value:
+                code: 400
+                message: invalid extension
+                data:
+                  type: bad_request
+            InvalidBody: *id001
+    V2UsersBulkReadInvalid:
+      description: 'Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `extensions`: `required`, `invalid_format` (not a comma separated list of numbers); any other parameter: `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ExtensionsRequired:
+              summary: no extensions
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extensions
+                    message: required
+            ExtensionsInvalid:
+              summary: not a number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extensions
+                    message: invalid_format
+                    value: x
+    V2UsersBulkInvalid:
+      description: 'Nothing is applied. `data.type` `validation_error` with `data.errors[]` codes: `extensions`: `required`, `invalid_format`; `settings`: `required`, `invalid_format` (not an object); `settings.<name>`: `unknown_field` (not a setting of this route, also the database names such as `ringtime`), `invalid_format` (control characters); `settings.ring_time`: `out_of_range` (0-120 seconds); `settings.outbound_cid_variable`: `invalid_format` (not a non-negative integer); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RingTimeOutOfRange:
+              summary: more than 120 seconds
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: settings.ring_time
+                    message: out_of_range
+                    value: '500'
+            UnknownSetting:
+              summary: a database name instead of the setting
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: settings.ringtime
+                    message: unknown_field
+            ControlCharacters:
+              summary: a value with control characters
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: settings.display_name
+                    message: invalid_format
+            InvalidBody: *id001
+    V2UsersGroupCreateInvalid:
+      description: 'The group is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format` (a comma), `needs_letter_or_digit`, `already_exists` (a group with the same name, case insensitive), `too_similar` (a group whose name differs only in spaces or punctuation); the sentence of the PBX is in `data.details.message`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameRequired:
+              summary: an empty name
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: required
+                  details:
+                    message: Enter the group name
+            NameInUse: &id002
+              summary: a group with the same name exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: already_exists
+                  details:
+                    message: A group with this name already exists
+            NameTooSimilar: &id003
+              summary: a group with a similar name exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: too_similar
+                  details:
+                    message: A group with a similar name already exists
+            NameWithComma: &id004
+              summary: the name holds a comma
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: invalid_format
+                  details:
+                    message: The group name cannot contain commas
+            NameWithoutLetters: &id005
+              summary: the name holds only symbols
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: needs_letter_or_digit
+                  details:
+                    message: The group name must contain a letter or a digit
+            InvalidBody: *id001
+    V2UsersGroupRenameInvalid:
+      description: 'The group is not renamed. `data.type` `validation_error` with `data.errors[]` codes: `name`: `required`, `too_long`, `invalid_format` (a comma), `needs_letter_or_digit`, `already_exists` (a group with the same name, case insensitive), `too_similar` (a group whose name differs only in spaces or punctuation); the sentence of the PBX is in `data.details.message`; any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameInUse: *id002
+            NameTooSimilar: *id003
+            NameWithComma: *id004
+            NameWithoutLetters: *id005
+            InvalidId: &id006
+              summary: the id in the path is not a positive integer
+              value:
+                code: 400
+                message: invalid id
+                data:
+                  type: bad_request
+            InvalidBody: *id001
+    V2UsersGroupRenameConflict:
+      description: 'The group cannot be renamed because the phonebook sources that share contacts with it would break: `data.type` `conflict`, the problems in `data.details` (a list of sentences).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            SharingBlocked:
+              summary: a phonebook source shares contacts with the group
+              value:
+                code: 409
+                message: 'The group cannot be renamed: The sharing of ERP would be longer than 255 characters'
+                data:
+                  type: conflict
+                  details:
+                  - The sharing of ERP would be longer than 255 characters
+    V2UsersGroupDeleteConflict:
+      description: 'The group cannot be deleted because the phonebook sources that share contacts with it would break: `data.type` `conflict`, the problems in `data.details` (a list of sentences).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            SharingBlocked:
+              summary: a phonebook source shares contacts with the group
+              value:
+                code: 409
+                message: 'The group cannot be deleted: The sharing of ERP would be longer than 255 characters'
+                data:
+                  type: conflict
+                  details:
+                  - The sharing of ERP would be longer than 255 characters
+    V2UsersGroupMembersInvalid:
+      description: 'The members are not saved. `data.type` `validation_error` with `data.errors[]` codes: `user_ids`: `required`, `invalid_format` (not a list of positive integers); any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UserIdsRequired:
+              summary: no list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: user_ids
+                    message: required
+            UserIdsInvalid:
+              summary: not a list of ids
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: user_ids
+                    message: invalid_format
+                    value: x
+            InvalidId: *id006
+            InvalidBody: *id001
+    V2UsersProfileCreateInvalid:
+      description: 'The profile is not created. `data.type` `validation_error` with `data.errors[]` codes: `name`: `invalid_format` (control characters), `invalid` (empty, or the name of the hotel profile changed), `already_exists` (another profile has the name); the sentence of the PBX is in `data.details.message`; `macro_permissions`: `invalid_format` (not an object); `outbound_routes_permissions`: `invalid_format` (not a list); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameEmpty:
+              summary: an empty name
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: invalid
+                  details:
+                    message: Profile name cannot be empty
+            MacroPermissionsInvalid:
+              summary: not an object
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: macro_permissions
+                    message: invalid_format
+            InvalidBody: *id001
+            NameInUse: &id007
+              summary: a profile with the same name exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: already_exists
+                  details:
+                    message: A profile with this name already exists
+    V2UsersProfileUpdateInvalid:
+      description: 'The profile is not saved. `data.type` `validation_error` with `data.errors[]` codes: `name`: `invalid_format` (control characters), `invalid` (empty, or the name of the hotel profile changed), `already_exists` (another profile has the name); the sentence of the PBX is in `data.details.message`; `macro_permissions`: `invalid_format` (not an object); `outbound_routes_permissions`: `invalid_format` (not a list); any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            HotelProfileRenamed:
+              summary: the name of the hotel profile cannot change
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: invalid
+                  details:
+                    message: Hotel profile name cannot be changed
+            OutboundRoutesInvalid:
+              summary: not a list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: outbound_routes_permissions
+                    message: invalid_format
+            InvalidId: *id006
+            InvalidBody: *id001
+            NameInUse: *id007

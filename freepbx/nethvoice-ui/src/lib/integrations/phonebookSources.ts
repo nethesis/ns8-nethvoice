@@ -121,19 +121,18 @@ const TextSchema = v.pipe(
 )
 
 const RawSourceSchema = v.object({
-  dbtype: v.string(),
+  db_type: v.string(),
   host: TextSchema,
   port: TextSchema,
-  user: TextSchema,
   password: TextSchema,
   has_password: v.optional(v.boolean()),
-  dbname: TextSchema,
+  db_name: TextSchema,
   query: TextSchema,
   url: TextSchema,
   username: TextSchema,
   mapping: v.nullish(v.union([v.record(v.string(), v.string()), v.array(v.unknown())]), {}),
   interval: v.nullish(v.union([v.number(), v.string()]), DEFAULT_SYNC_INTERVAL),
-  type: TextSchema,
+  name: TextSchema,
   access: TextSchema,
   enabled: v.nullish(v.union([v.boolean(), v.string(), v.number()]), false),
 })
@@ -345,19 +344,20 @@ export const parsePhonebookSources = (raw: unknown): PhonebookSource[] => {
   return Object.entries(response)
     .map(([id, source]): PhonebookSource => {
       const interval = Number(source.interval)
+      const database = isDatabaseKind(source.db_type)
 
       return {
         id,
-        name: source.type || source.dbname || id,
-        kind: isPhonebookSourceKind(source.dbtype) ? source.dbtype : 'unknown',
+        name: source.name || source.db_name || id,
+        kind: isPhonebookSourceKind(source.db_type) ? source.db_type : 'unknown',
         host: source.host,
         port: source.port,
-        user: source.user,
+        user: database ? source.username : '',
         hasPassword: source.has_password ?? source.password !== '',
-        database: source.dbname,
+        database: source.db_name,
         query: source.query,
         url: source.url,
-        username: source.username,
+        username: database ? '' : source.username,
         mapping: Array.isArray(source.mapping) ? {} : cleanMapping(source.mapping),
         interval: Number.isFinite(interval) && interval > 0 ? interval : DEFAULT_SYNC_INTERVAL,
         groups: parseSharingGroups(source.access),
@@ -850,23 +850,23 @@ const buildConnection = (form: PhonebookSourceForm) => {
 
   if (isDatabaseKind(form.kind)) {
     return {
-      dbtype: form.kind,
+      db_type: form.kind,
       host: form.host.trim(),
       port: getPort(form),
-      user: form.user.trim(),
+      username: form.user.trim(),
       ...password,
-      dbname: form.database.trim(),
+      db_name: form.database.trim(),
       query: form.query.trim(),
     }
   }
 
   if (form.kind === 'csv') {
     return {
-      dbtype: form.kind,
+      db_type: form.kind,
       url: form.csvFrom === 'upload' ? form.uploadedUrl : form.url.trim(),
     }
   }
-  return { dbtype: form.kind, url: form.url.trim(), username: form.username.trim(), ...password }
+  return { db_type: form.kind, url: form.url.trim(), username: form.username.trim(), ...password }
 }
 
 export const isLocalHostRefusal = (error: unknown, form: PhonebookSourceForm): boolean =>
@@ -902,7 +902,7 @@ export const buildPhonebookTestPayload = (
 export const buildPhonebookSourcePayload = (form: PhonebookSourceForm): PhonebookSourceInput => ({
   ...buildConnection(form),
   ...(form.kind === 'infinity' ? {} : { mapping: cleanMapping(form.mapping) }),
-  type: form.name.trim(),
+  name: form.name.trim(),
   access: buildAccess(form.sharing === 'groups' ? form.groups : []),
   ...(form.interval === undefined ? {} : { interval: form.interval }),
   enabled: form.enabled,
@@ -964,7 +964,7 @@ export const getPhonebookFields = async (): Promise<string[]> =>
   v.parse(FieldsResponseSchema, unwrap(await apiV2.GET('/phonebook-fields')).fields)
 
 export const getPhonebookSyncStatuses = async (): Promise<PhonebookSyncStatus[]> =>
-  parsePhonebookSyncStatuses(unwrap(await apiV2.GET('/phonebook-sources/sync-status')).statuses)
+  parsePhonebookSyncStatuses(unwrap(await apiV2.GET('/phonebook-sources/sync/status')).statuses)
 
 export const savePhonebookSource = async (
   payload: PhonebookSourceInput,

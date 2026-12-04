@@ -165,6 +165,24 @@ describe('profile rename', () => {
           body: {
             code: 400,
             message: 'validation failed',
+            data: {
+              type: 'validation_error',
+              errors: [{ key: 'name', message: 'already_exists' }],
+              details: { message: 'A profile with this name already exists' },
+            },
+          },
+        }),
+      ),
+    ).toBe('profiles.name_already_exists')
+    expect(
+      getProfileNameIssue(
+        new ApiError({
+          status: 400,
+          method: 'POST',
+          url: '/freepbx/rest/v2/profiles',
+          body: {
+            code: 400,
+            message: 'validation failed',
             data: { type: 'validation_error', errors: [{ key: 'name', message: 'invalid' }] },
           },
         }),

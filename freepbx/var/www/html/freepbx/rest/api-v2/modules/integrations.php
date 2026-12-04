@@ -20,13 +20,16 @@ require_once __DIR__ . '/../../lib/libCTIGroups.php';
 require_once __DIR__ . '/../../lib/libCTIIntegrations.php';
 
 const NETHVOICE_V2_INTEGRATIONS = 'INTEGRATIONS';
-const NETHVOICE_V2_DBCONN_FIELDS = ['name', 'type', 'host', 'port', 'user', 'pass'];
+const NETHVOICE_V2_DBCONN_FIELDS = ['name', 'type', 'host', 'port', 'username', 'password'];
 const NETHVOICE_V2_CARD_FIELDS = ['name', 'query', 'template', 'dbconn_id', 'profiles'];
 const NETHVOICE_V2_TEMPLATE_NAME = '/^[a-z0-9]{1,64}$/D';
 const NETHVOICE_V2_PARAMURL_FIELDS = ['name', 'url', 'profile_id', 'only_queues'];
-const NETHVOICE_V2_VIDEO_FIELDS = ['descr', 'url', 'user', 'secret', 'exten', 'gates', 'tls_skip_verify', 'profiles', 'door_phone', 'door_phone_confirm_address'];
-const NETHVOICE_V2_VIDEO_TEST_FIELDS = ['url', 'user', 'secret', 'descr', 'tls_skip_verify', 'door_phone', 'door_phone_confirm_address'];
-const NETHVOICE_V2_PHONEBOOK_FIELDS = ['type', 'dbtype', 'host', 'port', 'user', 'password', 'dbname', 'query', 'url', 'username', 'mapping', 'interval', 'access', 'enabled'];
+const NETHVOICE_V2_VIDEO_FIELDS = ['name', 'url', 'username', 'password', 'extension', 'gates', 'tls_skip_verify', 'profiles', 'door_phone', 'door_phone_confirm_address'];
+const NETHVOICE_V2_VIDEO_TEST_FIELDS = ['url', 'username', 'password', 'name', 'tls_skip_verify', 'door_phone', 'door_phone_confirm_address'];
+const NETHVOICE_V2_VIDEO_NAMES = ['descr' => 'name', 'exten' => 'extension', 'user' => 'username', 'secret' => 'password', 'has_secret' => 'has_password'];
+const NETHVOICE_V2_PHONEBOOK_FIELDS = ['name', 'db_type', 'host', 'port', 'username', 'password', 'db_name', 'query', 'url', 'mapping', 'interval', 'access', 'enabled'];
+const NETHVOICE_V2_PHONEBOOK_NAMES = ['type' => 'name', 'dbtype' => 'db_type', 'dbname' => 'db_name', 'user' => 'username'];
+const NETHVOICE_V2_PHONEBOOK_DATABASES = ['mysql', 'mssql'];
 const NETHVOICE_V2_PHONEBOOK_TEXT_FIELDS = ['host', 'port', 'user', 'password', 'dbname', 'query', 'url', 'username'];
 const NETHVOICE_V2_PHONEBOOK_INTERVAL_MAX = 525600;
 const NETHVOICE_V2_PHONEBOOK_UPLOAD_MAX_BYTES = 8388608;
@@ -81,6 +84,38 @@ function nethvoiceV2IntegrationsCheck(array $errors): void
 {
     if ($errors) {
         nethvoiceV2Invalid($errors);
+    }
+}
+
+function nethvoiceV2IntegrationsRenameKeys(array $item, array $names): array
+{
+    $renamed = [];
+    foreach ($item as $key => $value) {
+        $renamed[$names[$key] ?? $key] = $value;
+    }
+
+    return $renamed;
+}
+
+function nethvoiceV2IntegrationsErrorKey(string $key, array $names): string
+{
+    if (preg_match('/^([^.\[]+)(.*)$/s', $key, $parts) !== 1) {
+        return $key;
+    }
+
+    return ($names[$parts[1]] ?? $parts[1]) . $parts[2];
+}
+
+function nethvoiceV2IntegrationsNamed(array $names, callable $operation)
+{
+    try {
+        return $operation();
+    } catch (NethvoiceV2Error $error) {
+        $data = $error->data();
+        if (is_array($data['errors'] ?? null)) {
+            $data['errors'] = array_map(fn($item) => is_array($item) && is_string($item['key'] ?? null) ? ['key' => nethvoiceV2IntegrationsErrorKey($item['key'], $names)] + $item : $item, $data['errors']);
+        }
+        throw new NethvoiceV2Error($error->status(), $error->getMessage(), $data);
     }
 }
 
@@ -154,7 +189,7 @@ function nethvoiceV2IntegrationsForbidden(string $message, ?string $field = null
 
 function nethvoiceV2IntegrationsFieldFail(string $message, string $field, string $code = 'invalid_format', $value = null): never
 {
-    nethvoiceV2Fail(400, $message, 'validation_error', ['errors' => [nethvoiceV2FieldError($field, $code, $value)]]);
+    nethvoiceV2Invalid([nethvoiceV2FieldError($field, $code, $value)], ['message' => $message]);
 }
 
 function nethvoiceV2IntegrationsSuperadmin(Request $request): bool
@@ -170,7 +205,7 @@ function nethvoiceV2IntegrationsDbConnection(array $row): array
         'type' => (string) ($row['type'] ?? ''),
         'host' => (string) ($row['host'] ?? ''),
         'port' => (string) ($row['port'] ?? ''),
-        'user' => (string) ($row['user'] ?? ''),
+        'username' => (string) ($row['user'] ?? ''),
         'has_password' => (string) ($row['pass'] ?? '') !== '',
         'builtin' => nethvoiceIsBuiltinDbConnection($row),
         'pbx_server' => nethvoiceTargetsBuiltinDbConnection($row),
@@ -181,9 +216,9 @@ function nethvoiceV2IntegrationsDbConnectionInput(array $body, bool $create): ar
 {
     $errors = [];
     $data = [];
-    foreach (['name' => 64, 'host' => 128, 'user' => 64] as $field => $max) {
+    foreach (['name' => 64, 'host' => 128, 'username' => 64] as $field => $max) {
         if ($create || array_key_exists($field, $body)) {
-            $data[$field] = nethvoiceV2IntegrationsText($body, $field, $max, $errors);
+            $data[$field === 'username' ? 'user' : $field] = nethvoiceV2IntegrationsText($body, $field, $max, $errors);
         }
     }
     if ($create || array_key_exists('type', $body)) {
@@ -207,14 +242,14 @@ function nethvoiceV2IntegrationsDbConnectionInput(array $body, bool $create): ar
             $data['port'] = $port;
         }
     }
-    if (array_key_exists('pass', $body) || $create) {
-        $pass = $body['pass'] ?? null;
+    if (array_key_exists('password', $body) || $create) {
+        $pass = $body['password'] ?? null;
         if ($pass === null || $pass === '') {
             if ($create) {
-                $errors[] = nethvoiceV2FieldError('pass', 'required');
+                $errors[] = nethvoiceV2FieldError('password', 'required');
             }
         } elseif (!is_string($pass) || !ctiIsStorableText($pass, 64)) {
-            $errors[] = nethvoiceV2FieldError('pass', is_string($pass) && mb_strlen($pass) > 64 ? 'too_long' : 'invalid_format');
+            $errors[] = nethvoiceV2FieldError('password', is_string($pass) && mb_strlen($pass) > 64 ? 'too_long' : 'invalid_format');
         } else {
             $data['pass'] = $pass;
         }
@@ -237,7 +272,7 @@ function nethvoiceV2IntegrationsCheckDbTarget(Request $request, ?int $id, array 
 function nethvoiceV2IntegrationsDbConnectionDuplicated($dbh, array $connection, ?int $id): void
 {
     if (ctiDbConnectionDuplicated($dbh, $connection, $id)) {
-        nethvoiceV2Fail(409, CTI_DBCONN_DUPLICATE, 'conflict', ['errors' => [nethvoiceV2FieldError('name', 'already_exists')]]);
+        nethvoiceV2AlreadyExists('name', null, CTI_DBCONN_DUPLICATE);
     }
 }
 
@@ -289,7 +324,7 @@ function nethvoiceV2UpdateDbConnection(Request $request, Response $response, arr
     nethvoiceV2IntegrationsCheckDbTarget($request, $id, $data);
     $data = nethvoiceKeepStoredPassword($data, $stored, 'pass', CTI_DBCONN_TARGET_FIELDS);
     if ($data === null) {
-        nethvoiceV2IntegrationsFieldFail(CTI_DBCONN_PASSWORD_REQUIRED, 'pass', 'required');
+        nethvoiceV2IntegrationsFieldFail(CTI_DBCONN_PASSWORD_REQUIRED, 'password', 'required');
     }
     nethvoiceV2IntegrationsDbConnectionDuplicated($dbh, array_merge($stored, $data), $id);
     if ($data) {
@@ -330,27 +365,27 @@ function nethvoiceV2TestDbConnection(Request $request, Response $response, array
             $id = $body['id'];
         }
     }
-    $user = array_key_exists('user', $body) ? nethvoiceV2IntegrationsText($body, 'user', 64, $errors, false) : '';
-    $pass = $body['pass'] ?? '';
+    $user = array_key_exists('username', $body) ? nethvoiceV2IntegrationsText($body, 'username', 64, $errors, false) : '';
+    $pass = $body['password'] ?? '';
     if (!is_string($pass) || !ctiIsStorableText($pass, 64)) {
-        $errors[] = nethvoiceV2FieldError('pass', 'invalid_format');
+        $errors[] = nethvoiceV2FieldError('password', 'invalid_format');
     }
     nethvoiceV2IntegrationsCheck($errors);
     $target = array_intersect_key($body, array_flip(['name', 'type', 'host', 'port']));
     foreach (['name', 'type', 'host', 'port'] as $field) {
         $target[$field] = $target[$field] ?? null;
     }
-    $connection = nethvoiceV2IntegrationsDbConnectionInput($target + ['user' => 'unused', 'pass' => 'unused'], true);
+    $connection = nethvoiceV2IntegrationsDbConnectionInput($target + ['username' => 'unused', 'password' => 'unused'], true);
     $connection['user'] = $user ?? '';
     $connection['pass'] = $pass;
     if ($pass === '' && $id !== null) {
         $stored = ctiStoredDbConnection(nethvoiceV2IntegrationsCti(), $id);
         if ($stored === null) {
-            nethvoiceV2NotFound('Database connection not found');
+            nethvoiceV2NotFound('database connection not found');
         }
         $connection = nethvoiceKeepStoredPassword($connection, $stored, 'pass', CTI_DBCONN_TARGET_FIELDS);
         if ($connection === null) {
-            nethvoiceV2IntegrationsFieldFail(CTI_DBCONN_PASSWORD_REQUIRED, 'pass', 'required');
+            nethvoiceV2IntegrationsFieldFail(CTI_DBCONN_PASSWORD_REQUIRED, 'password', 'required');
         }
         $connection['pass'] = $connection['pass'] ?? '';
     }
@@ -360,7 +395,7 @@ function nethvoiceV2TestDbConnection(Request $request, Response $response, array
     }
     $result = ctiTestDbConnection($connection);
     if ($result === null) {
-        nethvoiceV2Fail(502, 'Cannot reach the CTI server', 'bad_gateway');
+        nethvoiceV2Fail(502, 'cannot reach the CTI server', 'bad_gateway');
     }
 
     return nethvoiceV2Ok($response, 'database connection tested', ['connected' => $result]);
@@ -443,7 +478,7 @@ function nethvoiceV2IntegrationsCardInput(array $body, bool $create, $dbh, ?int 
     }
     nethvoiceV2IntegrationsCheck($errors);
     if (isset($data['name']) && ctiCustomerCardNameInUse($dbh, $data['name'], $id)) {
-        nethvoiceV2Fail(409, CTI_CARD_NAME_IN_USE, 'conflict', ['errors' => [nethvoiceV2FieldError('name', 'already_exists', $data['name'])]]);
+        nethvoiceV2AlreadyExists('name', $data['name'], CTI_CARD_NAME_IN_USE);
     }
 
     return $data;
@@ -524,7 +559,7 @@ function nethvoiceV2IntegrationsPreviewResult(array $result, string $failure, st
         nethvoiceV2Fail(400, $failure, $failureType, ['details' => ['error' => (string) ($body['error'] ?? '')]]);
     }
     if ($status === 400) {
-        nethvoiceV2Fail(400, (string) $body['message'], 'validation_error');
+        nethvoiceV2Fail(400, (string) $body['message'], 'bad_request');
     }
     nethvoiceV2Fail($status === 503 ? 503 : 502, (string) $body['message']);
 }
@@ -609,7 +644,7 @@ function nethvoiceV2CreateCardTemplate(Request $request, Response $response, arr
     }
     $html = nethvoiceV2IntegrationsTemplateHtml($body);
     if (file_exists(CTI_CARD_TEMPLATES_DIR . '/' . $name . '_custom.ejs') || file_exists(CTI_CARD_TEMPLATES_DIR . '/' . $name . '.ejs')) {
-        nethvoiceV2Fail(409, 'template name already in use', 'conflict', ['errors' => [nethvoiceV2FieldError('name', 'already_exists', $name)]]);
+        nethvoiceV2AlreadyExists('name', $name, 'template name already in use');
     }
     ctiWriteCardTemplate(CTI_CARD_TEMPLATES_DIR, ctiCardTemplateFile($name, true), $html);
     nethvoiceV2IntegrationsApply();
@@ -639,7 +674,7 @@ function nethvoiceV2DeleteCardTemplate(Request $request, Response $response, arr
         nethvoiceV2NotFound('template not found');
     }
     if (!str_ends_with($id, '_custom')) {
-        nethvoiceV2Fail(403, CTI_TEMPLATE_BUILT_IN, 'built_in_template');
+        nethvoiceV2Fail(409, CTI_TEMPLATE_BUILT_IN, 'built_in_template');
     }
     $name = substr($id, 0, -strlen('_custom'));
     $status = ctiCardTemplateDeleteStatus(CTI_CARD_TEMPLATES_DIR, $name, fn() => nethvoiceV2IntegrationsCti());
@@ -647,7 +682,7 @@ function nethvoiceV2DeleteCardTemplate(Request $request, Response $response, arr
         if ($status[0] === 409) {
             nethvoiceV2Fail(409, CTI_TEMPLATE_IN_USE, 'template_in_use');
         }
-        nethvoiceV2Fail(403, CTI_TEMPLATE_BUILT_IN, 'built_in_template');
+        nethvoiceV2Fail(409, CTI_TEMPLATE_BUILT_IN, 'built_in_template');
     }
     ctiDeleteCardTemplate(CTI_CARD_TEMPLATES_DIR, $name);
     nethvoiceV2IntegrationsApply();
@@ -708,10 +743,10 @@ function nethvoiceV2IntegrationsParamUrlInput(array $body, $db, ?int $id): array
             continue;
         }
         if ($row['profile_id'] === $profile) {
-            nethvoiceV2Fail(409, 'the profile already has a parameterized URL', 'conflict', ['errors' => [nethvoiceV2FieldError('profile_id', 'already_exists', $profile)]]);
+            nethvoiceV2AlreadyExists('profile_id', $profile, 'the profile already has a parameterized URL');
         }
         if (mb_strtolower(trim($row['name'])) === mb_strtolower($name)) {
-            nethvoiceV2Fail(409, 'parameterized URL name already in use', 'conflict', ['errors' => [nethvoiceV2FieldError('name', 'already_exists', $name)]]);
+            nethvoiceV2AlreadyExists('name', $name, 'parameterized URL name already in use');
         }
     }
 
@@ -783,7 +818,7 @@ function nethvoiceV2IntegrationsStreamingFail(Throwable $e): never
         nethvoiceV2NotFound($e->getMessage());
     }
     if ($e instanceof StreamingConflictException) {
-        nethvoiceV2Fail(409, $e->getMessage(), 'conflict', ['errors' => [nethvoiceV2FieldError('descr', 'already_exists')]]);
+        nethvoiceV2AlreadyExists('descr', null, $e->getMessage());
     }
     throw $e;
 }
@@ -832,7 +867,21 @@ function nethvoiceV2IntegrationsVideoSource(array $item): array
     $item['profiles'] = array_map('intval', $item['profiles'] ?? []);
     $item['pbx_server'] = (bool) ($item['pbx_server'] ?? false);
 
-    return $item;
+    return nethvoiceV2IntegrationsRenameKeys($item, NETHVOICE_V2_VIDEO_NAMES);
+}
+
+function nethvoiceV2IntegrationsDoorPhone(array $item): array
+{
+    if (is_array($item['door_gates'] ?? null)) {
+        $item['door_gates'] = array_map(fn($gate) => is_array($gate) ? nethvoiceV2IntegrationsRenameKeys($gate, NETHVOICE_V2_VIDEO_NAMES) : $gate, $item['door_gates']);
+    }
+
+    return nethvoiceV2IntegrationsRenameKeys($item, NETHVOICE_V2_VIDEO_NAMES);
+}
+
+function nethvoiceV2IntegrationsVideoIn(array $body): array
+{
+    return nethvoiceV2IntegrationsRenameKeys($body, array_flip(array_diff_key(NETHVOICE_V2_VIDEO_NAMES, ['has_secret' => true])));
 }
 
 function nethvoiceV2VideoSources(Request $request, Response $response, array $args): Response
@@ -845,12 +894,15 @@ function nethvoiceV2VideoSources(Request $request, Response $response, array $ar
 
 function nethvoiceV2CreateVideoSource(Request $request, Response $response, array $args): Response
 {
-    $data = nethvoiceV2IntegrationsVideoInput(nethvoiceV2Body($request, NETHVOICE_V2_VIDEO_FIELDS));
-    try {
-        $source = ctiCreateStreamingSource(nethvoiceV2IntegrationsStreamingDb(), $data, nethvoiceV2IntegrationsSuperadmin($request));
-    } catch (StreamingValidationException|StreamingNotFoundException|StreamingConflictException $e) {
-        nethvoiceV2IntegrationsStreamingFail($e);
-    }
+    $body = nethvoiceV2IntegrationsVideoIn(nethvoiceV2Body($request, NETHVOICE_V2_VIDEO_FIELDS));
+    $source = nethvoiceV2IntegrationsNamed(NETHVOICE_V2_VIDEO_NAMES, function () use ($body, $request) {
+        $data = nethvoiceV2IntegrationsVideoInput($body);
+        try {
+            return ctiCreateStreamingSource(nethvoiceV2IntegrationsStreamingDb(), $data, nethvoiceV2IntegrationsSuperadmin($request));
+        } catch (StreamingValidationException|StreamingNotFoundException|StreamingConflictException $e) {
+            nethvoiceV2IntegrationsStreamingFail($e);
+        }
+    });
     nethvoiceV2IntegrationsApply();
     nethvoiceV2IntegrationsLog('video source ' . $source['descr'] . ' created');
 
@@ -860,14 +912,17 @@ function nethvoiceV2CreateVideoSource(Request $request, Response $response, arra
 function nethvoiceV2UpdateVideoSource(Request $request, Response $response, array $args): Response
 {
     $current = (string) ($args['name'] ?? '');
-    $data = nethvoiceV2IntegrationsVideoInput(nethvoiceV2Body($request, NETHVOICE_V2_VIDEO_FIELDS));
+    $body = nethvoiceV2IntegrationsVideoIn(nethvoiceV2Body($request, NETHVOICE_V2_VIDEO_FIELDS));
     $superadmin = nethvoiceV2IntegrationsSuperadmin($request);
-    try {
-        ctiStreamingCheckDoorPhoneConfirmation($data, $superadmin);
-        $source = ctiUpdateStreamingSource(nethvoiceV2IntegrationsStreamingDb(), $data, $superadmin, $current);
-    } catch (StreamingValidationException|StreamingNotFoundException|StreamingConflictException $e) {
-        nethvoiceV2IntegrationsStreamingFail($e);
-    }
+    $source = nethvoiceV2IntegrationsNamed(NETHVOICE_V2_VIDEO_NAMES, function () use ($body, $superadmin, $current) {
+        $data = nethvoiceV2IntegrationsVideoInput($body);
+        try {
+            ctiStreamingCheckDoorPhoneConfirmation($data, $superadmin);
+            return ctiUpdateStreamingSource(nethvoiceV2IntegrationsStreamingDb(), $data, $superadmin, $current);
+        } catch (StreamingValidationException|StreamingNotFoundException|StreamingConflictException $e) {
+            nethvoiceV2IntegrationsStreamingFail($e);
+        }
+    });
     nethvoiceV2IntegrationsApply();
     nethvoiceV2IntegrationsLog("video source $current updated as " . $source['descr']);
 
@@ -895,7 +950,7 @@ function nethvoiceV2TestVideoSource(Request $request, Response $response, array 
     if (!is_string($body['url'] ?? null) || trim($body['url']) === '') {
         $errors[] = nethvoiceV2FieldError('url', array_key_exists('url', $body) ? 'invalid_format' : 'required');
     }
-    foreach (['user', 'secret', 'descr', 'door_phone'] as $field) {
+    foreach (['username', 'password', 'name', 'door_phone'] as $field) {
         if (array_key_exists($field, $body) && $body[$field] !== null && !is_string($body[$field])) {
             $errors[] = nethvoiceV2FieldError($field, 'invalid_format');
         }
@@ -906,12 +961,12 @@ function nethvoiceV2TestVideoSource(Request $request, Response $response, array 
         }
     }
     nethvoiceV2IntegrationsCheck($errors);
-    [$status, $result] = ctiCheckStreamingSource(['details' => true] + $body, nethvoiceV2IntegrationsSuperadmin($request), 'nethvoiceV2IntegrationsStreamingDb');
+    [$status, $result] = ctiCheckStreamingSource(['details' => true] + nethvoiceV2IntegrationsVideoIn($body), nethvoiceV2IntegrationsSuperadmin($request), 'nethvoiceV2IntegrationsStreamingDb');
     if ($status === 429) {
-        nethvoiceV2Fail(429, $result['status'], 'too_many_requests');
+        nethvoiceV2TooManyRequests((string) $result['status'], STREAMING_REACHABILITY_WINDOW);
     }
     if ($status !== 200) {
-        nethvoiceV2IntegrationsFieldFail((string) ($result['status'] ?? 'Invalid source URL'), nethvoiceV2IntegrationsStreamingField((string) ($result['field'] ?? 'url')));
+        nethvoiceV2IntegrationsFieldFail((string) ($result['status'] ?? 'Invalid source URL'), nethvoiceV2IntegrationsErrorKey(nethvoiceV2IntegrationsStreamingField((string) ($result['field'] ?? 'url')), NETHVOICE_V2_VIDEO_NAMES));
     }
 
     return nethvoiceV2Ok($response, 'video source checked', ['check' => $result]);
@@ -931,7 +986,7 @@ function nethvoiceV2VideoSourceReachability(Request $request, Response $response
         }
     }
     if (!streaming_rate_limit(sys_get_temp_dir() . '/nethvoice-streaming-reachability.json', STREAMING_REACHABILITY_LIMIT, STREAMING_REACHABILITY_WINDOW)) {
-        nethvoiceV2Fail(429, 'too many reachability checks, try again in a minute', 'too_many_requests');
+        nethvoiceV2TooManyRequests('too many reachability checks, try again in a minute', STREAMING_REACHABILITY_WINDOW);
     }
     try {
         $result = door_phone_reachability(trim($body['url']), $mac);
@@ -954,7 +1009,7 @@ function nethvoiceV2DoorPhones(Request $request, Response $response, array $args
     nethvoiceV2Query($request, []);
     $items = door_phone_list(streaming_load_sources(nethvoiceV2IntegrationsStreamingDb()));
 
-    return nethvoiceV2Ok($response, 'door phones listed', ['door_phones' => array_values($items)]);
+    return nethvoiceV2Ok($response, 'door phones listed', ['door_phones' => array_map('nethvoiceV2IntegrationsDoorPhone', array_values($items))]);
 }
 
 function nethvoiceV2DoorPhoneCredentials(Request $request, Response $response, array $args): Response
@@ -974,7 +1029,7 @@ function nethvoiceV2DoorPhoneCredentials(Request $request, Response $response, a
         nethvoiceV2IntegrationsLog("door phone $mac video credentials generated");
     }
 
-    return nethvoiceV2Ok($response, 'door phone ready', ['video_source' => streaming_door_phone_prefill($items[$mac]) + ['credentials_generated' => $generated]]);
+    return nethvoiceV2Ok($response, 'door phone ready', ['video_source' => nethvoiceV2IntegrationsDoorPhone(streaming_door_phone_prefill($items[$mac])) + ['credentials_generated' => $generated]]);
 }
 
 function nethvoiceV2IntegrationsPhonebookSource(string $id, array $source): array
@@ -984,18 +1039,19 @@ function nethvoiceV2IntegrationsPhonebookSource(string $id, array $source): arra
     $interval = (int) ($source['interval'] ?? PHONEBOOK_DEFAULT_INTERVAL);
     $enabled = $source['enabled'] ?? false;
 
+    $dbtype = (string) ($source['dbtype'] ?? '');
+
     return [
         'id' => $id,
-        'type' => (string) ($source['type'] ?? ''),
-        'dbtype' => (string) ($source['dbtype'] ?? ''),
+        'name' => (string) ($source['type'] ?? ''),
+        'db_type' => $dbtype,
         'host' => (string) ($source['host'] ?? ''),
         'port' => (string) ($source['port'] ?? ''),
-        'user' => (string) ($source['user'] ?? ''),
+        'username' => (string) (in_array($dbtype, NETHVOICE_V2_PHONEBOOK_DATABASES, true) ? ($source['user'] ?? '') : ($source['username'] ?? '')),
         'has_password' => (string) ($source['password'] ?? '') !== '',
-        'dbname' => (string) ($source['dbname'] ?? ''),
+        'db_name' => (string) ($source['dbname'] ?? ''),
         'query' => (string) ($source['query'] ?? ''),
         'url' => is_string($source['url'] ?? null) ? nethvoiceMaskedUrl($source['url']) : '',
-        'username' => (string) ($source['username'] ?? ''),
         'mapping' => (object) $mapping,
         'interval' => $interval > 0 ? $interval : PHONEBOOK_DEFAULT_INTERVAL,
         'access' => (string) ($source['access'] ?? 'public'),
@@ -1021,7 +1077,7 @@ function nethvoiceV2IntegrationsSharing($value, string $key): string
     }
     $sharing = phonebookValidSharing(nethvoiceV2IntegrationsGroupNames(), trim($value));
     if ($sharing === null) {
-        nethvoiceV2Fail(400, 'None of the selected sharing groups exist', 'validation_error', ['errors' => [nethvoiceV2FieldError($key, 'not_found', $value)]]);
+        nethvoiceV2Invalid([nethvoiceV2FieldError($key, 'not_found', $value)], ['message' => 'None of the selected sharing groups exist']);
     }
 
     return $sharing;
@@ -1125,6 +1181,17 @@ function nethvoiceV2IntegrationsPhonebookInput(array $body, ?string $id, ?array 
     return phonebookGuardedSource($source, $stored, $superadmin);
 }
 
+function nethvoiceV2IntegrationsPhonebookIn(array $body): array
+{
+    $dbtype = $body['db_type'] ?? null;
+    $names = ['name' => 'type', 'db_type' => 'dbtype', 'db_name' => 'dbname'];
+    if (in_array($dbtype, NETHVOICE_V2_PHONEBOOK_DATABASES, true)) {
+        $names['username'] = 'user';
+    }
+
+    return nethvoiceV2IntegrationsRenameKeys($body, $names);
+}
+
 function nethvoiceV2IntegrationsPhonebookId(array $args): string
 {
     $id = (string) ($args['id'] ?? '');
@@ -1148,8 +1215,8 @@ function nethvoiceV2PhonebookSources(Request $request, Response $response, array
 
 function nethvoiceV2CreatePhonebookSource(Request $request, Response $response, array $args): Response
 {
-    $body = nethvoiceV2Body($request, NETHVOICE_V2_PHONEBOOK_FIELDS);
-    $source = nethvoiceV2IntegrationsPhonebookInput($body, null, null, nethvoiceV2IntegrationsSuperadmin($request));
+    $body = nethvoiceV2IntegrationsPhonebookIn(nethvoiceV2Body($request, NETHVOICE_V2_PHONEBOOK_FIELDS));
+    $source = nethvoiceV2IntegrationsNamed(NETHVOICE_V2_PHONEBOOK_NAMES, fn() => nethvoiceV2IntegrationsPhonebookInput($body, null, null, nethvoiceV2IntegrationsSuperadmin($request)));
     $id = phonebookNewSourceId(PHONEBOOK_SOURCES_DIR);
     phonebookWriteSource(PHONEBOOK_SOURCES_DIR, $id, $source, null);
     nethvoiceV2IntegrationsLog("phonebook source $id created");
@@ -1160,12 +1227,12 @@ function nethvoiceV2CreatePhonebookSource(Request $request, Response $response, 
 function nethvoiceV2UpdatePhonebookSource(Request $request, Response $response, array $args): Response
 {
     $id = nethvoiceV2IntegrationsPhonebookId($args);
-    $body = nethvoiceV2Body($request, NETHVOICE_V2_PHONEBOOK_FIELDS);
+    $body = nethvoiceV2IntegrationsPhonebookIn(nethvoiceV2Body($request, NETHVOICE_V2_PHONEBOOK_FIELDS));
     $stored = phonebookSourceIn(PHONEBOOK_SOURCES_DIR, $id);
     if ($stored === null) {
-        nethvoiceV2NotFound('Phonebook source not found');
+        nethvoiceV2NotFound('phonebook source not found');
     }
-    $source = nethvoiceV2IntegrationsPhonebookInput($body, $id, $stored, nethvoiceV2IntegrationsSuperadmin($request));
+    $source = nethvoiceV2IntegrationsNamed(NETHVOICE_V2_PHONEBOOK_NAMES, fn() => nethvoiceV2IntegrationsPhonebookInput($body, $id, $stored, nethvoiceV2IntegrationsSuperadmin($request)));
     phonebookWriteSource(PHONEBOOK_SOURCES_DIR, $id, $source, $stored);
     nethvoiceV2IntegrationsLog("phonebook source $id updated");
 
@@ -1177,7 +1244,7 @@ function nethvoiceV2DeletePhonebookSource(Request $request, Response $response, 
     $id = nethvoiceV2IntegrationsPhonebookId($args);
     $stored = phonebookSourceIn(PHONEBOOK_SOURCES_DIR, $id);
     if ($stored === null) {
-        nethvoiceV2NotFound('Phonebook source not found');
+        nethvoiceV2NotFound('phonebook source not found');
     }
     phonebookDeleteSource(nethvoiceV2IntegrationsPhonebookDb(), PHONEBOOK_SOURCES_DIR, $id, $stored);
     nethvoiceV2IntegrationsLog("phonebook source $id deleted with its contacts");
@@ -1187,7 +1254,7 @@ function nethvoiceV2DeletePhonebookSource(Request $request, Response $response, 
 
 function nethvoiceV2TestPhonebookSource(Request $request, Response $response, array $args): Response
 {
-    $body = nethvoiceV2Body($request, [...NETHVOICE_V2_PHONEBOOK_FIELDS, 'id', 'with_total', 'cti_import']);
+    $body = nethvoiceV2IntegrationsPhonebookIn(nethvoiceV2Body($request, [...NETHVOICE_V2_PHONEBOOK_FIELDS, 'id', 'with_total', 'cti_import']));
     foreach (['with_total', 'cti_import'] as $flag) {
         if (array_key_exists($flag, $body) && !is_bool($body[$flag])) {
             nethvoiceV2Invalid([nethvoiceV2FieldError($flag, 'invalid_format')]);
@@ -1200,11 +1267,11 @@ function nethvoiceV2TestPhonebookSource(Request $request, Response $response, ar
         }
         $stored = phonebookSourceIn(PHONEBOOK_SOURCES_DIR, $body['id']);
         if ($stored === null) {
-            nethvoiceV2Fail(404, 'Phonebook source not found', 'not_found', ['errors' => [nethvoiceV2FieldError('id', 'not_found', $body['id'])]]);
+            nethvoiceV2Fail(404, 'phonebook source not found', 'not_found', ['errors' => [nethvoiceV2FieldError('id', 'not_found', $body['id'])]]);
         }
     }
     $superadmin = nethvoiceV2IntegrationsSuperadmin($request);
-    $source = nethvoiceV2IntegrationsPhonebookTarget($body, $stored, $superadmin, PHONEBOOK_TEST_REQUIRED);
+    $source = nethvoiceV2IntegrationsNamed(NETHVOICE_V2_PHONEBOOK_NAMES, fn() => nethvoiceV2IntegrationsPhonebookTarget($body, $stored, $superadmin, PHONEBOOK_TEST_REQUIRED));
     $source = array_intersect_key($source, array_flip([...PHONEBOOK_TEST_REQUIRED[$source['dbtype']], 'dbtype']));
     if ($source['dbtype'] === 'csv' && !empty($body['cti_import'])) {
         $path = phonebookUploadedCsv($source['url']);
@@ -1236,7 +1303,7 @@ function nethvoiceV2SyncPhonebookSource(Request $request, Response $response, ar
     $id = nethvoiceV2IntegrationsPhonebookId($args);
     nethvoiceV2Body($request, []);
     if (phonebookSourceIn(PHONEBOOK_SOURCES_DIR, $id) === null) {
-        nethvoiceV2NotFound('Phonebook source not found');
+        nethvoiceV2NotFound('phonebook source not found');
     }
     if (!phonebookSyncSource($id, true)) {
         nethvoiceV2Log('ERROR', NETHVOICE_V2_INTEGRATIONS, "phonebook source $id synchronization failed");
@@ -1271,10 +1338,10 @@ function nethvoiceV2UploadPhonebookFile(Request $request, Response $response, ar
         nethvoiceV2Invalid([nethvoiceV2FieldError('file', 'required')]);
     }
     if ($file->getError() === UPLOAD_ERR_INI_SIZE || $file->getError() === UPLOAD_ERR_FORM_SIZE || (int) $file->getSize() > NETHVOICE_V2_PHONEBOOK_UPLOAD_MAX_BYTES) {
-        nethvoiceV2Fail(413, 'The file exceeds the maximum size of ' . intdiv(NETHVOICE_V2_PHONEBOOK_UPLOAD_MAX_BYTES, 1048576) . ' MB');
+        nethvoiceV2Fail(413, 'the file exceeds the maximum size of ' . intdiv(NETHVOICE_V2_PHONEBOOK_UPLOAD_MAX_BYTES, 1048576) . ' MB');
     }
     if ($file->getError() !== UPLOAD_ERR_OK) {
-        nethvoiceV2Fail(400, 'File upload error', 'validation_error', ['errors' => [nethvoiceV2FieldError('file', 'invalid_format')]]);
+        nethvoiceV2Invalid([nethvoiceV2FieldError('file', 'invalid_format')], ['message' => 'File upload error']);
     }
     $path = phonebookStoreUpload($file);
     nethvoiceV2IntegrationsLog('phonebook file ' . basename($path) . ' uploaded');
@@ -1293,9 +1360,9 @@ function nethvoiceV2DeletePhonebookUpload(Request $request, Response $response, 
         case 'invalid':
             nethvoiceV2Fail(400, 'invalid name');
         case 'missing':
-            nethvoiceV2NotFound('File not found');
+            nethvoiceV2NotFound('file not found');
         case 'in_use':
-            nethvoiceV2Fail(409, 'File used by a phonebook source', 'file_in_use');
+            nethvoiceV2Fail(409, 'file used by a phonebook source', 'file_in_use');
     }
     throw new RuntimeException("cannot delete the phonebook file $name");
 }
@@ -1326,7 +1393,7 @@ function nethvoiceV2ImportPhonebook(Request $request, Response $response, array 
     } elseif (!nethvoiceIsValidPhonebookMapping(array_filter($mapping, fn($field) => $field !== ''))) {
         $errors[] = nethvoiceV2FieldError('mapping', 'invalid_format');
     } elseif (!array_intersect(['name', 'firstname', 'lastname'], array_values($mapping))) {
-        $errors[] = nethvoiceV2FieldError('mapping', 'name_required');
+        $errors[] = nethvoiceV2FieldError('mapping.name', 'required');
     }
     $path = phonebookUploadedCsv($body['url'] ?? null);
     if ($path === false) {
@@ -1346,7 +1413,7 @@ function nethvoiceV2ImportPhonebook(Request $request, Response $response, array 
         nethvoiceV2IntegrationsFieldFail('No mapped columns found in CSV', 'mapping', 'no_mapped_columns');
     }
     if ($result === 'unreachable') {
-        nethvoiceV2Fail(503, 'Middleware not reachable', 'service_unavailable');
+        nethvoiceV2Fail(503, 'middleware not reachable', 'service_unavailable');
     }
     if ($status < 200 || $status >= 300 || !is_array($result)) {
         nethvoiceV2Log('ERROR', NETHVOICE_V2_INTEGRATIONS, "phonebook import for $owner failed: HTTP $status");

@@ -10,6 +10,7 @@ import {
   test,
   v2,
   v2Error,
+  v2Invalid,
 } from '../fixtures/mockApi'
 import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 
@@ -27,7 +28,7 @@ const CONNECTIONS = [
     host: 'localhost',
     port: '3306',
     type: 'mysql',
-    user: 'ctiuser',
+    username: 'ctiuser',
     has_password: true,
     builtin: true,
     pbx_server: true,
@@ -38,7 +39,7 @@ const CONNECTIONS = [
     host: 'crm.example.com',
     port: '5432',
     type: 'postgres',
-    user: 'reader',
+    username: 'reader',
     has_password: true,
     builtin: false,
     pbx_server: false,
@@ -49,7 +50,7 @@ const CONNECTIONS = [
     host: 'erp.example.com',
     port: '1433',
     type: 'mssql:7_4',
-    user: 'erp',
+    username: 'erp',
     has_password: true,
     builtin: false,
     pbx_server: false,
@@ -147,8 +148,8 @@ const lastPreview = (calls: { body: unknown }[]) => {
 }
 
 const connectionTest = (request: MockRequest) => {
-  const body = request.body as { id?: number; user?: string }
-  return v2({ connected: body.id !== 6 && body.user !== 'wrong' })
+  const body = request.body as { id?: number; username?: string }
+  return v2({ connected: body.id !== 6 && body.username !== 'wrong' })
 }
 
 test.describe('integrations: customer cards', () => {
@@ -330,8 +331,8 @@ test.describe('integrations: customer cards', () => {
       name: 'phonebook',
       host: 'localhost',
       port: '3306',
-      user: 'ctiuser',
-      pass: '',
+      username: 'ctiuser',
+      password: '',
       id: 1,
     })
 
@@ -695,12 +696,7 @@ test.describe('integrations: customer cards', () => {
     mockApi.on(
       'PATCH',
       CARD_ID,
-      v2Error(
-        409,
-        'conflict',
-        [{ key: 'name', message: 'already_exists' }],
-        'Customer card name already in use',
-      ),
+      v2Invalid([{ key: 'name', message: 'already_exists' }], 'Customer card name already in use'),
     )
 
     await page.goto('./integrations/customer-cards')
@@ -1107,7 +1103,7 @@ test.describe('integrations: customer cards', () => {
     })
     mockApi
       .on('POST', DBCONN_TEST, async (request) => {
-        if ((request.body as { user?: string }).user === 'slow') {
+        if ((request.body as { username?: string }).username === 'slow') {
           await held
         }
         return connectionTest(request)
@@ -1194,8 +1190,8 @@ test.describe('integrations: customer cards', () => {
       name: 'orders',
       host: 'orders.example.com',
       port: '5432',
-      user: 'reader',
-      pass: 'orders-secret',
+      username: 'reader',
+      password: 'orders-secret',
     }
     expect(
       mockApi
@@ -1228,8 +1224,8 @@ test.describe('integrations: customer cards', () => {
       name: 'crm',
       host: 'crm.example.com',
       port: '5432',
-      user: 'writer',
-      pass: '',
+      username: 'writer',
+      password: '',
       id: 5,
     })
     const put = mockApi.callsTo('PATCH', DBCONN_ID)
@@ -1239,7 +1235,7 @@ test.describe('integrations: customer cards', () => {
       name: 'crm',
       host: 'crm.example.com',
       port: '5432',
-      user: 'writer',
+      username: 'writer',
     })
     await expect(toasts(page).getByText('Database crm has been updated.')).toBeVisible()
   })
@@ -1263,7 +1259,7 @@ test.describe('integrations: customer cards', () => {
 
     await expect(drawer(page).getByText('Connection verified')).toBeVisible()
     const body = mockApi.callsTo('POST', DBCONN_TEST).at(-1)?.body
-    expect(body).toMatchObject({ host: 'crm2.example.com', pass: 'crm2-secret' })
+    expect(body).toMatchObject({ host: 'crm2.example.com', password: 'crm2-secret' })
     expect(body).not.toHaveProperty('id')
   })
 
@@ -1419,7 +1415,7 @@ test.describe('integrations: customer cards', () => {
           host: '::ffff:127.0.0.1',
           port: '5432',
           type: 'mysql',
-          user: 'orders_reader',
+          username: 'orders_reader',
           has_password: true,
           builtin: false,
           pbx_server: true,

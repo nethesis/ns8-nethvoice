@@ -138,6 +138,11 @@ describe('getAccountErrorCode', () => {
     )
     expect(getAccountErrorCode(apiError(403, { code: 'nethvoice_admin' }))).toBe('nethvoice_admin')
     expect(getAccountErrorCode(apiError(422, { code: 'something_new' }))).toBeNull()
+    expect(
+      getAccountErrorCode(
+        apiError(400, { code: 400, message: 'Invalid request', data: { type: 'bad_request' } }),
+      ),
+    ).toBe('invalid_request')
     expect(getAccountErrorCode(apiError(502, { code: 'provider_error' }))).toBeNull()
     expect(getAccountErrorCode(apiError(403, 'Forbidden'))).toBeNull()
     expect(getAccountErrorCode(new Error('network'))).toBeNull()

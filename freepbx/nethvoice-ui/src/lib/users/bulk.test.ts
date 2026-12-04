@@ -97,16 +97,16 @@ describe('parseBulkSettings', () => {
   it('keeps the values shared by all the users and leaves the others empty', () => {
     expect(
       parseBulkSettings({
-        displayname: null,
+        display_name: null,
         profile: 3,
-        callwaiting: false,
-        ringtime: '0',
-        callgroup: '1',
-        pickupgroup: null,
-        noanswerdest: '',
-        busydest: 'ext-queues,401,1',
-        notreachabledest: null,
-        outboundcid: '0000000000',
+        call_waiting: false,
+        ring_time: '0',
+        call_group: '1',
+        pickup_group: null,
+        no_answer_destination: '',
+        busy_destination: 'ext-queues,401,1',
+        not_reachable_destination: null,
+        outbound_cid: '0000000000',
       }),
     ).toEqual({
       callwaiting: 'disabled',
@@ -122,7 +122,7 @@ describe('parseBulkSettings', () => {
   })
 
   it('ignores the values read without Asterisk', () => {
-    const settings = parseBulkSettings({ callwaiting: -1, ringtime: -1 })
+    const settings = parseBulkSettings({ call_waiting: -1, ring_time: -1 })
 
     expect(settings.callwaiting).toBe('')
     expect(settings.ringtime).toBe('')
@@ -163,10 +163,10 @@ describe('buildBulkRequest', () => {
         busydest: 'ext-queues,401,1',
       }),
     ).toEqual({
-      callwaiting: true,
-      callgroup: '1,2',
-      noanswerdest: '',
-      busydest: 'ext-queues,401,1',
+      call_waiting: true,
+      call_group: '1,2',
+      no_answer_destination: '',
+      busy_destination: 'ext-queues,401,1',
     })
   })
 
@@ -180,7 +180,7 @@ describe('buildBulkRequest', () => {
         { ...initial, outboundcid: '0721405' },
         { ...initial, outboundcid: '0721405', outboundcidDigits: '2' },
       ),
-    ).toEqual({ outboundcid_fixed: '0721405', outboundcid_variable: 2 })
+    ).toEqual({ outbound_cid_fixed: '0721405', outbound_cid_variable: 2 })
   })
 })
 

@@ -197,21 +197,65 @@ $tests['an inbound route is deleted by number and caller id'] = function () {
 };
 
 $tests['the visual plan is read by the routes section and saved only by a superadmin'] = function () {
-    $case = ['returns' => ['Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '', 'description' => 'Main', 'destination' => 'app-blackhole,hangup,1']], 'getAll' => []]]];
+    $case = ['returns' => [
+        'Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '', 'description' => 'Main', 'destination' => 'app-blackhole,hangup,1']], 'getAll' => ['0000000001/' => ['ringGroup-600' => ['x' => 1, 'y' => 2]]]],
+        'Ringgroups' => ['getAllGroups' => [['grpnum' => '600', 'description' => 'Support', 'grplist' => '201-202', 'strategy' => 'ringall', 'grptime' => '20', 'postdest' => '']]],
+    ]];
     [$status, $json] = call('GET', '/visual-plan', null, $case, READ_ROUTER);
-    check($status === 200 && $json['data']['visual_plan']['inboundRoutes'][0]['extension'] === '0000000001' && is_array($json['data']['visual_plan']['unavailable']), 'unexpected visual plan: ' . json_encode($json));
+    $plan = $json['data']['visual_plan'] ?? [];
+    check($status === 200 && $plan['inbound_routes'][0]['extension'] === '0000000001' && is_array($plan['unavailable']), 'unexpected visual plan: ' . json_encode($json));
+    check($plan['ring_groups'][0] === ['id' => '600', 'description' => 'Support', 'members' => ['201', '202'], 'strategy' => 'ringall', 'ring_time' => 20, 'destination' => ''], 'the objects must use snake_case: ' . json_encode($plan['ring_groups']));
+    check($plan['layouts'] === ['0000000001/' => ['ringGroup-600' => ['x' => 1, 'y' => 2]]], 'the layouts keep their route and node ids: ' . json_encode($plan['layouts']));
+    check(in_array('call_flow_controls', $plan['unavailable'], true) && !preg_grep('/[A-Z]/', $plan['unavailable']), 'the unavailable lists must use the snake_case names: ' . json_encode($plan['unavailable']));
+    $camel = [];
+    $walk = function ($value, string $path) use (&$walk, &$camel) {
+        if (!is_array($value)) {
+            return;
+        }
+        foreach ($value as $key => $item) {
+            if ($path === '' && $key === 'layouts') {
+                continue;
+            }
+            if (is_string($key) && preg_match('/[A-Z]/', $key)) {
+                $camel[] = $path . $key;
+            }
+            $walk($item, $path . $key . '.');
+        }
+    };
+    $walk($plan, '');
+    check($camel === [], 'no camelCase key may be returned: ' . json_encode($camel));
     expectError(call('GET', '/visual-plan', null, $case, TRUNKER), 403, 'forbidden', null, 'another section');
     expectError(call('POST', '/visual-plan/changes', ['changes' => []], $case, ROUTER), 403, 'forbidden', null, 'routes administrator');
     [$status, $json, $effects] = call('POST', '/visual-plan/changes', ['changes' => []], $case);
     check($status === 200 && $json['data'] === ['refs' => []] && !applied($effects), 'an empty save must not reload: ' . json_encode($json));
     [$status, $json] = call('POST', '/visual-plan/changes', ['changes' => [['type' => 'nothing', 'ref' => 'new:1', 'is_new' => true, 'data' => ['x' => 1]], ['type' => 'queue', 'ref' => '401', 'isNew' => false, 'data' => []]]], $case);
-    check($status === INVALID && $json['data']['type'] === 'validation_error' && $json['data']['errors'] === [['key' => 'isNew', 'message' => 'unknown_field', 'ref' => '401', 'object_type' => 'queue']], 'unknown change fields must be refused: ' . json_encode($json));
+    check($status === INVALID && $json['message'] === 'validation failed' && $json['data']['type'] === 'validation_error' && $json['data']['errors'] === [['key' => 'isNew', 'message' => 'unknown_field', 'ref' => '401', 'object_type' => 'queue']], 'unknown change fields must be refused: ' . json_encode($json));
     [$status, $json] = call('POST', '/visual-plan/changes', ['changes' => [['type' => 'nothing', 'ref' => 'new:1', 'is_new' => true, 'data' => ['x' => 1]], ['type' => 'queue', 'ref' => '401', 'data' => []]]], $case);
     check($status === INVALID && $json['data']['errors'] === [
         ['key' => 'type', 'message' => 'invalid', 'ref' => 'new:1', 'object_type' => 'nothing'],
         ['key' => 'is_new', 'message' => 'required', 'ref' => '401', 'object_type' => 'queue'],
     ], 'the errors of the visual plan must name the object: ' . json_encode($json));
+    [$status, $json, $effects] = call('POST', '/visual-plan/changes', ['changes' => [
+        ['type' => 'ringGroup', 'ref' => 'new:1', 'is_new' => true, 'data' => []],
+        ['type' => 'ring_group', 'ref' => 'new:2', 'is_new' => true, 'data' => ['description' => 'Sales', 'members' => ['201'], 'strategy' => 'ringall', 'ringTime' => 20, 'destination' => '']],
+    ]], $case);
+    check($status === INVALID && $json['data']['errors'] === [
+        ['key' => 'type', 'message' => 'invalid', 'ref' => 'new:1', 'object_type' => 'ringGroup'],
+        ['key' => 'ringTime', 'message' => 'unknown_field', 'ref' => 'new:2', 'object_type' => 'ring_group'],
+    ] && !changed($effects), 'camelCase types and fields must be refused before any change: ' . json_encode($json));
+    [$status, $json, $effects] = call('POST', '/visual-plan/changes', ['changes' => [
+        ['type' => 'ring_group', 'ref' => 'new:1', 'is_new' => true, 'data' => ['id' => '601', 'description' => 'Sales', 'members' => ['201'], 'strategy' => 'ringall', 'ring_time' => 'twenty', 'destination' => '']],
+        ['type' => 'queue', 'ref' => 'new:2', 'is_new' => true, 'data' => ['id' => '402', 'name' => 'Queue', 'static_members' => [['extension' => 'x', 'penalty' => 0]]]],
+    ]], $case);
+    $errors = array_map(fn($error) => $error['object_type'] . ' ' . $error['key'] . ':' . $error['message'], $json['data']['errors'] ?? []);
+    check($status === INVALID && in_array('ring_group ring_time:invalid', $errors, true) && in_array('queue static_members.0.extension:invalid', $errors, true) && !preg_grep('/[A-Z]/', $errors) && !changed($effects), 'snake_case data must reach the validation and come back with snake_case keys: ' . json_encode($errors));
     expectError(call('POST', '/visual-plan/changes', [], $case), INVALID, 'validation_error', ['changes:required'], 'missing changes');
+};
+
+$tests['every field name of the visual plan library survives the snake_case round trip'] = function () {
+    preg_match_all("/'([a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+)'/", file_get_contents($GLOBALS['sandbox'] . '/rest/lib/libVisualPlan.php'), $matches);
+    $broken = array_values(array_filter(array_unique($matches[1]), fn($key) => nethvoiceV2VisualPlanCamel(nethvoiceV2VisualPlanSnake($key)) !== $key || !nethvoiceV2VisualPlanIsSnake(nethvoiceV2VisualPlanSnake($key))));
+    check(count($matches[1]) > 40 && $broken === [], 'keys that do not round trip: ' . json_encode($broken));
 };
 
 $tests['the canvas layout of an inbound route'] = function () {
@@ -256,10 +300,10 @@ $tests['the PBX language is a lookup'] = function () {
 $tests['a FreePBX session is opened only for a superadmin'] = function () {
     ini_set('session.save_path', $GLOBALS['run']);
     ini_set('session.use_cookies', '0');
-    expectError(call('PUT', '/freepbx-session', null, [], ROUTER), 403, 'forbidden', null, 'routes administrator');
+    expectError(call('POST', '/freepbx-sessions', null, [], ROUTER), 403, 'forbidden', null, 'routes administrator');
     check(session_status() !== PHP_SESSION_ACTIVE, 'a refused request must not start a session');
-    [$status, $json] = @call('PUT', '/freepbx-session');
-    check($status === 200 && $json['data'] === null && ($_SESSION['AMP_user'] ?? null) instanceof ampuser && $_SESSION['AMP_user']->username === 'admin', 'the FreePBX session must be opened: ' . json_encode($json));
+    [$status, $json] = @call('POST', '/freepbx-sessions');
+    check($status === 201 && $json['data'] === null && ($_SESSION['AMP_user'] ?? null) instanceof ampuser && $_SESSION['AMP_user']->username === 'admin', 'the FreePBX session must be opened: ' . json_encode($json));
     session_destroy();
 };
 

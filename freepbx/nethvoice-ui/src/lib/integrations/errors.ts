@@ -2,7 +2,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import i18n from '@/i18n'
-import { isApiError } from '@/lib/api/errors'
+import { getServerMessage, isApiError } from '@/lib/api/errors'
 import { describeError } from '@/stores/notifications'
 
 const GENERIC_MESSAGES = [
@@ -44,7 +44,7 @@ export const getLegacyStatusMessage = (error: unknown): string => {
   const envelope = envelopeOf(error)
 
   if (envelope) {
-    const message = envelope.message.trim()
+    const message = getServerMessage(error.body)
 
     return GENERIC_MESSAGES.includes(message.toLowerCase()) ? '' : message
   }
@@ -59,9 +59,11 @@ const SERVER_MESSAGE_KEYS: Record<string, string> = {
   'Invalid customer card preview fields': 'integrations.cards.preview_invalid_fields',
   'The CTI server is not reachable': 'integrations.cti_server_unreachable',
   'Cannot reach the CTI server': 'integrations.cti_server_unreachable',
+  'cannot reach the CTI server': 'integrations.cti_server_unreachable',
   'The CTI server cannot show the preview': 'integrations.cards.preview_failed_description',
   'The query cannot be run': 'integrations.cards.preview_failed_description',
   'Database connection not found': 'integrations.cards.connection_not_found',
+  'database connection not found': 'integrations.cards.connection_not_found',
   'Invalid database connection fields': 'integrations.invalid_fields',
   'Invalid template preview fields': 'integrations.invalid_fields',
   'Invalid customer card filter': 'integrations.invalid_fields',
@@ -98,7 +100,7 @@ export const getServerErrorField = (error: unknown): string => {
 
 export const getServerMessageKey = (error: unknown): string => {
   const body = errorBody(error)
-  const message = typeof body?.message === 'string' ? body.message.trim() : ''
+  const message = body ? getServerMessage(body) : ''
 
   if (SERVER_MESSAGE_KEYS[message]) {
     return SERVER_MESSAGE_KEYS[message]

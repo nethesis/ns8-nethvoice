@@ -14,6 +14,7 @@ import {
   getGroupNameIssue,
   getGroupUsernames,
   groupPermissionName,
+  isUserDomainGroup,
   parseGroups,
   parseGroupUserIds,
   updateGroup,
@@ -48,9 +49,23 @@ describe('parseGroups', () => {
         { id: '3', name: 'IT' },
       ]),
     ).toEqual([
-      { id: 2, name: 'Sales' },
-      { id: 3, name: 'IT' },
+      { id: 2, name: 'Sales', source: 'nethvoice' },
+      { id: 3, name: 'IT', source: 'nethvoice' },
     ])
+  })
+
+  it('should keep the source of the groups imported from the user domain', () => {
+    const groups = parseGroups([
+      { id: 2, name: 'Sales', source: 'user_domain' },
+      { id: 3, name: 'IT', source: 'nethvoice' },
+    ])
+
+    expect(groups.map((group) => group.source)).toEqual(['user_domain', 'nethvoice'])
+    expect(groups.map(isUserDomainGroup)).toEqual([true, false])
+  })
+
+  it('should reject an unknown source', () => {
+    expect(() => parseGroups([{ id: 2, name: 'Sales', source: 'ldap' }])).toThrow()
   })
 
   it('should reject a group without a name', () => {
@@ -286,6 +301,19 @@ describe('getGroupNameIssue', () => {
         }),
       ),
     ).toBe('groups.name_required')
+    expect(
+      getGroupNameIssue(
+        failure(400, {
+          code: 400,
+          message: 'validation failed',
+          data: {
+            type: 'validation_error',
+            errors: [{ key: 'name', message: 'needs_letter_or_digit' }],
+            details: { message: 'The group name must contain a letter or a digit' },
+          },
+        }),
+      ),
+    ).toBe('groups.name_needs_letter_or_digit')
     expect(
       getGroupNameIssue(
         failure(409, {

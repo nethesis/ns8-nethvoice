@@ -172,7 +172,12 @@ export const getAccountErrorCode = (error: unknown): AccountErrorCode | null => 
     typeof body === 'object' && body !== null && 'code' in body
       ? (body as { code: unknown }).code
       : null
-  const candidates = [legacyCode, getApiErrorType(error), ...Object.values(getFieldErrors(error))]
+  const type = getApiErrorType(error)
+  const candidates = [
+    legacyCode,
+    type === 'bad_request' ? 'invalid_request' : type,
+    ...Object.values(getFieldErrors(error)),
+  ]
 
   return (
     ACCOUNT_ERROR_CODES.find((known) => candidates.some((candidate) => candidate === known)) ?? null

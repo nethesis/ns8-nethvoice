@@ -7,7 +7,7 @@ import { expectReadableDetails } from '../fixtures/readOnlyDetails'
 import { AGENTS_PATH, OPENAI_TRUNK, emptyDraft, mockAgents, profile } from './agents-data'
 import { AI_AGENT_TRUNK, VOIP_TRUNK, mockTrunksApi } from './trunks-data'
 
-const sideMenu = (page: Page) => page.getByRole('list', { name: 'Telephony' }).first()
+const sideMenu = (page: Page) => page.getByRole('navigation').first()
 
 const agentsGrid = (page: Page) => page.getByRole('grid', { name: 'Agents' })
 

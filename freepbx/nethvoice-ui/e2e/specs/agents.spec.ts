@@ -21,7 +21,7 @@ const drawerButton = (page: Page, name: string) =>
 
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Tabs' }).getByRole('link')
 
-const sideMenu = (page: Page) => page.getByRole('list', { name: 'Telephony' }).first()
+const sideMenu = (page: Page) => page.getByRole('navigation').first()
 
 const noHorizontalScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
@@ -101,12 +101,14 @@ test.describe('voice agents: menu and access', () => {
 
     const links = sideMenu(page).getByRole('link')
     await expect(links).toHaveText([
+      'Dashboard',
       'Users and groups',
       'Trunks',
       'Routes',
       'Devices',
       'Voice agents',
       'Integrations',
+      'Access control',
     ])
     await links.filter({ hasText: 'Voice agents' }).click()
 

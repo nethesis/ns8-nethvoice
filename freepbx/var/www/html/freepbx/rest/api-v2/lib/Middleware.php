@@ -15,6 +15,14 @@ use Slim\Routing\RouteContext;
 
 require_once __DIR__ . '/Response.php';
 
+const NETHVOICE_V2_AUTH_ERRORS = [
+    'Forbidden: no credentials' => [401, 'credentials required', 'unauthorized'],
+    'Forbidden: wrong secret key' => [401, 'invalid credentials', 'unauthorized'],
+    'Unauthorized: session expired' => [401, 'session expired', 'session_expired'],
+    'Unauthorized: invalid api key' => [401, 'invalid api key', 'unauthorized'],
+    'Too many requests' => [429, 'too many requests', 'too_many_requests'],
+];
+
 class NethvoiceV2ErrorMiddleware implements MiddlewareInterface
 {
     public function __construct(private ResponseFactoryInterface $responseFactory)
@@ -30,7 +38,12 @@ class NethvoiceV2ErrorMiddleware implements MiddlewareInterface
                 nethvoiceV2Log('ERROR', $this->component($request), $this->where($request) . ': ' . $error->getMessage());
             }
 
-            return nethvoiceV2Error($this->responseFactory->createResponse(), $error->status(), $error->getMessage(), $error->data());
+            $response = $this->responseFactory->createResponse();
+            foreach ($error->headers() as $name => $value) {
+                $response = $response->withHeader($name, $value);
+            }
+
+            return nethvoiceV2Error($response, $error->status(), $error->getMessage(), $error->data());
         } catch (HttpException $exception) {
             return nethvoiceV2Error($this->responseFactory->createResponse(), $exception->getCode() >= 400 && $exception->getCode() < 600 ? $exception->getCode() : 500);
         } catch (Throwable $exception) {
@@ -98,6 +111,10 @@ class NethvoiceV2EnvelopeMiddleware implements MiddlewareInterface
             if (is_string($decoded['code'] ?? null) && preg_match('/^[a-z0-9_]{1,64}$/D', $decoded['code']) === 1) {
                 $data['type'] = $decoded['code'];
             }
+        }
+        if ($message !== null && isset(NETHVOICE_V2_AUTH_ERRORS[$message]) && in_array($status, [401, 403, 429], true)) {
+            [$status, $message, $type] = NETHVOICE_V2_AUTH_ERRORS[$message];
+            $data = nethvoiceV2ErrorData($status, $type);
         }
         $wrapped = $this->responseFactory->createResponse();
         foreach ($response->getHeaders() as $name => $values) {

@@ -61,13 +61,13 @@ vi.mock('@/lib/api/v2', async (importOriginal) => ({
 
 const RAW_SOURCES = [
   {
-    descr: 'Warehouse',
+    name: 'Warehouse',
     type: 'rtsp',
     url: 'rtsp://192.0.2.52:554/stream1',
-    user: 'viewer',
-    has_secret: true,
+    username: 'viewer',
+    has_password: true,
     'frame-rate': null,
-    exten: '302',
+    extension: '302',
     open: '#1',
     gates: [
       {
@@ -104,13 +104,13 @@ const RAW_SOURCES = [
     profiles: ['1', 3],
   },
   {
-    descr: 'Front door',
+    name: 'Front door',
     type: 'image',
     url: 'http://192.0.2.10/snapshot.jpg',
-    user: '',
-    has_secret: false,
+    username: '',
+    has_password: false,
     'frame-rate': '1000',
-    exten: null,
+    extension: null,
     open: '',
     gates: [],
     tls_skip_verify: false,
@@ -208,11 +208,11 @@ describe('payload mapping', () => {
     )
 
     expect(payload).toEqual({
-      descr: 'Parking',
+      name: 'Parking',
       url: 'rtsp://192.0.2.30:554/stream1',
-      user: 'admin',
-      secret: 'Secret-1',
-      exten: '301',
+      username: 'admin',
+      password: 'Secret-1',
+      extension: '301',
       tls_skip_verify: false,
       profiles: [1, 3],
       gates: [
@@ -244,11 +244,11 @@ describe('payload mapping', () => {
     expect(sourceForm.password).toBe('')
     expect(sourceForm.deviceType).toBe('other')
     expect(buildVideoSourcePayload(sourceForm)).toEqual({
-      descr: 'Warehouse',
+      name: 'Warehouse',
       url: 'rtsp://192.0.2.52:554/stream1',
-      user: 'viewer',
-      secret: '',
-      exten: '302',
+      username: 'viewer',
+      password: '',
+      extension: '302',
       tls_skip_verify: true,
       profiles: [1, 3],
       gates: [
@@ -278,8 +278,8 @@ describe('payload mapping', () => {
   })
 
   it('drops the password without a username and references the door phone', () => {
-    expect(buildVideoSourcePayload(form({ password: 'orphan' })).secret).toBe('')
-    expect(buildVideoSourcePayload(form()).exten).toBeNull()
+    expect(buildVideoSourcePayload(form({ password: 'orphan' })).password).toBe('')
+    expect(buildVideoSourcePayload(form()).extension).toBeNull()
 
     const doorForm = form({
       user: 'rtsp-user',
@@ -287,16 +287,16 @@ describe('payload mapping', () => {
       doorPhone: '0C-38-3E-32-6B-84',
     })
     const payload = buildVideoSourcePayload(doorForm)
-    expect(payload.secret).toBe('')
-    expect(payload.user).toBe('rtsp-user')
+    expect(payload.password).toBe('')
+    expect(payload.username).toBe('rtsp-user')
     expect(payload.door_phone).toBe('0C-38-3E-32-6B-84')
     expect(buildCheckPayload(doorForm)).toMatchObject({
-      secret: '',
+      password: '',
       door_phone: '0C-38-3E-32-6B-84',
     })
 
     const typed = buildVideoSourcePayload({ ...doorForm, ownCredentials: true })
-    expect(typed.secret).toBe('typed')
+    expect(typed.password).toBe('typed')
     expect(typed).not.toHaveProperty('door_phone')
     expect(buildCheckPayload({ ...doorForm, ownCredentials: true })).not.toHaveProperty(
       'door_phone',
@@ -316,7 +316,7 @@ describe('payload mapping', () => {
     expect(buildVideoSourcePayload(doorForm)).not.toHaveProperty('door_phone_confirm_address')
     expect(isDoorAddressConfirmed(confirmed)).toBe(true)
     expect(buildCheckPayload(confirmed)).toMatchObject({
-      secret: '',
+      password: '',
       door_phone: '0C-38-3E-32-6B-84',
       door_phone_confirm_address: true,
     })
@@ -350,8 +350,8 @@ describe('payload mapping', () => {
     expect(sourceForm.password).toBe('')
     expect(sourceForm.gates[1]).toMatchObject({ hasPassword: true, password: '' })
     expect(JSON.stringify(parseVideoSources(RAW_SOURCES))).not.toContain('secret"')
-    expect(buildVideoSourcePayload(sourceForm).secret).toBe('')
-    expect(buildCheckPayload(sourceForm, warehouse).secret).toBe('')
+    expect(buildVideoSourcePayload(sourceForm).password).toBe('')
+    expect(buildCheckPayload(sourceForm, warehouse).password).toBe('')
   })
 
   it('builds the check payloads', () => {
@@ -359,20 +359,20 @@ describe('payload mapping', () => {
 
     expect(buildCheckPayload(form({ user: 'admin', password: 'pw' }))).toEqual({
       url: 'rtsp://192.0.2.30:554/stream1',
-      user: 'admin',
-      secret: 'pw',
+      username: 'admin',
+      password: 'pw',
       tls_skip_verify: false,
     })
     expect(buildCheckPayload(toVideoSourceForm(warehouse!), warehouse)).toMatchObject({
-      descr: 'Warehouse',
-      secret: '',
+      name: 'Warehouse',
+      password: '',
     })
     expect(buildStoredCheckPayload(front!)).toEqual({
       url: 'http://192.0.2.10/snapshot.jpg',
-      user: '',
-      secret: '',
+      username: '',
+      password: '',
       tls_skip_verify: false,
-      descr: 'Front door',
+      name: 'Front door',
       door_phone: '0C-38-3E-32-6B-84',
     })
   })
@@ -727,8 +727,8 @@ describe('connection check', () => {
     expect(apiV2.POST).toHaveBeenLastCalledWith('/video-sources/test', {
       body: {
         url: 'http://192.0.2.10/snap.png',
-        user: '',
-        secret: '',
+        username: '',
+        password: '',
         tls_skip_verify: false,
       },
       signal: undefined,
@@ -876,14 +876,14 @@ describe('devices and door phones', () => {
         ip: null,
         registered: false,
         url: '',
-        user: 'rtsp',
-        has_secret: false,
+        username: 'rtsp',
+        has_password: false,
         dtmf_code: '*',
         dtmf_code_2: null,
         max_gates: 2,
         door_gates: [
-          { relay: 2, code: null, url: 'http://192.0.2.218/relay?output=2', user: 'admin' },
-          { relay: 1, code: '*', url: 'http://192.0.2.218/relay?output=1', user: 'admin' },
+          { relay: 2, code: null, url: 'http://192.0.2.218/relay?output=2', username: 'admin' },
+          { relay: 1, code: '*', url: 'http://192.0.2.218/relay?output=1', username: 'admin' },
         ],
         streams: { main: '/h264/stream.live0', sub: null, main_label: '', sub_label: '' },
         sources: [],
@@ -893,11 +893,11 @@ describe('devices and door phones', () => {
     expect(phone?.relays.map((relay) => relay.relay)).toEqual([1, 2])
 
     const prefill = parseDoorPhonePrefill({
-      descr: 'Courtyard',
-      exten: '305',
+      name: 'Courtyard',
+      extension: '305',
       url: 'rtsp://192.0.2.218:554/h264/stream.live0',
-      user: 'rtsp',
-      has_secret: true,
+      username: 'rtsp',
+      has_password: true,
       door_phone: '0C-38-3E-32-7C-01',
       streams: {
         main: '/h264/stream.live0',
@@ -906,7 +906,11 @@ describe('devices and door phones', () => {
         sub_label: '640x480',
       },
       gates: [{ name: 'Door 1', type: 'dtmf', code: '*' }],
-      door_gates: phone?.relays.map((relay) => ({ ...relay, code: relay.code || null })),
+      door_gates: phone?.relays.map(({ user, ...relay }) => ({
+        ...relay,
+        code: relay.code || null,
+        username: user,
+      })),
       max_gates: 2,
       ip: '192.0.2.218',
       registered: true,
@@ -1000,32 +1004,40 @@ describe('devices and door phones', () => {
 
 describe('mapSaveError', () => {
   const gates = [gate(), gate()]
-  const apiError = (status: number, body: { status: string; field?: string }) =>
+  const apiError = (status: number, body: { status: string; field?: string; code?: string }) =>
     new ApiError({
       status,
       method: 'POST',
       url: '/freepbx/rest/v2/video-sources',
       body: {
         code: status,
-        message: body.status,
+        message: body.field ? 'validation failed' : body.status,
         data: body.field
           ? {
               type: 'validation_error',
               errors: [
                 {
                   key: body.field.replace(/\[(\d+)\]/g, '.$1'),
-                  message: 'invalid_format',
+                  message: body.code ?? 'invalid_format',
                 },
               ],
+              details: { message: body.status },
             }
-          : { type: status === 429 ? 'too_many_requests' : 'conflict' },
+          : { type: status === 429 ? 'too_many_requests' : 'bad_request' },
       },
     })
 
-  it('maps a conflict to the name', () => {
-    expect(mapSaveError(apiError(409, { status: 'video source x already exists' }), gates)).toEqual(
-      { issues: { name: 'integrations.video.name_already_used' }, message: '' },
-    )
+  it('maps a name in use to the name', () => {
+    expect(
+      mapSaveError(
+        apiError(400, {
+          status: 'video source x already exists',
+          field: 'name',
+          code: 'already_exists',
+        }),
+        gates,
+      ),
+    ).toEqual({ issues: { name: 'integrations.video.name_already_used' }, message: '' })
   })
 
   it('maps field errors, including gate fields, to the form', () => {
@@ -1033,7 +1045,7 @@ describe('mapSaveError', () => {
       mapSaveError(
         apiError(400, {
           status: 'the device address changed: type the password again',
-          field: 'secret',
+          field: 'password',
         }),
         gates,
       ),
@@ -1055,7 +1067,7 @@ describe('mapSaveError', () => {
   it('never shows the English text of the server', () => {
     expect(
       mapSaveError(
-        apiError(400, { status: 'descr contains control characters', field: 'descr' }),
+        apiError(400, { status: 'descr contains control characters', field: 'name' }),
         gates,
       ),
     ).toEqual({ issues: { name: 'integrations.video.control_characters' }, message: '' })
@@ -1121,7 +1133,7 @@ describe('mapSaveError', () => {
       apiError(400, {
         status:
           'the door phone password is sent only to the address the door phone registers from: type the password',
-        field: 'secret',
+        field: 'password',
       }),
       gates,
     )
@@ -1146,7 +1158,7 @@ describe('mapSaveError', () => {
         apiError(400, {
           status:
             'the door phone password is sent only to the address the door phone registers from: confirm the address or type the password',
-          field: 'secret',
+          field: 'password',
         }),
         gates,
       ).issues,
