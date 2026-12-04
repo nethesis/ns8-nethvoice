@@ -162,13 +162,7 @@ const routes: RouteRecordRaw[] = [
     beforeEnter: requireAgents,
   },
   { path: '/settings/api-keys', redirect: { name: 'account', params: { tab: 'api-keys' } } },
-  {
-    path: '/settings',
-    name: 'settings',
-    component: () => import('@/views/SettingsView.vue'),
-    meta: { titleKey: 'settings.title', section: SUPERADMIN },
-  },
-  { path: '/settings/:pathMatch(.*)+', redirect: { name: 'settings' } },
+  { path: '/settings/:pathMatch(.*)*', redirect: { name: 'dashboard' } },
   {
     path: '/account/:tab(general|api-keys)?',
     name: 'account',

@@ -79,8 +79,6 @@
     "limited_access": "Accesso limitato",
     "advanced_settings": "Impostazioni avanzate",
     "read_only_access": "Accesso in sola lettura",
-    "telephony": "Telefonia",
-    "administration": "Amministrazione",
     "open_advanced_settings": "Apri impostazioni avanzate"
   },
   "login": {
@@ -2001,23 +1999,7 @@
       "key_removed": "API key rimossa",
       "key_removed_description": "L'API key {name} è stata rimossa",
       "cannot_remove": "Impossibile rimuovere l'API key"
-    },
-    "title": "Impostazioni",
-    "description": "Impostazioni generali del centralino, valide per tutto il sistema.",
-    "advanced_settings": "Impostazioni avanzate",
-    "pbx_language": "Lingua del centralino",
-    "pbx_language_description": "Lingua dei messaggi di sistema e dei messaggi vocali automatici. Imposta anche i toni di chiamata, come il tono di libero.",
-    "language": "Lingua",
-    "language_required": "Scegli una lingua",
-    "language_saved": "Lingua del centralino salvata",
-    "language_saved_description": "I messaggi di sistema e i messaggi vocali ora sono in {language}",
-    "cannot_retrieve_language": "Impossibile recuperare la lingua del centralino",
-    "pbx_country": "Paese del centralino",
-    "pbx_country_description": "Paese usato per generare le rotte in uscita predefinite. Si sceglie quando vengono create e non si può cambiare in seguito, così le rotte esistenti restano invariate.",
-    "country": "Paese",
-    "country_not_set": "Non impostato",
-    "country_not_set_description": "Non ci sono ancora rotte in uscita predefinite. Scegli il paese quando le crei in Rotte.",
-    "cannot_retrieve_country": "Impossibile recuperare il paese del centralino"
+    }
   },
   "setup": {
     "progress": "Avanzamento della configurazione",
