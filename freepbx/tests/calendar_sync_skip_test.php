@@ -49,12 +49,28 @@ $tests['remote calendar never synchronized'] = static function () use ($now): vo
 $tests['remote calendar interval'] = static function () use ($now): void {
     $calendar = calendar_sync_test_calendar('a', ['name' => 'Holidays', 'type' => 'ical', 'next' => '600']);
     calendar_sync_test_assert(
-        !calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 600)], $now),
-        'remote calendar due at the end of its interval'
+        !calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 540)], $now),
+        'remote calendar due one timer period before the end of its interval'
     );
     calendar_sync_test_assert(
-        calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 601)], $now),
-        'remote calendar not due after its interval'
+        calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 541)], $now),
+        'remote calendar not due within one timer period of the end of its interval'
+    );
+};
+
+$tests['calendar due during the FreePBX bootstrap'] = static function (): void {
+    // Last sync 12:00:46, interval 5 minutes: the module finds it due from
+    // 12:05:47, so the 12:05:45 run must not skip the bootstrap
+    $lastSync = (new DateTimeImmutable('2026-08-07 12:00:46'))->getTimestamp();
+    $calendar = calendar_sync_test_calendar('a', ['name' => 'Team', 'type' => 'caldav', 'next' => '300']);
+    $rows = [$calendar, calendar_sync_test_last('a', $lastSync)];
+    calendar_sync_test_assert(
+        calendar_sync_needed($rows, (new DateTimeImmutable('2026-08-07 12:05:45'))->getTimestamp()),
+        'calendar due 2 s after the check was skipped'
+    );
+    calendar_sync_test_assert(
+        !calendar_sync_needed($rows, (new DateTimeImmutable('2026-08-07 12:04:45'))->getTimestamp()),
+        'calendar due 61 s after the check was not skipped'
     );
 };
 
@@ -62,11 +78,11 @@ $tests['empty interval defaults to 300 seconds'] = static function () use ($now)
     foreach (['', '0', null] as $next) {
         $calendar = calendar_sync_test_calendar('a', ['name' => 'Team', 'type' => 'caldav', 'next' => $next]);
         calendar_sync_test_assert(
-            !calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 300)], $now),
+            !calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 240)], $now),
             'empty interval is shorter than 300 seconds'
         );
         calendar_sync_test_assert(
-            calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 301)], $now),
+            calendar_sync_needed([$calendar, calendar_sync_test_last('a', $now - 241)], $now),
             'empty interval is longer than 300 seconds'
         );
     }

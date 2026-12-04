@@ -10,6 +10,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// The module checks the calendars after the FreePBX bootstrap, some seconds
+// after this check: also run it for calendars that become due within one
+// timer period, so the sync is never later than without this check
+const CALENDAR_SYNC_MARGIN = 60;
+
 /**
  * Apply the rule of Calendar::sync() in the FreePBX Calendar module: local
  * calendars are never synchronized, a remote calendar is due when its last
@@ -31,7 +36,7 @@ function calendar_sync_is_due($calendar, $lastSync, int $now): bool
         return true;
     }
 
-    return ($last + $next) < $now;
+    return ($last + $next) < $now + CALENDAR_SYNC_MARGIN;
 }
 
 /**
