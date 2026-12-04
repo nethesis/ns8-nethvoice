@@ -5,11 +5,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-# Rewrite the codec lists of existing devices as an update does, then
-# restart FreePBX without active calls: it regenerates the endpoints and
-# gives the new list to the softphone devices created from now on.
+# Rewrite the codec list of existing softphone devices and store it for
+# the devices created from now on, then regenerate the endpoints. A reload
+# keeps calls in progress; a stopped FreePBX reads the list when it starts.
 
 set -euo pipefail
 exec 1>&2
-runagent mysql-update-postprocess --codecs
-restart-services-when-convenient freepbx
+runagent mysql-update-postprocess --softphone-codecs
+if systemctl --user --quiet is-active freepbx; then
+    podman exec freepbx fwconsole reload
+fi

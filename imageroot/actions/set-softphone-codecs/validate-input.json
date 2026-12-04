@@ -17,10 +17,10 @@
     ],
     "properties": {
         "softphone_codecs": {
-            "description": "Comma separated codecs in order of preference, with at least one audio codec. Empty restores the default list",
+            "description": "Comma separated codecs in order of preference: audio opus, g722, ulaw, alaw (at least one), video h264, vp8. Empty restores the default list",
             "type": "string",
             "maxLength": 64,
-            "pattern": "^$|^(?=(.*,)?(opus|g722|ulaw|alaw|g729|gsm)(,|$))((opus|g722|ulaw|alaw|g729|gsm|h264|vp8|vp9),)*(opus|g722|ulaw|alaw|g729|gsm|h264|vp8|vp9)$"
+            "pattern": "^$|^((h264|vp8),)*(opus|g722|ulaw|alaw)(,(opus|g722|ulaw|alaw|h264|vp8))*$"
         }
     },
     "additionalProperties": false

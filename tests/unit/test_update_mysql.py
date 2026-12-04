@@ -102,36 +102,43 @@ fi
 
     def test_softphone_codecs_setting(self):
         softphones = "SET s.data = '{}'\nWHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');"
+        stored = "REPLACE INTO admin (variable, value) VALUES ('softphone_codecs', '{}');"
         phones = "SET s.data = 'g722,ulaw,alaw,h264,vp8'\nWHERE s.keyword = 'allow' AND (d.type IS NULL"
         calls, stderr = self.softphone_codec_calls('--migrate')
         self.assertIn(softphones.format('opus,g722,ulaw,alaw,h264,vp8'), calls)
+        self.assertIn(stored.format('opus,g722,ulaw,alaw,h264,vp8'), calls)
         self.assertIn(phones, calls)
         self.assertEqual(stderr, '')
-        for value in ['alaw,h264,vp8', 'g729', 'ulaw,alaw', 'g722,opus,vp9']:
+        for value in ['alaw,h264,vp8', 'ulaw', 'h264,g722,opus,vp8', 'alaw,ulaw']:
             with self.subTest(value=value):
                 calls, stderr = self.softphone_codec_calls('--migrate', NETHVOICE_SOFTPHONE_CODECS=value)
                 self.assertIn(softphones.format(value), calls)
+                self.assertIn(stored.format(value), calls)
                 self.assertIn(phones, calls)
                 self.assertEqual(stderr, '')
 
     def test_invalid_softphone_codecs_keep_the_default(self):
-        for value in ['h264,vp8', 'ALAW', 'alaw, vp8', 'alaw,,vp8', 'alaw,', 'speex', 'all',
-                      "alaw'; DROP TABLE sip; --", 'alaw\nvp8']:
+        for value in ['h264,vp8', 'g729', 'gsm,h264', 'alaw,vp9', 'ALAW', 'alaw, vp8', 'alaw,,vp8',
+                      'alaw,', "alaw'; DROP TABLE sip; --", 'alaw\nvp8']:
             with self.subTest(value=value):
                 calls, stderr = self.softphone_codec_calls('--migrate', NETHVOICE_SOFTPHONE_CODECS=value)
                 self.assertIn("SET s.data = 'opus,g722,ulaw,alaw,h264,vp8'", calls)
+                self.assertIn("VALUES ('softphone_codecs', 'opus,g722,ulaw,alaw,h264,vp8')", calls)
                 self.assertIn('Invalid NETHVOICE_SOFTPHONE_CODECS', stderr)
         calls, stderr = self.softphone_codec_calls('--migrate', NETHVOICE_SOFTPHONE_CODECS='')
         self.assertIn("SET s.data = 'opus,g722,ulaw,alaw,h264,vp8'", calls)
         self.assertEqual(stderr, '')
 
-    def test_codecs_option_applies_only_the_device_lists(self):
-        calls, _ = self.softphone_codec_calls('--codecs', NETHVOICE_SOFTPHONE_CODECS='alaw,h264,vp8')
-        self.assertIn("SET s.data = 'alaw,h264,vp8'", calls)
-        self.assertIn("SET s.data = 'g722,ulaw,alaw,h264,vp8'", calls)
-        for mutation in ['TRUNCATE TABLE', "WHEN 'voicecodecs' THEN", "UPDATE pjsip SET data = '90'"]:
-            self.assertNotIn(mutation, calls)
+    def test_softphone_codecs_option_changes_only_softphones(self):
+        calls, _ = self.softphone_codec_calls('--softphone-codecs', NETHVOICE_SOFTPHONE_CODECS='alaw,h264,vp8')
+        self.assertEqual(calls, """--skip-ssl asterisk
+REPLACE INTO admin (variable, value) VALUES ('softphone_codecs', 'alaw,h264,vp8');
+UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
+SET s.data = 'alaw,h264,vp8'
+WHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');
+""".replace('--skip-ssl', '-u root -h 127.0.0.1 -P 20100 --skip-ssl'))
         calls, _ = self.softphone_codec_calls()
+        self.assertNotIn('softphone_codecs', calls)
         self.assertNotIn('UPDATE sip s JOIN rest_devices_phones', calls)
 
     def test_first_sql_failure_stops_preparation(self):

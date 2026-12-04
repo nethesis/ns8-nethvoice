@@ -23,19 +23,11 @@
 define('NETHVOICE_CODECS_SOFTPHONE', 'opus,g722,ulaw,alaw,h264,vp8');
 define('NETHVOICE_CODECS_PHONE', 'g722,ulaw,alaw,h264,vp8');
 
-// NETHVOICE_SOFTPHONE_CODECS replaces the softphone list when it names only
-// known codecs and at least one audio codec, as in nethvoice-db-init.
+// nethvoice-db-init stores the softphone list, NETHVOICE_SOFTPHONE_CODECS
+// once validated or the default, where it can change without a restart.
 function getSoftphoneCodecs() {
-    $codecs = (string) getenv('NETHVOICE_SOFTPHONE_CODECS');
-    $any_codec = '(opus|g722|ulaw|alaw|g729|gsm|h264|vp8|vp9)';
-    if (preg_match("/^($any_codec,)*$any_codec\$/D", $codecs)
-        && preg_match('/(^|,)(opus|g722|ulaw|alaw|g729|gsm)(,|$)/', $codecs)) {
-        return $codecs;
-    }
-    if ($codecs !== '') {
-        error_log('Invalid NETHVOICE_SOFTPHONE_CODECS, softphones keep ' . NETHVOICE_CODECS_SOFTPHONE);
-    }
-    return NETHVOICE_CODECS_SOFTPHONE;
+    $codecs = FreePBX::Database()->query("SELECT `value` FROM `admin` WHERE `variable` = 'softphone_codecs'")->fetchColumn();
+    return $codecs ?: NETHVOICE_CODECS_SOFTPHONE;
 }
 
 function setExtensionCodecs($extension, $codecs) {
