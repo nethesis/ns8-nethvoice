@@ -46,7 +46,7 @@ import { useOutboundRoutes } from '@/queries/routes/outbound'
 import { usePermissions, useSectionReadOnly } from '@/queries/permissions/me'
 import { useTrunks } from '@/queries/trunks/trunks'
 import { getTrunkLabelById } from '@/lib/trunks/providers'
-import { getTrunkManagement } from '@/lib/trunks/trunks'
+import { getTrunkManagement, isGatewayTrunkName } from '@/lib/trunks/trunks'
 import {
   filterOutboundRoutes,
   getOutboundRouteAdvancedUrl,
@@ -135,7 +135,9 @@ const isNoTrunksNotificationShown = computed(
   () =>
     variant === 'setup' &&
     trunksState.value.status === 'success' &&
-    trunksState.value.data.every((trunk) => getTrunkManagement(trunk) === 'voice_agents'),
+    trunksState.value.data.every(
+      (trunk) => getTrunkManagement(trunk) === 'voice_agents' || isGatewayTrunkName(trunk.name),
+    ),
 )
 
 const filteredRoutes = computed(() => {

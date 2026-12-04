@@ -2065,9 +2065,9 @@
     },
     "outbound_routes": {
       "title": "Rotte in uscita",
-      "description_line_1": "Controlla le rotte in uscita create per il tuo paese e i trunk VoIP disponibili.",
-      "description_line_2": "Per ogni rotta le chiamate usano i trunk dall'alto verso il basso.",
-      "no_voip_trunks_description": "Le chiamate in uscita richiedono almeno un trunk VoIP. Creane uno nella scheda VoIP del passo Trunk."
+      "description_line_1": "Controlla le rotte in uscita create per il tuo paese e le linee VoIP disponibili.",
+      "description_line_2": "Per ogni rotta le chiamate usano le linee dall'alto verso il basso.",
+      "no_voip_trunks_description": "Le chiamate in uscita richiedono almeno una linea VoIP. Creane una nel passo Linee VoIP."
     },
     "summary": {
       "title": "Riepilogo",
@@ -2077,8 +2077,8 @@
       "not_set": "Non impostato",
       "users_with_extension": "{configured} utenti su {total} hanno un interno.",
       "users_defaults": "Tutti gli utenti partono con il profilo Base e il Web phone abilitato.",
-      "no_physical_trunks": "Nessun trunk fisico configurato",
-      "no_voip_trunks": "Nessun trunk VoIP configurato",
+      "no_physical_trunks": "Nessuna linea fisica configurata",
+      "no_voip_trunks": "Nessuna linea VoIP configurata",
       "no_inbound_routes": "Nessuna rotta in ingresso configurata",
       "no_outbound_routes": "Nessuna rotta in uscita configurata",
       "warnings_title": "Alcune impostazioni potrebbero richiedere attenzione",

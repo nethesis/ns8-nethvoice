@@ -16,6 +16,7 @@ import {
   getOutboundTrunks,
   getRouteTrunkState,
   getRoutesLocale,
+  getSetupVoipTrunkIds,
   hasActiveTrunk,
   haveSameTrunks,
   isOutboundRouteError,
@@ -23,6 +24,7 @@ import {
   parseOutboundRouteDefaults,
   parseOutboundRoutes,
   parseRouteName,
+  planSetupRouteTrunks,
   postOutboundRouteTrunks,
   refreshFreepbxSession,
   sortOutboundRoutes,
@@ -195,6 +197,41 @@ describe('getAvailableTrunks', () => {
 describe('getOutboundTrunks', () => {
   it('should keep only the enabled trunks that can place calls', () => {
     expect(getOutboundTrunks([AGENT, TWT, BACKUP, { id: 42, name: '42' }], TRUNKS)).toEqual([TWT])
+  })
+})
+
+describe('getSetupVoipTrunkIds', () => {
+  it('should list the enabled VoIP trunks in creation order', () => {
+    const gateway = toTrunk({ id: 4, name: 'Patton_0b1cdd_isdn_0' })
+
+    expect(getSetupVoipTrunkIds([...TRUNKS].reverse().concat(gateway))).toEqual([2, 3, 5])
+  })
+})
+
+describe('planSetupRouteTrunks', () => {
+  const routes = parseOutboundRoutes([
+    { id: 1, name: 'national_it', trunks: [VODAFONE, TWT] },
+    { id: 2, name: 'cellphone_it', trunks: [] },
+    { id: 9, name: 'Emergency calls', trunks: [] },
+  ])
+
+  it('should append the trunks no route uses to every default route', () => {
+    expect(planSetupRouteTrunks(routes, TRUNKS)).toEqual([
+      { routeId: 1, trunkIds: [VODAFONE.id, TWT.id, TIM.id] },
+      { routeId: 2, trunkIds: [TIM.id] },
+    ])
+  })
+
+  it('should keep the routes as they are when every VoIP trunk is already used', () => {
+    expect(planSetupRouteTrunks(routes, [toTrunk(TWT), toTrunk(VODAFONE)])).toEqual([])
+    expect(planSetupRouteTrunks(routes, [])).toEqual([])
+  })
+
+  it('should leave out the trunks deleted in the meantime', () => {
+    expect(planSetupRouteTrunks(routes, [toTrunk(TWT), toTrunk(TIM)])).toEqual([
+      { routeId: 1, trunkIds: [TWT.id, TIM.id] },
+      { routeId: 2, trunkIds: [TIM.id] },
+    ])
   })
 })
 
