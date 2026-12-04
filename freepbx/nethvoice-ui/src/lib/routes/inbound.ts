@@ -6,6 +6,7 @@ import { getApiErrorType } from '@/lib/api/errors'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import { SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
+import { inboundRouteQuery } from '@/lib/visualplan/model'
 
 export const INBOUND_ROUTES_KEY = 'inboundRoutes'
 
@@ -272,7 +273,10 @@ export const getVisualPlanLocation = (
   variant: InboundRoutesVariant = 'admin',
 ) =>
   route
-    ? { name: getVisualPlanRouteName(variant), query: { route: `${route.number}/${route.cid}` } }
+    ? {
+        name: getVisualPlanRouteName(variant),
+        query: { route: inboundRouteQuery(`${route.number}/${route.cid}`) },
+      }
     : { name: getVisualPlanRouteName(variant) }
 
 export const getInboundRoutesLocation = (variant: InboundRoutesVariant = 'admin') =>

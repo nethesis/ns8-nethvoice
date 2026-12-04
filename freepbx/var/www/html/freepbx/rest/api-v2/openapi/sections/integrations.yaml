@@ -2348,6 +2348,9 @@ components:
           type: string
         door_phone_confirm_address:
           type: boolean
+        preview:
+          type: boolean
+          description: True by default. False to check the source without its preview, faster and without the image (`image` null); an RTSP source then skips the frame capture.
       required:
       - url
       additionalProperties: false

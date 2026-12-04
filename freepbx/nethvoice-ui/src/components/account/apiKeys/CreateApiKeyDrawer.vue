@@ -169,12 +169,10 @@ async function create() {
     focusFirstInvalidField()
     return
   }
-  step.value = 'secret'
-
   try {
     await createMutateAsync({ ...form.value })
+    step.value = 'secret'
   } catch (error) {
-    step.value = 'create'
     validationIssues.value = getApiKeyCreateFailure(error).fields
     focusFirstInvalidField()
   }
@@ -264,11 +262,11 @@ async function copyAndClose() {
           />
         </template>
         <template v-else>
-          <NeBadgeV2 v-if="!creating && token" kind="green" class="self-start">
+          <NeBadgeV2 v-if="token" kind="green" class="self-start">
             <FontAwesomeIcon :icon="faCheck" class="size-4" aria-hidden="true" />
             {{ t('settings.api_keys.key_created') }}
           </NeBadgeV2>
-          <NeSkeleton v-if="creating || !token" :lines="4" />
+          <NeSkeleton v-if="!token" :lines="4" />
           <div v-else class="flex flex-col gap-6">
             <div>
               <NeFormItemLabel class="mb-1!">{{

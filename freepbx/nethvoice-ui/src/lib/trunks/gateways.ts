@@ -250,6 +250,11 @@ export const getGatewayDisplayName = (gateway: Pick<Gateway, 'name' | 'manufactu
 export const getPortNumber = (manufacturer: string, index: number): number =>
   ZERO_BASED_PORT_MANUFACTURERS.includes(manufacturer.toLowerCase()) ? index : index + 1
 
+export const hasGatewayLines = (
+  gateway: Pick<Gateway, 'isdnModes' | 'fxoNumbers' | 'trunkIds'>,
+): boolean =>
+  gateway.isdnModes.length > 0 || gateway.fxoNumbers.length > 0 || gateway.trunkIds.length > 0
+
 export const getGatewayTrunkIds = (gateways: Gateway[]): number[] =>
   gateways.flatMap((gateway) => gateway.trunkIds)
 

@@ -8,6 +8,7 @@ import { PiniaColada } from '@pinia/colada'
 import i18n, { loadLocaleMessages } from '@/i18n'
 import {
   ADMIN_PHONE_CHANNEL_NAME,
+  ADMIN_PHONE_HOLDER_PREFIX,
   ADMIN_PHONE_HOLDER_TIMEOUT,
   ADMIN_PHONE_RELOAD_DELAY,
   ADMIN_PHONE_RENEW_LIMIT,
@@ -56,6 +57,8 @@ const SESSION = {
   reloading: false,
   trunk_calls: true,
 }
+
+type PostRequest = { body: { holder_token?: string; take_over?: boolean } }
 
 const mockSession = (session: object = SESSION) =>
   vi.mocked(apiV2.POST).mockResolvedValue({
@@ -234,7 +237,9 @@ describe('useAdminPhoneStore', () => {
 
     await store.enable()
 
-    expect(apiV2.POST).toHaveBeenCalledWith('/admin-phone/sessions', { body: {} })
+    expect(apiV2.POST).toHaveBeenCalledWith('/admin-phone/sessions', {
+      body: { holder_token: expect.stringMatching(/^[0-9a-f]{32}$/), take_over: true },
+    })
     expect(store.state).toBe('registering')
     expect(store.extension).toBe('770000')
     expect(atob(store.dataConfig)).toBe('cti2.example.org:::770000:f00dcafe:127.0.0.1:5060')
@@ -434,22 +439,132 @@ describe('useAdminPhoneStore', () => {
     store.stop()
   })
 
-  it('keeps the phone in error when the new credentials are the same', async () => {
+  it('restarts the island with the kept credentials, up to the renew limit', async () => {
     mockSession()
     const store = createStore()
 
     await store.enable()
-    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
-    await vi.runAllTimersAsync()
-    expect(apiV2.POST).toHaveBeenCalledTimes(2)
-    expect(store.state).toBe('error')
+    const config = store.dataConfig
+    for (let failure = 0; failure < ADMIN_PHONE_RENEW_LIMIT; failure++) {
+      mockSession({ ...SESSION, reused: true })
+      store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+      await vi.runAllTimersAsync()
+      expect(store.state).toBe('registering')
+      expect(store.dataConfig).toBe(config)
+      expect(store.islandGeneration).toBe(failure + 1)
+    }
+    const calls = vi.mocked(apiV2.POST).mock.calls as unknown as [string, PostRequest][]
+    expect(calls[0]?.[1].body.take_over).toBe(true)
+    expect(calls[1]?.[1].body).toEqual({ holder_token: calls[0]?.[1].body.holder_token })
 
     store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
     await vi.runAllTimersAsync()
-    expect(apiV2.POST).toHaveBeenCalledTimes(2)
+    expect(store.state).toBe('error')
+    expect(apiV2.POST).toHaveBeenCalledTimes(1 + ADMIN_PHONE_RENEW_LIMIT)
 
     store.handleIslandEvent('phone-island-webrtc-registered', {})
     expect(store.state).toBe('ready')
+  })
+
+  it('sends the same holder token on every page load of the administrator', async () => {
+    mockSession()
+    const first = createStore()
+    await first.enable()
+    const second = createStore()
+    await second.enable()
+
+    const tokens = (vi.mocked(apiV2.POST).mock.calls as unknown as [string, PostRequest][]).map(
+      ([, request]) => request.body.holder_token,
+    )
+    expect(tokens).toHaveLength(2)
+    expect(tokens[0]).toBe(tokens[1])
+  })
+
+  it('shows the phone as used in another browser when the server refuses to take it', async () => {
+    vi.mocked(apiV2.POST).mockRejectedValue(
+      new ApiError({
+        status: 409,
+        method: 'POST',
+        url: '/freepbx/rest/v2/admin-phone/sessions',
+        body: {
+          code: 409,
+          message: 'administrator phone in use elsewhere',
+          data: { type: 'admin_phone_in_use' },
+        },
+      }),
+    )
+    const store = createStore()
+
+    await store.enable()
+
+    expect(store.state).toBe('elsewhere')
+    expect(store.takenOver).toBe(true)
+    expect(store.errorMessage).toBe('')
+    expect(store.isEnabled).toBe(false)
+
+    mockSession()
+    await store.call('201')
+    expect(apiV2.POST).toHaveBeenLastCalledWith('/admin-phone/sessions', {
+      body: { holder_token: expect.stringMatching(/^[0-9a-f]{32}$/), take_over: true },
+    })
+    expect(store.state).toBe('registering')
+    expect(store.takenOver).toBe(false)
+  })
+
+  it('hands the phone over when a renewal finds it used in another browser', async () => {
+    mockSession()
+    const store = createStore()
+
+    await store.enable()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    vi.mocked(apiV2.POST).mockRejectedValue(
+      new ApiError({
+        status: 409,
+        method: 'POST',
+        url: '/freepbx/rest/v2/admin-phone/sessions',
+        body: { code: 409, message: 'in use', data: { type: 'admin_phone_in_use' } },
+      }),
+    )
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    await vi.runAllTimersAsync()
+
+    expect(store.state).toBe('elsewhere')
+    expect(store.takenOver).toBe(true)
+    expect(store.dataConfig).toBe('')
+  })
+
+  it('shows the island only while the phone is ready or in a call', async () => {
+    mockSession()
+    const store = createStore()
+
+    expect(store.isIslandVisible).toBe(false)
+    await store.enable()
+    expect(store.isIslandVisible).toBe(false)
+    store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+    expect(store.isIslandVisible).toBe(false)
+    await vi.runAllTimersAsync()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    expect(store.isIslandVisible).toBe(true)
+    store.handleIslandEvent('phone-island-call-started', {})
+    expect(store.isIslandVisible).toBe(true)
+    store.handleIslandEvent('phone-island-webrtc-unregistered', {})
+    expect(store.isIslandVisible).toBe(false)
+  })
+
+  it('starts a trunk call at once when the kept session can now call through trunks', async () => {
+    mockSession({ ...SESSION, trunk_calls: false })
+    const store = createStore()
+    const calls = callStarts()
+
+    await store.enable()
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    mockSession({ ...SESSION, reused: true })
+    await store.call('***2*021234567')
+    await vi.runAllTimersAsync()
+
+    expect(apiV2.POST).toHaveBeenCalledTimes(2)
+    expect(calls.numbers).toEqual(['***2*021234567'])
+    calls.stop()
   })
 
   it('keeps the credentials when the connection is lost during a call', async () => {
@@ -824,11 +939,17 @@ describe('useAdminPhoneStore', () => {
     const loginStore = useLoginStore()
 
     await store.enable()
+    expect(Object.keys(localStorage).some((key) => key.startsWith(ADMIN_PHONE_HOLDER_PREFIX))).toBe(
+      true,
+    )
     loginStore.handleAuthenticationFailure()
     await nextTick()
 
     expect(store.state).toBe('inactive')
     expect(store.dataConfig).toBe('')
+    expect(Object.keys(localStorage).some((key) => key.startsWith(ADMIN_PHONE_HOLDER_PREFIX))).toBe(
+      false,
+    )
   })
 
   it('ignores the events of the island when the phone is disabled', () => {

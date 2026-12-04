@@ -394,6 +394,16 @@ function openAgents() {
         <NeButton kind="tertiary" size="lg" :disabled="!!saving" @click="close">{{
           t('common.cancel')
         }}</NeButton>
+        <NeButton
+          v-if="!form.isExternal.value && catalog && trunks"
+          kind="secondary"
+          size="lg"
+          :loading="saving === 'draft'"
+          :disabled="!!saving || uncertain"
+          data-testid="save-draft"
+          @click="saveDraft()"
+          >{{ t('agents.save_draft') }}</NeButton
+        >
         <NeButton v-if="step > 1" kind="secondary" size="lg" :disabled="!!saving" @click="previous"
           ><template #prefix><FontAwesomeIcon :icon="faArrowLeft" aria-hidden="true" /></template
           >{{ t('common.previous') }}</NeButton

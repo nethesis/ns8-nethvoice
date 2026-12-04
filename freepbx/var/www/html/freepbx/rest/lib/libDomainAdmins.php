@@ -242,6 +242,9 @@ function domainAdminsPortalCall(string $url, string $handler, array $payload, st
     } catch (\Throwable $e) {
         $result = ['status' => 0, 'body' => ''];
     }
+    if (!in_array($handler, USERS_ADMIN_READ_HANDLERS, true)) {
+        usersAdminDropListCache();
+    }
     $data = json_decode($result['body'], true);
     return ['status' => $result['status'], 'data' => is_array($data) ? $data : null];
 }

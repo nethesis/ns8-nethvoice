@@ -88,7 +88,7 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: 'Forbidden: wrong secret key' }, 403))
 
     await expect(api.GET('/configuration/wizard')).rejects.toBeInstanceOf(ApiError)
-    expect(onAuthenticationFailure).toHaveBeenCalledOnce()
+    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(false)
   })
 
   it('should report a refused section call without ending the session', async () => {
@@ -128,7 +128,7 @@ describe('api client', () => {
 
     await expect(api.GET('/configuration/wizard')).rejects.toMatchObject({ status: 403 })
     expect(onUnsupportedAccount).toHaveBeenCalledOnce()
-    expect(onAuthenticationFailure).toHaveBeenCalledOnce()
+    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(true)
 
     fetchMock.mockImplementation(async () =>
       jsonResponse({ error: 'Forbidden: wrong secret key' }, 403),

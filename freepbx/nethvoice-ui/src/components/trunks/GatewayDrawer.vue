@@ -665,10 +665,10 @@ function discardChanges() {
         </template>
       </div>
     </form>
+    <DiscardChangesModal
+      :visible="isShownDiscardModal"
+      @close="isShownDiscardModal = false"
+      @discard="discardChanges"
+    />
   </NeSideDrawer>
-  <DiscardChangesModal
-    :visible="isShownDiscardModal"
-    @close="isShownDiscardModal = false"
-    @discard="discardChanges"
-  />
 </template>

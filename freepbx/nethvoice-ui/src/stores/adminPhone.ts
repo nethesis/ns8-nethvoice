@@ -7,13 +7,16 @@ import { useQueryCache } from '@pinia/colada'
 import {
   ADMIN_PHONE_CHANNEL_NAME,
   ADMIN_PHONE_HOLDER_TIMEOUT,
+  ADMIN_PHONE_IN_USE,
   ADMIN_PHONE_LOCK_NAME,
   ADMIN_PHONE_RELOAD_DELAY,
   ADMIN_PHONE_RENEW_LIMIT,
   ADMIN_PHONE_STATUS_KEY,
   ADMIN_PHONE_TAKEOVER_WINDOW,
+  adminPhoneHolderToken,
   applyPhoneIslandSignal,
   buildPhoneIslandConfig,
+  forgetAdminPhoneHolderTokens,
   forgetServiceExtension,
   isAbortError,
   isCallableNumber,
@@ -26,6 +29,7 @@ import {
   type AdminPhoneState,
   type AdminPhoneTabMessage,
 } from '@/lib/adminPhone/adminPhone'
+import { getApiErrorType } from '@/lib/api/errors'
 import { isTrunkCallDestination } from '@/lib/trunks/trunkCall'
 import { useLoginStore } from '@/stores/login'
 import { describeError } from '@/stores/notifications'
@@ -46,6 +50,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
   const pendingNumber = ref('')
   const otherTabInCall = ref(false)
   const takenOver = ref(false)
+  const islandGeneration = ref(0)
   let attempt = 0
   let renewals = 0
   let recovering = false
@@ -55,6 +60,9 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
   const displayName = computed(() => session.value?.displayName ?? '')
   const dataConfig = computed(() => (session.value ? buildPhoneIslandConfig(session.value) : ''))
   const isEnabled = computed(() => state.value === 'starting' || session.value !== null)
+  const isIslandVisible = computed(
+    () => session.value !== null && (state.value === 'ready' || inCall.value),
+  )
   const isConnecting = computed(() => state.value === 'starting' || state.value === 'registering')
   const canCall = computed(() => state.value === 'ready' && !inCall.value)
   const isCallBlocked = computed(
@@ -79,9 +87,12 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     takenOver.value = false
   }
 
-  const requestSession = async (current: number) => {
+  const requestSession = async (current: number, takeOver: boolean) => {
     try {
-      const newSession = await postAdminPhoneSession()
+      const newSession = await postAdminPhoneSession({
+        holderToken: adminPhoneHolderToken(loginStore.username),
+        takeOver,
+      })
 
       if (current !== attempt) {
         return
@@ -100,18 +111,28 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
         session.value &&
         buildPhoneIslandConfig(session.value) === buildPhoneIslandConfig(newSession)
       ) {
-        if (state.value === 'registering' && renewals > 0) {
-          recovering = false
-          state.value = 'error'
+        session.value = newSession
+
+        if (state.value === 'registering') {
+          islandGeneration.value += 1
+        }
+        if (state.value === 'ready' && pendingNumber.value && !inCall.value) {
+          startCall(pendingNumber.value)
+          pendingNumber.value = ''
         }
         return
       }
       session.value = newSession
       state.value = 'registering'
     } catch (error) {
-      if (current === attempt) {
-        reset('error', describeError(error))
+      if (current !== attempt) {
+        return
       }
+      if (getApiErrorType(error) === ADMIN_PHONE_IN_USE) {
+        handOver()
+        return
+      }
+      reset('error', describeError(error))
     }
   }
 
@@ -127,7 +148,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     recoveredAt = null
     reset('starting')
     pendingNumber.value = number
-    await requestSession(current)
+    await requestSession(current, true)
   }
 
   const reclaim = async (number = '') => {
@@ -137,7 +158,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     await enable()
   }
 
-  const handOver = () => {
+  function handOver() {
     attempt += 1
     recovering = false
     recoveredAt = null
@@ -147,7 +168,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
 
   const renew = async () => {
     renewals += 1
-    await requestSession(++attempt)
+    await requestSession(++attempt, false)
   }
 
   const disable = () => {
@@ -478,6 +499,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
       if (!authenticated) {
         stop()
         forgetServiceExtension()
+        forgetAdminPhoneHolderTokens()
       }
     },
   )
@@ -491,7 +513,9 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     extension,
     displayName,
     dataConfig,
+    islandGeneration,
     isEnabled,
+    isIslandVisible,
     isConnecting,
     canCall,
     isCallBlocked,

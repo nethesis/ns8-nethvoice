@@ -25,7 +25,7 @@ const NETHVOICE_V2_CARD_FIELDS = ['name', 'query', 'template', 'dbconn_id', 'pro
 const NETHVOICE_V2_TEMPLATE_NAME = '/^[a-z0-9]{1,64}$/D';
 const NETHVOICE_V2_PARAMURL_FIELDS = ['name', 'url', 'profile_id', 'only_queues'];
 const NETHVOICE_V2_VIDEO_FIELDS = ['name', 'url', 'username', 'password', 'extension', 'gates', 'tls_skip_verify', 'profiles', 'door_phone', 'door_phone_confirm_address'];
-const NETHVOICE_V2_VIDEO_TEST_FIELDS = ['url', 'username', 'password', 'name', 'tls_skip_verify', 'door_phone', 'door_phone_confirm_address'];
+const NETHVOICE_V2_VIDEO_TEST_FIELDS = ['url', 'username', 'password', 'name', 'tls_skip_verify', 'door_phone', 'door_phone_confirm_address', 'preview'];
 const NETHVOICE_V2_VIDEO_NAMES = ['descr' => 'name', 'exten' => 'extension', 'user' => 'username', 'secret' => 'password', 'has_secret' => 'has_password'];
 const NETHVOICE_V2_PHONEBOOK_FIELDS = ['name', 'db_type', 'host', 'port', 'username', 'password', 'db_name', 'query', 'url', 'mapping', 'interval', 'access', 'enabled'];
 const NETHVOICE_V2_PHONEBOOK_NAMES = ['type' => 'name', 'dbtype' => 'db_type', 'dbname' => 'db_name', 'user' => 'username'];
@@ -955,7 +955,7 @@ function nethvoiceV2TestVideoSource(Request $request, Response $response, array 
             $errors[] = nethvoiceV2FieldError($field, 'invalid_format');
         }
     }
-    foreach (['tls_skip_verify', 'door_phone_confirm_address'] as $field) {
+    foreach (['tls_skip_verify', 'door_phone_confirm_address', 'preview'] as $field) {
         if (array_key_exists($field, $body) && !is_bool($body[$field])) {
             $errors[] = nethvoiceV2FieldError($field, 'invalid_format');
         }

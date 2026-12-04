@@ -14,14 +14,14 @@ const BOSS = ['permissions' => ['superadmin'], 'username' => 'boss'];
 const READER = ['permissions' => ['users', 'trunks'], 'read_only' => ['trunks'], 'username' => 'alice'];
 const READER_KEY = ['permissions' => ['users', 'trunks'], 'read_only' => ['trunks'], 'username' => 'alice', 'api_key' => 'read'];
 
-function phoneCase(): array
+function phoneCase(array $contacts = []): array
 {
     $settings = adminPhoneDesiredSettings() + ['secret' => 'stored-sip-secret'];
     return [
         'env' => ['ASTERISK_SIP_UDP_PORT' => '5060', 'NETHCTI_UI_HOST' => 'cti.example.org'],
         'returns' => [
-            'Nethcti3' => ['getConfig' => fn($key) => $key === 'extension' ? '770000' : 'Admin (test)', 'setExtensionsDisplayName' => false],
-            'astman' => ['database_get' => fn($family, $key) => $family === 'AMPUSER' ? ADMINPHONE_ACCOUNTCODE : false, 'database_put' => true, 'database_show' => []],
+            'Nethcti3' => ['getConfig' => fn($key) => match ($key) { 'extension' => '770000', 'issued_at' => (string) (time() - 60), default => 'Admin (test)' }, 'setExtensionsDisplayName' => false],
+            'astman' => ['database_get' => fn($family, $key) => $family === 'AMPUSER' ? ADMINPHONE_ACCOUNTCODE : false, 'database_put' => true, 'database_show' => $contacts],
         ],
         'rows' => [['/SELECT `keyword`, `data` FROM `sip` WHERE `id` = \?/', array_map(fn($keyword, $data) => ['keyword' => $keyword, 'data' => $data], array_keys($settings), array_values($settings))]],
     ];
@@ -64,6 +64,25 @@ $tests['an administrator phone session is opened with its WebRTC credentials'] =
     $session = $json['data']['session'] ?? [];
     check($status === 201 && $session['extension'] === '770000' && $session['sip_port'] === 5060 && $session['cti_host'] === 'cti.example.org' && is_string($session['secret']), 'session expected: ' . json_encode($json));
     check(in_array(['system', '/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &'], $effects, true), 'a changed phone must be applied');
+    check($session['reused'] === false, 'a session without the current secret must rotate it: ' . json_encode($session));
+};
+
+$tests['the holder keeps the current secret, another browser does not take a phone in use'] = function () {
+    $token = str_repeat('c3', 16);
+    $holder = hash('sha256', "alice\0$token");
+    $case = fn(array $contacts = []) => array_replace_recursive(phoneCase($contacts), ['returns' => ['Nethcti3' => ['getConfig' => fn($key) => match ($key) { 'extension' => '770000', 'issued_at' => (string) (time() - 60), 'holder' => $holder, default => 'Admin (test)' }]]]);
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['holder_token' => 5, 'take_over' => 'yes'], READER, [], $case()), 400, 'validation_error', ['holder_token:invalid_format', 'take_over:invalid_format'], 'wrong types');
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['holder_token' => 'not-hex'], READER, [], $case()), 400, 'validation_error', ['holder_token:invalid_format'], 'not hex');
+    [$status, $json] = v2Call('POST', '/admin-phone/sessions', ['holder_token' => $token], READER, [], $case());
+    $session = $json['data']['session'] ?? [];
+    check($status === 201 && $session['reused'] === true && $session['secret'] === 'stored-sip-secret', 'the holder must keep the secret: ' . json_encode($json));
+    $contact = ['/registrar/contact/770000;@0a1b' => '{"uri":"sip:770000@127.0.0.1:5060"}'];
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['holder_token' => str_repeat('d4', 16)], READER, [], $case($contact)), 409, 'admin_phone_in_use', null, 'another browser');
+    expectV2Error(v2Call('POST', '/admin-phone/sessions', ['holder_token' => $token], BOSS, [], $case($contact)), 409, 'admin_phone_in_use', null, 'another administrator with the same token');
+    [$status, $json] = v2Call('POST', '/admin-phone/sessions', ['holder_token' => str_repeat('d4', 16), 'take_over' => true], READER, [], $case($contact));
+    check($status === 201 && $json['data']['session']['reused'] === false, 'taking over must rotate: ' . json_encode($json));
+    [$status, $json] = v2Call('POST', '/admin-phone/sessions', ['holder_token' => str_repeat('d4', 16)], READER, [], $case());
+    check($status === 201 && $json['data']['session']['reused'] === false, 'an idle phone must be given to another browser: ' . json_encode($json));
 };
 
 runV2Tests('API v2 shell section', $tests);

@@ -112,6 +112,36 @@ test.describe('login next to the previous interface', () => {
     expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
   })
 
+  test('explains that the access was removed while signed in', async ({ page, mockApi }) => {
+    await storeOnce(page, { user: 'a.miller', hash: 'e'.repeat(40) })
+    let revoked = false
+    mockApi
+      .on('GET', ME_PATH, () =>
+        revoked
+          ? INVALID_USER
+          : v2({ me: { username: 'a.miller', permissions: ['users'], read_only: [] } }),
+      )
+      .on('GET', SETUP_PATH, () =>
+        revoked ? INVALID_USER : v2({ setup: { step: 13, in_progress: false } }),
+      )
+      .on('GET', PROBE_PATH, { status: 403, json: { error: 'Forbidden: invalid user' } })
+    mockApi.allowUnmockedCalls()
+
+    await page.goto('./account/general')
+    await expect(page).toHaveURL(/\/nethvoice\/account/)
+
+    revoked = true
+    await page.reload()
+
+    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page.getByText('Access removed')).toBeVisible()
+    await expect(
+      page.getByText('Your access to the administration was removed', { exact: false }),
+    ).toBeVisible()
+    await expect(page.getByText('Session expired')).toHaveCount(0)
+    await expect.poll(() => storedCredentials(page)).toBeNull()
+  })
+
   test('still reports the expired session of a domain administrator', async ({ page, mockApi }) => {
     await storeOnce(page, { user: 'a.miller', hash: 'e'.repeat(40) })
     const expired = {

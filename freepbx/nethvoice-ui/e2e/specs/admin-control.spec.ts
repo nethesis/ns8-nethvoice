@@ -251,7 +251,7 @@ test.describe('admin control', () => {
 
     await expect(row(page, 'a.miller')).toContainText('Anna Miller')
     await expect(row(page, 'a.miller')).toContainText('Users and groups')
-    await expect(row(page, 'a.miller')).toContainText('Devices')
+    await expect(row(page, 'a.miller')).toContainText('Physical phones')
     await expect(row(page, 'a.miller')).toContainText('Domain group')
     await expect(row(page, 'b.smith')).toContainText('Administrator')
     await expect(row(page, 'b.smith')).not.toContainText('Superadmin')
@@ -458,7 +458,13 @@ test.describe('admin control', () => {
     const drawer = page.getByRole('dialog', { name: 'Grant access' })
     await pickUser(page, 'c.davis')
     await drawer.getByText('Read-only access', { exact: true }).click()
-    for (const section of ['Dashboard', 'Users and groups', 'Trunks', 'Dialplan', 'Devices']) {
+    for (const section of [
+      'Dashboard',
+      'Users and groups',
+      'Trunks',
+      'Dialplan',
+      'Physical phones',
+    ]) {
       await drawer.getByRole('checkbox', { name: new RegExp(`^${section}`) }).check()
     }
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
@@ -638,6 +644,33 @@ test.describe('admin control', () => {
     ).toBeLessThanOrEqual(0)
   })
 
+  test('keeps the actions of every administrator on screen at 1024 pixels', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.goto('./admin-control')
+
+    await expect(row(page, 'a.miller')).toBeVisible()
+    for (const target of [
+      row(page, 'a.miller').getByRole('button', { name: /^Edit/ }),
+      page.getByTestId('admin-read-only-d.jones'),
+    ]) {
+      await target.scrollIntoViewIfNeeded()
+      await expect(target).toBeInViewport({ ratio: 1 })
+    }
+    expect(
+      await row(page, 'a.miller').evaluate((element) => {
+        const clipped: string[] = []
+        for (
+          let parent: HTMLElement | null = element.closest('table');
+          parent && parent !== document.body;
+          parent = parent.parentElement
+        ) {
+          if (parent.scrollWidth > parent.clientWidth + 1) clipped.push(parent.tagName)
+        }
+        return clipped
+      }),
+    ).toEqual([])
+  })
+
   test('tells which users cannot be added', async ({ page }) => {
     await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Grant access' }).click()
@@ -668,10 +701,10 @@ test.describe('admin control', () => {
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
     await expect(drawer.getByRole('combobox', { name: 'User' })).toBeDisabled()
     await expect(drawer.getByRole('checkbox', { name: /^Users and groups/ })).toBeChecked()
-    await expect(drawer.getByRole('checkbox', { name: /^Devices/ })).toBeChecked()
+    await expect(drawer.getByRole('checkbox', { name: /^Physical phones/ })).toBeChecked()
 
     await drawer.getByRole('checkbox', { name: /^Users and groups/ }).uncheck()
-    await drawer.getByRole('checkbox', { name: /^Devices/ }).uncheck()
+    await drawer.getByRole('checkbox', { name: /^Physical phones/ }).uncheck()
     await drawer.getByRole('button', { name: 'Save' }).click()
     await expect(drawer.getByText('Choose at least one section')).toBeVisible()
 
@@ -684,7 +717,7 @@ test.describe('admin control', () => {
       permissions: ['integrations'],
     })
     await expect(row(page, 'a.miller')).toContainText('Integrations')
-    await expect(row(page, 'a.miller')).not.toContainText('Devices')
+    await expect(row(page, 'a.miller')).not.toContainText('Physical phones')
   })
 
   test('gives full access to an administrator of some sections', async ({ page, mockApi }) => {
@@ -715,7 +748,7 @@ test.describe('admin control', () => {
     await expect(drawer.getByText('Choose at least one section')).toBeVisible()
 
     await drawer.getByRole('checkbox', { name: /^Users and groups/ }).check()
-    await drawer.getByRole('checkbox', { name: /^Devices/ }).check()
+    await drawer.getByRole('checkbox', { name: /^Physical phones/ }).check()
     await drawer.getByRole('button', { name: 'Grant', exact: true }).click()
 
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
@@ -725,7 +758,7 @@ test.describe('admin control', () => {
     })
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read-only access')
     await expect(row(page, 'c.davis')).toContainText('Users and groups')
-    await expect(row(page, 'c.davis')).toContainText('Devices')
+    await expect(row(page, 'c.davis')).toContainText('Physical phones')
   })
 
   test('creates a user with read-only access', async ({ page, mockApi }) => {
@@ -881,7 +914,7 @@ test.describe('admin control', () => {
       'Users and groups',
       'Trunks',
       'Dialplan',
-      'Devices',
+      'Physical phones',
       'Voice agents',
     ]) {
       await drawer
@@ -914,14 +947,14 @@ test.describe('admin control', () => {
     await page.goto('./admin-control')
     await row(page, 'a.miller').getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
-    await drawer.getByRole('checkbox', { name: /^Devices/ }).uncheck()
+    await drawer.getByRole('checkbox', { name: /^Physical phones/ }).uncheck()
     await drawer.getByRole('checkbox', { name: /^Integrations/ }).check()
     const accountLoads = mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`).length
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(toasts(page).getByText('Access updated')).toBeVisible()
     await expect(row(page, 'a.miller')).toContainText('Integrations')
-    await expect(row(page, 'a.miller')).not.toContainText('Devices')
+    await expect(row(page, 'a.miller')).not.toContainText('Physical phones')
     await page.waitForTimeout(500)
     await expect(row(page, 'a.miller')).toContainText('Integrations')
     expect(mockApi.callsTo('GET', `${REST_V2}/admins`)).toHaveLength(1)

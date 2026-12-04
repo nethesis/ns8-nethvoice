@@ -86,6 +86,7 @@ test.describe('integrations: video sources', () => {
           tls_skip_verify: false,
           name: 'Main entrance',
           door_phone: '0C-38-3E-32-6B-84',
+          preview: false,
         },
         {
           url: WAREHOUSE_URL,
@@ -93,14 +94,21 @@ test.describe('integrations: video sources', () => {
           password: '',
           tls_skip_verify: false,
           name: 'Warehouse',
+          preview: false,
         },
       ]),
     )
 
     mockApi.allowUnmockedCalls()
-    await page.getByRole('link', { name: 'Phonebook' }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Phonebook' })
+      .click()
     await expect(grid(page)).toHaveCount(0)
-    await page.getByRole('link', { name: 'Video sources' }).click()
+    await page
+      .getByRole('navigation', { name: 'Tabs' })
+      .getByRole('button', { name: 'Video sources' })
+      .click()
     await expect(row(page, 'Warehouse')).toContainText('Not connected')
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(3)
 
@@ -255,7 +263,7 @@ test.describe('integrations: video sources', () => {
     backend.sources = []
     await page.reload()
     await page.locator('[tabindex="0"]', { has: button }).focus()
-    await expect(page.getByText('No door phones in Devices')).toBeVisible()
+    await expect(page.getByText('No door phones in Physical phones')).toBeVisible()
   })
 
   test('reports a load error and retries', async ({ page, mockApi }) => {
@@ -306,13 +314,22 @@ test.describe('integrations: video sources', () => {
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(5)
   })
 
-  test('previews a source', async ({ page }) => {
+  test('previews a source', async ({ page, mockApi }) => {
     await openTab(page)
+    await expect(row(page, 'Main entrance')).toContainText('Connected')
+    const statusChecks = mockApi.callsTo('POST', TEST_PATH)
+    expect(statusChecks.length).toBeGreaterThan(0)
+    expect(
+      statusChecks.every((call) => (call.body as { preview?: boolean }).preview === false),
+    ).toBe(true)
 
     await openRowMenu(page, 'Main entrance')
     await page.getByRole('menuitem', { name: 'Preview' }).click()
     const modal = page.getByRole('dialog', { name: 'Main entrance' })
     await expect(modal.getByRole('img', { name: 'Image from Main entrance' })).toBeVisible()
+    expect((mockApi.callsTo('POST', TEST_PATH).at(-1)?.body as { preview?: boolean }).preview).toBe(
+      true,
+    )
     await modal.getByRole('button', { name: 'Close' }).last().click()
     await expect(modal.getByRole('heading')).toHaveCount(0)
 
@@ -383,14 +400,14 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Step 1/2')).toBeVisible()
     await expect(drawer.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
     await expect(drawer.getByRole('button', { name: 'Remove Base' })).toBeVisible()
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Enter the name')).toBeVisible()
     await expect(drawer.getByText('Enter the URL', { exact: true })).toBeVisible()
     await expect(drawer.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
 
     await drawer.getByRole('textbox', { name: 'Name', exact: true }).fill('Front door')
     await drawer.getByRole('textbox', { name: 'URL' }).fill('ftp://192.168.1.52/stream1')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(
       drawer.getByText('Enter a URL that starts with rtsp://, rtsps://, http:// or https://'),
     ).toBeVisible()
@@ -408,8 +425,8 @@ test.describe('integrations: video sources', () => {
     await drawer.getByRole('textbox', { name: 'Username' }).fill('admin')
     await drawer.getByLabel(/^Password/).fill('Secret-1')
     backend.hold('test')
-    await drawer.getByRole('button', { name: 'Next' }).click()
-    await expect(drawer.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(drawer.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
     await expect(drawer.getByRole('textbox', { name: 'Name', exact: true })).toBeDisabled()
     await page.keyboard.press('Escape')
     await expect(drawer.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible()
@@ -438,7 +455,7 @@ test.describe('integrations: video sources', () => {
     })
     await drawer.getByLabel(/^Password/).fill('Secret-2')
     await expect(drawer.getByText('Cannot connect to the video source')).toHaveCount(0)
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(
       drawer.getByText('The device rejected the username or password. Check the credentials.'),
     ).toBeVisible()
@@ -461,7 +478,7 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByRole('textbox', { name: 'URL' })).toHaveValue(url)
     await expect(drawer.getByText('The PBX reaches the device at this address.')).toBeVisible()
 
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     await expect(drawer.getByText('Connection verified')).toBeVisible()
     await expect(drawer.getByRole('img', { name: 'Image from Front door' })).toBeVisible()
@@ -501,9 +518,9 @@ test.describe('integrations: video sources', () => {
     await drawer.getByRole('button', { name: 'Move Pedestrian gate up' }).click()
     await expect(drawer.getByRole('button', { name: 'Collapse Pedestrian gate' })).toBeVisible()
 
-    await drawer.getByRole('button', { name: 'Previous' }).click()
+    await drawer.getByRole('button', { name: 'Previous', exact: true }).click()
     await expect(drawer.getByRole('textbox', { name: 'URL' })).toHaveValue(url)
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH)).toHaveLength(4)
 
@@ -544,11 +561,11 @@ test.describe('integrations: video sources', () => {
     const drawer = page.getByRole('dialog')
 
     await fillStep1(page, url, 'parking gate!')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Another video source has the same name')).toBeVisible()
 
     await drawer.getByRole('textbox', { name: 'Name', exact: true }).fill('Parking gate 2')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     await expect(drawer.getByText(/^PNG/)).toBeVisible()
 
@@ -594,7 +611,7 @@ test.describe('integrations: video sources', () => {
       `${STREAMING_PATH}/door-phones/0C-38-3E-32-7C-01/credentials`,
     )
 
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.5.218:554/h264/stream.live0',
@@ -683,8 +700,8 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText(/^Step/)).toHaveCount(0)
     await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Video quality/ })).toContainText('High')
-    await expect(drawer.getByRole('img', { name: 'Image from Main entrance' })).toBeVisible()
     await expect(drawer.getByText('H264, 1280 × 720')).toBeVisible()
+    await expect(drawer.getByRole('img', { name: 'Image from Main entrance' })).toHaveCount(0)
     await expect(drawer.getByText('Door phone relays')).toBeVisible()
     await expect(drawer.getByRole('button', { name: 'Expand Main gate' })).toBeVisible()
     await expect(
@@ -862,6 +879,10 @@ test.describe('integrations: video sources', () => {
   })
 
   test('asks before discarding changes and returns the focus', async ({ page }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
     await openTab(page)
     const edit = page.getByRole('button', { name: 'Edit Parking gate' })
     await edit.click()
@@ -873,6 +894,7 @@ test.describe('integrations: video sources', () => {
     await page.getByRole('button', { name: 'Discard changes' }).click()
     await expect(drawer.getByRole('heading')).toHaveCount(0)
     await expect(edit).toBeFocused()
+    expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
   })
 
   test('offers to skip the TLS verification for TLS devices', async ({ page, mockApi }) => {
@@ -903,7 +925,7 @@ test.describe('integrations: video sources', () => {
     const drawer = page.getByRole('dialog', { name: 'Create video source' })
     await expect(drawer.getByRole('checkbox')).toHaveCount(0)
     await fillStep1(page, url, 'Hall')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(
       drawer.getByText('The certificate of the device is not valid.', { exact: false }),
     ).toBeVisible()
@@ -911,7 +933,7 @@ test.describe('integrations: video sources', () => {
 
     backend.check(url, { success: true })
     await drawer.getByRole('checkbox', { name: 'Skip TLS certificate verification' }).check()
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toMatchObject({ tls_skip_verify: true })
   })
@@ -926,7 +948,7 @@ test.describe('integrations: video sources', () => {
 
     await page.getByRole('button', { name: 'Create video source' }).click()
     await fillStep1(page, 'http://192.168.1.80/snap.jpg', 'Yard')
-    await page.getByRole('dialog').getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
     await expect(page.getByText('Video source Yard has been created.')).toBeVisible()
   })
@@ -1006,7 +1028,7 @@ test.describe('integrations: video sources', () => {
     await page.getByRole('button', { name: 'Create video source' }).click()
     const drawer = page.getByRole('dialog', { name: 'Create video source' })
     await fillStep1(page, 'rtsp://192.0.2.200:554/live', 'Node camera')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
 
     const url = drawer.getByRole('textbox', { name: 'URL' })
     await expect(
@@ -1058,11 +1080,11 @@ test.describe('integrations: video sources', () => {
     await page.getByRole('button', { name: 'Create video source' }).click()
     const drawer = page.getByRole('dialog', { name: 'Create video source' })
     await fillStep1(page, 'rtsp://192.0.2.200:554/live', 'Node camera')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     await expect(drawer.getByText('The PBX cannot reach the device at this address')).toHaveCount(0)
-    await drawer.getByRole('button', { name: 'Previous' }).click()
+    await drawer.getByRole('button', { name: 'Previous', exact: true }).click()
     await expect(drawer.getByText('The PBX reaches the device at this address.')).toHaveCount(0)
     await expect(drawer.getByText('The PBX cannot reach the device at this address')).toHaveCount(0)
   })
@@ -1086,7 +1108,7 @@ test.describe('integrations: video sources', () => {
     await drawer
       .getByRole('textbox', { name: 'URL' })
       .fill('rtsp://192.168.9.218:554/h264/stream.live0')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
 
     const password = drawer.getByLabel(/^Password/)
     await expect(
@@ -1099,10 +1121,10 @@ test.describe('integrations: video sources', () => {
     await expect(drawer.getByText('Unknown door phone address')).toHaveCount(0)
     await expect(drawer.getByRole('button', { name: /^Send password to/ })).toHaveCount(0)
 
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Enter the password', { exact: true })).toBeVisible()
     await password.fill('Typed-1')
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toEqual({
       url: 'rtsp://192.168.9.218:554/h264/stream.live0',
@@ -1133,7 +1155,7 @@ test.describe('integrations: video sources', () => {
 
     const drawer = page.getByRole('dialog', { name: 'Create video source' })
     await drawer.getByRole('textbox', { name: 'URL' }).fill(forwarded)
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(drawer.getByText('Unknown door phone address')).toBeVisible()
     await expect(
@@ -1159,7 +1181,7 @@ test.describe('integrations: video sources', () => {
       door_phone_confirm_address: true,
     })
 
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     await drawer.getByRole('button', { name: 'Create' }).click()
     await expect(page.getByText('Video source Courtyard has been created.')).toBeVisible()
@@ -1241,7 +1263,7 @@ test.describe('integrations: video sources', () => {
       door_phone: '0C-38-3E-32-7C-01',
     })
 
-    await drawer.getByRole('button', { name: 'Next' }).click()
+    await drawer.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(drawer.getByText('Step 2/2')).toBeVisible()
     expect(mockApi.callsTo('POST', TEST_PATH).at(-1)?.body).toMatchObject({
       url: 'rtsp://203.0.113.7:554/h264/stream.live0',

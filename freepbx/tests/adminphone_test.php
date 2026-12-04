@@ -17,6 +17,7 @@ class Pbx {
     public static array $reloads = [];
     public static array $ampusers = [];
     public static bool $astdbStuck = false;
+    public static array $shown = [];
 
     public static function reset() {
         self::$sip = [
@@ -33,6 +34,7 @@ class Pbx {
         self::$reloads = [];
         self::$ampusers = ['admin' => '*', 'boss' => 'nethvoice:superadmin', 'trunker' => 'nethvoice:dashboard;nethvoice:trunks', 'dash' => 'nethvoice:dashboard;nethvoice:routes', 'legacy' => 'cdr;trunks', 'trunkreader' => 'nethvoice:dashboard;nethvoice:trunks:read'];
         self::$astdbStuck = false;
+        self::$shown = [];
     }
 }
 
@@ -156,6 +158,10 @@ class FakeAstman {
     }
     public function send_request($action, $parameters = []) {
         Pbx::$commands[] = [$action, $parameters];
+        if (preg_match('/^pjsip show auth (\d+)-auth$/', $parameters['Command'] ?? '', $match) === 1 && Pbx::$shown) {
+            $shown = array_shift(Pbx::$shown);
+            return ['Response' => 'Success', 'data' => " Auth:  {$match[1]}-auth/{$match[1]}\n password : ".($shown === 'CURRENT' ? Pbx::$sip[$match[1]]['secret'] : $shown)."\n"];
+        }
         return ['Response' => 'Success'];
     }
 }
@@ -347,4 +353,48 @@ check(adminPhoneDelete() === true && $grant() === null, 'removing the phone must
 Pbx::$astdb['NETHVOICE_ADMINPHONE/trunks'] = 'admin';
 check(adminPhoneRevoke($lockFile, $authFile, fn() => null) === false && $grant() === null, 'revoking a missing phone must clear a leftover grant');
 
-echo "PASS: administrator phone created without users, reused, repaired, rotated, revoked and removed; trunk calls follow the session\n";
+$shows = fn() => count(array_filter(Pbx::$commands, fn($command) => str_starts_with($command[1]['Command'] ?? '', 'pjsip show auth')));
+Pbx::reset();
+$tab = str_repeat('a1', 16);
+$other = str_repeat('b2', 16);
+$first = adminPhoneSession($env, null, $authFile, 'admin', $tab, false, 1000)['session'];
+check($first['reused'] === false && Pbx::$kvstore['adminphone']['issued_at'] === '1000' && Pbx::$kvstore['adminphone']['holder'] === hash('sha256', "admin\0$tab"), 'a new phone must record its holder and when its secret was issued');
+check(!in_array($tab, Pbx::$kvstore['adminphone'], true), 'the holder token must not be stored in clear');
+$writeAuth($first['secret']);
+Pbx::$astdb['registrar/contact/770000;@aa'] = '{"uri":"sip:770000@127.0.0.1:5060"}';
+Pbx::$commands = [];
+$kept = adminPhoneSession($env, null, $authFile, 'admin', $tab, false, 1000 + ADMINPHONE_SECRET_LIFETIME - 1);
+check($kept['session']['reused'] === true && $kept['session']['secret'] === $first['secret'] && $kept['changed'] === false && $kept['session']['reloading'] === false, 'the holder must keep the current secret');
+check($pjsipReloads() === 0 && isset(Pbx::$astdb['registrar/contact/770000;@aa']) && $authSecret('770000') === $first['secret'], 'keeping the secret must not reload PJSIP or drop the registration');
+check($kept['session']['trunk_calls'] === true && $grant() === 'admin', 'a kept secret must still grant the trunk calls of its administrator');
+foreach ([['admin', $other], ['dash', $tab], ['dash', null]] as [$user, $token]) {
+    $threw = false;
+    try { adminPhoneSession($env, null, $authFile, $user, $token, false, 1001); } catch (AdminPhoneInUseException $e) { $threw = true; }
+    check($threw && Pbx::$sip['770000']['secret'] === $first['secret'] && $pjsipReloads() === 0 && $grant() === 'admin', 'another holder took the phone registered elsewhere: '.json_encode([$user, $token]));
+}
+$expired = adminPhoneSession($env, null, $authFile, 'admin', $tab, false, 1000 + ADMINPHONE_SECRET_LIFETIME);
+check($expired['session']['reused'] === false && $expired['session']['secret'] !== $first['secret'] && $authSecret('770000') === $expired['session']['secret'], 'an expired secret must be rotated');
+check(!isset(Pbx::$astdb['registrar/contact/770000;@aa']), 'rotating an expired secret must drop the old registration');
+$idle = adminPhoneSession($env, null, $authFile, 'dash', $other, false, 2000);
+check($idle['session']['reused'] === false && $idle['session']['secret'] !== $expired['session']['secret'] && Pbx::$kvstore['adminphone']['holder'] === hash('sha256', "dash\0$other"), 'another holder must get the phone when nobody is registered');
+Pbx::$astdb['registrar/contact/770000;@bb'] = '{"uri":"sip:770000@127.0.0.1:5060"}';
+$taken = adminPhoneSession($env, null, $authFile, 'admin', $tab, true, 2001);
+check($taken['session']['reused'] === false && $taken['session']['secret'] !== $idle['session']['secret'] && !isset(Pbx::$astdb['registrar/contact/770000;@bb']), 'taking the phone over must rotate the secret and drop the other registration');
+Pbx::$astdb['registrar/contact/770000;@cc'] = '{"uri":"sip:770000@127.0.0.1:5060"}';
+check(adminPhoneRevoke($lockFile, $authFile, fn() => null) === true && !isset(Pbx::$kvstore['adminphone']['holder']), 'revoking must forget the holder');
+Pbx::$astdb['registrar/contact/770000;@dd'] = '{"uri":"sip:770000@127.0.0.1:5060"}';
+check(adminPhoneSession($env, null, $authFile, 'admin', $tab, false, 2002)['session']['reused'] === false, 'after a revoke the holder must get a new secret, not a conflict');
+check(adminPhoneSession($env, null, $authFile, 'admin')['session']['reused'] === false && !isset(Pbx::$kvstore['adminphone']['holder']), 'a session without a holder must rotate and forget the holder');
+
+Pbx::$commands = [];
+Pbx::$shown = ['stale', 'CURRENT'];
+$verified = adminPhoneSession($env, null, $authFile, 'admin');
+check($verified['session']['reloading'] === false && $shows() === 2, 'the session must wait until PJSIP has loaded the rotated secret');
+Pbx::$shown = array_fill(0, 50, 'stale');
+$start = microtime(true);
+check(adminPhoneAwaitSecret('770000', Pbx::$sip['770000']['secret'], 0.05, 1000) === false && microtime(true) - $start < 1, 'a secret never loaded must stop waiting');
+Pbx::$shown = [];
+check(adminPhoneAwaitSecret('770000', 'anything', 0.05, 1000) === true, 'an unreadable PJSIP answer must not delay the session');
+check(adminPhoneDelete() === true && !isset(Pbx::$kvstore['adminphone']['issued_at']) && !isset(Pbx::$kvstore['adminphone']['holder']), 'removing the phone must forget its holder');
+
+echo "PASS: administrator phone created without users, reused, repaired, rotated, revoked and removed; trunk calls follow the session; the secret is kept by its holder, not taken from a phone in use, and loaded before it is returned\n";

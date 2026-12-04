@@ -214,6 +214,26 @@ describe('useVideoSourceChecks', () => {
     expect(checkStoredVideoSource).toHaveBeenCalledTimes(2)
   })
 
+  it('checks the status without the preview and asks for it only on request', async () => {
+    const { checks } = setup([source('a')])
+    await flush()
+    expect(vi.mocked(checkStoredVideoSource).mock.lastCall?.[2]).toBe(false)
+    pending.shift()?.(check(true))
+    await flush()
+
+    const previewed = checks.retest('a', { preview: true })
+    await flush()
+    expect(vi.mocked(checkStoredVideoSource).mock.lastCall?.[2]).toBe(true)
+    pending.shift()?.(check(true))
+    await expect(previewed).resolves.toMatchObject({ success: true })
+
+    const tested = checks.retest('a')
+    await flush()
+    expect(vi.mocked(checkStoredVideoSource).mock.lastCall?.[2]).toBe(false)
+    pending.shift()?.(check(true))
+    await tested
+  })
+
   it('waits until the sources are loaded', async () => {
     const { isEnabled } = setup([source('a')], false)
     await flush()

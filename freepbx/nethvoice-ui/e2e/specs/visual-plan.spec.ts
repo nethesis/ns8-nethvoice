@@ -65,6 +65,53 @@ test.describe('visual plan', () => {
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
   })
 
+  test('opens a route without caller number by its DID and goes back to the list', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on(
+      'GET',
+      INBOUND,
+      v2({
+        routes: [{ did: '0000000000', cid: '', description: 'Main number', destination: '' }],
+        destinations: [],
+      }),
+    )
+    await page.goto('./routes/inbound')
+    await page.getByRole('button', { name: /route Main number in the Visual Plan/ }).click()
+    await expect(page).toHaveURL(/\/routes\/visual-plan\?route=0000000000$/)
+    await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(/\/routes\/inbound$/)
+    await page.goBack()
+    await expect(page).not.toHaveURL(/visual-plan/)
+    await expect(page.locator('.vue-flow')).toHaveCount(0)
+  })
+
+  test('does not reopen the editor with Back after discarding the changes', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi.on('GET', INBOUND, noInboundRoutes())
+    await page.goto('./routes/inbound')
+    await page.goto('./routes/visual-plan?route=0000000000')
+    await page.locator('.vue-flow').getByText('Main menu').click()
+    await page
+      .getByRole('complementary', { name: 'Properties' })
+      .getByLabel('Name', { exact: true })
+      .fill('X')
+
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    const modal = page.getByRole('dialog', { name: 'Unsaved changes' })
+    await expect(modal.getByRole('button', { name: 'Keep editing' })).toBeVisible()
+    await modal.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(page).toHaveURL(/\/routes\/inbound$/)
+    await page.goBack()
+    await expect(page.locator('.vue-flow')).toHaveCount(0)
+    expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
+  })
+
   test('keeps every action of the header reachable on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('./routes/visual-plan?route=0000000000%2F')
@@ -118,7 +165,7 @@ test.describe('visual plan', () => {
   test('lists the items of the flow in the Existing tab', async ({ page }) => {
     await page.goto('./routes/visual-plan?route=0000000000%2F')
     const palette = page.getByRole('complementary', { name: 'Items' })
-    await palette.getByRole('link', { name: 'Existing' }).click()
+    await palette.getByRole('button', { name: 'Existing', exact: true }).click()
 
     await expect(palette.getByRole('button', { name: 'Main menu' })).toBeVisible()
     await expect(palette.getByRole('button', { name: 'Sales (401)' })).toBeVisible()
@@ -469,13 +516,13 @@ test.describe('visual plan', () => {
       .fill('X')
 
     await page.getByRole('button', { name: 'Cancel' }).click()
-    const modal = page.getByRole('dialog', { name: 'Discard changes' })
+    const modal = page.getByRole('dialog', { name: 'Unsaved changes' })
     await expect(modal.getByText(/The changes to inbound route .* will be lost/)).toBeVisible()
-    await modal.getByRole('button', { name: 'Cancel' }).click()
+    await modal.getByRole('button', { name: 'Keep editing' }).click()
     await expect(page).toHaveURL(/visual-plan/)
 
     await page.getByRole('link', { name: 'Inbound routes' }).click()
-    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
     await expect(page).toHaveURL(/\/routes\/inbound$/)
   })
 
@@ -689,8 +736,8 @@ test.describe('visual plan', () => {
     await expect(canvas.locator('.vue-flow__edge')).toHaveCount(9)
   })
 
-  test('is read only without the superadmin permission', async ({ page, mockApi }) => {
-    mockPermissions(mockApi, ['routes'])
+  test('is read only for a read-only routes administrator', async ({ page, mockApi }) => {
+    mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
     await page.goto('./routes/visual-plan?route=0000000000%2F')
 
     await expect(page.locator('.vue-flow').getByText('Main menu')).toBeVisible()
@@ -700,7 +747,7 @@ test.describe('visual plan', () => {
   })
 
   test('shows the values of an item read only under a single notice', async ({ page, mockApi }) => {
-    mockPermissions(mockApi, ['routes'])
+    mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
     mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan?route=0000000000%2F')
     await page.locator('.vue-flow').getByText('Main menu').click()
@@ -716,11 +763,11 @@ test.describe('visual plan', () => {
     await expect(page).toHaveURL(/\/routes\/inbound$/)
   })
 
-  test('does not open the editor to create a route without the superadmin permission', async ({
+  test('does not open the editor to create a route with read-only routes access', async ({
     page,
     mockApi,
   }) => {
-    mockPermissions(mockApi, ['routes'])
+    mockPermissions(mockApi, ['routes'], 'viewer', ['routes'])
     mockApi.on('GET', INBOUND, noInboundRoutes())
     await page.goto('./routes/visual-plan')
 

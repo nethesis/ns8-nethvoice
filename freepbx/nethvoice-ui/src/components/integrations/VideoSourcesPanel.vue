@@ -16,6 +16,7 @@ import {
   NeTableBody,
   NeTableCell,
   NeTableHead,
+  NeSortDropdown,
   NeTableHeadCell,
   NeTableRow,
   NeTextInput,
@@ -37,13 +38,14 @@ import {
 import LoadError from '@/components/common/LoadError.vue'
 import CreateOrEditVideoSourceDrawer from './CreateOrEditVideoSourceDrawer.vue'
 import DeleteIntegrationObjectModal from './DeleteIntegrationObjectModal.vue'
-import IntegrationsPaginator from './IntegrationsPaginator.vue'
+import TablePaginator from '@/components/common/TablePaginator.vue'
 import VideoSourceDoorPhonesModal from './VideoSourceDoorPhonesModal.vue'
 import VideoSourcePreviewModal from './VideoSourcePreviewModal.vue'
 import VideoSourceStatusLabel from './VideoSourceStatusLabel.vue'
 import { useClientPagination } from '@/composables/useClientPagination'
 import { optionsField, paginationFields, textField, useViewState } from '@/composables/useViewState'
-import { matchesText, PAGE_SIZES } from '@/lib/common'
+import { byText, sortRows, useTableSort } from '@/composables/useTableSort'
+import { matchesText } from '@/lib/common'
 import { getProfileNames } from '@/lib/integrations/lookups'
 import {
   defaultProfileIds,
@@ -123,9 +125,32 @@ const filteredSources = computed(() => {
   )
 })
 
-const { pageNum, pageSize, page: sourcesPage } = useClientPagination(filteredSources)
+const VIDEO_SOURCE_SORT_KEYS = ['name', 'extension'] as const
 
-watch([textFilter, profileFilter, statusFilter], () => {
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, resetSort, sortFields } =
+  useTableSort(VIDEO_SOURCE_SORT_KEYS, undefined)
+
+const sortOptions = computed(() => [
+  { id: 'name', label: t('integrations.name') },
+  { id: 'extension', label: t('integrations.video.extension') },
+])
+
+const sortedSources = computed(() =>
+  sortRows(
+    filteredSources.value,
+    sortKey.value,
+    sortDescending.value,
+    {
+      name: byText((source: VideoSource) => source.name),
+      extension: byText((source: VideoSource) => source.extension),
+    },
+    'name',
+  ),
+)
+
+const { pageNum, pageSize, page: sourcesPage } = useClientPagination(sortedSources)
+
+watch([textFilter, profileFilter, statusFilter, sortKey, sortDescending], () => {
   pageNum.value = 1
 })
 
@@ -153,6 +178,7 @@ useViewState(
     text: textField(textFilter),
     profiles: optionsField(profileFilter, () => profileFilterOptions.value),
     statuses: optionsField(statusFilter, () => statusFilterOptions.value),
+    ...sortFields,
     ...paginationFields(pageNum, pageSize, () => filteredSources.value.length),
   },
   { ready: () => !isLoading.value },
@@ -216,6 +242,7 @@ function resetFilters() {
   textFilter.value = ''
   profileFilter.value = []
   statusFilter.value = []
+  resetSort()
 }
 
 function describeGates(source: VideoSource): string {
@@ -281,10 +308,7 @@ async function testSource(source: VideoSource) {
 function showPreview(source: VideoSource) {
   currentSource.value = source
   isShownPreviewModal.value = true
-
-  if (checks.statusOf(source.name) !== 'testing') {
-    void checks.retest(source.name)
-  }
+  void checks.retest(source.name, { preview: true })
 }
 
 function getKebabMenuItems(source: VideoSource): NeDropdownItem[] {
@@ -333,7 +357,7 @@ async function deleteCurrentSource() {
   <div>
     <div
       v-if="!isNoDataEmptyStateShown"
-      class="mb-8 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center"
+      class="mb-4 grid gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto] sm:items-center"
     >
       <p class="text-tertiary-neutral max-w-2xl">
         {{ t('integrations.video.description', { cti }) }}
@@ -410,6 +434,19 @@ async function deleteCurrentSource() {
             :no-options-label="t('ne_dropdown_filter.no_options')"
             :more-options-hidden-label="t('ne_dropdown_filter.more_options_hidden')"
             :clear-search-label="t('ne_dropdown_filter.clear_search')"
+          />
+          <NeSortDropdown
+            :sort-key="sortKey"
+            :sort-descending="sortDescending"
+            :label="t('sort.sort_by')"
+            :options="sortOptions"
+            :open-menu-aria-label="t('ne_dropdown.open_menu')"
+            :sort-by-label="t('sort.sort_by')"
+            :sort-direction-label="t('sort.direction')"
+            :ascending-label="t('sort.ascending')"
+            :descending-label="t('sort.descending')"
+            @update:sort-key="setSortKey"
+            @update:sort-descending="setSortDescending"
           />
           <NeButton kind="tertiary" @click="resetFilters">
             {{ t('common.reset_filters') }}
@@ -494,10 +531,16 @@ async function deleteCurrentSource() {
           :loading="isLoading"
           :skeleton-columns="readOnly ? 5 : 6"
           :skeleton-rows="5"
+          :sort-key="sortKey"
+          :sort-descending="sortDescending"
         >
           <NeTableHead>
-            <NeTableHeadCell>{{ t('integrations.name') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('integrations.video.extension') }}</NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="name" @sort="onSort">
+              {{ t('integrations.name') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell sortable column-key="extension" @sort="onSort">
+              {{ t('integrations.video.extension') }}
+            </NeTableHeadCell>
             <NeTableHeadCell>{{ t('integrations.video.gates') }}</NeTableHeadCell>
             <NeTableHeadCell>{{ t('integrations.profiles') }}</NeTableHeadCell>
             <NeTableHeadCell v-if="!readOnly">{{ t('common.status') }}</NeTableHeadCell>
@@ -584,8 +627,8 @@ async function deleteCurrentSource() {
               </NeTableCell>
             </NeTableRow>
           </NeTableBody>
-          <template v-if="filteredSources.length > PAGE_SIZES[0]" #paginator>
-            <IntegrationsPaginator
+          <template #paginator>
+            <TablePaginator
               v-model:page-num="pageNum"
               v-model:page-size="pageSize"
               :total-rows="filteredSources.length"

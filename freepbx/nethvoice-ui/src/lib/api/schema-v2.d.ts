@@ -32,7 +32,7 @@ export interface paths {
     put?: never
     /**
      * Open a session of the administrator phone
-     * @description Creates the shared administrator phone when it is missing, rotates its SIP secret and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator.
+     * @description Creates the shared administrator phone when it is missing and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator. The browser sends a random `holder_token` it keeps: the same administrator with the same token keeps the current secret while it is younger than 12 hours (`reused` true), so reloading the page does not disconnect the phone; only a hash of the token is stored. Otherwise the secret is rotated, the registrations made with the old one are removed, and the answer comes once PJSIP has loaded the new secret (`reloading` true when the PBX still has to apply it). When the phone belongs to another holder and is registered, the request answers 409 `admin_phone_in_use` unless `take_over` is true.
      */
     post: operations['openAdminPhoneSession']
     delete?: never
@@ -1423,10 +1423,14 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    put?: never
+    /**
+     * Replace the outbound routes with the default routes of a country
+     * @description Used when the PBX country changes during the first configuration. The routes are created in priority order: national, cellphone, international, toll. Without outbound routes the defaults are created with `trunk_ids`. When the routes are the untouched defaults of a country (same names, patterns, no caller id, password, emergency, intra-company or destination), they are replaced and each new route keeps the trunks of the route of the same kind; when they are already the defaults of `locale` nothing changes (`replaced` false). Routes that were modified, or other routes, answer 409 with `data.type` `routes_modified` unless `force` is true: then every outbound route is deleted, and each new route keeps the trunks of the previous default route of the same kind, or gets `trunk_ids`.
+     */
+    put: operations['replaceDefaultOutboundRoutes']
     /**
      * Create the default outbound routes of a country
-     * @description Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`.
+     * @description Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. The routes are created in priority order: national, cellphone, international, toll.
      */
     post: operations['createDefaultOutboundRoutes']
     delete?: never
@@ -1858,7 +1862,7 @@ export interface paths {
     put?: never
     /**
      * Upload a wav or mp3 file as a new system recording
-     * @description Superadmin only, from the editable visual plan.
+     * @description Needs the writable routes section, from the editable visual plan.
      */
     post: operations['uploadRecording']
     delete?: never
@@ -1919,7 +1923,7 @@ export interface paths {
     get: operations['getSetupState']
     /**
      * Save the step of the first configuration in progress
-     * @description Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration.
+     * @description Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration. A null `step` clears the saved step: the configuration is in progress and not started, as on a new PBX (back to the welcome page).
      */
     put: operations['saveSetupStep']
     post?: never
@@ -1943,6 +1947,26 @@ export interface paths {
      * @description Superadmin only. Restarts Asterisk when convenient and the CTI server and middleware.
      */
     post: operations['completeSetup']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/setup/country': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Save the PBX country chosen in the first configuration
+     * @description Superadmin only. The country is one of the locales of the outbound route templates (`GET /outbound-routes/templates`); it is read back by `GET /setup` for every administrator. Saving it does not change the outbound routes: see `PUT /outbound-routes/defaults`.
+     */
+    put: operations['saveSetupCountry']
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -2427,7 +2451,7 @@ export interface paths {
     put?: never
     /**
      * Create and change call flow objects, then reload the dialplan
-     * @description Superadmin only. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
+     * @description Needs the writable routes section. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
      */
     post: operations['saveVisualPlan']
     delete?: never
@@ -2446,7 +2470,7 @@ export interface paths {
     get?: never
     /**
      * Replace the canvas layout of an inbound route
-     * @description Superadmin only. An empty `positions` removes the layout.
+     * @description Needs the writable routes section. An empty `positions` removes the layout.
      */
     put: operations['saveVisualPlanLayout']
     post?: never
@@ -2955,12 +2979,10 @@ export interface components {
       range?: '24h' | '7d' | '15d'
       /** @description Unix time of the oldest call record. */
       history_start?: number | null
-      series?: {
-        /** @description Unix time of the hour. */
-        time: number
-        /** @description Null before history_start. */
-        calls: number | null
-      }[]
+      /** @description Number of configured queues. */
+      queue_count?: number
+      /** @description Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log. */
+      queues?: components['schemas']['V2DashboardQueueCalls'][]
     }
     V2DashboardCounters: {
       users: number
@@ -2975,6 +2997,21 @@ export interface components {
       failed: number
       unknown: number
       total: number
+    }
+    V2DashboardQueueCalls: {
+      /** @description Number of the queue. */
+      id: string
+      /** @description Null for a queue without a name or deleted. */
+      name: string | null
+      /** @description Calls of the period. */
+      total: number
+      /** @description One point per hour of the period, oldest first. */
+      series: {
+        /** @description Unix time of the hour. */
+        time: number
+        /** @description Null before history_start. */
+        calls: number | null
+      }[]
     }
     V2DashboardSystem: {
       release: string | null
@@ -3420,6 +3457,8 @@ export interface components {
       tls_skip_verify?: boolean
       door_phone?: string
       door_phone_confirm_address?: boolean
+      /** @description True by default. False to check the source without its preview, faster and without the image (`image` null); an RTSP source then skips the frame capture. */
+      preview?: boolean
     }
     V2IntegrationsVideoGate: {
       id?: number | null
@@ -3608,10 +3647,12 @@ export interface components {
       /** @description Step of the first configuration, shared with the previous wizard; null when it never started. */
       step: number | null
       in_progress: boolean
+      /** @description PBX country chosen in the first configuration (locale of the outbound route templates); null when not chosen yet. Returned by GET /setup only. */
+      country?: string | null
     }
     V2ShellAdminPhoneSession: {
       extension: string
-      /** @description SIP secret of the browser phone, rotated at every session. */
+      /** @description SIP secret of the browser phone. */
       secret: string
       display_name: string
       sip_host: string
@@ -3619,6 +3660,8 @@ export interface components {
       cti_host: string
       reloading: boolean
       trunk_calls: boolean
+      /** @description True when the holder kept the current secret. */
+      reused: boolean
     }
     V2Trunk: {
       id: number
@@ -4686,6 +4729,42 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
+    /** @description The outbound routes are not the untouched default routes of a country: they are replaced only with `force`. `data.type` is `routes_modified`. */
+    V2RoutesModified: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid request. `data.type` `validation_error` with `data.errors[]` codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; `force`: `invalid_format` (not a boolean); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2RoutesReplaceDefaultsInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description The first configuration is already completed and cannot be reopened: `data.type` `setup_completed`. */
+    V2SetupCompletedConflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid country. `data.type` `validation_error` with `data.errors[]` codes: `country`: `required`, `invalid_format` (not a string), `not_found` (no outbound route template for it); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2SetupCountryInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
     /** @description The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2SetupNoBodyInvalid: {
       headers: {
@@ -4695,7 +4774,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    /** @description Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer or null), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2SetupStepInvalid: {
       headers: {
         [name: string]: unknown
@@ -4704,7 +4783,16 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    /** @description The phone belongs to another holder and is registered: send `take_over` true to take it. */
+    V2ShellAdminPhoneInUse: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; `holder_token`, `take_over`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2ShellAdminPhoneSessionInvalid: {
       headers: {
         [name: string]: unknown
@@ -4920,7 +5008,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format`, `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    /** @description The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format` (not a number from 2 to 6 digits), `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2UsersMainExtensionInvalid: {
       headers: {
         [name: string]: unknown
@@ -5065,6 +5153,13 @@ export interface operations {
       content: {
         'application/json': {
           display_name?: string
+          /** @description Random token kept by the browser to keep the current secret across page loads. */
+          holder_token?: string
+          /**
+           * @description Take the phone even when another holder has it registered.
+           * @default false
+           */
+          take_over?: boolean
         }
       }
     }
@@ -5087,6 +5182,7 @@ export interface operations {
       400: components['responses']['V2ShellAdminPhoneSessionInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      409: components['responses']['V2ShellAdminPhoneInUse']
       500: components['responses']['ServerError']
     }
   }
@@ -6605,7 +6701,7 @@ export interface operations {
   getDashboardCalls: {
     parameters: {
       query?: {
-        /** @description Adds range, history_start and series. */
+        /** @description Adds range, history_start, queue_count and queues: the calls per hour of each queue in the period. */
         range?: '24h' | '7d' | '15d'
       }
       header?: never
@@ -8516,6 +8612,52 @@ export interface operations {
       500: components['responses']['ServerError']
     }
   }
+  replaceDefaultOutboundRoutes: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description Country of a template. */
+          locale: string
+          /** @description Trunks of the routes of a kind that had no route before. */
+          trunk_ids: number[]
+          /**
+           * @description Replace also routes that were modified.
+           * @default false
+           */
+          force?: boolean
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              names: string[]
+              replaced: boolean
+            }
+          }
+        }
+      }
+      400: components['responses']['V2RoutesReplaceDefaultsInvalid']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      409: components['responses']['V2RoutesModified']
+      500: components['responses']['ServerError']
+    }
+  }
   createDefaultOutboundRoutes: {
     parameters: {
       query?: never
@@ -9779,7 +9921,7 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
-          step: number
+          step: number | null
         }
       }
     }
@@ -9802,6 +9944,7 @@ export interface operations {
       400: components['responses']['V2SetupStepInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      409: components['responses']['V2SetupCompletedConflict']
       500: components['responses']['ServerError']
     }
   }
@@ -9830,6 +9973,43 @@ export interface operations {
         }
       }
       400: components['responses']['V2SetupNoBodyInvalid']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
+  saveSetupCountry: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @description Locale of an outbound route template, e.g. it. */
+          country: string
+        }
+      }
+    }
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              country: string
+            }
+          }
+        }
+      }
+      400: components['responses']['V2SetupCountryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
@@ -10243,6 +10423,7 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** @description Main extension, from 2 to 6 digits. */
           extension: string
           outbound_cid?: string
         }

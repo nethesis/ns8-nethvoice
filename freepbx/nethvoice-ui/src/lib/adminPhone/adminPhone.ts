@@ -29,6 +29,10 @@ export const ADMIN_PHONE_CHANNEL_NAME = `${ADMIN_PHONE_LOCK_NAME}-tabs`
 
 export const ADMIN_PHONE_HOLDER_TIMEOUT = 300
 
+export const ADMIN_PHONE_IN_USE = 'admin_phone_in_use'
+
+export const ADMIN_PHONE_HOLDER_PREFIX = 'nethvoice-admin-phone-holder:'
+
 export type AdminPhoneState = (typeof ADMIN_PHONE_STATES)[number]
 
 export type AdminPhoneStatus = { enabled: boolean; extension: string | null }
@@ -42,6 +46,7 @@ export type AdminPhoneSession = {
   ctiHost: string
   reloading: boolean
   trunkCalls: boolean
+  reused: boolean
 }
 
 export type PhoneIslandSignal =
@@ -82,6 +87,7 @@ const AdminPhoneSessionSchema = v.pipe(
     cti_host: RequiredTextSchema,
     reloading: v.boolean(),
     trunk_calls: v.boolean(),
+    reused: v.optional(v.boolean(), false),
   }),
   v.transform((session): AdminPhoneSession => ({
     extension: session.extension,
@@ -92,6 +98,7 @@ const AdminPhoneSessionSchema = v.pipe(
     ctiHost: session.cti_host,
     reloading: session.reloading,
     trunkCalls: session.trunk_calls,
+    reused: session.reused,
   })),
 )
 
@@ -202,8 +209,60 @@ export const withoutServiceExtension = <TItem>(
 export const getAdminPhoneStatus = async (signal?: AbortSignal): Promise<AdminPhoneStatus> =>
   parseAdminPhoneStatus(unwrap(await apiV2.GET('/admin-phone', { signal })).admin_phone)
 
-export const postAdminPhoneSession = async (): Promise<AdminPhoneSession> =>
-  parseAdminPhoneSession(unwrap(await apiV2.POST('/admin-phone/sessions', { body: {} })).session)
+const randomToken = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+
+export const adminPhoneHolderToken = (username: string): string | null => {
+  const key = `${ADMIN_PHONE_HOLDER_PREFIX}${username}`
+
+  try {
+    const stored = localStorage.getItem(key)
+
+    if (stored && /^[0-9a-f]{32}$/.test(stored)) {
+      return stored
+    }
+    const token = randomToken()
+    localStorage.setItem(key, token)
+    return token
+  } catch {
+    return null
+  }
+}
+
+export const forgetAdminPhoneHolderTokens = () => {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(ADMIN_PHONE_HOLDER_PREFIX)) {
+        localStorage.removeItem(key)
+      }
+    }
+  } catch {
+    return
+  }
+}
+
+export type AdminPhoneSessionRequest = { holderToken: string | null; takeOver: boolean }
+
+export const postAdminPhoneSession = async (
+  request: AdminPhoneSessionRequest = { holderToken: null, takeOver: false },
+): Promise<AdminPhoneSession> =>
+  parseAdminPhoneSession(
+    unwrap(
+      await apiV2.POST('/admin-phone/sessions', {
+        body: {
+          ...(request.holderToken ? { holder_token: request.holderToken } : {}),
+          ...(request.takeOver ? { take_over: true } : {}),
+        },
+      }),
+    ).session,
+  )
+
+const TEARDOWN_ERRORS = [/\(setting 'srcObject'\)/, /\(reading 'setSinkId'\)/]
+
+export const isPhoneIslandTeardownError = (error: unknown): boolean =>
+  error instanceof TypeError && TEARDOWN_ERRORS.some((pattern) => pattern.test(error.message))
 
 let serviceExtension: Promise<string | null> | null = null
 

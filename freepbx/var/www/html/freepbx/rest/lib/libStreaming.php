@@ -1462,7 +1462,7 @@ function streaming_stored_secret_guard(?array $stored, string $url, bool $usesSt
  * 7+), ffmpeg from a concat script ("-i" has no file form). Both files are
  * created with mode 0600 in the temporary directory and removed at the end.
  */
-function streaming_probe_rtsp(string $url, string $user, string $secret, bool $tlsSkipVerify = false, ?callable $run = null, ?callable $fetch = null): array
+function streaming_probe_rtsp(string $url, string $user, string $secret, bool $tlsSkipVerify = false, ?callable $run = null, ?callable $fetch = null, bool $preview = true): array
 {
     $run = $run ?? 'streaming_run';
     $parsed = streaming_parse_url($url);
@@ -1490,7 +1490,7 @@ function streaming_probe_rtsp(string $url, string $user, string $secret, bool $t
         if (@file_put_contents($urlFile, $target) !== strlen($target) || @file_put_contents($concatFile, $concat) !== strlen($concat)) {
             return streaming_probe_result('rtsp', false, 'unknown', 'cannot write a temporary file');
         }
-        return streaming_probe_rtsp_files($parsed, $target, $tlsOptions, $fingerprint, $urlFile, $concatFile, $run);
+        return streaming_probe_rtsp_files($parsed, $target, $tlsOptions, $fingerprint, $urlFile, $concatFile, $run, $preview);
     } finally {
         foreach ([$urlFile, $concatFile] as $file) {
             if (is_string($file)) {
@@ -1501,7 +1501,7 @@ function streaming_probe_rtsp(string $url, string $user, string $secret, bool $t
 }
 
 /* The commands of streaming_probe_rtsp(), the URL read from the given files */
-function streaming_probe_rtsp_files(array $parsed, string $target, array $tlsOptions, ?string $fingerprint, string $urlFile, string $concatFile, callable $run): array
+function streaming_probe_rtsp_files(array $parsed, string $target, array $tlsOptions, ?string $fingerprint, string $urlFile, string $concatFile, callable $run, bool $preview = true): array
 {
     [$exit, $stdout, $stderr, $timedOut] = $run(array_merge([
         'ffprobe', '-hide_banner', '-v', 'error',
@@ -1539,6 +1539,9 @@ function streaming_probe_rtsp_files(array $parsed, string $target, array $tlsOpt
     }
     $result['warnings'] = streaming_codec_warnings($result['video']['codec']);
     $result['h265'] = in_array('h265', $result['warnings'], true);
+    if (!$preview) {
+        return $result;
+    }
 
     // The RTSP options are in the concat script, for the device input
     [$exit, $stdout, $stderr, $timedOut] = $run([

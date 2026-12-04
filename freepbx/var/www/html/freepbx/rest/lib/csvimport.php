@@ -214,6 +214,7 @@ try {
 
             // close the connection, release resources used
             curl_close($ch);
+            usersAdminDropListCache();
 
             if ($response === false || $httpCode < 200 || $httpCode >= 300) {
                 csvImportAddUserFailed($k, $row[0], $curlError !== '' ? $curlError : 'HTTP '.$httpCode, $response);

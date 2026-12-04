@@ -862,6 +862,7 @@ function ctiCheckStreamingSource($data, bool $superadmin, callable $database): a
         return [400, ['status' => $e->getMessage(), 'field' => $e->getField()]];
     }
 
+    $preview = !array_key_exists('preview', $data) || $data['preview'] !== false;
     $addresses = streaming_resolve_host($parsed['host']);
     $guard = null;
     if (streaming_host_blocked($parsed['host'], function () use ($addresses) { return $addresses; })) {
@@ -871,11 +872,15 @@ function ctiCheckStreamingSource($data, bool $superadmin, callable $database): a
     } elseif (($guard = streaming_stored_secret_guard($stored, $parsed['url'], $usesStoredSecret, $tlsSkipVerify)) !== null) {
         $result = $guard;
     } elseif ($parsed['type'] === 'rtsp') {
-        $result = streaming_probe_rtsp($parsed['url'], $user, $secret, $tlsSkipVerify);
+        $result = streaming_probe_rtsp($parsed['url'], $user, $secret, $tlsSkipVerify, null, null, $preview);
         return [200, streaming_tls_check_warnings($result, $stored, $parsed['url'])];
     } else {
         $result = streaming_probe_image($parsed['url'], $user, $secret, $tlsSkipVerify, null, $addresses[0] ?? null);
         $result = streaming_tls_check_warnings($result, $stored, $parsed['url']);
+        if (!$preview && !empty($data['details'])) {
+            $result['image'] = null;
+            $result['mime'] = null;
+        }
     }
     if ($parsed['type'] === 'rtsp' || !empty($data['details'])) {
         return [200, $result];

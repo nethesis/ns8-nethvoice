@@ -63,7 +63,7 @@ const menuItems = (admin: LocalAdmin): NeDropdownItem[] => [
           : t('admin_control.local_admins_description_read_only')
       "
     />
-    <NeTable :aria-label="t('admin_control.local_admins')" card-breakpoint="lg">
+    <NeTable :aria-label="t('admin_control.local_admins')" card-breakpoint="xl">
       <NeTableHead>
         <NeTableHeadCell>{{ t('common.name') }}</NeTableHeadCell>
         <NeTableHeadCell>{{ t('admin_control.access') }}</NeTableHeadCell>
@@ -100,7 +100,7 @@ const menuItems = (admin: LocalAdmin): NeDropdownItem[] => [
             </div>
           </NeTableCell>
           <NeTableCell :data-label="t('common.actions')">
-            <div class="-ml-2.5 flex items-center gap-2 lg:ml-0 lg:justify-end">
+            <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
               <NeButton v-if="canConvert" kind="tertiary" @click="emit('convert', admin)">
                 <template #prefix>
                   <FontAwesomeIcon :icon="faRepeat" class="size-4" aria-hidden="true" />

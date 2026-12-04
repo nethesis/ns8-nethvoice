@@ -50,6 +50,7 @@ export const useLoginStore = defineStore('login', () => {
   const queryCache = useQueryCache()
   const credentials = ref<Credentials | null>(readStoredCredentials())
   const sessionExpired = ref(false)
+  const accessRemoved = ref(false)
   const previousInterfaceUser = ref('')
 
   const isAuthenticated = computed(() => credentials.value !== null)
@@ -93,6 +94,7 @@ export const useLoginStore = defineStore('login', () => {
 
     storeCredentials({ user: signIn.user, hash: signIn.secretkey })
     sessionExpired.value = false
+    accessRemoved.value = false
     previousInterfaceUser.value = ''
 
     tryStorage(() =>
@@ -128,11 +130,12 @@ export const useLoginStore = defineStore('login', () => {
     await endServerSession(signedIn)
   }
 
-  const handleAuthenticationFailure = () => {
+  const handleAuthenticationFailure = (removed = false) => {
     const expired = credentials.value
 
     if (expired) {
-      sessionExpired.value = true
+      sessionExpired.value = !removed
+      accessRemoved.value = removed
       clearSession()
       void endServerSession(expired)
     }
@@ -153,6 +156,7 @@ export const useLoginStore = defineStore('login', () => {
     queryCache.cancelQueries()
     credentials.value = null
     sessionExpired.value = false
+    accessRemoved.value = false
     queryCache.invalidateQueries(undefined, false).catch(() => undefined)
 
     void checkStoredAccount(stored).then((result) => {
@@ -161,8 +165,9 @@ export const useLoginStore = defineStore('login', () => {
       }
       if (result === 'previous_interface') {
         previousInterfaceUser.value = stored.user
-      } else if (result === 'rejected') {
-        sessionExpired.value = true
+      } else if (result === 'removed' || result === 'rejected') {
+        sessionExpired.value = result === 'rejected'
+        accessRemoved.value = result === 'removed'
         tryStorage(() => localStorage.removeItem(CREDENTIALS_STORAGE_KEY))
         void endServerSession(stored)
       }
@@ -187,6 +192,7 @@ export const useLoginStore = defineStore('login', () => {
     isAuthenticated,
     username,
     sessionExpired,
+    accessRemoved,
     previousInterfaceUser,
     rememberedUsername,
     login,

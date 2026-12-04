@@ -308,6 +308,12 @@ foreach ($calls as $command) {
 check(!is_file($inputs[0]['file']) && !is_file($inputs[1]['file']), 'URL files removed');
 $calls = [];
 $inputs = [];
+$status = streaming_probe_rtsp('rtsp://192.0.2.10/live', 'admin', 'p w', false, $fake, null, false);
+check($status['success'] && $status['video']['codec'] === 'hevc' && $status['image'] === null && $status['warnings'] === ['h265'], 'a check without preview reads the codecs only');
+check(count($calls) === 1 && $calls[0][0] === 'ffprobe', 'a check without preview does not run ffmpeg');
+check(!is_file($inputs[0]['file']), 'URL files removed without preview');
+$calls = [];
+$inputs = [];
 streaming_probe_rtsp("rtsp://192.0.2.10/it's", "o'neil", "a'b", false, $fake);
 check(strpos($inputs[1]['content'], "file 'rtsp://o%27neil:a%27b@192.0.2.10/it'\\''s'\n") !== false, 'quote escaped in the concat script');
 $thrownInput = null;

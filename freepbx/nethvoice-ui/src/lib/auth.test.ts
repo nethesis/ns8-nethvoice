@@ -235,7 +235,6 @@ describe('checkStoredAccount', () => {
 
   it('reports the credentials that no interface accepts', async () => {
     for (const [status, body] of [
-      [403, { error: 'Forbidden: invalid user' }],
       [403, { error: 'Forbidden: wrong secret key' }],
       [401, { error: 'Unauthorized: session expired', code: 'session_expired' }],
     ] as const) {
@@ -246,6 +245,20 @@ describe('checkStoredAccount', () => {
 
       await expect(checkStoredAccount(credentials)).resolves.toBe('rejected')
     }
+  })
+
+  it('reports the credentials of an account whose access was removed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: 'Forbidden: invalid user' }), {
+            status: 403,
+          }),
+      ),
+    )
+
+    await expect(checkStoredAccount(credentials)).resolves.toBe('removed')
   })
 
   it('does not decide when the server cannot answer', async () => {

@@ -741,11 +741,17 @@ export class VideoBackend {
         message: '401 Unauthorized',
       })
     }
-    return this.checked(type, result)
+    return this.checked(type, result, body.preview !== false)
   }
 
-  private checked(type: string, result: CheckResult): MockResponse {
-    return v2({ check: this.checkBody(type, result) }, 200, 'video source checked')
+  private checked(type: string, result: CheckResult, preview = true): MockResponse {
+    const check = this.checkBody(type, result)
+
+    return v2(
+      { check: preview ? check : { ...check, image: null, mime: null } },
+      200,
+      'video source checked',
+    )
   }
 
   private testSecret(body: Record<string, unknown>, url: string): string {

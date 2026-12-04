@@ -3,7 +3,7 @@
 
 import * as v from 'valibot'
 import { api, type Credentials } from '@/lib/api/client'
-import { isApiError, isAuthenticationFailure } from '@/lib/api/errors'
+import { isApiError, isAuthenticationFailure, isUnsupportedAccount } from '@/lib/api/errors'
 import { REST_API_URL } from '@/lib/config'
 import { SECTIONS, SUPERADMIN, type Permission } from '@/lib/permissions/permissions'
 
@@ -120,7 +120,7 @@ export const toSignInError = (error: unknown, retryAfter: string | null): SignIn
 export const isPreviousInterfaceUsername = (username: string): boolean =>
   username.trim().toLowerCase() === 'admin'
 
-export type StoredAccountCheck = 'previous_interface' | 'rejected' | 'unknown'
+export type StoredAccountCheck = 'previous_interface' | 'removed' | 'rejected' | 'unknown'
 
 const PREVIOUS_INTERFACE_PROBE_PATH = '/configuration/wizard'
 
@@ -135,6 +135,9 @@ export const checkStoredAccount = async (credentials: Credentials): Promise<Stor
     }
     const body: unknown = await response.json().catch(() => null)
 
+    if (isUnsupportedAccount(response.status, body)) {
+      return 'removed'
+    }
     return isAuthenticationFailure(response.status, body) ? 'rejected' : 'unknown'
   } catch {
     return 'unknown'

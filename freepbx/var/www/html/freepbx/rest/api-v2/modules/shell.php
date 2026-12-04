@@ -48,15 +48,31 @@ function nethvoiceV2AdminPhone(Request $request, Response $response, array $args
 
 function nethvoiceV2OpenAdminPhoneSession(Request $request, Response $response, array $args): Response
 {
-    $body = nethvoiceV2Body($request, ['display_name']);
+    $body = nethvoiceV2Body($request, ['display_name', 'holder_token', 'take_over']);
     $name = $body['display_name'] ?? null;
+    $token = $body['holder_token'] ?? null;
+    $takeOver = $body['take_over'] ?? false;
     try {
         adminPhoneNormalizeName($name);
     } catch (InvalidArgumentException $e) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('display_name', is_string($name) && mb_strlen($name, 'UTF-8') > ADMINPHONE_NAME_MAX_LENGTH ? 'too_long' : 'invalid_format')]);
     }
+    $errors = [];
+    if ($token !== null && (!is_string($token) || preg_match('/^[0-9a-f]{32,64}$/', $token) !== 1)) {
+        $errors[] = nethvoiceV2FieldError('holder_token', 'invalid_format');
+    }
+    if (!is_bool($takeOver)) {
+        $errors[] = nethvoiceV2FieldError('take_over', 'invalid_format');
+    }
+    if ($errors) {
+        nethvoiceV2Invalid($errors);
+    }
     $username = (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
-    $result = adminPhoneLocked(fn() => adminPhoneSession($_ENV, $name, ADMINPHONE_AUTH_CONF, $username));
+    try {
+        $result = adminPhoneLocked(fn() => adminPhoneSession($_ENV, $name, ADMINPHONE_AUTH_CONF, $username, $token, $takeOver));
+    } catch (AdminPhoneInUseException $e) {
+        nethvoiceV2Fail(409, 'administrator phone in use elsewhere', 'admin_phone_in_use');
+    }
     if ($result['changed']) {
         adminPhoneReload();
         nethvoiceV2Log('INFO', NETHVOICE_V2_SHELL_COMPONENT, 'administrator phone ' . $result['session']['extension'] . " prepared for $username");

@@ -20,6 +20,7 @@ import {
   getModelLabel,
   getPortNumber,
   getRemovedFxsExtensions,
+  hasGatewayLines,
   hasGatewayValidationIssues,
   isIpv4Address,
   isNetmask,
@@ -759,5 +760,14 @@ describe('getGatewayDisplayName', () => {
 
   it('falls back to the manufacturer without a name', () => {
     expect(getGatewayDisplayName({ name: '', manufacturer: 'Grandstream' })).toBe('Grandstream')
+  })
+})
+
+describe('hasGatewayLines', () => {
+  it('tells apart the gateways with only FXS ports', () => {
+    expect(hasGatewayLines({ isdnModes: [], fxoNumbers: [], trunkIds: [] })).toBe(false)
+    expect(hasGatewayLines({ isdnModes: ['pmp'], fxoNumbers: [], trunkIds: [] })).toBe(true)
+    expect(hasGatewayLines({ isdnModes: [], fxoNumbers: ['0212345678'], trunkIds: [] })).toBe(true)
+    expect(hasGatewayLines({ isdnModes: [], fxoNumbers: [], trunkIds: [7] })).toBe(true)
   })
 })

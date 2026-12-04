@@ -124,6 +124,7 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
   const loginStore = useLoginStore()
   const scope = getCurrentScope()
   const entries = shallowRef(new Map<string, UseQueryEntry<StoredCheck>>())
+  const previews = new Set<string>()
 
   const ensureEntry = (source: VideoSource) =>
     queryCache.ensure<StoredCheck>({
@@ -133,7 +134,10 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
       enabled: () => loginStore.isAuthenticated,
       query: async ({ signal }) => ({
         signature: sourceSignature(source),
-        check: await statusQueue.run(() => checkStoredVideoSource(source, signal), signal),
+        check: await statusQueue.run(
+          () => checkStoredVideoSource(source, signal, previews.has(source.name)),
+          signal,
+        ),
       }),
     })
 
@@ -235,11 +239,17 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
     () => [...entries.value.keys()].filter((name) => statusOf(name) === 'testing').length,
   )
 
-  const retest = async (name: string): Promise<VideoSourceCheck | null> => {
+  const retest = async (
+    name: string,
+    { preview = false }: { preview?: boolean } = {},
+  ): Promise<VideoSourceCheck | null> => {
     const entry = entries.value.get(name)
 
     if (!entry) {
       return null
+    }
+    if (preview) {
+      previews.add(name)
     }
     try {
       const state = await queryCache.fetch(entry)
@@ -247,6 +257,8 @@ export const useVideoSourceChecks = (sources: () => VideoSource[], enabled: () =
       return state.data?.check ?? null
     } catch {
       return null
+    } finally {
+      previews.delete(name)
     }
   }
 

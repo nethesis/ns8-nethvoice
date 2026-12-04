@@ -195,7 +195,14 @@ async function signIn() {
       </div>
       <form class="flex flex-col gap-6" novalidate @submit.prevent="signIn">
         <NeInlineNotification
-          v-if="loginStore.sessionExpired && !loginError"
+          v-if="loginStore.accessRemoved && !loginError"
+          kind="warning"
+          :title="$t('login.access_removed')"
+          :description="$t('login.access_removed_description')"
+          data-testid="access-removed"
+        />
+        <NeInlineNotification
+          v-else-if="loginStore.sessionExpired && !loginError"
           kind="warning"
           :title="$t('login.session_expired')"
           :description="$t('login.session_expired_description')"

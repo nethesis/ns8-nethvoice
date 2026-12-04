@@ -8,7 +8,7 @@ export type Credentials = { user: string; hash: string }
 
 type ClientHooks = {
   getCredentials: () => Credentials | null
-  onAuthenticationFailure: () => void
+  onAuthenticationFailure: (accessRemoved: boolean) => void
   onUnsupportedAccount?: () => void
   onPermissionDenied?: () => void
 }
@@ -87,7 +87,7 @@ export const createAuthMiddleware = ({
       ) {
         hooks.onUnsupportedAccount()
       } else if (isAuthenticationFailure(response.status, body)) {
-        hooks.onAuthenticationFailure()
+        hooks.onAuthenticationFailure(isUnsupportedAccount(response.status, body))
       } else if (response.status === 403 && schemaPath !== permissionsPath) {
         hooks.onPermissionDenied?.()
       }
