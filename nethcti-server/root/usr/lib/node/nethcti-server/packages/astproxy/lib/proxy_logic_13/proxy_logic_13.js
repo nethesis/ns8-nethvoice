@@ -575,6 +575,120 @@ let c2cMode = C2C_TYPES.AUTOMATIC;
 var trunksEventsEnabled = true;
 
 /**
+ * How long to wait for other events before requesting the channel list
+ * to update the conversations, in milliseconds.
+ *
+ * @property CHANNELS_REFRESH_DELAY
+ * @type number
+ * @private
+ * @final
+ * @default 100
+ */
+var CHANNELS_REFRESH_DELAY = 100;
+
+/**
+ * The longest time a conversations update can wait for other events,
+ * in milliseconds.
+ *
+ * @property CHANNELS_REFRESH_MAX_DELAY
+ * @type number
+ * @private
+ * @final
+ * @default 300
+ */
+var CHANNELS_REFRESH_MAX_DELAY = 300;
+
+/**
+ * After this time without a response, the channel list request is
+ * considered lost and it is sent again, in milliseconds.
+ *
+ * @property CHANNELS_REFRESH_STALE
+ * @type number
+ * @private
+ * @final
+ * @default 5000
+ */
+var CHANNELS_REFRESH_STALE = 5000;
+
+/**
+ * The conversations waiting to be updated with the next channel list.
+ * Many events of the same calls arrive together: they share one
+ * channel list request instead of sending one request each.
+ *
+ * @property channelsRefresh
+ * @type object
+ * @private
+ */
+var channelsRefresh = {
+  extens: {}, // keys are the extensions, values are true for a connected spy
+  allExtens: false,
+  trunks: {},
+  allTrunks: false,
+  timer: undefined,
+  since: 0, // time of the oldest pending update
+  inFlight: 0, // time the pending channel list request has been sent
+  inFlightBatch: undefined, // the updates waiting for the pending channel list
+  seq: 0
+};
+
+/**
+ * The update of the waiting callers of all the queues requested by the
+ * channel renames (e.g. transfers). Many renames arrive together: they
+ * share one request for each queue instead of sending one request for
+ * each queue at each rename.
+ *
+ * @property queuesWaitingRefresh
+ * @type object
+ * @private
+ */
+var queuesWaitingRefresh = {
+  pending: false,
+  timer: undefined,
+  since: 0, // time of the oldest pending update
+  inFlight: 0, // time the pending requests have been sent
+  waiting: 0, // the number of responses still to be received
+  seq: 0
+};
+
+/**
+ * The channel lists already used to link the channels of the extensions.
+ * The linking is done once for each channel list.
+ *
+ * @property extenBridgedResps
+ * @type WeakSet
+ * @private
+ */
+var extenBridgedResps = new WeakSet();
+
+/**
+ * The channel lists already used to link the channels of the trunks.
+ * The linking is done once for each channel list.
+ *
+ * @property trunkBridgedResps
+ * @type WeakSet
+ * @private
+ */
+var trunkBridgedResps = new WeakSet();
+
+/**
+ * True when the listener that initializes the queues has been added.
+ *
+ * @property queuesInitListenerAdded
+ * @type boolean
+ * @private
+ */
+var queuesInitListenerAdded = false;
+
+/**
+ * The timers of the queue details requests spread over the update interval.
+ *
+ * @property queuesDetailsTimers
+ * @type array
+ * @private
+ */
+var queuesDetailsTimers = [];
+
+/**
  * The period of time to consider a call as null.
  *
  * @property nullCallPeriod
@@ -633,6 +747,32 @@ var extensions = {};
  * @private
  */
 let tempExtensions = {};
+
+/**
+ * The state of the extensions known by the clients when the extensions
+ * are initialized again on a new asterisk connection. The keys are the
+ * extension identifiers and the values are returned by _getExtenSignature_.
+ * At the end of the initialization the extensions that differ are notified,
+ * since the initialization sets their state without emitting any event.
+ *
+ * @property resyncSnapshot
+ * @type object
+ * @private
+ */
+var resyncSnapshot;
+
+/**
+ * The sequence number of the last extension initialization started on a
+ * new asterisk connection. Only the last one notifies the differences: the
+ * initializations started before it may never end, since the responses to
+ * their commands are lost with the previous connection.
+ *
+ * @property resyncSeq
+ * @type number
+ * @private
+ * @default 0
+ */
+var resyncSeq = 0;
 
 /**
  * All mettme conferences. The key is the extension owner number and the value
@@ -1377,8 +1517,7 @@ function setStaticDataExtens(obj) {
  */
 function reset() {
   try {
-    clearInterval(intervalUpdateQueuesDetails);
-    intervalUpdateQueuesDetails = null;
+    stopIntervalUpdateQueuesDetails();
 
     var k;
     for (k in trunks) {
@@ -1469,7 +1608,10 @@ function start() {
     // initialize pjsip extensions
     requestPjsipExtenInitialization();
 
-    if (!reloading) {
+    // start() runs again on each asterisk connection: add the listener only once,
+    // otherwise each reconnection adds one more queues initialization
+    if (!queuesInitListenerAdded) {
+      queuesInitListenerAdded = true;
       emitter.on('pjsipExtenInitialized', () => {
         // initialize queues
         astProxy.doCmd({
@@ -1956,16 +2098,72 @@ function startIntervalUpdateQueuesDetails(interval) {
     if (typeof interval !== 'number') {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
+    // the queues are initialized again on each asterisk connection: keep only one interval
+    stopIntervalUpdateQueuesDetails();
     intervalUpdateQueuesDetails = setInterval(function () {
-      var q;
-      for (q in queues) {
-        logger.info(IDLOG, 'update details of queue ' + q);
-        astProxy.doCmd({
-          command: 'queueDetails',
-          queue: q
-        }, queueDetailsUpdate);
-      }
+      clearQueuesDetailsTimers();
+      // spread the requests over the interval instead of sending them all together
+      var ids = Object.keys(queues);
+      var step = ids.length > 0 ? Math.floor(interval / ids.length) : 0;
+      ids.forEach(function (q, i) {
+        if (i === 0) {
+          requestQueueDetailsUpdate(q);
+        } else {
+          queuesDetailsTimers.push(setTimeout(requestQueueDetailsUpdate, i * step, q));
+        }
+      });
     }, interval);
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Requests the details of a queue to update its data.
+ *
+ * @method requestQueueDetailsUpdate
+ * @param {string} q The queue identifier
+ * @private
+ */
+function requestQueueDetailsUpdate(q) {
+  try {
+    if (!queues[q]) {
+      return;
+    }
+    logger.info(IDLOG, 'update details of queue ' + q);
+    astProxy.doCmd({
+      command: 'queueDetails',
+      queue: q
+    }, queueDetailsUpdate);
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Clears the pending queue details requests of the current interval.
+ *
+ * @method clearQueuesDetailsTimers
+ * @private
+ */
+function clearQueuesDetailsTimers() {
+  queuesDetailsTimers.forEach(function (t) {
+    clearTimeout(t);
+  });
+  queuesDetailsTimers = [];
+}
+
+/**
+ * Stops the periodic update of the queue details.
+ *
+ * @method stopIntervalUpdateQueuesDetails
+ * @private
+ */
+function stopIntervalUpdateQueuesDetails() {
+  try {
+    clearInterval(intervalUpdateQueuesDetails);
+    intervalUpdateQueuesDetails = null;
+    clearQueuesDetailsTimers();
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -2913,6 +3111,23 @@ function initializePjsipExten(err, results) {
       clearTimeout(pjsipExtenInitRetryTimer);
       pjsipExtenInitRetryTimer = undefined;
     }
+    // on a new asterisk connection (and on reload) the state of the extensions is read again
+    // without emitting any event, while the events of the disconnection are lost: keep the state
+    // known by the clients (updated by each event sent meanwhile, see addResyncListener), the
+    // differences are notified (on reload when the new extensions replace the old ones, see
+    // setAllExtensionsUsername). If a previous initialization is still in progress, its snapshot
+    // is kept, since the extensions have not been notified yet
+    let resyncId;
+    if (ready === true) {
+      if (!resyncSnapshot) {
+        resyncSnapshot = snapshotExtensions(extensions);
+      }
+      resyncId = ++resyncSeq;
+      addResyncListener();
+    }
+    // new asterisk connection: the extensions are kept and updated in place, starting from the
+    // status in the list, so the clients never get an extension without status or user
+    let resync = resyncId !== undefined && !isReloading();
     let parallelOp = {}; // parallel operations for each extension
     let objToUse = isReloading() ? tempExtensions : extensions; // based on boot or reload time
     for (let e in results) {
@@ -2923,8 +3138,14 @@ function initializePjsipExten(err, results) {
         continue;
       }
       let extenId = results[e].ext;
-      objToUse[extenId] = new Extension(extenId, 'pjsip');
-      objToUse[extenId].setMac(macDataByExt[extenId] ? macDataByExt[extenId] : '');
+      if (resync && extensions[extenId]) {
+        if (results[e].status) {
+          extensions[extenId].setStatus(results[e].status);
+        }
+      } else {
+        objToUse[extenId] = new Extension(extenId, 'pjsip');
+        objToUse[extenId].setMac(macDataByExt[extenId] ? macDataByExt[extenId] : '');
+      }
       parallelOp[extenId] = [];
       parallelOp[extenId].push(getDndExten(extenId));
       parallelOp[extenId].push(getCfExten(extenId));
@@ -2934,7 +3155,6 @@ function initializePjsipExten(err, results) {
       parallelOp[extenId].push(getCfbVmExten(extenId));
       parallelOp[extenId].push(getCfuVmExten(extenId));
       parallelOp[extenId].push(getPjsipDetailExten(extenId));
-      parallelOp[extenId].push(getListChannels());
     }
     objToUse = undefined;
     let arrSeries = []; // series operation one for each extension
@@ -2952,11 +3172,41 @@ function initializePjsipExten(err, results) {
         });
       })
     }
+    // one channel list updates the conversations of all the extensions:
+    // request it once at the end instead of once for each extension
+    if (arrSeries.length > 0 && !resync) {
+      arrSeries.push(getListChannels());
+    }
+    // new asterisk connection: the details of each extension take seconds with many extensions,
+    // so the status of the list and the conversations are read and notified first (the events
+    // received meanwhile keep the conversations updated, as after the initialization)
+    if (resync && arrSeries.length > 0) {
+      arrSeries.unshift(callback => {
+        astProxy.doCmd({
+          command: 'listChannels'
+        }, function (err, resp) {
+          try {
+            updateConversationsForAllExten(err, resp);
+            if (resyncId === resyncSeq && resyncSnapshot) {
+              emitChangedExtensions(resyncSnapshot, 'status and conversations read on the new asterisk connection');
+            }
+          } catch (error) {
+            logger.error(IDLOG, error.stack);
+          }
+          callback(null);
+        });
+      });
+    }
     logger.info(IDLOG, `start series/parallel op for pjsip exten init`);
     async.series(arrSeries, function (err) {
       try {
         if (err) {
           logger.error(IDLOG, err);
+        }
+        if (resyncId !== undefined && resyncId === resyncSeq && resyncSnapshot && !isReloading()) {
+          let before = resyncSnapshot;
+          resyncSnapshot = undefined;
+          emitChangedExtensions(before, 'details read on the new asterisk connection');
         }
         initializationStatus.pjsipExtens = true;
         checkInitializationStatus();
@@ -2969,6 +3219,116 @@ function initializePjsipExten(err, results) {
   } catch (error) {
     logger.error(IDLOG, error.stack);
   }
+}
+
+/**
+ * Returns a string with the state of an extension shown by the clients:
+ * status, dnd, call forwards and conversations. Two extensions with the
+ * same string are shown in the same way.
+ *
+ * @method getExtenSignature
+ * @param {object} ext The _Extension_ object
+ * @return {string} The state of the extension.
+ * @private
+ */
+function getExtenSignature(ext) {
+  var convs = ext.getAllConversations();
+  var c = [];
+  var id;
+  for (id in convs) {
+    c.push([id, convs[id].isConnected(), convs[id].isRecording(), convs[id].isInConference(),
+      convs[id].getCounterpartNum()]);
+  }
+  c.sort(function (a, b) { return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
+  return JSON.stringify([ext.getStatus(), ext.getDnd(), ext.getCf(), ext.getCfb(), ext.getCfu(),
+    ext.getCfVm(), ext.getCfbVm(), ext.getCfuVm(), c]);
+}
+
+/**
+ * True when the listener of _addResyncListener_ has been added.
+ *
+ * @property resyncListenerAdded
+ * @type boolean
+ * @private
+ * @default false
+ */
+var resyncListenerAdded = false;
+
+/**
+ * Adds, once, a listener of the _EVT\_EXTEN\_CHANGED_ event that updates the
+ * _resyncSnapshot_ with the state sent to the clients, so that during a resync
+ * the snapshot is always the state known by the clients.
+ *
+ * @method addResyncListener
+ * @private
+ */
+function addResyncListener() {
+  if (resyncListenerAdded || typeof astProxy.on !== 'function') {
+    return;
+  }
+  resyncListenerAdded = true;
+  astProxy.on(EVT_EXTEN_CHANGED, function (ext) {
+    try {
+      if (resyncSnapshot && ext && typeof ext.getExten === 'function') {
+        resyncSnapshot[ext.getExten()] = getExtenSignature(ext);
+      }
+    } catch (error) {
+      logger.error(IDLOG, error.stack);
+    }
+  });
+}
+
+/**
+ * Returns the state of all the given extensions.
+ *
+ * @method snapshotExtensions
+ * @param {object} objs The _Extension_ objects, the keys are the identifiers
+ * @return {object} The keys are the extension identifiers and the values are
+ *   returned by _getExtenSignature_.
+ * @private
+ */
+function snapshotExtensions(objs) {
+  var snap = {};
+  var k;
+  for (k in objs) {
+    if (objs[k]) {
+      snap[k] = getExtenSignature(objs[k]);
+    }
+  }
+  return snap;
+}
+
+/**
+ * Emits _EVT\_EXTEN\_CHANGED_ for each extension whose state differs from
+ * the given snapshot, i.e. from the state known by the clients before the
+ * extensions have been initialized again (asterisk reconnection or reload).
+ *
+ * @method emitChangedExtensions
+ * @param {object} before The snapshot returned by _snapshotExtensions_
+ * @param {string} why The cause, for the log
+ * @return {number} The number of extensions notified.
+ * @private
+ */
+function emitChangedExtensions(before, why) {
+  var n = 0;
+  var total = 0;
+  try {
+    var k;
+    for (k in extensions) {
+      if (!extensions[k]) {
+        continue;
+      }
+      total++;
+      if (before[k] !== getExtenSignature(extensions[k])) {
+        n++;
+        astProxy.emit(EVT_EXTEN_CHANGED, extensions[k]);
+      }
+    }
+    logger.warn(IDLOG, why + ': ' + n + ' of ' + total + ' extensions changed, notified to the clients');
+  } catch (error) {
+    logger.error(IDLOG, error.stack);
+  }
+  return n;
 }
 
 /**
@@ -3221,23 +3581,341 @@ function getListChannelsForTrunks() {
 }
 
 /**
- * Get all the channels to update conversations of a single trunk.
+ * Schedules the update of the conversations of an extension.
  *
- * @method getListChannelsForSingleTrunk
+ * @method scheduleExtenConversationsUpdate
+ * @param {string} exten The extension identifier
+ * @param {boolean} [spyConnected] True if the conversation of the spier is connected
+ * @private
+ */
+function scheduleExtenConversationsUpdate(exten, spyConnected) {
+  try {
+    if (!extensions[exten]) {
+      return;
+    }
+    channelsRefresh.extens[exten] = channelsRefresh.extens[exten] === true || spyConnected === true;
+    scheduleChannelsRefresh();
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Schedules the update of the conversations of all the extensions.
+ *
+ * @method scheduleAllExtensConversationsUpdate
+ * @private
+ */
+function scheduleAllExtensConversationsUpdate() {
+  try {
+    channelsRefresh.allExtens = true;
+    scheduleChannelsRefresh();
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Schedules the update of the conversations of a single trunk.
+ *
+ * @method scheduleTrunkConversationsUpdate
  * @param {string} num The trunk identifier
  * @private
  */
-function getListChannelsForSingleTrunk(num) {
+function scheduleTrunkConversationsUpdate(num) {
   try {
     if (trunksEventsEnabled) {
-      astProxy.doCmd({
-        command: 'listChannels'
-      }, function (err, resp) {
-        updateTrunkConversations(err, resp, num);
-      });
+      channelsRefresh.trunks[num] = true;
+      scheduleChannelsRefresh();
     }
   } catch (err) {
     logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Schedules the update of the conversations of all the trunks.
+ *
+ * @method scheduleAllTrunksConversationsUpdate
+ * @private
+ */
+function scheduleAllTrunksConversationsUpdate() {
+  try {
+    if (trunksEventsEnabled) {
+      channelsRefresh.allTrunks = true;
+      scheduleChannelsRefresh();
+    }
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Returns the delay of the next refresh request. It waits a short time to
+ * collect the other events of the same calls, but never more than
+ * CHANNELS_REFRESH_MAX_DELAY since the oldest pending update. While a request
+ * is waiting for its response, the next one waits for that response, or for
+ * CHANNELS_REFRESH_STALE if the response is lost.
+ *
+ * @method getRefreshDelay
+ * @param {object} state The refresh state, with the _since_ and _inFlight_ times
+ * @param {number} now The current time
+ * @return {number} The delay in milliseconds.
+ * @private
+ */
+function getRefreshDelay(state, now) {
+  var delay = Math.min(CHANNELS_REFRESH_DELAY, state.since + CHANNELS_REFRESH_MAX_DELAY - now);
+  if (state.inFlight) {
+    // the response of the pending request starts the next one
+    delay = Math.max(delay, state.inFlight + CHANNELS_REFRESH_STALE - now);
+  }
+  return Math.max(delay, 0);
+}
+
+/**
+ * Starts the timer of the next channel list request. Only one request at a
+ * time is sent.
+ *
+ * @method scheduleChannelsRefresh
+ * @private
+ */
+function scheduleChannelsRefresh() {
+  var now = Date.now();
+  if (!channelsRefresh.since) {
+    channelsRefresh.since = now;
+  }
+  if (channelsRefresh.timer) {
+    clearTimeout(channelsRefresh.timer);
+  }
+  channelsRefresh.timer = setTimeout(runChannelsRefresh, getRefreshDelay(channelsRefresh, now));
+}
+
+/**
+ * Adds the updates of a batch to the pending ones.
+ *
+ * @method mergeChannelsRefreshBatch
+ * @param {object} batch The updates to be added
+ * @private
+ */
+function mergeChannelsRefreshBatch(batch) {
+  var state = channelsRefresh;
+  var k;
+  for (k in batch.extens) {
+    state.extens[k] = state.extens[k] === true || batch.extens[k] === true;
+  }
+  for (k in batch.trunks) {
+    state.trunks[k] = true;
+  }
+  state.allExtens = state.allExtens || batch.allExtens;
+  state.allTrunks = state.allTrunks || batch.allTrunks;
+}
+
+/**
+ * Requests the channel list and updates all the pending conversations.
+ *
+ * @method runChannelsRefresh
+ * @private
+ */
+function runChannelsRefresh() {
+  try {
+    var state = channelsRefresh;
+    state.timer = undefined;
+    var now = Date.now();
+    if (state.inFlight) {
+      if (now - state.inFlight < CHANNELS_REFRESH_STALE) {
+        scheduleChannelsRefresh();
+        return;
+      }
+      // the updates of the lost request are sent again with the new one
+      logger.warn(IDLOG, 'no channel list received after ' + (now - state.inFlight) + ' msec: request it again');
+      if (state.inFlightBatch) {
+        mergeChannelsRefreshBatch(state.inFlightBatch);
+      }
+    }
+    var batch = {
+      extens: state.extens,
+      allExtens: state.allExtens,
+      trunks: state.trunks,
+      allTrunks: state.allTrunks
+    };
+    state.extens = {};
+    state.allExtens = false;
+    state.trunks = {};
+    state.allTrunks = false;
+    state.since = 0;
+    state.inFlight = now;
+    state.inFlightBatch = batch;
+    var seq = ++state.seq;
+    logger.info(IDLOG, 'requests the channel list to update the conversations');
+    astProxy.doCmd({
+      command: 'listChannels'
+    }, function (err, resp) {
+      if (seq !== state.seq) {
+        // a late response of a request sent again: its updates are done by the newer one,
+        // which can already have applied a more recent channel list
+        logger.warn(IDLOG, 'discarded a late channel list response');
+        return;
+      }
+      state.inFlight = 0;
+      state.inFlightBatch = undefined;
+      try {
+        applyChannelsRefresh(err, resp, batch);
+      } catch (err1) {
+        logger.error(IDLOG, err1.stack);
+      }
+      if (state.since) {
+        scheduleChannelsRefresh();
+      }
+    });
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Schedules the update of the waiting callers of all the queues.
+ *
+ * @method scheduleQueuesWaitingCallersUpdate
+ * @private
+ */
+function scheduleQueuesWaitingCallersUpdate() {
+  try {
+    var state = queuesWaitingRefresh;
+    var now = Date.now();
+    state.pending = true;
+    if (!state.since) {
+      state.since = now;
+    }
+    if (state.timer) {
+      clearTimeout(state.timer);
+    }
+    state.timer = setTimeout(runQueuesWaitingCallersUpdate, getRefreshDelay(state, now));
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Requests the details of all the queues to update their waiting callers.
+ * The requests of all the queues are sent together, and the next update
+ * waits for all their responses.
+ *
+ * @method runQueuesWaitingCallersUpdate
+ * @private
+ */
+function runQueuesWaitingCallersUpdate() {
+  try {
+    var state = queuesWaitingRefresh;
+    state.timer = undefined;
+    var now = Date.now();
+    if (state.inFlight) {
+      if (now - state.inFlight < CHANNELS_REFRESH_STALE) {
+        scheduleQueuesWaitingCallersUpdate();
+        return;
+      }
+      logger.warn(IDLOG, 'no details of ' + state.waiting + ' queues received after ' + (now - state.inFlight) + ' msec: request them again');
+    }
+    state.pending = false;
+    state.since = 0;
+    state.inFlight = 0;
+    state.waiting = 0;
+    var seq = ++state.seq;
+    var ids = Object.keys(queues);
+    if (ids.length === 0) {
+      return;
+    }
+    state.inFlight = now;
+    state.waiting = ids.length;
+    logger.info(IDLOG, 'requests the details of ' + ids.length + ' queues to update the waiting callers');
+    ids.forEach(function (q) {
+      astProxy.doCmd({
+        command: 'queueDetails',
+        queue: q
+      }, function (err, resp) {
+        if (seq !== state.seq) {
+          // a late response of requests sent again: the newer ones update all the queues
+          return;
+        }
+        updateQueueWaitingCallers(err, resp);
+        state.waiting--;
+        if (state.waiting <= 0) {
+          state.inFlight = 0;
+          state.waiting = 0;
+          if (state.pending) {
+            scheduleQueuesWaitingCallersUpdate();
+          }
+        }
+      });
+    });
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Forgets the channel list and queue details requests waiting for a response.
+ * It is called on a new asterisk connection, since the responses of the
+ * requests sent on the previous connection can no longer be received: the
+ * updates of those requests are sent again, without waiting for
+ * CHANNELS_REFRESH_STALE.
+ *
+ * @method resetRefreshRequests
+ * @static
+ */
+function resetRefreshRequests() {
+  try {
+    var state = channelsRefresh;
+    if (state.inFlight) {
+      state.seq++;
+      state.inFlight = 0;
+      if (state.inFlightBatch) {
+        mergeChannelsRefreshBatch(state.inFlightBatch);
+        state.inFlightBatch = undefined;
+        scheduleChannelsRefresh();
+      }
+    }
+    var qstate = queuesWaitingRefresh;
+    if (qstate.inFlight) {
+      qstate.seq++;
+      qstate.inFlight = 0;
+      qstate.waiting = 0;
+      scheduleQueuesWaitingCallersUpdate();
+    }
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Updates the conversations collected by the channels refresh. The
+ * extensions are updated before the trunks, because the trunks change
+ * the links between the channels of the list.
+ *
+ * @method applyChannelsRefresh
+ * @param {object} err The error received by the _listChannels_ command plugin
+ * @param {object} resp The channel list received by the _listChannels_ command plugin
+ * @param {object} batch The conversations to be updated
+ * @private
+ */
+function applyChannelsRefresh(err, resp, batch) {
+  var emitted = {};
+  if (batch.allExtens) {
+    emitted = updateConversationsForAllExten(err, resp) || {};
+  }
+  var exten;
+  for (exten in batch.extens) {
+    // already updated and emitted with all the extensions
+    if (emitted[exten] && batch.extens[exten] !== true) {
+      continue;
+    }
+    updateExtenConversations(err, resp, exten, batch.extens[exten]);
+  }
+  if (batch.allTrunks) {
+    updateConversationsForAllTrunk(err, resp);
+  }
+  var trunk;
+  for (trunk in batch.trunks) {
+    updateTrunkConversations(err, resp, trunk);
   }
 }
 
@@ -3879,20 +4557,27 @@ function updateExtSipDetails(err, resp) {
  * @method updateConversationsForAllExten
  * @param {object} err The error object
  * @param {object} resp The channel list as received by the _listChannels_ command plugin.
+ * @return {object} The extensions for which the event has been emitted.
  * @private
  */
 function updateConversationsForAllExten(err, resp) {
+  var changed = {};
   try {
     if (err) {
       logger.error(IDLOG, 'updating conversation for all extensions: ' + err.toString());
-      return;
+      return changed;
     }
     if (!resp) {
       throw new Error('wrong parameter: ' + JSON.stringify(resp));
     }
-    // removes all conversations of all extensions
+    // removes all conversations of all extensions, keeping the extensions that had
+    // some: if they have none in the new list, the clients must be notified too
     var ext;
+    var had = [];
     for (ext in extensions) {
+      if (extensions[ext].conversationCount() > 0) {
+        had.push(ext);
+      }
       extensions[ext].removeAllConversations();
     }
     // cycle in all received channels
@@ -3906,16 +4591,30 @@ function updateConversationsForAllExten(err, resp) {
         (extensions[ext] || tempExtensions[ext])) { // the extension exists
 
         addConversationToExten(ext, resp, chid);
-        // emit the event
-        if (!reloading) {
+        changed[ext] = true;
+      }
+    }
+    // the extensions whose conversations have all ended
+    for (var i = 0; i < had.length; i++) {
+      if (extensions[had[i]] && extensions[had[i]].conversationCount() === 0) {
+        changed[had[i]] = true;
+      }
+    }
+    // emit the event once for each extension, with all its conversations
+    if (!reloading) {
+      for (ext in changed) {
+        if (extensions[ext]) {
           logger.info(IDLOG, 'emit event ' + EVT_EXTEN_CHANGED + ' for extension ' + ext);
           astProxy.emit(EVT_EXTEN_CHANGED, extensions[ext]);
         }
       }
+    } else {
+      changed = {};
     }
   } catch (error) {
     logger.error(IDLOG, error.stack);
   }
+  return changed;
 }
 
 /**
@@ -4140,38 +4839,42 @@ function addConversationToExten(exten, resp, chid, spyConnected) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
     var ch, ch2, chDest, chSource, chBridged;
-    // add "bridgedChannel" information to the response
-    for (ch in resp) {
-      if (resp[ch].bridgedChannel !== '' && resp[ch].bridgedChannel !== undefined) {
-        continue;
-      }
-      resp[ch].bridgedChannel = '';
-      for (ch2 in resp) {
-        if (resp[ch2].bridgedChannel !== '' && resp[ch2].bridgedChannel !== undefined) {
+    // add "bridgedChannel" information to the response. The result does not change
+    // when it is repeated on the same response, so it is done once for each response
+    if (!extenBridgedResps.has(resp)) {
+      for (ch in resp) {
+        if (resp[ch].bridgedChannel !== '' && resp[ch].bridgedChannel !== undefined) {
           continue;
         }
-        if (
-          (
-            resp[ch].bridgeid !== null &&
-            resp[ch2].bridgeid === resp[ch].bridgeid &&
-            resp[ch2].channel !== resp[ch].channel
-          ) ||
-          (
-            (resp[ch].bridgeid === null && resp[ch2].bridgeid === null) &&
-            resp[ch].linkedid === resp[ch2].linkedid &&
-            (resp[ch].status === 'ring' || resp[ch].status === 'ringing' || resp[ch].status === 'up') &&
-            (resp[ch2].status === 'ring' || resp[ch2].status === 'ringing' || resp[ch2].status === 'up') &&
-            resp[ch2].channel !== resp[ch].channel
-          )
-        ) {
+        resp[ch].bridgedChannel = '';
+        for (ch2 in resp) {
+          if (resp[ch2].bridgedChannel !== '' && resp[ch2].bridgedChannel !== undefined) {
+            continue;
+          }
+          if (
+            (
+              resp[ch].bridgeid !== null &&
+              resp[ch2].bridgeid === resp[ch].bridgeid &&
+              resp[ch2].channel !== resp[ch].channel
+            ) ||
+            (
+              (resp[ch].bridgeid === null && resp[ch2].bridgeid === null) &&
+              resp[ch].linkedid === resp[ch2].linkedid &&
+              (resp[ch].status === 'ring' || resp[ch].status === 'ringing' || resp[ch].status === 'up') &&
+              (resp[ch2].status === 'ring' || resp[ch2].status === 'ringing' || resp[ch2].status === 'up') &&
+              resp[ch2].channel !== resp[ch].channel
+            )
+          ) {
 
-          resp[ch].bridgedChannel = resp[ch2].channel;
-          resp[ch2].bridgedChannel = resp[ch].channel;
-          resp[ch].uniqueid_linked = resp[ch2].uniqueid;
-          resp[ch2].uniqueid_linked = resp[ch].uniqueid;
-          continue;
+            resp[ch].bridgedChannel = resp[ch2].channel;
+            resp[ch2].bridgedChannel = resp[ch].channel;
+            resp[ch].uniqueid_linked = resp[ch2].uniqueid;
+            resp[ch2].uniqueid_linked = resp[ch].uniqueid;
+            continue;
+          }
         }
       }
+      extenBridgedResps.add(resp);
     }
     if ((extensions[exten] || tempExtensions[exten]) && resp[chid].bridgedChannel !== undefined) {
       // creates the source and destination channels
@@ -4308,30 +5011,34 @@ function addConversationToTrunk(trunk, resp, chid) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
 
-    // add "bridgedChannel" information to the response
+    // add "bridgedChannel" information to the response. The result does not change
+    // when it is repeated on the same response, so it is done once for each response
     var ch, ch2;
-    for (ch in resp) {
-      for (ch2 in resp) {
-        if (resp[ch2].bridgeid === resp[ch].bridgeid &&
-          resp[ch2].channel !== resp[ch].channel) {
+    if (!trunkBridgedResps.has(resp)) {
+      for (ch in resp) {
+        for (ch2 in resp) {
+          if (resp[ch2].bridgeid === resp[ch].bridgeid &&
+            resp[ch2].channel !== resp[ch].channel) {
 
-          resp[ch].bridgedChannel = resp[ch2].channel;
-          resp[ch2].bridgedChannel = resp[ch].channel;
-          resp[ch].uniqueid_linked = resp[ch2].uniqueid;
-          resp[ch2].uniqueid_linked = resp[ch].uniqueid;
-        }
-        if (resp[ch2].linkedid === resp[ch].uniqueid &&
-          resp[ch2].channel !== resp[ch].channel &&
-          isTrunk(resp[ch].channelExten)) {
+            resp[ch].bridgedChannel = resp[ch2].channel;
+            resp[ch2].bridgedChannel = resp[ch].channel;
+            resp[ch].uniqueid_linked = resp[ch2].uniqueid;
+            resp[ch2].uniqueid_linked = resp[ch].uniqueid;
+          }
+          if (resp[ch2].linkedid === resp[ch].uniqueid &&
+            resp[ch2].channel !== resp[ch].channel &&
+            isTrunk(resp[ch].channelExten)) {
 
-          resp[ch].bridgedNum = resp[ch2].callerNum;
-          resp[ch].bridgedName = resp[ch2].callerName;
-        }
-        if (isTrunk(resp[ch].channelExten)) {
-          resp[ch].bridgedNum = resp[ch].bridgedNum === '<unknown>' ? '...' : resp[ch].bridgedNum;
-          resp[ch].bridgedName = resp[ch].bridgedName === '<unknown>' ? '...' : resp[ch].bridgedName;
+            resp[ch].bridgedNum = resp[ch2].callerNum;
+            resp[ch].bridgedName = resp[ch2].callerName;
+          }
+          if (isTrunk(resp[ch].channelExten)) {
+            resp[ch].bridgedNum = resp[ch].bridgedNum === '<unknown>' ? '...' : resp[ch].bridgedNum;
+            resp[ch].bridgedName = resp[ch].bridgedName === '<unknown>' ? '...' : resp[ch].bridgedName;
+          }
         }
       }
+      trunkBridgedResps.add(resp);
     }
 
     if (isTrunk(trunk)) {
@@ -4715,8 +5422,7 @@ function evtDeviceStatusChanged(exten) {
           exten: exten
         }, updateExtPjsipDetails);
       } else if (extensions[exten].getChanType() === 'iax') {
-        extensions[exten].setStatus(status);
-        logger.info(IDLOG, 'set status ' + status + ' for extension ' + exten);
+        // the device state event has no extension status: the details update it
         astProxy.doCmd({
           command: 'iaxDetails',
           exten: exten
@@ -4873,22 +5579,14 @@ function evtQueueMemberAdded(data) {
  */
 function evtRename() {
   try {
-    // request details for the current queue to update the waiting callers. This is done
-    // because during a transfer ("Rename" event) the names changing
-    var q;
-    for (q in queues) {
-      astProxy.doCmd({
-        command: 'queueDetails',
-        queue: q
-      }, updateQueueWaitingCallers);
-    }
+    // update the waiting callers of all the queues, because during a transfer ("Rename" event)
+    // the names change. A transfer sends many renames: they share one request for each queue
+    scheduleQueuesWaitingCallersUpdate();
 
-    // request all channels to update the conversations of all extensions
-    logger.info(IDLOG, 'requests the channel list to update the conversations of all extensions');
-    astProxy.doCmd({
-      command: 'listChannels'
-    }, updateConversationsForAllExten);
-    getListChannelsForTrunks();
+    // update the conversations of all extensions and trunks
+    logger.info(IDLOG, 'schedule the update of the conversations of all extensions');
+    scheduleAllExtensConversationsUpdate();
+    scheduleAllTrunksConversationsUpdate();
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -6103,15 +6801,10 @@ function evtAddConfBridgeUserConf(data) {
       });
     },250)
 
-    // request all channels
+    // update the conversations of the extension
     if (extensions[data.extenId]) {
-      logger.info(IDLOG, 'requests the channel list to update the extension ' + data.extenId);
-      astProxy.doCmd({
-        command: 'listChannels'
-      }, function (err, resp) {
-        // update the conversations of the extension
-        updateExtenConversations(err, resp, data.extenId);
-      });
+      logger.info(IDLOG, 'schedule the update of the conversations of the extension ' + data.extenId);
+      scheduleExtenConversationsUpdate(data.extenId);
     }
 
   } catch (err) {
@@ -6168,7 +6861,7 @@ function evtNewQueueWaitingCaller(data) {
     if (queues[q]) {
       queues[q].addWaitingCaller(wCaller);
       logger.info(IDLOG, 'added new queue waiting caller ' + wCaller.getNumber() + ' to queue ' + q);
-      getListChannelsForTrunks();
+      scheduleAllTrunksConversationsUpdate();
       logger.info(IDLOG, 'emit event ' + EVT_QUEUE_CHANGED + ' for queue ' + q);
       astProxy.emit(EVT_QUEUE_CHANGED, queues[q]);
     }
@@ -6190,16 +6883,11 @@ function evtSpyStartConversation(data) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
 
-    astProxy.doCmd({
-      command: 'listChannels'
-    }, function (err, resp) {
-      // set the spy conversation as connected
-      const spyConnected = true;
-      // update the conversations of the spier
-      if (extensions[data.spierId]) {
-        updateExtenConversations(err, resp, data.spierId, spyConnected);
-      }
-    });
+    // update the conversations of the spier, setting the spy conversation as connected.
+    // It shares the channel list with the other pending updates, so that an update
+    // requested before this event can not overwrite the connected spy conversation
+    const spyConnected = true;
+    scheduleExtenConversationsUpdate(data.spierId, spyConnected);
 
   } catch (err) {
     logger.error(IDLOG, err.stack);
@@ -6260,29 +6948,10 @@ function evtConversationDialing(data) {
       });
     }
 
-    // when dialing each channel received from listChannels command
-    // plugin hasn't the information about the bridgedChannel. So add
-    // it in the following manner
-    astProxy.doCmd({
-      command: 'listChannels'
-    }, function (err, resp) {
-      try {
-        // update the conversations of the extensions
-        if (extensions[data.chSourceExten]) {
-          updateExtenConversations(err, resp, data.chSourceExten);
-        }
-        if (extensions[data.chDestExten]) {
-          updateExtenConversations(err, resp, data.chDestExten);
-        }
-        if (trunksEventsEnabled) {
-          // update conversations of all trunks
-          logger.info(IDLOG, 'update conversations of all trunks');
-          updateConversationsForAllTrunk(err, resp);
-        }
-      } catch (err1) {
-        logger.error(IDLOG, err1.stack);
-      }
-    });
+    // update the conversations of the extensions and of all trunks
+    scheduleExtenConversationsUpdate(data.chSourceExten);
+    scheduleExtenConversationsUpdate(data.chDestExten);
+    scheduleAllTrunksConversationsUpdate();
 
   } catch (error) {
     logger.error(IDLOG, error.stack);
@@ -6338,7 +7007,7 @@ function evtConversationConnected(num1, num2, uniqueid, linkedid) {
       linkedid: linkedid,
       throughTrunk: (extensions[num1] && extensions[num2]) ? false : true
     });
-    getListChannelsForTrunks();
+    scheduleAllTrunksConversationsUpdate();
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -6415,15 +7084,11 @@ function updateConversationsOfNum(num) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
     if (extensions[num]) {
-      logger.info(IDLOG, 'requests the channel list to update the extension ' + num);
-      astProxy.doCmd({
-        command: 'listChannels'
-      }, function (err, resp) {
-        updateExtenConversations(err, resp, num);
-      });
+      logger.info(IDLOG, 'schedule the update of the conversations of the extension ' + num);
+      scheduleExtenConversationsUpdate(num);
     }
     if (trunks[num]) {
-      getListChannelsForSingleTrunk(num);
+      scheduleTrunkConversationsUpdate(num);
     }
   } catch (err) {
     logger.error(IDLOG, err.stack);
@@ -7361,14 +8026,8 @@ function evtHangupConversation(data) {
     // check the extension existence
     if (extensions[data.channelExten]) {
 
-      // request all channel list and update channels of extension
-      astProxy.doCmd({
-        command: 'listChannels'
-      }, function (err, resp) {
-
-        // update the conversations of the extension
-        updateExtenConversations(err, resp, data.channelExten);
-      });
+      // update the conversations of the extension
+      scheduleExtenConversationsUpdate(data.channelExten);
 
       // emit the event
       logger.info(IDLOG, 'emit event "' + EVT_EXTEN_HANGUP + '" for extension ' + data.channelExten);
@@ -7378,7 +8037,7 @@ function evtHangupConversation(data) {
 
     // check the trunk existence
     if (isTrunk(data.channelExten)) {
-      getListChannelsForSingleTrunk(data.channelExten);
+      scheduleTrunkConversationsUpdate(data.channelExten);
     }
   } catch (err) {
     logger.error(IDLOG, err.stack);
@@ -10204,6 +10863,11 @@ function setAllExtensionsUsername(assoc) {
       }
     }
     if (isReloading()) {
+      // the state known by the clients, taken when the reload started, since the extension
+      // details received during the reload also change the old extensions without events:
+      // the differences with the reloaded extensions are notified
+      let before = resyncSnapshot || snapshotExtensions(extensions);
+      resyncSnapshot = undefined;
       // switch tempExtensions into extensions: this phase is executed only during reload
       for (let k in extensions) {
         delete extensions[k];
@@ -10214,6 +10878,10 @@ function setAllExtensionsUsername(assoc) {
       tempExtensions = undefined;
       tempExtensions = {};
       setReloading(false);
+      emitChangedExtensions(before, 'extensions reloaded');
+      // the conversations of the reloaded extensions come from a channel list requested
+      // before the end of the reload, while the calls changed only the old extensions
+      scheduleAllExtensConversationsUpdate();
     }
     logger.info(IDLOG, 'end setting username to extensions');
   } catch (e) {
@@ -10303,6 +10971,7 @@ exports.setPrefix = setPrefix;
 exports.getPrefix = getPrefix;
 exports.addPrefix = addPrefix;
 exports.evtRename = evtRename;
+exports.resetRefreshRequests = resetRefreshRequests;
 exports.evtNewCdr = evtNewCdr;
 exports.isExtenCf = isExtenCf;
 exports.getAlarms = getAlarms;

@@ -1188,13 +1188,21 @@ function evtUserPresenceChanged(evt) {
     if (typeof evt !== 'object' ) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
-    logger.log.info(IDLOG, 'received event "' + compUser.EVT_USER_MAIN_PRESENCE_CHANGED + '" ' + JSON.stringify(evt));
-    logger.log.info(IDLOG, 'emit event "' + EVT_USER_MAIN_PRESENCE_UPDATE + '" ' + JSON.stringify(evt) + ' to websockets');
+    // the payload is not stringified: this event is sent for each extension update
+    logger.log.info(IDLOG, 'emit event "' + EVT_USER_MAIN_PRESENCE_UPDATE + '" for user "' +
+      (evt.mainPresence ? evt.mainPresence.username : '') + '" with status "' +
+      (evt.mainPresence ? evt.mainPresence.status : '') + '" to websockets');
 
-    // emits the event to all users
+    // emits the event to all users: the data is encoded once for all the websockets
     var sockid;
+    var ids = [];
     for (sockid in wsid) {
-      wsServer.sockets.sockets.get(sockid).emit(EVT_USER_MAIN_PRESENCE_UPDATE, evt);
+      if (wsServer.sockets.sockets.has(sockid)) {
+        ids.push(sockid);
+      }
+    }
+    if (ids.length > 0) {
+      wsServer.to(ids).emit(EVT_USER_MAIN_PRESENCE_UPDATE, evt);
     }
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
@@ -1361,20 +1369,25 @@ function sendEventToAllClients(evname, data, fn, fnData) {
 
     // cycle in each websocket to send the event
     var sockid, username, copyData;
+    var sameData = []; // websockets that receive the data without changes
     for (sockid in wsid) {
       username = wsid[sockid].username;
-      copyData = JSON.parse(JSON.stringify(data));
 
       // check the authorization
-      if (fn(username) === true) {
-        // manipulate data based on username
+      if (fn(username) === true && wsServer.sockets.sockets.has(sockid)) {
+        // manipulate data based on username: each websocket needs its own copy
         if (fnData) {
+          copyData = JSON.parse(JSON.stringify(data));
           copyData.data = fnData(username, copyData.data);
-        }
-        if (wsServer.sockets.sockets.has(sockid)) {
           wsServer.sockets.sockets.get(sockid).emit(evname, copyData);
+        } else {
+          sameData.push(sockid);
         }
       }
+    }
+    // the data is encoded once for all the websockets
+    if (sameData.length > 0) {
+      wsServer.to(sameData).emit(evname, JSON.parse(JSON.stringify(data)));
     }
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
@@ -1420,12 +1433,20 @@ function extenChanged(exten) {
 
     // cycle in each websocket to send the event about an extension update. If the websocket user
     // is associated with the extension or the user has the privacy permission disabled, then it
-    // sends the update with clear number, otherwise the number is obfuscated to respect the privacy authorization
-    var sockid, username, extJson;
+    // sends the update with clear number, otherwise the number is obfuscated to respect the privacy authorization.
+    // There are only three versions of the data: each one is created and encoded once for all its websockets
+    var sockid, username;
+    var privacyAll = []; // websockets that receive all the numbers obfuscated
+    var privacyNoQueues = []; // websockets that receive clear numbers only for the queue calls
+    var clear = []; // websockets that receive clear numbers
+    var userVersion = new Map(); // the version of each user, the same for all its websockets
 
     // retrieve extension value from exten
     const extension = exten.getExten()
     for (sockid in wsid) {
+      if (!wsServer.sockets.sockets.has(sockid)) {
+        continue;
+      }
       username = wsid[sockid].username;
 
       // get username when the user is logged in with extension
@@ -1441,26 +1462,33 @@ function extenChanged(exten) {
       // that concern the user to send to
       //
       // Other cases: all the calls are obfuscated except those concerning the user to send to
-      if (compAuthorization.isPrivacyEnabled(username) === true &&
-        compAuthorization.authorizeAdminQueuesUser(username) === false &&
-        compAuthorization.verifyUserEndpointExten(username, extension) === false &&
-        wsServer.sockets.sockets.has(sockid)) {
+      if (!userVersion.has(username)) {
+        if (compAuthorization.isPrivacyEnabled(username) === true &&
+          compAuthorization.authorizeAdminQueuesUser(username) === false &&
+          compAuthorization.verifyUserEndpointExten(username, extension) === false) {
 
-        extJson = exten.toJSON(privacyStrReplace, privacyStrReplace);
+          userVersion.set(username, privacyAll);
 
-      } else if (compAuthorization.isPrivacyEnabled(username) === true &&
-        compAuthorization.authorizeAdminQueuesUser(username) === true &&
-        compAuthorization.verifyUserEndpointExten(username, extension) === false &&
-        wsServer.sockets.sockets.has(sockid)) {
+        } else if (compAuthorization.isPrivacyEnabled(username) === true &&
+          compAuthorization.authorizeAdminQueuesUser(username) === true &&
+          compAuthorization.verifyUserEndpointExten(username, extension) === false) {
 
-        extJson = exten.toJSON(privacyStrReplace);
+          userVersion.set(username, privacyNoQueues);
 
-      } else if (wsServer.sockets.sockets.has(sockid)) {
-        extJson = exten.toJSON();
+        } else {
+          userVersion.set(username, clear);
+        }
       }
-      if (wsServer.sockets.sockets.has(sockid)) {
-        wsServer.sockets.sockets.get(sockid).emit(EVT_EXTEN_UPDATE, extJson);
-      }
+      userVersion.get(username).push(sockid);
+    }
+    if (privacyAll.length > 0) {
+      wsServer.to(privacyAll).emit(EVT_EXTEN_UPDATE, exten.toJSON(privacyStrReplace, privacyStrReplace));
+    }
+    if (privacyNoQueues.length > 0) {
+      wsServer.to(privacyNoQueues).emit(EVT_EXTEN_UPDATE, exten.toJSON(privacyStrReplace));
+    }
+    if (clear.length > 0) {
+      wsServer.to(clear).emit(EVT_EXTEN_UPDATE, exten.toJSON());
     }
     if (extension) {
       // retrieve the mainPresence and emit the associated event
@@ -2074,6 +2102,9 @@ function start() {
 
     // set the listener for the aterisk proxy module
     setAstProxyListeners();
+    // the main presence is updated on each extension change received from now on: the
+    // changes received since the users have been configured are not reflected in it
+    compUser.updateAllUsersMainPresence();
 
     // set the listener for the voicemail module
     setVoicemailListeners();
@@ -2156,6 +2187,15 @@ function wsConnHdlr(socket) {
     logger.log.info(IDLOG, 'emit event "' + EVT_WS_CLIENT_CONNECTED + '"');
     emitter.emit(EVT_WS_CLIENT_CONNECTED, socket);
     logger.log.info(IDLOG, 'new ws connection from ' + getWebsocketEndpoint(socket) + ' (sid: ' + socket.id + ')');
+    // a websocket that has not logged in can only log in (and ping): its
+    // other events are dropped before reaching the listeners below
+    socket.use(function (packet, next) {
+      if (packet[0] === 'login' || packet[0] === 'ping' || isLoggedIn(socket)) {
+        next();
+        return;
+      }
+      noteRefusedEvent('event "' + safeEventName(packet[0]) + '" from a websocket not logged in');
+    });
     // set the listeners for the new http socket connection
     socket.on('ping', (cb) => {
       if (typeof cb === 'function') {
@@ -2176,14 +2216,27 @@ function wsConnHdlr(socket) {
     });
     socket.on('message', function(data) {
       try {
-        if (data.message === 'screenSharingStart' &&
-          socket.nethcti && socket.nethcti.username && compAuthorization.authorizeScreenSharing(socket.nethcti.username) === true) {
-
-          logger.log.info(IDLOG, 'screen sharing starting (roomId "' + data.roomId + '"): authorization successful for user "' + socket.nethcti.username + '"');
-        } else if (data.message === 'screenSharingStart') {
-          logger.log.warn(IDLOG, 'screen sharing start (roomId "' + data.roomId + '") by user "' + socket.nethcti.username + '" has been failed: user does not have the authorization');
+        // relayed between logged in users only, with the sender identity
+        // taken from the websocket and not from the client data
+        if (!isLoggedIn(socket)) {
+          noteRefusedEvent('message from a websocket not logged in');
           return;
         }
+        if (typeof data !== 'object' || data === null) {
+          return;
+        }
+        var sender = socket.nethcti.username;
+        if (data.message === 'screenSharingStart' && compAuthorization.authorizeScreenSharing(sender) === true) {
+
+          logger.log.info(IDLOG, 'screen sharing starting (roomId "' + data.roomId + '"): authorization successful for user "' + sender + '"');
+        } else if (data.message === 'screenSharingStart') {
+          logger.log.warn(IDLOG, 'screen sharing start (roomId "' + data.roomId + '") by user "' + sender + '" has been failed: user does not have the authorization');
+          return;
+        }
+        if (data.callUser !== undefined && data.callUser !== sender) {
+          noteRefusedEvent('message from user "' + sender + '" with the sender of another user: sender replaced');
+        }
+        data.callUser = sender;
         for (let socketId in wsid) {
           if (data.destUser === wsid[socketId].username) {
             if (wsServer.sockets.sockets.get(socketId)) {
@@ -2196,6 +2249,68 @@ function wsConnHdlr(socket) {
       }
     });
     logger.log.info(IDLOG, 'listeners for new http websocket connection have been set');
+  } catch (err) {
+    logger.log.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Tells if the websocket has logged in: it is in the trusted identifiers and
+ * carries the name of its user.
+ *
+ * @method isLoggedIn
+ * @param {object} socket The client websocket
+ * @return {boolean} True if the websocket has logged in.
+ * @private
+ */
+function isLoggedIn(socket) {
+  return wsid[socket.id] !== undefined &&
+    typeof socket.nethcti === 'object' && socket.nethcti !== null &&
+    typeof socket.nethcti.username === 'string' && socket.nethcti.username !== '';
+}
+
+/**
+ * Returns a client supplied event name that is safe to log.
+ *
+ * @method safeEventName
+ * @param {any} name The event name
+ * @return {string} The name, truncated and without unusual characters.
+ * @private
+ */
+function safeEventName(name) {
+  if (typeof name !== 'string') {
+    return '<' + typeof name + '>';
+  }
+  return name.slice(0, 32).replace(/[^\w.-]/g, '?');
+}
+
+/**
+ * The events refused from the websockets since the last log line about them.
+ *
+ * @property refusedEvents
+ * @type {object}
+ * @private
+ */
+var refusedEvents = { count: 0, lastLog: 0 };
+
+/**
+ * Logs a refused websocket event: a warning at most once a minute, with the
+ * number of the events refused in the meantime. The event data is never logged.
+ *
+ * @method noteRefusedEvent
+ * @param {string} description What has been refused
+ * @private
+ */
+function noteRefusedEvent(description) {
+  try {
+    refusedEvents.count += 1;
+    var now = Date.now();
+    if (now - refusedEvents.lastLog < 60000) {
+      return;
+    }
+    logger.log.warn(IDLOG, 'refused ' + refusedEvents.count + ' websocket events, the last one: ' + description);
+    refusedEvents.count = 0;
+    refusedEvents.lastLog = now;
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
   }

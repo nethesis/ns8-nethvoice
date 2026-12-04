@@ -2,6 +2,9 @@
   "name": "user",
   "main": "arch_controller_user.js",
   "private": true,
+  "scripts": {
+    "test": "node test/exten_index_main_presence.js"
+  },
   "plugin": {
     "consumes": [
       "logger",

@@ -24,10 +24,16 @@ All configuration comes from environment variables.
 | `NETHVOICE_MIDDLEWARE_LISTEN_ADDRESS` | Address and port to listen on | `127.0.0.1:8080` |
 | `NETHVOICE_MIDDLEWARE_SECRETS_DIR` | Directory holding the JWT secret and sessions | `/var/lib/whale/secrets` |
 | `NETHVOICE_MIDDLEWARE_SENSITIVE_LIST` | Field names masked in request logs | `password,secret,token,passphrase,private,key` |
-| `NETHVOICE_MIDDLEWARE_TRUSTED_PROXY` | IP or CIDR of the proxy in front, for Gin's [trusted proxies](https://gin-gonic.com/en/docs/deployment/#dont-trust-all-proxies) | `127.0.0.1` |
-| `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE` | Sustained requests/sec per client IP; `0` disables it | `25` |
+| `NETHVOICE_MIDDLEWARE_TRUSTED_PROXY` | Comma-separated IPs or CIDRs of the proxies in front, for Gin's [trusted proxies](https://gin-gonic.com/en/docs/deployment/#dont-trust-all-proxies): the client IP of the rate limits and of the super admin allow list is read from `X-Forwarded-For` only for their requests, in every Gin mode | `127.0.0.1` |
+| `NETHVOICE_MIDDLEWARE_TRUST_PROXY_PEERS` | `true` when the trusted proxy drops the `X-Forwarded-For` of the peers it does not trust, as the NethServer Traefik does: a peer whose header it kept is a proxy (Traefik trusted proxies) and the client is the address before it. Do not enable it behind a proxy that keeps the header of any client | `false` (`true` in NethServer) |
+| `NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS` | Origins allowed by CORS, in every Gin mode: `*` for any origin (Phone Island in third-party pages, NethLink pages loaded from `file://`), a comma-separated list of origins, or `none` | `*` |
+| `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE` | Sustained requests/sec per client IP on the public routes (login, password change, super admin, FreePBX API, static files) and for the requests that fail the authentication; `0` disables it | `25` |
 | `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `100` |
-| `GIN_MODE` | `release` hides Gin's per-request access log, `debug` prints it | `debug` (Gin's default) |
+| `NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE` | Sustained requests/sec per authenticated user, all clients and tokens of the user together; `0` disables it | `20` |
+| `NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `400` |
+| `NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_AVERAGE` | Sustained websocket upgrades/sec per client IP; `0` disables it | `25` |
+| `NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `300` |
+| `GIN_MODE` | `release` hides Gin's per-request access log, `debug` prints it; the service log on stderr, warnings, errors and rate limit lines included, is written in both modes | `debug` (Gin's default; `release` in NethServer) |
 | `NETHVOICE_USER_PORTAL_URL` | Base URL of the account provider users-admin API, for password expiration and change; empty disables them | empty |
 
 ### Legacy backend

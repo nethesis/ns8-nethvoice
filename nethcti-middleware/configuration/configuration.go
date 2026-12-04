@@ -64,7 +64,17 @@ type Configuration struct {
 	// Profiles and Users configuration paths
 	ProfilesConfigPath string `json:"profiles_config_path"`
 	UsersConfigPath    string `json:"users_config_path"`
-	TrustedProxy       string `json:"trusted_proxy"`
+
+	// Proxies (IP or CIDR) whose X-Forwarded-For is used to find the client
+	// address, in every Gin mode
+	TrustedProxies []string `json:"trusted_proxies"`
+	// The trusted proxy drops the X-Forwarded-For of the peers it does not
+	// trust, as the NethServer Traefik does: when it kept one, its peer is a
+	// proxy too and the client is the address before it
+	TrustProxyPeers bool `json:"trust_proxy_peers"`
+	// Origins allowed by CORS, in every Gin mode: ["*"] allows any origin,
+	// an empty list sends no CORS header
+	CorsAllowedOrigins []string `json:"cors_allowed_origins"`
 
 	// Trusted SSO login: when set, a login carrying the pre-authenticated
 	// username in SsoUserHeader is accepted without a password (see middleware).
@@ -82,10 +92,18 @@ type Configuration struct {
 	// JWT lifetime in hours (default 336 = 14 days)
 	JwtTimeoutHours int `json:"jwt_timeout_hours"`
 
-	// Generous global per-IP rate limit applied to every API route as a coarse
-	// safety net; 0 disables it
+	// Per-IP rate limit of the public (pre-authentication) routes and of the
+	// requests that fail the authentication; 0 disables it
 	GlobalRateLimitAverage int `json:"global_rate_limit_average"`
 	GlobalRateLimitBurst   int `json:"global_rate_limit_burst"`
+
+	// Per-user rate limit of the authenticated routes; 0 disables it
+	UserRateLimitAverage int `json:"user_rate_limit_average"`
+	UserRateLimitBurst   int `json:"user_rate_limit_burst"`
+
+	// Per-IP rate limit of the websocket upgrade; 0 disables it
+	WsRateLimitAverage int `json:"ws_rate_limit_average"`
+	WsRateLimitBurst   int `json:"ws_rate_limit_burst"`
 
 	// Base URL of the account provider users-admin API (user portal), used
 	// for password expiration and change; empty disables the feature
@@ -353,11 +371,21 @@ func Init() {
 		Config.UsersConfigPath = "/etc/nethcti/users.json"
 	}
 
-	// Trusted proxy (used by Gin to set trusted proxies)
-	if os.Getenv("NETHVOICE_MIDDLEWARE_TRUSTED_PROXY") != "" {
-		Config.TrustedProxy = os.Getenv("NETHVOICE_MIDDLEWARE_TRUSTED_PROXY")
-	} else {
-		Config.TrustedProxy = "127.0.0.1"
+	// Trusted proxies, comma separated (used by Gin to find the client IP)
+	Config.TrustedProxies = listEnv("NETHVOICE_MIDDLEWARE_TRUSTED_PROXY")
+	if len(Config.TrustedProxies) == 0 {
+		Config.TrustedProxies = []string{"127.0.0.1"}
+	}
+	Config.TrustProxyPeers = os.Getenv("NETHVOICE_MIDDLEWARE_TRUST_PROXY_PEERS") == "true"
+
+	// CORS: any origin unless restricted to a list, or "none"
+	switch origins := listEnv("NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS"); {
+	case len(origins) == 0:
+		Config.CorsAllowedOrigins = []string{"*"}
+	case len(origins) == 1 && origins[0] == "none":
+		Config.CorsAllowedOrigins = []string{}
+	default:
+		Config.CorsAllowedOrigins = origins
 	}
 
 	Config.SsoTrustedSecret = os.Getenv("NETHVOICE_MIDDLEWARE_SSO_TRUSTED_SECRET")
@@ -386,22 +414,42 @@ func Init() {
 		Config.JwtTimeoutHours = 336
 	}
 
-	// Global per-IP rate limit (0 disables it)
-	if v, err := strconv.Atoi(os.Getenv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE")); err == nil {
-		Config.GlobalRateLimitAverage = v
-	} else {
-		Config.GlobalRateLimitAverage = 25
-	}
+	// Per-IP rate limit of the public routes and failed authentications (0 disables it)
+	Config.GlobalRateLimitAverage = intEnv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE", 25)
+	Config.GlobalRateLimitBurst = intEnv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_BURST", 100)
 
-	if v, err := strconv.Atoi(os.Getenv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_BURST")); err == nil {
-		Config.GlobalRateLimitBurst = v
-	} else {
-		Config.GlobalRateLimitBurst = 100
-	}
+	// Per-user rate limit of the authenticated routes (0 disables it)
+	Config.UserRateLimitAverage = intEnv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE", 20)
+	Config.UserRateLimitBurst = intEnv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_BURST", 400)
+
+	// Per-IP rate limit of the websocket upgrade (0 disables it)
+	Config.WsRateLimitAverage = intEnv("NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_AVERAGE", 25)
+	Config.WsRateLimitBurst = intEnv("NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_BURST", 300)
 
 	// User portal (users-admin API) of the account provider
 	Config.UserPortalURL = strings.TrimRight(os.Getenv("NETHVOICE_USER_PORTAL_URL"), "/")
 	if Config.UserPortalURL != "" {
 		logs.Log("[INFO][ENV] user portal password management is enabled")
 	}
+}
+
+// intEnv returns the integer value of the environment variable name, or def
+// when it is unset or not an integer
+func intEnv(name string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(name)); err == nil {
+		return v
+	}
+	return def
+}
+
+// listEnv returns the non-empty comma separated values of the environment
+// variable name, trimmed
+func listEnv(name string) []string {
+	values := []string{}
+	for _, v := range strings.Split(os.Getenv(name), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			values = append(values, v)
+		}
+	}
+	return values
 }

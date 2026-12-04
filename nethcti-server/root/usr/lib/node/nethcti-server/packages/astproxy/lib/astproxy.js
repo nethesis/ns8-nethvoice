@@ -90,6 +90,54 @@ var astConf;
 var sipWebrtcConf;
 
 /**
+ * The number of connections to asterisk since start.
+ *
+ * @property amiConnections
+ * @type number
+ * @private
+ */
+var amiConnections = 0;
+
+/**
+ * The times of the asterisk reconnections of the last hour.
+ *
+ * @property amiReconnections
+ * @type array
+ * @private
+ */
+var amiReconnections = [];
+
+/**
+ * The minimum time between two logs about the commands not sent because
+ * the asterisk socket isn't writable, in milliseconds.
+ *
+ * @property UNWRITABLE_LOG_INTERVAL
+ * @type number
+ * @private
+ * @final
+ * @default 10000
+ */
+var UNWRITABLE_LOG_INTERVAL = 10000;
+
+/**
+ * The time of the last log about the commands not sent.
+ *
+ * @property unwritableLastLog
+ * @type number
+ * @private
+ */
+var unwritableLastLog = 0;
+
+/**
+ * The number of commands not sent since the last log.
+ *
+ * @property unwritableCount
+ * @type number
+ * @private
+ */
+var unwritableCount = 0;
+
+/**
  * Sets the component's visitors.
  *
  * @method accept
@@ -288,7 +336,8 @@ function addAstListeners() {
     am.on('connection-close', amiSocketClose);
     am.on('connection-connect', amiSocketConnected);
     am.on('connection-timeout', amiSocketTimeout);
-    am.on('connection-unwritable', amiSocketUnwritable);
+    // the event name is spelled this way by the asterisk-ami library
+    am.on('connection-unwriteable', amiSocketUnwritable);
     logger.info(IDLOG, 'added event listeners to asterisk manager');
   } catch (err) {
     logger.error(IDLOG, err.stack);
@@ -339,7 +388,19 @@ function amiSocketTimeout() {
  * @private
  */
 function amiSocketConnected() {
-  logger.warn(IDLOG, 'asterisk connected');
+  amiConnections++;
+  if (amiConnections > 1) {
+    // each reconnection reloads all the extensions: count them to make the problem visible
+    var now = Date.now();
+    amiReconnections.push(now);
+    while (amiReconnections.length > 0 && now - amiReconnections[0] > 3600000) {
+      amiReconnections.shift();
+    }
+    logger.warn(IDLOG, 'asterisk connected again: reconnection #' + (amiConnections - 1) +
+      ' since start, ' + amiReconnections.length + ' in the last hour');
+  } else {
+    logger.warn(IDLOG, 'asterisk connected');
+  }
   resetPendingCommands();
 }
 
@@ -362,6 +423,10 @@ function resetPendingCommands() {
     if (discarded > 0) {
       logger.warn(IDLOG, 'discarded ' + discarded + ' pending commands of the previous asterisk connection');
     }
+    // the conversations and queues updates waiting for a discarded response are sent again
+    if (proxyLogic && typeof proxyLogic.resetRefreshRequests === 'function') {
+      proxyLogic.resetRefreshRequests();
+    }
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -382,14 +447,27 @@ function amiSocketClose(had_error) {
 }
 
 /**
- * Handler for the _ami\_socket\_unwritable_ event emitted when the socket
- * isn't writable.
+ * Handler for the _connection-unwriteable_ event emitted when a command
+ * can not be sent because the socket isn't writable, e.g. while asterisk
+ * is disconnected. The command is discarded. The error is logged at most
+ * once each UNWRITABLE_LOG_INTERVAL, with the number of discarded commands.
  *
  * @method amiSocketUnwritable
  * @private
  */
 function amiSocketUnwritable() {
-  logger.error(IDLOG, 'asterisk socket unwritable');
+  try {
+    unwritableCount++;
+    var now = Date.now();
+    if (now - unwritableLastLog >= UNWRITABLE_LOG_INTERVAL) {
+      logger.error(IDLOG, 'asterisk socket unwritable: ' + unwritableCount + ' commands not sent' +
+        (unwritableLastLog ? ' since the last warning' : ''));
+      unwritableLastLog = now;
+      unwritableCount = 0;
+    }
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
 }
 
 /**

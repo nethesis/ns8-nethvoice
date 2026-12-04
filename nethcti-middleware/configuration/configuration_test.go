@@ -44,3 +44,38 @@ func TestInitGlobalRateLimitFromEnv(t *testing.T) {
 	assert.Equal(t, 50, Config.GlobalRateLimitAverage)
 	assert.Equal(t, 150, Config.GlobalRateLimitBurst)
 }
+
+func TestInitUserAndWebsocketRateLimitDefaults(t *testing.T) {
+	setRequiredEnv(t)
+	for _, name := range []string{
+		"NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE", "NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_BURST",
+		"NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_AVERAGE", "NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_BURST",
+	} {
+		os.Unsetenv(name)
+	}
+
+	Init()
+
+	assert.Equal(t, 20, Config.UserRateLimitAverage)
+	assert.Equal(t, 400, Config.UserRateLimitBurst)
+	assert.Equal(t, 25, Config.WsRateLimitAverage)
+	assert.Equal(t, 300, Config.WsRateLimitBurst)
+}
+
+func TestInitUserAndWebsocketRateLimitFromEnv(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE", "0")
+	t.Setenv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_BURST", "500")
+	t.Setenv("NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_AVERAGE", "40")
+	t.Setenv("NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_BURST", "not-a-number")
+	// the public routes limit does not change the others
+	t.Setenv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE", "0")
+
+	Init()
+
+	assert.Equal(t, 0, Config.GlobalRateLimitAverage)
+	assert.Equal(t, 0, Config.UserRateLimitAverage)
+	assert.Equal(t, 500, Config.UserRateLimitBurst)
+	assert.Equal(t, 40, Config.WsRateLimitAverage)
+	assert.Equal(t, 300, Config.WsRateLimitBurst)
+}
