@@ -25,7 +25,7 @@ export type SummaryCounts = {
 export const getSummaryWarnings = (counts: Partial<SummaryCounts>): SummaryWarning[] => {
   const warnings: SummaryWarning[] = []
   const isZero = (value: number | undefined) => value === 0
-  const withoutTrunks = counts.outboundRoutesWithoutTrunks ?? 0
+  const withoutTrunks = isZero(counts.usableTrunks) ? 0 : (counts.outboundRoutesWithoutTrunks ?? 0)
 
   if (isZero(counts.usersWithExtension)) {
     warnings.push('no_extensions')

@@ -6,7 +6,7 @@ import { getApiErrorType } from '@/lib/api/errors'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { compareNatural, matchesText } from '@/lib/common'
 import { OUTBOUND_ROUTE_ADVANCED_URL } from '@/lib/config'
-import { getTrunkManagement, getTrunks, type Trunk } from '@/lib/trunks/trunks'
+import { getTrunkManagement, getTrunks, isGatewayTrunkName, type Trunk } from '@/lib/trunks/trunks'
 
 export const OUTBOUND_ROUTES_KEY = 'outboundRoutes'
 export const OUTBOUND_ROUTE_DEFAULTS_KEY = 'outboundRouteDefaults'
@@ -157,6 +157,32 @@ export const buildRouteTrunkIds = (trunks: RouteTrunk[], existingTrunks?: Trunk[
     ? trunks.filter((item) => existingTrunks.some((trunk) => trunk.id === item.id))
     : trunks
   ).map((trunk) => trunk.id)
+
+export const getSetupVoipTrunkIds = (trunks: Trunk[]): number[] =>
+  trunks
+    .filter((trunk) => isOutboundTrunk(trunk) && !isGatewayTrunkName(trunk.name))
+    .map((trunk) => trunk.id)
+    .sort((a, b) => a - b)
+
+export type RouteTrunksUpdate = { routeId: number; trunkIds: number[] }
+
+export const planSetupRouteTrunks = (
+  routes: OutboundRoute[],
+  trunks: Trunk[],
+): RouteTrunksUpdate[] => {
+  const assigned = new Set(routes.flatMap((route) => route.trunks.map((trunk) => trunk.id)))
+  const added = getSetupVoipTrunkIds(trunks).filter((id) => !assigned.has(id))
+
+  if (added.length === 0) {
+    return []
+  }
+  return routes
+    .filter((route) => route.kind !== null)
+    .map((route) => ({
+      routeId: route.id,
+      trunkIds: [...buildRouteTrunkIds(route.trunks, trunks), ...added],
+    }))
+}
 
 export const getAvailableTrunks = (
   allTrunks: RouteTrunk[],

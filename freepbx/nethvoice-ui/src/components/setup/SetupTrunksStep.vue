@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQueryCache } from '@pinia/colada'
 import { NeButton, NeTabs } from '@nethesis/vue-components'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons'
@@ -15,12 +16,19 @@ import PhysicalTrunksManager from '@/components/trunks/PhysicalTrunksManager.vue
 import { vKeyboardTabs } from '@/lib/keyboardTabs'
 import { useRouteTab } from '@/composables/useRouteTab'
 import { useSetupNavigation } from '@/composables/useSetupNavigation'
+import { OUTBOUND_ROUTES_KEY } from '@/lib/routes/outbound'
+import { syncSetupOutboundRoutes } from '@/lib/setup/outboundRoutes'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
+import { useSetupStore } from '@/stores/setup'
 
 const TAB_NAMES = ['voip', 'physical'] as const
 
 const { t } = useI18n()
 const { selectedTab } = useRouteTab(TAB_NAMES)
 const { advancing, goToNextStep } = useSetupNavigation('trunks')
+const queryCache = useQueryCache()
+const setupStore = useSetupStore()
+const runtimeConfigStore = useRuntimeConfigStore()
 
 const voipManager = useTemplateRef<InstanceType<typeof VoipTrunksManager>>('voipManager')
 const physicalManager =
@@ -41,6 +49,19 @@ const createLabel = computed(() =>
     : t('trunks.physical.add_physical_trunk'),
 )
 
+function saveAndContinue() {
+  goToNextStep(async () => {
+    try {
+      await syncSetupOutboundRoutes({
+        cachedCountry: setupStore.country,
+        timeZone: runtimeConfigStore.config.timeZone,
+      })
+    } finally {
+      await queryCache.invalidateQueries({ key: [OUTBOUND_ROUTES_KEY] }).catch(() => undefined)
+    }
+  })
+}
+
 function selectTab(tabName: string) {
   const tab = TAB_NAMES.find((name) => name === tabName)
 
@@ -55,7 +76,7 @@ function selectTab(tabName: string) {
     step-id="trunks"
     :title="t('setup.trunks.title')"
     :next-loading="advancing"
-    @next="goToNextStep()"
+    @next="saveAndContinue"
   >
     <template #description>
       <div class="text-secondary-neutral max-w-3xl">

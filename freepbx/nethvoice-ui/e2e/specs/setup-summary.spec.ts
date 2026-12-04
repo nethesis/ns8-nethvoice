@@ -172,7 +172,10 @@ test.describe('setup wizard: summary', () => {
     await expect(section(page, '1. System settings')).toContainText('PBX country: United States')
   })
 
-  test('warns about missing pieces', async ({ page, mockApi }) => {
+  test('warns about missing pieces, once for the outbound calls without trunks', async ({
+    page,
+    mockApi,
+  }) => {
     mockApi
       .on('GET', `${REST_V2}/users`, v2Users([USERS[2]]))
       .on('GET', `${REST_V2}/trunks`, v2Trunks([]))
@@ -189,12 +192,12 @@ test.describe('setup wizard: summary', () => {
     await expect(page.getByText('No user has an extension')).toBeVisible()
     await expect(page.getByText('No trunks can be used')).toBeVisible()
     await expect(page.getByText('No inbound routes are configured')).toBeVisible()
-    await expect(page.getByText('No outbound route has trunks')).toBeVisible()
+    await expect(page.getByText('No outbound route has trunks')).toHaveCount(0)
     await expect(page.getByText('Some outbound routes have no trunks')).toHaveCount(0)
     await expect(section(page, '5. Outbound routes')).toContainText('National: No trunks')
   })
 
-  test('marks the disabled trunks and gateways and warns when none can be used', async ({
+  test('marks the disabled trunks and gateways and warns only once when none can be used', async ({
     page,
     mockApi,
   }) => {
@@ -237,7 +240,7 @@ test.describe('setup wizard: summary', () => {
     await page.goto('./setup/summary')
 
     await expect(page.getByText('No trunks can be used')).toBeVisible()
-    await expect(page.getByText('Some outbound routes have no trunks')).toBeVisible()
+    await expect(page.getByText('Some outbound routes have no trunks')).toHaveCount(0)
     await expect(physicalTrunks(page)).toContainText('Patton SN4141 192.168.1.50 (Disabled)')
     await expect(section(page, '5. Outbound routes').getByRole('listitem')).toHaveText([
       'National: Patton_106ca3_isdn_1 (Disabled)',

@@ -52,6 +52,15 @@ describe('getSummaryWarnings', () => {
     ).toEqual(['no_trunks'])
   })
 
+  it('should only tell that no trunk can be used when the routes have no trunks for that reason', () => {
+    expect(
+      getSummaryWarnings({ ...COMPLETE, usableTrunks: 0, outboundRoutesWithoutTrunks: 4 }),
+    ).toEqual(['no_trunks'])
+    expect(
+      getSummaryWarnings({ ...COMPLETE, usableTrunks: 0, outboundRoutesWithoutTrunks: 2 }),
+    ).toEqual(['no_trunks'])
+  })
+
   it('should not warn about counts that are not known yet', () => {
     expect(getSummaryWarnings({})).toEqual([])
     expect(getSummaryWarnings({ outboundRoutes: 2 })).toEqual([])

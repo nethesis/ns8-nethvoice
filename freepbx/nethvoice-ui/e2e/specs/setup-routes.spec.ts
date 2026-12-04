@@ -14,7 +14,7 @@ import {
   v2Users,
 } from '../fixtures/mockApi'
 import { v2InboundRoutes, v2OutboundRouteTemplates, v2PbxLanguage } from './routes-data'
-import { v2Gateways, v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
+import { mockTrunksApi, v2Gateways, v2OutboundRoutes, v2Providers, v2Trunks } from './trunks-data'
 import { nodesOutside, VISUAL_PLAN } from './visual-plan-data'
 
 const OUTBOUND = `${REST_V2}/outbound-routes`
@@ -638,7 +638,7 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
     await expect(
       page.getByText(
-        'Outbound calls need at least one VoIP trunk. Create one in the VoIP tab of the Trunks step.',
+        'Outbound calls need at least one VoIP trunk. Create one in the VoIP trunks step.',
       ),
     ).toBeVisible()
     const row = page
@@ -648,6 +648,29 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(row.getByRole('gridcell').nth(1)).toHaveText(/(^|priority)-$/)
     await expect(row.getByRole('button', { name: /Edit/ })).toBeDisabled()
     await expect(page.getByText('No trunks: calls cannot be placed')).toHaveCount(0)
+  })
+
+  test('tells that outbound calls need a VoIP trunk when there are only physical trunks', async ({
+    page,
+    mockApi,
+  }) => {
+    mockApi
+      .on(
+        'GET',
+        `${REST_V2}/trunks`,
+        v2Trunks([TRUNKS[0], { trunkid: 6, name: 'Patton_0b1cdd_isdn_0', tech: 'pjsip' }]),
+      )
+      .on('GET', OUTBOUND, v2OutboundRoutes(ROUTES.map((route) => ({ ...route, trunks: [] }))))
+    await setCountry(page, 'it')
+    await page.goto('./setup/outbound-routes')
+
+    await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
+    await expect(
+      page.getByRole('grid', { name: 'Outbound routes' }).getByRole('button', { name: /Edit/ }),
+    ).toHaveCount(4)
+    for (const button of await page.getByRole('button', { name: /^Edit / }).all()) {
+      await expect(button).toBeDisabled()
+    }
   })
 
   test('reorders the trunks with the keyboard', async ({ page, mockApi }) => {
@@ -698,5 +721,179 @@ test.describe('setup wizard: outbound routes', () => {
     const [call] = mockApi.callsTo('PUT', ROUTE_TRUNKS)
     expect(call.path).toBe(`${OUTBOUND}/3/trunks`)
     expect(call.body).toEqual({ trunk_ids: [VODAFONE.trunkid] })
+  })
+})
+
+test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
+  const TIM = { trunkid: 7, name: 'TIM-0114455667' }
+  const BY_ID = new Map([TWT, VODAFONE, TIM, AGENT].map((trunk) => [trunk.trunkid, trunk]))
+
+  let routes: typeof ROUTES
+
+  const toRouteTrunks = (ids: number[]) =>
+    ids.map((id) => BY_ID.get(id) ?? { trunkid: id, name: String(id) })
+
+  const mockFlow = (mockApi: MockApi, trunks: typeof TRUNKS) => {
+    routes = []
+    mockTrunksApi(mockApi, { trunks })
+    mockSummary(mockApi)
+      .on('GET', `${REST_V2}/trunks`, v2Trunks(trunks))
+      .on('GET', `${REST_V2}/gateways`, v2Gateways([]))
+      .on('GET', INBOUND, v2InboundRoutes(INBOUND_ROUTES))
+      .on('GET', TEMPLATES, v2OutboundRouteTemplates(DEFAULTS))
+      .on('GET', OUTBOUND, () => v2OutboundRoutes(routes))
+      .on('POST', CREATE_DEFAULTS, (request) => {
+        const { locale, trunk_ids } = request.body as { locale: string; trunk_ids: number[] }
+
+        routes = KINDS.map((kind, index) => ({
+          route_id: index + 1,
+          name: `${kind}_${locale}`,
+          seq: index,
+          trunks: toRouteTrunks(trunk_ids),
+        }))
+        return v2({ names: routes.map((route) => route.name) }, 201)
+      })
+      .on('PUT', ROUTE_TRUNKS, (request) => {
+        const id = Number(request.path.split('/').at(-2))
+        const { trunk_ids } = request.body as { trunk_ids: number[] }
+
+        routes = routes.map((route) =>
+          route.route_id === id ? { ...route, trunks: toRouteTrunks(trunk_ids) } : route,
+        )
+        return v2()
+      })
+  }
+
+  const next = async (page: Page, path: string) => {
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page).toHaveURL(new RegExp(`/nethvoice/setup/${path}$`))
+  }
+
+  const previous = async (page: Page, path: string) => {
+    await page.getByRole('button', { name: 'Previous' }).click()
+    await expect(page).toHaveURL(new RegExp(`/nethvoice/setup/${path}$`))
+  }
+
+  const trunkPriority = (page: Page, route: string) =>
+    page
+      .getByRole('grid', { name: 'Outbound routes' })
+      .getByRole('row')
+      .filter({ hasText: route })
+      .getByRole('gridcell')
+      .nth(1)
+
+  test.beforeEach(({ signedIn, mockApi }) => {
+    void signedIn
+    mockWizardState(mockApi, 3)
+  })
+
+  test('puts the VoIP trunks in every default route and keeps the edits on Previous and Next', async ({
+    page,
+    mockApi,
+  }) => {
+    mockFlow(mockApi, TRUNKS)
+    await setCountry(page, 'it')
+    await page.goto('./setup/trunks')
+
+    await next(page, 'inbound-routes')
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS).map((call) => call.body)).toEqual([
+      { locale: 'it', trunk_ids: [TWT.trunkid, VODAFONE.trunkid] },
+    ])
+    await next(page, 'outbound-routes')
+
+    await expect(page.getByText('No VoIP trunks configured')).toHaveCount(0)
+    for (const route of ['National', 'Cellphone', 'International', 'Toll']) {
+      await expect(trunkPriority(page, route).getByRole('listitem')).toHaveText([
+        /TWT-0212345678/,
+        /Vodafone-0698765432/,
+      ])
+    }
+
+    await page.getByRole('button', { name: 'Edit National', exact: true }).click()
+    const drawer = page.getByRole('dialog')
+    await drawer.getByRole('button', { name: 'Remove TWT-0212345678' }).click()
+    await drawer.getByRole('button', { name: 'Save' }).click()
+    await expect(drawer).toBeHidden()
+    await expect(trunkPriority(page, 'National').getByRole('listitem')).toHaveText([
+      /Vodafone-0698765432/,
+    ])
+
+    await next(page, 'summary')
+    await expect(page.getByText('No outbound route has trunks')).toHaveCount(0)
+    await expect(page.getByText('Some outbound routes have no trunks')).toHaveCount(0)
+    await expect(page.getByText('No trunks can be used')).toHaveCount(0)
+
+    await previous(page, 'outbound-routes')
+    await previous(page, 'inbound-routes')
+    await previous(page, 'trunks')
+    await next(page, 'inbound-routes')
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(1)
+
+    await previous(page, 'trunks')
+    mockApi.on('GET', `${REST_V2}/trunks`, v2Trunks([...TRUNKS, { ...TIM, tech: 'pjsip' }]))
+    await next(page, 'inbound-routes')
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(1)
+    expect(
+      mockApi
+        .callsTo('PUT', ROUTE_TRUNKS)
+        .slice(1)
+        .map((call) => [call.path, call.body]),
+    ).toEqual([
+      [`${OUTBOUND}/1/trunks`, { trunk_ids: [VODAFONE.trunkid, TIM.trunkid] }],
+      [`${OUTBOUND}/2/trunks`, { trunk_ids: [TWT.trunkid, VODAFONE.trunkid, TIM.trunkid] }],
+      [`${OUTBOUND}/3/trunks`, { trunk_ids: [TWT.trunkid, VODAFONE.trunkid, TIM.trunkid] }],
+      [`${OUTBOUND}/4/trunks`, { trunk_ids: [TWT.trunkid, VODAFONE.trunkid, TIM.trunkid] }],
+    ])
+  })
+
+  test('creates the default routes without trunks and tells that a VoIP trunk is needed', async ({
+    page,
+    mockApi,
+  }) => {
+    mockFlow(mockApi, [{ ...AGENT, tech: 'pjsip', provider: 'satellite-agent' }])
+    await setCountry(page, 'it')
+    await page.goto('./setup/trunks')
+
+    await next(page, 'inbound-routes')
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS).map((call) => call.body)).toEqual([
+      { locale: 'it', trunk_ids: [] },
+    ])
+    await next(page, 'outbound-routes')
+
+    await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
+    await expect(
+      page.getByText(
+        'Outbound calls need at least one VoIP trunk. Create one in the VoIP trunks step.',
+      ),
+    ).toBeVisible()
+    for (const route of ['National', 'Cellphone', 'International', 'Toll']) {
+      await expect(trunkPriority(page, route)).toHaveText(/(^|priority)-$/)
+    }
+    await expect(page.getByText('No trunks: calls cannot be placed')).toHaveCount(0)
+
+    await next(page, 'summary')
+    await expect(page.getByText('No trunks can be used')).toBeVisible()
+    await expect(page.getByText('No outbound route has trunks')).toHaveCount(0)
+
+    await previous(page, 'outbound-routes')
+    await previous(page, 'inbound-routes')
+    await previous(page, 'trunks')
+    await next(page, 'inbound-routes')
+    expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', ROUTE_TRUNKS)).toHaveLength(0)
+  })
+
+  test('stays on the trunks step when the routes cannot be prepared', async ({ page, mockApi }) => {
+    mockFlow(mockApi, TRUNKS)
+    mockApi.on('POST', CREATE_DEFAULTS, v2Error(500, 'internal_error'))
+    await setCountry(page, 'it')
+    await page.goto('./setup/trunks')
+
+    await page.getByRole('button', { name: 'Next' }).click()
+
+    await expect(page.getByText('Cannot save the setup progress')).toBeVisible()
+    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 })
