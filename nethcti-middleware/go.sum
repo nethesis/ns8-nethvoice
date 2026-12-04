@@ -6,8 +6,8 @@ github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c h1:udKWzYgxTojEK
 github.com/Azure/go-ansiterm v0.0.0-20250102033503-faa5f7b0171c/go.mod h1:xomTg63KZ2rFqZQzSB4Vz2SUXa1BpHTVz9L5PTmPC4E=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
-github.com/appleboy/gin-jwt/v3 v3.6.2 h1:Ng8p9pmVSTiKRpN8n/T2WN4daV18fhi8EpzmG8YEYyM=
-github.com/appleboy/gin-jwt/v3 v3.6.2/go.mod h1:0zFipQQo6J/YnrYORowPxD4I19oKNBrs/hxbIfW/B5I=
+github.com/appleboy/gin-jwt/v3 v3.7.0 h1:+Z0w9Zietqz+kZsFGuuJukM5x+cLqAykzbKrMTLdXeQ=
+github.com/appleboy/gin-jwt/v3 v3.7.0/go.mod h1:0zFipQQo6J/YnrYORowPxD4I19oKNBrs/hxbIfW/B5I=
 github.com/appleboy/gofight/v2 v2.1.2 h1:VOy3jow4vIK8BRQJoC/I9muxyYlJ2yb9ht2hZoS3rf4=
 github.com/appleboy/gofight/v2 v2.1.2/go.mod h1:frW+U1QZEdDgixycTj4CygQ48yLTUhplt43+Wczp3rw=
 github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc h1:biVzkmvwrH8WK8raXaxBx6fRVTlJILwEwQGL1I/ByEI=
