@@ -1098,5 +1098,58 @@
         "content_type": "application/json;charset=utf-8",
         "body": "{\"message\":\"The CTI server is not reachable\"}",
         "effects": []
+    },
+    "parameterized URLs listed": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"id\":\"1\",\"url\":\"https:\\/\\/crm.example.com\\/contacts?phone=$CALLER_NUMBER\",\"profiles\":\"1,2\",\"only_queues\":false},{\"id\":\"3\",\"url\":\"https:\\/\\/helpdesk.example.com\\/new?caller=$CALLER_NUMBER\",\"profiles\":\"3\",\"only_queues\":true}]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM rest_cti_profiles_paramurl"
+            ],
+            [
+                "execute",
+                "SELECT * FROM rest_cti_profiles_paramurl",
+                []
+            ],
+            [
+                "prepare",
+                "SELECT id, url, group_concat(profile_id) AS profiles, only_queues FROM rest_cti_profiles_paramurl GROUP BY url"
+            ],
+            [
+                "execute",
+                "SELECT id, url, group_concat(profile_id) AS profiles, only_queues FROM rest_cti_profiles_paramurl GROUP BY url",
+                []
+            ]
+        ]
+    },
+    "parameterized URLs listed when there are none": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": [
+            [
+                "prepare",
+                "SELECT * FROM rest_cti_profiles_paramurl"
+            ],
+            [
+                "execute",
+                "SELECT * FROM rest_cti_profiles_paramurl",
+                []
+            ]
+        ]
+    },
+    "parameterized URL update without profiles": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Invalid CTI source data\"}",
+        "effects": []
+    },
+    "parameterized URL update with an invalid profile": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"status\":\"Invalid CTI profile id\"}",
+        "effects": []
     }
 }

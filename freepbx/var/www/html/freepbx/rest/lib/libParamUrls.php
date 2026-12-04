@@ -18,6 +18,18 @@ function nethvoiceParamUrlHost(string $url): string
     return is_string($host) && $host !== '' ? strtolower($host) : $url;
 }
 
+function nethvoiceParamUrlDefaultName(string $host, string $suffix): string
+{
+    $room = max(0, NETHVOICE_PARAMURL_NAME_MAX_LENGTH - mb_strlen($suffix));
+
+    return mb_substr(mb_substr($host, 0, $room) . $suffix, 0, NETHVOICE_PARAMURL_NAME_MAX_LENGTH);
+}
+
+function nethvoiceParamUrlProfileSuffix(array $row): string
+{
+    return ' (' . ($row['profile'] ?? $row['profile_id']) . ')';
+}
+
 function nethvoiceDefaultParamUrlNames(array $rows): array
 {
     $hosts = [];
@@ -34,9 +46,7 @@ function nethvoiceDefaultParamUrlNames(array $rows): array
             continue;
         }
         $host = $hosts[$row['id']];
-        $suffix = $count[$host] > 1 ? ' (' . ($row['profile'] ?? $row['profile_id']) . ')' : '';
-        $room = max(0, NETHVOICE_PARAMURL_NAME_MAX_LENGTH - mb_strlen($suffix));
-        $name = mb_substr(mb_substr($host, 0, $room) . $suffix, 0, NETHVOICE_PARAMURL_NAME_MAX_LENGTH);
+        $name = nethvoiceParamUrlDefaultName($host, $count[$host] > 1 ? nethvoiceParamUrlProfileSuffix($row) : '');
         if ($name !== '') {
             $names[$row['id']] = $name;
         }
@@ -45,10 +55,14 @@ function nethvoiceDefaultParamUrlNames(array $rows): array
     return $names;
 }
 
+function nethvoiceParamUrlNameRows($db): array
+{
+    return $db->query('SELECT u.id, u.profile_id, u.url, u.name, p.name AS profile FROM rest_cti_profiles_paramurl AS u LEFT JOIN rest_cti_profiles AS p ON p.id = u.profile_id ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function nethvoiceFillParamUrlNames($db): void
 {
-    $rows = $db->query('SELECT u.id, u.profile_id, u.url, u.name, p.name AS profile FROM rest_cti_profiles_paramurl AS u LEFT JOIN rest_cti_profiles AS p ON p.id = u.profile_id ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
-    $names = nethvoiceDefaultParamUrlNames($rows);
+    $names = nethvoiceDefaultParamUrlNames(nethvoiceParamUrlNameRows($db));
     if (!$names) {
         return;
     }
@@ -58,52 +72,42 @@ function nethvoiceFillParamUrlNames($db): void
     }
 }
 
+function nethvoiceStaleParamUrlNames($db, array $profiles, string $url): array
+{
+    $host = nethvoiceParamUrlHost($url);
+    $stale = [];
+    foreach (nethvoiceParamUrlNameRows($db) as $row) {
+        if (!in_array((string) $row['profile_id'], array_map('strval', $profiles), true) || (string) $row['name'] === '') {
+            continue;
+        }
+        $previous = nethvoiceParamUrlHost((string) $row['url']);
+        if ($previous === $host) {
+            continue;
+        }
+        $defaults = [nethvoiceParamUrlDefaultName($previous, ''), nethvoiceParamUrlDefaultName($previous, nethvoiceParamUrlProfileSuffix($row))];
+        if (in_array((string) $row['name'], $defaults, true)) {
+            $stale[] = (int) $row['id'];
+        }
+    }
+
+    return $stale;
+}
+
+function nethvoiceRefreshParamUrlNames($db, array $stale): void
+{
+    if ($stale) {
+        $db->prepare("UPDATE rest_cti_profiles_paramurl SET name = '' WHERE id IN (" . implode(',', array_fill(0, count($stale), '?')) . ')')
+            ->execute(array_values($stale));
+    }
+    nethvoiceFillParamUrlNames($db);
+}
+
 function nethvoiceIsValidParamUrlName(string $name): bool
 {
     return trim($name) !== ''
         && preg_match('//u', $name) === 1
         && mb_strlen($name) <= NETHVOICE_PARAMURL_NAME_MAX_LENGTH
         && preg_match('/[\x00-\x1F\x7F]/', $name) !== 1;
-}
-
-function nethvoiceParamUrlNamesInput($data, bool $restricted): ?array
-{
-    if (!is_array($data) || !array_key_exists('names', $data)) {
-        return [];
-    }
-    if (!is_array($data['names'])) {
-        return null;
-    }
-    foreach ($data['names'] as $name) {
-        if (!is_string($name) || ($restricted && !nethvoiceIsValidParamUrlName($name))) {
-            return null;
-        }
-    }
-
-    return $data['names'];
-}
-
-function nethvoiceSaveParamUrlNames($db, array $profiles, array $names): void
-{
-    $sth = null;
-    foreach ($profiles as $profile) {
-        if (!(is_int($profile) || is_string($profile)) || !isset($names[$profile])) {
-            continue;
-        }
-        $sth ??= $db->prepare('UPDATE rest_cti_profiles_paramurl SET name = ? WHERE profile_id = ?');
-        $sth->execute([$names[$profile], $profile]);
-    }
-    nethvoiceFillParamUrlNames($db);
-}
-
-function nethvoiceParamUrlNamesByProfile($db): array
-{
-    $names = [];
-    foreach ($db->query('SELECT profile_id, name FROM rest_cti_profiles_paramurl')->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        $names[(string) $row['profile_id']] = (string) $row['name'];
-    }
-
-    return $names;
 }
 
 const NETHVOICE_PARAMURL_URL_MAX_LENGTH = 255;
