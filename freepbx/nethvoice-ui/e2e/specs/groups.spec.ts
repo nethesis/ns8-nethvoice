@@ -493,4 +493,42 @@ test.describe('groups', () => {
       `${REST_V2}/groups/2`,
     ])
   })
+
+  test('marks the groups imported from the user domain and keeps them editable', async ({
+    page,
+    mockApi,
+  }) => {
+    mockGroups(mockApi, [
+      { id: 1, name: 'Support', source: 'nethvoice' },
+      { id: 2, name: 'Sales', source: 'user_domain' },
+    ])
+      .on('PUT', MEMBERS_PATH, (request) => v2(request.body))
+      .on('PUT', `${REST_V2}/groups/:id`, (request) =>
+        v2({ id: 2, ...(request.body as { name: string }) }),
+      )
+      .on('DELETE', `${REST_V2}/groups/:id`, v2())
+    await page.goto('./users/groups')
+
+    const sales = rows(page).filter({ hasText: 'Sales' })
+    const support = rows(page).filter({ hasText: 'Support' })
+    await expect(sales.getByTestId('group-source-user-domain')).toHaveText('From the user domain')
+    await expect(support.getByTestId('group-source-user-domain')).toHaveCount(0)
+
+    await sales.getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Vendite')
+    await page.getByRole('button', { name: 'Remove b.smith' }).click()
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { name: 'Edit group', exact: true })).toBeHidden()
+    expect(mockApi.callsTo('PUT', `${REST_V2}/groups/:id`).map((call) => call.body)).toEqual([
+      { name: 'Vendite' },
+    ])
+    expect(memberships(mockApi)).toEqual([[`${REST_V2}/groups/2/members`, { user_ids: [2] }]])
+
+    await sales.getByRole('button', { name: 'Sales actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.getByRole('button', { name: 'Delete' }).click()
+    expect(mockApi.callsTo('DELETE', `${REST_V2}/groups/:id`).map((c) => c.path)).toEqual([
+      `${REST_V2}/groups/2`,
+    ])
+  })
 })

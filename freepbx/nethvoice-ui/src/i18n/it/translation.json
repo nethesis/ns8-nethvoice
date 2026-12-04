@@ -2194,7 +2194,8 @@
     "rename_group_description": "Le sorgenti e i contatti della rubrica condivisi con questo gruppo e il pannello presenze operatore dei profili useranno il nuovo nome.",
     "name_makes_sharing_too_long": "Con questo nome, l'elenco dei gruppi con cui sono condivisi alcuni contatti o sorgenti della rubrica sarebbe troppo lungo. Scegli un nome più corto",
     "delete_group_sharing": "Le sorgenti e i contatti della rubrica condivisi con questo gruppo non saranno più condivisi con esso, anche se in seguito crei un gruppo con lo stesso nome.",
-    "description": "Elenco dei gruppi di utenti, che semplificano la gestione di permessi e visibilità."
+    "description": "Elenco dei gruppi di utenti, che semplificano la gestione di permessi e visibilità.",
+    "from_user_domain": "Dal dominio utenti"
   },
   "profiles": {
     "description_line_1": "Configura i profili di permessi e le impostazioni di comunicazione predefinite assegnate agli utenti.",

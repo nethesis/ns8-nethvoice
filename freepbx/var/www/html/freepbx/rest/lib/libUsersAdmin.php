@@ -15,6 +15,7 @@ const USERS_ADMIN_STATUS_CACHE_SECONDS = 30;
 const USERS_ADMIN_TOKEN_CACHE = '/var/run/nethvoice/users-admin-token.json';
 const USERS_ADMIN_TOKEN_CACHE_SECONDS = 300;
 const USERS_ADMIN_SYNC_LOCK = '/var/run/nethvoice/users-sync.lock';
+const USERS_ADMIN_DOMAIN_GROUPS_SCRIPT = '/var/www/html/freepbx/rest/lib/domainGroupsSync.php';
 const USERS_ADMIN_MEMBERS_LOCK = '/var/run/nethvoice/users-members.lock';
 const USERS_ADMIN_SYNC_WAIT_MICROSECONDS = 6000000;
 const USERS_ADMIN_SYNC_STEP_MICROSECONDS = 250000;
@@ -254,6 +255,10 @@ function usersAdminDefaultClient(): UsersAdminClient
 function usersAdminRunSynchronization(): array
 {
     exec('/usr/bin/fwconsole userman --syncall --force 2>&1', $output, $status);
+    if ($status === 0) {
+        require_once __DIR__ . '/libCTIDomainGroups.php';
+        ctiDomainGroupsSync();
+    }
     return [$status, implode("\n", $output)];
 }
 
@@ -322,7 +327,7 @@ function usersAdminStartSynchronization(?callable $system = null, string $lockFi
     if (usersAdminSynchronizationRunning($lockFile)) {
         return false;
     }
-    ($system ?? 'system')('/usr/bin/flock -n ' . escapeshellarg($lockFile) . ' /usr/bin/fwconsole userman --syncall --force > /dev/null 2>&1 &');
+    ($system ?? 'system')('/usr/bin/flock -n ' . escapeshellarg($lockFile) . ' /bin/sh -c ' . escapeshellarg('/usr/bin/fwconsole userman --syncall --force; /usr/bin/php ' . USERS_ADMIN_DOMAIN_GROUPS_SCRIPT) . ' > /dev/null 2>&1 &');
     return true;
 }
 

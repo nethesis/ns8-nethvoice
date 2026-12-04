@@ -194,7 +194,7 @@ $tests['starts a background synchronization only when none runs'] = function () 
     flock($holder, LOCK_UN);
     fclose($holder);
     check(usersAdminSynchronizationRunning($lock) === false, 'a finished synchronization is still seen as running');
-    check(usersAdminStartSynchronization($record, $lock) === true && $commands === ['/usr/bin/flock -n ' . escapeshellarg($lock) . ' /usr/bin/fwconsole userman --syncall --force > /dev/null 2>&1 &'], 'the synchronization was not started under the lock: ' . json_encode($commands));
+    check(usersAdminStartSynchronization($record, $lock) === true && $commands === ['/usr/bin/flock -n ' . escapeshellarg($lock) . " /bin/sh -c '/usr/bin/fwconsole userman --syncall --force; /usr/bin/php /var/www/html/freepbx/rest/lib/domainGroupsSync.php' > /dev/null 2>&1 &"], 'the synchronization was not started under the lock: ' . json_encode($commands));
     unlink($lock);
 };
 
