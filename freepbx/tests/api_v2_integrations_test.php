@@ -296,6 +296,9 @@ $tests['video sources keep their secrets and refuse invalid sources'] = function
     expectError(call('POST', '/video-sources/test', ['url' => 'ftp://192.0.2.20/a']), 400, 'validation_error', ['url:invalid_format'], 'test with an invalid URL');
     [$status, $json] = call('POST', '/video-sources/test', ['url' => 'http://127.0.0.1/a.jpg']);
     check($status === 200 && $json['data']['check']['success'] === false && $json['data']['check']['reason'] === 'address_not_allowed', 'a loopback device was contacted: ' . json_encode($json));
+    expectError(call('POST', '/video-sources/test', ['url' => 'http://192.0.2.20/a.jpg', 'preview' => 'no']), 400, 'validation_error', ['preview:invalid_format'], 'preview not a boolean');
+    [$status, $json] = call('POST', '/video-sources/test', ['url' => 'http://127.0.0.1/a.jpg', 'preview' => false]);
+    check($status === 200 && $json['data']['check']['image'] === null, 'a check without preview must not return an image: ' . json_encode($json));
     expectError(call('POST', '/video-sources/reachability', ['url' => 'rtsp://192.0.2.20/x', 'door_phone' => 'nope']), 400, 'validation_error', ['door_phone:invalid_format'], 'invalid door phone');
     $limits = sys_get_temp_dir() . '/nethvoice-streaming-reachability.json';
     $previous = is_file($limits) ? file_get_contents($limits) : null;

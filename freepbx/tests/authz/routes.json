@@ -38,6 +38,7 @@
     "readuserer": { "sections": "nethvoice:users:read", "grants": ["users"], "read_only": ["users"], "managed": true },
     "readphoner": { "sections": "nethvoice:phones:read", "grants": ["phones"], "read_only": ["phones"], "managed": true },
     "readagenter": { "sections": "nethvoice:agents:read", "grants": ["agents"], "read_only": ["agents"], "managed": true },
+    "readrouter": { "sections": "nethvoice:routes:read", "grants": ["routes"], "read_only": ["routes"], "managed": true },
     "trunksreadagents": { "sections": "nethvoice:trunks;nethvoice:agents:read", "grants": ["trunks", "agents"], "read_only": ["agents"], "managed": true },
     "readall": {
       "sections": "nethvoice:dashboard:read;nethvoice:users:read;nethvoice:trunks:read;nethvoice:routes:read;nethvoice:phones:read;nethvoice:agents:read;nethvoice:integrations:read",

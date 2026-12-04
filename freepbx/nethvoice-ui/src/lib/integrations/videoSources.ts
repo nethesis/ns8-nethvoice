@@ -998,6 +998,7 @@ export type CheckPayload = {
   name?: string
   door_phone?: string
   door_phone_confirm_address?: boolean
+  preview?: boolean
 }
 
 export const buildCheckPayload = (
@@ -1246,9 +1247,10 @@ export const testVideoSource = async (
 export const checkStoredVideoSource = async (
   source: VideoSource,
   signal?: AbortSignal,
+  preview = false,
 ): Promise<VideoSourceCheck> => {
   try {
-    return await testVideoSource(buildStoredCheckPayload(source), signal)
+    return await testVideoSource({ ...buildStoredCheckPayload(source), preview }, signal)
   } catch (error) {
     if (signal?.aborted) {
       throw error

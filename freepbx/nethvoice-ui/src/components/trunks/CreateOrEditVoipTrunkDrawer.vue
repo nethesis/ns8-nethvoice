@@ -294,7 +294,7 @@ watch(
   },
 )
 
-watch(providers, () => {
+watch([providers, () => trunk], () => {
   if (isShown && trunk && !isDirty.value) {
     initForm()
   }
@@ -610,10 +610,10 @@ function issue(field: VoipTrunkField): string {
         </template>
       </div>
     </form>
+    <DiscardChangesModal
+      :visible="isShownDiscardModal"
+      @close="isShownDiscardModal = false"
+      @discard="discardChanges"
+    />
   </NeSideDrawer>
-  <DiscardChangesModal
-    :visible="isShownDiscardModal"
-    @close="isShownDiscardModal = false"
-    @discard="discardChanges"
-  />
 </template>

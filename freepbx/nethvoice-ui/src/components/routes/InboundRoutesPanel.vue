@@ -22,9 +22,9 @@ const isEmpty = computed(
   <div>
     <div
       v-if="!isEmpty"
-      class="mb-6 flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center"
+      class="mb-4 flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center"
     >
-      <p class="text-secondary-neutral max-w-2xl">
+      <p class="text-tertiary-neutral max-w-2xl">
         {{ $t('routes.inbound_description') }}
       </p>
       <CreateInboundRouteButton size="lg" :disabled="isLoading" />

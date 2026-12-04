@@ -48,6 +48,7 @@ $app->post('/adminphone/session', function (Request $request, Response $response
         if ($result['changed']) {
             adminPhoneReload();
         }
+        unset($result['session']['reused']);
         return jsonResponse($response, $result['session'], 200);
     } catch (Throwable $e) {
         error_log('adminphone session: '.$e->getMessage());

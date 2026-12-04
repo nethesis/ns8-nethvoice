@@ -122,7 +122,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
   <NeTable
     v-else
     :aria-label="t('admin_control.administrators')"
-    card-breakpoint="lg"
+    card-breakpoint="xl"
     :loading="loading"
     :skeleton-columns="5"
     :skeleton-rows="4"
@@ -216,7 +216,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
           }}</span>
         </NeTableCell>
         <NeTableCell :data-label="t('common.actions')">
-          <div class="-ml-2.5 flex items-center gap-2 lg:ml-0 lg:justify-end">
+          <div class="-ml-2.5 flex items-center gap-2 xl:ml-0 xl:justify-end">
             <NeButton v-if="isEditable(admin)" kind="tertiary" @click="emit('edit', admin)">
               <template #prefix>
                 <FontAwesomeIcon :icon="faPenToSquare" class="size-4" aria-hidden="true" />
@@ -228,7 +228,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
               <template #trigger>
                 <span
                   tabindex="0"
-                  class="text-secondary-neutral focus:ring-primary-500 dark:focus:ring-primary-300 ml-2.5 flex items-center gap-2 rounded-sm focus:ring-2 focus:outline-hidden lg:ml-0"
+                  class="text-secondary-neutral focus:ring-primary-500 dark:focus:ring-primary-300 ml-2.5 flex items-center gap-2 rounded-sm focus:ring-2 focus:outline-hidden xl:ml-0"
                   :data-testid="`admin-read-only-${admin.username}`"
                 >
                   <FontAwesomeIcon :icon="faLock" class="size-4" aria-hidden="true" />

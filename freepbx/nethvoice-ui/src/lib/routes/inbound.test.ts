@@ -430,7 +430,7 @@ describe('getVisualPlanLocation', () => {
   it('should identify a route by number and caller ID', () => {
     expect(getVisualPlanLocation({ number: '0212345670', cid: '' })).toEqual({
       name: 'visual-plan',
-      query: { route: '0212345670/' },
+      query: { route: '0212345670' },
     })
     expect(getVisualPlanLocation({ number: '+39021234', cid: '333' })).toEqual({
       name: 'visual-plan',
@@ -444,7 +444,7 @@ describe('getVisualPlanLocation', () => {
     })
     expect(getVisualPlanLocation({ number: '0212345670', cid: '' }, 'setup')).toEqual({
       name: 'setup-inbound-routes-editor',
-      query: { route: '0212345670/' },
+      query: { route: '0212345670' },
     })
   })
 })

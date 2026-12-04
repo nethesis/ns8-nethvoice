@@ -279,7 +279,7 @@ test.describe('login', () => {
     await page.goto('./dashboard')
 
     await expect(page).toHaveURL(/\/nethvoice\/login/)
-    await expect(page.getByText('Session expired')).toBeVisible()
+    await expect(page.getByText('Access removed')).toBeVisible()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
     await expect.poll(() => mockApi.callsTo('DELETE', LOGOUT_PATH).length).toBe(1)
   })

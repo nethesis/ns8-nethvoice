@@ -335,6 +335,12 @@ export const nodeIdOf = (type: NodeType, key: string): string => `${type}:${key}
 export const inboundRouteKey = (route: Pick<InboundRouteData, 'extension' | 'cidnum'>): string =>
   `${route.extension}/${route.cidnum}`
 
+export const inboundRouteQuery = (key: string): string =>
+  key.endsWith('/') && key.length > 1 ? key.slice(0, -1) : key
+
+export const inboundRouteKeyFromQuery = (query: string): string =>
+  query.includes('/') ? query : `${query}/`
+
 export const destinationOfNode = (node: FlowNode): string => {
   switch (node.type) {
     case 'voicemail':

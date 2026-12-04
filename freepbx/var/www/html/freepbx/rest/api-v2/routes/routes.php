@@ -14,9 +14,9 @@ return [
     ['GET', '/inbound-routes', 'nethvoiceV2InboundRoutes', ['access' => 'lookup']],
     ['DELETE', '/inbound-routes', 'nethvoiceV2DeleteInboundRoute', ['access' => 'routes']],
     ['GET', '/visual-plan', 'nethvoiceV2VisualPlan', ['access' => 'routes']],
-    ['POST', '/visual-plan/changes', 'nethvoiceV2SaveVisualPlan', ['access' => 'superadmin']],
-    ['PUT', '/visual-plan/layout', 'nethvoiceV2SaveVisualPlanLayout', ['access' => 'superadmin']],
-    ['POST', '/recordings', 'nethvoiceV2UploadRecording', ['access' => 'superadmin']],
+    ['POST', '/visual-plan/changes', 'nethvoiceV2SaveVisualPlan', ['access' => 'routes']],
+    ['PUT', '/visual-plan/layout', 'nethvoiceV2SaveVisualPlanLayout', ['access' => 'routes']],
+    ['POST', '/recordings', 'nethvoiceV2UploadRecording', ['access' => 'routes']],
     ['GET', '/settings/language', 'nethvoiceV2PbxLanguage', ['access' => 'lookup']],
     ['POST', '/freepbx-sessions', 'nethvoiceV2OpenFreepbxSession', ['access' => 'superadmin', 'session_only' => true]],
 ];

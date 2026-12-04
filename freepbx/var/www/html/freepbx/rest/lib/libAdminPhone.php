@@ -32,6 +32,11 @@ define('ADMINPHONE_LOCK', '/var/run/nethvoice/adminphone.lock');
 define('ADMINPHONE_AUTH_CONF', '/etc/asterisk/pjsip.auth.conf');
 define('ADMINPHONE_TRUNKS_FAMILY', 'NETHVOICE_ADMINPHONE');
 define('ADMINPHONE_TRUNKS_KEY', 'trunks');
+define('ADMINPHONE_SECRET_LIFETIME', 12 * 3600);
+define('ADMINPHONE_LOAD_TIMEOUT', 3.0);
+define('ADMINPHONE_LOAD_INTERVAL', 200000);
+
+class AdminPhoneInUseException extends RuntimeException {}
 
 function adminPhoneLocked(callable $callback, $lockFile = ADMINPHONE_LOCK) {
     $lock = fopen($lockFile, 'c');
@@ -235,24 +240,83 @@ function adminPhoneReloadSip() {
     return is_array($result) && ($result['Response'] ?? '') !== 'Error';
 }
 
-function adminPhoneDropContacts($extension) {
+function adminPhoneLoadedSecret($extension) {
+    global $astman;
+    $result = $astman->send_request('Command', array('Command' => 'pjsip show auth '.$extension.'-auth'));
+    $output = is_array($result) ? (string) ($result['data'] ?? '') : '';
+    if (preg_match('/^\s*password\s*:\s*(\S*)\s*$/m', $output, $match) !== 1) {
+        return null;
+    }
+    return $match[1];
+}
+
+function adminPhoneAwaitSecret($extension, $secret, $timeout = ADMINPHONE_LOAD_TIMEOUT, $interval = ADMINPHONE_LOAD_INTERVAL) {
+    $deadline = microtime(true) + $timeout;
+    while (true) {
+        $loaded = adminPhoneLoadedSecret($extension);
+        if ($loaded === null || hash_equals($secret, $loaded)) {
+            return true;
+        }
+        if (microtime(true) >= $deadline) {
+            return false;
+        }
+        usleep($interval);
+    }
+}
+
+function adminPhoneContactKeys($extension) {
     global $astman;
     $prefix = '/registrar/contact/'.$extension.';@';
-    $dropped = 0;
+    $keys = array();
     foreach ((array) $astman->database_show('registrar/contact') as $key => $value) {
-        if (strpos((string) $key, $prefix) === 0 && $astman->database_del('registrar', substr((string) $key, strlen('/registrar/')))) {
+        if (strpos((string) $key, $prefix) === 0) {
+            $keys[] = substr((string) $key, strlen('/registrar/'));
+        }
+    }
+    return $keys;
+}
+
+function adminPhoneDropContacts($extension) {
+    global $astman;
+    $dropped = 0;
+    foreach (adminPhoneContactKeys($extension) as $key) {
+        if ($astman->database_del('registrar', $key)) {
             $dropped++;
         }
     }
     return $dropped;
 }
 
-function adminPhoneRotateSecret($extension, $authFile = ADMINPHONE_AUTH_CONF) {
+function adminPhoneSetHolder($holder, $now) {
+    $nethcti3 = FreePBX::Nethcti3();
+    $nethcti3->setConfig('holder', $holder === '' ? false : $holder, ADMINPHONE_KVSTORE_ID);
+    $nethcti3->setConfig('issued_at', (string) $now, ADMINPHONE_KVSTORE_ID);
+}
+
+function adminPhoneRotateSecret($extension, $authFile = ADMINPHONE_AUTH_CONF, $now = null, $holder = '') {
     $secret = adminPhoneNewSecret();
     setSipData($extension, 'secret', $secret);
-    $live = adminPhoneWriteAuthSecret($extension, $secret, $authFile) && adminPhoneReloadSip();
+    adminPhoneSetHolder($holder, $now ?? time());
+    $live = adminPhoneWriteAuthSecret($extension, $secret, $authFile) && adminPhoneReloadSip() && adminPhoneAwaitSecret($extension, $secret);
     adminPhoneDropContacts($extension);
     return $live;
+}
+
+function adminPhoneHolder($username, $token) {
+    return is_string($token) && $token !== '' ? hash('sha256', (string) $username."\0".$token) : '';
+}
+
+function adminPhoneReusable($extension, $holder, $takeOver, $now) {
+    $nethcti3 = FreePBX::Nethcti3();
+    $stored = (string) $nethcti3->getConfig('holder', ADMINPHONE_KVSTORE_ID);
+    if ($holder !== '' && $stored !== '' && hash_equals($stored, $holder)) {
+        $issuedAt = (int) $nethcti3->getConfig('issued_at', ADMINPHONE_KVSTORE_ID);
+        return $issuedAt > 0 && $now - $issuedAt < ADMINPHONE_SECRET_LIFETIME;
+    }
+    if (!$takeOver && $stored !== '' && adminPhoneContactKeys($extension)) {
+        throw new AdminPhoneInUseException('The administrator phone is in use elsewhere');
+    }
+    return false;
 }
 
 function adminPhoneTrunkCaller() {
@@ -299,15 +363,21 @@ function adminPhoneSecret($extension) {
     return isset($data['secret']) ? $data['secret'] : null;
 }
 
-function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF, $username = null) {
+function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF, $username = null, $token = null, $takeOver = true, $now = null) {
     global $astman;
     $port = isset($env['ASTERISK_SIP_UDP_PORT']) ? (int) $env['ASTERISK_SIP_UDP_PORT'] : 0;
     if ($port <= 0) {
         throw new RuntimeException('ASTERISK_SIP_UDP_PORT is not set');
     }
+    $now = $now ?? time();
+    $holder = adminPhoneHolder($username, $token);
     $state = adminPhoneEnsure($name);
+    $reused = !$state['created'] && adminPhoneReusable($state['extension'], $holder, $takeOver, $now);
     adminPhoneClearTrunkCaller();
-    $live = $state['created'] || adminPhoneRotateSecret($state['extension'], $authFile);
+    if ($state['created']) {
+        adminPhoneSetHolder($holder, $now);
+    }
+    $live = $state['created'] || $reused || adminPhoneRotateSecret($state['extension'], $authFile, $now, $holder);
     if (!$live) {
         $state['changed'] = true;
     }
@@ -325,6 +395,7 @@ function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF,
             'cti_host' => isset($env['NETHCTI_UI_HOST']) ? (string) $env['NETHCTI_UI_HOST'] : '',
             'reloading' => $state['changed'],
             'trunk_calls' => $trunkCalls,
+            'reused' => $reused,
         ),
         'changed' => $state['changed'],
     );
@@ -346,5 +417,7 @@ function adminPhoneDelete() {
     }
     adminPhoneClearTrunkCaller();
     $nethcti3->setConfig('extension', false, ADMINPHONE_KVSTORE_ID);
+    $nethcti3->setConfig('holder', false, ADMINPHONE_KVSTORE_ID);
+    $nethcti3->setConfig('issued_at', false, ADMINPHONE_KVSTORE_ID);
     return $existed;
 }

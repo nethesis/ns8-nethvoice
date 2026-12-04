@@ -84,8 +84,8 @@ test.describe('account, API keys', () => {
     mockKeys(mockApi)
     await page.goto('./account')
 
-    await expect(page.getByRole('link', { name: 'General' })).toBeVisible()
-    await page.getByRole('link', { name: 'API keys' }).click()
+    await expect(page.getByRole('button', { name: 'General' })).toBeVisible()
+    await page.getByRole('button', { name: 'API keys' }).click()
 
     await expect(page).toHaveURL(/\/account\/api-keys$/)
     await expect(page.getByText('No API keys configured')).toBeVisible()
@@ -99,7 +99,7 @@ test.describe('account, API keys', () => {
     await page.goto('./account/api-keys')
 
     await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'General' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'General' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
     expect(mockApi.callsTo('GET', `${REST_V2}/settings/language`)).toHaveLength(0)
   })
@@ -209,11 +209,14 @@ test.describe('account, API keys', () => {
     mockApi,
   }) => {
     mockKeys(mockApi)
-    mockApi.on(
-      'POST',
-      KEYS_PATH,
-      v2Error(400, 'validation_error', [{ key: 'password', message: 'incorrect_password' }]),
-    )
+    let answer = () => undefined as void
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    mockApi.on('POST', KEYS_PATH, async () => {
+      await answered
+      return v2Error(400, 'validation_error', [{ key: 'password', message: 'incorrect_password' }])
+    })
     await page.goto('./account/api-keys')
     await page.getByRole('button', { name: 'Create API key' }).click()
     const drawer = page.getByRole('dialog')
@@ -221,7 +224,14 @@ test.describe('account, API keys', () => {
     await drawer.getByLabel('Account password').fill('wrong')
     await drawer.getByRole('button', { name: 'Create' }).click()
 
+    await expect(drawer.getByRole('button', { name: 'Create' })).toBeDisabled()
+    await expect(drawer.getByText('Step 1/2')).toBeVisible()
+    await expect(drawer.getByText('Step 2/2')).toHaveCount(0)
+    await expect(drawer.getByLabel('Account password')).toHaveValue('wrong')
+    answer()
+
     await expect(drawer.getByText('Incorrect password')).toBeVisible()
+    await expect(drawer.getByText('Step 2/2')).toHaveCount(0)
     await expect(drawer.getByLabel('Account password')).toBeFocused()
     await expect(page).toHaveURL(/\/account\/api-keys$/)
     expect(mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`)).toHaveLength(0)
@@ -305,7 +315,7 @@ test.describe('account, API keys', () => {
 
     await page.getByRole('textbox', { name: 'Filter API keys' }).fill('nothing')
     await expect(page.getByText('No API keys found')).toBeVisible()
-    await page.getByRole('button', { name: 'Reset filters' }).last().click()
+    await page.getByRole('button', { name: 'Clear filter' }).click()
     await expect(rows).toHaveCount(3)
 
     await page.getByRole('button', { name: 'Revoke Billing' }).click()

@@ -14,6 +14,10 @@ const USERS_ADMIN_STATUS_CACHE = '/var/run/nethvoice/users-domain.json';
 const USERS_ADMIN_STATUS_CACHE_SECONDS = 30;
 const USERS_ADMIN_TOKEN_CACHE = '/var/run/nethvoice/users-admin-token.json';
 const USERS_ADMIN_TOKEN_CACHE_SECONDS = 300;
+const USERS_ADMIN_LIST_CACHE = '/var/run/nethvoice/users-admin-lists.json';
+const USERS_ADMIN_LIST_CACHE_SECONDS = 10;
+const USERS_ADMIN_LIST_HANDLERS = ['list-users', 'list-groups'];
+const USERS_ADMIN_READ_HANDLERS = ['list-users', 'list-groups', 'get-password-policy'];
 const USERS_ADMIN_SYNC_LOCK = '/var/run/nethvoice/users-sync.lock';
 const USERS_ADMIN_DOMAIN_GROUPS_SCRIPT = '/var/www/html/freepbx/rest/lib/domainGroupsSync.php';
 const USERS_ADMIN_MEMBERS_LOCK = '/var/run/nethvoice/users-members.lock';
@@ -88,14 +92,110 @@ class UsersAdminTokenCache
     }
 }
 
+class UsersAdminListCache
+{
+    public function __construct(private string $file, private string $key, private $clock = null)
+    {
+    }
+
+    public function now(): float
+    {
+        return $this->clock === null ? microtime(true) : (float) ($this->clock)();
+    }
+
+    private function read(): array
+    {
+        $data = is_file($this->file) ? json_decode((string) @file_get_contents($this->file), true) : null;
+        if (!is_array($data) || !is_string($data['key'] ?? null) || !hash_equals($this->key, $data['key'])) {
+            return ['dropped_at' => is_array($data) && is_numeric($data['dropped_at'] ?? null) ? (float) $data['dropped_at'] : 0.0, 'entries' => []];
+        }
+        return ['dropped_at' => is_numeric($data['dropped_at'] ?? null) ? (float) $data['dropped_at'] : 0.0, 'entries' => is_array($data['entries'] ?? null) ? $data['entries'] : []];
+    }
+
+    private function write(array $data): void
+    {
+        $directory = dirname($this->file);
+        $temporary = is_dir($directory) ? @tempnam($directory, 'lists') : false;
+        if ($temporary === false) {
+            return;
+        }
+        if (dirname($temporary) !== (realpath($directory) ?: $directory) || !@chmod($temporary, 0600)
+            || @file_put_contents($temporary, json_encode(['key' => $this->key] + $data)) === false
+            || !@rename($temporary, $this->file)) {
+            @unlink($temporary);
+        }
+    }
+
+    public function get(string $handler): ?array
+    {
+        $entry = $this->read()['entries'][$handler] ?? null;
+        $now = $this->now();
+        if (!is_array($entry) || !is_numeric($entry['stored_at'] ?? null) || !is_array($entry['result'] ?? null)
+            || !is_int($entry['result']['status'] ?? null) || !is_array($entry['result']['data'] ?? null)
+            || $now < (float) $entry['stored_at'] || $now - (float) $entry['stored_at'] >= USERS_ADMIN_LIST_CACHE_SECONDS) {
+            return null;
+        }
+        return $entry['result'];
+    }
+
+    public function put(string $handler, array $result, float $startedAt): void
+    {
+        $data = $this->read();
+        if ($startedAt <= $data['dropped_at']) {
+            return;
+        }
+        $data['entries'][$handler] = ['stored_at' => $this->now(), 'result' => $result];
+        $this->write($data);
+    }
+
+    public function drop(): void
+    {
+        $this->write(['dropped_at' => $this->now(), 'entries' => []]);
+    }
+
+    public function exclusive(callable $work)
+    {
+        $lock = is_dir(dirname($this->file)) ? @fopen($this->file . '.lock', 'c') : false;
+        if ($lock !== false && !@flock($lock, LOCK_EX)) {
+            fclose($lock);
+            $lock = false;
+        }
+        try {
+            return $work();
+        } finally {
+            if ($lock !== false) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        }
+    }
+}
+
+function usersAdminDropListCache(): void
+{
+    (new UsersAdminListCache(USERS_ADMIN_LIST_CACHE, ''))->drop();
+}
+
 class UsersAdminClient
 {
     private ?string $token = null;
     private bool $tokenFromCache = false;
     private array $remembered = [];
 
-    public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null, private $multiTransport = null)
+    public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null, private $multiTransport = null, private ?UsersAdminListCache $listCache = null)
     {
+    }
+
+    private function cached(string $handler): ?array
+    {
+        return $this->listCache !== null && in_array($handler, USERS_ADMIN_LIST_HANDLERS, true) ? $this->listCache->get($handler) : null;
+    }
+
+    private function store(string $handler, array $result, float $startedAt): void
+    {
+        if ($this->listCache !== null && in_array($handler, USERS_ADMIN_LIST_HANDLERS, true) && usersAdminSucceeded($result)) {
+            $this->listCache->put($handler, $result, $startedAt);
+        }
     }
 
     public function isConfigured(): bool
@@ -134,6 +234,23 @@ class UsersAdminClient
             return $this->remembered[$handler];
         }
         $this->remembered = [];
+        $cached = $payload === [] ? $this->cached($handler) : null;
+        if ($cached !== null) {
+            return $cached;
+        }
+        if ($payload === [] && $this->listCache !== null && in_array($handler, USERS_ADMIN_LIST_HANDLERS, true)) {
+            return $this->listCache->exclusive(fn() => $this->cached($handler) ?? $this->request($handler, $payload));
+        }
+        return $this->request($handler, $payload);
+    }
+
+    private function request(string $handler, array $payload): array
+    {
+        $write = !in_array($handler, USERS_ADMIN_READ_HANDLERS, true);
+        if ($write) {
+            $this->listCache?->drop();
+        }
+        $startedAt = $this->listCache?->now() ?? 0.0;
         $result = $this->send($handler, $payload);
         if ($this->tokenFromCache && in_array($result['status'], [401, 403], true)) {
             $this->tokenCache->drop();
@@ -141,27 +258,65 @@ class UsersAdminClient
             $this->token = $this->login();
             $result = $this->send($handler, $payload);
         }
+        if ($write) {
+            $this->listCache?->drop();
+        } elseif ($payload === []) {
+            $this->store($handler, $result, $startedAt);
+        }
         return $result;
     }
 
     public function callAll(array $handlers): array
     {
-        if ($this->multiTransport === null) {
-            $results = [];
-            foreach ($handlers as $handler) {
-                $results[$handler] = $this->call($handler);
+        $results = [];
+        foreach ($handlers as $handler) {
+            $cached = $this->cached($handler);
+            if ($cached !== null) {
+                $results[$handler] = $cached;
             }
+        }
+        $missing = array_values(array_diff($handlers, array_keys($results)));
+        if ($missing === []) {
             return $results;
         }
-        $results = $this->sendAll($handlers);
-        $rejected = array_keys(array_filter($results, fn($result) => in_array($result['status'], [401, 403], true)));
+        if ($this->listCache !== null && array_intersect($missing, USERS_ADMIN_LIST_HANDLERS)) {
+            return $this->listCache->exclusive(fn() => $this->fetchAll($handlers));
+        }
+        return $this->fetchAll($handlers);
+    }
+
+    private function fetchAll(array $handlers): array
+    {
+        $results = [];
+        foreach ($handlers as $handler) {
+            $cached = $this->cached($handler);
+            if ($cached !== null) {
+                $results[$handler] = $cached;
+            }
+        }
+        $missing = array_values(array_diff($handlers, array_keys($results)));
+        if ($missing === []) {
+            return $results;
+        }
+        if ($this->multiTransport === null) {
+            foreach ($missing as $handler) {
+                $results[$handler] = $this->request($handler, []);
+            }
+            return array_merge(array_flip($handlers), $results);
+        }
+        $startedAt = $this->listCache?->now() ?? 0.0;
+        $sent = $this->sendAll($missing);
+        $rejected = array_keys(array_filter($sent, fn($result) => in_array($result['status'], [401, 403], true)));
         if ($this->tokenFromCache && $rejected) {
             $this->tokenCache->drop();
             $this->tokenFromCache = false;
             $this->token = $this->login();
-            $results = array_replace($results, $this->sendAll($rejected));
+            $sent = array_replace($sent, $this->sendAll($rejected));
         }
-        return $results;
+        foreach ($sent as $handler => $result) {
+            $this->store($handler, $result, $startedAt);
+        }
+        return array_merge(array_flip($handlers), $results, $sent);
     }
 
     private function sendAll(array $handlers): array
@@ -259,7 +414,7 @@ function usersAdminDefaultClient(): UsersAdminClient
 {
     $url = getUserPortalUrl();
     $key = hash_hmac('sha256', $url . "\n" . (string) ($_ENV['REDIS_USER'] ?? ''), (string) ($_ENV['REDIS_PASSWORD'] ?? ''));
-    return new UsersAdminClient($url, 'getToken', 'usersAdminCurlTransport', new UsersAdminTokenCache(USERS_ADMIN_TOKEN_CACHE, $key), 'usersAdminCurlMultiTransport');
+    return new UsersAdminClient($url, 'getToken', 'usersAdminCurlTransport', new UsersAdminTokenCache(USERS_ADMIN_TOKEN_CACHE, $key), 'usersAdminCurlMultiTransport', new UsersAdminListCache(USERS_ADMIN_LIST_CACHE, $key));
 }
 
 function usersAdminRunSynchronization(): array

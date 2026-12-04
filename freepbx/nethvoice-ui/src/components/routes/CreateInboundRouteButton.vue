@@ -21,7 +21,7 @@ const {
   variant?: InboundRoutesVariant
 }>()
 
-const { isSuperadmin } = usePermissions()
+const { canWrite } = usePermissions()
 const router = useRouter()
 
 function createRoute() {
@@ -30,7 +30,13 @@ function createRoute() {
 </script>
 
 <template>
-  <NeButton v-if="isSuperadmin" :kind="kind" :size="size" class="shrink-0" @click="createRoute">
+  <NeButton
+    v-if="canWrite('routes')"
+    :kind="kind"
+    :size="size"
+    class="shrink-0"
+    @click="createRoute"
+  >
     <template #prefix>
       <FontAwesomeIcon :icon="faCirclePlus" class="h-4 w-4" aria-hidden="true" />
     </template>

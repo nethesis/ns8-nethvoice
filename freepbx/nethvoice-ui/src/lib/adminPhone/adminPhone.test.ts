@@ -7,9 +7,13 @@ import { ApiError } from '@/lib/api/errors'
 import { getExtensionOptions } from '@/lib/integrations/lookups'
 import { getDestinations } from '@/lib/users/bulk'
 import {
+  ADMIN_PHONE_HOLDER_PREFIX,
+  adminPhoneHolderToken,
   applyPhoneIslandSignal,
   buildPhoneIslandConfig,
+  forgetAdminPhoneHolderTokens,
   forgetServiceExtension,
+  isPhoneIslandTeardownError,
   getServiceExtension,
   isCallableNumber,
   isServiceDestination,
@@ -50,6 +54,7 @@ const SESSION: AdminPhoneSession = {
   ctiHost: 'cti2.example.org',
   reloading: true,
   trunkCalls: false,
+  reused: false,
 }
 
 const mockGet = (responses: Record<string, unknown>) =>
@@ -236,5 +241,59 @@ describe('service extension', () => {
     await expect(getDestinations()).resolves.toEqual([
       { id: 'from-did-direct,201,1', label: '<201> Andrea', category: 'Extensions' },
     ])
+  })
+})
+
+describe('admin phone holder token', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('keeps one random token per administrator until sign out', () => {
+    const token = adminPhoneHolderToken('alice')
+
+    expect(token).toMatch(/^[0-9a-f]{32}$/)
+    expect(adminPhoneHolderToken('alice')).toBe(token)
+    expect(adminPhoneHolderToken('bob')).not.toBe(token)
+    localStorage.setItem('other', 'kept')
+
+    forgetAdminPhoneHolderTokens()
+
+    expect(
+      Object.keys(localStorage).filter((key) => key.startsWith(ADMIN_PHONE_HOLDER_PREFIX)),
+    ).toEqual([])
+    expect(localStorage.getItem('other')).toBe('kept')
+    expect(adminPhoneHolderToken('alice')).not.toBe(token)
+  })
+
+  it('replaces a token that is not valid', () => {
+    localStorage.setItem(`${ADMIN_PHONE_HOLDER_PREFIX}alice`, 'not-a-token')
+
+    expect(adminPhoneHolderToken('alice')).toMatch(/^[0-9a-f]{32}$/)
+  })
+
+  it('reads the reuse of the secret, false when the server does not say it', () => {
+    expect(parseAdminPhoneSession({ ...RAW_SESSION, reused: true }).reused).toBe(true)
+    expect(parseAdminPhoneSession(RAW_SESSION).reused).toBe(false)
+  })
+})
+
+describe('phone island teardown errors', () => {
+  it('recognizes the audio element errors of an island being removed', () => {
+    expect(
+      isPhoneIslandTeardownError(
+        new TypeError("Cannot set properties of null (setting 'srcObject')"),
+      ),
+    ).toBe(true)
+    expect(
+      isPhoneIslandTeardownError(
+        new TypeError("Cannot read properties of null (reading 'setSinkId')"),
+      ),
+    ).toBe(true)
+    expect(
+      isPhoneIslandTeardownError(new TypeError("Cannot read properties of null (reading 'id')")),
+    ).toBe(false)
+    expect(isPhoneIslandTeardownError(new Error("(setting 'srcObject')"))).toBe(false)
+    expect(isPhoneIslandTeardownError('srcObject')).toBe(false)
   })
 })

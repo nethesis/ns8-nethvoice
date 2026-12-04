@@ -21,6 +21,16 @@
       "expect": 403
     },
     {
+      "name": "a routes administrator cannot save the setup country through v2",
+      "as": "router",
+      "method": "PUT",
+      "path": "/v2/setup/country",
+      "body": {
+        "country": "it"
+      },
+      "expect": 403
+    },
+    {
       "name": "a routes administrator cannot complete the setup through v2",
       "as": "router",
       "method": "POST",

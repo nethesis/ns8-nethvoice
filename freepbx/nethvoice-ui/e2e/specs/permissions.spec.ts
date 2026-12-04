@@ -31,7 +31,7 @@ const MENU_SECTIONS = [
   'Users and groups',
   'Trunks',
   'Dialplan',
-  'Devices',
+  'Physical phones',
   'Integrations',
 ]
 
@@ -300,7 +300,7 @@ test.describe('section permissions', () => {
     ).toHaveCount(0)
   })
 
-  test('hides the Visual Plan and FreePBX links from a routes administrator', async ({
+  test('offers the Visual Plan but not FreePBX to a routes administrator', async ({
     page,
     mockApi,
   }) => {
@@ -317,8 +317,8 @@ test.describe('section permissions', () => {
 
     const rows = page.getByRole('grid', { name: 'Inbound routes' }).getByRole('row')
     await expect(rows.nth(1)).toContainText('0211111')
-    await expect(page.getByRole('button', { name: /Create route/ })).toHaveCount(0)
-    await expect(rows.nth(1).getByRole('button', { name: /Edit/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Create route/ }).first()).toBeVisible()
+    await expect(rows.nth(1).getByRole('button', { name: /Edit/ })).toBeVisible()
     await expect(rows.nth(1).getByRole('button', { name: /Open the menu of route/ })).toBeVisible()
 
     await page.goto('./routes/outbound')

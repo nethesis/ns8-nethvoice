@@ -96,6 +96,8 @@ test.describe('trunks: physical', () => {
     await expect(page.getByRole('row', { name: /HT802/ })).toBeVisible()
 
     await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Clear filter' })).toHaveCount(0)
+    await page.getByRole('textbox', { name: 'Filter physical trunks' }).fill('nothing')
     await page.getByRole('button', { name: 'Clear filter' }).click()
     await expect(page.getByRole('textbox', { name: 'Filter physical trunks' })).toHaveValue('')
   })
@@ -604,6 +606,10 @@ test.describe('trunks: physical', () => {
   })
 
   test('asks before discarding a new gateway', async ({ page, mockApi }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
     mockTrunksApi(mockApi, { gateways: [] })
     await page.goto('./trunks/physical')
 
@@ -613,6 +619,7 @@ test.describe('trunks: physical', () => {
     await page.getByRole('button', { name: 'Discard changes' }).click()
 
     await expect(page.getByRole('heading', { name: 'Create physical trunk' })).toBeHidden()
+    expect(warnings.filter((text) => text.includes('FocusTrap'))).toEqual([])
   })
 })
 

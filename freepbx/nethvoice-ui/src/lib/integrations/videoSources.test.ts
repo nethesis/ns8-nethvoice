@@ -665,6 +665,26 @@ describe('connection check', () => {
     await expect(testVideoSource(buildCheckPayload(form()))).rejects.toBe(error)
   })
 
+  it('checks a stored source without its preview unless asked', async () => {
+    const [front] = parseVideoSources(RAW_SOURCES)
+    const answer = {
+      data: {
+        code: 200,
+        message: 'video source checked',
+        data: { check: { success: true, type: 'image', image: null, mime: null } },
+      },
+      response: new Response(),
+    }
+    vi.mocked(apiV2.POST).mockResolvedValue(answer as never)
+
+    await checkStoredVideoSource(front!)
+    expect(vi.mocked(apiV2.POST).mock.lastCall?.[1]).toMatchObject({
+      body: { ...buildStoredCheckPayload(front!), preview: false },
+    })
+    await checkStoredVideoSource(front!, undefined, true)
+    expect(vi.mocked(apiV2.POST).mock.lastCall?.[1]).toMatchObject({ body: { preview: true } })
+  })
+
   it('turns the request errors of a stored source check into a failed check and keeps aborts', async () => {
     const [front] = parseVideoSources(RAW_SOURCES)
 

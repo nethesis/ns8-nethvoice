@@ -8,11 +8,17 @@ import { computed, onMounted, ref, toRaw, watch } from 'vue'
 import { cloneDeep } from 'lodash'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
 import { NeButton, NeEmptyState, NeSkeleton } from '@nethesis/vue-components'
 import { faArrowLeft, faPhoneVolume } from '@fortawesome/free-solid-svg-icons'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
-import { inboundRouteKey } from '@/lib/visualplan/model'
+import {
+  inboundRouteKey,
+  inboundRouteKeyFromQuery,
+  inboundRouteQuery,
+} from '@/lib/visualplan/model'
+import { leaveEditor } from '@/lib/visualplan/navigation'
 import { saveVisualPlanLayout } from '@/lib/visualplan/api'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -37,8 +43,10 @@ const route = useRoute()
 const router = useRouter()
 const store = useVisualPlanStore()
 const notificationsStore = useNotificationsStore()
-const { isSuperadmin } = usePermissions()
+const { canWrite } = usePermissions()
+const canEdit = computed(() => canWrite('routes'))
 const { state, refetch } = useVisualPlanData()
+const isLarge = useMediaQuery('(min-width: 1024px)')
 
 const loadedKey = ref<string | undefined>(undefined)
 const fresh = ref(false)
@@ -55,7 +63,9 @@ const breadcrumbs = computed<Breadcrumb[]>(() => [
   { label: t('routes.inbound_routes'), to: backLocation },
 ])
 
-const routeKey = computed(() => (typeof route.query.route === 'string' ? route.query.route : null))
+const routeKey = computed(() =>
+  typeof route.query.route === 'string' ? inboundRouteKeyFromQuery(route.query.route) : null,
+)
 
 const notFound = computed(
   () =>
@@ -80,6 +90,10 @@ watch(
     if (data && isFresh && !reloading.value && !notFound.value && loadedKey.value !== marker) {
       store.load(data, key)
       loadedKey.value = marker
+
+      if (variant === 'setup' && !isLarge.value) {
+        store.selectedIds = []
+      }
     }
   },
   { immediate: true },
@@ -137,14 +151,17 @@ async function onSaved(
   reloading.value = true
   if (savedKey !== routeKey.value) {
     loadedKey.value = savedKey
-    await router.replace({ name: getVisualPlanRouteName(variant), query: { route: savedKey } })
+    await router.replace({
+      name: getVisualPlanRouteName(variant),
+      query: { route: inboundRouteQuery(savedKey) },
+    })
   }
   await reload()
   finish(outcome)
 }
 
 function finish(outcome: SaveOutcome) {
-  router.push(backLocation)
+  void leaveEditor(router, backLocation)
   setTimeout(() => {
     notificationsStore.createNotification({
       kind: 'success',
@@ -157,13 +174,13 @@ function finish(outcome: SaveOutcome) {
 }
 
 function goBack() {
-  router.push(backLocation)
+  void leaveEditor(router, backLocation)
 }
 </script>
 
 <template>
   <div class="h-full">
-    <div v-if="!isSuperadmin && routeKey === null" class="p-6">
+    <div v-if="!canEdit && routeKey === null" class="p-6">
       <NeEmptyState
         :title="t('visual_plan.create_not_allowed')"
         :description="t('visual_plan.create_not_allowed_description')"
@@ -212,7 +229,7 @@ function goBack() {
     </div>
     <VisualPlanEditor
       v-else
-      :read-only="!isSuperadmin"
+      :read-only="!canEdit"
       :reloading="reloading"
       :breadcrumbs="breadcrumbs"
       :back-to="backLocation"

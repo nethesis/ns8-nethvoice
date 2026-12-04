@@ -121,7 +121,7 @@ paths:
       operationId: openAdminPhoneSession
       tags:
         - Shell
-      description: "Creates the shared administrator phone when it is missing, rotates its SIP secret and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator."
+      description: "Creates the shared administrator phone when it is missing and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator. The browser sends a random `holder_token` it keeps: the same administrator with the same token keeps the current secret while it is younger than 12 hours (`reused` true), so reloading the page does not disconnect the phone; only a hash of the token is stored. Otherwise the secret is rotated, the registrations made with the old one are removed, and the answer comes once PJSIP has loaded the new secret (`reloading` true when the PBX still has to apply it). When the phone belongs to another holder and is registered, the request answers 409 `admin_phone_in_use` unless `take_over` is true."
       responses:
         "201":
           description: Successful response
@@ -151,6 +151,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/V2ShellAdminPhoneInUse"
         "500":
           $ref: "#/components/responses/ServerError"
       requestBody:
@@ -163,6 +165,14 @@ paths:
                 display_name:
                   type: string
                   maxLength: 50
+                holder_token:
+                  type: string
+                  pattern: ^[0-9a-f]{32,64}$
+                  description: Random token kept by the browser to keep the current secret across page loads.
+                take_over:
+                  type: boolean
+                  default: false
+                  description: Take the phone even when another holder has it registered.
   /admins:
     get:
       summary: List the administrators, the local administrators and the groups of the user domain
@@ -2446,7 +2456,7 @@ paths:
               - 24h
               - 7d
               - 15d
-          description: Adds range, history_start and series.
+          description: "Adds range, history_start, queue_count and queues: the calls per hour of each queue in the period."
   /dashboard/counters:
     get:
       summary: Count users, trunks, inbound and outbound routes
@@ -4999,7 +5009,7 @@ paths:
       operationId: createDefaultOutboundRoutes
       tags:
         - Routes
-      description: "Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`."
+      description: "Only when there are no outbound routes: otherwise 409 with `data.type` `routes_already_exist`. The routes are created in priority order: national, cellphone, international, toll."
       responses:
         "201":
           description: Created
@@ -5049,6 +5059,73 @@ paths:
                   type: array
                   items:
                     type: integer
+              required:
+                - locale
+                - trunk_ids
+              additionalProperties: false
+    put:
+      summary: Replace the outbound routes with the default routes of a country
+      operationId: replaceDefaultOutboundRoutes
+      tags:
+        - Routes
+      description: "Used when the PBX country changes during the first configuration. The routes are created in priority order: national, cellphone, international, toll. Without outbound routes the defaults are created with `trunk_ids`. When the routes are the untouched defaults of a country (same names, patterns, no caller id, password, emergency, intra-company or destination), they are replaced and each new route keeps the trunks of the route of the same kind; when they are already the defaults of `locale` nothing changes (`replaced` false). Routes that were modified, or other routes, answer 409 with `data.type` `routes_modified` unless `force` is true: then every outbound route is deleted, and each new route keeps the trunks of the previous default route of the same kind, or gets `trunk_ids`."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      names:
+                        type: array
+                        items:
+                          type: string
+                      replaced:
+                        type: boolean
+                    required:
+                      - names
+                      - replaced
+        "400":
+          $ref: "#/components/responses/V2RoutesReplaceDefaultsInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/V2RoutesModified"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                locale:
+                  type: string
+                  description: Country of a template.
+                trunk_ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Trunks of the routes of a kind that had no route before.
+                force:
+                  type: boolean
+                  default: false
+                  description: Replace also routes that were modified.
               required:
                 - locale
                 - trunk_ids
@@ -6472,7 +6549,7 @@ paths:
       operationId: uploadRecording
       tags:
         - Routes
-      description: Superadmin only, from the editable visual plan.
+      description: Needs the writable routes section, from the editable visual plan.
       responses:
         "201":
           description: Created
@@ -6686,7 +6763,7 @@ paths:
       operationId: saveSetupStep
       tags:
         - Setup
-      description: "Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration."
+      description: "Superadmin only. Never restarts anything: only POST /setup/complete completes the configuration. A null `step` clears the saved step: the configuration is in progress and not started, as on a new PBX (back to the welcome page)."
       responses:
         "200":
           description: Successful response
@@ -6716,6 +6793,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/V2SetupCompletedConflict"
         "500":
           $ref: "#/components/responses/ServerError"
       requestBody:
@@ -6727,6 +6806,7 @@ paths:
               properties:
                 step:
                   type: integer
+                  nullable: true
                   minimum: 0
                   maximum: 12
               required:
@@ -6769,6 +6849,57 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+  /setup/country:
+    put:
+      summary: Save the PBX country chosen in the first configuration
+      operationId: saveSetupCountry
+      tags:
+        - Setup
+      description: "Superadmin only. The country is one of the locales of the outbound route templates (`GET /outbound-routes/templates`); it is read back by `GET /setup` for every administrator. Saving it does not change the outbound routes: see `PUT /outbound-routes/defaults`."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      country:
+                        type: string
+                    required:
+                      - country
+        "400":
+          $ref: "#/components/responses/V2SetupCountryInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                country:
+                  type: string
+                  description: Locale of an outbound route template, e.g. it.
+              required:
+                - country
+              additionalProperties: false
   /trunks:
     get:
       summary: List the trunks without their secrets
@@ -7381,7 +7512,8 @@ paths:
               properties:
                 extension:
                   type: string
-                  pattern: ^[0-9]+$
+                  pattern: ^[0-9]{2,6}$
+                  description: Main extension, from 2 to 6 digits.
                 outbound_cid:
                   type: string
               required:
@@ -8234,7 +8366,7 @@ paths:
       operationId: saveVisualPlan
       tags:
         - Routes
-      description: Superadmin only. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
+      description: Needs the writable routes section. Every change is validated before any of them is saved. `type` and the fields of `data` are in snake_case, as in the visual plan document (`ring_group`, `ring_time`, `static_members`); new objects use a `ref` of the caller, that the answer maps to the key assigned by the PBX.
       responses:
         "200":
           description: Successful response
@@ -8289,7 +8421,7 @@ paths:
       operationId: saveVisualPlanLayout
       tags:
         - Routes
-      description: Superadmin only. An empty `positions` removes the layout.
+      description: Needs the writable routes section. An empty `positions` removes the layout.
       responses:
         "200":
           description: Successful response
@@ -9453,22 +9585,15 @@ components:
           type: integer
           nullable: true
           description: Unix time of the oldest call record.
-        series:
+        queue_count:
+          type: integer
+          minimum: 0
+          description: Number of configured queues.
+        queues:
           type: array
+          description: Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log.
           items:
-            type: object
-            properties:
-              time:
-                type: integer
-                description: Unix time of the hour.
-              calls:
-                type: integer
-                minimum: 0
-                nullable: true
-                description: Null before history_start.
-            required:
-              - time
-              - calls
+            $ref: "#/components/schemas/V2DashboardQueueCalls"
       required:
         - total
         - answered
@@ -9523,6 +9648,42 @@ components:
         - failed
         - unknown
         - total
+    V2DashboardQueueCalls:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Number of the queue.
+        name:
+          type: string
+          nullable: true
+          description: Null for a queue without a name or deleted.
+        total:
+          type: integer
+          minimum: 1
+          description: Calls of the period.
+        series:
+          type: array
+          description: One point per hour of the period, oldest first.
+          items:
+            type: object
+            properties:
+              time:
+                type: integer
+                description: Unix time of the hour.
+              calls:
+                type: integer
+                minimum: 0
+                nullable: true
+                description: Null before history_start.
+            required:
+              - time
+              - calls
+      required:
+        - id
+        - name
+        - total
+        - series
     V2DashboardSystem:
       type: object
       properties:
@@ -10624,6 +10785,9 @@ components:
           type: string
         door_phone_confirm_address:
           type: boolean
+        preview:
+          type: boolean
+          description: True by default. False to check the source without its preview, faster and without the image (`image` null); an RTSP source then skips the frame capture.
       required:
         - url
       additionalProperties: false
@@ -11078,6 +11242,10 @@ components:
           description: Step of the first configuration, shared with the previous wizard; null when it never started.
         in_progress:
           type: boolean
+        country:
+          type: string
+          nullable: true
+          description: PBX country chosen in the first configuration (locale of the outbound route templates); null when not chosen yet. Returned by GET /setup only.
       required:
         - step
         - in_progress
@@ -11088,7 +11256,7 @@ components:
           type: string
         secret:
           type: string
-          description: SIP secret of the browser phone, rotated at every session.
+          description: SIP secret of the browser phone.
         display_name:
           type: string
         sip_host:
@@ -11101,6 +11269,9 @@ components:
           type: boolean
         trunk_calls:
           type: boolean
+        reused:
+          type: boolean
+          description: True when the holder kept the current secret.
       required:
         - extension
         - secret
@@ -11110,6 +11281,7 @@ components:
         - cti_host
         - reloading
         - trunk_calls
+        - reused
     V2Trunk:
       type: object
       properties:
@@ -14494,6 +14666,91 @@ components:
                 message: invalid request body
                 data:
                   type: bad_request
+    V2RoutesModified:
+      description: "The outbound routes are not the untouched default routes of a country: they are replaced only with `force`. `data.type` is `routes_modified`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            RoutesModified:
+              summary: the outbound routes were modified
+              value:
+                code: 409
+                message: outbound routes were modified
+                data:
+                  type: routes_modified
+    V2RoutesReplaceDefaultsInvalid:
+      description: "Invalid request. `data.type` `validation_error` with `data.errors[]` codes: `locale`: `required`, `not_found`; `trunk_ids`: `required`, `invalid_format` (not a list of positive integers, or the same trunk twice), `not_found`; `force`: `invalid_format` (not a boolean); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            UnknownLocale:
+              summary: a country without templates
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                    - key: locale
+                      message: not_found
+                      value: xx
+            InvalidForce:
+              summary: force is not a boolean
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                    - key: force
+                      message: invalid_format
+                      value: yes
+    V2SetupCompletedConflict:
+      description: "The first configuration is already completed and cannot be reopened: `data.type` `setup_completed`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            SetupCompleted:
+              summary: the setup is already completed
+              value:
+                code: 409
+                message: the setup is already completed
+                data:
+                  type: setup_completed
+    V2SetupCountryInvalid:
+      description: "Invalid country. `data.type` `validation_error` with `data.errors[]` codes: `country`: `required`, `invalid_format` (not a string), `not_found` (no outbound route template for it); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            CountryRequired:
+              summary: the country is missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                    - key: country
+                      message: required
+            CountryNotFound:
+              summary: no outbound route template for the country
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                    - key: country
+                      message: not_found
+                      value: xx
     V2SetupNoBodyInvalid:
       description: "The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`."
       content:
@@ -14519,7 +14776,7 @@ components:
                 data:
                   type: bad_request
     V2SetupStepInvalid:
-      description: "Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
+      description: "Invalid step. `data.type` `validation_error` with `data.errors[]` codes: `step`: `required`, `invalid_format` (not an integer or null), `out_of_range` (outside the steps of the setup); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
       content:
         application/json:
           schema:
@@ -14564,8 +14821,22 @@ components:
                 message: invalid request body
                 data:
                   type: bad_request
+    V2ShellAdminPhoneInUse:
+      description: "The phone belongs to another holder and is registered: send `take_over` true to take it."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            AdminPhoneInUse:
+              summary: another browser opened the administrator phone
+              value:
+                code: 409
+                message: administrator phone in use elsewhere
+                data:
+                  type: admin_phone_in_use
     V2ShellAdminPhoneSessionInvalid:
-      description: "Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
+      description: "Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; `holder_token`, `take_over`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
       content:
         application/json:
           schema:
@@ -15454,7 +15725,7 @@ components:
                     - key: page
                       message: unknown_field
     V2UsersMainExtensionInvalid:
-      description: "The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format`, `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
+      description: "The main extension is not assigned. `data.type` `validation_error` with `data.errors[]` codes: `extension`: `required`, `invalid_format` (not a number from 2 to 6 digits), `in_use` (the number or one of its device numbers is in use; the sentence of the PBX is in `data.details.message`); `outbound_cid`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`."
       content:
         application/json:
           schema:

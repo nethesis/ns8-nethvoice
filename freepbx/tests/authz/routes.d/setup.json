@@ -21,6 +21,14 @@
       "reason": "Moves the first configuration to another step without restarting anything.",
       "domain_only": true
     },
+    "PUT /v2/setup/country": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:setup"
+      ],
+      "reason": "Saves the PBX country chosen in the first configuration, used for the default outbound routes.",
+      "domain_only": true
+    },
     "POST /v2/setup/complete": {
       "intent": "superadmin",
       "callers": [

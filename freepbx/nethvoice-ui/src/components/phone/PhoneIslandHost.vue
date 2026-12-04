@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { PHONE_ISLAND_EVENT_NAMES } from '@/lib/adminPhone/adminPhone'
+import { isPhoneIslandTeardownError, PHONE_ISLAND_EVENT_NAMES } from '@/lib/adminPhone/adminPhone'
 import type { PhoneIslandInstance } from '@/lib/adminPhone/phoneIslandRuntime'
 import { useAdminPhoneStore } from '@/stores/adminPhone'
 import { useThemeStore } from '@/stores/theme'
@@ -65,8 +65,8 @@ const mountIsland = async (dataConfig: string, displayName: string) => {
 }
 
 watch(
-  [() => adminPhoneStore.dataConfig, container],
-  ([dataConfig, element]) => {
+  [() => adminPhoneStore.dataConfig, () => adminPhoneStore.islandGeneration, container],
+  ([dataConfig, , element]) => {
     unmountIsland()
 
     if (dataConfig && element) {
@@ -82,6 +82,18 @@ for (const name of PHONE_ISLAND_EVENT_NAMES) {
   })
 }
 
+useEventListener(window, 'error', (event: ErrorEvent) => {
+  if (isPhoneIslandTeardownError(event.error)) {
+    event.preventDefault()
+  }
+})
+
+useEventListener(window, 'unhandledrejection', (event: PromiseRejectionEvent) => {
+  if (isPhoneIslandTeardownError(event.reason)) {
+    event.preventDefault()
+  }
+})
+
 onMounted(() => {
   adminPhoneStore.start()
 })
@@ -96,7 +108,11 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       ref="container"
-      class="pointer-events-none fixed inset-0 z-110"
+      :class="[
+        'pointer-events-none fixed inset-0 z-110',
+        { invisible: !adminPhoneStore.isIslandVisible },
+      ]"
+      :aria-hidden="adminPhoneStore.isIslandVisible ? undefined : 'true'"
       data-testid="phone-island-host"
     />
   </Teleport>

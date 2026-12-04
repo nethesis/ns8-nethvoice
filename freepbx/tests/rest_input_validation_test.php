@@ -727,6 +727,7 @@ function triggerMiddlewareProfilesReload() {}
 function userExists($username, $token) { $GLOBALS["events"][] = ["userExists", $username]; return in_array($username, explode(",", (string) getenv("QA_EXISTING")), true); }
 function usersAdminSynchronize() { $GLOBALS["events"][] = ["sync"]; if (getenv("QA_SYNC_FAILS") === "kill") { exit(9); } return getenv("QA_SYNC_FAILS") !== "1"; }
 function usersAdminDefaultClient() { return "client"; }
+function usersAdminDropListCache() { $GLOBALS["events"][] = ["dropLists"]; }
 function usersAdminTargetError($username, $caller, $selfAllowed) { return $username === "admin" ? [403, ["code" => "protected_account"]] : null; }
 function usersAdminProtectedTargetError($client, $username, $caller) { $GLOBALS["events"][] = ["protected", $username, $caller]; return in_array($username, explode(",", (string) getenv("QA_PROTECTED")), true) ? [403, ["code" => "domain_admin"]] : null; }
 function ctiCreateGroup($name) { $GLOBALS["events"][] = ["group", $name]; return 5; }
@@ -790,9 +791,9 @@ $validCsv = serializeRows($validRows);
 [$exitCode, $status, $events] = $import($validCsv);
 check($exitCode === 0 && $status === ['exitcode' => 0, 'errors' => '', 'progress' => 100], 'a valid CSV import failed: ' . json_encode($status));
 check($events === [
-    ['userExists', 'alice'], ['post', 'add-user', ['user' => 'alice', 'display_name' => 'Alice Example', 'password' => 'Invented-Pass-1!', 'locked' => false, 'groups' => []]],
-    ['userExists', 'bob'], ['post', 'add-user', ['user' => 'bob', 'display_name' => 'Zoë Müller-Ça', 'password' => 'p"a s#s&ö', 'locked' => false, 'groups' => []]],
-    ['userExists', 'carol'], ['post', 'add-user', ['user' => 'carol', 'display_name' => 'Anna O\'Brien "R&D" #2 / 50%', 'password' => 'Generated-42!', 'locked' => false, 'groups' => []]],
+    ['userExists', 'alice'], ['post', 'add-user', ['user' => 'alice', 'display_name' => 'Alice Example', 'password' => 'Invented-Pass-1!', 'locked' => false, 'groups' => []]], ['dropLists'],
+    ['userExists', 'bob'], ['post', 'add-user', ['user' => 'bob', 'display_name' => 'Zoë Müller-Ça', 'password' => 'p"a s#s&ö', 'locked' => false, 'groups' => []]], ['dropLists'],
+    ['userExists', 'carol'], ['post', 'add-user', ['user' => 'carol', 'display_name' => 'Anna O\'Brien "R&D" #2 / 50%', 'password' => 'Generated-42!', 'locked' => false, 'groups' => []]], ['dropLists'],
     ['members', ['alice', 'bob', 'carol']],
     ['sync'],
     ['getUserID', 'alice'], ['createMainExtensionForUser', 'alice', '201'],

@@ -185,6 +185,70 @@ test.describe('administrator phone', () => {
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(3)
   })
 
+  test('keeps the phone of this browser across reloads and leaves it to another browser that took it', async ({
+    page,
+    mockApi,
+  }) => {
+    let inUse = false
+    mockOverview(mockApi).on('POST', SESSION_PATH, () =>
+      inUse
+        ? v2Error(409, 'admin_phone_in_use')
+        : v2({ session: { ...SESSION, reused: true } }, 201),
+    )
+    await page.goto('./users/overview')
+    await expect(island(page)).toHaveCount(1)
+    await page.reload()
+    await expect(island(page)).toHaveCount(1)
+
+    const bodies = mockApi.callsTo('POST', SESSION_PATH).map((call) => call.body)
+    expect(bodies).toHaveLength(2)
+    expect(bodies[0]).toEqual({
+      holder_token: expect.stringMatching(/^[0-9a-f]{32}$/),
+      take_over: true,
+    })
+    expect(bodies[1]).toEqual(bodies[0])
+    expect(
+      await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage })),
+    ).not.toContain('e2e-sip-secret')
+
+    inUse = true
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent('phone-island-alert-set', { detail: { type: 'webrtc_down' } }),
+      ),
+    )
+    await expect(island(page)).toHaveCount(0)
+    expect(mockApi.callsTo('POST', SESSION_PATH).at(-1)?.body).toEqual({
+      holder_token: (bodies[0] as { holder_token: string }).holder_token,
+    })
+    await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()
+    await expect(page.getByRole('button', { name: 'Use the phone in this tab' })).toBeVisible()
+    await expect(page.getByText('Cannot connect administrator phone')).toHaveCount(0)
+
+    inUse = false
+    await page.getByRole('button', { name: 'Use the phone in this tab' }).click()
+    await expect(island(page)).toHaveCount(1)
+    expect(mockApi.callsTo('POST', SESSION_PATH).at(-1)?.body).toEqual(bodies[0])
+  })
+
+  test('keeps the island out of sight until the phone is registered', async ({ page, mockApi }) => {
+    await page.addInitScript(() => Reflect.set(window, 'phoneIslandStubFailure', true))
+    mockOverview(mockApi)
+    await page.goto('./users/overview')
+
+    await expect(island(page)).toHaveCount(1)
+    await expect(page.getByTestId('phone-island-host')).toHaveClass(/invisible/)
+    await expect(page.getByTestId('phone-island-host')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  test('shows the island once the phone is registered', async ({ page, mockApi }) => {
+    mockOverview(mockApi)
+    await page.goto('./users/overview')
+
+    await expect(island(page)).toHaveCount(1)
+    await expect(page.getByTestId('phone-island-host')).not.toHaveClass(/invisible/)
+  })
+
   test('calls the operator from the overview', async ({ page, mockApi }) => {
     mockOverview(mockApi)
     await page.goto('./users/overview')

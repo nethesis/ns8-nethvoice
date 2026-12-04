@@ -320,6 +320,31 @@ describe('useLoginStore account of the previous interface', () => {
     ])
   })
 
+  it('should explain that the access was removed', async () => {
+    vi.mocked(checkStoredAccount).mockResolvedValue('removed')
+    const store = createStore()
+
+    clientHooks()?.onUnsupportedAccount?.()
+
+    await vi.waitFor(() => expect(store.accessRemoved).toBe(true))
+    expect(store.sessionExpired).toBe(false)
+    expect(localStorage.getItem('secretkey')).toBeNull()
+    expect(logoutCalls()).toHaveLength(1)
+
+    await store.login('a.miller', 'Password,1', false)
+    expect(store.accessRemoved).toBe(false)
+  })
+
+  it('should explain a removed access reported by the previous API', async () => {
+    const store = createStore()
+
+    clientHooks()?.onAuthenticationFailure(true)
+
+    expect(store.accessRemoved).toBe(true)
+    expect(store.sessionExpired).toBe(false)
+    expect(store.isAuthenticated).toBe(false)
+  })
+
   it('should leave the stored session alone when the check cannot answer', async () => {
     vi.mocked(checkStoredAccount).mockResolvedValue('unknown')
     const store = createStore()

@@ -35,6 +35,14 @@
       "reason": "Creates the default outbound routes of a country when there are no outbound routes.",
       "domain_only": true
     },
+    "PUT /v2/outbound-routes/defaults": {
+      "intent": "routes",
+      "callers": [
+        "ui:setup"
+      ],
+      "reason": "Replaces the outbound routes with the default routes of a country, keeping the trunks of each kind; modified routes are replaced only on request.",
+      "domain_only": true
+    },
     "PUT /v2/outbound-routes/{id}/trunks": {
       "intent": "routes",
       "callers": [
@@ -72,30 +80,30 @@
       "domain_only": true
     },
     "POST /v2/visual-plan/changes": {
-      "intent": "superadmin",
+      "intent": "routes",
       "callers": [
         "ui:routes",
         "ui:setup"
       ],
-      "reason": "Creates and changes queues, IVRs, time conditions and other call flow objects, then reloads the dialplan; the visual plan is editable only by a superadmin, as in v1.",
+      "reason": "Creates and changes inbound routes, queues, IVRs, time conditions and the other call flow objects of the visual plan, then reloads the dialplan: everything the routes section offers, so the writable routes section is enough.",
       "domain_only": true
     },
     "PUT /v2/visual-plan/layout": {
-      "intent": "superadmin",
+      "intent": "routes",
       "callers": [
         "ui:routes",
         "ui:setup"
       ],
-      "reason": "Saves the canvas layout of an inbound route, only from the editable visual plan.",
+      "reason": "Saves the canvas layout of an inbound route from the editable visual plan, for the writable routes section.",
       "domain_only": true
     },
     "POST /v2/recordings": {
-      "intent": "superadmin",
+      "intent": "routes",
       "callers": [
         "ui:routes",
         "ui:setup"
       ],
-      "reason": "Uploads a system recording from the editable visual plan.",
+      "reason": "Uploads a system recording for an IVR or an announcement of the editable visual plan, for the writable routes section.",
       "domain_only": true
     },
     "GET /v2/settings/language": {
