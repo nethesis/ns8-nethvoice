@@ -8,7 +8,6 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import {
-  NeBadgeV2,
   NeButton,
   NeDropdown,
   NeDropdownFilterV2,
@@ -811,30 +810,13 @@ const filterLabels = computed(() => ({
                     {{ row.username }}
                   </span>
                   <span
-                    v-if="row.locked === true || row.account?.adminAccess"
+                    v-if="row.locked === true"
                     class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
                   >
                     <EnabledStatus
-                      v-if="row.locked === true"
                       :enabled="false"
                       :data-testid="`disabled-badge-${row.username}`"
                     />
-                    <NeBadgeV2
-                      v-if="row.account?.readOnly && row.account.adminAccess"
-                      kind="amber"
-                      size="xs"
-                      :data-testid="`admin-read-only-badge-${row.username}`"
-                    >
-                      {{ t('admin_control.read_only_badge') }}
-                    </NeBadgeV2>
-                    <NeBadgeV2
-                      v-if="row.account?.adminAccess"
-                      :kind="row.account.adminAccess === 'other_instance' ? 'gray' : 'indigo'"
-                      size="xs"
-                      :data-testid="`admin-badge-${row.username}`"
-                    >
-                      {{ t(`users.admin_access_${row.account.adminAccess}`) }}
-                    </NeBadgeV2>
                   </span>
                 </div>
               </NeTableCell>

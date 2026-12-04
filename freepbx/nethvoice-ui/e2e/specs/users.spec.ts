@@ -3165,7 +3165,6 @@ test.describe('user accounts', () => {
       )
       await page.goto('./users/users')
 
-      await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
       await openRowMenu(page, 'a.miller')
       await expect(page.getByTestId('account-restriction-a.miller')).toHaveText(
         'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
@@ -3220,7 +3219,7 @@ test.describe('user accounts', () => {
     })
   })
 
-  test('shows the administrators of the PBX with a badge', async ({ page, mockApi }) => {
+  test('leaves the administrator badges to Access control', async ({ page, mockApi }) => {
     mockApi.on(
       'GET',
       `${REST_V2}/user-domain/accounts`,
@@ -3239,9 +3238,11 @@ test.describe('user accounts', () => {
     )
     await page.goto('./users/users')
 
-    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Limited access')
-    await expect(page.getByTestId('admin-badge-c.davis')).toHaveText('Superadmin')
-    await expect(page.getByTestId('admin-badge-d.jones')).toHaveText('Access to another PBX')
+    await expect(page.getByTestId('user-a.miller')).toBeVisible()
+    for (const username of ['a.miller', 'c.davis', 'd.jones']) {
+      await expect(page.getByTestId(`admin-badge-${username}`)).toHaveCount(0)
+      await expect(page.getByTestId(`admin-read-only-badge-${username}`)).toHaveCount(0)
+    }
   })
 
   test('a superadmin cannot act on domain administrators', async ({ page, mockApi }) => {
@@ -3299,7 +3300,6 @@ test.describe('user accounts', () => {
       v2({ accounts: ACCOUNTS.map((account) => ({ ...account, admin_access: 'full_access' })) }),
     )
     await page.goto('./users/users')
-    await expect(page.getByTestId('admin-badge-a.miller')).toHaveText('Administrator')
     await openRowMenu(page, 'a.miller')
     await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeEnabled()
     await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeEnabled()

@@ -61,7 +61,10 @@ test.describe('users table layout', () => {
     })
   })
 
-  test('shows the read-only access of an administrator', async ({ page, mockApi }) => {
+  test('does not show the access of an administrator in the users table', async ({
+    page,
+    mockApi,
+  }) => {
     mockUsersApi(mockApi, {
       users: [...RAW_USERS, LONG_USER],
       accounts: [...ACCOUNTS, { ...LONG_ACCOUNT, locked: false, read_only: true }],
@@ -69,11 +72,9 @@ test.describe('users table layout', () => {
     await page.goto('./users/users')
     const row = page.getByTestId('user-qa_manual_user')
 
-    await expect(row.getByTestId('admin-read-only-badge-qa_manual_user')).toHaveText(
-      'Accesso in sola lettura',
-    )
-    await expect(row.getByTestId('admin-badge-qa_manual_user')).toHaveText('Amministratore')
-    await expect(page.getByTestId('admin-read-only-badge-a.miller')).toHaveCount(0)
+    await expect(row).toBeVisible()
+    await expect(row.getByTestId('admin-read-only-badge-qa_manual_user')).toHaveCount(0)
+    await expect(row.getByTestId('admin-badge-qa_manual_user')).toHaveCount(0)
   })
 
   for (const viewport of [
@@ -87,7 +88,6 @@ test.describe('users table layout', () => {
       const row = page.getByTestId('user-qa_manual_user')
 
       await expect(row.getByTestId('disabled-badge-qa_manual_user')).toBeVisible()
-      await expect(row.getByTestId('admin-badge-qa_manual_user')).toBeVisible()
       await expect(row.getByRole('button', { name: /^Modifica/ })).toBeVisible()
       await expect.poll(() => overflowOf(page, 'qa_manual_user')).toEqual([])
       expect(
