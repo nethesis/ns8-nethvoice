@@ -43,7 +43,7 @@ multidict==6.9.1
     # via
     #   aiohttp
     #   yarl
-mysql-connector-python==9.7.0
+mysql-connector-python==26.10.0
     # via -r requirements-agent.in
 opentelemetry-api==1.45.2
     # via fastapi
