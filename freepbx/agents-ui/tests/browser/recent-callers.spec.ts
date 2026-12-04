@@ -170,9 +170,10 @@ test("recent callbacks default on with seven days and independent extension excl
   await expect(
     page.getByRole("button", { name: "Save draft", exact: true }),
   ).toBeDisabled();
-  expect(
-    state.record.draft.tool_bindings[1].config.recent_caller_denylist,
-  ).toEqual(["extension:203"]);
+  // The save request may still be in flight when the button is disabled.
+  await expect
+    .poll(() => state.record.draft.tool_bindings[1].config.recent_caller_denylist)
+    .toEqual(["extension:203"]);
   expect(
     state.record.draft.tool_bindings[1].config.extension_allowlist,
   ).toEqual([]);

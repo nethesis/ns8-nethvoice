@@ -197,7 +197,7 @@ test("CleverAI creates and edits through Save, filters trunks and exposes no loc
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(page).toHaveURL(/#\/agents$/);
-  expect(mutations).toEqual([
+  await expect.poll(() => mutations).toEqual([
     "/profiles",
     "/profiles/agent_external",
     "/profiles/agent_external",
