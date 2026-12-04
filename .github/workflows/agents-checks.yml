@@ -17,7 +17,7 @@ jobs:
       run:
         working-directory: freepbx/agents-ui
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 26.14.0
@@ -34,7 +34,7 @@ jobs:
     name: Agent backend and runtime regressions
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12.16"
