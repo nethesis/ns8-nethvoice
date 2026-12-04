@@ -160,9 +160,14 @@ class FakeAstman {
     }
 }
 
+class FakeUserman {
+    public function getUserByDefaultExtension($extension) { return false; }
+}
+
 class FreePBX {
     public $Core;
-    public function __construct() { $this->Core = new FakeCore(); }
+    public $Userman;
+    public function __construct() { $this->Core = new FakeCore(); $this->Userman = new FakeUserman(); }
     public static function create() { return new self(); }
     public static function Database() { return new FakeDatabase(); }
     public static function Nethcti3() { return new FakeNethcti3(); }

@@ -873,10 +873,11 @@ function _getTypeExtension($mainextension,$type) {
 }
 
 function getUserExtensionNumbers($mainextension) {
+    $fpbx = FreePBX::create();
     $extensions = array($mainextension);
     $pattern = '/^9[0-9]' . preg_quote((string) $mainextension, '/') . '$/';
-    foreach (FreePBX::create()->Core->getAllUsers() as $ext) {
-        if (preg_match($pattern, (string) $ext['extension'])) {
+    foreach ($fpbx->Core->getAllUsers() as $ext) {
+        if (preg_match($pattern, (string) $ext['extension']) && !is_array($fpbx->Userman->getUserByDefaultExtension((string) $ext['extension']))) {
             $extensions[] = $ext['extension'];
         }
     }
@@ -1331,6 +1332,15 @@ function createMainExtensionForUser($username,$mainextension,$outboundcid='') {
     $stmt->execute(array($username));
     $res = $stmt->fetch(\PDO::FETCH_ASSOC);
     $currentmain = (is_array($res) && !empty($res['default_extension'])) ? $res['default_extension'] : null;
+    if (!empty($mainextension) && $mainextension != 'none' && (string) $mainextension === (string) $currentmain && !empty($fpbx->Core->getUser($mainextension))) {
+        if ((string) $outboundcid !== '') {
+            $stmt = $dbh->prepare('UPDATE users SET outboundcid = ? WHERE extension = ?');
+            $stmt->execute(array($outboundcid, $mainextension));
+            global $astman;
+            $astman->database_put('AMPUSER', $mainextension.'/outboundcid', $outboundcid);
+        }
+        return true;
+    }
     if (!empty($mainextension) && $mainextension != 'none' && (string) $mainextension !== (string) $currentmain) {
         $free = checkFreeExtension($mainextension);
         if ($free !== true ) {

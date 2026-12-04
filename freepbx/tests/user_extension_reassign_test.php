@@ -30,6 +30,7 @@ namespace {
         public static array $mailboxes = [];
         public static array $astdb = [];
         public static array $calls = [];
+        public static array $outboundcids = [];
 
         public static function reset() {
             self::$users = [
@@ -51,6 +52,7 @@ namespace {
             self::$mailboxes = ['201' => ['name' => 'Alice Rossi', 'email' => 'alice@example.org', 'pwd' => '1234']];
             self::$astdb = ['AMPUSER/201/device' => '201&91201&92201&93201'];
             self::$calls = [];
+            self::$outboundcids = [];
             \FreePBX\modules\Userman\Auth\Fake::$failFor = [];
         }
 
@@ -86,6 +88,9 @@ namespace {
                     Pbx::$devices = array_values(array_filter(Pbx::$devices, fn($d) => !($d['user_id'] === null && $d['mac'] === null)));
                     break;
                 case 'DELETE FROM pin WHERE extension = ?':
+                    break;
+                case 'UPDATE users SET outboundcid = ? WHERE extension = ?':
+                    Pbx::$outboundcids[$args[1]] = $args[0];
                     break;
                 case 'UPDATE rest_devices_phones SET user_id = NULL, extension = NULL, secret = NULL WHERE user_id = ? AND mac IS NOT NULL':
                     foreach (Pbx::deviceIndexes(fn($d) => $d['user_id'] === $args[0] && $d['mac'] !== null) as $i) {
@@ -157,6 +162,7 @@ namespace {
 
     class FakeCore {
         public function getAllUsers() { return array_map(fn($e) => ['extension' => $e], Pbx::$extensions); }
+        public function getUser($extension) { return in_array((string) $extension, Pbx::$extensions, true) ? ['extension' => (string) $extension] : false; }
         public function delUser($extension) {
             Pbx::$extensions = array_values(array_diff(Pbx::$extensions, [$extension]));
             unset(Pbx::$mailboxes[$extension]);
@@ -266,6 +272,33 @@ namespace {
     check(createMainExtensionForUser('alice', '205') === true, 'extension change failed');
     check(Pbx::$users[1]['default_extension'] === '205' && in_array('205', Pbx::$extensions, true) && !in_array('201', Pbx::$extensions, true), 'extension not changed');
     check($userGroups(1) === [10] && $userGroups(2) === [20] && $userGroups(4) === [10], 'CTI groups not kept across an extension change');
+
+    Pbx::reset();
+    $before = [Pbx::$users, Pbx::$devices, Pbx::$groups, Pbx::$extensions, Pbx::$astdb];
+    check(createMainExtensionForUser('alice', '201') === true, 'saving the same extension failed');
+    check([Pbx::$users, Pbx::$devices, Pbx::$groups, Pbx::$extensions, Pbx::$astdb] === $before, 'saving the same extension released the devices of the user');
+
+    Pbx::reset();
+    check(createMainExtensionForUser('alice', '201', '0000000123') === true, 'saving the same extension with a caller ID failed');
+    check(Pbx::$outboundcids === ['201' => '0000000123'] && Pbx::$astdb['AMPUSER/201/outboundcid'] === '0000000123', 'caller ID not applied to the kept extension');
+    check($userDevices(1) === ['92201', '91201', '93201'] && in_array('91201', Pbx::$extensions, true), 'caller ID change released the devices of the user');
+
+    Pbx::reset();
+    Pbx::$extensions = array_values(array_diff(Pbx::$extensions, ['201']));
+    check(createMainExtensionForUser('alice', '201') === true && in_array('201', Pbx::$extensions, true), 'a missing main extension was not created again');
+
+    Pbx::reset();
+    Pbx::$users[2]['default_extension'] = '9120';
+    Pbx::$users[1]['default_extension'] = '20';
+    Pbx::$extensions = ['20', '9220', '9120', '919120'];
+    Pbx::$devices = [
+        ['user_id' => 1, 'mac' => null, 'extension' => '9220', 'secret' => 's1', 'type' => 'webrtc'],
+        ['user_id' => 2, 'mac' => 'AA:BB:CC:00:00:09', 'extension' => '9120', 'secret' => 's9', 'type' => 'physical'],
+        ['user_id' => 2, 'mac' => null, 'extension' => '919120', 'secret' => 's8', 'type' => 'webrtc'],
+    ];
+    check(createMainExtensionForUser('alice', '205') === true, 'extension change with a colliding number failed');
+    check(Pbx::$extensions === ['9120', '919120', '205'], 'the main extension of another user was deleted');
+    check($userDevices(2) === ['9120', '919120'], 'another user lost devices');
 
     Pbx::reset();
     check(createMainExtensionForUser('alice', 'none')[1] === 200 && Pbx::$users[1]['default_extension'] === 'none' && $userGroups(1) === [], 'removing the extension changed as before');
