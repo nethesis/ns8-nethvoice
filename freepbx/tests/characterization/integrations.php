@@ -16,6 +16,7 @@ $cards = [
     ['id' => '5', 'name' => 'Orders', 'creation' => '2026-04-01 10:00:00', 'query' => "SELECT * FROM orders WHERE phone = '\$NUMBER'", 'template' => 'identity', 'dbconn_id' => '3', 'permission_id' => '40'],
     ['id' => '6', 'name' => 'Invoices', 'creation' => '2026-04-02 10:00:00', 'query' => 'SELECT 1', 'template' => 'invoices_custom', 'dbconn_id' => '4', 'permission_id' => '41'],
 ];
+$paramUrl = 'https://crm.example.com/contacts?phone=$CALLER_NUMBER';
 $identity = "<!-- color: blue -->\n<p><%= results[0].name %></p>\n";
 
 return [
@@ -69,5 +70,12 @@ return [
         ['name' => 'card template with an invalid name for a limited administrator', 'as' => 'limited', 'method' => 'DELETE', 'path' => '/cti/customer_card/template/Sales_x'],
         ['name' => 'card template preview with invalid fields', 'method' => 'POST', 'path' => '/cti/customer_card/template/preview', 'body' => ['html' => base64_encode('<p></p>'), 'results' => [[1, 2]]]],
         ['name' => 'card template preview without the CTI server', 'method' => 'POST', 'path' => '/cti/customer_card/template/preview', 'body' => ['html' => base64_encode('<p><%= results[0].name %></p>'), 'results' => [['name' => 'Anna']]]],
+        ['name' => 'parameterized URLs listed', 'method' => 'GET', 'path' => '/cti/paramurls', 'rows' => [
+            ['/SELECT \\* FROM rest_cti_profiles_paramurl/', [['id' => '1', 'profile_id' => '1', 'url' => $paramUrl, 'only_queues' => '0', 'name' => 'crm.example.com (Base)'], ['id' => '2', 'profile_id' => '2', 'url' => $paramUrl, 'only_queues' => '0', 'name' => 'Sales CRM'], ['id' => '3', 'profile_id' => '3', 'url' => 'https://helpdesk.example.com/new?caller=$CALLER_NUMBER', 'only_queues' => '1', 'name' => 'helpdesk.example.com']]],
+            ['/SELECT id, url, group_concat\\(profile_id\\)/', [['id' => '1', 'url' => $paramUrl, 'profiles' => '1,2', 'only_queues' => '0'], ['id' => '3', 'url' => 'https://helpdesk.example.com/new?caller=$CALLER_NUMBER', 'profiles' => '3', 'only_queues' => '1']]],
+        ]],
+        ['name' => 'parameterized URLs listed when there are none', 'method' => 'GET', 'path' => '/cti/paramurls'],
+        ['name' => 'parameterized URL update without profiles', 'method' => 'PUT', 'path' => '/cti/paramurl/1', 'body' => ['url' => $paramUrl, 'only_queues' => false, 'names' => ['1' => 'CRM']]],
+        ['name' => 'parameterized URL update with an invalid profile', 'method' => 'PUT', 'path' => '/cti/paramurl/1', 'body' => ['url' => $paramUrl, 'profiles' => ['x'], 'only_queues' => false, 'names' => ['1' => "CRM\tcontacts"]]],
     ],
 ];

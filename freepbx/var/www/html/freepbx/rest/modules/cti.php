@@ -384,12 +384,9 @@ $app->put('/cti/paramurl/{id}', function (Request $request, Response $response, 
         $profiles[] = (int) $profile;
       }
       $profiles = array_values(array_unique($profiles));
-      $names = nethvoiceParamUrlNamesInput($data, !nethvoiceRequestIsSuperadmin($request));
-      if ($names === null) {
-        return jsonResponse($response, array('status' => 'Invalid parameterized URL name'), 400);
-      }
 
       $dbh = FreePBX::Database();
+      $staleNames = is_scalar($data['url']) ? nethvoiceStaleParamUrlNames($dbh, $profiles, (string) $data['url']) : array();
       foreach ($profiles as $p) {
         $sql = 'INSERT INTO rest_cti_profiles_paramurl (profile_id, url, only_queues) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_id=VALUES(profile_id), url=VALUES(url), only_queues=VALUES(only_queues)';
         $sth = $dbh->prepare($sql);
@@ -411,7 +408,7 @@ $app->put('/cti/paramurl/{id}', function (Request $request, Response $response, 
       if ($res === FALSE) {
           throw new Exception($sth->errorInfo()[2]);
       }
-      nethvoiceSaveParamUrlNames($dbh, $profiles, $names);
+      nethvoiceRefreshParamUrlNames($dbh, $staleNames);
       system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
       return $response->withStatus(200);
   } catch (Exception $e) {
@@ -464,10 +461,6 @@ $app->post('/cti/paramurl', function (Request $request, Response $response, $arg
   try {
       $route = $request->getAttribute('route');
       $data = $request->getParsedBody();
-      $names = nethvoiceParamUrlNamesInput($data, !nethvoiceRequestIsSuperadmin($request));
-      if ($names === null) {
-        return jsonResponse($response, array('status' => 'Invalid parameterized URL name'), 400);
-      }
       $url = $data['url'];
       $profiles = $data['profiles'];
       $only_queues = ($data['only_queues']) ? 1 : 0;
@@ -480,7 +473,7 @@ $app->post('/cti/paramurl', function (Request $request, Response $response, $arg
             throw new Exception($sth->errorInfo()[2]);
         }
       }
-      nethvoiceSaveParamUrlNames($dbi, is_array($profiles) ? $profiles : array(), $names);
+      nethvoiceFillParamUrlNames($dbi);
       system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
       return $response->withStatus(200);
   } catch (Exception $e) {
@@ -1000,18 +993,12 @@ $app->get('/cti/paramurls', function (Request $request, Response $response, $arg
       $sth = $dbh->prepare($sql);
       $sth->execute();
       $res = $sth->fetchAll(PDO::FETCH_ASSOC);
-      $names = nethvoiceParamUrlNamesByProfile($dbh);
       for ($i = 0; $i < count($res); $i++) {
         if ($res[$i]["only_queues"] == "1") {
           $res[$i]["only_queues"] = true;
         } else {
           $res[$i]["only_queues"] = false;
         }
-        $groupNames = array();
-        foreach (explode(',', (string) $res[$i]['profiles']) as $profileId) {
-          $groupNames[$profileId] = $names[$profileId] ?? '';
-        }
-        $res[$i]['names'] = (object) $groupNames;
       }
       return jsonResponse($response, $res);
   } catch (Exception $e) {

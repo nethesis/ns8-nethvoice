@@ -130,64 +130,54 @@ FreePBX::$pdo = database();
 check($status === 200 && $body === '[]', "an empty list answered $status $body");
 
 [$status, $body] = call($app, 'POST /cti/paramurl', ['superadmin'], ['url' => CRM, 'profiles' => [1, 2], 'only_queues' => false]);
-check($status === 200 && $body === '', "a superadmin create without names answered $status $body");
-check(names(FreePBX::$pdo) === [1 => 'crm.example.com (Base)', 2 => 'crm.example.com (Standard)'], 'a create without names did not get the default names: ' . json_encode(names(FreePBX::$pdo)));
+check($status === 200 && $body === '', "a create answered $status $body");
+check(names(FreePBX::$pdo) === [1 => 'crm.example.com (Base)', 2 => 'crm.example.com (Standard)'], 'a create did not get the default names: ' . json_encode(names(FreePBX::$pdo)));
 
-[$status, $body] = call($app, 'POST /cti/paramurl', ['integrations'], ['url' => HELPDESK, 'profiles' => [3], 'only_queues' => true, 'names' => ['3' => 'Helpdesk ticket']]);
-check($status === 200, "a create with a name answered $status $body");
-check(names(FreePBX::$pdo)[3] === 'Helpdesk ticket', 'the name of a create was not saved');
+[$status, $body] = call($app, 'POST /cti/paramurl', ['integrations'], ['url' => HELPDESK, 'profiles' => [3], 'only_queues' => true, 'names' => ['3' => "Helpdesk\tticket"]]);
+check($status === 200 && $body === '', "a create with names answered $status $body");
+check(names(FreePBX::$pdo)[3] === 'helpdesk.example.com', 'the names sent to a create were not ignored: ' . json_encode(names(FreePBX::$pdo)));
 
 [$status, $body] = call($app, 'GET /cti/paramurls', ['superadmin']);
 $list = json_decode($body, true);
 check($status === 200 && count($list) === 2, "the list answered $status $body");
 $crm = $list[array_search(CRM, array_column($list, 'url'), true)];
-check(array_keys($crm) === ['id', 'url', 'profiles', 'only_queues', 'names'], 'the fields of a URL are ' . json_encode(array_keys($crm)));
-check($crm['profiles'] === '1,2' && $crm['only_queues'] === false, 'the existing fields changed: ' . json_encode($crm));
-check($crm['names'] === ['1' => 'crm.example.com (Base)', '2' => 'crm.example.com (Standard)'], 'the names of a URL are ' . json_encode($crm['names']));
-check(str_contains($body, '"names":{"3":"Helpdesk ticket"}'), "a single name is not a JSON object: $body");
+check(array_keys($crm) === ['id', 'url', 'profiles', 'only_queues'], 'the fields of a URL are ' . json_encode(array_keys($crm)));
+check($crm['profiles'] === '1,2' && $crm['only_queues'] === false, 'the fields changed: ' . json_encode($crm));
+check(!str_contains($body, 'names'), "the list returns the names: $body");
 
-$echo = $crm;
+$echo = $crm + ['names' => ['1' => 'crm.example.com (Base)', '2' => 'crm.example.com (Standard)']];
 $echo['profiles'] = ['1', '2'];
 $echo['url'] = 'https://crm.example.com/v2?phone=$CALLER_NUMBER';
 [$status, $body] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], $echo, ['id' => (string) $crm['id']]);
-check($status === 200 && $body === '', "the old wizard update answered $status $body");
-check(names(FreePBX::$pdo) === [1 => 'crm.example.com (Base)', 2 => 'crm.example.com (Standard)', 3 => 'Helpdesk ticket'], 'the names echoed by the old wizard changed the names: ' . json_encode(names(FreePBX::$pdo)));
+check($status === 200 && $body === '', "an update of the path answered $status $body");
+check(names(FreePBX::$pdo) === [1 => 'crm.example.com (Base)', 2 => 'crm.example.com (Standard)', 3 => 'helpdesk.example.com'], 'an update of the path changed the names: ' . json_encode(names(FreePBX::$pdo)));
 
-[$status] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], ['id' => '1', 'url' => 'https://erp.example.com/', 'profiles' => [1, 2, 5], 'only_queues' => false], ['id' => '1']);
-check($status === 200, 'an update without names failed');
-check(names(FreePBX::$pdo) === [1 => 'crm.example.com (Base)', 2 => 'crm.example.com (Standard)', 3 => 'Helpdesk ticket', 5 => 'erp.example.com (Reception)'], 'an update without names changed the stored names: ' . json_encode(names(FreePBX::$pdo)));
+FreePBX::$pdo->exec("UPDATE rest_cti_profiles_paramurl SET name = 'Helpdesk ticket' WHERE profile_id = 3");
+$echo['url'] = 'https://crm.example.net/contacts?phone=$CALLER_NUMBER';
+$echo['names'] = ['1' => 'crm.example.com (Base)', '2' => "Sales\tCRM"];
+[$status, $body] = call($app, 'PUT /cti/paramurl/{id}', ['integrations'], $echo, ['id' => (string) $crm['id']]);
+check($status === 200 && $body === '', "the old wizard moving a URL to another host answered $status $body");
+check(names(FreePBX::$pdo) === [1 => 'crm.example.net (Base)', 2 => 'crm.example.net (Standard)', 3 => 'Helpdesk ticket'], 'the default names did not follow the new host: ' . json_encode(names(FreePBX::$pdo)));
 
-[$status] = call($app, 'PUT /cti/paramurl/{id}', ['integrations'], ['id' => '1', 'url' => 'https://erp.example.com/', 'profiles' => [1, 2, 5], 'only_queues' => false, 'names' => ['2' => 'ERP sales']], ['id' => '1']);
-check($status === 200, 'an update with a name failed');
-check(names(FreePBX::$pdo) === [1 => 'crm.example.com (Base)', 2 => 'ERP sales', 3 => 'Helpdesk ticket', 5 => 'erp.example.com (Reception)'], 'an update with a name changed other rows: ' . json_encode(names(FreePBX::$pdo)));
+[$status] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], ['id' => '3', 'url' => 'https://desk.example.org/', 'profiles' => [3], 'only_queues' => true], ['id' => '3']);
+check($status === 200 && names(FreePBX::$pdo)[3] === 'Helpdesk ticket', 'a name given in the new wizard was replaced: ' . json_encode(names(FreePBX::$pdo)));
 
-$stored = rows(FreePBX::$pdo);
-$invalid = [
-    'a tab' => ['5' => "ERP\tsales"],
-    'a line feed' => ['5' => "ERP\nsales"],
-    'too long' => ['5' => str_repeat('a', 51)],
-    'blank' => ['5' => '  '],
-    'a number' => ['5' => 7],
-    'a list of lists' => [['ERP']],
-];
-foreach ($invalid as $label => $names) {
-    foreach ([['POST /cti/paramurl', []], ['PUT /cti/paramurl/{id}', ['id' => '1']]] as [$route, $arguments]) {
-        FreePBX::$pdo->statements = [];
-        [$status, $body] = call($app, $route, ['integrations'], ['id' => '1', 'url' => 'https://erp.example.com/', 'profiles' => [5], 'only_queues' => false, 'names' => $names], $arguments);
-        check($status === 400 && $body === '{"status":"Invalid parameterized URL name"}', "$route with a name that is $label answered $status $body");
-        check(FreePBX::$pdo->statements === [] && rows(FreePBX::$pdo) === $stored, "$route with a name that is $label wrote to the database");
+FreePBX::$pdo->exec("INSERT INTO rest_cti_profiles_paramurl (profile_id, url, only_queues, name) VALUES (5, 'https://erp.example.com/', 0, 'erp.example.com')");
+[$status] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], ['url' => 'https://crm.example.net/contacts?phone=$CALLER_NUMBER', 'profiles' => [1, 2, 5], 'only_queues' => false], ['id' => '1']);
+check($status === 200, 'adding a profile to a URL failed');
+check(names(FreePBX::$pdo) === [1 => 'crm.example.net (Base)', 2 => 'crm.example.net (Standard)', 3 => 'Helpdesk ticket', 5 => 'crm.example.net (Reception)'], 'a profile moved from another URL kept the old default name: ' . json_encode(names(FreePBX::$pdo)));
+
+FreePBX::$pdo->exec("UPDATE rest_cti_profiles_paramurl SET name = 'crm.example.net' WHERE profile_id = 5");
+[$status] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], ['url' => 'https://erp.example.com/', 'profiles' => [5], 'only_queues' => false], ['id' => '5']);
+check($status === 200 && names(FreePBX::$pdo)[5] === 'erp.example.com', 'a default name without the profile did not follow the new host: ' . json_encode(names(FreePBX::$pdo)));
+
+foreach (['a number' => ['5' => 7], 'not an object' => 'ERP', 'null' => null, 'a list of lists' => [['ERP']]] as $label => $names) {
+    foreach ([['POST /cti/paramurl', [], [9]], ['PUT /cti/paramurl/{id}', ['id' => '5'], [5]]] as [$route, $arguments, $profiles]) {
+        FreePBX::$pdo->exec('DELETE FROM rest_cti_profiles_paramurl WHERE profile_id = 9');
+        [$status, $body] = call($app, $route, ['integrations'], ['url' => 'https://erp.example.com/', 'profiles' => $profiles, 'only_queues' => false, 'names' => $names], $arguments);
+        check($status === 200 && $body === '', "$route with names that are $label answered $status $body");
     }
 }
-foreach (['a number' => ['5' => 7], 'not an object' => 'ERP', 'null' => null] as $label => $names) {
-    [$status, $body] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], ['url' => 'https://erp.example.com/', 'profiles' => [5], 'only_queues' => false, 'names' => $names], ['id' => '1']);
-    check($status === 400 && $body === '{"status":"Invalid parameterized URL name"}', "a superadmin update with names that are $label answered $status $body");
-}
-check(rows(FreePBX::$pdo) === $stored, 'a refused superadmin update wrote to the database');
-
-[$status] = call($app, 'PUT /cti/paramurl/{id}', ['superadmin'], ['url' => 'https://erp.example.com/', 'profiles' => [1, 2, 5], 'only_queues' => false, 'names' => ['5' => "ERP\tsuperadmin"]], ['id' => '1']);
-check($status === 200 && names(FreePBX::$pdo)[5] === "ERP\tsuperadmin", 'the superadmin name is checked beyond its type');
-
-[$status] = call($app, 'PUT /cti/paramurl/{id}', ['integrations'], ['url' => 'https://erp.example.com/', 'profiles' => [1, 2, 5], 'only_queues' => false, 'names' => ['5' => str_repeat('è', 50)]], ['id' => '1']);
-check($status === 200 && names(FreePBX::$pdo)[5] === str_repeat('è', 50), 'a name of 50 characters is refused');
+check(names(FreePBX::$pdo)[5] === 'erp.example.com', 'invalid names changed the stored name: ' . json_encode(names(FreePBX::$pdo)));
 
 echo "PASS: parameterized URL names\n";
