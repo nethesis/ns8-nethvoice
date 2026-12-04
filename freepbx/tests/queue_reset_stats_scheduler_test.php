@@ -395,6 +395,41 @@ $tests['late start resets the missed minute once'] = static function () use ($ro
     );
 };
 
+$tests['late first run resets the missed minute once'] = static function () use ($rome): void {
+    $database = new QueueStatsTestDatabase([
+        queue_stats_test_schedule(['id' => '601', 'cron_minute' => '0', 'cron_hour' => '12']),
+        queue_stats_test_schedule(['id' => '602', 'cron_minute' => '1', 'cron_hour' => '12']),
+    ]);
+    // An empty record, as on the first run, and one that cannot be parsed
+    foreach (['', 'garbage'] as $content) {
+        $astman = new QueueStatsTestAstman();
+        $file = queue_stats_test_minute_file(null, $rome);
+        file_put_contents($file, $content);
+        try {
+            foreach (['2026-08-07 12:01:01', '2026-08-07 12:01:45', '2026-08-07 12:02:45'] as $time) {
+                queue_stats_test_run($database, $astman, $file, $time, $rome);
+            }
+        } finally {
+            unlink($file);
+        }
+        queue_stats_test_assert(
+            $astman->resetQueues() === ['601', '602'],
+            "record '$content': queues were not reset once each: " . implode(',', $astman->resetQueues())
+        );
+    }
+
+    // A record that cannot be opened: only the minute of each run
+    $astman = new QueueStatsTestAstman();
+    $file = sys_get_temp_dir() . '/queue-stats-test-missing-dir/minute';
+    foreach (['2026-08-07 12:00:45', '2026-08-07 12:01:45'] as $time) {
+        queue_stats_test_run($database, $astman, $file, $time, $rome);
+    }
+    queue_stats_test_assert(
+        $astman->resetQueues() === ['601', '602'],
+        'without a record, queues were not reset once each: ' . implode(',', $astman->resetQueues())
+    );
+};
+
 $tests['failed query leaves the minute to the next run'] = static function () use ($rome): void {
     $database = new QueueStatsTestDatabase([
         queue_stats_test_schedule(['id' => '601', 'cron_minute' => '0', 'cron_hour' => '12']),
@@ -426,8 +461,6 @@ $tests['missed minutes are recovered within the limit'] = static function () use
     $cases = [
         // Last run two hours ago: only the 15 minutes up to 12:00
         ['2026-08-07 10:00:30', ['602', '603']],
-        // No last minute: only the current minute
-        [null, ['603']],
         // Last minute in the future: the clock moved back
         ['2026-08-07 13:00:30', ['603']],
     ];

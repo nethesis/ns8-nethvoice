@@ -382,14 +382,20 @@ function queue_stats_main(
     }
 
     // Keep the lock for the whole run: two runs must not process the same
-    // minutes. Without the file, process the minute of the run only.
+    // minutes. Without the file, process the minute of the run only: every
+    // run would reset the queues of the minute before again.
     $handle = @fopen($lastMinuteFile, 'c+');
     try {
         $lastMinute = null;
         if ($handle !== false) {
             flock($handle, LOCK_EX);
             $content = trim((string) stream_get_contents($handle));
-            $lastMinute = ctype_digit($content) ? (int) $content : null;
+            // Without a valid record, as on the first run, also process the
+            // minute before the run: a late start does not miss its queues.
+            // A run that already processed it resets its queues once more.
+            $lastMinute = ctype_digit($content)
+                ? (int) $content
+                : intdiv($runTime->getTimestamp(), 60) - 2;
         }
 
         $minutes = queue_stats_minutes_to_process($lastMinute, $runTime);
