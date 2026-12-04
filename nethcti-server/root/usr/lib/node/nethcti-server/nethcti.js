@@ -55,6 +55,39 @@ var allCompReloadStatus = {};
  */
 var app;
 
+/**
+ * How often the event loop delay is checked, in milliseconds.
+ *
+ * @property LAG_CHECK_INTERVAL
+ * @type number
+ * @private
+ * @final
+ * @default 250
+ */
+var LAG_CHECK_INTERVAL = 250;
+
+/**
+ * An event loop blocked for longer than this time is reported, in milliseconds.
+ *
+ * @property LAG_WARN_THRESHOLD
+ * @type number
+ * @private
+ * @final
+ * @default 1000
+ */
+var LAG_WARN_THRESHOLD = 1000;
+
+/**
+ * The minimum time between two event loop delay reports, in milliseconds.
+ *
+ * @property LAG_WARN_MIN_INTERVAL
+ * @type number
+ * @private
+ * @final
+ * @default 60000
+ */
+var LAG_WARN_MIN_INTERVAL = 60000;
+
 try {
   process.setMaxListeners(31);
   fs.readdir(PLUGINS_DIRNAME, function(err, files) {
@@ -93,6 +126,7 @@ try {
           app.on('ready', function(uno, due) {
             try {
               logger.ctilog.log.warn(IDLOG, 'STARTED ' + process.argv[1] + ' [' + process.pid + ']');
+              startEventLoopLagMonitor();
               var sub = Object.keys(app.services).filter(function(k) {
                 return (typeof app.services[k].on === 'function' && app.services[k].EVT_RELOADED);
               });
@@ -198,6 +232,48 @@ function resetAllCompReloadStatus() {
     Object.keys(allCompReloadStatus).forEach(function(c) {
       allCompReloadStatus[c] = false;
     });
+  } catch (err) {
+    logger.ctilog.log.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Logs a warning when the event loop has been blocked for longer than
+ * LAG_WARN_THRESHOLD, at most once each LAG_WARN_MIN_INTERVAL. The delay is
+ * measured as the drift of a short interval timer. The warning reports the
+ * longest delay and how many delays exceeded the threshold since the
+ * previous warning.
+ *
+ * @method startEventLoopLagMonitor
+ * @private
+ */
+function startEventLoopLagMonitor() {
+  try {
+    var lastCheck = Date.now();
+    var lastWarn = 0;
+    var worst = 0;
+    var count = 0;
+    var timer = setInterval(function () {
+      try {
+        var now = Date.now();
+        var lag = now - lastCheck - LAG_CHECK_INTERVAL;
+        lastCheck = now;
+        if (lag > LAG_WARN_THRESHOLD) {
+          count++;
+          worst = Math.max(worst, lag);
+        }
+        if (count > 0 && now - lastWarn >= LAG_WARN_MIN_INTERVAL) {
+          logger.ctilog.log.warn(IDLOG, 'event loop blocked for ' + worst + ' msec' +
+            (count > 1 ? ' (longest of ' + count + ' delays over ' + LAG_WARN_THRESHOLD + ' msec since the last warning)' : ''));
+          lastWarn = now;
+          worst = 0;
+          count = 0;
+        }
+      } catch (err1) {
+        logger.ctilog.log.error(IDLOG, err1.stack);
+      }
+    }, LAG_CHECK_INTERVAL);
+    timer.unref();
   } catch (err) {
     logger.ctilog.log.error(IDLOG, err.stack);
   }
