@@ -229,6 +229,16 @@ class SipPortsHandoffTest(unittest.TestCase):
         self.assert_migrated()
         self.agent.add_rich_rules.assert_called_once()
 
+    def test_proxy_bypass_rules_are_left_to_the_proxy(self):
+        managed = (
+            'rule priority="-10" family="ipv4" source address="192.168.10.245" '
+            'destination address="192.168.10.1" forward-port port="5060" protocol="udp" to-port="12002"'
+        )
+        self.rules.append(managed)
+        self.update()
+        self.assertEqual(set(self.rules), {self.rule("20999"), managed})
+        self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
+
     def test_proxy_list_and_write_failures_retry_on_next_update(self):
         for failed_action in ("list-trunks", "add-trunk"):
             with self.subTest(action=failed_action):

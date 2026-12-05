@@ -19,6 +19,9 @@
 # source, incoming port). Pending previous listener ports are retained until
 # both this step and the proxy trunk migration succeed.
 #
+# The rules created by the proxy for its proxy bypass list are skipped: the
+# proxy moves them by itself.
+#
 # Best-effort: firewall problems must never abort the update. On a core without
 # agent.list_rich_rules() (pre NethServer/ns8-core#1299) the call raises and we
 # log a hint instead of rewriting; the admin can fix the forward by hand.
@@ -63,11 +66,18 @@ except Exception as ex:
     sys.exit(0)
 
 new_token = f'to-port="{new_port}"'
+# Priority of the rules the proxy creates for its proxy bypass list
+PROXY_BYPASS_PRIORITY = 'priority="-10"'
 success = True
 known_rules = set(rich_rules)
 
 for rule in rich_rules:
     if "forward-port" not in rule or 'protocol="udp"' not in rule:
+        continue
+    # The rules of the proxy bypass list belong to the proxy, which moves
+    # them when this instance publishes its new SIP port. Rewriting them
+    # here could bring back a rule the proxy has just removed.
+    if PROXY_BYPASS_PRIORITY in rule and "destination address=" in rule:
         continue
     old_port = next((port for port in old_ports if f'to-port="{port}"' in rule), None)
     if old_port is None:
