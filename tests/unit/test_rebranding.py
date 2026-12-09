@@ -103,32 +103,61 @@ class RebrandingActiveTest(unittest.TestCase):
 
 
 class RebrandingActionsTest(unittest.TestCase):
-    def run_action(self, path, active, stdin="{}"):
+    def run_action(self, path, rebranding, stdin="{}"):
         agent = types.ModuleType("agent")
         agent.redis_connect = mock.Mock()
         agent.set_env = mock.Mock()
         agent.run_helper = mock.Mock()
+        agent.SD_ERR = ""
+        self.exit_code = 0
+        with mock.patch("sys.stdin", mock.Mock(read=mock.Mock(return_value=stdin))), \
+                mock.patch("sys.stdout") as stdout, mock.patch("sys.stderr"):
+            try:
+                load_script("rebranding_action", ROOT / path, {"agent": agent, "rebranding": rebranding})
+            except SystemExit as ex:
+                self.exit_code = ex.code
+        agent.redis_connect.return_value.hgetall.assert_called_with("cluster/subscription")
+        return agent, "".join(call.args[0] for call in stdout.write.call_args_list)
+
+    def answering(self, active):
         rebranding = types.ModuleType("rebranding")
         rebranding.is_active = mock.Mock(return_value=active)
-        with mock.patch("sys.stdin", mock.Mock(read=mock.Mock(return_value=stdin))), \
-                mock.patch("sys.stdout") as stdout:
-            load_script("rebranding_action", ROOT / path, {"agent": agent, "rebranding": rebranding})
-        rebranding.is_active.assert_called_once_with(agent.redis_connect.return_value.hgetall.return_value)
-        agent.redis_connect.return_value.hgetall.assert_called_once_with("cluster/subscription")
-        return agent, "".join(call.args[0] for call in stdout.write.call_args_list)
+        return rebranding
 
     def test_get_reports_the_state(self):
         for active in (True, False):
-            _, output = self.run_action("actions/get-rebranding/10read", active)
+            _, output = self.run_action("actions/get-rebranding/10read", self.answering(active))
             self.assertIs(json.loads(output)["rebranding_active"], active)
 
-    def test_set_saves_only_when_active(self):
+    def test_set_saves_when_active(self):
         request = '{"rebranding_brand_name": "ACME Voice"}'
-        agent, _ = self.run_action("actions/set-rebranding/10setenvs", True, request)
+        agent, _ = self.run_action("actions/set-rebranding/10setenvs", self.answering(True), request)
+        self.assertEqual(self.exit_code, 0)
         agent.set_env.assert_any_call("BRAND_NAME", "ACME Voice")
         agent.run_helper.assert_called()
 
-        agent, _ = self.run_action("actions/set-rebranding/10setenvs", False, request)
+    def test_set_fails_when_not_active(self):
+        request = '{"rebranding_brand_name": "ACME Voice"}'
+        agent, _ = self.run_action("actions/set-rebranding/10setenvs", self.answering(False), request)
+        self.assertEqual(self.exit_code, 1)
+        agent.set_env.assert_not_called()
+        agent.run_helper.assert_not_called()
+
+    def test_set_fails_when_credentials_are_rejected(self):
+        requests = types.ModuleType("requests")
+        requests.get = mock.Mock(return_value=reply(401, {"code": 401, "data": None}))
+        rebranding = load_script("rebranding", ROOT / "pypkg" / "rebranding.py", {"requests": requests})
+        subscription = {
+            "provider": "nsent", "system_id": "NETH-0000", "auth_token": "my_secret",
+            "collect_url": COLLECT_URL,
+        }
+        rebranding_module = types.ModuleType("rebranding")
+        rebranding_module.is_active = lambda _: rebranding.is_active(subscription)
+        agent, _ = self.run_action(
+            "actions/set-rebranding/10setenvs", rebranding_module, '{"rebranding_brand_name": "ACME Voice"}',
+        )
+        requests.get.assert_called_once()
+        self.assertEqual(self.exit_code, 1)
         agent.set_env.assert_not_called()
         agent.run_helper.assert_not_called()
 
