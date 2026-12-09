@@ -332,6 +332,22 @@
       "reason": "Imports an uploaded CSV once into the personal CTI phonebook of a user, with one sharing for every contact.",
       "domain_only": true
     },
+    "GET /v2/text-to-speech/limits": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Monthly character limits of the CTI text to speech for the PBX and for each user, and the characters used this month; no secrets.",
+      "domain_only": true
+    },
+    "PUT /v2/text-to-speech/limits": {
+      "intent": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "reason": "Sets the monthly character limits of the CTI text to speech, a paid service billed per character.",
+      "domain_only": true
+    },
     "GET /v2/extensions": {
       "intent": "lookup",
       "callers": [

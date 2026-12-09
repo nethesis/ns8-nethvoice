@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../lib/libParamUrls.php';
 require_once __DIR__ . '/../../lib/libPhonebook.php';
 require_once __DIR__ . '/../../lib/libCTIGroups.php';
 require_once __DIR__ . '/../../lib/libCTIIntegrations.php';
+require_once __DIR__ . '/../../lib/libTextToSpeech.php';
 
 const NETHVOICE_V2_INTEGRATIONS = 'INTEGRATIONS';
 const NETHVOICE_V2_DBCONN_FIELDS = ['name', 'type', 'host', 'port', 'username', 'password'];
@@ -33,6 +34,7 @@ const NETHVOICE_V2_PHONEBOOK_DATABASES = ['mysql', 'mssql'];
 const NETHVOICE_V2_PHONEBOOK_TEXT_FIELDS = ['host', 'port', 'user', 'password', 'dbname', 'query', 'url', 'username'];
 const NETHVOICE_V2_PHONEBOOK_INTERVAL_MAX = 525600;
 const NETHVOICE_V2_PHONEBOOK_UPLOAD_MAX_BYTES = 8388608;
+const NETHVOICE_V2_TTS_FIELDS = ['monthly_characters', 'user_monthly_characters'];
 const NETHVOICE_V2_PBX_DATABASE = 'the database of the PBX is reserved to the superadmin';
 
 function nethvoiceV2IntegrationsCti()
@@ -58,6 +60,11 @@ function nethvoiceV2IntegrationsPhonebookDb(): \PDO
 function nethvoiceV2IntegrationsImportsDb(): \PDO
 {
     return FreePBX::Database();
+}
+
+function nethvoiceV2IntegrationsTextToSpeechDb()
+{
+    return textToSpeechDatabase();
 }
 
 function nethvoiceV2IntegrationsApply(): void
@@ -1445,4 +1452,51 @@ function nethvoiceV2Extensions(Request $request, Response $response, array $args
     usort($extensions, fn($a, $b) => strnatcmp($a['extension'], $b['extension']));
 
     return nethvoiceV2Ok($response, 'extensions listed', ['extensions' => $extensions]);
+}
+
+function nethvoiceV2IntegrationsTextToSpeechLimit(array $body, string $key, array &$errors): ?int
+{
+    if (!array_key_exists($key, $body)) {
+        $errors[] = nethvoiceV2FieldError($key, 'required');
+        return null;
+    }
+    $value = $body[$key];
+    if ($value === null) {
+        return null;
+    }
+    if (!is_int($value)) {
+        $errors[] = nethvoiceV2FieldError($key, 'invalid_format', is_string($value) || is_float($value) ? $value : null);
+        return null;
+    }
+    if ($value < TEXT_TO_SPEECH_LIMIT_MIN || $value > TEXT_TO_SPEECH_LIMIT_MAX) {
+        $errors[] = nethvoiceV2FieldError($key, 'out_of_range', $value);
+    }
+
+    return $value;
+}
+
+function nethvoiceV2TextToSpeechLimits(Request $request, Response $response, array $args): Response
+{
+    nethvoiceV2Query($request, []);
+
+    return nethvoiceV2Ok($response, 'text to speech limits read', textToSpeechLimits(nethvoiceV2IntegrationsTextToSpeechDb()));
+}
+
+function nethvoiceV2SetTextToSpeechLimits(Request $request, Response $response, array $args): Response
+{
+    $body = nethvoiceV2Body($request, NETHVOICE_V2_TTS_FIELDS);
+    $errors = [];
+    $monthly = nethvoiceV2IntegrationsTextToSpeechLimit($body, 'monthly_characters', $errors);
+    $userMonthly = nethvoiceV2IntegrationsTextToSpeechLimit($body, 'user_monthly_characters', $errors);
+    nethvoiceV2IntegrationsCheck($errors);
+    if (!textToSpeechSetLimits(nethvoiceV2IntegrationsTextToSpeechDb(), $monthly, $userMonthly)) {
+        nethvoiceV2Log('WARNING', NETHVOICE_V2_INTEGRATIONS, 'text to speech limits not updated: the tables of the CTI middleware do not exist yet');
+        nethvoiceV2Fail(503, 'text to speech limits not available yet', 'service_unavailable');
+    }
+    nethvoiceV2IntegrationsLog('text to speech limits updated: monthly ' . ($monthly ?? 'unlimited') . ', per user ' . ($userMonthly ?? 'unlimited'));
+
+    return nethvoiceV2Ok($response, 'text to speech limits updated', ['limits' => [
+        'monthly_characters' => $monthly,
+        'user_monthly_characters' => $userMonthly,
+    ]]);
 }
