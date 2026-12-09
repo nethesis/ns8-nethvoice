@@ -245,7 +245,7 @@ function getKebabMenuItems(route: OutboundRoute): NeDropdownItem[] {
       <NeSortDropdown
         v-model:sort-key="sortKey"
         v-model:sort-descending="sortDescending"
-        :label="t('sort.sort_by')"
+        :label="t('sort.sort')"
         :options="sortOptions"
         :open-menu-aria-label="t('sort.open_sort_menu')"
         :sort-by-label="t('sort.sort_by')"

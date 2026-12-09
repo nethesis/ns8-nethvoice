@@ -1078,7 +1078,7 @@ test.describe('integrations: customer cards', () => {
     mockApi,
   }) => {
     await page.goto('./integrations/customer-cards')
-    await page.getByRole('button', { name: 'Add database' }).click()
+    await page.getByRole('button', { name: 'Create database' }).click()
     const testsBefore = mockApi.callsTo('POST', DBCONN_TEST).length
 
     await drawer(page).getByRole('textbox', { name: 'Name', exact: true }).fill('crm')
@@ -1087,13 +1087,13 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('textbox', { name: 'Address' }).fill('h'.repeat(129))
     await drawer(page).getByRole('textbox', { name: 'Username' }).fill('reader')
     await drawer(page).getByLabel('Password', { exact: true }).fill('p'.repeat(65))
-    await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
     await expect(drawer(page).getByText('Use at most 128 characters')).toBeVisible()
     await expect(drawer(page).getByText('Use at most 64 characters')).toBeVisible()
 
     await drawer(page).getByRole('textbox', { name: 'Address' }).fill('CRM.example.com')
     await drawer(page).getByLabel('Password', { exact: true }).fill('crm-secret')
-    await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
     await expect(
       drawer(page).getByText('Another database has the same address, port, username and name'),
     ).toBeVisible()
@@ -1141,9 +1141,9 @@ test.describe('integrations: customer cards', () => {
     mockApi.on('POST', DBCONN, v2({ id: 9 }, 201))
 
     await page.goto('./integrations/customer-cards')
-    await page.getByRole('button', { name: 'Add database' }).click()
+    await page.getByRole('button', { name: 'Create database' }).click()
 
-    await expect(drawer(page).getByRole('heading', { name: 'Add database' })).toBeVisible()
+    await expect(drawer(page).getByRole('heading', { name: 'Create database' })).toBeVisible()
     await expect(drawer(page).getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
     await expect(drawer(page).getByText('Name of the database on the server.')).toBeVisible()
     await expect(
@@ -1159,7 +1159,7 @@ test.describe('integrations: customer cards', () => {
       drawer(page).getByText('Leave empty to use the default port of MySQL (3306).'),
     ).toBeVisible()
 
-    await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
     await expect(drawer(page).getByText('Enter the name')).toBeVisible()
     await expect(drawer(page).getByText('Enter the address')).toBeVisible()
     await expect(drawer(page).getByText('Enter the username')).toBeVisible()
@@ -1175,11 +1175,11 @@ test.describe('integrations: customer cards', () => {
     await drawer(page).getByRole('textbox', { name: 'Address' }).fill('orders.example.com')
     await drawer(page).getByRole('textbox', { name: 'Username' }).fill('wrong')
     await drawer(page).getByLabel('Password', { exact: true }).fill('orders-secret')
-    await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
     await expect(drawer(page).getByText('Enter a port between 1 and 65535')).toBeVisible()
 
     await port.fill('')
-    await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
     await expect(drawer(page).getByText('Cannot connect to the database')).toBeVisible()
     expect(mockApi.callsTo('POST', DBCONN)).toHaveLength(0)
 
@@ -1187,7 +1187,7 @@ test.describe('integrations: customer cards', () => {
     await expect(drawer(page).getByText('Cannot connect to the database')).toHaveCount(0)
     await drawer(page).getByRole('button', { name: 'Test connection' }).click()
     await expect(drawer(page).getByText('Connection verified')).toBeVisible()
-    await drawer(page).getByRole('button', { name: 'Add', exact: true }).click()
+    await drawer(page).getByRole('button', { name: 'Create', exact: true }).click()
 
     await expect(drawer(page)).toBeHidden()
     const body = {
@@ -1602,7 +1602,7 @@ test.describe('integrations: customer cards', () => {
     )
 
     await page.goto('./integrations/customer-cards')
-    await page.getByRole('button', { name: 'Add database' }).click()
+    await page.getByRole('button', { name: 'Create database' }).click()
     await drawer(page).getByRole('textbox', { name: 'Name', exact: true }).fill('orders')
     await drawer(page).getByRole('textbox', { name: 'Address' }).fill('pbx.example.com')
     await drawer(page).getByRole('textbox', { name: 'Username' }).fill('reader')
@@ -1752,7 +1752,7 @@ test.describe('integrations: customer cards', () => {
         databasesGrid(page).getByRole('row').nth(0).getByRole('columnheader'),
       ).toHaveText(['Name', 'Type', 'Address', 'Used by', 'Actions'])
       await expect(page.getByRole('button', { name: 'Create customer card' })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Add database' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Create database' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Create template' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^Edit/ })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^Open the menu of/ })).toHaveCount(0)

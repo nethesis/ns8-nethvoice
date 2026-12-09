@@ -546,9 +546,8 @@
     "domain_admin_restricted": "You can't change the password of, disable or delete a domain administrator here. Use the Domains and users page of NethServer 8.",
     "account_disabled": "Account disabled",
     "change_password": "Change password",
-    "change_password_of": "Change password of {name}",
+    "change_password_of": "Change password: {name}",
     "new_password": "New password",
-    "change": "Change",
     "password_updated": "Password updated",
     "password_updated_description": "The password of user {name} has been updated.",
     "cannot_change_password": "Cannot change the password",
@@ -962,7 +961,8 @@
     "try_changing_filters": "Try changing your search filters.",
     "outbound_routes": "Outbound routes",
     "outbound_description": "List of outbound routes, which send outgoing calls through the trunks in order of priority.",
-    "details_route_in_visual_plan": "of route {name} in the Visual Plan"
+    "details_route_in_visual_plan": "of route {name} in the Visual Plan",
+    "delete_route": "Delete route"
   },
   "phones": {
     "title": "Physical phones",
@@ -1813,7 +1813,7 @@
       "cannot_delete_template": "Cannot delete the template",
       "connections": "Databases",
       "connections_description": "Databases that customer cards read data from.",
-      "create_connection": "Add database",
+      "create_connection": "Create database",
       "edit_connection": "Edit database",
       "cannot_load_connections": "Cannot retrieve the databases",
       "cannot_load_connection_types": "Cannot retrieve the database types",

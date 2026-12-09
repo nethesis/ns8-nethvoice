@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons'
@@ -32,6 +32,12 @@ const enabled = defineModel<boolean>({ required: true })
 const { t } = useI18n()
 
 const expanded = ref(initiallyExpanded)
+
+watch(enabled, (value) => {
+  if (!value) {
+    expanded.value = false
+  }
+})
 </script>
 
 <template>

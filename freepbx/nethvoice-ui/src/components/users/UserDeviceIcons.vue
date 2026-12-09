@@ -9,8 +9,9 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { DEVICE_ICONS } from '@/lib/users/deviceIcons'
 import type { SoftwareDeviceType } from '@/lib/users/users'
 
-const { devices } = defineProps<{
+const { devices, muted = false } = defineProps<{
   devices: SoftwareDeviceType[]
+  muted?: boolean
 }>()
 </script>
 
@@ -26,7 +27,8 @@ const { devices } = defineProps<{
       <template #trigger>
         <span
           tabindex="0"
-          class="text-primary-neutral flex rounded-sm"
+          class="flex rounded-sm"
+          :class="muted ? 'text-tertiary-neutral' : 'text-primary-neutral'"
           :data-testid="`device-${device}`"
         >
           <FontAwesomeIcon :icon="DEVICE_ICONS[device]" class="size-4" aria-hidden="true" />

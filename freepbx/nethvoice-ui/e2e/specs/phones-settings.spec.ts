@@ -86,7 +86,7 @@ test.describe('physical phones: settings', () => {
     )
     await drawer.getByLabel('New password', { exact: true }).fill('Desk-phone-9')
     await drawer.getByLabel('Confirm password').fill('Desk-phone-9')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
 
     await expect(page.getByText('User password updated')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)[0].body).toEqual({
@@ -136,7 +136,7 @@ test.describe('physical phones: settings', () => {
     const drawer = page.getByRole('dialog')
     await drawer.getByLabel('New password', { exact: true }).fill('Desk-phone-9')
     await drawer.getByLabel('Confirm password').fill('Desk-phone-9')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
 
     await expect(drawer.getByText('The PBX did not save the changes. Try again.')).toBeVisible()
     await expect(page.getByText('User password updated')).toHaveCount(0)
