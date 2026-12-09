@@ -10,10 +10,10 @@ import sys
 import os
 
 import agent
-import rebranding_status
+import rebranding
 
 rdb = agent.redis_connect(privileged=False)
-status = rebranding_status.check(rdb.hgetall('cluster/subscription'))
+status = rebranding.check(rdb.hgetall('cluster/subscription'))
 
 # compose config to return
 config = {

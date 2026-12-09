@@ -8,4 +8,9 @@ Version=2.4.13.1
 Firmware={{ "#{provisioning_url_scheme}://#{hostname}/#{provisioning_url_path}#{tok2}/firmware/x5u-6906-P0.18.23.142-2.4.13.1-3681T2024-12-23-20.03.57.z" }}
 BuildTime=2024.12.23 20:03
 Info=TXT|XML
+{% elseif provisioning_user_agent matches '/^Nethesis NP-V61/' %}
+Version=2.12.25.13.1
+Firmware={{ "#{provisioning_url_scheme}://#{hostname}/#{provisioning_url_path}#{tok2}/firmware/NP-V61-voip-release-a006-6976-2.12.25.13.1-krnlvUT2026-03-24-16.26.29.z" }}
+BuildTime=2026.03.24 16:26
+Info=TXT|XML
 {% endif %}

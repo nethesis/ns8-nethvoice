@@ -60,7 +60,7 @@ class FakeAgent(types.ModuleType):
 
 
 def fake_status(**status):
-    module = types.ModuleType('rebranding_status')
+    module = types.ModuleType('rebranding')
     module.subscriptions = []
 
     def check(subscription):
@@ -79,7 +79,7 @@ def run_action(path, status, request=None, environment=None):
     with mock.patch('sys.stdin', io.StringIO(json.dumps(request or {}))), \
             mock.patch.dict(os.environ, environment or {}), redirect_stdout(stdout):
         try:
-            load_script(path.name, path, {'agent': agent, 'rebranding_status': helper})
+            load_script(path.name, path, {'agent': agent, 'rebranding': helper})
         except SystemExit as error:
             exit_code = error.code
     return agent, helper, stdout.getvalue(), exit_code
