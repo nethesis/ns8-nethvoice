@@ -25,6 +25,7 @@
     "get-ports-list": "Get ports list",
     "restart-module": "Restart application",
     "get-port-migration-status": "Get ports migration",
+    "get-recordings-storage": "Get recordings storage",
     "set-port-migration-status": "Update ports migration notice",
     "get-idp-info": "Read IdP metadata"
   },
@@ -181,7 +182,11 @@
     "i_read_dismiss": "I read, dismiss",
     "ports_changed_modal_title": "Changed service ports",
     "ports_changed_modal_description": "Old and new ports for this instance after the update.",
-    "close": "Close"
+    "close": "Close",
+    "recordings_storage": "Recordings storage",
+    "default_volume": "Default volume",
+    "recordings_storage_usage": "{available} free of {total} ({percentage}% used)",
+    "recordings_storage_content": "Stores call recordings, voicemail messages and other PBX files."
   },
   "welcome": {
     "configure_nethvoice": "Configure NethVoice",

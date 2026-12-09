@@ -13,6 +13,14 @@ Output example:
 
     {"module_id": "nethvoice1", "image_name": "nethvoice", "image_url": "ghcr.io/nethserver/nethvoice:latest"}
 
+### Call recordings on an additional disk
+
+The `spool` volume (call recordings, voicemail and the other Asterisk spool files) is listed in the `org.nethserver.volumes` image label: when the node has an additional disk, the Software Center asks where to store it at install, restore and clone time. From the command line, pass the base path printed by `volumectl list-base-paths`:
+
+    api-cli run add-module --data '{"image":"ghcr.io/nethesis/nethvoice:latest","node":1,"volumes":{"spool":"/mnt/disk00"}}'
+
+The `get-recordings-storage` action returns the disk that stores the volume and its usage, shown on the Status page. To move the volume of an installed instance, use `volumectl move-volume spool --for nethvoice1 --target /mnt/disk00` (core 3.26.0 or later).
+
 ## Proxy 
 
 This module is intended to be used with the ns8-nethvoice-proxy module as SIP proxy

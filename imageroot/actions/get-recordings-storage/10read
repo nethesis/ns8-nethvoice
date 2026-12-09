@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Return the disk that stores the spool volume (call recordings, voicemail
+# and other Asterisk spool files) and its usage. The volume is on an
+# additional disk when one was chosen at install, restore or clone time, or
+# after "volumectl move-volume spool --for <module_id> --target <path>".
+
+import json
+import os
+import subprocess
+import sys
+
+import agent.volumes
+
+VOLUME = "spool"
+
+
+def get_data_path():
+    """Return the host path of the volume data. Before the volume exists,
+    return the nearest existing parent of the Podman default volume path,
+    where it will be created."""
+    proc = subprocess.run(["podman", "volume", "inspect", VOLUME],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if proc.returncode == 0:
+        ovolume = json.loads(proc.stdout)[0]
+        # A volume on an additional disk is a bind mount of "device"
+        device = (ovolume.get("Options") or {}).get("device")
+        if device and not os.path.exists(device):
+            # Do not report the disk of a parent directory, for example
+            # the root disk when the additional disk is not mounted
+            print(f"Data path {device} of volume {VOLUME} not found: is its disk mounted?", file=sys.stderr)
+            sys.exit(1)
+        return device or ovolume["Mountpoint"]
+    proc = subprocess.run(["podman", "info", "--format", "{{.Store.VolumePath}}"],
+        stdout=subprocess.PIPE, text=True, check=True)
+    path = proc.stdout.strip()
+    while not os.path.exists(path) and path != os.path.dirname(path):
+        path = os.path.dirname(path)
+    return path
+
+
+def get_filesystem(path):
+    """Return the mount point and usage of the filesystem holding path"""
+    proc = subprocess.run(["findmnt", "--json", "--bytes", "--target", path,
+        "--output", "TARGET,SIZE,USED,AVAIL"],
+        stdout=subprocess.PIPE, text=True, check=True)
+    return json.loads(proc.stdout)["filesystems"][0]
+
+
+def main():
+    ofs = get_filesystem(get_data_path())
+    base_paths = {bp["path"]: bp for bp in agent.volumes.get_base_paths()}
+    base_path = base_paths.get(ofs["target"])
+    json.dump({
+        "additional_disk": base_path is not None,
+        "path": ofs["target"],
+        "label": base_path["label"] if base_path else "",
+        "size": int(ofs["size"]),
+        "used": int(ofs["used"]),
+        "available": int(ofs["avail"]),
+    }, fp=sys.stdout)
+
+
+if __name__ == "__main__":
+    main()
