@@ -135,7 +135,7 @@ const existingNames = computed(() => (trunksState.value.data ?? []).map((trunk) 
 
 const TRUNK_SORT_KEYS = ['name', 'provider', 'phoneNumber'] as const
 
-const { sortKey, sortDescending, setSortKey, setSortDescending, sortFields } = useTableSort(
+const { sortKey, sortDescending, setSortKey, setSortDescending, onSort, sortFields } = useTableSort(
   TRUNK_SORT_KEYS,
   undefined,
 )
@@ -353,7 +353,7 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
             v-if="variant === 'admin'"
             :sort-key="sortKey"
             :sort-descending="sortDescending"
-            :label="t('sort.sort_by')"
+            :label="t('sort.sort')"
             :options="sortOptions"
             :open-menu-aria-label="t('ne_dropdown.open_menu')"
             :sort-by-label="t('sort.sort_by')"
@@ -428,11 +428,23 @@ defineExpose({ showCreateDrawer, isCreateActionShown })
           :loading="isLoading"
           :skeleton-columns="showsLiveStatus ? 6 : 4"
           :skeleton-rows="3"
+          :sort-key="variant === 'admin' ? sortKey : undefined"
+          :sort-descending="sortDescending"
         >
           <NeTableHead>
-            <NeTableHeadCell>{{ t('trunks.trunk') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('trunks.voip.provider') }}</NeTableHeadCell>
-            <NeTableHeadCell>{{ t('trunks.voip.phone_number') }}</NeTableHeadCell>
+            <NeTableHeadCell :sortable="variant === 'admin'" column-key="name" @sort="onSort">
+              {{ t('trunks.trunk') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell :sortable="variant === 'admin'" column-key="provider" @sort="onSort">
+              {{ t('trunks.voip.provider') }}
+            </NeTableHeadCell>
+            <NeTableHeadCell
+              :sortable="variant === 'admin'"
+              column-key="phoneNumber"
+              @sort="onSort"
+            >
+              {{ t('trunks.voip.phone_number') }}
+            </NeTableHeadCell>
             <NeTableHeadCell v-if="!compactTable">{{ t('trunks.voip.codecs') }}</NeTableHeadCell>
             <template v-if="showsLiveStatus">
               <NeTableHeadCell>{{ t('trunks.voip.provider_status') }}</NeTableHeadCell>

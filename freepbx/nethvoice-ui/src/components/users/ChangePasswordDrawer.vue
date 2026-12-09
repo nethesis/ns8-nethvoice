@@ -275,7 +275,7 @@ const issue = (field: Field) =>
             {{ t('common.cancel') }}
           </NeButton>
           <NeButton kind="primary" size="lg" type="submit" :loading="saving" :disabled="saving">
-            {{ t('users.change') }}
+            {{ t('users.change_password') }}
           </NeButton>
         </div>
       </div>

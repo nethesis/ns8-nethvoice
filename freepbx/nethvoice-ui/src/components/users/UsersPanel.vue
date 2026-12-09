@@ -34,6 +34,7 @@ import {
   faArrowsRotate,
   faCircleMinus,
   faCirclePlus,
+  faCircleXmark,
   faFileCsv,
   faGears,
   faHeadset,
@@ -108,7 +109,6 @@ import { useLoginStore } from '@/stores/login'
 import { useNotificationsStore } from '@/stores/notifications'
 import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 import { useCompactTable } from '@/composables/useCompactTable'
-import EnabledStatus from '@/components/common/EnabledStatus.vue'
 
 const MAX_GROUPS_SHOWN = 2
 
@@ -681,7 +681,7 @@ const filterLabels = computed(() => ({
         <NeSortDropdown
           :sort-key="sortKey"
           :sort-descending="sortDescending"
-          :label="t('sort.sort_by')"
+          :label="t('sort.sort')"
           :options="sortOptions"
           :open-menu-aria-label="t('sort.open_sort_menu')"
           :sort-by-label="t('sort.sort_by')"
@@ -811,6 +811,22 @@ const filterLabels = computed(() => ({
                     >
                       {{ t('users.admin_badge') }}
                     </NeBadgeV2>
+                    <NeBadgeV2
+                      v-if="row.locked === true"
+                      kind="gray"
+                      size="xs"
+                      class="shrink-0"
+                      :data-testid="`disabled-badge-${row.username}`"
+                    >
+                      <span class="flex items-center gap-1">
+                        <FontAwesomeIcon
+                          :icon="faCircleXmark"
+                          class="text-icon-neutral size-3 shrink-0"
+                          aria-hidden="true"
+                        />
+                        {{ t('common.disabled') }}
+                      </span>
+                    </NeBadgeV2>
                   </span>
                   <span
                     class="wrap-anywhere"
@@ -819,15 +835,6 @@ const filterLabels = computed(() => ({
                     "
                   >
                     {{ row.username }}
-                  </span>
-                  <span
-                    v-if="row.locked === true"
-                    class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"
-                  >
-                    <EnabledStatus
-                      :enabled="false"
-                      :data-testid="`disabled-badge-${row.username}`"
-                    />
                   </span>
                 </div>
               </NeTableCell>
@@ -874,7 +881,7 @@ const filterLabels = computed(() => ({
                 row.profileName || '-'
               }}</NeTableCell>
               <NeTableCell v-if="!compactTable" :data-label="t('users.devices')">
-                <UserDeviceIcons :devices="row.softwareDevices" />
+                <UserDeviceIcons :devices="row.softwareDevices" :muted="row.locked === true" />
               </NeTableCell>
               <NeTableCell v-if="!compactTable" :data-label="t('users.physical_phones')">
                 <span v-if="row.physicalPhones.length === 0">-</span>

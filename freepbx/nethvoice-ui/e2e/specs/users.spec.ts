@@ -2085,7 +2085,7 @@ test.describe('user accounts', () => {
     await openRowMenu(page, 'a.miller')
     await page.getByRole('menuitem', { name: 'Change password' }).click()
 
-    const drawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
+    const drawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
     const password = drawer.getByLabel('New password')
     await expect(password).toBeFocused()
     for (const rule of [
@@ -2097,24 +2097,24 @@ test.describe('user accounts', () => {
     ]) {
       await expect(drawer.getByText(rule)).toBeVisible()
     }
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(drawer.getByText('Enter a password')).toBeVisible()
     await expect(drawer.getByText('Confirm the password')).toBeVisible()
     await expect(password).toBeFocused()
 
     await password.fill('weak')
     await drawer.getByLabel('Confirm password').fill('weak')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(drawer.getByText('The password does not meet the requirements')).toBeVisible()
 
     await password.fill('Invented-Pass1!')
     await drawer.getByLabel('Confirm password').fill('Invented-Pass2!')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(drawer.getByText('The passwords do not match')).toBeVisible()
     expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/account/password`)).toHaveLength(0)
 
     await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
 
     const toasts = page.getByTestId('toast-notifications')
     await expect(toasts.getByText('Password updated')).toBeVisible()
@@ -2135,21 +2135,21 @@ test.describe('user accounts', () => {
     await openRowMenu(page, 'c.davis')
     await page.getByRole('menuitem', { name: 'Change password' }).click()
 
-    const drawer = page.getByRole('dialog', { name: 'Change password of c.davis' })
+    const drawer = page.getByRole('dialog', { name: 'Change password: c.davis' })
     await drawer.getByLabel('New password').fill('Invented-Pass1!')
     await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(
       drawer.getByText('This password was used recently. Choose a different one.'),
     ).toBeVisible()
     await expect(drawer.getByLabel('New password')).toBeFocused()
 
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(
       drawer.getByText('The password does not meet the rules of the account provider.'),
     ).toBeVisible()
 
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     const failure = drawer.getByTestId('change-password-error')
     await expect(failure).toContainText('Cannot change the password')
     await expect(failure).toContainText(
@@ -2588,11 +2588,11 @@ test.describe('user accounts', () => {
       await page.goto('./users/users')
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Change password' }).click()
-      const drawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
+      const drawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
       await drawer.getByLabel('New password').fill('Invented-Pass1!')
       await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
       const before = mockApi.callsTo('GET', `${REST_V2}/users`).length
-      await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+      await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
 
       await expect(drawer).toBeHidden()
       const toasts = page.getByTestId('toast-notifications')
@@ -2649,7 +2649,7 @@ test.describe('user accounts', () => {
     await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeVisible()
     await page.keyboard.press('Enter')
 
-    const drawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
+    const drawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
     await expect(drawer.getByLabel('New password')).toBeFocused()
     await page.keyboard.type('Invented-Pass1!')
     await page.keyboard.press('Tab')
@@ -2693,12 +2693,12 @@ test.describe('user accounts', () => {
 
     await page.getByRole('button', { name: 'Actions for a.miller' }).click()
     await page.getByRole('menuitem', { name: 'Change password' }).click()
-    const passwordDrawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
+    const passwordDrawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
     await expect(passwordDrawer.getByRole('button', { name: 'Close side drawer' })).toBeVisible()
     await expect(passwordDrawer.locator('form hr')).toHaveCount(1)
-    await expect(passwordDrawer.getByRole('button', { name: 'Change', exact: true })).toHaveClass(
-      /\bpx-3\b/,
-    )
+    await expect(
+      passwordDrawer.getByRole('button', { name: 'Change password', exact: true }),
+    ).toHaveClass(/\bpx-3\b/)
   })
 
   test('fits a phone screen', async ({ page }) => {
@@ -2706,8 +2706,10 @@ test.describe('user accounts', () => {
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions for a.miller' }).click()
     await page.getByRole('menuitem', { name: 'Change password' }).click()
-    const drawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
-    await expect(drawer.getByRole('button', { name: 'Change', exact: true })).toBeInViewport()
+    const drawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
+    await expect(
+      drawer.getByRole('button', { name: 'Change password', exact: true }),
+    ).toBeInViewport()
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
@@ -2992,10 +2994,10 @@ test.describe('user accounts', () => {
       await page.goto('./users/users')
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Change password' }).click()
-      const password = page.getByRole('dialog', { name: 'Change password of a.miller' })
+      const password = page.getByRole('dialog', { name: 'Change password: a.miller' })
       await password.getByLabel('New password').fill('Invented-Pass1!')
       await password.getByLabel('Confirm password').fill('Invented-Pass1!')
-      await password.getByRole('button', { name: 'Change', exact: true }).click()
+      await password.getByRole('button', { name: 'Change password', exact: true }).click()
       await expect(
         page.getByTestId('toast-notifications').getByText('Password updated'),
       ).toBeVisible()
@@ -3220,10 +3222,10 @@ test.describe('user accounts', () => {
       await openRowMenu(page, 'a.miller')
       await page.getByRole('menuitem', { name: 'Change password' }).click()
 
-      const drawer = page.getByRole('dialog', { name: 'Change password of a.miller' })
+      const drawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
       await drawer.getByLabel('New password').fill('Invented-Pass1!')
       await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
-      await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+      await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
       await expect(drawer.getByTestId('change-password-error')).toContainText(
         'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
       )

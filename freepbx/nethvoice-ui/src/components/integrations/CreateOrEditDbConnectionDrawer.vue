@@ -534,7 +534,7 @@ async function save() {
             {{ t('common.cancel') }}
           </NeButton>
           <NeButton type="submit" kind="primary" size="lg" :disabled="busy" :loading="saving">
-            {{ currentConnection ? t('common.save') : t('common.add') }}
+            {{ currentConnection ? t('common.save') : t('common.create') }}
           </NeButton>
         </template>
       </div>

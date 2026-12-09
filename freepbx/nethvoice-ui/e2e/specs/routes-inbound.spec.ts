@@ -208,7 +208,7 @@ test.describe('routes: inbound', () => {
     await expect(page.getByRole('textbox', { name: 'Filter routes' })).toHaveValue('')
 
     await page.getByRole('button', { name: 'Open the menu of route VIP' }).click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.getByRole('menuitem', { name: 'Delete route' }).click()
     await expect(page.getByRole('dialog')).toContainText(
       'Inbound route VIP will be permanently deleted.',
     )
@@ -313,7 +313,7 @@ test.describe('routes: inbound', () => {
 
     await page.goto('./routes/inbound')
     await page.getByRole('button', { name: 'Open the menu of route Test' }).click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.getByRole('menuitem', { name: 'Delete route' }).click()
 
     const modal = page.getByRole('dialog')
 
@@ -341,7 +341,7 @@ test.describe('routes: inbound', () => {
 
     await page.goto('./routes/inbound')
     await page.getByRole('button', { name: 'Open the menu of route Test' }).click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.getByRole('menuitem', { name: 'Delete route' }).click()
 
     const modal = page.getByRole('dialog')
 
@@ -358,7 +358,7 @@ test.describe('routes: inbound', () => {
 
     await page.goto('./routes/inbound')
     await page.getByRole('button', { name: 'Open the menu of route Main office number' }).click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.getByRole('menuitem', { name: 'Delete route' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByRole('dialog')).toBeHidden()
@@ -378,7 +378,7 @@ test.describe('routes: inbound', () => {
 
     await page.goto('./routes/inbound')
     await page.getByRole('button', { name: 'Open the menu of route Main office number' }).click()
-    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.getByRole('menuitem', { name: 'Delete route' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.getByRole('dialog')).toContainText('Cannot delete route')

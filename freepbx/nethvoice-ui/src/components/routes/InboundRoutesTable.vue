@@ -156,7 +156,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
   return [
     {
       id: 'deleteRoute',
-      label: t('common.delete'),
+      label: t('routes.delete_route'),
       icon: faTrash,
       danger: true,
       action: () => showDeleteRouteModal(route),
@@ -181,7 +181,7 @@ function getKebabMenuItems(route: InboundRoute): NeDropdownItem[] {
       <NeSortDropdown
         v-model:sort-key="sortKey"
         v-model:sort-descending="sortDescending"
-        :label="t('sort.sort_by')"
+        :label="t('sort.sort')"
         :options="sortOptions"
         :disabled="state.status === 'pending'"
         :open-menu-aria-label="t('sort.open_sort_menu')"

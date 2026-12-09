@@ -546,9 +546,8 @@
     "domain_admin_restricted": "Da qui non puoi cambiare la password, disabilitare o eliminare un amministratore del dominio. Usa la pagina Domini e utenti di NethServer 8.",
     "account_disabled": "Account disabilitato",
     "change_password": "Cambia password",
-    "change_password_of": "Cambia password di {name}",
+    "change_password_of": "Cambia password: {name}",
     "new_password": "Nuova password",
-    "change": "Cambia",
     "password_updated": "Password aggiornata",
     "password_updated_description": "La password dell'utente {name} è stata aggiornata.",
     "cannot_change_password": "Impossibile cambiare la password",
@@ -962,7 +961,8 @@
     "try_changing_filters": "Prova a cambiare i filtri di ricerca.",
     "outbound_routes": "Rotte in uscita",
     "outbound_description": "Elenco delle rotte in uscita, che instradano le chiamate in uscita attraverso le linee in ordine di priorità.",
-    "details_route_in_visual_plan": "della rotta {name} nel Visual Plan"
+    "details_route_in_visual_plan": "della rotta {name} nel Visual Plan",
+    "delete_route": "Elimina rotta"
   },
   "phones": {
     "title": "Telefoni fisici",
@@ -1813,7 +1813,7 @@
       "cannot_delete_template": "Impossibile eliminare il template",
       "connections": "Database",
       "connections_description": "Database da cui le schede cliente leggono i dati.",
-      "create_connection": "Aggiungi database",
+      "create_connection": "Crea database",
       "edit_connection": "Modifica database",
       "cannot_load_connections": "Impossibile recuperare i database",
       "cannot_load_connection_types": "Impossibile recuperare i tipi di database",

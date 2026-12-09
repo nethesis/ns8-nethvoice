@@ -231,17 +231,17 @@ test.describe('physical phones: inventory', () => {
     await expect(drawer.getByText('Changes will apply after the next provisioning.')).toBeVisible()
     await drawer.getByLabel('New password', { exact: true }).fill('weak')
     await drawer.getByLabel('Confirm password').fill('weak')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(drawer.getByText('The password does not meet the requirements')).toBeVisible()
 
     await drawer.getByLabel('New password', { exact: true }).fill('Phones-2026!')
     await drawer.getByLabel('Confirm password').fill('Phones-2026?')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
     await expect(drawer.getByText('Passwords do not match')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)).toHaveLength(0)
 
     await drawer.getByLabel('Confirm password').fill('Phones-2026!')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
 
     await expect(page.getByText('Admin password updated')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`)[0].body).toEqual({
@@ -281,7 +281,7 @@ test.describe('physical phones: inventory', () => {
     const drawer = page.getByRole('dialog')
     await drawer.getByLabel('New password', { exact: true }).fill('Phones-2026!')
     await drawer.getByLabel('Confirm password').fill('Phones-2026!')
-    await drawer.getByRole('button', { name: 'Change', exact: true }).click()
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
 
     await expect(drawer.getByText('Cannot change password')).toBeVisible()
     expect(mockApi.callsTo('PATCH', `${TANCREDI}/defaults`).map((call) => call.body)).toEqual([

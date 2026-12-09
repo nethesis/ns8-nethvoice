@@ -16,7 +16,7 @@ const pageSize = defineModel<number>('pageSize', { required: true })
 </script>
 
 <template>
-  <div class="relative max-w-full overflow-x-auto">
+  <div v-if="totalRows > 0" class="relative max-w-full overflow-x-auto">
     <NePaginator
       :current-page="pageNum"
       :total-rows="totalRows"

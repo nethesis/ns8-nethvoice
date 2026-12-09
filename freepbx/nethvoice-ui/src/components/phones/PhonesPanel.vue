@@ -521,7 +521,7 @@ function showDeletePhoneModal(phone: Phone) {
         <NeSortDropdown
           :sort-key="sortKey"
           :sort-descending="sortDescending"
-          :label="$t('sort.sort_by')"
+          :label="$t('sort.sort')"
           :options="sortOptions"
           :open-menu-aria-label="$t('ne_dropdown.open_menu')"
           :sort-by-label="$t('sort.sort_by')"
