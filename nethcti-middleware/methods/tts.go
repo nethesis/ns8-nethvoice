@@ -24,6 +24,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nethesis/nethcti-middleware/configuration"
+	"github.com/nethesis/nethcti-middleware/db"
 	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/models"
 )
@@ -45,6 +46,16 @@ var (
 
 var errTTSUnavailable = errors.New("text to speech is not available")
 
+// ttsQuotaFeature is the key of text to speech in the AI limits and usage
+const ttsQuotaFeature = "text_to_speech"
+
+// Monthly limits of the characters generated, set by the administrator
+var (
+	ttsGetQuota = db.GetAIQuota
+	ttsReserve  = db.ReserveAIUsage
+	ttsRefund   = db.RefundAIUsage
+)
+
 type ttsModelsResponse struct {
 	Models       []string `json:"models"`
 	TTSAvailable bool     `json:"tts_available"`
@@ -56,6 +67,49 @@ type TTSVoices struct {
 	Available     bool                `json:"available" structs:"available"`
 	MaxTextLength int                 `json:"max_text_length" structs:"max_text_length"`
 	Voices        map[string][]string `json:"voices" structs:"voices"`
+	Usage         *TTSUsage           `json:"usage" structs:"usage"`
+}
+
+// TTSUsage is what the user can still generate this month. A nil
+// RemainingCharacters means no limit; LimitScope tells which limit is the
+// nearest: "user" or "pbx".
+type TTSUsage struct {
+	Month               string `json:"month" structs:"month"`
+	RemainingCharacters *int64 `json:"remaining_characters" structs:"remaining_characters"`
+	LimitScope          string `json:"limit_scope" structs:"limit_scope"`
+}
+
+func ttsUsageFromQuota(quota db.AIQuota) *TTSUsage {
+	usage := &TTSUsage{Month: quota.Month}
+	remaining := func(limit *int64, used int64) *int64 {
+		if limit == nil {
+			return nil
+		}
+		left := *limit - used
+		if left < 0 {
+			left = 0
+		}
+		return &left
+	}
+	user := remaining(quota.UserLimit, quota.UserUsed)
+	pbx := remaining(quota.PBXLimit, quota.PBXUsed)
+	switch {
+	case user != nil && (pbx == nil || *user <= *pbx):
+		usage.RemainingCharacters = user
+		usage.LimitScope = "user"
+	case pbx != nil:
+		usage.RemainingCharacters = pbx
+		usage.LimitScope = "pbx"
+	}
+	return usage
+}
+
+func ttsUsername(c *gin.Context) string {
+	if claims := jwt.ExtractClaims(c); claims != nil {
+		username, _ := claims["id"].(string)
+		return username
+	}
+	return ""
 }
 
 type ttsGenerateRequest struct {
@@ -143,6 +197,12 @@ func GetTTSVoices(c *gin.Context) {
 		result.Available = payload.TTSAvailable
 		if result.Available {
 			result.Voices = groupTTSVoices(payload.Models)
+			quota, err := ttsGetQuota(c.Request.Context(), ttsQuotaFeature, ttsUsername(c))
+			if err != nil {
+				logs.Log("[WARN][TTS] cannot read the usage limits: " + err.Error())
+			} else {
+				result.Usage = ttsUsageFromQuota(quota)
+			}
 		}
 	}
 
@@ -204,15 +264,45 @@ func GenerateTTS(c *gin.Context) {
 		return
 	}
 
-	username := ""
-	if claims := jwt.ExtractClaims(c); claims != nil {
-		username, _ = claims["id"].(string)
+	username := ttsUsername(c)
+	if username == "" {
+		ttsError(c, http.StatusUnauthorized, "invalid user")
+		return
 	}
-	logs.Log(fmt.Sprintf("[INFO][TTS] user %s generates speech: voice=%s chars=%d", username, voice, utf8.RuneCountInString(text)))
+	characters := int64(utf8.RuneCountInString(text))
+
+	// Count the characters before generating, so that parallel requests
+	// cannot go over the monthly limits
+	reservation, err := ttsReserve(c.Request.Context(), ttsQuotaFeature, username, characters)
+	switch {
+	case errors.Is(err, db.ErrAIUserLimit):
+		logs.Log(fmt.Sprintf("[INFO][TTS] user %s reached the monthly limit: chars=%d", username, characters))
+		ttsLimitError(c, err.Error(), "user")
+		return
+	case errors.Is(err, db.ErrAIPBXLimit):
+		logs.Log(fmt.Sprintf("[INFO][TTS] the PBX reached the monthly limit: user=%s chars=%d", username, characters))
+		ttsLimitError(c, err.Error(), "pbx")
+		return
+	case err != nil:
+		logs.Log("[ERR][TTS] cannot check the usage limits: " + err.Error())
+		ttsError(c, http.StatusServiceUnavailable, "cannot check the usage limits")
+		return
+	}
+
+	logs.Log(fmt.Sprintf("[INFO][TTS] user %s generates speech: voice=%s chars=%d", username, voice, characters))
 
 	audio, err := synthesizeSpeech(c.Request.Context(), text, voice)
 	if err != nil {
 		logs.Log("[ERR][TTS] speech generation failed for user " + username + ": " + err.Error())
+		// Give the characters back, unless the client went away: the
+		// service may have generated (and billed) the speech anyway
+		if c.Request.Context().Err() == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if rerr := ttsRefund(ctx, reservation); rerr != nil {
+				logs.Log("[ERR][TTS] cannot give back the usage of user " + username + ": " + rerr.Error())
+			}
+			cancel()
+		}
 		ttsError(c, http.StatusBadGateway, "speech generation failed")
 		return
 	}
@@ -259,6 +349,15 @@ func synthesizeSpeech(ctx context.Context, text, voice string) ([]byte, error) {
 		return nil, errors.New("satellite returned audio larger than allowed")
 	}
 	return audio, nil
+}
+
+// ttsLimitError answers 429 with the limit reached: "user" or "pbx"
+func ttsLimitError(c *gin.Context, message, scope string) {
+	c.JSON(http.StatusTooManyRequests, gin.H{
+		"code":    http.StatusTooManyRequests,
+		"message": message,
+		"data":    gin.H{"limit_scope": scope},
+	})
 }
 
 func ttsError(c *gin.Context, status int, message string) {
