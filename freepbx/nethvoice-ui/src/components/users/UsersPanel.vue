@@ -782,35 +782,43 @@ const filterLabels = computed(() => ({
               <NeTableCell :data-label="t('users.user')">
                 <div class="flex max-w-xs min-w-40 flex-col">
                   <span
-                    class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 xl:flex-nowrap"
+                    class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
                     :class="row.locked === true ? 'text-tertiary-neutral' : 'text-primary-neutral'"
                   >
-                    <span class="wrap-anywhere" data-user-name>{{ row.displayName }}</span>
-                    <NeTooltip
-                      v-if="row.voicemail"
-                      trigger-event="mouseenter focus"
-                      placement="top"
+                    <span
+                      class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 xl:flex-nowrap"
                     >
-                      <template #trigger>
-                        <span
-                          tabindex="0"
-                          class="text-secondary focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 flex rounded-sm focus:outline-hidden focus-visible:ring-2"
-                        >
-                          <FontAwesomeIcon :icon="faVoicemail" class="size-4" aria-hidden="true" />
-                          <span class="sr-only">{{ t('users.voicemail_enabled') }}</span>
-                        </span>
-                      </template>
-                      <template #content>{{ t('users.voicemail_enabled') }}</template>
-                    </NeTooltip>
-                    <NeBadgeV2
-                      v-if="isPbxAdministrator(row.account?.adminAccess)"
-                      kind="amber"
-                      size="xs"
-                      class="shrink-0"
-                      :data-testid="`admin-badge-${row.username}`"
-                    >
-                      {{ t('users.admin_badge') }}
-                    </NeBadgeV2>
+                      <span class="wrap-anywhere" data-user-name>{{ row.displayName }}</span>
+                      <NeTooltip
+                        v-if="row.voicemail"
+                        trigger-event="mouseenter focus"
+                        placement="top"
+                      >
+                        <template #trigger>
+                          <span
+                            tabindex="0"
+                            class="text-secondary focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 flex rounded-sm focus:outline-hidden focus-visible:ring-2"
+                          >
+                            <FontAwesomeIcon
+                              :icon="faVoicemail"
+                              class="size-4"
+                              aria-hidden="true"
+                            />
+                            <span class="sr-only">{{ t('users.voicemail_enabled') }}</span>
+                          </span>
+                        </template>
+                        <template #content>{{ t('users.voicemail_enabled') }}</template>
+                      </NeTooltip>
+                      <NeBadgeV2
+                        v-if="isPbxAdministrator(row.account?.adminAccess)"
+                        kind="amber"
+                        size="xs"
+                        class="shrink-0"
+                        :data-testid="`admin-badge-${row.username}`"
+                      >
+                        {{ t('users.admin_badge') }}
+                      </NeBadgeV2>
+                    </span>
                     <NeBadgeV2
                       v-if="row.locked === true"
                       kind="gray"
