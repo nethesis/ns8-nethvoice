@@ -20,8 +20,8 @@
 # this step and the two proxy steps succeed.
 #
 # The rules created by the proxy for its proxy bypass list are skipped: the
-# proxy moves them by itself, and 97proxy_bypass_rules checks that it did. The
-# proxy tells which redirects are its own; any other rule is rewritten here.
+# proxy moves them by itself, and 97proxy_bypass_rules checks that it did. They
+# carry the name of the proxy; any other rule is rewritten here.
 #
 # Best-effort: firewall problems must never abort the update. On a core without
 # agent.list_rich_rules() (pre NethServer/ns8-core#1299) the call raises and we
@@ -32,7 +32,6 @@ import re
 import sys
 
 import agent
-import agent.tasks
 
 # Read the env file, not os.environ: ASTERISK_SIP_UDP_PORT is created by the
 # earlier 20allocate_ports step in this same run, and os.environ is frozen at
@@ -54,63 +53,11 @@ if not new_port or not old_ports:
         agent.set_env("SIP_PORTFORWARD_MIGRATED", new_port)
     sys.exit(0)
 
-# Priority of the rules the proxy creates for its proxy bypass list
-PROXY_BYPASS_PRIORITY = "-10"
-
-
-def proxy_bypass_endpoints():
-    """Return the (address, SIP port) pairs the proxy of this node creates
-    its proxy bypass redirects for, or None when the proxy does not tell.
-    The set is empty without a proxy, and with a proxy that has no proxy
-    bypass list."""
-    proxy_id = agent.resolve_agent_id("nethvoice-proxy@node")
-    if proxy_id is None:
-        return set()
-    try:
-        response = agent.tasks.run(
-            agent_id=proxy_id,
-            action="sync-bypass-rules",
-            data={},
-            extra={"isNotificationHidden": True},
-        )
-        if response["exit_code"] != 0:
-            raise RuntimeError("the action failed")
-        output = response["output"]
-        if isinstance(output, str):
-            output = json.loads(output)
-        return {(item["address"], str(item["port"])) for item in output["endpoints"]}
-    except Exception as ex:
-        # A proxy without the proxy bypass list refuses the action (403)
-        if getattr(ex, "status", None) == 403:
-            return set()
-        print(
-            agent.SD_WARNING
-            + f"Cannot read the proxy bypass rules of the proxy ({type(ex).__name__})",
-            file=sys.stderr,
-        )
-        return None
-
-
-def is_proxy_bypass_redirect(rule, endpoints):
-    """Tell if a redirect belongs to the proxy: it has the priority of the
-    proxy bypass rules, and its destination is one of endpoints. When the
-    proxy did not tell its endpoints, any destination address counts: a rule
-    written here after the proxy removed it, for example because the proxy
-    is being uninstalled, would stay in the firewall for good."""
-    fields = dict(re.findall(
-        r'(priority|destination address|port)="([^"]+)"', rule.split("to-port")[0]
-    ))
-    if fields.get("priority") != PROXY_BYPASS_PRIORITY:
-        return False
-    if endpoints is None:
-        return "destination address" in fields
-    return (fields.get("destination address"), fields.get("port")) in endpoints
-
-
-# Ask the proxy before reading the firewall: a proxy that is uninstalled in
-# the meantime removes its rules, and the ones read here must not be written
-# back.
-proxy_endpoints = proxy_bypass_endpoints()
+# The proxy writes its name in the redirects of its proxy bypass list, as the
+# prefix of a log element: log prefix="nethvoice-proxy1-bypass". The rule
+# tells by itself who owns it, whatever the proxy does, or stops doing, while
+# this step runs.
+PROXY_BYPASS_MARK = re.compile(r'\blog prefix="?nethvoice-proxy\d*-bypass"?(\s|$)')
 
 try:
     # raise_on_error=True: an empty list must mean "no rules", not "lookup
@@ -138,18 +85,9 @@ for rule in rich_rules:
         continue
     # The rules of the proxy bypass list belong to the proxy, which moves
     # them when this instance publishes its new SIP port. Rewriting them
-    # here could bring back a rule the proxy has just removed.
-    if is_proxy_bypass_redirect(rule, proxy_endpoints):
-        if proxy_endpoints is None:
-            # It could be a rule made by hand: the next update moves it,
-            # if the proxy tells that it is not one of its own
-            print(
-                agent.SD_WARNING
-                + f"Forward-port rule left on port {old_port}/udp, it could "
-                f"belong to the proxy: {rule}",
-                file=sys.stderr,
-            )
-            success = False
+    # here could bring back a rule the proxy has just removed, for good if
+    # the proxy is being uninstalled.
+    if PROXY_BYPASS_MARK.search(rule):
         continue
 
     new_rule = rule.replace(f'to-port="{old_port}"', new_token)

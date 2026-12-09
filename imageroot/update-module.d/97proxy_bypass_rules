@@ -29,6 +29,7 @@ import agent.tasks
 
 ATTEMPTS = 5
 WAIT_SECONDS = 2
+PROXY_ACTION = "sync-bypass-rules"
 
 # Read the env file, not os.environ: ASTERISK_SIP_UDP_PORT is created by the
 # earlier 20allocate_ports step in this same run, and os.environ is frozen at
@@ -37,23 +38,54 @@ env = agent.read_envfile("environment")
 agent.unset_env("SIP_PROXY_BYPASS_MIGRATED")
 
 new_port = env.get("ASTERISK_SIP_UDP_PORT")
-# Old SIP UDP listener ports: ASTERISK_SIP_PORT before the TCP/UDP split, and
-# the previous SIP UDP port when this update moved it (set by 20allocate_ports).
-old_ports = {env.get(var) for var in ("ASTERISK_SIP_PORT", "PREVIOUS_SIP_UDP_PORT")}
+# Previous SIP UDP ports whose handoff is not complete, set by
+# 20allocate_ports when the port moves. ASTERISK_SIP_PORT is not one of them:
+# it is the SIP TCP port, and differs from the UDP one on every update.
+old_ports = {env.get("PREVIOUS_SIP_UDP_PORT")}
 old_ports.update(json.loads(env.get("PREVIOUS_SIP_UDP_PORTS", "[]")))
 old_ports -= {None, "", new_port}
 
-# Nothing to do when the SIP UDP port did not move (already migrated).
-if not new_port or not old_ports:
-    if new_port:
-        agent.set_env("SIP_PROXY_BYPASS_MIGRATED", new_port)
+
+def confirm():
+    agent.set_env("SIP_PROXY_BYPASS_MIGRATED", new_port)
     sys.exit(0)
+
+
+def give_up(problem):
+    print(
+        agent.SD_WARNING
+        + f"The proxy bypass rules of this instance were not moved to {new_port}/udp: "
+        f"{problem}. Save the settings of the NethVoice proxy to move them; the next "
+        f"update of this instance tries again.",
+        file=sys.stderr,
+    )
+    sys.exit(0)
+
+
+if not new_port:
+    sys.exit(0)
+
+# Nothing to do when the SIP UDP port did not move: the proxy is not asked,
+# and the firewall is not touched.
+if not old_ports:
+    confirm()
 
 proxy_id = agent.resolve_agent_id("nethvoice-proxy@node")
 if proxy_id is None:
     # No proxy on this node: no proxy bypass list.
-    agent.set_env("SIP_PROXY_BYPASS_MIGRATED", new_port)
-    sys.exit(0)
+    confirm()
+
+# A proxy with the proxy bypass list lets the modules with its routeadm role
+# run the action. Read it from the role, not from a refused task: a task is
+# refused for other reasons too, and those must not pass for success.
+try:
+    with agent.redis_connect(use_replica=True) as rdb:
+        has_proxy_bypass = bool(rdb.sismember(f"{proxy_id}/roles/routeadm", PROXY_ACTION))
+except Exception as ex:
+    give_up(f"cannot read the actions of the proxy ({type(ex).__name__})")
+if not has_proxy_bypass:
+    # A proxy older than the proxy bypass list: it has no rules to move.
+    confirm()
 
 problem = ""
 for attempt in range(ATTEMPTS):
@@ -62,7 +94,7 @@ for attempt in range(ATTEMPTS):
     try:
         response = agent.tasks.run(
             agent_id=proxy_id,
-            action="sync-bypass-rules",
+            action=PROXY_ACTION,
             data={},
             extra={"isNotificationHidden": True},
         )
@@ -71,29 +103,29 @@ for attempt in range(ATTEMPTS):
         output = response["output"]
         if isinstance(output, str):
             output = json.loads(output)
+        seen_port = next((
+            str(instance["port"]) for instance in output["instances"]
+            if instance["module_id"] == env.get("MODULE_ID")
+        ), None)
         ports = {
             str(source["port"]) for source in output["sources"]
             if source["module_id"] == env.get("MODULE_ID")
         }
     except Exception as ex:
-        # A proxy without the proxy bypass list refuses the action (403):
-        # it has no rules to move.
-        if getattr(ex, "status", None) == 403:
-            agent.set_env("SIP_PROXY_BYPASS_MIGRATED", new_port)
-            sys.exit(0)
         problem = f"cannot run the action on the proxy ({type(ex).__name__})"
         continue
     # The proxy reads the published port from a Redis replica, which can be
-    # late: try again if the rules still point to another port.
+    # late. Until it sees this instance on the new port, its answer says
+    # nothing about the rules: it removes the ones of an instance it does
+    # not see.
+    if seen_port != new_port:
+        problem = (
+            f"the proxy reads {seen_port}/udp as the SIP port of this instance"
+            if seen_port else "the proxy does not see the SIP port of this instance"
+        )
+        continue
     if ports <= {new_port}:
-        agent.set_env("SIP_PROXY_BYPASS_MIGRATED", new_port)
-        sys.exit(0)
+        confirm()
     problem = f"the rules point to {', '.join(sorted(ports - {new_port}))}/udp"
 
-print(
-    agent.SD_WARNING
-    + f"The proxy bypass rules of this instance were not moved to {new_port}/udp: "
-    f"{problem}. Save the settings of the NethVoice proxy to move them; the next "
-    f"update of this instance tries again.",
-    file=sys.stderr,
-)
+give_up(problem)

@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2] / "imageroot"
 
 
 class Refused(Exception):
-    """The API server refuses an action the caller has no role for."""
+    """The API server refuses the task: the caller has no role for the
+    action, or the request reached a worker node."""
     status = 403
 
 
@@ -44,9 +45,11 @@ class SipPortsHandoffTest(unittest.TestCase):
             "rule": "provider",
             "destination": {"uri": "sip:10.0.0.1:12002;transport=udp"},
         }]
-        # The proxy bypass list of the proxy: none
-        self.proxy_endpoints = []
+        # The proxy has the proxy bypass list, with no item
+        self.proxy_has_bypass = True
         self.bypass_port = None
+        # The proxy finds the instance in the service discovery
+        self.proxy_sees_instance = True
         # The SIP port of the instance, as the proxy sees it
         self.published_port = "12002"
         self.bypass_sync = mock.Mock(side_effect=self.move_bypass_rule)
@@ -62,7 +65,9 @@ class SipPortsHandoffTest(unittest.TestCase):
         self.agent.remove_rich_rules = mock.Mock(side_effect=self.remove_rules)
         self.agent.resolve_agent_id = mock.Mock(return_value="module/proxy1")
         self.agent.redis_connect = mock.MagicMock()
-        self.agent.redis_connect.return_value.__enter__.return_value.hget.return_value = "10.0.0.1"
+        rdb = self.agent.redis_connect.return_value.__enter__.return_value
+        rdb.hget.return_value = "10.0.0.1"
+        rdb.sismember.side_effect = self.proxy_role_has
         self.agent.assert_exp = self.assertTrue
         self.agent.SD_WARNING = self.agent.SD_INFO = self.agent.SD_ERR = ""
 
@@ -80,34 +85,52 @@ class SipPortsHandoffTest(unittest.TestCase):
         return True
 
     @staticmethod
-    def bypass_rule(port, destination="192.168.10.1"):
-        return (
+    def bypass_rule(port, destination="192.168.10.1", proxy="nethvoice-proxy1"):
+        """A redirect of the proxy bypass list, with the name of its proxy.
+        Without proxy, a rule made by hand with the same form."""
+        rule = (
             'rule priority="-10" family="ipv4" source address="192.168.10.245" '
             f'destination address="{destination}" forward-port port="5060" protocol="udp" to-port="{port}"'
         )
+        if proxy:
+            rule += f' log prefix="{proxy}-bypass" level="debug" limit value="2/d"'
+        return rule
 
     def add_bypass_item(self):
         """The proxy has an item for this instance in its proxy bypass list."""
-        self.proxy_endpoints = [{"address": "192.168.10.1", "port": 5060}]
         self.bypass_port = "12002"
         self.rules.append(self.bypass_rule("12002"))
 
     def move_bypass_rule(self):
         """The proxy moves its rule to the SIP port the instance published.
-        The update publishes it before 97proxy_bypass_rules."""
-        published = self.published_port
+        The update publishes it before 97proxy_bypass_rules. The rule of an
+        instance the proxy does not see is removed."""
+        published = self.published_port if self.proxy_sees_instance else None
         if self.bypass_port and self.bypass_port != published:
-            self.rules.remove(self.bypass_rule(self.bypass_port))
-            self.rules.append(self.bypass_rule(published))
-            self.bypass_port = published
+            if self.bypass_rule(self.bypass_port) in self.rules:
+                self.rules.remove(self.bypass_rule(self.bypass_port))
+            if published:
+                self.rules.append(self.bypass_rule(published))
+                self.bypass_port = published
+
+    def proxy_role_has(self, key, action):
+        self.assertEqual((key, action), ("module/proxy1/roles/routeadm", "sync-bypass-rules"))
+        return self.proxy_has_bypass
 
     def proxy_task(self, *, action, data, **_):
         if action == "sync-bypass-rules":
+            if not self.proxy_has_bypass:
+                raise Refused()
             self.bypass_sync()
-            sources = []
+            instances, sources = [], []
+            if self.proxy_sees_instance:
+                instances.append({"module_id": "nethvoice1", "port": int(self.published_port)})
             if self.bypass_port:
-                sources.append({"address": "192.168.10.245", "module_id": "nethvoice1", "port": int(self.bypass_port)})
-            return {"exit_code": 0, "output": {"endpoints": self.proxy_endpoints, "sources": sources}}
+                sources.append({
+                    "address": "192.168.10.245", "module_id": "nethvoice1",
+                    "port": int(self.bypass_port) if self.proxy_sees_instance else None,
+                })
+            return {"exit_code": 0, "output": {"instances": instances, "sources": sources}}
         if action == "list-trunks":
             return {"exit_code": 0, "output": self.trunks}
         self.assertEqual(action, "add-trunk")
@@ -284,10 +307,11 @@ class SipPortsHandoffTest(unittest.TestCase):
         self.assertNotIn("SIP_PROXY_BYPASS_MIGRATED", self.env)
 
     def test_manual_rule_with_the_form_of_a_proxy_bypass_rule_still_moves(self):
-        # Same priority, and a destination address the proxy does not listen on
-        manual = self.bypass_rule("12002", destination="192.168.10.9")
-        moved = self.bypass_rule("20999", destination="192.168.10.9")
-        for proxy in ("with a proxy bypass list", "without a proxy bypass list", "old", "missing"):
+        # Same priority, destination address and port, without the name of
+        # a proxy
+        manual = self.bypass_rule("12002", proxy=None)
+        moved = self.bypass_rule("20999", proxy=None)
+        for proxy in ("with a proxy bypass list", "without a proxy bypass list", "old", "missing", "not answering"):
             with self.subTest(proxy=proxy):
                 self.setUp()
                 expected = {self.rule("20999"), moved}
@@ -295,24 +319,38 @@ class SipPortsHandoffTest(unittest.TestCase):
                     self.add_bypass_item()
                     expected.add(self.bypass_rule("20999"))
                 elif proxy == "old":
-                    self.bypass_sync.side_effect = Refused()
+                    self.proxy_has_bypass = False
                 elif proxy == "missing":
                     self.agent.resolve_agent_id.return_value = None
                     self.trunks.clear()
+                elif proxy == "not answering":
+                    self.bypass_sync.side_effect = RuntimeError("proxy unavailable")
                 self.rules.append(manual)
                 self.update()
                 self.assertEqual(set(self.rules), expected)
-                self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
+                self.assertEqual("PREVIOUS_SIP_UDP_PORT" in self.env, proxy == "not answering")
+
+    def test_firewall_step_does_not_ask_the_proxy(self):
+        self.add_bypass_item()
+        self.run_script("20allocate_ports")
+        self.run_script("25rewrite_sip_portforward")
+        self.agent.tasks.run.assert_not_called()
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("12002")})
 
     def test_updater_does_not_write_a_proxy_bypass_rule_after_the_proxy_uninstall(self):
-        self.add_bypass_item()
+        # The rules of two proxies, one of them at an address and a port
+        # it has just moved to: nobody was asked about them
+        mine = self.bypass_rule("12002")
+        other = self.bypass_rule("12002", destination="192.168.20.1", proxy="nethvoice-proxy12").replace(
+            'port="5060"', 'port="5070"')
+        self.rules.extend([mine, other])
 
         def list_then_uninstall(**_):
-            # The proxy is uninstalled after this step read the firewall:
-            # it removes its rule, and its agent stops
+            # The proxies are uninstalled after this step read the
+            # firewall: they remove their rules, and their agents stop
             listed = self.rules[:]
-            self.rules.remove(self.bypass_rule("12002"))
-            self.bypass_port = None
+            self.rules.remove(mine)
+            self.rules.remove(other)
             self.agent.list_rich_rules.side_effect = lambda **_: self.rules[:]
             self.agent.resolve_agent_id.return_value = None
             return listed
@@ -323,23 +361,67 @@ class SipPortsHandoffTest(unittest.TestCase):
         self.assertEqual(self.rules, [self.rule("20999")])
         self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
 
-    def test_proxy_that_does_not_answer_keeps_its_rules_untouched(self):
+    def test_proxy_that_does_not_answer_keeps_the_handoff(self):
         self.add_bypass_item()
-        manual = self.bypass_rule("12002", destination="192.168.10.9")
-        self.rules.append(manual)
-        # The agent of the proxy is stopping: its rules are not known
+        # The agent of the proxy is stopping
         self.bypass_sync.side_effect = RuntimeError("proxy unavailable")
         self.update()
-        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("12002"), manual})
-        self.assertNotIn("SIP_PORTFORWARD_MIGRATED", self.env)
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("12002")})
+        self.assertNotIn("SIP_PROXY_BYPASS_MIGRATED", self.env)
         self.assertEqual(self.env["PREVIOUS_SIP_UDP_PORT"], "12002")
-        # The next update moves the manual rule, the proxy moves its own
+        # The next update asks again, and the proxy moves its rule
         self.bypass_sync.side_effect = self.move_bypass_rule
         self.update()
-        self.assertEqual(set(self.rules), {
-            self.rule("20999"), self.bypass_rule("20999"), self.bypass_rule("20999", destination="192.168.10.9"),
-        })
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("20999")})
         self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
+
+    def test_refused_task_keeps_the_handoff(self):
+        self.add_bypass_item()
+        # The proxy has the action, and the task is refused: a missing
+        # role, or a request that reached a worker node
+        self.bypass_sync.side_effect = Refused()
+        self.update()
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("12002")})
+        self.assertNotIn("SIP_PROXY_BYPASS_MIGRATED", self.env)
+        self.assertEqual(self.env["PREVIOUS_SIP_UDP_PORT"], "12002")
+        self.bypass_sync.side_effect = self.move_bypass_rule
+        self.update()
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("20999")})
+        self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
+
+    def test_unknown_proxy_actions_keep_the_handoff(self):
+        self.add_bypass_item()
+        rdb = self.agent.redis_connect.return_value.__enter__.return_value
+        rdb.sismember.side_effect = RuntimeError("redis unavailable")
+        self.update()
+        self.bypass_sync.assert_not_called()
+        self.assertEqual(self.env["PREVIOUS_SIP_UDP_PORT"], "12002")
+        rdb.sismember.side_effect = self.proxy_role_has
+        self.update()
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("20999")})
+        self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
+
+    def test_instance_the_proxy_does_not_see_keeps_the_handoff(self):
+        self.add_bypass_item()
+        # The SIP service of the instance is missing from the service
+        # discovery: the proxy removes the rules and keeps the item
+        self.proxy_sees_instance = False
+        self.update()
+        self.assertEqual(self.rules, [self.rule("20999")])
+        self.assertNotIn("SIP_PROXY_BYPASS_MIGRATED", self.env)
+        self.assertEqual(self.env["PREVIOUS_SIP_UDP_PORT"], "12002")
+        # The proxy finds the instance again
+        self.proxy_sees_instance = True
+        self.update()
+        self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("20999")})
+        self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
+
+    def test_instance_not_seen_keeps_the_handoff_without_items_too(self):
+        # No item in the list now, but the answer of a proxy that does
+        # not see the new port says nothing
+        self.proxy_sees_instance = False
+        self.update()
+        self.assertEqual(self.env["PREVIOUS_SIP_UDP_PORT"], "12002")
 
     def test_proxy_bypass_rules_not_moved_retry_on_next_update(self):
         self.add_bypass_item()
@@ -363,7 +445,7 @@ class SipPortsHandoffTest(unittest.TestCase):
 
     def test_proxy_bypass_rules_still_on_the_old_port_retry_on_next_update(self):
         self.add_bypass_item()
-        # The proxy answers, but it never sees the new port
+        # The proxy answers and sees the new port, but its rules stay
         self.bypass_sync.side_effect = None
         self.update()
         self.assertEqual(self.env["PREVIOUS_SIP_UDP_PORT"], "12002")
@@ -375,25 +457,41 @@ class SipPortsHandoffTest(unittest.TestCase):
 
     def test_proxy_that_sees_the_new_port_late_is_asked_again(self):
         self.add_bypass_item()
-        # First call from 25rewrite_sip_portforward, then two calls that
-        # find the old port, then the proxy sees the new one
-        def sync():
-            effect = effects.pop(0)
-            if effect:
-                effect()
+        # Two answers with the old port, then the proxy sees the new one
+        late = ["12002", "12002"]
 
-        effects = [None, None, None, self.move_bypass_rule]
+        def sync():
+            if late:
+                self.published_port = late.pop(0)
+            else:
+                self.published_port = self.env["ASTERISK_SIP_UDP_PORT"]
+            self.move_bypass_rule()
+
         self.bypass_sync.side_effect = sync
         self.update()
-        self.assertEqual(effects, [])
+        self.assertEqual(self.bypass_sync.call_count, 3)
         self.assertEqual(set(self.rules), {self.rule("20999"), self.bypass_rule("20999")})
         self.assertNotIn("PREVIOUS_SIP_UDP_PORT", self.env)
 
     def test_proxy_without_proxy_bypass_list_confirms_success(self):
-        # A proxy older than the proxy bypass list refuses the action
-        self.bypass_sync.side_effect = Refused()
+        # A proxy older than the proxy bypass list has no such action
+        self.proxy_has_bypass = False
         self.update()
         self.assert_migrated()
+        self.bypass_sync.assert_not_called()
+
+    def test_update_that_does_not_move_the_port_leaves_the_proxy_alone(self):
+        self.add_bypass_item()
+        self.update()
+        self.bypass_sync.reset_mock()
+        self.agent.add_rich_rules.reset_mock()
+        self.agent.remove_rich_rules.reset_mock()
+        # A routine update: the SIP UDP port stays where it is
+        self.update()
+        self.bypass_sync.assert_not_called()
+        self.agent.add_rich_rules.assert_not_called()
+        self.agent.remove_rich_rules.assert_not_called()
+        self.assertNotIn("SIP_PROXY_BYPASS_MIGRATED", self.env)
 
     def test_proxy_list_and_write_failures_retry_on_next_update(self):
         for failed_action in ("list-trunks", "add-trunk"):
