@@ -336,7 +336,7 @@ reponame="nethvoice-mediamtx"
 if should_build "${reponame}" && ! reuse_image "${reponame}"; then
     start_timing "${reponame}"
     # Pinned by digest (tag kept for Renovate)
-    container=$(buildah from docker.io/bluenviron/mediamtx:1.21.4@sha256:c730bccdbc8739f8f0c13cefe9bea8b61926f599b88fa4d0d229baa91846c7bc)
+    container=$(buildah from docker.io/bluenviron/mediamtx:1.22.1@sha256:6f34ff2cb70de9822abf090b51e9a99cebf90f763b764e2364931df9cc27219a)
     # The upstream image has no CA certificates: add them, to verify the
     # rtsps:// devices that do not skip the TLS verification
     buildah copy --from docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc "${container}" \
