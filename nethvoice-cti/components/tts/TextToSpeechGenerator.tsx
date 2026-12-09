@@ -13,13 +13,18 @@ import { Button, InlineNotification } from '../common'
 import { TextArea } from '../common/TextArea'
 import { Select } from '../common/Select'
 import { AiSparkIcon } from '../common/AiSparkIcon'
-import { generateSpeech } from '../../services/tts'
+import { generateSpeech, TtsLimitScope } from '../../services/tts'
 
 export interface TextToSpeechGeneratorProps {
   voices: Record<string, string[]>
   maxTextLength: number
   onGenerated: (file: File | null) => void
   disabled?: boolean
+  // characters the user can still generate this month, null without limits
+  remainingCharacters?: number | null
+  limitScope?: TtsLimitScope
+  // called when the usage of the month changes, to read it again
+  onUsageChange?: () => void
 }
 
 // Same style as the section titles of the drawers that host the generator
@@ -49,6 +54,9 @@ export const TextToSpeechGenerator: FC<TextToSpeechGeneratorProps> = ({
   maxTextLength,
   onGenerated,
   disabled = false,
+  remainingCharacters = null,
+  limitScope = '',
+  onUsageChange,
 }) => {
   const { t, i18n } = useTranslation()
   const uiLanguage = (i18n.language || 'en').split('-')[0]
@@ -128,6 +136,25 @@ export const TextToSpeechGenerator: FC<TextToSpeechGeneratorProps> = ({
 
   const textLength = text.trim().length
   const isTooLong = text.length > maxTextLength
+  // The server counts the characters of the trimmed text, not UTF-16 units
+  const usedCharacters = Array.from(text.trim()).length
+  const hasLimit = remainingCharacters !== null
+  const isLimitReached = hasLimit && remainingCharacters <= 0
+  const isOverRemaining = hasLimit && !isLimitReached && usedCharacters > remainingCharacters
+  const limitReachedMessage =
+    limitScope === 'pbx'
+      ? t('TextToSpeech.The PBX has used all the characters of this month')
+      : t('TextToSpeech.You have used all your characters of this month')
+
+  // The 429 answer of a blob request is a blob: read the limit reached
+  const getLimitScope = async (error: any): Promise<TtsLimitScope> => {
+    try {
+      const body = JSON.parse(await error?.response?.data?.text())
+      return body?.data?.limit_scope || ''
+    } catch (parseError) {
+      return ''
+    }
+  }
 
   const generate = async () => {
     setGenerateError('')
@@ -142,15 +169,27 @@ export const TextToSpeechGenerator: FC<TextToSpeechGeneratorProps> = ({
       const file = new File([blob], `tts-${Date.now()}.mp3`, { type: 'audio/mpeg' })
       setAudioUrl(URL.createObjectURL(file))
       onGenerated(file)
+      onUsageChange?.()
     } catch (error: any) {
       if (controller.signal.aborted) {
         return
       }
-      setGenerateError(
-        error?.response?.status === 503
-          ? t('TextToSpeech.Text to speech is not available')
-          : t('TextToSpeech.Something went wrong'),
-      )
+      const status = error?.response?.status
+      if (status === 429) {
+        const scope = await getLimitScope(error)
+        setGenerateError(
+          scope === 'pbx'
+            ? t('TextToSpeech.The PBX has used all the characters of this month')
+            : t('TextToSpeech.The text exceeds the characters left this month'),
+        )
+        onUsageChange?.()
+      } else {
+        setGenerateError(
+          status === 503
+            ? t('TextToSpeech.Text to speech is not available')
+            : t('TextToSpeech.Something went wrong'),
+        )
+      }
     } finally {
       if (!controller.signal.aborted) {
         setIsGenerating(false)
@@ -170,12 +209,14 @@ export const TextToSpeechGenerator: FC<TextToSpeechGeneratorProps> = ({
           rows={6}
           value={text}
           disabled={disabled || isGenerating}
-          error={isTooLong}
+          error={isTooLong || isOverRemaining}
           helper={
             isTooLong
               ? t('TextToSpeech.Text must contain at most {{max}} characters', {
                   max: maxTextLength.toLocaleString(uiLanguage),
                 }) || ''
+              : isOverRemaining
+              ? t('TextToSpeech.The text exceeds the characters left this month') || ''
               : t('TextToSpeech.{{count}} of {{max}} characters', {
                   count: text.length.toLocaleString(uiLanguage) as any,
                   max: maxTextLength.toLocaleString(uiLanguage),
@@ -220,17 +261,42 @@ export const TextToSpeechGenerator: FC<TextToSpeechGeneratorProps> = ({
         />
       </div>
 
-      <div>
-        <Button
-          variant='ai'
-          onClick={generate}
-          disabled={disabled || isGenerating || !textLength || isTooLong || !voice}
-        >
-          <AiSparkIcon className='mr-3 h-4 w-4' />
-          <span className='bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent group-hover:from-indigo-700 group-hover:to-pink-700 dark:from-indigo-500 dark:to-pink-500 dark:group-hover:bg-gradient-to-b dark:group-hover:from-indigo-300 dark:group-hover:to-pink-300'>
-            {t('TextToSpeech.Generate audio')}
-          </span>
-        </Button>
+      {isLimitReached && !disabled && (
+        <InlineNotification type='warning' title={t('TextToSpeech.Monthly limit reached')}>
+          <p>{limitReachedMessage}</p>
+        </InlineNotification>
+      )}
+
+      <div className='flex flex-col gap-3'>
+        {hasLimit && !isLimitReached && (
+          <p className='text-sm text-gray-600 dark:text-gray-300'>
+            {t('TextToSpeech.{{count}} characters left this month', {
+              count: remainingCharacters as any,
+              formatted: remainingCharacters.toLocaleString(uiLanguage),
+            })}{' '}
+            {t('TextToSpeech.Every generation uses the characters of its text')}
+          </p>
+        )}
+        <div>
+          <Button
+            variant='ai'
+            onClick={generate}
+            disabled={
+              disabled ||
+              isGenerating ||
+              !textLength ||
+              isTooLong ||
+              !voice ||
+              isLimitReached ||
+              isOverRemaining
+            }
+          >
+            <AiSparkIcon className='mr-3 h-4 w-4' />
+            <span className='bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent group-hover:from-indigo-700 group-hover:to-pink-700 dark:from-indigo-500 dark:to-pink-500 dark:group-hover:bg-gradient-to-b dark:group-hover:from-indigo-300 dark:group-hover:to-pink-300'>
+              {t('TextToSpeech.Generate audio')}
+            </span>
+          </Button>
+        </div>
       </div>
 
       <div ref={resultRef} className='flex flex-col gap-8 empty:hidden'>

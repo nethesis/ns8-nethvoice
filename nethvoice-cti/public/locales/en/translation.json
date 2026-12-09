@@ -1512,6 +1512,13 @@
     "Cannot generate audio": "Cannot generate audio",
     "Text to speech is not available": "Text to speech is not available. Contact your administrator.",
     "Something went wrong": "Something went wrong.",
-    "Generation may take up to a minute": "Generation may take up to a minute."
+    "Generation may take up to a minute": "Generation may take up to a minute.",
+    "{{count}} characters left this month_one": "{{formatted}} character left this month.",
+    "{{count}} characters left this month_other": "{{formatted}} characters left this month.",
+    "Every generation uses the characters of its text": "Every generation uses the characters of its text.",
+    "The text exceeds the characters left this month": "The text exceeds the characters left this month.",
+    "Monthly limit reached": "Monthly limit reached",
+    "You have used all your characters of this month": "You have used all your characters of this month. Contact your administrator.",
+    "The PBX has used all the characters of this month": "The PBX has used all the characters of this month. Contact your administrator."
   }
 }

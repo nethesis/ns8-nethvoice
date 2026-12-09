@@ -12,7 +12,12 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faXmark, faCircleXmark, faFileArrowUp } from '@fortawesome/free-solid-svg-icons'
 import { closeSideDrawer, formatFileSize } from '../../lib/utils'
 import { TextInput, Button } from '../common'
-import { uploadAudioMsg, reloadAnnouncement, recordingAnnouncement, modifyMsg } from '../../lib/lines'
+import {
+  uploadAudioMsg,
+  reloadAnnouncement,
+  recordingAnnouncement,
+  modifyMsg,
+} from '../../lib/lines'
 import { RootState } from '../../store'
 import { useSelector } from 'react-redux'
 import { TextToSpeechGenerator } from '../tts/TextToSpeechGenerator'
@@ -183,7 +188,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
 
   //Start recording announcement function
   const startRecordingAnnouncement = () => {
-    recordingAnnouncement((user?.default_device?.type))
+    recordingAnnouncement(user?.default_device?.type)
   }
 
   return (
@@ -257,6 +262,9 @@ export const EditAnnouncementDrawerContent = forwardRef<
               voices={tts.voices}
               maxTextLength={tts.maxTextLength}
               disabled={!tts.available}
+              remainingCharacters={tts.remainingCharacters}
+              limitScope={tts.limitScope}
+              onUsageChange={tts.refresh}
               onGenerated={handleGeneratedAudio}
             />
           </div>

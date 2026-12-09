@@ -7,11 +7,23 @@
 
 import axios from 'axios'
 
+export type TtsLimitScope = 'user' | 'pbx' | ''
+
+export interface TtsUsage {
+  // "YYYY-MM"
+  month: string
+  // characters the user can still generate this month, null without limits
+  remaining_characters: number | null
+  // the monthly limit nearest to be reached
+  limit_scope: TtsLimitScope
+}
+
 export interface TtsVoices {
   available: boolean
   max_text_length: number
   // voices grouped by language code, e.g. { it: ['aura-2-cinzia-it'] }
   voices: Record<string, string[]>
+  usage: TtsUsage | null
 }
 
 /**

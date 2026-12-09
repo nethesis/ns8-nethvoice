@@ -1,10 +1,10 @@
 // Copyright (C) 2026 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { RootState } from '../store'
-import { getTtsVoices, TtsVoices } from '../services/tts'
+import { getTtsVoices, TtsLimitScope, TtsVoices } from '../services/tts'
 
 export interface TextToSpeechState {
   // the user profile has the Text to Speech permission
@@ -14,6 +14,11 @@ export interface TextToSpeechState {
   loading: boolean
   maxTextLength: number
   voices: Record<string, string[]>
+  // characters the user can still generate this month, null without limits
+  remainingCharacters: number | null
+  limitScope: TtsLimitScope
+  // reads the voices and the usage again, e.g. after a generation
+  refresh: () => void
 }
 
 const DEFAULT_MAX_TEXT_LENGTH = 1000
@@ -28,6 +33,8 @@ export const useTextToSpeech = (): TextToSpeechState => {
 
   const [data, setData] = useState<TtsVoices | null>(null)
   const [loading, setLoading] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const refresh = useCallback(() => setReloadKey((key) => key + 1), [])
 
   useEffect(() => {
     if (!enabled) {
@@ -41,8 +48,8 @@ export const useTextToSpeech = (): TextToSpeechState => {
         if (!cancelled) setData(result)
       })
       .catch((error) => {
+        // Keep the data read before: a failed refresh does not disable the generator
         console.error('Cannot retrieve text to speech voices', error)
-        if (!cancelled) setData(null)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -50,7 +57,7 @@ export const useTextToSpeech = (): TextToSpeechState => {
     return () => {
       cancelled = true
     }
-  }, [enabled])
+  }, [enabled, reloadKey])
 
   return {
     enabled,
@@ -58,5 +65,8 @@ export const useTextToSpeech = (): TextToSpeechState => {
     loading,
     maxTextLength: data?.max_text_length || DEFAULT_MAX_TEXT_LENGTH,
     voices: data?.voices || {},
+    remainingCharacters: data?.usage?.remaining_characters ?? null,
+    limitScope: data?.usage?.limit_scope || '',
+    refresh,
   }
 }
