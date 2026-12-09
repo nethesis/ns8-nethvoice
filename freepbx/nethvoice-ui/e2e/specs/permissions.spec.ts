@@ -52,8 +52,13 @@ test.describe('section permissions', () => {
     }
     await expect(menu.getByRole('link', { name: 'Access control', exact: true })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('topbar-previous-interface')).toHaveText(
+      'Switch to previous interface',
+    )
     await page.getByRole('button', { name: 'Open account menu' }).click()
-    await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Go to the previous interface' })).toHaveCount(
+      0,
+    )
     await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
@@ -178,9 +183,8 @@ test.describe('section permissions', () => {
       await page.getByRole('button', { name: 'Open account menu' }).click()
 
       await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible()
-      await expect(
-        page.getByRole('menuitem', { name: 'Go to the previous interface' }),
-      ).toHaveCount(0)
+      await expect(page.getByTestId('topbar-previous-interface')).toHaveCount(0)
+      await expect(page.getByTestId('topbar-previous-interface-icon')).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Open advanced settings' })).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(0)
       await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()

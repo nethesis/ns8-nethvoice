@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { NeDropdown, NeTooltip } from '@nethesis/vue-components'
+import { NeButton, NeDropdown, NeTooltip } from '@nethesis/vue-components'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useThemeStore } from '@/stores/theme'
@@ -58,55 +58,61 @@ const shakeNotificationsIcon = ref(false)
 
 const roleLabel = useAccountRole()
 
-const accountMenuOptions = computed(() => [
-  ...(permissions.value.length > 0
-    ? [
-        {
-          id: 'account',
-          label: t('account.title'),
-          icon: faCircleUser,
-          action: () => router.push({ name: 'account' }),
-        },
-      ]
-    : []),
-  ...(isSuperadmin.value
-    ? [
-        {
-          id: 'legacyWizard',
-          label: t('shell.open_legacy_wizard'),
-          icon: faClockRotateLeft,
-          action: () => window.location.assign(LEGACY_WIZARD_URL),
-        },
-        {
-          id: 'advancedSettings',
-          label: t('shell.open_advanced_settings'),
-          icon: faArrowUpRightFromSquare,
-          action: () => window.open(FREEPBX_ADMIN_URL, '_blank', 'noopener'),
-        },
-      ]
-    : []),
-  {
-    id: 'switchDensity',
-    label: densityStore.isCompact
-      ? t('shell.switch_to_standard_view')
-      : t('shell.switch_to_compact_view'),
-    icon: densityStore.isCompact ? faTableCellsLarge : faTableCells,
-    action: () => densityStore.toggleDensity(),
-  },
-  {
-    id: 'switchTheme',
-    label: themeStore.isLight ? t('shell.switch_to_dark_theme') : t('shell.switch_to_light_theme'),
-    icon: themeStore.isLight ? faMoon : faSun,
-    action: () => themeStore.toggleTheme(),
-  },
-  { id: 'divider' },
-  {
-    id: 'logout',
-    label: t('shell.sign_out'),
-    icon: faArrowRightFromBracket,
-    action: signOut,
-  },
-])
+const accountMenuOptions = computed(() => {
+  const accountItems = [
+    ...(permissions.value.length > 0
+      ? [
+          {
+            id: 'account',
+            label: t('account.title'),
+            icon: faCircleUser,
+            action: () => router.push({ name: 'account' }),
+          },
+        ]
+      : []),
+    ...(isSuperadmin.value
+      ? [
+          {
+            id: 'advancedSettings',
+            label: t('shell.open_advanced_settings'),
+            icon: faArrowUpRightFromSquare,
+            action: () => window.open(FREEPBX_ADMIN_URL, '_blank', 'noopener'),
+          },
+        ]
+      : []),
+  ]
+  return [
+    ...accountItems,
+    ...(accountItems.length > 0 ? [{ id: 'account-divider' }] : []),
+    {
+      id: 'switchDensity',
+      label: densityStore.isCompact
+        ? t('shell.switch_to_standard_view')
+        : t('shell.switch_to_compact_view'),
+      icon: densityStore.isCompact ? faTableCellsLarge : faTableCells,
+      action: () => densityStore.toggleDensity(),
+    },
+    {
+      id: 'switchTheme',
+      label: themeStore.isLight
+        ? t('shell.switch_to_dark_theme')
+        : t('shell.switch_to_light_theme'),
+      icon: themeStore.isLight ? faMoon : faSun,
+      action: () => themeStore.toggleTheme(),
+    },
+    { id: 'divider' },
+    {
+      id: 'logout',
+      label: t('shell.sign_out'),
+      icon: faArrowRightFromBracket,
+      action: signOut,
+    },
+  ]
+})
+
+function openPreviousInterface() {
+  window.location.assign(LEGACY_WIZARD_URL)
+}
 
 watch(
   () => notificationsStore.numNotifications,
@@ -157,6 +163,42 @@ function openNotificationsDrawer() {
     <div class="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
       <div class="relative flex flex-1 items-center"></div>
       <div class="flex items-center gap-x-4">
+        <NeTooltip
+          v-if="isSuperadmin"
+          trigger-event="mouseenter focus"
+          placement="bottom"
+          class="flex md:hidden"
+        >
+          <template #trigger>
+            <button
+              type="button"
+              :class="topBarButtonClasses"
+              data-testid="topbar-previous-interface-icon"
+              @click="openPreviousInterface"
+            >
+              <span class="sr-only">{{ $t('shell.switch_to_previous_interface') }}</span>
+              <FontAwesomeIcon
+                :icon="faClockRotateLeft"
+                class="h-6 w-6 shrink-0"
+                aria-hidden="true"
+              />
+            </button>
+          </template>
+          <template #content>{{ $t('shell.switch_to_previous_interface') }}</template>
+        </NeTooltip>
+        <NeButton
+          v-if="isSuperadmin"
+          kind="tertiary"
+          size="sm"
+          class="hidden shrink-0 md:inline-flex"
+          data-testid="topbar-previous-interface"
+          @click="openPreviousInterface"
+        >
+          <template #prefix>
+            <FontAwesomeIcon :icon="faClockRotateLeft" class="h-4 w-4" aria-hidden="true" />
+          </template>
+          {{ $t('shell.switch_to_previous_interface') }}
+        </NeButton>
         <NeTooltip
           v-if="isEnterprise"
           trigger-event="mouseenter focus"
