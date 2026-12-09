@@ -52,7 +52,8 @@ func applyTestEnv() {
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_PORT", "3306")
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_USER", "root")
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_PASSWORD", "root")
-	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_DATABASE", "testdb")
+	// create.sql selects nethcti3 on a pooled connection: use the same database
+	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_DATABASE", "nethcti3")
 	os.MkdirAll("/tmp/test-secrets/nethcti-db", 0755)
 }
 
