@@ -180,7 +180,7 @@ fi
 reponame="nethvoice-mariadb"
 if should_build "${reponame}" && ! reuse_image "${reponame}"; then
     start_timing "${reponame}"
-    container=$(buildah from docker.io/library/mariadb:11.8.9)
+    container=$(buildah from docker.io/library/mariadb:11.8.10)
     buildah add "${container}" mariadb/ /
 
     # Commit the image
