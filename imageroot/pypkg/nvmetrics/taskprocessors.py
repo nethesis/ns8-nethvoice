@@ -12,6 +12,7 @@ from .runner import CheckUnavailable
 
 MAX_BYTES = 1024 * 1024
 HEADER = b"Processor Processed In Queue Max Depth Low water High water Low time(us) High time(us)"
+WORKER_NAME = re.compile(rb"taskpool/[sd]:(pjsip|stasis)-[0-9a-f]{8}")
 METRICS = (
     ("queued_tasks", "Tasks currently queued across processors in the family"),
     ("max_depth", "Largest reported historical queue depth among processors in the family"),
@@ -52,7 +53,8 @@ def collect(active, read=read_summary):
         name, _, queued, peak, _, high, _, _ = fields
         family = name.partition(b"/")[0]
         if family not in (b"pjsip", b"stasis"):
-            family = b"other"
+            worker = WORKER_NAME.fullmatch(name)
+            family = worker.group(1) if worker else b"other"
         values = groups.setdefault(family.decode(), [0, 0, 0])
         depth = int(queued)
         values[0] += depth

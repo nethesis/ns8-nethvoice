@@ -443,10 +443,11 @@ Every five minutes, including when alerts are disabled, the PBX also reads
 | `nethvoice_asterisk_taskprocessor_max_depth` | Largest historical depth reported by any current processor in the family. It has no incident timestamp and can fall when processors reset or disappear. |
 | `nethvoice_asterisk_taskprocessor_at_high_water` | Count of processors whose sampled depth meets their individual high-water threshold. |
 
-Check the modification time of the module metrics textfile and
-`nethvoice_exporter_collector_up{collector="taskprocessors"}` before interpreting
-a flat gauge. NS8 can serve the previous file after an export timeout. A
-failed taskprocessor read omits these gauges from the next successful export.
+Check `nethvoice_exporter_collector_up{collector="taskprocessors"}` for task queue
+read failures. A failed read omits these gauges from the next successful export.
+NS8 keeps the previous textfile after an export timeout and preserves its
+modification time when a successful export produces identical output. Check
+the node's `refresh-module-metrics.service` journal for export timeouts.
 
 Check the output by hand:
 

@@ -20,15 +20,20 @@ PRIVATE = b"private-fixture"
 ROWS = [
     b"pjsip/" + PRIVATE + b"     50 4 20 3 4   -1 22",
     b"pjsip/distributor          30 5 10 5 10  61 85",
+    b"taskpool/s:pjsip-00000001   23 3 21 2 3   -1 -1",
+    b"taskpool/d:pjsip-00000002   42 1  5 2 3   -1 -1",
     b"stasis/m:bridge            70 0  3 4 7   12 48",
+    b"taskpool/s:stasis-00000003  20 2  4 2 4   -1 -1",
+    b"taskpool/d:stasis-00000004  31 4  9 2 4   -1 -1",
+    b"taskpool/s:pjsip-extra-00000005 12 2  5 1 2 -1 -1",
     b"other with spaces         100 8  8 3 5   17 42",
 ]
-SUMMARY = b"\n".join([HEADER, *ROWS, b"", b"4 taskprocessors", b""])
+SUMMARY = b"\n".join([HEADER, *ROWS, b"", b"9 taskprocessors", b""])
 
 
 class TaskprocessorTest(unittest.TestCase):
     def test_partial_or_malformed_data(self):
-        for raw in (b"", HEADER + b"\n0 taskprocessors", SUMMARY.replace(b"4 taskprocessors", b"5 taskprocessors"),
+        for raw in (b"", HEADER + b"\n0 taskprocessors", SUMMARY.replace(b"9 taskprocessors", b"10 taskprocessors"),
                     SUMMARY.replace(b"4 20", b"z 20"), SUMMARY.replace(b"Low water", b"bad")):
             with self.subTest(raw=raw), self.assertRaises(taskprocessors.CheckUnavailable) as failure:
                 taskprocessors.collect(lambda: True, lambda: raw)
@@ -82,7 +87,7 @@ cat "$FIXTURES/summary"
                            if line.startswith(b"nethvoice_asterisk_taskprocessor_")]
                 self.assertEqual(len(samples), 9 * up)
                 if up:
-                    for family, values in ((b"pjsip", (9, 20, 1)), (b"stasis", (0, 3, 0)), (b"other", (8, 8, 1))):
+                    for family, values in ((b"pjsip", (13, 21, 2)), (b"stasis", (6, 9, 1)), (b"other", (10, 8, 2))):
                         for suffix, value in zip((b"queued_tasks", b"max_depth", b"at_high_water"), values):
                             self.assertIn(b'nethvoice_asterisk_taskprocessor_%s{family="%s"} %d' %
                                           (suffix, family, value), samples)
