@@ -74,12 +74,10 @@ def fail_validation(errors):
     sys.exit(2)
 
 rdb = agent.redis_connect(privileged=False)
-status = rebranding.check(rdb.hgetall('cluster/subscription'))
-
-if not status['active']:
+if not rebranding.is_active(rdb.hgetall('cluster/subscription')):
     if not all(is_stock(field, request[field]) for field in STOCK_REQUEST if field in request):
-        error = 'rebranding_check_failed' if status['check_failed'] else 'rebranding_not_active'
-        fail_validation([{'field': 'rebranding_active', 'parameter': 'rebranding_active', 'value': False, 'error': error}])
+        fail_validation([{'field': 'rebranding_active', 'parameter': 'rebranding_active', 'value': False,
+                          'error': 'rebranding_not_active'}])
     request = dict(STOCK_REQUEST)
 
 stored_urls = {os.environ[name] for name in STORED_URLS if os.environ.get(name)}

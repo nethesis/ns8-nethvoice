@@ -63,11 +63,13 @@ def fake_status(**status):
     module = types.ModuleType('rebranding')
     module.subscriptions = []
 
-    def check(subscription):
+    def is_active(subscription):
         module.subscriptions.append(subscription)
-        return dict({'active': False, 'cached': False, 'check_failed': False, 'checked_at': ''}, **status)
+        if status.get('error'):
+            raise status['error']
+        return status.get('active', False)
 
-    module.check = check
+    module.is_active = is_active
     return module
 
 
@@ -89,22 +91,16 @@ class GetRebrandingTest(unittest.TestCase):
     path = ACTIONS / 'get-rebranding' / '10read'
 
     def test_reports_the_status_from_the_shared_check(self):
-        _, helper, output, code = run_action(self.path, {'active': True, 'checked_at': '2026-11-20T09:00:00Z'})
+        _, helper, output, code = run_action(self.path, {'active': True})
         config = json.loads(output)
 
         self.assertEqual(code, 0)
         self.assertEqual(helper.subscriptions, [SUBSCRIPTION])
         self.assertIs(config['rebranding_active'], True)
-        self.assertIs(config['rebranding_cached'], False)
-        self.assertIs(config['rebranding_check_failed'], False)
-        self.assertEqual(config['rebranding_checked_at'], '2026-11-20T09:00:00Z')
 
-    def test_reports_a_cached_status(self):
-        _, _, output, _ = run_action(self.path, {'active': True, 'cached': True, 'check_failed': True,
-                                                 'checked_at': '2026-11-19T08:00:00Z'})
-        config = json.loads(output)
-        self.assertEqual((config['rebranding_active'], config['rebranding_cached'],
-                          config['rebranding_check_failed']), (True, True, True))
+    def test_a_failed_check_fails_the_action(self):
+        with self.assertRaises(ConnectionError):
+            run_action(self.path, {'error': ConnectionError('unreachable')})
 
     def test_reports_the_light_background_logo(self):
         _, _, output, _ = run_action(self.path, {'active': True},
@@ -137,17 +133,9 @@ class SetRebrandingTest(unittest.TestCase):
         self.assertEqual(agent.env, {})
         self.assertEqual(agent.helpers, [])
 
-    def test_unverifiable_rebranding_fails_validation_with_its_own_error(self):
-        agent, _, output, code = run_action(self.path, {'active': False, 'check_failed': True}, REQUEST)
-
-        self.assertEqual(code, 2)
-        self.assertEqual(json.loads(output)[0]['error'], 'rebranding_check_failed')
-        self.assertEqual(agent.env, {})
-
-    def test_cached_active_status_allows_saving(self):
-        agent, _, _, code = run_action(self.path, {'active': True, 'cached': True, 'check_failed': True}, REQUEST)
-        self.assertEqual(code, 0)
-        self.assertEqual(agent.env['BRAND_NAME'], REQUEST['rebranding_brand_name'])
+    def test_a_failed_check_writes_nothing(self):
+        with self.assertRaises(ConnectionError):
+            run_action(self.path, {'error': ConnectionError('unreachable')}, REQUEST)
 
     def test_active_rebranding_writes_the_environment_and_restarts(self):
         agent, _, output, code = run_action(self.path, {'active': True}, REQUEST)
@@ -169,7 +157,7 @@ class SetRebrandingTest(unittest.TestCase):
                     'REPORTS_UI_BRAND_NAME': 'NethVoice'}
         _, _, output, _ = run_action(GetRebrandingTest.path, {'active': True}, environment=defaults)
         request = {key: value for key, value in json.loads(output).items()
-                   if not key.startswith(('rebranding_active', 'rebranding_cached', 'rebranding_check'))}
+                   if not key.startswith('rebranding_active')}
 
         agent, _, _, code = run_action(self.path, {'active': True}, request, environment=defaults)
 
@@ -219,7 +207,7 @@ class SetRebrandingTest(unittest.TestCase):
 def page_request(environment, **changes):
     _, _, output, _ = run_action(GetRebrandingTest.path, {'active': True}, environment=environment)
     request = {key: value for key, value in json.loads(output).items()
-               if not key.startswith(('rebranding_active', 'rebranding_cached', 'rebranding_check'))}
+               if not key.startswith('rebranding_active')}
     return dict(request, **changes)
 
 
@@ -227,7 +215,7 @@ class InactiveRebrandingResetTest(unittest.TestCase):
     path = ACTIONS / 'set-rebranding' / '10setenvs'
 
     def test_a_stock_save_resets_every_variable_when_rebranding_is_not_active(self):
-        for status in ({'active': False}, {'active': False, 'check_failed': True}):
+        for status in ({'active': False},):
             for request in (page_request({}), dict(page_request({}), rebranding_brand_name='',
                                                    rebranding_wizard_brand_name='',
                                                    rebranding_reports_brand_name='')):

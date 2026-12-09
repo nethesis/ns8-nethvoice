@@ -12,7 +12,6 @@ nothing is asked.
 """
 
 import json
-import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -124,9 +123,6 @@ class RebrandingActionsTest(unittest.TestCase):
     def answering(self, active):
         rebranding = types.ModuleType("rebranding")
         rebranding.is_active = mock.Mock(return_value=active)
-        rebranding.check = lambda subscription: {
-            "active": rebranding.is_active(subscription), "cached": False, "check_failed": False, "checked_at": "",
-        }
         return rebranding
 
     def test_get_reports_the_state(self):
@@ -158,9 +154,7 @@ class RebrandingActionsTest(unittest.TestCase):
             "collect_url": COLLECT_URL,
         }
         rebranding_module = types.ModuleType("rebranding")
-        cache = tempfile.TemporaryDirectory()
-        self.addCleanup(cache.cleanup)
-        rebranding_module.check = lambda _: rebranding.check(subscription, cache_path=f"{cache.name}/status.json")
+        rebranding_module.is_active = lambda _: rebranding.is_active(subscription)
         agent, _ = self.run_action(
             "actions/set-rebranding/10setenvs", rebranding_module, '{"rebranding_brand_name": "ACME Voice"}',
         )
