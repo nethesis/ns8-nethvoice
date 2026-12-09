@@ -1507,6 +1507,13 @@
     "Cannot generate audio": "Impossibile generare l'audio",
     "Text to speech is not available": "La sintesi vocale non è disponibile. Contatta l'amministratore.",
     "Something went wrong": "Si è verificato un errore.",
-    "Generation may take up to a minute": "La generazione può richiedere fino a un minuto."
+    "Generation may take up to a minute": "La generazione può richiedere fino a un minuto.",
+    "{{count}} characters left this month_one": "Ti resta {{formatted}} carattere questo mese.",
+    "{{count}} characters left this month_other": "Ti restano {{formatted}} caratteri questo mese.",
+    "Every generation uses the characters of its text": "Ogni generazione consuma i caratteri del suo testo.",
+    "The text exceeds the characters left this month": "Il testo supera i caratteri che ti restano questo mese.",
+    "Monthly limit reached": "Limite mensile raggiunto",
+    "You have used all your characters of this month": "Hai usato tutti i caratteri di questo mese. Contatta l'amministratore.",
+    "The PBX has used all the characters of this month": "Il centralino ha usato tutti i caratteri di questo mese. Contatta l'amministratore."
   }
 }

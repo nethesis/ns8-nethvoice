@@ -310,6 +310,9 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
                 voices={tts.voices}
                 maxTextLength={tts.maxTextLength}
                 disabled={!tts.available}
+                remainingCharacters={tts.remainingCharacters}
+                limitScope={tts.limitScope}
+                onUsageChange={tts.refresh}
                 onGenerated={handleGeneratedAudio}
               />
             </div>
