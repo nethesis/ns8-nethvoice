@@ -10,18 +10,6 @@
             "description": "Show if rebranding is active or not",
             "type": "boolean"
         },
-        "rebranding_cached": {
-            "description": "True when my could not be reached and rebranding_active comes from the last successful check",
-            "type": "boolean"
-        },
-        "rebranding_check_failed": {
-            "description": "True when the last check on my failed",
-            "type": "boolean"
-        },
-        "rebranding_checked_at": {
-            "description": "UTC time of the successful check that rebranding_active comes from, empty if none",
-            "type": "string"
-        },
         "rebranding_brand_name": {
             "description": "NethVoice brand name",
             "type": "string"

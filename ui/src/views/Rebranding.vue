@@ -43,42 +43,7 @@
       </cv-row>
       <cv-row
         v-if="
-          rebranding_check_failed && rebranding_cached && !loading.getRebranding
-        "
-      >
-        <cv-column>
-          <NsInlineNotification
-            kind="warning"
-            :title="$t('rebranding.rebranding_check_failed')"
-            :description="
-              $t('rebranding.rebranding_cached_description', {
-                date: formatCheckedAt(rebranding_checked_at),
-              })
-            "
-            :showCloseButton="false"
-          />
-        </cv-column>
-      </cv-row>
-      <cv-row
-        v-if="
-          rebranding_check_failed &&
-          !rebranding_cached &&
-          !loading.getRebranding
-        "
-      >
-        <cv-column>
-          <NsInlineNotification
-            kind="error"
-            :title="$t('rebranding.rebranding_check_failed')"
-            :description="$t('rebranding.rebranding_check_failed_description')"
-            :showCloseButton="false"
-          />
-        </cv-column>
-      </cv-row>
-      <cv-row
-        v-if="
           !rebranding_active &&
-          !rebranding_check_failed &&
           !loading.getRebranding
         "
       >
@@ -1110,9 +1075,6 @@ export default {
       Reset20,
       Save20,
       rebranding_active: false,
-      rebranding_cached: false,
-      rebranding_check_failed: false,
-      rebranding_checked_at: "",
       rebranding_brand_name: "",
       rebranding_navbar_logo_url: "",
       rebranding_navbar_logo_dark_url: "",
@@ -1310,7 +1272,6 @@ export default {
     canRemoveBranding() {
       return (
         !this.rebranding_active &&
-        !this.rebranding_check_failed &&
         !this.loading.getRebranding &&
         !this.error.getRebranding &&
         !this.isStockBranding
@@ -1391,9 +1352,6 @@ export default {
     getRebrandingCompleted(taskContext, taskAction) {
       const config = taskAction.output;
       this.rebranding_active = config.rebranding_active;
-      this.rebranding_cached = !!config.rebranding_cached;
-      this.rebranding_check_failed = !!config.rebranding_check_failed;
-      this.rebranding_checked_at = config.rebranding_checked_at || "";
       const sharedBrandName =
         this.normalizeBrandName(config.rebranding_brand_name) ||
         this.normalizeBrandName(config.rebranding_wizard_brand_name) ||
@@ -1754,10 +1712,6 @@ export default {
     },
     removeBranding() {
       this.submitRebranding(this.getPayloadDefaults(), "removeBranding");
-    },
-    formatCheckedAt(checkedAt) {
-      const date = new Date(checkedAt);
-      return isNaN(date) ? checkedAt : this.formatDate(date, "Pp");
     },
     openMailtoLink() {
       const encodedSubject = encodeURIComponent(
