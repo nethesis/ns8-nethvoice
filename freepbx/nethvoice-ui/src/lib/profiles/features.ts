@@ -22,7 +22,7 @@ export type FeatureNode = {
 }
 
 export type FeatureGroupId =
-  'presence_panel' | 'phonebook' | 'call_history' | 'call_queues' | 'additional'
+  'presence_panel' | 'phonebook' | 'call_history' | 'call_queues' | 'ai' | 'additional'
 
 export type FeatureGroup = {
   id: FeatureGroupId
@@ -127,6 +127,13 @@ const CTI_GROUP_SPECS: { id: FeatureGroupId; specs: FeatureSpec[] }[] = [
     ],
   },
   {
+    id: 'ai',
+    specs: [
+      { ref: permission(CTI_MACRO, 'satellite_stt'), tooltip: true },
+      { ref: permission(CTI_MACRO, 'text_to_speech'), tooltip: true },
+    ],
+  },
+  {
     id: 'additional',
     specs: [
       { ref: { macro: 'customer_card' }, tooltip: true },
@@ -141,8 +148,6 @@ const CTI_GROUP_SPECS: { id: FeatureGroupId; specs: FeatureSpec[] }[] = [
         ],
       },
       { ref: permission(CTI_MACRO, 'phone_buttons') },
-      { ref: permission(CTI_MACRO, 'satellite_stt'), tooltip: true },
-      { ref: permission(CTI_MACRO, 'text_to_speech'), tooltip: true },
       { ref: { macro: 'streaming' } },
     ],
   },
