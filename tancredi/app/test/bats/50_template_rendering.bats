@@ -2,6 +2,7 @@
 
 TEMPLATE_CUSTOM_DIR="${TANCREDI_TEMPLATE_CUSTOM_DIR:-/var/lib/tancredi/data/templates-custom/}"
 TEMPLATE_CUSTOM_FILE="${TEMPLATE_CUSTOM_DIR%/}/nethesis-firmware-v2.tmpl"
+TEMPLATE_CUSTOM_FW_FILE="${TEMPLATE_CUSTOM_DIR%/}/nethesis-firmware.tmpl"
 PATTERN_CUSTOM_FILE="${TANCREDI_RW_DIR:-/var/lib/tancredi/data/}"
 PATTERN_CUSTOM_FILE="${PATTERN_CUSTOM_FILE%/}/patterns.d/zz-yealink-override.ini"
 PATTERN_OVERRIDE_FILE="${TANCREDI_RW_DIR:-/var/lib/tancredi/data/}"
@@ -12,7 +13,7 @@ setup () {
 }
 
 teardown_file () {
-    rm -f "$TEMPLATE_CUSTOM_FILE" "$PATTERN_CUSTOM_FILE" "$PATTERN_OVERRIDE_FILE"
+    rm -f "$TEMPLATE_CUSTOM_FILE" "$TEMPLATE_CUSTOM_FW_FILE" "$PATTERN_CUSTOM_FILE" "$PATTERN_OVERRIDE_FILE"
 }
 
 @test "POST /tancredi/api/v1/phones (00-15-65-AA-BB-CC, Yealink T46, success)" {
@@ -360,6 +361,47 @@ EOF
     assert_http_body "NPX5v2 firmware template selected"
 
     run DELETE /tancredi/api/v1/phones/E0-E6-56-AA-BB-EE
+    assert_http_code "204"
+    assert_http_body_empty
+}
+
+@test "GET /provisioning/{tok2}/nethesis_np_v61_hwv1_0.txt (NP-V61 firmware template rendering)" {
+    mkdir -p "$(dirname "$TEMPLATE_CUSTOM_FW_FILE")"
+    cat > "$TEMPLATE_CUSTOM_FW_FILE" <<'EOF'
+NP-V61 firmware template selected for {{ provisioning_user_agent }}
+EOF
+
+    run POST /tancredi/api/v1/phones <<EOF
+{
+    "mac": "E0-E6-56-AA-BB-F1",
+    "model": "nethesis-NPV61",
+    "display_name": "Nethesis NP-V61 Test Phone",
+    "variables": {
+        "hostname": "voice.example.com",
+        "provisioning_url_scheme": "https"
+    }
+}
+EOF
+    assert_http_code "201"
+
+    run GET /tancredi/api/v1/phones/E0-E6-56-AA-BB-F1
+    assert_http_code "200"
+
+    tok2=$(extract_field "tok2")
+
+    if [[ -z "$tok2" ]]; then
+        echo "Failed to extract tok2 token" 1>&2
+        return 1
+    fi
+
+    run GET_PROVISIONING "Nethesis NP-V61 2.12.20.4.1 E0:E6:56:AA:BB:F1" "/provisioning/${tok2}/nethesis_np_v61_hwv1_0.txt"
+    assert_http_code "200"
+    assert_http_header "Content-Type" "text/plain; charset=utf-8"
+    assert_http_body "NP-V61 firmware template selected for Nethesis NP-V61"
+
+    rm -f "$TEMPLATE_CUSTOM_FW_FILE"
+
+    run DELETE /tancredi/api/v1/phones/E0-E6-56-AA-BB-F1
     assert_http_code "204"
     assert_http_body_empty
 }
