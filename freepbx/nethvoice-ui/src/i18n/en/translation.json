@@ -81,7 +81,8 @@
     "limited_access": "Limited access",
     "advanced_settings": "Advanced settings",
     "read_only_access": "Read-only access",
-    "open_advanced_settings": "Open advanced settings"
+    "open_advanced_settings": "Open advanced settings",
+    "switch_to_previous_interface": "Switch to previous interface"
   },
   "login": {
     "username": "Username",

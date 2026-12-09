@@ -227,13 +227,12 @@ test.describe('shell', () => {
     await expect(menu.getByTestId('account-role')).toHaveText('Superadmin')
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Account settings',
-      'Go to the previous interface',
       'Open advanced settings',
       'Switch to compact view',
       'Switch to light theme',
       'Sign out',
     ])
-    await expect(menu.locator('hr')).toHaveCount(2)
+    await expect(menu.locator('hr')).toHaveCount(3)
 
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
