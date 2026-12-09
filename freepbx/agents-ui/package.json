@@ -23,7 +23,7 @@
     "axios": "1.21.1",
     "pinia": "4.1.0",
     "vue": "3.5.47",
-    "vue-i18n": "11.4.24",
+    "vue-i18n": "11.4.25",
     "vue-router": "5.6.1"
   },
   "devDependencies": {
