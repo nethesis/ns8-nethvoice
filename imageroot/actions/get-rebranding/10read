@@ -8,28 +8,12 @@
 import json
 import sys
 import os
-import requests
 
 import agent
+import rebranding
 
-# get system id
 rdb = agent.redis_connect(privileged=False)
-subscription = rdb.hgetall('cluster/subscription')
-
-# set rebranding as inactive
-rebranding_active = False
-
-# check if system has a key
-if 'system_id' in subscription:
-    key = subscription['system_id']
-
-    # call rebranding api
-    url = f'https://my.nethesis.it/api/systems/rebranding/{key}'
-    data = requests.get(url).json()
-
-    # check if rebrand is active
-    if 'brand' in data:
-        rebranding_active = True
+rebranding_active = rebranding.is_active(rdb.hgetall('cluster/subscription'))
 
 # compose config to return
 config = {
