@@ -135,7 +135,7 @@ const routes: RouteRecordRaw[] = [
   },
   { path: '/integrations/external-services', redirect: { name: 'integrations' } },
   {
-    path: '/integrations/:tab(phonebook|video-sources|parameterized-urls|customer-cards)?',
+    path: '/integrations/:tab(phonebook|video-sources|parameterized-urls|customer-cards|ai)?',
     name: 'integrations',
     component: () => import('@/views/IntegrationsView.vue'),
     meta: { titleKey: 'integrations.title', section: 'integrations' },

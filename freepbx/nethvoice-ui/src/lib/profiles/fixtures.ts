@@ -60,6 +60,7 @@ export const rawProfile = (id: number, name: string) => ({
       permissions: [
         permission(8, 'chat'),
         permission(9, 'privacy', true),
+        permission(5000, 'satellite_stt'),
         permission(5001, 'text_to_speech'),
       ],
     },

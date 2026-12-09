@@ -16,8 +16,15 @@ import PhonebookSourcesPanel from '@/components/integrations/PhonebookSourcesPan
 import VideoSourcesPanel from '@/components/integrations/VideoSourcesPanel.vue'
 import ParameterizedUrlsPanel from '@/components/integrations/ParameterizedUrlsPanel.vue'
 import CustomerCardsPanel from '@/components/integrations/CustomerCardsPanel.vue'
+import AiPanel from '@/components/integrations/AiPanel.vue'
 
-const TAB_NAMES = ['customer-cards', 'video-sources', 'phonebook', 'parameterized-urls'] as const
+const TAB_NAMES = [
+  'customer-cards',
+  'video-sources',
+  'phonebook',
+  'parameterized-urls',
+  'ai',
+] as const
 
 const { t } = useI18n()
 const readOnly = useSectionReadOnly('integrations')
@@ -28,6 +35,7 @@ const tabs = computed(() => [
   { name: 'video-sources', label: t('integrations.tab_video_sources') },
   { name: 'phonebook', label: t('integrations.tab_phonebook') },
   { name: 'parameterized-urls', label: t('integrations.tab_parameterized_urls') },
+  { name: 'ai', label: t('integrations.tab_ai') },
 ])
 
 function selectTab(tabName: string) {
@@ -58,5 +66,6 @@ function selectTab(tabName: string) {
     <VideoSourcesPanel v-else-if="selectedTab === 'video-sources'" />
     <PhonebookSourcesPanel v-else-if="selectedTab === 'phonebook'" />
     <ParameterizedUrlsPanel v-else-if="selectedTab === 'parameterized-urls'" />
+    <AiPanel v-else-if="selectedTab === 'ai'" />
   </div>
 </template>

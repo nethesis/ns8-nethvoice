@@ -173,6 +173,7 @@ test.describe('integrations: customer cards', () => {
       'Video sources',
       'Phonebook',
       'Parameterized URLs',
+      'AI',
     ])
     await expect(
       page.locator('nav button[aria-current="page"]', { hasText: 'Customer cards' }),
