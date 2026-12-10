@@ -127,6 +127,14 @@ function ctiPhonebookImportCurlOptions($token, array $post) {
 }
 
 function revokeMiddlewareUser($username) {
+    return revokeMiddlewareAccess($username, '/admin/2fa/%s');
+}
+
+function revokeMiddlewareSessions($username) {
+    return revokeMiddlewareAccess($username, '/admin/tokens/persistent/%s/all');
+}
+
+function revokeMiddlewareAccess($username, $route) {
     $username = strtolower((string) $username);
     if (preg_match('/^[a-z0-9][a-z0-9._@-]*$/D', $username) !== 1 || strpos($username, '..') !== false) {
         return true;
@@ -137,7 +145,7 @@ function revokeMiddlewareUser($username) {
         error_log('CTI user revocation skipped: missing/invalid NETHVOICE_MIDDLEWARE_SUPER_ADMIN_TOKEN or NETHVOICE_MIDDLEWARE_PORT');
         return false;
     }
-    $ch = curl_init($base . '/admin/2fa/' . rawurlencode($username));
+    $ch = curl_init($base . sprintf($route, rawurlencode($username)));
     if ($ch === false) {
         return false;
     }

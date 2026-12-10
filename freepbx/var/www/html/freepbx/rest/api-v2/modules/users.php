@@ -329,7 +329,7 @@ function nethvoiceV2UsersUpdateAccount(Request $request, Response $response, arr
     $result = usersAdminUpdateAccount(usersAdminDefaultClient(), $username, $body, nethvoiceV2UsersCaller($request), 'usersAdminSynchronize', 'usersAdminApplyDisplayName');
     if ($result[0] === 200 && ($body['locked'] ?? null) === true) {
         adminsDefault()->sync();
-        revokeMiddlewareUser($username);
+        revokeMiddlewareSessions($username);
     }
     nethvoiceV2AccountLogResult(NETHVOICE_V2_USERS_COMPONENT, $result, "account $username updated: " . nethvoiceV2UsersAccountChanges($body), "account $username not updated");
 
