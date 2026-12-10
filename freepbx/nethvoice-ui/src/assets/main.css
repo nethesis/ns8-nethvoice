@@ -408,6 +408,18 @@
   color-scheme: dark;
 }
 
+.dark input:autofill {
+  -webkit-text-fill-color: var(--color-gray-50);
+  caret-color: var(--color-gray-50);
+  transition: background-color 0s 600000s;
+}
+
+.dark input:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-gray-50);
+  caret-color: var(--color-gray-50);
+  transition: background-color 0s 600000s;
+}
+
 /* thin scrollbar of the Nebula Design System (Surface/Scrollbar tokens), the same as NethVoice CTI */
 @utility scrollbar-thin-neutral {
   &::-webkit-scrollbar {
