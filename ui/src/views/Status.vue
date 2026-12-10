@@ -254,6 +254,7 @@
                     :value="recordingsStorageUsage.percentage"
                     :warningThreshold="70"
                     :dangerThreshold="90"
+                    :useStatusColors="true"
                     :useHealthyColor="false"
                   />
                 </template>
@@ -1173,7 +1174,11 @@ export default {
     },
     getRecordingsStorageAborted(taskResult, taskContext) {
       console.error(`${taskContext.action} aborted`, taskResult);
-      this.error.getRecordingsStorage = this.$t("error.generic_error");
+      // exit code 2: the disk of the volume is not mounted
+      this.error.getRecordingsStorage =
+        taskResult.exit_code === 2
+          ? this.$t("status.recordings_storage_disk_not_found")
+          : this.$t("error.generic_error");
       this.loading.getRecordingsStorage = false;
     },
     getRecordingsStorageCompleted(taskContext, taskResult) {

@@ -18,15 +18,19 @@ import sys
 import agent.volumes
 
 VOLUME = "spool"
+# Exit code read by the UI to show a specific error
+EXIT_DATA_PATH_NOT_FOUND = 2
 
 
 def get_data_path():
     """Return the host path of the volume data. Before the volume exists,
     return the nearest existing parent of the Podman default volume path,
     where it will be created."""
-    proc = subprocess.run(["podman", "volume", "inspect", VOLUME],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    # "podman volume exists" returns 0 if the volume exists, 1 if not
+    proc = subprocess.run(["podman", "volume", "exists", VOLUME])
     if proc.returncode == 0:
+        proc = subprocess.run(["podman", "volume", "inspect", VOLUME],
+            stdout=subprocess.PIPE, text=True, check=True)
         ovolume = json.loads(proc.stdout)[0]
         # A volume on an additional disk is a bind mount of "device"
         device = (ovolume.get("Options") or {}).get("device")
@@ -34,8 +38,10 @@ def get_data_path():
             # Do not report the disk of a parent directory, for example
             # the root disk when the additional disk is not mounted
             print(f"Data path {device} of volume {VOLUME} not found: is its disk mounted?", file=sys.stderr)
-            sys.exit(1)
+            sys.exit(EXIT_DATA_PATH_NOT_FOUND)
         return device or ovolume["Mountpoint"]
+    elif proc.returncode != 1:
+        sys.exit(f"Cannot check if volume {VOLUME} exists")
     proc = subprocess.run(["podman", "info", "--format", "{{.Store.VolumePath}}"],
         stdout=subprocess.PIPE, text=True, check=True)
     path = proc.stdout.strip()
@@ -55,6 +61,9 @@ def get_filesystem(path):
 def main():
     ofs = get_filesystem(get_data_path())
     base_paths = {bp["path"]: bp for bp in agent.volumes.get_base_paths()}
+    # The disk of the module home is the default disk, also when it is not
+    # the root disk (HOME_BASEDIR on its own disk)
+    base_paths.pop(get_filesystem(os.path.expanduser("~"))["target"], None)
     base_path = base_paths.get(ofs["target"])
     json.dump({
         "additional_disk": base_path is not None,

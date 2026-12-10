@@ -25,6 +25,9 @@ SCRIPT_PATH = (
 )
 
 DISK00 = {"path": "/mnt/disk00", "label": "disk00", "size": 100, "used": 10, "available": 90}
+HOME = "/home/nethvoice1"
+# Filesystem of the module home: the root disk, unless a test overrides it
+ROOT_FS = {"target": "/", "size": 1000, "used": 400, "avail": 600}
 
 
 def load_script(base_paths):
@@ -32,24 +35,28 @@ def load_script(base_paths):
     volumes = types.ModuleType("agent.volumes")
     volumes.get_base_paths = lambda: base_paths
     agent.volumes = volumes
-    sys.modules["agent"] = agent
-    sys.modules["agent.volumes"] = volumes
     loader = importlib.machinery.SourceFileLoader("get_recordings_storage", str(SCRIPT_PATH))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
+    # Restore sys.modules after the import, for the other unit tests
+    with mock.patch.dict(sys.modules, {"agent": agent, "agent.volumes": volumes}):
+        loader.exec_module(module)
     return module
 
 
-def fake_run(volume, filesystems, volume_path="/home/nethvoice1/.local/share/containers/storage/volumes"):
-    """Fake subprocess.run: podman volume inspect, podman info, findmnt --target"""
+def fake_run(volume, filesystems, volume_path="/home/nethvoice1/.local/share/containers/storage/volumes",
+        exists_returncode=None):
+    """Fake subprocess.run: podman volume exists/inspect, podman info, findmnt --target"""
     calls = []
+    filesystems = {HOME: ROOT_FS, **filesystems}
+    if exists_returncode is None:
+        exists_returncode = 1 if volume is None else 0
 
     def run(cmd, **kwargs):
         calls.append(cmd)
+        if cmd[:3] == ["podman", "volume", "exists"]:
+            return subprocess.CompletedProcess(cmd, exists_returncode)
         if cmd[:3] == ["podman", "volume", "inspect"]:
-            if volume is None:
-                return subprocess.CompletedProcess(cmd, 125, stdout="")
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps([volume]))
         if cmd[:2] == ["podman", "info"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=volume_path + "\n")
@@ -62,13 +69,14 @@ def fake_run(volume, filesystems, volume_path="/home/nethvoice1/.local/share/con
 
 
 class GetRecordingsStorageTest(unittest.TestCase):
-    def run_script(self, base_paths, volume, filesystems, existing_paths=None):
+    def run_script(self, base_paths, volume, filesystems, existing_paths=None, exists_returncode=None):
         module = load_script(base_paths)
-        run, calls = fake_run(volume, filesystems)
+        run, calls = fake_run(volume, filesystems, exists_returncode=exists_returncode)
         exists = (lambda p: p in existing_paths) if existing_paths is not None else (lambda p: True)
         out = io.StringIO()
         with mock.patch.object(module.subprocess, "run", run), \
                 mock.patch.object(module.os.path, "exists", exists), \
+                mock.patch.object(module.os.path, "expanduser", lambda p: HOME), \
                 redirect_stdout(out):
             module.main()
         return json.loads(out.getvalue()), calls
@@ -120,6 +128,7 @@ class GetRecordingsStorageTest(unittest.TestCase):
             [DISK00], None, filesystems,
             existing_paths={"/home/nethvoice1/.local/share/containers", "/home/nethvoice1", "/home", "/"},
         )
+        self.assertNotIn(["podman", "volume", "inspect", "spool"], calls)
         self.assertIn(["podman", "info", "--format", "{{.Store.VolumePath}}"], calls)
         self.assertEqual(output["path"], "/home")
         self.assertFalse(output["additional_disk"])
@@ -133,7 +142,24 @@ class GetRecordingsStorageTest(unittest.TestCase):
         }
         with self.assertRaises(SystemExit) as ctx, redirect_stderr(io.StringIO()):
             self.run_script([], volume, {}, existing_paths={"/mnt/disk00", "/mnt", "/"})
-        self.assertEqual(ctx.exception.code, 1)
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_volume_check_failed(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.run_script([DISK00], None, {}, exists_returncode=125)
+        self.assertNotEqual(ctx.exception.code, 0)
+
+    def test_home_on_own_disk(self):
+        # HOME_BASEDIR on its own disk: the action runs without HOME_BASEDIR,
+        # so get_base_paths() lists the home disk too
+        home_disk = {"path": "/home1", "label": "home1"}
+        volume = {"Name": "spool", "Mountpoint": "/home1/nethvoice1/.local/share/containers/storage/volumes/spool/_data", "Options": {}}
+        home_fs = {"target": "/home1", "size": 50, "used": 5, "avail": 45}
+        filesystems = {HOME: home_fs, volume["Mountpoint"]: home_fs}
+        output, _ = self.run_script([home_disk, DISK00], volume, filesystems)
+        self.assertFalse(output["additional_disk"])
+        self.assertEqual(output["path"], "/home1")
+        self.assertEqual(output["label"], "")
 
     def test_label_missing_on_additional_disk(self):
         volume = {"Name": "spool", "Mountpoint": "/x/_data", "Options": {"device": "/srv/data/nethvoice1/spool/_data"}}

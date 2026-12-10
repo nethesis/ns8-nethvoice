@@ -185,7 +185,8 @@
     "close": "Close",
     "recordings_storage": "Recordings storage",
     "default_volume": "Default volume",
-    "recordings_storage_usage": "{available} free of {total} ({percentage}% used)"
+    "recordings_storage_usage": "{available} free of {total} ({percentage}% used)",
+    "recordings_storage_disk_not_found": "The disk that stores the recordings is not available. Check that it is mounted."
   },
   "welcome": {
     "configure_nethvoice": "Configure NethVoice",
