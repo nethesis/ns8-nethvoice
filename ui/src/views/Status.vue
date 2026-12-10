@@ -255,11 +255,7 @@
                     :warningThreshold="70"
                     :dangerThreshold="90"
                     :useHealthyColor="false"
-                    class="mg-bottom-md"
                   />
-                  <div class="recordings-storage-content">
-                    {{ $t("status.recordings_storage_content") }}
-                  </div>
                 </template>
               </div>
             </template>
@@ -1211,11 +1207,6 @@ export default {
 .recordings-storage {
   width: 100%;
   text-align: center;
-}
-
-.recordings-storage-content {
-  @include carbon--type-style("body-short-01");
-  color: $text-02;
 }
 
 // Let the standard inline notification span the full page width (the component
