@@ -131,6 +131,12 @@ $app->get('/outboundroutes/count', function (Request $request, Response $respons
  $app->get('/outboundroutes', function (Request $request, Response $response, $args) {
      try {
        $routes = outboundRoutesList();
+       if (!nethvoiceRequestHasSection($request, 'routes')) {
+         $routes = array_map(function ($route) {
+           unset($route['password']);
+           return $route;
+         }, $routes);
+       }
      } catch (Exception $e) {
        error_log($e->getMessage());
        return jsonResponse($response, 'An error occurred', 500);
