@@ -8,6 +8,7 @@ package methods
 import (
 	"database/sql"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -205,6 +206,43 @@ func TestAuthorizeDomainAdminFreePBXRequest(t *testing.T) {
 	lookupAdminSHA1 = func() (string, error) { return "", errUserNotFound }
 	require.Equal(t, http.StatusUnauthorized, AuthorizeDomainAdminFreePBXRequest(
 		domainAdminContext(http.MethodGet, "/astproxy/trunks", "administrator", domainAdminKey("administrator")), "/astproxy/trunks"))
+}
+
+func TestDomainAdminPresenceOnlySetsOnline(t *testing.T) {
+	setupDomainAdmins(t, map[string]domainAdminAccount{
+		"administrator": {SHA1: testDomainAdminHash, Sections: "nethvoice:superadmin", KeyIssuedAt: issuedAgo(time.Hour)},
+		"dasher":        {SHA1: testDomainAdminHash, Sections: "nethvoice:dashboard", KeyIssuedAt: issuedAgo(time.Hour)},
+	})
+	presence := func(user, target, body string) (int, string) {
+		resetSupportFailures(t)
+		c := domainAdminContext(http.MethodPost, target, user, domainAdminKey(user))
+		c.Request.Body = io.NopCloser(strings.NewReader(body))
+		status := AuthorizeDomainAdminFreePBXRequest(c, "/user/presence")
+		forwarded, _ := io.ReadAll(c.Request.Body)
+		return status, string(forwarded)
+	}
+
+	online := `{"username":"giacomo","status":"online"}`
+	status, forwarded := presence("dasher", "/user/presence", online)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, online, forwarded, "the CTI server gets the body as it was sent")
+
+	for _, body := range []string{
+		`{"username":"giacomo","status":"callforward","to":"0000000000"}`,
+		`{"username":"giacomo","status":"dnd"}`,
+		`{"username":"giacomo","status":"online","status":"voicemail"}`,
+		`{"username":"giacomo"}`,
+		`username=giacomo&status=online`,
+		``,
+	} {
+		status, _ := presence("dasher", "/user/presence", body)
+		require.Equal(t, http.StatusForbidden, status, body)
+	}
+	status, _ = presence("dasher", "/user/presence?status=callforward&to=0000000000", online)
+	require.Equal(t, http.StatusForbidden, status, "query parameters reach the CTI server too")
+
+	status, _ = presence("administrator", "/user/presence", `{"username":"giacomo","status":"callforward","to":"0000000000"}`)
+	require.Equal(t, http.StatusOK, status)
 }
 
 func TestAuthorizeDomainAdminThrottled(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -48,6 +49,7 @@ type domainAdminAccess struct {
 	sections []string
 	write    bool
 	filter   func([]byte) ([]byte, error)
+	request  func(*http.Request) bool
 }
 
 var (
@@ -117,9 +119,27 @@ func domainAdminAPIAccess(method, path string) domainAdminAccess {
 	case method == http.MethodGet && path == "/user/endpoints/all":
 		return domainAdminAccess{sections: []string{"dashboard", "users"}, filter: withoutHiddenFields}
 	case method == http.MethodPost && path == "/user/presence":
-		return domainAdminAccess{sections: []string{"dashboard", "users"}, write: true}
+		return domainAdminAccess{sections: []string{"dashboard", "users"}, write: true, request: setsPresenceOnline}
 	}
 	return domainAdminAccess{}
+}
+
+func setsPresenceOnline(request *http.Request) bool {
+	if request.URL.RawQuery != "" || request.Body == nil {
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(request.Body, 4096))
+	request.Body.Close()
+	request.Body = io.NopCloser(bytes.NewReader(body))
+	if err != nil {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	var status string
+	if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields["status"], &status) != nil {
+		return false
+	}
+	return status == "online"
 }
 
 func domainAdminAllowed(levels map[string]string, access domainAdminAccess) bool {
@@ -209,7 +229,7 @@ func AuthorizeDomainAdminFreePBXRequest(c *gin.Context, path string) int {
 
 	levels := domainAdminSectionLevels(account.Sections)
 	access := domainAdminAPIAccess(c.Request.Method, path)
-	if !domainAdminAllowed(levels, access) {
+	if !domainAdminAllowed(levels, access) || (access.request != nil && levels[domainAdminSuperadmin] != domainAdminSectionWrite && !access.request(c.Request)) {
 		logs.Log(fmt.Sprintf("[WARNING][FREEPBX_AUTH] domain admin %s from %s lacks the permission for %s %s", username, ip, c.Request.Method, path))
 		return http.StatusForbidden
 	}
