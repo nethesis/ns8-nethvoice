@@ -1214,6 +1214,7 @@ export default {
 }
 
 .recordings-storage-content {
+  @include carbon--type-style("body-short-01");
   color: $text-02;
 }
 
