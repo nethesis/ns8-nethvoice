@@ -31,6 +31,7 @@ import type { SortTypes } from '../../../lib/history'
 import { UserCallStatusIcon } from '../../history/UserCallStatusIcon'
 import { getJSONItem, setJSONItem } from '../../../lib/storage'
 import { getLastCallsSort } from '../../../lib/lastCallsSort'
+import { createLastCallsView } from '../../../lib/lastCallsView'
 import { openCreateLastCallContact, openShowContactDrawer } from '../../../lib/phonebook'
 import { getOperatorByPhoneNumber, openShowOperatorDrawer } from '../../../lib/operators'
 import { CallDetails } from '../../history/CallDetails'
@@ -356,13 +357,21 @@ export const UserLastCallsContent = () => {
   const [directionFilter, setDirectionFilter] = useState<string>('all')
 
   const reloadSeq = useSelector((state: RootState) => state.lastCalls.reloadSeq)
-  // the request whose answer this panel shows: a later one replaces it
-  const requestRef = useRef<{ id: number; key: string }>({ id: 0, key: '' })
+  // The requests of this mount: which answers it shows and when it shows the
+  // skeleton (see lib/lastCallsView). The loads go through the shared
+  // lastCallsLoader: one at a time, and one request for both mounts of the
+  // panel when they see the same reload.
+  const [lastCallsView] = useState(() =>
+    createLastCallsView(lastCallsLoader, {
+      // Legs are kept as they come; applyFilters collapses them once the
+      // direction filter has run (see there).
+      show: (data) => setLastCalls(data.rows),
+      loading: setIsLoading,
+    }),
+  )
 
-  // The loads go through the shared lastCallsLoader: one at a time, and one
-  // request for both mounts of the panel when they see the same reload.
   const getLastCallsList = useCallback(
-    async (newSort: SortTypes, seq: number = 0) => {
+    (newSort: SortTypes, seq: number = 0) => {
       if (profile?.macro_permissions?.cdr?.value) {
         const dateStart = getNMonthsAgoDate(2)
         const dateEnd = getNMonthsAgoDate()
@@ -372,27 +381,10 @@ export const UserLastCallsContent = () => {
           dateTo: formatDateLoc(dateEnd, 'yyyyMMdd'),
           sort: newSort,
         }
-        const key = getLastCallsKey(request)
-        const id = requestRef.current.id + 1
-        requestRef.current = { id, key }
-        try {
-          const result = await lastCallsLoader.load(key, request, seq)
-          if (requestRef.current.id !== id || result.key !== key || !result.data) {
-            return
-          }
-          // Legs are kept as they come; applyFilters collapses them once the
-          // direction filter has run (see there).
-          setLastCalls(result.data.rows)
-        } catch (error) {
-          // the error has been handled by getLastCalls
-        } finally {
-          if (requestRef.current.id === id) {
-            setIsLoading(false)
-          }
-        }
+        lastCallsView.request(getLastCallsKey(request), request, seq)
       }
     },
-    [username, profile?.macro_permissions?.cdr?.value],
+    [username, profile?.macro_permissions?.cdr?.value, lastCallsView],
   )
 
   const applyFilters = useCallback(
@@ -461,7 +453,6 @@ export const UserLastCallsContent = () => {
     if (username && !firstLoadedRef.current) {
       firstLoadedRef.current = true
       loadedSortRef.current = sort
-      setIsLoading(true)
       getLastCallsList(sort, reloadSeq)
     }
 
@@ -482,7 +473,8 @@ export const UserLastCallsContent = () => {
   }, [sort])
 
   // A call or a ring has ended (see Layout): the history has a new leg, also when
-  // the call was not answered (a missed call is listed too).
+  // the call was not answered (a missed call is listed too). The rows on screen
+  // stay until the new ones come.
   const shownReloadSeqRef = useRef(reloadSeq)
   useEffect(() => {
     if (reloadSeq === shownReloadSeqRef.current) {
@@ -490,7 +482,6 @@ export const UserLastCallsContent = () => {
     }
     shownReloadSeqRef.current = reloadSeq
     loadedSortRef.current = sort
-    setIsLoading(true)
     getLastCallsList(sort, reloadSeq)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadSeq])
