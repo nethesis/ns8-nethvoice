@@ -302,22 +302,42 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
     }
   }, [])
 
-  const scheduleHistoryRefresh = useCallback((delayMs: number) => {
-    const timeoutId = window.setTimeout(() => {
-      setHistoryRefreshToken((current) => current + 1)
-      historyRefreshTimeoutsRef.current = historyRefreshTimeoutsRef.current.filter(
-        (storedTimeoutId) => storedTimeoutId !== timeoutId,
-      )
-    }, delayMs)
+  // History requests running, and whether a refresh came while they ran: a
+  // refresh never overlaps a running request, it runs once after it.
+  const historyFetchesRef = useRef(0)
+  const historyRefreshPendingRef = useRef(false)
 
-    historyRefreshTimeoutsRef.current.push(timeoutId)
+  const refreshHistory = useCallback(() => {
+    if (historyFetchesRef.current > 0) {
+      historyRefreshPendingRef.current = true
+      return
+    }
+    setHistoryRefreshToken((current) => current + 1)
   }, [])
+
+  const scheduleHistoryRefresh = useCallback(
+    (delayMs: number) => {
+      const timeoutId = window.setTimeout(() => {
+        historyRefreshTimeoutsRef.current = historyRefreshTimeoutsRef.current.filter(
+          (storedTimeoutId) => storedTimeoutId !== timeoutId,
+        )
+        refreshHistory()
+      }, delayMs)
+
+      historyRefreshTimeoutsRef.current.push(timeoutId)
+    },
+    [refreshHistory],
+  )
 
   useEffect(() => {
     if (!lastCallsUpdate.isReload) {
       return
     }
 
+    // A queue agent is reloaded at every ring: the refreshes still waiting for
+    // an earlier reload are replaced by these ones.
+    historyRefreshTimeoutsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId))
+    historyRefreshTimeoutsRef.current = []
     setHistoryLoaded(false)
     scheduleHistoryRefresh(1500)
     scheduleHistoryRefresh(5000)
@@ -357,6 +377,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
         !checkDateType.test(dateEnd) &&
         !(callType === 'user' && callDirection === 'internal')
       ) {
+        historyFetchesRef.current += 1
         try {
           setHistoryError('')
           setIsLoadingPagination(true)
@@ -383,6 +404,11 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
           setHistoryLoaded(true)
         } finally {
           if (!ignore) setIsLoadingPagination(false)
+          historyFetchesRef.current -= 1
+          if (historyFetchesRef.current === 0 && historyRefreshPendingRef.current) {
+            historyRefreshPendingRef.current = false
+            setHistoryRefreshToken((current) => current + 1)
+          }
         }
       }
     }
