@@ -7,8 +7,7 @@
 
 # Return the disk that stores the spool volume (call recordings, voicemail
 # and other Asterisk spool files) and its usage. The volume is on an
-# additional disk when one was chosen at install, restore or clone time, or
-# after "volumectl move-volume spool --for <module_id> --target <path>".
+# additional disk when one was chosen at install, restore or clone time.
 
 import json
 import os
