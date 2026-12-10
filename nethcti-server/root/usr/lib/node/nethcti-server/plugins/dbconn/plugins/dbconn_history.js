@@ -1028,19 +1028,42 @@ function countHistoryRows(data, rows, countOptions) {
 }
 
 /**
- * Maximum run time, in seconds, of the statements that read the last legs of a
- * user. It is below the 30 seconds after which the middleware gives up on the
+ * Time, in milliseconds, that the statements of a last legs request may take
+ * all together: the count and the windows, which can be read one after the
+ * other. It is below the 30 seconds after which the middleware gives up on the
  * request, so the database stops working for a client that is gone instead of
  * piling up the statements of the next requests.
  *
- * @property LAST_LEGS_MAX_STATEMENT_TIME
+ * @property LAST_LEGS_TIME_BUDGET
  * @type number
  * @private
  */
-var LAST_LEGS_MAX_STATEMENT_TIME = 25;
+var LAST_LEGS_TIME_BUDGET = 25000;
 
-function withStatementTimeLimit(sql) {
-  return 'SET STATEMENT max_statement_time=' + LAST_LEGS_MAX_STATEMENT_TIME + ' FOR ' + sql.replace(/;\s*$/, '');
+// The error of a statement stopped by max_statement_time.
+var STATEMENT_TIMEOUT_MESSAGE = 'Query execution was interrupted (max_statement_time exceeded)';
+
+/**
+ * Runs a statement of a last legs request with the time left before the
+ * deadline of the request as max_statement_time. When there is no time left it
+ * fails at once, as a statement stopped by the limit would.
+ *
+ * @param {object} conn The CDR connection.
+ * @param {string} sql The statement.
+ * @param {object} options The options of the query.
+ * @param {number} deadline The time (Date.now()) by which the request ends.
+ * @return {Promise} The query.
+ * @private
+ */
+function queryBeforeDeadline(conn, sql, options, deadline) {
+  var left = deadline - Date.now();
+  if (!(left >= 1)) {
+    // max_statement_time=0 would mean no limit at all
+    return Promise.reject(new Error(STATEMENT_TIMEOUT_MESSAGE + ': the request ran out of its time'));
+  }
+  compDbconnMain.incNumExecQueries();
+  return conn.query('SET STATEMENT max_statement_time=' + (Math.floor(left) / 1000).toFixed(3) + ' FOR ' +
+    sql.replace(/;\s*$/, ''), options);
 }
 
 /**
@@ -1087,10 +1110,11 @@ function isCountSkipped(data) {
  * @param {array} endpoints The extensions of the user.
  * @param {string} order "ASC" or "DESC".
  * @param {number} batch The legs to read.
+ * @param {number} deadline The time (Date.now()) by which the request ends.
  * @return {Promise} Resolved with {linkedids, boundary, complete}.
  * @private
  */
-function readLegWindow(conn, windowClause, endpoints, order, batch) {
+function readLegWindow(conn, windowClause, endpoints, order, batch, deadline) {
   var parts = [];
   var replacements = [];
   ['cnum', 'dst'].forEach(function(column) {
@@ -1100,11 +1124,11 @@ function readLegWindow(conn, windowClause, endpoints, order, batch) {
       replacements = replacements.concat([endpoint], windowClause.slice(1));
     });
   });
-  compDbconnMain.incNumExecQueries();
-  return conn.query(
-    withStatementTimeLimit('SELECT linkedid, UNIX_TIMESTAMP(calldate) AS time FROM (' + parts.join(' UNION ALL ') +
-      ') AS legs ORDER BY calldate ' + order + ' LIMIT ' + batch),
-    { replacements: replacements, type: compDbconnMain.Sequelize.QueryTypes.SELECT }
+  return queryBeforeDeadline(conn,
+    'SELECT linkedid, UNIX_TIMESTAMP(calldate) AS time FROM (' + parts.join(' UNION ALL ') +
+      ') AS legs ORDER BY calldate ' + order + ' LIMIT ' + batch,
+    { replacements: replacements, type: compDbconnMain.Sequelize.QueryTypes.SELECT },
+    deadline
   ).then(function(legs) {
     var seen = {};
     var linkedids = [];
@@ -1131,10 +1155,11 @@ function readLegWindow(conn, windowClause, endpoints, order, batch) {
  * @param {array} whereClause The where clause of the history query.
  * @param {array} attributes The columns of a leg.
  * @param {array} linkedids The calls to read.
+ * @param {number} deadline The time (Date.now()) by which the request ends.
  * @return {Promise} Resolved with the rows, as plain objects.
  * @private
  */
-function readLegGroups(data, whereClause, attributes, linkedids) {
+function readLegGroups(data, whereClause, attributes, linkedids, deadline) {
   var model = compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL];
   var sql = model.QueryInterface.QueryGenerator.selectQuery(model.getTableName(), {
     where: ['(' + whereClause[0] + ') AND linkedid IN (?)'].concat(whereClause.slice(1), [linkedids]),
@@ -1142,10 +1167,9 @@ function readLegGroups(data, whereClause, attributes, linkedids) {
     group: historyGroupBy(data),
     order: historyOrder(data)
   }, model);
-  compDbconnMain.incNumExecQueries();
-  return compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL].query(withStatementTimeLimit(sql), {
+  return queryBeforeDeadline(compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL], sql, {
     type: compDbconnMain.Sequelize.QueryTypes.SELECT
-  });
+  }, deadline);
 }
 
 /**
@@ -1154,15 +1178,16 @@ function readLegGroups(data, whereClause, attributes, linkedids) {
  *
  * @param {object} data The query parameters, as received by the caller.
  * @param {array} whereClause The where clause of the history query.
+ * @param {number} deadline The time (Date.now()) by which the request ends.
  * @return {Promise} Resolved with the number of rows.
  * @private
  */
-function countHistoryLegs(data, whereClause) {
-  compDbconnMain.incNumExecQueries();
-  return compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL].query(
-    withStatementTimeLimit('SELECT COUNT(*) AS count FROM (SELECT 1 FROM cdr WHERE ' + whereClause[0] +
-      ' GROUP BY ' + historyGroupBy(data).join(', ') + ') AS history_rows'),
-    { replacements: whereClause.slice(1), type: compDbconnMain.Sequelize.QueryTypes.SELECT }
+function countHistoryLegs(data, whereClause, deadline) {
+  return queryBeforeDeadline(compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL],
+    'SELECT COUNT(*) AS count FROM (SELECT 1 FROM cdr WHERE ' + whereClause[0] +
+      ' GROUP BY ' + historyGroupBy(data).join(', ') + ') AS history_rows',
+    { replacements: whereClause.slice(1), type: compDbconnMain.Sequelize.QueryTypes.SELECT },
+    deadline
   ).then(function(results) {
     return results && results[0] ? parseInt(results[0].count, 10) : 0;
   });
@@ -1231,6 +1256,12 @@ function copyHistoryResult(res) {
  * requests that arrive while one is running wait for it instead of running the
  * same statements again.
  *
+ * All the statements of the request share one deadline (LAST_LEGS_TIME_BUDGET):
+ * each runs with the time left as its max_statement_time, and a longer window
+ * that would start after the deadline fails as a statement stopped by the limit.
+ * Widening the window is not capped otherwise, nor does it fall back to the
+ * plain query: that would read the whole interval, with no limit at all.
+ *
  * When a statement fails (the page read or the count), the callers are answered
  * at once and no further window is read, but the search stays registered until
  * the statement still in flight settles: an identical request that comes in
@@ -1270,6 +1301,7 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
   }
   var entry = { callbacks: [cb], error: null };
   pendingLastLegs[key] = entry;
+  var deadline = Date.now() + LAST_LEGS_TIME_BUDGET;
 
   var release = function() {
     if (pendingLastLegs[key] === entry) {
@@ -1303,11 +1335,11 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
       return Promise.resolve([]);
     }
     var conn = compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL];
-    return readLegWindow(conn, windowClause, data.endpoints, order, batch).then(function(win) {
+    return readLegWindow(conn, windowClause, data.endpoints, order, batch, deadline).then(function(win) {
       if (win.linkedids.length === 0 || entry.error !== null) {
         return [];
       }
-      return readLegGroups(data, whereClause, attributes, win.linkedids).then(function(rows) {
+      return readLegGroups(data, whereClause, attributes, win.linkedids, deadline).then(function(rows) {
         var final = win.complete ? rows : rows.filter(function(row) {
           var time = Number(getHistoryRowValues(row).time);
           return order === 'DESC' ? time > win.boundary : time < win.boundary;
@@ -1325,7 +1357,7 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
   };
 
   try {
-    var countQuery = skipCount ? Promise.resolve(null) : countHistoryLegs(data, whereClause);
+    var countQuery = skipCount ? Promise.resolve(null) : countHistoryLegs(data, whereClause, deadline);
     var pageQuery = readPage(Math.max(wanted * LAST_LEGS_PER_ROW, 100));
     // Promise.all rejects as soon as one of the two fails: the callers get the
     // error then, while the other statement may still be running.

@@ -36,7 +36,7 @@ function groupRows(legs, desc) {
 
 function load(legs, options = {}) {
   const module = { exports: {} };
-  vm.runInNewContext(source, { module, exports: module.exports, console, JSON, Promise, Object, Array, Number, Math, parseInt, Date });
+  vm.runInNewContext(source, { module, exports: module.exports, console, JSON, Promise, Object, Array, Number, Math, parseInt, Date: options.Date || Date });
   const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [] };
   const answer = (sql, rows) => {
     db.sql.push(sql);
@@ -47,7 +47,7 @@ function load(legs, options = {}) {
   };
   const conn = {
     query(sql, opts) {
-      const window = /^SET STATEMENT max_statement_time=\d+ FOR SELECT linkedid, UNIX_TIMESTAMP\(calldate\) AS time FROM \((.*)\) AS legs ORDER BY calldate (ASC|DESC) LIMIT (\d+)$/.exec(sql);
+      const window = /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR SELECT linkedid, UNIX_TIMESTAMP\(calldate\) AS time FROM \((.*)\) AS legs ORDER BY calldate (ASC|DESC) LIMIT (\d+)$/.exec(sql);
       if (window) {
         // one ordered and limited read per extension and column, then the first legs of all of them
         const desc = window[2] === 'DESC';
@@ -64,7 +64,7 @@ function load(legs, options = {}) {
         });
         return answer(sql, union.sort(byTime).slice(0, limit).map(l => ({ linkedid: l.linkedid, time: l.time })));
       }
-      const groups = /^SET STATEMENT max_statement_time=\d+ FOR GROUPS (.*)$/.exec(sql);
+      const groups = /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR GROUPS (.*)$/.exec(sql);
       if (groups) {
         const o = JSON.parse(groups[1]);
         db.groups.push(o);
@@ -75,7 +75,7 @@ function load(legs, options = {}) {
           .map(r => Object.assign(r, { lastapp: 'Dial' }));
         return answer(sql, rows);
       }
-      if (/^SET STATEMENT max_statement_time=\d+ FOR SELECT COUNT\(\*\) AS count FROM \(SELECT 1 FROM cdr WHERE .* GROUP BY uniqueid, linkedid, disposition\) AS history_rows$/.test(sql)) {
+      if (/^SET STATEMENT max_statement_time=\d+\.\d{3} FOR SELECT COUNT\(\*\) AS count FROM \(SELECT 1 FROM cdr WHERE .* GROUP BY uniqueid, linkedid, disposition\) AS history_rows$/.test(sql)) {
         return answer(sql, [{ count: legs.filter(l => l.kept).length }]);
       }
       throw new Error('unexpected statement: ' + sql);
@@ -193,7 +193,7 @@ test('the panel reads a short window and only the calls in it', async () => {
   assert.equal(db.sql[0].split(' UNION ALL ').length, 6, 'one ordered read per extension and column');
   assert.doesNotMatch(db.sql[0], /SELECT uniqueid,linkedid/, 'no correlated subquery in the window');
   assert.ok(db.sql.length <= 4, 'a few statements, not one per leg: ' + db.sql.length);
-  assert.ok(db.sql.every(sql => /^SET STATEMENT max_statement_time=\d+ FOR /.test(sql)));
+  assert.ok(db.sql.every(sql => /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR /.test(sql)));
   assert.ok(!db.sql.some(sql => /COUNT\(\*\)/.test(sql)), 'no count when it is skipped');
 });
 
@@ -443,4 +443,42 @@ test('every column that can differ between the legs of a group comes from the fi
   // the disposition is grouped: the same on every leg
   assert.equal(switchSql.disposition, 'disposition');
   assert.match(options.order, /^time asc, cdr\.uniqueid ASC, cdr\.linkedid ASC, cdr\.disposition ASC, cdr\.dstchannel ASC$/);
+});
+
+test('the statements of a request share one deadline', async () => {
+  const clock = { now: 1000000 };
+  class FakeDate extends Date {
+    static now() { return clock.now; }
+  }
+  const { api, db } = load(sparseLegs(), { manual: true, Date: FakeDate });
+  const page = track(search(api, request({ skipCount: 'true' })));
+  const limits = [];
+  for (let step = 0; step < 20 && db.pending.length > 0; step++) {
+    // each statement takes 4.5 seconds
+    const next = db.pending.shift();
+    limits.push(Number(/max_statement_time=([\d.]+) FOR/.exec(next.sql)[1]));
+    clock.now += 4500;
+    next.resolve();
+    await tick();
+  }
+  // windows of 100, 400 and 1600 legs, each followed by its groups: the next
+  // window would start after the 25 seconds of the request
+  assert.deepEqual(limits, [25, 20.5, 16, 11.5, 7, 2.5]);
+  assert.equal(page.state, 'rejected');
+  assert.match(String(page.reason), /max_statement_time exceeded/);
+  assert.equal(db.pending.length, 0, 'no statement after the deadline');
+
+  // a statement never runs without a limit: less than a millisecond left fails
+  const late = load(sparseLegs(), { manual: true, Date: FakeDate });
+  const count = track(search(late.api, request()));
+  await tick();
+  assert.equal(late.db.pending.length, 2);
+  clock.now += 24999.5;
+  const window = late.db.pending.findIndex(p => /UNIX_TIMESTAMP/.test(p.sql));
+  late.db.pending.splice(window, 1)[0].resolve();
+  await tick();
+  await tick();
+  assert.equal(count.state, 'rejected');
+  assert.ok(late.db.sql.every(sql => !/max_statement_time=0\.000 /.test(sql)));
+  await drain(late.db);
 });
