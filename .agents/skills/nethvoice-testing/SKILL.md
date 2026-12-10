@@ -710,23 +710,12 @@ Events to capture:
 
 NethVoice MariaDB contains at least `asterisk` and `asteriskcdrdb`.
 
-### From the host using exported port
+### From the NS8 host
+
+The module's `mysql` helper runs the MariaDB client inside the container.
 
 ```bash
-cd <nethvoice_state_or_test_directory>
-
-MARIADB_ROOT_PASSWORD=$(grep '^MARIADB_ROOT_PASSWORD=' ./passwords.env) && export "${MARIADB_ROOT_PASSWORD?}"
-
-mariadb -uroot -p"${MARIADB_ROOT_PASSWORD#MARIADB_ROOT_PASSWORD=}" \
-  -h 127.0.0.1 \
-  -P "${NETHVOICE_MARIADB_PORT}" \
-  -e 'SHOW DATABASES;'
-```
-
-If the variable was exported directly as `MARIADB_ROOT_PASSWORD=value`, use:
-
-```bash
-mariadb -uroot -p"${MARIADB_ROOT_PASSWORD}" -h 127.0.0.1 -P "${NETHVOICE_MARIADB_PORT}"
+runagent -m "$NV_MODULE" mysql -e 'SHOW DATABASES;'
 ```
 
 ### From inside the module/container
@@ -744,8 +733,10 @@ runagent -m "$NV_MODULE" podman exec mariadb sh -lc '
 mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B asterisk <<SQL
 SELECT extension, name, outboundcid FROM users ORDER BY extension LIMIT 50;
 SELECT id, tech, dial, devicetype, user FROM devices ORDER BY id LIMIT 50;
-SELECT id, keyword, data FROM pjsip WHERE id IN ("201","202","203") ORDER BY id, keyword;
-SELECT id, keyword, data FROM sip WHERE id IN ("201","202","203") ORDER BY id, keyword;
+SELECT id, keyword, CASE WHEN keyword IN ("dial","accountcode","context") THEN data ELSE "<hidden>" END AS data
+FROM pjsip WHERE id IN ("201","202","203") ORDER BY id, keyword;
+SELECT id, keyword, CASE WHEN keyword IN ("dial","accountcode","context") THEN data ELSE "<hidden>" END AS data
+FROM sip WHERE id IN ("201","202","203") ORDER BY id, keyword;
 SQL
 '
 ```
@@ -775,11 +766,10 @@ Export actual SIP passwords only inside the short-lived harness process:
 ```bash
 get_sip_secret() {
   local ext="$1"
+  [[ "$ext" =~ ^[0-9]+$ ]] || return 1
   runagent -m "$NV_MODULE" podman exec mariadb sh -lc '
-    ext="$1"
-    mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B asterisk \
-      -e "SELECT data FROM sip WHERE id='${ext}' AND keyword='secret' LIMIT 1;"
-  ' sh "$ext"
+    mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B asterisk -e "$1"
+  ' sh "SELECT data FROM sip WHERE id='$ext' AND keyword='secret' LIMIT 1;"
 }
 
 PASS_A=$(get_sip_secret "$EXT_A")
