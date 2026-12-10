@@ -259,6 +259,13 @@ signal.signal(signal.SIGINT, signalHandler)
 signal.signal(signal.SIGTERM, signalHandler)
 signal.signal(signal.SIGALRM, timeLimitHandler)
 
+ODBC_UNSAFE_CHARACTERS = re.compile(r'[;{}\x00\r\n]')
+
+def checkOdbcValues(config, driver):
+  for value in (driver, config.get('host'), config.get('user'), config.get('password'), config.get('dbname')):
+    if isinstance(value, str) and ODBC_UNSAFE_CHARACTERS.search(value):
+      raise SourceError('connection', 'Host, user, password, database and driver cannot contain ; { } or line breaks')
+
 def guardedHost(host, port):
   name, separator, instance = str(host).strip().partition('\\')
   resolved = [info[4][0] for info in socket.getaddrinfo(name.strip('[]'), port, 0, socket.SOCK_STREAM)]
@@ -285,6 +292,7 @@ def getDbConn(config, guarded=False):
     try:
       port = int(config['port'])
       driver = config.get('driver') or 'FreeTDS'
+      checkOdbcValues(config, driver)
       host = guardedHost(config['host'], port) if guarded else config['host']
       connection = pyodbc.connect('', driver=driver, server=host, port=port, uid=config['user'], pwd=config['password'], database=config['dbname'], timeout=CONNECT_TIMEOUT)
       connection.timeout = QUERY_TIMEOUT

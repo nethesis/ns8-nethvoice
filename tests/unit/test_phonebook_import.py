@@ -653,6 +653,23 @@ class PhonebookImportTest(ImporterCase):
         self.run_import(self.source(**mssql), '--check', odbc_errors={'mssql.example.org': ['08001', '[08001] Unable to connect (0)']})
         self.assertEqual([call['timeout'] for call in self.calls() if 'connect' in call], [10])
 
+    def test_mssql_values_cannot_add_driver_options(self):
+        base = dict(dbtype='mssql', host='mssql.example.org', port='1433', user='qa_reader', password='Qa-Source-Pass', dbname='crm', query=QUERY)
+        values = [
+            ('password', 'x;TDS_Version=4.2;DumpFile=/var/www/html/freepbx/qa.php'),
+            ('user', 'qa{reader}'),
+            ('dbname', 'crm\nDumpFile=/tmp/qa'),
+            ('host', 'mssql.example.org;DumpFile=/tmp/qa'),
+            ('driver', 'FreeTDS;DumpFile=/tmp/qa'),
+        ]
+        for field, value in values:
+            with self.subTest(field=field):
+                result = self.run_import(self.source(**dict(base, **{field: value})), '--check', '--error-json', queries=self.rows(1))
+                self.assertEqual(self.error_of(result)['kind'], 'connection')
+                self.assertEqual([call for call in self.calls() if 'connect' in call], [])
+        result = self.run_import(self.source(**dict(base, password='Qa=Source-Pass')), '--check', queries=self.rows(1))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_csv_download_has_timeouts_a_size_limit_and_http_redirects_only(self):
         url = 'https://csv.example.org/qa.csv'
         result = self.guarded_check(url, **{url: {'body': BODY}})
