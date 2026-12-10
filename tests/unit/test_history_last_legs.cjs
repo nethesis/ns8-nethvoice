@@ -37,7 +37,9 @@ function groupRows(legs, desc) {
 function load(legs, options = {}) {
   const module = { exports: {} };
   vm.runInNewContext(source, { module, exports: module.exports, console, JSON, Promise, Object, Array, Number, Math, parseInt, Date: options.Date || Date });
-  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [] };
+  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [], linked: [], voicemail: [] };
+  // the legs that reached a mailbox, and the messages the voicemail table holds
+  const voicemail = options.voicemail || { uniqueids: [], messages: [] };
   const answer = (sql, rows) => {
     db.sql.push(sql);
     if (options.manual) {
@@ -65,6 +67,11 @@ function load(legs, options = {}) {
         return answer(sql, union.sort(byTime).slice(0, limit).map(l => ({ linkedid: l.linkedid, time: l.time })));
       }
       const groups = /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR GROUPS (.*)$/.exec(sql);
+      if (groups && /VoiceMail/.test(JSON.parse(groups[1]).where[0])) {
+        // the VoiceMail legs of the calls of the page (voicemail enrichment)
+        db.linked.push(sql);
+        return answer(sql, []);
+      }
       if (groups) {
         const o = JSON.parse(groups[1]);
         db.groups.push(o);
@@ -72,7 +79,9 @@ function load(legs, options = {}) {
         const desc = /^time desc/i.test(o.order);
         assert.match(o.order, desc ? /^time desc, cdr\.uniqueid DESC, cdr\.linkedid DESC/ : /^time asc, cdr\.uniqueid ASC, cdr\.linkedid ASC/);
         const rows = groupRows(legs.filter(l => ids.includes(l.linkedid)), desc)
-          .map(r => Object.assign(r, { lastapp: 'Dial' }));
+          .map(r => Object.assign(r, voicemail.uniqueids.includes(r.uniqueid) ?
+            { lastapp: 'VoiceMail', lastdata: '207@default,u', dst: '207', src: '0612345678', duration: 20 } :
+            { lastapp: 'Dial' }));
         return answer(sql, rows);
       }
       if (/^SET STATEMENT max_statement_time=\d+\.\d{3} FOR SELECT COUNT\(\*\) AS count FROM \(SELECT 1 FROM cdr WHERE .* GROUP BY uniqueid, linkedid, disposition\) AS history_rows$/.test(sql)) {
@@ -81,9 +90,28 @@ function load(legs, options = {}) {
       throw new Error('unexpected statement: ' + sql);
     }
   };
+  // the voicemail table, on its own connection
+  const voicemailConn = {
+    query(sql) {
+      assert.match(sql, /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR MESSAGES /);
+      db.voicemail.push(sql);
+      return answer(sql, voicemail.messages);
+    }
+  };
+  const voicemailModel = {
+    QueryInterface: { QueryGenerator: { selectQuery: (table, o) => 'MESSAGES ' + JSON.stringify(o) + ';' } },
+    getTableName: () => 'voicemessages',
+    tableAttributes: { id: {}, callerid: {}, origtime: {}, mailboxuser: {} },
+    // the lookup without a time limit
+    findAll(o) {
+      db.voicemail.push('findAll ' + JSON.stringify(o));
+      return answer('findAll ' + JSON.stringify(o), voicemail.messages);
+    }
+  };
   const model = {
     QueryInterface: { QueryGenerator: { selectQuery: (table, o) => 'GROUPS ' + JSON.stringify(o) + ';' } },
     getTableName: () => 'cdr',
+    tableAttributes: { calldate: {}, src: {}, dst: {}, lastapp: {}, lastdata: {}, duration: {}, uniqueid: {} },
     // the plain query; the voicemail lookup of the page rows is not counted
     findAll(o) {
       if (!/VoiceMail/.test(o.where[0])) {
@@ -98,8 +126,8 @@ function load(legs, options = {}) {
   module.exports.setCompDbconnMain({
     JSON_KEYS: { HISTORY_CALL: 'history_call', AMPUSERS: 'ampusers', VOICEMAIL: 'voicemail' },
     Sequelize: { literal: v => ({ val: v }), QueryTypes: { SELECT: 'SELECT' } },
-    dbConn: { history_call: conn, ampusers: { query: (sql, cb) => cb(null, []) } },
-    models: { history_call: model },
+    dbConn: { history_call: conn, voicemail: voicemailConn, ampusers: { query: (sql, cb) => cb(null, []) } },
+    models: { history_call: model, voicemail: voicemailModel },
     incNumExecQueries() {}
   });
   return { api: module.exports.apiList, db };
@@ -520,4 +548,115 @@ test('a caller that throws on its answer does not keep the others from theirs', 
     });
   }
   assert.equal(errors.filter(m => /caller of the last legs search failed.*broken caller/s.test(m)).length, 5);
+});
+
+// A few calls with real uniqueids (the time of the call is in them), all in
+// one window. The voicemail enrichment of the page looks them up.
+function voicemailLegs() {
+  const legs = [];
+  for (let i = 0; i < 20; i++) {
+    const id = String(1796000000 + i * 60) + '.' + i;
+    legs.push({ linkedid: id, uniqueid: id, time: 1796000000 + i * 60, kept: true, cnum: '0612345678', dst: '207' });
+  }
+  return legs;
+}
+
+test('the voicemail lookups of a page share the deadline of the request', async () => {
+  const clock = { now: 1000000 };
+  class FakeDate extends Date {
+    static now() { return clock.now; }
+  }
+  const timeout = new Error('Query execution was interrupted (max_statement_time exceeded)');
+  // the second most recent call reached the mailbox of the user, who has a message
+  const reached = voicemailLegs()[18].uniqueid;
+  const voicemail = {
+    uniqueids: [reached],
+    messages: [{ id: 7, callerid: '0612345678', origtime: String(Number(reached.split('.')[0]) + 20), mailboxuser: '207' }]
+  };
+  const answered = async (promise, state) => {
+    await tick();
+    await tick();
+    assert.equal(state.state, 'fulfilled', 'answered by the deadline');
+    const res = plain(await promise);
+    assert.deepEqual(res.rows.map(r => r.uniqueid), expected(voicemailLegs(), 'desc', 0, 15));
+    return res.rows.find(r => r.uniqueid === reached);
+  };
+
+  // with time left, the lookups run with it as their limit and find the message
+  {
+    const { api, db } = load(voicemailLegs(), { manual: true, Date: FakeDate, voicemail });
+    const promise = search(api, request({ skipCount: 'true' }));
+    const state = track(promise);
+    await drain(db);
+    const row = await answered(promise, state);
+    assert.equal(row.reached_voicemail, true);
+    assert.equal(row.has_voicemail_message, true);
+    assert.equal(row.voicemail_message_id, '7');
+    assert.equal(db.linked.length, 1, 'the VoiceMail legs of the page, with a time limit');
+    assert.ok(db.voicemail.length > 0);
+    assert.ok(db.voicemail.every(sql => /^SET STATEMENT max_statement_time=25\.000 FOR /.test(sql)), db.voicemail.join('\n'));
+  }
+
+  // the page is read 24.9 seconds after the request: the lookups get the 0.1
+  // seconds left, the database stops them at the deadline, none starts after
+  // it, and the page is answered then, without its voicemail message
+  {
+    const { api, db } = load(voicemailLegs(), { manual: true, Date: FakeDate, voicemail });
+    const start = clock.now;
+    const promise = search(api, request({ skipCount: 'true' }));
+    const state = track(promise);
+    await tick();
+    clock.now += 12000;
+    db.pending.shift().resolve();
+    await tick();
+    clock.now += 12900;
+    db.pending.shift().resolve();
+    await tick();
+    await tick();
+    assert.ok(db.pending.length > 0, 'a lookup is running');
+    db.pending.forEach(p => assert.match(p.sql, /^SET STATEMENT max_statement_time=0\.100 FOR /));
+    clock.now += 100;
+    while (db.pending.length > 0) {
+      db.pending.shift().reject(timeout);
+      await tick();
+    }
+    const row = await answered(promise, state);
+    assert.ok(clock.now - start <= 25000);
+    assert.equal(db.pending.length, 0, 'no statement after the deadline');
+    assert.ok(db.voicemail.every(sql => /^SET STATEMENT max_statement_time=0\.100 FOR /.test(sql)), db.voicemail.join('\n'));
+    // the leg itself says that the call reached the mailbox
+    assert.equal(row.reached_voicemail, true);
+    assert.equal(row.normalized_disposition, 'NO ANSWER');
+    assert.equal(row.has_voicemail_message, false);
+  }
+
+  // no time left once the page is read: no lookup at all
+  {
+    const { api, db } = load(voicemailLegs(), { manual: true, Date: FakeDate, voicemail });
+    const promise = search(api, request({ skipCount: 'true' }));
+    const state = track(promise);
+    await tick();
+    clock.now += 12000;
+    db.pending.shift().resolve();
+    await tick();
+    clock.now += 13000;
+    db.pending.shift().resolve();
+    const row = await answered(promise, state);
+    assert.equal(db.linked.length + db.voicemail.length, 0, 'no statement after the deadline');
+    assert.equal(row.reached_voicemail, true);
+    assert.equal(row.has_voicemail_message, false);
+  }
+});
+
+test('the other callers of the voicemail enrichment keep their lookups', async () => {
+  const reached = voicemailLegs()[18].uniqueid;
+  const voicemail = {
+    uniqueids: [reached],
+    messages: [{ id: 7, callerid: '0612345678', origtime: String(Number(reached.split('.')[0]) + 20), mailboxuser: '207' }]
+  };
+  // the plain query (a sort without a fast path): no time limit on the lookups
+  const { api, db } = load(voicemailLegs(), { voicemail });
+  await search(api, request({ sort: 'duration desc' }));
+  assert.equal(db.linked.length, 0);
+  assert.ok(db.voicemail.every(sql => /^findAll /.test(sql)));
 });

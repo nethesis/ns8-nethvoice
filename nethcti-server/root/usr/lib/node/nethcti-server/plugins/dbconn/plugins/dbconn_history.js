@@ -303,28 +303,53 @@ function findClosestVoicemailMatch(rowValues, matches, thresholdSeconds) {
   return closestMatch;
 }
 
-function hasVoicemailMessage(rowValues) {
+/**
+ * Runs a lookup of the voicemail enrichment. Without a deadline it is the
+ * findAll it has always been. With one (a last legs request, see
+ * getLastLegsPage) the same SELECT runs with the time left before the deadline
+ * as its max_statement_time, and fails at once when there is none left (see
+ * queryBeforeDeadline): it gives plain rows instead of instances.
+ *
+ * @param {object} model The model of the table.
+ * @param {string} connKey The key of the connection of the table.
+ * @param {object} options The options of findAll.
+ * @param {number} [deadline] The time (Date.now()) by which the request ends.
+ * @return {Promise} Resolved with the rows.
+ * @private
+ */
+function findAllBeforeDeadline(model, connKey, options, deadline) {
+  if (deadline === undefined) {
+    compDbconnMain.incNumExecQueries();
+    return model.findAll(options);
+  }
+  // the columns findAll reads when it is given none
+  var sql = model.QueryInterface.QueryGenerator.selectQuery(model.getTableName(),
+    Object.assign({ attributes: Object.keys(model.tableAttributes) }, options), model);
+  return queryBeforeDeadline(compDbconnMain.dbConn[connKey], sql, {
+    type: compDbconnMain.Sequelize.QueryTypes.SELECT
+  }, deadline);
+}
+
+function hasVoicemailMessage(rowValues, deadline) {
   var voicemailModel = compDbconnMain.models[compDbconnMain.JSON_KEYS.VOICEMAIL];
   var mailbox = extractVoicemailMailbox(rowValues.lastdata, rowValues.dst);
   var timeBounds = getVoicemailTimeBounds(rowValues);
   var callerCandidates = buildCallerCandidates(rowValues);
 
   if (!voicemailModel || mailbox === '' || timeBounds === null) {
-    return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates);
+    return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, deadline);
   }
 
-  compDbconnMain.incNumExecQueries();
-
-  return voicemailModel.findAll({
+  return findAllBeforeDeadline(voicemailModel, compDbconnMain.JSON_KEYS.VOICEMAIL, {
     where: [
       'mailboxuser = ? AND origtime >= ? AND origtime <= ?',
       mailbox, String(timeBounds.from), String(timeBounds.to)
     ],
     attributes: ['callerid', 'origtime', 'id'],
     limit: 25
-  }).then(function(matches) {
+  }, deadline).then(function(matches) {
     if (!matches || matches.length === 0) {
-      return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates);
+      return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, deadline);
     }
 
     var callerMatchedMatches = matches.filter(function(match) {
@@ -350,21 +375,19 @@ function hasVoicemailMessage(rowValues) {
   });
 }
 
-function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates) {
+function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, deadline) {
   if (!voicemailModel || timeBounds === null || callerCandidates.length === 0) {
     return Promise.resolve(buildVoicemailMatchResult(false, ''));
   }
 
-  compDbconnMain.incNumExecQueries();
-
-  return voicemailModel.findAll({
+  return findAllBeforeDeadline(voicemailModel, compDbconnMain.JSON_KEYS.VOICEMAIL, {
     where: [
       'origtime >= ? AND origtime <= ?',
       String(timeBounds.from), String(timeBounds.to)
     ],
     attributes: ['callerid', 'origtime', 'id', 'mailboxuser'],
     limit: 50
-  }).then(function(matches) {
+  }, deadline).then(function(matches) {
     if (!matches || matches.length === 0) {
       return buildVoicemailMatchResult(false, '');
     }
@@ -399,10 +422,11 @@ function getLinkedVoicemailKey(linkedid, uniqueid) {
  *
  * @method findLinkedVoicemailRows
  * @param {array} rowsValues The plain history rows
+ * @param {number} [deadline] The time (Date.now()) by which the request ends.
  * @return {Promise} Resolved with the VoiceMail legs keyed by linkedid and uniqueid
  * @private
  */
-function findLinkedVoicemailRows(rowsValues) {
+function findLinkedVoicemailRows(rowsValues, deadline) {
   var historyModel = compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL];
   var linkedids = {};
 
@@ -423,11 +447,10 @@ function findLinkedVoicemailRows(rowsValues) {
   }
 
   return Promise.all(chunks.map(function(chunk) {
-    compDbconnMain.incNumExecQueries();
-    return historyModel.findAll({
+    return findAllBeforeDeadline(historyModel, compDbconnMain.JSON_KEYS.HISTORY_CALL, {
       where: ['linkedid IN (?) AND lastapp = "VoiceMail"', chunk],
       order: 'calldate DESC'
-    });
+    }, deadline);
   })).then(function(chunkResults) {
     var voicemailRows = {};
     chunkResults.forEach(function(results) {
@@ -444,7 +467,7 @@ function findLinkedVoicemailRows(rowsValues) {
   });
 }
 
-function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows) {
+function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, deadline) {
   var rowValues = getHistoryRowValues(row);
   var enrichOptions = options || {};
 
@@ -472,7 +495,7 @@ function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows) {
     return Promise.resolve(row);
   }
 
-  return hasVoicemailMessage(voicemailCandidate).then(function(voicemailMatch) {
+  return hasVoicemailMessage(voicemailCandidate, deadline).then(function(voicemailMatch) {
     rowValues.has_voicemail_message = voicemailMatch.hasMessage === true;
     rowValues.voicemail_message_id = voicemailMatch.messageId || '';
     return row;
@@ -482,19 +505,34 @@ function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows) {
   });
 }
 
-function enrichHistoryResultsWithVoicemail(results, options) {
+/**
+ * Adds to each history row whether the call reached a mailbox and left a
+ * message there. A lookup that fails leaves the row without the flags it would
+ * have set (a warning is logged): the rows are answered anyway.
+ *
+ * With a deadline every lookup runs with the time left as its limit and none
+ * starts after it: when the time runs out the rows go without the flags of the
+ * lookups that did not complete, by the deadline.
+ *
+ * @param {array} results The history rows.
+ * @param {object} [options] {allowedMailboxes}: the mailboxes whose messages are looked up.
+ * @param {number} [deadline] The time (Date.now()) by which the request ends.
+ * @return {Promise} Resolved with the same rows, once every lookup has settled.
+ * @private
+ */
+function enrichHistoryResultsWithVoicemail(results, options, deadline) {
   if (!(results instanceof Array) || results.length === 0) {
     return Promise.resolve(results);
   }
 
-  return findLinkedVoicemailRows(results.map(getHistoryRowValues)).then(function(linkedVoicemailRows) {
+  return findLinkedVoicemailRows(results.map(getHistoryRowValues), deadline).then(function(linkedVoicemailRows) {
     return linkedVoicemailRows;
   }, function(err) {
     logger.log.warn(IDLOG, 'searching linked voicemail CDR for history rows: ' + err.toString());
     return {};
   }).then(function(linkedVoicemailRows) {
     return Promise.all(results.map(function(row) {
-      return enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows);
+      return enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, deadline);
     }));
   }).then(function() {
     return results;
@@ -1029,8 +1067,8 @@ function countHistoryRows(data, rows, countOptions) {
 
 /**
  * Time, in milliseconds, that the statements of a last legs request may take
- * all together: the count and the windows, which can be read one after the
- * other. It is below the 30 seconds after which the middleware gives up on the
+ * all together: the count, the windows, which can be read one after the
+ * other, and the voicemail lookups of the page. It is below the 30 seconds after which the middleware gives up on the
  * request, so the database stops working for a client that is gone instead of
  * piling up the statements of the next requests.
  *
@@ -1281,6 +1319,10 @@ function copyHistoryResult(res) {
  * All the statements of the request share one deadline (LAST_LEGS_TIME_BUDGET):
  * each runs with the time left as its max_statement_time, and a longer window
  * that would start after the deadline fails as a statement stopped by the limit.
+ * The voicemail lookups of the page get the time left too, but when they run
+ * out of it the page is answered without the voicemail flags they would have
+ * set, as after any other failed lookup (see enrichHistoryResultsWithVoicemail):
+ * the rows are already read, the flags are a detail of a few of them.
  * Widening the window is not capped otherwise, nor does it fall back to the
  * plain query: that would read the whole interval, with no limit at all.
  *
@@ -1380,7 +1422,9 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
     // Promise.all rejects as soon as one of the two fails: the callers get the
     // error then, while the other statement may still be running.
     Promise.all([pageQuery, countQuery]).then(function(results) {
-      return enrichHistoryResultsWithVoicemail(results[0], voicemailOptions).then(function(rows) {
+      // The voicemail lookups share the deadline: when it comes first, the rows
+      // are answered without the voicemail flags they could not get.
+      return enrichHistoryResultsWithVoicemail(results[0], voicemailOptions, deadline).then(function(rows) {
         logger.log.info(IDLOG, rows.length + ' last legs' + (skipCount ? '' : ' of ' + results[1]) +
           ' searching history call interval between ' + data.from + ' to ' + data.to + ' and filter ' + data.filter);
         answer(null, { count: results[1], rows: rows });
