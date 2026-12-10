@@ -9,6 +9,7 @@ namespace FreePBX\modules\Core\Components {
         public function add(...$args) { self::$calls[] = ['add', $args]; return true; }
         public function setOrder(...$args) { self::$calls[] = ['setOrder', $args]; }
         public function updateTrunks(...$args) { self::$calls[] = ['updateTrunks', $args]; }
+        public function getRouteTrunksById($id) { return []; }
     }
 }
 
@@ -87,6 +88,11 @@ namespace {
     class FreePBX {
         public static RecordingDatabase $db;
         public static function Database() { return self::$db; }
+        public static function Core() {
+            return new class {
+                public function getAllRoutes() { return [['route_id' => '1', 'name' => 'national_it', 'password' => 'QA-PIN-0000']]; }
+            };
+        }
     }
 
     class FakeApp {
@@ -270,5 +276,18 @@ namespace {
         check(!str_contains($name, '/'), "the template name $name contains a path separator");
     }
 
-    echo "PASS: outbound route locales and phone MACs reach SQL only as bound parameters, template names never contain a path separator\n";
+    $list = function ($permissions, $readOnly = []) use ($app) {
+        $request = (new ServerRequestFactory())->createServerRequest('GET', '/')
+            ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions)
+            ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, $readOnly);
+        return json_decode((string) $app->routes['GET /outboundroutes']($request, new Response(), [])->getBody(), true);
+    };
+    check($list(['superadmin'])[0]['password'] === 'QA-PIN-0000', 'the superadmin must read the route password');
+    check($list(['routes'])[0]['password'] === 'QA-PIN-0000', 'the routes section must read the route password');
+    foreach ([[['dashboard'], []], [['routes'], ['routes']], [[], []]] as [$permissions, $readOnly]) {
+        $routes = $list($permissions, $readOnly);
+        check($routes[0]['name'] === 'national_it' && !array_key_exists('password', $routes[0]), 'the route password reached ' . json_encode($permissions));
+    }
+
+    echo "PASS: outbound route locales and phone MACs reach SQL only as bound parameters, template names never contain a path separator, route passwords only for the routes section\n";
 }
