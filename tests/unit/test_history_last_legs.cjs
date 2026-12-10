@@ -13,13 +13,31 @@ const file = path.resolve(__dirname,
   '../../nethcti-server/root/usr/lib/node/nethcti-server/plugins/dbconn/plugins/dbconn_history.js');
 const source = fs.readFileSync(file, 'utf8');
 
-// A fake CDR: each leg is { linkedid, time, kept }. "kept" says whether the leg
-// passes the conditions that look at the other legs (the window clause ignores
-// them). Every leg is a group of its own.
+// A fake CDR: each leg is { linkedid, uniqueid, time, kept }. "kept" says
+// whether the leg passes the conditions that look at the other legs (the window
+// clause ignores them). The legs with the same uniqueid and linkedid are a group:
+// one row, whose time is the one of its first kept leg.
+function groupRows(legs, desc) {
+  const groups = new Map();
+  legs.filter(l => l.kept).forEach(l => {
+    const key = l.uniqueid + '|' + l.linkedid;
+    const row = groups.get(key);
+    if (!row || l.time < row.time) {
+      groups.set(key, { linkedid: l.linkedid, uniqueid: l.uniqueid, time: l.time, dstchannel: l.dstchannel });
+    }
+  });
+  // the order of historyOrder: time, then the columns of the group
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...groups.values()].sort((a, b) => {
+    const r = cmp(a.time, b.time) || cmp(a.uniqueid, b.uniqueid) || cmp(a.linkedid, b.linkedid);
+    return desc ? -r : r;
+  });
+}
+
 function load(legs, options = {}) {
   const module = { exports: {} };
   vm.runInNewContext(source, { module, exports: module.exports, console, JSON, Promise, Object, Array, Number, Math, parseInt, Date });
-  const db = { sql: [], findAll: 0, pending: [] };
+  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [] };
   const answer = (sql, rows) => {
     db.sql.push(sql);
     if (options.manual) {
@@ -49,11 +67,12 @@ function load(legs, options = {}) {
       const groups = /^SET STATEMENT max_statement_time=\d+ FOR GROUPS (.*)$/.exec(sql);
       if (groups) {
         const o = JSON.parse(groups[1]);
+        db.groups.push(o);
         const ids = o.where[o.where.length - 1];
-        const desc = /desc/i.test(o.order);
-        const rows = legs.filter(l => l.kept && ids.includes(l.linkedid))
-          .sort((a, b) => desc ? b.time - a.time : a.time - b.time)
-          .map(l => ({ linkedid: l.linkedid, uniqueid: l.uniqueid, time: l.time, lastapp: 'Dial' }));
+        const desc = /^time desc/i.test(o.order);
+        assert.match(o.order, desc ? /^time desc, cdr\.uniqueid DESC, cdr\.linkedid DESC/ : /^time asc, cdr\.uniqueid ASC, cdr\.linkedid ASC/);
+        const rows = groupRows(legs.filter(l => ids.includes(l.linkedid)), desc)
+          .map(r => Object.assign(r, { lastapp: 'Dial' }));
         return answer(sql, rows);
       }
       if (/^SET STATEMENT max_statement_time=\d+ FOR SELECT COUNT\(\*\) AS count FROM \(SELECT 1 FROM cdr WHERE .* GROUP BY uniqueid, linkedid, disposition\) AS history_rows$/.test(sql)) {
@@ -69,6 +88,7 @@ function load(legs, options = {}) {
     findAll(o) {
       if (!/VoiceMail/.test(o.where[0])) {
         db.findAll++;
+        db.plain.push(o);
       }
       return Promise.resolve([]);
     },
@@ -97,10 +117,9 @@ const search = (api, data) => new Promise((resolve, reject) => {
 // results come from another vm realm: compare plain copies
 const plain = value => JSON.parse(JSON.stringify(value));
 
-// The rows the plain query returns: the kept legs, sorted by time, paginated.
+// The rows the plain query returns: one per group, sorted, paginated.
 function expected(legs, order, offset, limit) {
-  return legs.filter(l => l.kept)
-    .sort((a, b) => order === 'desc' ? b.time - a.time : a.time - b.time)
+  return groupRows(legs, order === 'desc')
     .slice(offset, offset + limit)
     .map(l => l.uniqueid);
 }
@@ -113,6 +132,8 @@ function randomLegs(seed, calls) {
   for (let c = 0; c < calls; c++) {
     const linkedid = 'call' + c;
     const parts = 1 + rand(6);
+    // some channels have more than one leg (a transfer): they share a uniqueid
+    const channels = 1 + rand(parts);
     for (let p = 0; p < parts; p++) {
       // legs of the same call are usually close, some come much later (rounds, transfers)
       const at = time + (rand(10) === 0 ? 200 + rand(400) : rand(30));
@@ -120,16 +141,14 @@ function randomLegs(seed, calls) {
       const kind = rand(5);
       const own = ['207', '91207', '92207'][rand(3)];
       legs.push({
-        linkedid, uniqueid: linkedid + '.' + p, time: at, kept: rand(4) !== 0,
+        linkedid, uniqueid: linkedid + '.' + (p % channels), time: at, kept: rand(4) !== 0,
         cnum: kind < 2 ? own : (kind === 4 ? '92207' : '0612345678'),
         dst: kind < 2 ? '0698765432' : own
       });
     }
     time += 1 + rand(60);
   }
-  // distinct times: equal ones have no defined order in the plain query either
-  const used = new Set();
-  legs.forEach(l => { while (used.has(l.time)) { l.time++; } used.add(l.time); });
+  // equal times are kept: the order of their rows is the one of historyOrder
   return legs;
 }
 
@@ -323,4 +342,105 @@ test('a failed page read while the count runs is handled the same way', async ()
   assert.ok(db.sql.length > started, 'the search runs again once the count has settled');
   await drain(db);
   assert.equal(again.state, 'fulfilled');
+});
+
+test('a group is its first leg: the time of its first leg, wherever the boundary falls', async () => {
+  // G has an early and a late leg (a transfer): its row has the early time.
+  // In descending order the late leg is in the first window and the early one
+  // is not: G must wait for a longer window instead of coming first with the
+  // late time. In ascending order G is the first row.
+  const legs = [
+    { linkedid: 'G', uniqueid: 'G.0', time: 10, kept: true, cnum: '207', dst: '202' },
+    { linkedid: 'H', uniqueid: 'H.0', time: 20, kept: true, cnum: '0612345678', dst: '207' },
+    { linkedid: 'G', uniqueid: 'G.0', time: 5000, kept: true, cnum: '207', dst: '202' }
+  ];
+  for (let i = 0; i < 150; i++) {
+    legs.push({ linkedid: 'F' + i, uniqueid: 'F' + i, time: 30 + i, kept: false, cnum: '0612345678', dst: '207' });
+  }
+  for (const [order, first, time] of [['desc', 'H.0', 20], ['asc', 'G.0', 10]]) {
+    const { api, db } = load(legs);
+    const res = await search(api, request({ sort: 'time ' + order, limit: '1', skipCount: 'true' }));
+    assert.deepEqual(plain(res.rows).map(r => [r.uniqueid, r.time]), [[first, time]], order);
+    if (order === 'desc') {
+      // the first window had the late leg of G only: G was read and left out
+      assert.ok(db.groups.length > 1, 'a longer window was read');
+      assert.ok(db.groups[0].where[db.groups[0].where.length - 1].includes('G'));
+    }
+    const both = await search(load(legs).api, request({ sort: 'time ' + order, limit: '2', skipCount: 'true' }));
+    assert.deepEqual(plain(both.rows).map(r => [r.uniqueid, r.time]),
+      order === 'desc' ? [['H.0', 20], ['G.0', 10]] : [['G.0', 10], ['H.0', 20]], order);
+  }
+});
+
+test('rows with the same time come in the order of the group columns', async () => {
+  const legs = [];
+  for (let i = 0; i < 40; i++) {
+    legs.push({ linkedid: 'T' + (i % 7), uniqueid: 'T' + (i % 7) + '.' + i, time: 1000 + Math.floor(i / 10), kept: true, cnum: '0612345678', dst: '207' });
+  }
+  for (const order of ['desc', 'asc']) {
+    for (const [offset, limit] of [[0, 5], [5, 10], [0, 40]]) {
+      const { api } = load(legs);
+      const res = await search(api, request({ sort: 'time ' + order, offset: String(offset), limit: String(limit), skipCount: 'true' }));
+      assert.deepEqual(plain(res.rows).map(r => r.uniqueid), expected(legs, order, offset, limit), `${order} ${offset} ${limit}`);
+    }
+  }
+});
+
+test('the fast path and the plain query read the same columns, groups and order', async () => {
+  for (const extra of [{}, { sort: 'time asc' }, { direction: 'in' }, { privacyStr: 'xxx', recording: true }, { expandLegs: 'true' }]) {
+    const fast = load(randomLegs(23, 50));
+    await search(fast.api, request(Object.assign({ skipCount: 'true' }, extra)));
+    const slow = load(randomLegs(23, 50));
+    await search(slow.api, request(Object.assign({ limit: undefined, offset: undefined }, extra)));
+    const [g, p] = [fast.db.groups[0], slow.db.plain[0]];
+    assert.deepEqual(plain(g.attributes), plain(p.attributes), JSON.stringify(extra));
+    assert.deepEqual(plain(g.group), plain(p.group));
+    assert.equal(g.order, p.order);
+  }
+});
+
+// The column of every attribute, as the SQL of the query reads it.
+function attributeSql(attributes) {
+  const out = {};
+  attributes.forEach(a => {
+    if (typeof a === 'string') {
+      out[a] = a;
+    } else {
+      out[a[1]] = typeof a[0] === 'string' ? a[0] : a[0].val;
+    }
+  });
+  return out;
+}
+
+const FIRST = /^GROUP_CONCAT\(.* ORDER BY cdr\.calldate ASC, cdr\.sequence ASC, cdr\.dstchannel DESC LIMIT 1\)$/;
+
+function assertFirstLegColumns(sql, extra) {
+  assert.equal(sql.time, 'UNIX_TIMESTAMP(MIN(cdr.calldate))');
+  assert.equal(sql.uniqueid, 'uniqueid');
+  assert.equal(sql.linkedid, 'linkedid');
+  assert.match(sql.duration, /^MAX\(duration\)$/);
+  for (const column of ['channel', 'dstchannel', 'userfield', 'dcontext', 'lastapp', 'lastdata', 'recordingfile',
+    'cnum', 'src', 'dst'].concat(extra)) {
+    assert.match(sql[column], FIRST, column);
+  }
+  assert.match(sql.queue, /^NULLIF\(GROUP_CONCAT\(IFNULL\(.* ORDER BY cdr\.calldate ASC, cdr\.sequence ASC, cdr\.dstchannel DESC LIMIT 1\), ""\)$/);
+}
+
+test('every column that can differ between the legs of a group comes from the first one', async () => {
+  const { api, db } = load([]);
+  await search(api, request({ limit: undefined, offset: undefined, recording: true }));
+  const sql = attributeSql(db.plain[0].attributes);
+  assertFirstLegColumns(sql, ['disposition', 'direction', 'cnam', 'ccompany', 'dst_cnam', 'dst_ccompany', 'clid']);
+  assert.match(db.plain[0].order, /^time desc, cdr\.uniqueid DESC, cdr\.linkedid DESC, cdr\.disposition DESC$/);
+
+  const switchboard = load([]);
+  await new Promise(resolve => switchboard.api.getHistorySwitchCallInterval({
+    from: '20261010', to: '20261210', recording: true, trunks: ['trunk'], extens: ['207'], sort: 'time asc', expandLegs: 'true'
+  }, resolve));
+  const options = switchboard.db.plain[0];
+  const switchSql = attributeSql(options.attributes);
+  assertFirstLegColumns(switchSql, ['type', 'cnam', 'ccompany', 'dst_cnam', 'dst_ccompany', 'clid']);
+  // the disposition is grouped: the same on every leg
+  assert.equal(switchSql.disposition, 'disposition');
+  assert.match(options.order, /^time asc, cdr\.uniqueid ASC, cdr\.linkedid ASC, cdr\.disposition ASC, cdr\.dstchannel ASC$/);
 });

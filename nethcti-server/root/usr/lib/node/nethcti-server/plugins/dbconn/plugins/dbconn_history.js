@@ -694,8 +694,8 @@ function getQueueNumber(rowAlias) {
  * group dials all its members from the SAME channel, so their legs share one
  * uniqueid, and the ones that ended the same way collapse into a single row
  * before the caller ever sees them — the ringing members are lost, and the
- * non-aggregated columns of the survivor (dst, dstchannel, ...) come from an
- * arbitrary leg of the group. Adding the destination channel, which is the
+ * columns of the survivor (dst, dstchannel, ...) are those of the first leg
+ * of the group (see firstLeg). Adding the destination channel, which is the
  * member that was rung, keeps one row per leg for a caller that asked to
  * expand them.
  *
@@ -709,6 +709,88 @@ function historyGroupBy(data) {
     group.push('dstchannel');
   }
   return group;
+}
+
+/**
+ * The legs of a group, the first one first: by calldate, then by the order in
+ * which Asterisk wrote them (sequence), then by destination channel,
+ * descending: for legs written at the same time without a sequence, the same
+ * choice as MAX(dstchannel) for the unanswered legs of a ring group.
+ *
+ * @property FIRST_LEG_ORDER
+ * @type string
+ * @private
+ */
+var FIRST_LEG_ORDER = 'cdr.calldate ASC, cdr.sequence ASC, cdr.dstchannel DESC';
+
+/**
+ * Returns the value that an expression on the columns of a leg takes on the
+ * first leg of the group.
+ *
+ * A group (see historyGroupBy) can hold several legs: the channel of a call
+ * that was transferred has a leg for the answer and one for the transfer, with
+ * different calldate and dstchannel. A column that is neither grouped nor
+ * aggregated would take its value from whichever leg MariaDB reads first,
+ * which changes with the access path: the same group could show the answer
+ * leg in a query and the transfer leg in another. The row of a group is its
+ * first leg instead, the start of the call, for every column that can differ
+ * between its legs, so that they all come from the same leg: the time is the
+ * one of the first calldate, the dstchannel, dst, lastapp... those of that leg.
+ *
+ * GROUP_CONCAT with LIMIT 1 returns one value, not a list: no separator to
+ * escape and group_concat_max_len is far above the length of a column. It
+ * skips NULL values: an expression that can be NULL goes through
+ * firstLegOrNull.
+ *
+ * @param {string} expression An expression on the columns of the cdr table.
+ * @return {string}
+ * @private
+ */
+function firstLeg(expression) {
+  return 'GROUP_CONCAT(' + expression + ' ORDER BY ' + FIRST_LEG_ORDER + ' LIMIT 1)';
+}
+
+/**
+ * As firstLeg, for an expression that can be NULL (a subquery that finds
+ * nothing): the NULL of the first leg stays NULL instead of letting the value
+ * of a later leg through. An empty string is returned as NULL as well.
+ *
+ * @param {string} expression An expression on the columns of the cdr table.
+ * @return {string}
+ * @private
+ */
+function firstLegOrNull(expression) {
+  return 'NULLIF(' + firstLeg('IFNULL(' + expression + ', "")') + ', "")';
+}
+
+/**
+ * The time of a group: the calldate of its first leg (see firstLeg).
+ *
+ * @property GROUP_TIME
+ * @type string
+ * @private
+ */
+var GROUP_TIME = 'UNIX_TIMESTAMP(MIN(cdr.calldate))';
+
+/**
+ * Returns the ORDER BY of the history queries: the requested sort, then the
+ * columns of the group, so that rows with the same time (or the same value of
+ * the requested sort) come in the same order in every query, whatever the
+ * access path.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @return {string}
+ * @private
+ */
+function historyOrder(data) {
+  var direction = getCallPageOrder(data) === 'ASC' ? ' ASC' : ' DESC';
+  var keys = ['cdr.uniqueid', 'cdr.linkedid', 'cdr.disposition'];
+  if (data.expandLegs) {
+    keys.push('cdr.dstchannel');
+  }
+  return (data.sort ? data.sort : 'time desc') + ', ' + keys.map(function(key) {
+    return key + direction;
+  }).join(', ');
 }
 
 /**
@@ -900,7 +982,9 @@ function getHistoryCallPage(data, whereClause, wholeCalls, attributes, voicemail
     return compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL].findAll({
       where: legsWhere,
       attributes: attributes,
-      group: historyGroupBy(data)
+      group: historyGroupBy(data),
+      // the order of the legs with the same time, kept by the sort below
+      order: historyOrder(data)
     }).then(function(legs) {
       // The calls in page order, the legs of a call by time in the same direction.
       legs.sort(function(a, b) {
@@ -1056,7 +1140,7 @@ function readLegGroups(data, whereClause, attributes, linkedids) {
     where: ['(' + whereClause[0] + ') AND linkedid IN (?)'].concat(whereClause.slice(1), [linkedids]),
     attributes: attributes,
     group: historyGroupBy(data),
-    order: data.sort ? data.sort : 'time desc'
+    order: historyOrder(data)
   }, model);
   compDbconnMain.incNumExecQueries();
   return compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL].query(withStatementTimeLimit(sql), {
@@ -1116,9 +1200,32 @@ function copyHistoryResult(res) {
  * The legs of the user are read in calldate order along the indexes, with only
  * the conditions on the leg itself (windowClause), until the boundary: the
  * history query then runs on the calls of those legs only. Every row it returns
- * after the boundary (before it, in ascending order) is final: a call left out
- * of the window has no leg after the boundary, so none of its rows can come
- * first. When they are not enough to fill the page, a longer window is read.
+ * after the boundary (before it, in ascending order) is final, and every final
+ * row is among them. When they are not enough to fill the page, a longer
+ * window is read.
+ *
+ * Why, in descending order. The time of a row is the calldate of the first
+ * leg of its group (see firstLeg), and that leg passes the where clause, so
+ * the window clause too. Let b be the boundary, the calldate of the last leg
+ * of the window:
+ * - a row of the plain query with time t > b has its first leg F after b, and
+ *   so every other leg of the group. Every read of the window that could find
+ *   F (its cnum or dst column, one of the extensions) stops after F or after
+ *   "batch" legs not earlier than F, and in the second case the boundary would
+ *   not be earlier than F. So F, and the linkedid of F, is in the window, and
+ *   the history query on the calls of the window reads every leg of that
+ *   group: the row is there, with its values;
+ * - a row of the history query on the calls of the window is the row of the
+ *   plain query for its group, since a group never spans two calls and every
+ *   leg of the call is read; with t > b it is one of the rows above. A group
+ *   with a leg in the window and its first leg before the window has t <= b:
+ *   it is left out and waits for a longer window, it never shows a later time.
+ * In ascending order, with the inequalities reversed: t < b means that the
+ * first leg is before b, so in the window (the same argument), and a group
+ * whose first leg is in the window but whose time is not before b is left out.
+ * The ORDER BY is the same as in the plain query and total (see historyOrder),
+ * so the rows after the boundary come in the same order as there. Rows with
+ * t = b can miss a leg read after the window, and wait for a longer one.
  *
  * The count is read only if the caller wants it (see isCountSkipped). Identical
  * requests that arrive while one is running wait for it instead of running the
@@ -1307,22 +1414,27 @@ function getHistoryCallInterval(data, cb) {
     // define the mysql field to be returned. The "recordingfile" field
     // is returned only if the "data.recording" argument is true
     var effectiveDisposition = getEffectiveDisposition('cdr', data.answeredElsewhereQueues);
+    // Every column that can differ between the legs of a group is the one of
+    // its first leg (see firstLeg); uniqueid and linkedid are grouped, the
+    // durations aggregated.
     var attributes = [
-      ['UNIX_TIMESTAMP(calldate)', 'time'],
-      'channel', 'dstchannel', 'uniqueid', 'linkedid', 'userfield',
+      [GROUP_TIME, 'time'],
+      [firstLeg('cdr.channel'), 'channel'], [firstLeg('cdr.dstchannel'), 'dstchannel'],
+      'uniqueid', 'linkedid', [firstLeg('cdr.userfield'), 'userfield'],
       ['MAX(duration)','duration'], ['IF (MIN(disposition) = "ANSWERED", MAX(billsec), MIN(billsec))','billsec'],
-      [compDbconnMain.Sequelize.literal(effectiveDisposition), 'disposition'], 'dcontext', 'lastapp', 'lastdata'
+      [compDbconnMain.Sequelize.literal(firstLeg(effectiveDisposition)), 'disposition'],
+      [firstLeg('cdr.dcontext'), 'dcontext'], [firstLeg('cdr.lastapp'), 'lastapp'], [firstLeg('cdr.lastdata'), 'lastdata']
     ];
     if (data.recording === true) {
-      attributes.push('recordingfile');
+      attributes.push([firstLeg('cdr.recordingfile'), 'recordingfile']);
     }
 
     // if the privacy string is present, than hide the numbers
     if (data.privacyStr) {
       // the numbers are hidden
-      attributes.push(['CONCAT( SUBSTRING(cnum, 1, LENGTH(cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'cnum']);
-      attributes.push(['CONCAT( SUBSTRING(src, 1, LENGTH(src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'src']);
-      attributes.push(['CONCAT( SUBSTRING(dst, 1, LENGTH(dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'dst']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.cnum, 1, LENGTH(cdr.cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'cnum']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.src, 1, LENGTH(cdr.src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'src']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.dst, 1, LENGTH(cdr.dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'dst']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'cnam']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'clid']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'ccompany']);
@@ -1331,32 +1443,28 @@ function getHistoryCallInterval(data, cb) {
 
     } else {
       // the numbers are clear
-      attributes.push('cnum');
-      attributes.push('cnam');
-      attributes.push('ccompany');
-      attributes.push('src');
-      attributes.push('dst');
-      attributes.push('dst_cnam');
-      attributes.push('dst_ccompany');
-      attributes.push('clid');
+      ['cnum', 'cnam', 'ccompany', 'src', 'dst', 'dst_cnam', 'dst_ccompany', 'clid'].forEach(function(column) {
+        attributes.push([firstLeg('cdr.' + column), column]);
+      });
     }
 
     // add "direction" ("in" | "out" | "lost" | "") based on data.endpoints presence on "src" and "dst"
     var extens = data.endpoints.map(function(el) {
       return '"' + el + '"';
     });
-    attributes.push([compDbconnMain.Sequelize.literal(
-        'IF ( (cnum IN (' + extens + ') AND dst NOT IN (' + extens + ')), "out", ' +
-        '(IF ( (cnum NOT IN (' + extens + ') AND dst IN (' + extens + ')), "in", ""))' +
-        ')'),
+    attributes.push([compDbconnMain.Sequelize.literal(firstLeg(
+        'IF ( (cdr.cnum IN (' + extens + ') AND cdr.dst NOT IN (' + extens + ')), "out", ' +
+        '(IF ( (cdr.cnum NOT IN (' + extens + ') AND cdr.dst IN (' + extens + ')), "in", ""))' +
+        ')')),
       'direction'
     ]);
 
     // add queue value if the call is through queue
     attributes.push([
-      compDbconnMain.Sequelize.literal(getQueueNumber('cdr')),
+      compDbconnMain.Sequelize.literal(firstLegOrNull(getQueueNumber('cdr'))),
       'queue'
     ]);
+    // the same for every leg of the group: it looks at its linkedid and uniqueid only
     attributes.push([
       compDbconnMain.Sequelize.literal(getAnsweredByNumber('cdr')),
       'answered_by_num'
@@ -1500,7 +1608,7 @@ function getHistoryCallInterval(data, cb) {
       offset: (data.offset ? parseInt(data.offset) : 0),
       limit: (data.limit ? parseInt(data.limit) : null),
       group: historyGroupBy(data),
-      order: (data.sort ? data.sort : 'time desc')
+      order: historyOrder(data)
 
     }).then(function(results) {
       enrichHistoryResultsWithVoicemail(results, {
@@ -1586,13 +1694,16 @@ function getHistorySwitchCallInterval(data, cb) {
 
     // define the mysql field to be returned. The "recordingfile" field
     // is returned only if the "data.recording" argument is true
+    // As in getHistoryCallInterval, the row of a group is its first leg.
     var attributes = [
-      ['UNIX_TIMESTAMP(calldate)', 'time'],
-      'channel', 'dstchannel', 'uniqueid', 'linkedid', 'userfield',
-      ['MAX(duration)','duration'], ['IF (MIN(disposition) = "ANSWERED", MAX(billsec), MIN(billsec))','billsec'], 'disposition', 'dcontext', 'lastapp', 'lastdata'
+      [GROUP_TIME, 'time'],
+      [firstLeg('cdr.channel'), 'channel'], [firstLeg('cdr.dstchannel'), 'dstchannel'],
+      'uniqueid', 'linkedid', [firstLeg('cdr.userfield'), 'userfield'],
+      ['MAX(duration)','duration'], ['IF (MIN(disposition) = "ANSWERED", MAX(billsec), MIN(billsec))','billsec'], 'disposition',
+      [firstLeg('cdr.dcontext'), 'dcontext'], [firstLeg('cdr.lastapp'), 'lastapp'], [firstLeg('cdr.lastdata'), 'lastdata']
     ];
     if (data.recording === true) {
-      attributes.push('recordingfile');
+      attributes.push([firstLeg('cdr.recordingfile'), 'recordingfile']);
     }
 
     attributes.push([compDbconnMain.Sequelize.literal('"cti"'), 'source']);
@@ -1602,19 +1713,19 @@ function getHistorySwitchCallInterval(data, cb) {
     if (data.trunks.length === 0) {
       data.trunks = '%';
     }
-    attributes.push([compDbconnMain.Sequelize.literal(
-        'IF (dstchannel REGEXP "' + data.trunks + '", "out", ' +
-        '(IF (channel REGEXP "' + data.trunks + '", "in", "internal"))' +
-        ')'),
+    attributes.push([compDbconnMain.Sequelize.literal(firstLeg(
+        'IF (cdr.dstchannel REGEXP "' + data.trunks + '", "out", ' +
+        '(IF (cdr.channel REGEXP "' + data.trunks + '", "in", "internal"))' +
+        ')')),
       'type'
     ]);
 
     // if the privacy string is present, than hide the numbers
     if (data.privacyStr) {
       // the numbers are hidden
-      attributes.push(['CONCAT( SUBSTRING(cnum, 1, LENGTH(cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'cnum']);
-      attributes.push(['CONCAT( SUBSTRING(src, 1, LENGTH(src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'src']);
-      attributes.push(['CONCAT( SUBSTRING(dst, 1, LENGTH(dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'dst']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.cnum, 1, LENGTH(cdr.cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'cnum']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.src, 1, LENGTH(cdr.src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'src']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.dst, 1, LENGTH(cdr.dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'dst']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'clid']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'cnam']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'ccompany']);
@@ -1623,18 +1734,13 @@ function getHistorySwitchCallInterval(data, cb) {
 
     } else {
       // the numbers are clear
-      attributes.push('cnum');
-      attributes.push('cnam');
-      attributes.push('ccompany');
-      attributes.push('dst_cnam');
-      attributes.push('dst_ccompany');
-      attributes.push('src');
-      attributes.push('dst');
-      attributes.push('clid');
+      ['cnum', 'cnam', 'ccompany', 'dst_cnam', 'dst_ccompany', 'src', 'dst', 'clid'].forEach(function(column) {
+        attributes.push([firstLeg('cdr.' + column), column]);
+      });
     }
 
     attributes.push([
-      compDbconnMain.Sequelize.literal(getQueueNumber('cdr')),
+      compDbconnMain.Sequelize.literal(firstLegOrNull(getQueueNumber('cdr'))),
       'queue'
     ]);
 
@@ -1785,7 +1891,7 @@ function getHistorySwitchCallInterval(data, cb) {
       offset: (data.offset ? parseInt(data.offset) : 0),
       limit: (data.limit ? parseInt(data.limit) : null),
       group: historyGroupBy(data),
-      order: (data.sort ? data.sort : 'time desc')
+      order: historyOrder(data)
 
     }).then(function(results) {
       enrichHistoryResultsWithVoicemail(results).then(function(enrichedResults) {
