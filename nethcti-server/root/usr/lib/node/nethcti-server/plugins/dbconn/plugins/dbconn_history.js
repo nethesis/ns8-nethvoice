@@ -1208,6 +1208,28 @@ var LAST_LEGS_PER_ROW = 4;
  */
 var pendingLastLegs = {};
 
+/**
+ * Calls a caller waiting for a last legs search. One that throws is logged and
+ * does not keep the others from getting their answer.
+ *
+ * @param {function} cb The callback of the caller.
+ * @param {string} [err] The error.
+ * @param {object} [res] The result, already copied for this caller.
+ * @private
+ */
+function answerLastLegsCaller(cb, err, res) {
+  try {
+    if (err) {
+      cb(err);
+    } else {
+      cb(null, res);
+    }
+  } catch (cbErr) {
+    logger.log.error(IDLOG, 'a caller of the last legs search failed on its answer: ' +
+      (cbErr && cbErr.stack ? cbErr.stack : String(cbErr)));
+  }
+}
+
 function copyHistoryResult(res) {
   return {
     count: res.count,
@@ -1291,7 +1313,7 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
       // the same error, without starting a copy of the search.
       logger.log.info(IDLOG, 'same last legs search failed and still settling: same error');
       Promise.resolve().then(function() {
-        cb(running.error);
+        answerLastLegsCaller(cb, running.error);
       });
     } else {
       running.callbacks.push(cb);
@@ -1320,11 +1342,7 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
       release();
     }
     waiting.forEach(function(fn) {
-      if (err) {
-        fn(err);
-      } else {
-        fn(null, copyHistoryResult(res));
-      }
+      answerLastLegsCaller(fn, err, err ? undefined : copyHistoryResult(res));
     });
   };
 

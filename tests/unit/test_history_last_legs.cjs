@@ -94,7 +94,7 @@ function load(legs, options = {}) {
     },
     count() { db.findAll++; return Promise.resolve([]); }
   };
-  module.exports.setLogger({ log: { info() {}, warn() {}, error() {} } });
+  module.exports.setLogger(options.logger || { log: { info() {}, warn() {}, error() {} } });
   module.exports.setCompDbconnMain({
     JSON_KEYS: { HISTORY_CALL: 'history_call', AMPUSERS: 'ampusers', VOICEMAIL: 'voicemail' },
     Sequelize: { literal: v => ({ val: v }), QueryTypes: { SELECT: 'SELECT' } },
@@ -481,4 +481,43 @@ test('the statements of a request share one deadline', async () => {
   assert.equal(count.state, 'rejected');
   assert.ok(late.db.sql.every(sql => !/max_statement_time=0\.000 /.test(sql)));
   await drain(late.db);
+});
+
+test('a caller that throws on its answer does not keep the others from theirs', async () => {
+  const errors = [];
+  for (const failing of [false, true]) {
+    const error = new Error('Query execution was interrupted (max_statement_time exceeded)');
+    const logger = { log: { info() {}, warn() {}, error: (...args) => errors.push(args.join(' ')) } };
+    const { api, db } = load(randomLegs(29, 300), { manual: true, logger });
+    const answers = [];
+    // with the count, which stays in flight after the page read fails
+    const data = () => request();
+    api.getHistoryCallInterval(data(), (err, res) => { answers.push(['first', err, res]); throw new Error('broken caller'); });
+    api.getHistoryCallInterval(data(), (err, res) => { answers.push(['second', err, res]); throw new Error('broken caller'); });
+    api.getHistoryCallInterval(data(), (err, res) => answers.push(['third', err, res]));
+    await tick();
+    if (failing) {
+      const window = db.pending.findIndex(p => /UNIX_TIMESTAMP/.test(p.sql));
+      db.pending.splice(window, 1)[0].reject(error);
+      await tick();
+      // an identical request that joins the failed search while it settles
+      api.getHistoryCallInterval(data(), (err) => { answers.push(['late', err]); throw new Error('broken caller'); });
+      await tick();
+      await tick();
+    } else {
+      await drain(db);
+    }
+    await drain(db);
+    const names = answers.map(a => a[0]);
+    assert.deepEqual(names, failing ? ['first', 'second', 'third', 'late'] : ['first', 'second', 'third'], String(failing));
+    answers.forEach(a => {
+      if (failing) {
+        assert.match(String(a[1]), /max_statement_time/, JSON.stringify(a));
+      } else {
+        assert.equal(a[1], null);
+        assert.equal(a[2].rows.length, 15);
+      }
+    });
+  }
+  assert.equal(errors.filter(m => /caller of the last legs search failed.*broken caller/s.test(m)).length, 5);
 });
