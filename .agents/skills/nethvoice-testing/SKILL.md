@@ -768,7 +768,7 @@ get_sip_secret() {
   local ext="$1"
   [[ "$ext" =~ ^[0-9]+$ ]] || return 1
   runagent -m "$NV_MODULE" podman exec mariadb sh -lc '
-    mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B asterisk -e "$1"
+    mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N -B --raw asterisk -e "$1"
   ' sh "SELECT data FROM sip WHERE id='$ext' AND keyword='secret' LIMIT 1;"
 }
 
