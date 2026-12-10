@@ -16,4 +16,4 @@ python-dotenv==1.2.4
 pyaudio==0.2.14
 python-multipart==0.0.34
 websockets==17.4
-zstandard==0.25.0
+zstandard==0.26.0
