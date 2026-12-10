@@ -59,7 +59,7 @@ $app->patch('/users/{username}/account', function (Request $request, Response $r
     $result = usersAdminUpdateAccount(usersAdminDefaultClient(), (string) $args['username'], $body, usersAdminCaller($request), 'usersAdminSynchronize', 'usersAdminApplyDisplayName');
     if ($result[0] === 200 && is_array($body) && ($body['locked'] ?? null) === true) {
         adminsDefault()->sync();
-        revokeMiddlewareUser((string) $args['username']);
+        revokeMiddlewareSessions((string) $args['username']);
     }
     return usersAdminResponse($response, $result);
 });
