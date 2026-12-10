@@ -41,7 +41,7 @@ jobs:
     uses: NethServer/ns8-github-actions/.github/workflows/module-info.yml@v1
 
   fias-e2e:
-    name: "FIAS E2E (${{ matrix.scenario }})"
+    name: "FIAS E2E"
     needs: module
     permissions:
       contents: read

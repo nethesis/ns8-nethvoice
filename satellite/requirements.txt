@@ -5,7 +5,7 @@
 aiomqtt==2.5.1
 deepgram-sdk==3.11.0
 langchain==1.5.2
-langchain-openai==1.8.6
+langchain-openai==1.8.7
 langchain-text-splitters==1.2.0
 numpy==2.5.5
 paho-mqtt==2.2.0
@@ -16,4 +16,4 @@ python-dotenv==1.2.4
 pyaudio==0.2.14
 python-multipart==0.0.34
 websockets==17.4
-zstandard==0.25.0
+zstandard==0.26.0
