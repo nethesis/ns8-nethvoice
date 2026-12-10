@@ -411,6 +411,16 @@ function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCa
 // Linkedids per query when looking up the VoiceMail legs of a page of rows.
 var VOICEMAIL_LOOKUP_CHUNK = 500;
 
+// The columns of a VoiceMail leg that the enrichment reads: linkedid and
+// uniqueid for the key of the leg, the others to check the mailbox and look up
+// the message (see isVoicemailMailboxAllowed and hasVoicemailMessage). They
+// are listed because linkedid and cnum are not columns of the cdr model: a
+// findAll without them reads only the columns of the model, so the key of every
+// leg had no linkedid and matched no row.
+var VOICEMAIL_LEG_ATTRIBUTES = [
+  'linkedid', 'uniqueid', 'lastapp', 'lastdata', 'dst', 'duration', 'src', 'cnum', 'clid'
+];
+
 function getLinkedVoicemailKey(linkedid, uniqueid) {
   return linkedid + '|' + uniqueid;
 }
@@ -449,6 +459,7 @@ function findLinkedVoicemailRows(rowsValues, budget) {
   return Promise.all(chunks.map(function(chunk) {
     return findAllBeforeDeadline(historyModel, compDbconnMain.JSON_KEYS.HISTORY_CALL, {
       where: ['linkedid IN (?) AND lastapp = "VoiceMail"', chunk],
+      attributes: VOICEMAIL_LEG_ATTRIBUTES,
       order: 'calldate DESC'
     }, budget);
   })).then(function(chunkResults) {

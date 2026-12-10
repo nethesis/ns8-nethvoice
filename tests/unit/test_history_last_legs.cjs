@@ -98,10 +98,23 @@ function load(legs, options = {}) {
     Date: DateClass, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout });
   const cdrPool = fakePool(options.poolSize || 5);
   const voicemailPool = fakePool(options.poolSize || 5);
-  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [], linked: [], voicemail: [],
+  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [], linked: [], linkedPlain: [], voicemail: [],
     cdrPool, voicemailPool, timers };
-  // the legs that reached a mailbox, and the messages the voicemail table holds
-  const voicemail = options.voicemail || { uniqueids: [], messages: [] };
+  // the legs that reached a mailbox, and the messages the voicemail table holds;
+  // legs: the VoiceMail legs of the cdr table, found by the linkedid of a row
+  const voicemail = Object.assign({ uniqueids: [], messages: [], legs: [] }, options.voicemail);
+  // the cdr columns of the model (sequelize_models/history_call.js): a SELECT
+  // without a list of columns reads these, and linkedid and cnum are not among them
+  const cdrColumns = ['calldate', 'clid', 'src', 'dst', 'dcontext', 'channel', 'dstchannel', 'lastapp',
+    'lastdata', 'duration', 'billsec', 'disposition', 'amaflags', 'accountcode', 'uniqueid', 'userfield',
+    'recordingfile'];
+  // The VoiceMail legs of the linkedids of a lookup, with only the columns it reads.
+  const linkedLegs = o => {
+    const ids = o.where[o.where.length - 1];
+    const columns = o.attributes || cdrColumns;
+    return voicemail.legs.filter(l => ids.includes(l.linkedid))
+      .map(l => Object.fromEntries(columns.filter(c => c in l).map(c => [c, l[c]])));
+  };
   const answer = (sql, rows) => {
     db.sql.push(sql);
     if (options.manual) {
@@ -134,7 +147,7 @@ function load(legs, options = {}) {
       if (groups && /VoiceMail/.test(JSON.parse(groups[1]).where[0])) {
         // the VoiceMail legs of the calls of the page (voicemail enrichment)
         db.linked.push(sql);
-        return answer(sql, []);
+        return answer(sql, linkedLegs(JSON.parse(groups[1])));
       }
       if (groups) {
         const o = JSON.parse(groups[1]);
@@ -177,14 +190,17 @@ function load(legs, options = {}) {
   const model = {
     QueryInterface: { QueryGenerator: { selectQuery: (table, o) => 'GROUPS ' + JSON.stringify(o) + ';' } },
     getTableName: () => 'cdr',
-    tableAttributes: { calldate: {}, src: {}, dst: {}, lastapp: {}, lastdata: {}, duration: {}, uniqueid: {} },
-    // the plain query; the voicemail lookup of the page rows is not counted
+    tableAttributes: Object.fromEntries(cdrColumns.map(c => [c, {}])),
+    // the plain query (its rows are options.plainRows); the voicemail lookup of
+    // the page rows is not counted
     findAll(o) {
-      if (!/VoiceMail/.test(o.where[0])) {
-        db.findAll++;
-        db.plain.push(o);
+      if (/VoiceMail/.test(o.where[0])) {
+        db.linkedPlain.push(o);
+        return Promise.resolve(linkedLegs(o));
       }
-      return Promise.resolve([]);
+      db.findAll++;
+      db.plain.push(o);
+      return Promise.resolve((options.plainRows || []).map(r => Object.assign({}, r)));
     },
     count() { db.findAll++; return Promise.resolve([]); }
   };
@@ -715,6 +731,96 @@ test('the voicemail lookups of a page share the deadline of the request', async 
     assert.equal(row.reached_voicemail, true);
     assert.equal(row.has_voicemail_message, false);
   }
+});
+
+// The calls of voicemailLegs whose VoiceMail leg is not the row of the page:
+// the row is the leg of the channel before it reached the mailbox (a ring, an
+// announcement), with the same linkedid and uniqueid.
+function linkedVoicemail() {
+  const legs = voicemailLegs();
+  const leg = (row, extra) => Object.assign({
+    linkedid: row.linkedid, uniqueid: row.uniqueid, calldate: row.time, lastapp: 'VoiceMail',
+    lastdata: '207@default,u', dst: '207', src: '0612345678', cnum: '0612345678',
+    clid: '"Caller" <0612345678>', duration: 20, disposition: 'ANSWERED'
+  }, extra);
+  const anchor = row => Number(row.linkedid.split('.')[0]);
+  return {
+    // the mailbox of the user, with a message
+    reached: legs[18].uniqueid,
+    // the mailbox of someone else: reached, its message is not looked up
+    other: legs[12].uniqueid,
+    // a VoiceMail leg of another channel of the call: not the one of the row
+    otherChannel: legs[16].uniqueid,
+    voicemail: {
+      uniqueids: [],
+      legs: [
+        leg(legs[18]),
+        leg(legs[12], { lastdata: '208@default,u', dst: '208' }),
+        leg(legs[16], { uniqueid: legs[16].uniqueid + '1' }),
+        // a call that is not in the page
+        leg(legs[0])
+      ],
+      messages: [{ id: 7, callerid: '0612345678', origtime: String(anchor(legs[18]) + 20), mailboxuser: '207' }]
+    }
+  };
+}
+
+function assertLinkedVoicemail(rows, fixture) {
+  const byId = Object.fromEntries(rows.map(r => [r.uniqueid, r]));
+  assert.equal(byId[fixture.reached].reached_voicemail, true);
+  assert.equal(byId[fixture.reached].normalized_disposition, 'NO ANSWER');
+  assert.equal(byId[fixture.reached].has_voicemail_message, true);
+  assert.equal(byId[fixture.reached].voicemail_message_id, '7');
+  assert.equal(byId[fixture.other].reached_voicemail, true);
+  assert.equal(byId[fixture.other].normalized_disposition, 'NO ANSWER');
+  assert.equal(byId[fixture.other].has_voicemail_message, false);
+  rows.filter(r => r.uniqueid !== fixture.reached && r.uniqueid !== fixture.other).forEach(r => {
+    assert.equal(r.reached_voicemail, false, r.uniqueid);
+    assert.equal(r.has_voicemail_message, false, r.uniqueid);
+    assert.equal(r.voicemail_message_id, '', r.uniqueid);
+    assert.notEqual(r.normalized_disposition, 'NO ANSWER', r.uniqueid);
+  });
+  assert.ok(byId[fixture.otherChannel], 'the call with a VoiceMail leg on another channel is in the page');
+}
+
+test('a VoiceMail leg of the channel of a row is found by its linkedid on the fast path', async () => {
+  const fixture = linkedVoicemail();
+  const { api, db } = load(voicemailLegs(), { voicemail: fixture.voicemail });
+  const res = plain(await search(api, request({ skipCount: 'true' })));
+  assert.deepEqual(res.rows.map(r => r.uniqueid), expected(voicemailLegs(), 'desc', 0, 15));
+  assert.equal(db.linked.length, 1, 'one lookup of the VoiceMail legs of the page, with a time limit');
+  assert.match(db.linked[0], /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR GROUPS /);
+  assert.ok(db.voicemail.length > 0);
+  assert.ok(db.voicemail.every(sql => /^SET STATEMENT max_statement_time=/.test(sql)), db.voicemail.join('\n'));
+  assertLinkedVoicemail(res.rows, fixture);
+});
+
+test('a VoiceMail leg of the channel of a row is found by its linkedid on the plain path', async () => {
+  const fixture = linkedVoicemail();
+  const plainRows = expected(voicemailLegs(), 'desc', 0, 15).map(uniqueid => ({
+    linkedid: uniqueid, uniqueid, lastapp: 'Dial', disposition: 'ANSWERED', cnum: '0612345678', dst: '207'
+  }));
+  const { api, db } = load(voicemailLegs(), { voicemail: fixture.voicemail, plainRows });
+  const res = plain(await search(api, request({ sort: 'duration desc' })));
+  assert.equal(db.linked.length, 0);
+  assert.equal(db.linkedPlain.length, 1, 'one lookup of the VoiceMail legs of the page');
+  assert.ok(db.voicemail.length > 0);
+  assert.ok(db.voicemail.every(sql => /^findAll /.test(sql)));
+  assertLinkedVoicemail(res.rows, fixture);
+});
+
+test('the lookup of the VoiceMail legs reads the same columns on both paths', async () => {
+  const fixture = linkedVoicemail();
+  const fast = load(voicemailLegs(), { voicemail: fixture.voicemail });
+  await search(fast.api, request({ skipCount: 'true' }));
+  const plainRows = [{ linkedid: fixture.reached, uniqueid: fixture.reached, lastapp: 'Dial' }];
+  const slow = load(voicemailLegs(), { voicemail: fixture.voicemail, plainRows });
+  await search(slow.api, request({ sort: 'duration desc' }));
+  const fastOptions = JSON.parse(/ FOR GROUPS (.*)$/.exec(fast.db.linked[0])[1]);
+  const plainOptions = plain(slow.db.linkedPlain[0]);
+  assert.deepEqual(fastOptions.attributes, plainOptions.attributes);
+  assert.equal(fastOptions.order, plainOptions.order);
+  assert.ok(plainOptions.attributes.includes('linkedid'), 'the key of a leg is its linkedid and uniqueid');
 });
 
 test('the other callers of the voicemail enrichment keep their lookups', async () => {
