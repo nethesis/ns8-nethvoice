@@ -22,7 +22,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faCircleXmark,
   faXmark,
-  faPlus,
+  faCirclePlus,
   faChevronDown,
   faFileAudio,
   faRecordVinyl,
@@ -30,7 +30,9 @@ import {
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store'
 import { useTranslation } from 'react-i18next'
-import { openCreateAnnouncementDrawer } from '../../lib/lines'
+import { openCreateAnnouncementDrawer, openCreateTtsAnnouncementDrawer } from '../../lib/lines'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
+import { TextToSpeechMenuItem } from '../tts/TextToSpeechMenuItem'
 import { savePreference } from '../../lib/storage'
 import { DEFAULT_SORT_BY_ANNOUNCEMENT, getFilterAnnouncementValues } from '../../lib/lines'
 import { recordingAnnouncement } from '../../lib/lines'
@@ -52,6 +54,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
     const textFilterRef = useRef() as React.MutableRefObject<HTMLInputElement>
     const [open, setOpen] = useState(false)
     const profile: any = useSelector((state: RootState) => state.user)
+    const tts = useTextToSpeech()
 
     const sortFilter = {
       id: 'sort',
@@ -340,7 +343,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                         <Dropdown.Item onClick={() => startRecordingAnnouncement()}>
                           <FontAwesomeIcon
                             icon={faRecordVinyl}
-                            className='mr-2 h-4 w-4 text-gray-500'
+                            className='mr-2 h-4 w-4 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
                           />
                           {t('Lines.Record announcement')}
                         </Dropdown.Item>
@@ -349,15 +352,21 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                       <Dropdown.Item onClick={openCreateAnnouncementDrawer}>
                         <FontAwesomeIcon
                           icon={faFileAudio}
-                          className='mr-2 h-4 w-4 text-gray-500'
+                          className='mr-2 h-4 w-4 text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
                         />
                         {t('Lines.Upload announcement')}
                       </Dropdown.Item>
+
+                      <TextToSpeechMenuItem
+                        tts={tts}
+                        onClick={openCreateTtsAnnouncementDrawer}
+                        iconClassName='mr-2'
+                      />
                     </>
                   }
                 >
                   <Button variant='primary'>
-                    <FontAwesomeIcon icon={faPlus} className='mr-2 h-4 w-4' />
+                    <FontAwesomeIcon icon={faCirclePlus} className='mr-2 h-4 w-4' aria-hidden='true' />
                     {t('Lines.New announcement')}
                   </Button>
                 </Dropdown>

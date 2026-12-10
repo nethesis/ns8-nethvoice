@@ -295,6 +295,19 @@ foreach ([
 $stmt = $db->prepare("UPDATE `asterisk`.`rest_cti_permissions` SET `displayname` = 'Transcription and Summary', `description` = 'Calls transcription and summary' WHERE `id` = 5000 AND `displayname` = 'Speech-To-Text'");
 $stmt->execute();
 
+// Add the Text to Speech CTI permission to existing installations, linked to
+// the NethVoice CTI macro permission. Matched by name: the id is assigned by
+// the database because dynamic permissions (queues, groups) may already use
+// the ids after 5000.
+$stmt = $db->prepare("SELECT `id` FROM `asterisk`.`rest_cti_permissions` WHERE `name` = 'text_to_speech'");
+$stmt->execute();
+if ($stmt->fetchColumn() === false) {
+	$stmt = $db->prepare("INSERT INTO `asterisk`.`rest_cti_permissions` (`name`, `displayname`, `description`) VALUES ('text_to_speech', 'Text to Speech', 'Generate announcements and voicemail messages from text')");
+	$stmt->execute();
+}
+$stmt = $db->prepare("INSERT IGNORE INTO `asterisk`.`rest_cti_macro_permissions_permissions` (`macro_permission_id`, `permission_id`) SELECT 12, `id` FROM `asterisk`.`rest_cti_permissions` WHERE `name` = 'text_to_speech'");
+$stmt->execute();
+
 // Update outbound routes notification_on field
 // If is set to "call" and there is an email address configured for that route,
 // set it to "pattern", if no email is configured set it to empty.

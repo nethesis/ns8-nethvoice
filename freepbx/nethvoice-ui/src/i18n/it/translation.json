@@ -1307,6 +1307,7 @@
     "tab_phonebook": "Rubrica",
     "tab_video_sources": "Sorgenti video",
     "tab_parameterized_urls": "URL parametrizzati",
+    "tab_ai": "AI",
     "tab_customer_cards": "Schede cliente",
     "name": "Nome",
     "url": "URL",
@@ -1939,7 +1940,25 @@
     "invalid_fields": "Alcuni valori non sono validi. Controlla i campi e riprova.",
     "missing_value": "Mancano alcuni dati obbligatori. Controlla i campi e riprova.",
     "cti_server_unreachable": "Il servizio che esegue le schede cliente non è raggiungibile. Riprova tra qualche minuto.",
-    "password_server_changed_error": "Inserisci di nuovo la password per connetterti a un server diverso."
+    "password_server_changed_error": "Inserisci di nuovo la password per connetterti a un server diverso.",
+    "ai": {
+      "text_to_speech": "Sintesi vocale",
+      "text_to_speech_description": "Gli utenti con la sintesi vocale attiva nel profilo creano annunci e messaggi della segreteria da testo in NethVoice CTI. Deepgram addebita ogni carattere generato.",
+      "usage_this_month": "Consumo di questo mese",
+      "characters_used": "{count} caratteri generati",
+      "characters_used_of_limit": "{count} di {limit} caratteri generati",
+      "pbx_monthly_limit": "Limite mensile del centralino",
+      "pbx_monthly_limit_helper": "Caratteri che tutti gli utenti insieme possono generare in ogni mese di calendario. Lascia vuoto per non avere limiti.",
+      "user_monthly_limit": "Limite mensile per utente",
+      "user_monthly_limit_helper": "Caratteri che ogni utente può generare in ogni mese di calendario. Lascia vuoto per non avere limiti.",
+      "no_limit": "Nessun limite",
+      "limit_invalid": "Inserisci un numero intero di caratteri",
+      "limit_out_of_range": "Inserisci un numero da {min} a {max}",
+      "limits_updated": "Limiti aggiornati",
+      "limits_updated_description": "I nuovi limiti della sintesi vocale valgono per le prossime generazioni.",
+      "cannot_load_limits": "Impossibile caricare i limiti della sintesi vocale",
+      "cannot_save_limits": "Impossibile salvare i limiti della sintesi vocale"
+    }
   },
   "settings": {
     "cannot_save_language": "Impossibile salvare la lingua del centralino",
@@ -2274,6 +2293,7 @@
       "phonebook": "Rubrica",
       "call_history": "Cronologia chiamate",
       "call_queues": "Code",
+      "ai": "AI",
       "additional": "Funzionalità aggiuntive"
     },
     "features": {
@@ -2325,7 +2345,9 @@
       "satellite_stt": "Trascrizione chiamate (speech-to-text)",
       "satellite_stt_tooltip": "Trascrizione e riassunto delle chiamate",
       "streaming": "Pannello sorgenti video",
-      "conference_tooltip": "Aggiungi altre persone a una chiamata in corso per parlare tutti insieme"
+      "conference_tooltip": "Aggiungi altre persone a una chiamata in corso per parlare tutti insieme",
+      "text_to_speech": "Generazione messaggi audio (text-to-speech)",
+      "text_to_speech_tooltip": "Creazione di annunci e messaggi della casella vocale a partire da un testo"
     },
     "name_not_allowed": "Questo nome non può essere usato per questo profilo",
     "profile_change_in_progress": "È in corso un'altra modifica dei profili: riprova tra qualche secondo.",

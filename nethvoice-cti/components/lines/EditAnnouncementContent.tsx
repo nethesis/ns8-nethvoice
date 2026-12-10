@@ -12,9 +12,16 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faXmark, faCircleXmark, faFileArrowUp } from '@fortawesome/free-solid-svg-icons'
 import { closeSideDrawer, formatFileSize } from '../../lib/utils'
 import { TextInput, Button } from '../common'
-import { uploadAudioMsg, reloadAnnouncement, recordingAnnouncement, modifyMsg } from '../../lib/lines'
+import {
+  uploadAudioMsg,
+  reloadAnnouncement,
+  recordingAnnouncement,
+  modifyMsg,
+} from '../../lib/lines'
 import { RootState } from '../../store'
 import { useSelector } from 'react-redux'
+import { TextToSpeechGenerator } from '../tts/TextToSpeechGenerator'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
 
 export interface EditAnnouncementContentProps extends ComponentPropsWithRef<'div'> {
   config: any
@@ -37,6 +44,20 @@ export const EditAnnouncementDrawerContent = forwardRef<
 
   const [firstRender, setFirstRender] = useState(true)
   const user = useSelector((state: RootState) => state.user)
+  const tts = useTextToSpeech()
+
+  // Audio generated from text: the upload expects a data URL
+  function handleGeneratedAudio(file: File | null) {
+    setSelectedFile(file)
+    setSelectedFileBase64(null)
+    if (file) {
+      const reader = new FileReader()
+      reader.readAsDataURL(file)
+      reader.onloadend = () => {
+        setSelectedFileBase64(reader.result)
+      }
+    }
+  }
 
   useEffect(() => {
     if (firstRender) {
@@ -129,7 +150,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
         try {
           await uploadAudioMsg(createAnnouncementObj)
         } catch (error) {
-          setUploadAudioMessageError('Cannot upload announcement')
+          setUploadAudioMessageError(t('Lines.Cannot save announcement') || '')
           return
         }
       }
@@ -167,13 +188,19 @@ export const EditAnnouncementDrawerContent = forwardRef<
 
   //Start recording announcement function
   const startRecordingAnnouncement = () => {
-    recordingAnnouncement((user?.default_device?.type))
+    recordingAnnouncement(user?.default_device?.type)
   }
 
   return (
     <>
       <DrawerHeader
-        title={config.isEdit ? t('Lines.Announcement details') : t('Lines.Add announcement')}
+        title={
+          config.isEdit
+            ? t('Lines.Announcement details')
+            : config.isTts
+            ? t('TextToSpeech.Create announcement from text')
+            : t('Lines.Add announcement')
+        }
       />
       <div className={classNames(className, 'px-5')} {...props}>
         <Divider />
@@ -229,7 +256,20 @@ export const EditAnnouncementDrawerContent = forwardRef<
             ))}
           </div>
         </fieldset>
-        {!config.isEdit && (
+        {!config.isEdit && config.isTts && (
+          <div className='mt-8'>
+            <TextToSpeechGenerator
+              voices={tts.voices}
+              maxTextLength={tts.maxTextLength}
+              disabled={!tts.available}
+              remainingCharacters={tts.remainingCharacters}
+              limitScope={tts.limitScope}
+              onUsageChange={tts.refresh}
+              onGenerated={handleGeneratedAudio}
+            />
+          </div>
+        )}
+        {!config.isEdit && !config.isTts && (
           <>
             {/* Announcement name section */}
             <div className='flex items-center justify-between mt-8'>
@@ -309,6 +349,10 @@ export const EditAnnouncementDrawerContent = forwardRef<
           </>
         )}
 
+        {uploadAudioMessageError && (
+          <InlineNotification title={uploadAudioMessageError} type='error' className='mt-6' />
+        )}
+
         {/* Divider */}
         <Divider paddingY='pb-10 pt-6' />
 
@@ -317,13 +361,15 @@ export const EditAnnouncementDrawerContent = forwardRef<
             cancelLabel={t('Common.Cancel') || ''}
             confirmLabel={t('Common.Save')}
             onConfirm={saveEditPhoneLines}
+            className='pb-8'
           />
         ) : (
           <DrawerFooter
             cancelLabel={t('Common.Cancel') || ''}
             confirmLabel={t('Common.Save')}
             onConfirm={saveCreatePhoneLines}
-            confirmDisabled={!selectedFile || !textFilter ? true : false}
+            className='pb-8'
+            confirmDisabled={!selectedFile || !selectedFileBase64 || !textFilter ? true : false}
           />
         )}
       </div>

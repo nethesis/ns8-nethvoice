@@ -27,6 +27,7 @@ $patches = [
         "function nethvoiceV2IntegrationsStreamingDb(): \\PDO\n{\n    return FreePBX::Database();" => "function nethvoiceV2IntegrationsStreamingDb(): \\PDO\n{\n    return \$GLOBALS['streamingDb'];",
         "function nethvoiceV2IntegrationsPhonebookDb(): \\PDO\n{\n    return phonebookDatabase();" => "function nethvoiceV2IntegrationsPhonebookDb(): \\PDO\n{\n    return \$GLOBALS['phonebookDb'];",
         "function nethvoiceV2IntegrationsImportsDb(): \\PDO\n{\n    return FreePBX::Database();" => "function nethvoiceV2IntegrationsImportsDb(): \\PDO\n{\n    return \$GLOBALS['importsDb'];",
+        "function nethvoiceV2IntegrationsTextToSpeechDb()\n{\n    return textToSpeechDatabase();" => "function nethvoiceV2IntegrationsTextToSpeechDb()\n{\n    return \$GLOBALS['ttsDb'];",
     ],
 ];
 foreach ($patches as $file => $replacements) {
@@ -390,6 +391,75 @@ $tests['the extensions lookup returns only numbers and names to every administra
     [$status, $json] = call('GET', '/extensions', null, $case, USERER);
     check($status === 200 && $json['data']['extensions'] === [['extension' => '201', 'name' => 'Alice'], ['extension' => '202', 'name' => 'Bob']], 'unexpected extensions: ' . json_encode($json));
     expectError(call('GET', '/extensions?all=1', null, $case), 400, 'validation_error', ['all:unknown_field'], 'unknown filter');
+};
+
+class TextToSpeechFailingDatabase extends FakeDatabase {
+    public function __construct(private string $sqlState) {}
+    public function prepare($sql, $options = []) {
+        if (!str_contains($sql, 'ai_')) {
+            return parent::prepare($sql, $options);
+        }
+        Recorder::$log[] = ['prepare', $sql];
+        $error = new PDOException("SQLSTATE[{$this->sqlState}]: database error");
+        $error->errorInfo = [$this->sqlState, 1146, 'database error'];
+        throw $error;
+    }
+}
+
+$tests['the text to speech limits are read and set with the usage of the month'] = function () {
+    $GLOBALS['ttsDb'] = new FakeDatabase();
+    $rows = ['rows' => [
+        ["/SELECT DATE_FORMAT\(NOW\(\), '%Y-%m'\)/", [['month' => '2026-12']]],
+        ['/FROM ai_limits WHERE feature = \?/', fn($sql, $params) => $params === ['text_to_speech'] ? [['monthly_limit' => '500000', 'user_monthly_limit' => null]] : []],
+        ["/SELECT amount FROM ai_usage WHERE feature = \? AND month = \? AND username = ''/", fn($sql, $params) => $params === ['text_to_speech', '2026-12'] ? [['amount' => '1234']] : []],
+    ]];
+    [$status, $json] = call('GET', '/text-to-speech/limits', null, $rows, INTEGRATOR);
+    check($status === 200 && $json['message'] === 'text to speech limits read' && $json['data'] === ['limits' => ['monthly_characters' => 500000, 'user_monthly_characters' => null], 'usage' => ['month' => '2026-12', 'characters' => 1234]], 'unexpected limits: ' . json_encode($json));
+    [$status, $json] = call('GET', '/text-to-speech/limits', null, ['rows' => [$rows['rows'][0]]], READ_INTEGRATOR);
+    check($status === 200 && $json['data'] === ['limits' => ['monthly_characters' => null, 'user_monthly_characters' => null], 'usage' => ['month' => '2026-12', 'characters' => 0]], 'unexpected empty limits: ' . json_encode($json));
+    [$status, $json] = call('GET', '/text-to-speech/limits', null, ['rows' => []]);
+    check($status === 200 && $json['data']['usage'] === ['month' => date('Y-m'), 'characters' => 0], 'the month does not fall back to PHP: ' . json_encode($json));
+    expectError(call('GET', '/text-to-speech/limits?month=2026-11', null, $rows), 400, 'validation_error', ['month:unknown_field'], 'unknown filter');
+    expectError(call('GET', '/text-to-speech/limits', null, $rows, USERER), 403, 'forbidden', null, 'without the section');
+
+    [$status, $json, $effects] = call('PUT', '/text-to-speech/limits', ['monthly_characters' => 100000000, 'user_monthly_characters' => null], [], INTEGRATOR);
+    check($status === 200 && $json['message'] === 'text to speech limits updated' && $json['data'] === ['limits' => ['monthly_characters' => 100000000, 'user_monthly_characters' => null]], 'unexpected update: ' . json_encode($json));
+    check(executed($effects, '/^INSERT INTO ai_limits \(feature, monthly_limit, user_monthly_limit\) VALUES \(\?, \?, \?\) ON DUPLICATE KEY UPDATE/') === ['text_to_speech', 100000000, null], 'the limits were not stored: ' . json_encode($effects));
+    [$status, , $effects] = call('PUT', '/text-to-speech/limits', ['monthly_characters' => null, 'user_monthly_characters' => 1], [], INTEGRATOR);
+    check($status === 200 && executed($effects, '/^INSERT INTO ai_limits/') === ['text_to_speech', null, 1], 'the limits were not removed: ' . json_encode($effects));
+    expectError(call('PUT', '/text-to-speech/limits', ['monthly_characters' => null, 'user_monthly_characters' => null], [], READ_INTEGRATOR), 403, 'forbidden', null, 'read-only section');
+};
+
+$tests['the text to speech limits refuse invalid values before any change'] = function () {
+    $GLOBALS['ttsDb'] = new FakeDatabase();
+    $invalid = [
+        [[], ['monthly_characters:required', 'user_monthly_characters:required']],
+        [['monthly_characters' => null], ['user_monthly_characters:required']],
+        [['monthly_characters' => '1000', 'user_monthly_characters' => 1.5], ['monthly_characters:invalid_format', 'user_monthly_characters:invalid_format']],
+        [['monthly_characters' => true, 'user_monthly_characters' => [1]], ['monthly_characters:invalid_format', 'user_monthly_characters:invalid_format']],
+        [['monthly_characters' => 0, 'user_monthly_characters' => 100000001], ['monthly_characters:out_of_range', 'user_monthly_characters:out_of_range']],
+        [['monthly_characters' => -5, 'user_monthly_characters' => null], ['monthly_characters:out_of_range']],
+        [['monthly_characters' => 1000, 'user_monthly_characters' => null, 'daily_characters' => 10], ['daily_characters:unknown_field']],
+    ];
+    foreach ($invalid as [$body, $fields]) {
+        $result = call('PUT', '/text-to-speech/limits', $body);
+        expectError($result, 400, 'validation_error', $fields, 'invalid limits ' . json_encode($body));
+        check($result[2] === [], 'an invalid request changed something: ' . json_encode($result[2]));
+    }
+    [, $json] = call('PUT', '/text-to-speech/limits', ['monthly_characters' => 0, 'user_monthly_characters' => null]);
+    check(($json['data']['errors'][0]['value'] ?? null) === '0', 'the rejected value is missing: ' . json_encode($json));
+    expectError(call('PUT', '/text-to-speech/limits', '[1, 2]'), 400, 'bad_request', null, 'not an object');
+};
+
+$tests['the text to speech limits wait for the tables of the CTI middleware'] = function () {
+    $GLOBALS['ttsDb'] = new TextToSpeechFailingDatabase('42S02');
+    $month = ['rows' => [["/SELECT DATE_FORMAT\(NOW\(\), '%Y-%m'\)/", [['month' => '2026-12']]]]];
+    [$status, $json] = call('GET', '/text-to-speech/limits', null, $month);
+    check($status === 200 && $json['data'] === ['limits' => ['monthly_characters' => null, 'user_monthly_characters' => null], 'usage' => ['month' => '2026-12', 'characters' => 0]], 'unexpected limits without tables: ' . json_encode($json));
+    expectError(call('PUT', '/text-to-speech/limits', ['monthly_characters' => 1000, 'user_monthly_characters' => 10]), 503, 'service_unavailable', null, 'set without tables');
+    $GLOBALS['ttsDb'] = new TextToSpeechFailingDatabase('HY000');
+    expectError(call('GET', '/text-to-speech/limits', null, $month), 500, 'internal_error', null, 'read with a database error');
+    expectError(call('PUT', '/text-to-speech/limits', ['monthly_characters' => 1000, 'user_monthly_characters' => 10]), 500, 'internal_error', null, 'set with a database error');
 };
 
 $failures = 0;

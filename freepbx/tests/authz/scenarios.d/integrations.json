@@ -100,6 +100,38 @@
         "user": "crm"
       },
       "expect": 403
+    },
+    {
+      "name": "an integrations administrator sets the v2 text to speech limits",
+      "as": "integrator",
+      "method": "PUT",
+      "path": "/v2/text-to-speech/limits",
+      "body": {
+        "monthly_characters": 100000,
+        "user_monthly_characters": null
+      },
+      "expect": 200
+    },
+    {
+      "name": "a read-only administrator of every section cannot set the v2 text to speech limits",
+      "as": "readall",
+      "method": "PUT",
+      "path": "/v2/text-to-speech/limits",
+      "body": {
+        "monthly_characters": null,
+        "user_monthly_characters": null
+      },
+      "expect": 403
+    },
+    {
+      "name": "an administrator without the integrations section cannot read the v2 text to speech limits",
+      "as": "userer",
+      "method": "GET",
+      "path": "/v2/text-to-speech/limits",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: missing permission"
+      ]
     }
   ]
 }

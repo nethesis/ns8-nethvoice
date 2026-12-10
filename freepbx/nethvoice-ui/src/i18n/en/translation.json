@@ -1307,6 +1307,7 @@
     "tab_phonebook": "Phonebook",
     "tab_video_sources": "Video sources",
     "tab_parameterized_urls": "Parameterized URLs",
+    "tab_ai": "AI",
     "tab_customer_cards": "Customer cards",
     "name": "Name",
     "url": "URL",
@@ -1939,7 +1940,25 @@
     "invalid_fields": "Some values are not valid. Check the fields and try again.",
     "missing_value": "Some required data is missing. Check the fields and try again.",
     "cti_server_unreachable": "The service that runs customer cards cannot be reached. Try again in a few minutes.",
-    "password_server_changed_error": "Enter the password again to connect to a different server."
+    "password_server_changed_error": "Enter the password again to connect to a different server.",
+    "ai": {
+      "text_to_speech": "Text to speech",
+      "text_to_speech_description": "Users whose profile has text to speech create announcements and voicemail messages from text in NethVoice CTI. Deepgram bills every character generated.",
+      "usage_this_month": "Usage this month",
+      "characters_used": "{count} characters generated",
+      "characters_used_of_limit": "{count} of {limit} characters generated",
+      "pbx_monthly_limit": "Monthly limit of the PBX",
+      "pbx_monthly_limit_helper": "Characters that all users together can generate each calendar month. Leave empty for no limit.",
+      "user_monthly_limit": "Monthly limit per user",
+      "user_monthly_limit_helper": "Characters that each user can generate each calendar month. Leave empty for no limit.",
+      "no_limit": "No limit",
+      "limit_invalid": "Enter a whole number of characters",
+      "limit_out_of_range": "Enter a number from {min} to {max}",
+      "limits_updated": "Limits updated",
+      "limits_updated_description": "The new limits of text to speech apply to the next generations.",
+      "cannot_load_limits": "Cannot load the limits of text to speech",
+      "cannot_save_limits": "Cannot save the limits of text to speech"
+    }
   },
   "settings": {
     "cannot_save_language": "Cannot save PBX language",
@@ -2274,6 +2293,7 @@
       "phonebook": "Phonebook",
       "call_history": "Call history",
       "call_queues": "Call queues",
+      "ai": "AI",
       "additional": "Additional features"
     },
     "features": {
@@ -2325,7 +2345,9 @@
       "satellite_stt": "Transcribe calls (speech-to-text)",
       "satellite_stt_tooltip": "Transcription and summary of calls",
       "streaming": "Video sources panel",
-      "conference_tooltip": "Add other people to an ongoing call to talk all together"
+      "conference_tooltip": "Add other people to an ongoing call to talk all together",
+      "text_to_speech": "Generate audio messages (text-to-speech)",
+      "text_to_speech_tooltip": "Create announcements and voicemail messages from a text"
     },
     "name_not_allowed": "This name cannot be used for this profile",
     "profile_change_in_progress": "Another profile change is in progress: try again in a few seconds.",

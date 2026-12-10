@@ -6,7 +6,7 @@ import {
   faPlay,
   faEllipsisVertical,
   faVoicemail,
-  faPlus,
+  faCirclePlus,
   faCircleCheck,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons'
@@ -19,6 +19,8 @@ import { deleteVoicemailGreetingMessage, getVoicemailGreetingMessage, recordingM
 import { useEffect, useState } from 'react'
 import { playFileAudioBase64 } from '../../lib/utils'
 import { useDispatch, useSelector } from 'react-redux'
+import { useTextToSpeech } from '../../hooks/useTextToSpeech'
+import { TextToSpeechMenuItem } from '../tts/TextToSpeechMenuItem'
 import { Dispatch, RootState, store } from '../../store'
 import { useEventListener } from '../../lib/hooks/useEventListener'
 
@@ -59,6 +61,7 @@ export const Voicemail = () => {
   })
 
   const user = useSelector((state: RootState) => state.user)
+  const tts = useTextToSpeech()
   const dispatch = useDispatch<Dispatch>()
 
   useEffect(() => {
@@ -85,6 +88,20 @@ export const Voicemail = () => {
     fetchGreetingMessage()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstRender])
+
+  const openTtsVoicemailDrawer = () => {
+    store.dispatch.sideDrawer.update({
+      isShown: true,
+      contentType: 'showUploadVoicemail',
+      config: {
+        isRecorded: false,
+        isTts: true,
+        onClose: () => {
+          setFirstRender(true)
+        },
+      },
+    })
+  }
 
   const openUploadVoicemailDrawer = () => {
     store.dispatch.sideDrawer.update({
@@ -230,18 +247,19 @@ export const Voicemail = () => {
                 items={
                   <>
                     <Dropdown.Item onClick={startRecordingMessage}>
-                      <FontAwesomeIcon icon={faRecord as Icon} className='text-gray-500'/>
+                      <FontAwesomeIcon icon={faRecord as Icon} className='text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark' aria-hidden='true' />
                       <span >{t('Settings.Record message')}</span>
                     </Dropdown.Item>
                     <Dropdown.Item onClick={openUploadVoicemailDrawer}>
-                      <FontAwesomeIcon icon={faCircleArrowUp} className='text-gray-500'/>
+                      <FontAwesomeIcon icon={faCircleArrowUp} className='text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark' aria-hidden='true' />
                       <span>{t('Settings.Upload message')}</span>
                     </Dropdown.Item>
+                    <TextToSpeechMenuItem tts={tts} onClick={openTtsVoicemailDrawer} />
                   </>
                 }
               >
                 <Button variant='primary'>
-                  <FontAwesomeIcon icon={faPlus} className='mr-2 h-4 w-4' />
+                  <FontAwesomeIcon icon={faCirclePlus} className='mr-2 h-4 w-4' aria-hidden='true' />
                   {t('Settings.New message')}
                 </Button>
               </Dropdown>
@@ -284,7 +302,7 @@ export const Voicemail = () => {
                           <td className={STYLES.tableCell}>
                             {!table.message && 
                               <div className='flex items-center'>
-                                <FontAwesomeIcon icon={faCircleCheck} className='h-4 w-4 mr-2 text-green-700' />
+                                <FontAwesomeIcon icon={faCircleCheck} className='h-4 w-4 mr-2 text-iconStatusOnline dark:text-iconStatusOnlineDark' />
                                 <span>{t('Settings.Enabled')}</span>
                               </div>
                             }
@@ -311,7 +329,7 @@ export const Voicemail = () => {
                             <td className={STYLES.tableCell}></td>
                             <td className={STYLES.tableCell}>
                               <div className='flex items-center'>
-                                <FontAwesomeIcon icon={faCircleCheck} className='h-4 w-4 mr-2 text-green-700' />
+                                <FontAwesomeIcon icon={faCircleCheck} className='h-4 w-4 mr-2 text-iconStatusOnline dark:text-iconStatusOnlineDark' />
                                 <span>{t('Settings.Enabled')}</span>
                               </div>
                             </td>
