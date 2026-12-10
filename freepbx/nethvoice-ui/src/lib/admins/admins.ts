@@ -70,13 +70,6 @@ export type AdminAccount = {
   twoFactor: boolean | null
 }
 
-export type DomainGroup = {
-  permission: AdminPermission | typeof READ_ONLY
-  group: string
-  exists: boolean | null
-  members: string[] | null
-}
-
 export type LocalAdmin = {
   username: string
   permissions: AdminGrant[]
@@ -89,7 +82,6 @@ export type AdminControl = {
   manageable: boolean
   reason: AdminControlReason | null
   admins: AdminAccount[]
-  domainGroups: DomainGroup[]
   localAdmins: LocalAdmin[]
 }
 
@@ -104,9 +96,6 @@ export type AdminCandidateRestriction = 'already_admin' | 'reserved' | 'superadm
 const PERMISSIONS: readonly string[] = [SUPERADMIN, FULL_ACCESS, ...SECTIONS]
 
 const isPermission = (value: string): value is AdminPermission => PERMISSIONS.includes(value)
-
-const isGroupPermission = (value: string): value is DomainGroup['permission'] =>
-  value === READ_ONLY || isPermission(value)
 
 const isGrant = (value: string): value is AdminGrant =>
   value !== SUPERADMIN && PERMISSIONS.includes(value)
@@ -140,13 +129,6 @@ const AdminAccountSchema = v.object({
   two_factor: v.optional(v.nullable(v.boolean()), null),
 })
 
-const DomainGroupSchema = v.object({
-  permission: v.string(),
-  group: v.string(),
-  exists: v.nullable(v.boolean()),
-  members: v.nullable(v.array(v.string())),
-})
-
 const LocalAdminSchema = v.object({
   username: v.pipe(v.string(), v.nonEmpty()),
   permissions: v.array(v.string()),
@@ -159,7 +141,6 @@ const AdminControlSchema = v.object({
   manageable: v.boolean(),
   reason: v.optional(v.nullable(v.picklist(['external', 'unavailable'])), null),
   admins: v.array(AdminAccountSchema),
-  domain_groups: v.optional(v.array(DomainGroupSchema), []),
   local_admins: v.optional(v.array(LocalAdminSchema), []),
 })
 
@@ -206,9 +187,6 @@ export const parseAdminControl = (raw: unknown): AdminControl => {
     admins: control.admins
       .map(parseAdminAccount)
       .sort((first, second) => compareNatural(first.username, second.username)),
-    domainGroups: control.domain_groups.flatMap((group) =>
-      isGroupPermission(group.permission) ? [{ ...group, permission: group.permission }] : [],
-    ),
     localAdmins: control.local_admins
       .map((admin) => ({
         username: admin.username,
@@ -471,12 +449,12 @@ export const applyAdminAccess = (
 ): AdminControl => {
   const key = username.toLowerCase()
   const permissions = sortPermissions(granted)
-  const wanted = new Set<DomainGroup['permission']>(permissions)
+  const wanted = new Set<AdminPermission | typeof READ_ONLY>(permissions)
   if (readOnly) {
     wanted.add(READ_ONLY)
   }
   const ownGroups = new Set(Object.values(control.groups).map((group) => group.toLowerCase()))
-  const groupOf = (permission: DomainGroup['permission']) =>
+  const groupOf = (permission: AdminPermission | typeof READ_ONLY) =>
     permission === SUPERADMIN ? undefined : control.groups[permission]
   const target = control.admins.find((admin) => admin.username.toLowerCase() === key)
 
@@ -498,14 +476,5 @@ export const applyAdminAccess = (
           }
         : admin,
     ),
-    domainGroups: control.domainGroups.map((group) => {
-      if (group.permission === SUPERADMIN || group.members === null) {
-        return group
-      }
-      const others = group.members.filter((member) => member.toLowerCase() !== key)
-      return wanted.has(group.permission)
-        ? { ...group, exists: true, members: [...others, target.username] }
-        : { ...group, members: others }
-    }),
   }
 }

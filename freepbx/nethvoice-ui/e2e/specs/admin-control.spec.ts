@@ -201,8 +201,6 @@ const row = (page: Page, username: string) => page.getByTestId(`admin-${username
 
 const localRow = (page: Page, username: string) => page.getByTestId(`local-admin-${username}`)
 
-const groupRow = (page: Page, permission: string) => page.getByTestId(`admin-group-${permission}`)
-
 const toasts = (page: Page) => page.getByTestId('toast-notifications')
 
 const NEW_PASSWORD = 'Invented-Secret-42!'
@@ -260,20 +258,6 @@ test.describe('admin control', () => {
     await expect(row(page, 'd.jones')).toContainText('Superadmin')
     await expect(row(page, 'operator')).toHaveCount(0)
     await expect(row(page, 'admin')).toHaveCount(0)
-
-    const groups = page.getByTestId('admin-control-groups')
-    await expect(groups).toContainText('Domain groups')
-    for (const group of [...Object.values(GROUPS), 'Domain Admins']) {
-      await expect(groups.getByRole('button', { name: group, exact: true })).toBeVisible()
-    }
-    await expect(groupRow(page, 'superadmin')).toContainText('Superadmin')
-    await expect(groupRow(page, 'superadmin')).toContainText('1 member: d.jones')
-    await expect(groupRow(page, 'full_access')).toContainText('Administrator')
-    await expect(groupRow(page, 'full_access')).toContainText('1 member: b.smith')
-    await expect(groupRow(page, 'trunks')).toContainText('No members')
-    await expect(groupRow(page, 'routes')).toContainText(
-      'Created the first time you grant this access',
-    )
     await expect(
       page.getByRole('navigation').getByRole('link', { name: 'Access control' }),
     ).toHaveAttribute('aria-current', 'page')
@@ -423,8 +407,6 @@ test.describe('admin control', () => {
 
   test('grants the voice agents like the other sections', async ({ page, mockApi }) => {
     await page.goto('./admin-control')
-    await expect(groupRow(page, 'agents')).toContainText('Voice agents')
-    await expect(groupRow(page, 'agents')).toContainText('nethvoice3-voiceagents')
     await page.getByRole('button', { name: 'Grant access' }).click()
 
     const drawer = page.getByRole('dialog', { name: 'Grant access' })
@@ -802,8 +784,6 @@ test.describe('admin control', () => {
     await page.goto('./admin-control')
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveText('Read-only access')
     await expect(page.getByTestId('admin-read-only-badge-a.miller')).toHaveCount(0)
-    await expect(groupRow(page, 'read_only')).toContainText('Read-only access')
-    await expect(groupRow(page, 'read_only')).toContainText('1 member: c.davis')
 
     await row(page, 'c.davis').getByRole('button', { name: 'Edit c.davis' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
@@ -929,9 +909,6 @@ test.describe('admin control', () => {
     await expect(page.getByTestId('admin-read-only-badge-c.davis')).toHaveCount(0, quickly)
     await expect(row(page, 'c.davis')).toContainText('Users and groups', quickly)
     await expect(row(page, 'c.davis')).toContainText('Dialplan', quickly)
-    await expect(groupRow(page, 'routes')).toContainText('1 member: c.davis', quickly)
-    await expect(groupRow(page, 'full_access')).toContainText('1 member: b.smith', quickly)
-    await expect(groupRow(page, 'read_only')).toContainText('No members', quickly)
     release()
     await page.waitForTimeout(500)
     expect(loads).toBe(1)
@@ -1083,10 +1060,7 @@ test.describe('admin control without a manageable account provider', () => {
     void signedIn
   })
 
-  test('is read only with an external account provider and tells which groups to create', async ({
-    page,
-    mockApi,
-  }) => {
+  test('is read only with an external account provider', async ({ page, mockApi }) => {
     const readOnly = { editable: false, removable: false, reason: 'domain_not_manageable' }
     mockAdminsApi(mockApi, {
       manageable: false,
@@ -1117,7 +1091,7 @@ test.describe('admin control without a manageable account provider', () => {
     const notice = page.getByTestId('admin-control-not-manageable')
     await expect(notice).toContainText('Access is managed in the account provider')
     await expect(notice).toContainText(
-      'The account provider is external: who can access the administration depends on the groups below, which you create and change in the account provider.',
+      'The account provider is external: who can access the administration depends on groups that you create and change in the account provider.',
     )
     await expect(page.getByRole('button', { name: 'Grant access' })).toBeDisabled()
     await expect(row(page, 'mario.rossi')).toContainText('Users and groups')
@@ -1128,26 +1102,13 @@ test.describe('admin control without a manageable account provider', () => {
       page
         .locator('[data-tippy-root]')
         .getByText(
-          'The account provider is external: who can access the administration depends on the groups below, which you create and change in the account provider.',
+          'The account provider is external: who can access the administration depends on groups that you create and change in the account provider.',
         ),
     ).toBeVisible()
 
-    const groups = page.getByTestId('admin-control-groups')
-    await expect(groups).toContainText(
-      'Create these groups in the account provider with exactly these names, then add to them the users who need access.',
-    )
-    await expect(
-      groups.getByRole('button', { name: 'NethVoice3-Users', exact: true }),
-    ).toBeVisible()
-    await expect(groupRow(page, 'users')).toContainText('1 member: mario.rossi')
-    await expect(groupRow(page, 'full_access')).toContainText(
-      'Create it in the account provider to use it',
-    )
-    await expect(groupRow(page, 'superadmin')).toContainText('1 member: Administrator')
-
     const locals = page.getByTestId('local-admins')
     await expect(locals).toContainText(
-      'Add a user of the account provider to the groups below in place of each local account, then delete it.',
+      'In the account provider, add a user to the NethVoice groups in place of each local account, then delete it.',
     )
     await expect(locals.getByRole('button', { name: /^Convert/ })).toHaveCount(0)
     await expect(
@@ -1192,28 +1153,6 @@ test.describe('admin control without a manageable account provider', () => {
 
     await expect(localRow(page, 'operator')).toHaveCount(0)
     expect(mockApi.callsTo('DELETE', `${REST_V2}/admins/operator`)).toHaveLength(1)
-  })
-
-  test('shows when the groups cannot be read', async ({ page, mockApi }) => {
-    mockAdminsApi(mockApi, {
-      manageable: false,
-      reason: 'unavailable',
-      domainGroups: DOMAIN_GROUPS.map((group) => ({ ...group, exists: null, members: null })),
-    })
-    await page.goto('./admin-control')
-
-    await expect(groupRow(page, 'trunks')).toContainText("Can't be read now")
-  })
-
-  test('hides the domain groups when the PBX has no group prefix', async ({ page, mockApi }) => {
-    mockAdminsApi(mockApi, {
-      prefix: '',
-      groups: Object.fromEntries(Object.keys(GROUPS).map((permission) => [permission, ''])),
-    })
-    await page.goto('./admin-control')
-
-    await expect(row(page, 'a.miller')).toBeVisible()
-    await expect(page.getByTestId('admin-control-groups')).toHaveCount(0)
   })
 
   test('is read only while the account provider cannot be reached', async ({ page, mockApi }) => {
