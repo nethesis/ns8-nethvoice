@@ -244,3 +244,37 @@ func TestBuildLegacyVisibilityClauses_CentralizedUsesItsOwnTaxonomy(t *testing.T
 		assert.Equal(t, []any{"group:%"}, centralizedGroupArgs)
 	})
 }
+
+func TestLegacyPhraseRankOrder_SingleWordHasNoRank(t *testing.T) {
+	for _, term := range []string{"", "   ", "rossi", "  rossi  "} {
+		rank, args := legacyPhraseRankOrder("", term)
+		assert.Empty(t, rank, "term %q", term)
+		assert.Empty(t, args, "term %q", term)
+	}
+}
+
+func TestLegacyPhraseRankOrder_RanksWholePhraseOnViewFields(t *testing.T) {
+	rank, args := legacyPhraseRankOrder("", "  Comune   di  Mu ")
+
+	assert.Equal(t, "CASE WHEN (name LIKE ? ESCAPE '\\\\' OR company LIKE ? ESCAPE '\\\\' OR firstname LIKE ? ESCAPE '\\\\' OR lastname LIKE ? ESCAPE '\\\\') THEN 0 ELSE 1 END ASC", rank)
+	assert.Equal(t, []any{"%Comune di Mu%", "%Comune di Mu%", "%Comune di Mu%", "%Comune di Mu%"}, args)
+
+	personRank, personArgs := legacyPhraseRankOrder("person", "Mario Rossi")
+	assert.NotContains(t, personRank, "company")
+	assert.Len(t, personArgs, 3)
+
+	companyRank, companyArgs := legacyPhraseRankOrder("company", "Acme Srl")
+	assert.Equal(t, "CASE WHEN (company LIKE ? ESCAPE '\\\\') THEN 0 ELSE 1 END ASC", companyRank)
+	assert.Equal(t, []any{"%Acme Srl%"}, companyArgs)
+}
+
+func TestLegacyPhraseRankOrder_EscapesLikeWildcards(t *testing.T) {
+	_, args := legacyPhraseRankOrder("company", `Sales% _\West`)
+
+	assert.Equal(t, []any{`%Sales\% \_\\West%`}, args)
+}
+
+func TestWithLegacyPhraseRank(t *testing.T) {
+	assert.Equal(t, "ORDER BY company ASC", withLegacyPhraseRank("ORDER BY company ASC", ""))
+	assert.Equal(t, "ORDER BY RANK ASC, company ASC, name ASC", withLegacyPhraseRank("ORDER BY company ASC, name ASC", "RANK ASC"))
+}

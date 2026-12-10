@@ -244,6 +244,7 @@ func searchLegacyPhonebookFlat(ctx context.Context, database *sql.DB, query Lega
 	ctiVisibilityWhere, ctiVisibilityArgs, centralizedVisibilityWhere, centralizedVisibilityArgs := buildLegacyVisibilityClauses(query.Visibility)
 	visibleCentralizedWhere, visibleCentralizedArgs := buildVisibleCentralizedWhere(query.UserGroups)
 	termArgsCTI, termArgsCentralized, ctiSearchClause, centralizedSearchClause := buildLegacySearchClauses(query.View, query.Term)
+	rankOrder, rankArgs := legacyPhraseRankOrder(query.View, query.Term)
 
 	selectArgs := append([]any{}, visibleCTIArgs...)
 	selectArgs = append(selectArgs, ctiVisibilityArgs...)
@@ -268,8 +269,9 @@ func searchLegacyPhonebookFlat(ctx context.Context, database *sql.DB, query Lega
 		"SELECT", legacyPhonebookSelectColumns, ", '' AS extension, '' AS speeddial_num, " + centralizedPhonebookExtraColumns + ", 'centralized' AS source",
 		"FROM", centralizedPhonebookTable,
 		"WHERE type != 'nethcti' AND", visibleCentralizedWhere, "AND", centralizedVisibilityWhere, "AND (", centralizedSearchClause, ")",
-		") phonebook_union " + legacyFlatOrderByClause(query.Sort),
+		") phonebook_union " + withLegacyPhraseRank(legacyFlatOrderByClause(query.Sort), rankOrder),
 	}, " ")
+	selectArgs = append(selectArgs, rankArgs...)
 	if query.ApplyPagination {
 		selectQuery += " LIMIT ? OFFSET ?"
 		selectArgs = append(selectArgs, query.Limit, query.Offset)
@@ -321,6 +323,7 @@ func searchLegacyPhonebookByCompany(ctx context.Context, database *sql.DB, query
 	ctiVisibilityWhere, ctiVisibilityArgs, centralizedVisibilityWhere, centralizedVisibilityArgs := buildLegacyVisibilityClauses(query.Visibility)
 	visibleCentralizedWhere, visibleCentralizedArgs := buildVisibleCentralizedWhere(query.UserGroups)
 	termArgsCTI, termArgsCentralized, ctiSearchClause, centralizedSearchClause := buildLegacySearchClauses("company", query.Term)
+	rankOrder, rankArgs := legacyPhraseRankOrder("company", query.Term)
 
 	companyQueryArgs := append([]any{}, visibleCTIArgs...)
 	companyQueryArgs = append(companyQueryArgs, ctiVisibilityArgs...)
@@ -334,8 +337,9 @@ func searchLegacyPhonebookByCompany(ctx context.Context, database *sql.DB, query
 		"SELECT company FROM cti_phonebook WHERE", visibleCTIWhere, "AND type != 'speeddial' AND", ctiVisibilityWhere, "AND (", ctiSearchClause, ")",
 		"UNION",
 		"SELECT company FROM", centralizedPhonebookTable, "WHERE type != 'nethcti' AND", visibleCentralizedWhere, "AND", centralizedVisibilityWhere, "AND (", centralizedSearchClause, ")",
-		") phonebook_union ORDER BY company ASC",
+		") phonebook_union " + withLegacyPhraseRank("ORDER BY company ASC", rankOrder),
 	}, " ")
+	companyQueryArgs = append(companyQueryArgs, rankArgs...)
 	if query.ApplyPagination {
 		companiesQuery += " LIMIT ? OFFSET ?"
 		companyQueryArgs = append(companyQueryArgs, query.Limit, query.Offset)
@@ -622,16 +626,19 @@ func legacySearchTokens(rawTerm string) []string {
 	return tokens
 }
 
-func legacySearchFields(view string) ([]string, []string) {
-	var base []string
+func legacySearchBaseFields(view string) []string {
 	switch strings.ToLower(strings.TrimSpace(view)) {
 	case "person":
-		base = []string{"name", "firstname", "lastname"}
+		return []string{"name", "firstname", "lastname"}
 	case "company":
-		base = []string{"company"}
+		return []string{"company"}
 	default:
-		base = []string{"name", "company", "firstname", "lastname"}
+		return []string{"name", "company", "firstname", "lastname"}
 	}
+}
+
+func legacySearchFields(view string) ([]string, []string) {
+	base := legacySearchBaseFields(view)
 
 	ctiFields := append(append([]string{}, base...),
 		"workphone", "workphone2", "homephone", "cellphone", "cellphone2", "otherphone", "extension", "notes")
@@ -651,6 +658,24 @@ func legacySearchTokenClause(fields []string, token string) (string, []any) {
 	}
 
 	return "(" + strings.Join(predicates, " OR ") + ")", args
+}
+
+func legacyPhraseRankOrder(view, rawTerm string) (string, []any) {
+	words := strings.Fields(rawTerm)
+	if len(words) < 2 {
+		return "", nil
+	}
+
+	clause, args := legacySearchTokenClause(legacySearchBaseFields(view), strings.Join(words, " "))
+	return "CASE WHEN " + clause + " THEN 0 ELSE 1 END ASC", args
+}
+
+func withLegacyPhraseRank(orderBy, rank string) string {
+	if rank == "" {
+		return orderBy
+	}
+
+	return "ORDER BY " + rank + ", " + strings.TrimPrefix(orderBy, "ORDER BY ")
 }
 
 func buildLegacySearchClauses(view, rawTerm string) ([]any, []any, string, string) {
