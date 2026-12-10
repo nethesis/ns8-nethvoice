@@ -302,6 +302,7 @@ RUN groupadd -g 991 -r asterisk && \
 		libsodium-dev \
 		logrotate \
 		mpg123 \
+		mariadb-client \
 		mycli \
 		patch \
 		python3-pip \
