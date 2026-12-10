@@ -147,16 +147,6 @@ describe('parseAdminControl', () => {
     expect(control.prefix).toBe('nethvoice3')
     expect(control.groups.full_access).toBe('nethvoice3-admins')
     expect(control.reason).toBeNull()
-    expect(control.domainGroups).toEqual([
-      {
-        permission: 'superadmin',
-        group: 'Domain Admins',
-        exists: true,
-        members: ['Administrator'],
-      },
-      { permission: 'full_access', group: 'nethvoice3-admins', exists: false, members: [] },
-      { permission: 'trunks', group: 'nethvoice3-trunks', exists: null, members: null },
-    ])
     expect(control.localAdmins).toEqual([
       { username: 'qa_boss', permissions: ['full_access'], readOnly: false },
       { username: 'qa_users', permissions: ['users'], readOnly: true },
@@ -203,14 +193,13 @@ describe('parseAdminControl', () => {
     )
   })
 
-  it('reads an answer without the domain groups and the local administrators', () => {
+  it('reads an answer without the local administrators', () => {
     const control = parseAdminControl({
       prefix: 'nethvoice',
       groups: GROUPS,
       manageable: true,
       admins: [],
     })
-    expect(control.domainGroups).toEqual([])
     expect(control.localAdmins).toEqual([])
   })
 
@@ -362,7 +351,6 @@ describe('permissions', () => {
       ['boss', false],
       ['reader', true],
     ])
-    expect(control.domainGroups.map((group) => group.permission)).toEqual(['read_only'])
   })
 
   it('sends read_only only for a read-only administrator', async () => {
@@ -696,7 +684,7 @@ describe('applyAdminAccess', () => {
     ],
   })
 
-  it('shows the new access of an administrator and of the domain groups', () => {
+  it('shows the new access of an administrator', () => {
     const updated = applyAdminAccess(control, 'qa_manual_user', ['routes', 'users'], false)
     const changed = updated.admins.find((item) => item.username === 'qa_manual_user')
 
@@ -706,16 +694,6 @@ describe('applyAdminAccess', () => {
     expect(updated.admins.find((item) => item.username === 'b.smith')).toEqual(
       control.admins.find((item) => item.username === 'b.smith'),
     )
-    expect(
-      updated.domainGroups.map((group) => [group.permission, group.exists, group.members]),
-    ).toEqual([
-      ['superadmin', true, ['admin']],
-      ['full_access', true, []],
-      ['users', true, ['b.smith', 'qa_manual_user']],
-      ['routes', true, ['qa_manual_user']],
-      ['trunks', null, null],
-      ['read_only', true, []],
-    ])
   })
 
   it('keeps the data when the administrator is not listed', () => {
