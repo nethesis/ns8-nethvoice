@@ -242,3 +242,85 @@ test('other sorts, unpaginated and call page requests keep their path', async ()
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(db.sql.length === 0 || !/^SET STATEMENT/.test(db.sql[0]));
 });
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+// Tracks a request without awaiting it: state is "pending" until it is answered.
+function track(promise) {
+  const out = { state: 'pending', reason: null };
+  promise.then(() => { out.state = 'fulfilled'; }, reason => { out.state = 'rejected'; out.reason = reason; });
+  return out;
+}
+
+async function drain(db) {
+  while (db.pending.length > 0) {
+    db.pending.shift().resolve();
+    await tick();
+  }
+}
+
+// Old legs that pass the conditions on the other legs, then many recent ones
+// that do not: the page needs several wider windows to fill.
+function sparseLegs() {
+  const legs = [];
+  for (let i = 0; i < 2000; i++) {
+    legs.push({ linkedid: 'L' + i, uniqueid: 'L' + i, time: 1000 + i, kept: i < 20, cnum: '0612345678', dst: '207' });
+  }
+  return legs;
+}
+
+test('a failed count stops the page read and keeps the search registered until it settles', async () => {
+  const error = new Error('Query execution was interrupted (max_statement_time exceeded)');
+  const { api, db } = load(sparseLegs(), { manual: true });
+  const first = track(search(api, request()));
+  await tick();
+  assert.equal(db.pending.length, 2, 'the first window and the count');
+  const count = db.pending.findIndex(p => /COUNT\(\*\)/.test(p.sql));
+  db.pending.splice(count, 1)[0].reject(error);
+  await tick();
+  assert.equal(first.state, 'rejected', 'the caller is answered as soon as the count fails');
+  assert.match(String(first.reason), /max_statement_time/);
+  const started = db.sql.length;
+
+  // the same search while the window read is still in flight: it gets the same error
+  const joined = track(search(api, request()));
+  await tick();
+  assert.equal(db.sql.length, started, 'no copy of the search starts');
+  assert.equal(joined.state, 'rejected');
+  assert.match(String(joined.reason), /max_statement_time/);
+
+  await drain(db);
+  assert.equal(db.sql.length, started, 'no further statement after the failure');
+
+  // once the statements in flight have settled, the search runs again
+  const again = track(search(api, request()));
+  await tick();
+  assert.ok(db.sql.length > started);
+  await drain(db);
+  assert.equal(again.state, 'fulfilled');
+});
+
+test('a failed page read while the count runs is handled the same way', async () => {
+  const error = new Error('Query execution was interrupted (max_statement_time exceeded)');
+  const { api, db } = load(sparseLegs(), { manual: true });
+  const first = track(search(api, request()));
+  await tick();
+  const window = db.pending.findIndex(p => /UNIX_TIMESTAMP/.test(p.sql));
+  db.pending.splice(window, 1)[0].reject(error);
+  await tick();
+  assert.equal(first.state, 'rejected', 'answered without waiting for the count');
+  const started = db.sql.length;
+
+  const joined = track(search(api, request()));
+  await tick();
+  assert.equal(db.sql.length, started, 'no copy of the search while the count runs');
+  assert.equal(joined.state, 'rejected');
+
+  await drain(db);
+  assert.equal(db.sql.length, started);
+  const again = track(search(api, request()));
+  await tick();
+  assert.ok(db.sql.length > started, 'the search runs again once the count has settled');
+  await drain(db);
+  assert.equal(again.state, 'fulfilled');
+});

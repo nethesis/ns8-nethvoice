@@ -1088,8 +1088,10 @@ function countHistoryLegs(data, whereClause) {
 var LAST_LEGS_PER_ROW = 4;
 
 /**
- * Last legs requests still running, by search. Each entry is the list of
- * callbacks waiting for that search, kept until it ends.
+ * Last legs requests still running, by search. Each entry holds the callbacks
+ * waiting for that search and, once it has failed, the error. An entry is kept
+ * until its statements have settled, also after a failure, so that the same
+ * search does not run a second copy beside the statements still in flight.
  *
  * @property pendingLastLegs
  * @type object
@@ -1122,6 +1124,11 @@ function copyHistoryResult(res) {
  * requests that arrive while one is running wait for it instead of running the
  * same statements again.
  *
+ * When a statement fails (the page read or the count), the callers are answered
+ * at once and no further window is read, but the search stays registered until
+ * the statement still in flight settles: an identical request that comes in
+ * meanwhile gets the same error instead of running the statements once more.
+ *
  * @param {object} data The query parameters, as received by the caller.
  * @param {array} whereClause The where clause of the history query.
  * @param {array} windowClause The conditions on the leg itself, a superset of whereClause.
@@ -1139,19 +1146,40 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
   var key = JSON.stringify([whereClause, windowClause, attributes, historyGroupBy(data), data.sort,
     offset, limit, skipCount, voicemailOptions]);
 
-  if (pendingLastLegs[key]) {
-    pendingLastLegs[key].push(cb);
-    logger.log.info(IDLOG, 'same last legs search already running: waiting for it');
+  var running = pendingLastLegs[key];
+  if (running) {
+    if (running.error !== null) {
+      // The search has already failed and its last statement is still running:
+      // the same error, without starting a copy of the search.
+      logger.log.info(IDLOG, 'same last legs search failed and still settling: same error');
+      Promise.resolve().then(function() {
+        cb(running.error);
+      });
+    } else {
+      running.callbacks.push(cb);
+      logger.log.info(IDLOG, 'same last legs search already running: waiting for it');
+    }
     return;
   }
-  pendingLastLegs[key] = [cb];
+  var entry = { callbacks: [cb], error: null };
+  pendingLastLegs[key] = entry;
 
-  var finish = function(err, res) {
-    var waiting = pendingLastLegs[key];
-    if (!waiting) {
-      return;
+  var release = function() {
+    if (pendingLastLegs[key] === entry) {
+      delete pendingLastLegs[key];
     }
-    delete pendingLastLegs[key];
+  };
+
+  // Answers the callers waiting so far. After a success every statement has
+  // ended and the entry goes; after a failure it stays with the error.
+  var answer = function(err, res) {
+    var waiting = entry.callbacks;
+    entry.callbacks = [];
+    if (err) {
+      entry.error = err;
+    } else {
+      release();
+    }
     waiting.forEach(function(fn) {
       if (err) {
         fn(err);
@@ -1161,10 +1189,15 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
     });
   };
 
+  // Each step checks that the search has not failed (the count, most likely)
+  // before it starts the next statement.
   var readPage = function(batch) {
+    if (entry.error !== null) {
+      return Promise.resolve([]);
+    }
     var conn = compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL];
     return readLegWindow(conn, windowClause, data.endpoints, order, batch).then(function(win) {
-      if (win.linkedids.length === 0) {
+      if (win.linkedids.length === 0 || entry.error !== null) {
         return [];
       }
       return readLegGroups(data, whereClause, attributes, win.linkedids).then(function(rows) {
@@ -1180,22 +1213,33 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
     });
   };
 
+  var settled = function(promise) {
+    return promise.then(function() {}, function() {});
+  };
+
   try {
     var countQuery = skipCount ? Promise.resolve(null) : countHistoryLegs(data, whereClause);
-    Promise.all([readPage(Math.max(wanted * LAST_LEGS_PER_ROW, 100)), countQuery]).then(function(results) {
+    var pageQuery = readPage(Math.max(wanted * LAST_LEGS_PER_ROW, 100));
+    // Promise.all rejects as soon as one of the two fails: the callers get the
+    // error then, while the other statement may still be running.
+    Promise.all([pageQuery, countQuery]).then(function(results) {
       return enrichHistoryResultsWithVoicemail(results[0], voicemailOptions).then(function(rows) {
         logger.log.info(IDLOG, rows.length + ' last legs' + (skipCount ? '' : ' of ' + results[1]) +
           ' searching history call interval between ' + data.from + ' to ' + data.to + ' and filter ' + data.filter);
-        finish(null, { count: results[1], rows: rows });
+        answer(null, { count: results[1], rows: rows });
       });
     }).catch(function(err) {
       logger.log.error(IDLOG, 'searching last legs between ' + data.from + ' to ' + data.to +
         ' with filter ' + data.filter + ': ' + err.toString());
-      finish(err.toString());
-    });
+      answer(err.toString());
+    }).then(function() {
+      // both statements have settled once the page read and the count have
+      return Promise.all([settled(pageQuery), settled(countQuery)]);
+    }).then(release);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
-    finish(err.toString());
+    answer(err.toString());
+    release();
   }
 }
 
