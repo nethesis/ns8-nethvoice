@@ -1,7 +1,7 @@
 // Copyright (C) 2024 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useState, useEffect, useRef, useCallback, memo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faPhone,
@@ -16,7 +16,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { Button, Avatar, EmptyState, Dropdown, Badge } from '../../common'
 import { useSelector } from 'react-redux'
-import { RootState } from '../../../store'
+import { RootState, store } from '../../../store'
 import { useTranslation } from 'react-i18next'
 import {
   CallTypes,
@@ -30,6 +30,7 @@ import { formatDateLoc, getTimeDifference } from '../../../lib/dateTime'
 import type { SortTypes } from '../../../lib/history'
 import { UserCallStatusIcon } from '../../history/UserCallStatusIcon'
 import { getJSONItem, setJSONItem } from '../../../lib/storage'
+import { getLastCallsSort } from '../../../lib/lastCallsSort'
 import { openCreateLastCallContact, openShowContactDrawer } from '../../../lib/phonebook'
 import { getOperatorByPhoneNumber, openShowOperatorDrawer } from '../../../lib/operators'
 import { CallDetails } from '../../history/CallDetails'
@@ -338,8 +339,19 @@ export const UserLastCallsContent = () => {
   const [filteredCalls, setFilteredCalls]: any = useState<LastCallsTypes>()
   const firstLoadedRef = useRef<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(false)
-  const defaultSort: string = getJSONItem(`preferences-${username}`).lastUserCallsSort || ''
-  const [sort, setSort] = useState<SortTypes>(defaultSort || 'time_desc')
+  // One sort for both mounts of the panel: the one chosen in this session (in
+  // the lastCalls store model), otherwise the saved preference. The menu, the
+  // first load, the reloads and the sort change all read this value.
+  const sortChoice = useSelector((state: RootState) => state.lastCalls.sortChoice)
+  const sort: SortTypes = useMemo(
+    () =>
+      getLastCallsSort(
+        sortChoice,
+        username,
+        (getJSONItem(`preferences-${username}`) || {}).lastUserCallsSort,
+      ),
+    [sortChoice, username],
+  )
   const { profile } = useSelector((state: RootState) => state.user)
   const [directionFilter, setDirectionFilter] = useState<string>('all')
 
@@ -423,16 +435,21 @@ export const UserLastCallsContent = () => {
     [lastCalls, applyFilters],
   )
 
+  // The new sort goes to the store, which both mounts read, and to the saved
+  // preference; each mount then loads it (see the effect on sort below), with
+  // one request for both.
   const sortCalls = useCallback(
     (newSort: SortTypes): void => {
-      setSort(newSort)
-      const preferences = getJSONItem(`preferences-${username}`)
+      const preferences = getJSONItem(`preferences-${username}`) || {}
       preferences['lastUserCallsSort'] = newSort
       setJSONItem(`preferences-${username}`, preferences)
-      getLastCallsList(newSort, reloadSeq)
+      store.dispatch.lastCalls.setSortChoice({ username, sort: newSort })
     },
-    [getLastCallsList, username, reloadSeq],
+    [username],
   )
+
+  // the sort of the rows on screen
+  const loadedSortRef = useRef<SortTypes | null>(null)
 
   const [firstRender, setFirstRender] = useState(true)
 
@@ -443,6 +460,7 @@ export const UserLastCallsContent = () => {
     }
     if (username && !firstLoadedRef.current) {
       firstLoadedRef.current = true
+      loadedSortRef.current = sort
       setIsLoading(true)
       getLastCallsList(sort, reloadSeq)
     }
@@ -453,6 +471,16 @@ export const UserLastCallsContent = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username, firstRender, getLastCallsList, sort])
 
+  // The sort has changed, in this mount or in the other one.
+  useEffect(() => {
+    if (!firstLoadedRef.current || loadedSortRef.current === sort) {
+      return
+    }
+    loadedSortRef.current = sort
+    getLastCallsList(sort, reloadSeq)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sort])
+
   // A call or a ring has ended (see Layout): the history has a new leg, also when
   // the call was not answered (a missed call is listed too).
   const shownReloadSeqRef = useRef(reloadSeq)
@@ -461,10 +489,9 @@ export const UserLastCallsContent = () => {
       return
     }
     shownReloadSeqRef.current = reloadSeq
-    // the sort saved by the last panel where it was changed, the same for both mounts
-    const savedSort: SortTypes = getJSONItem(`preferences-${username}`).lastUserCallsSort || sort
+    loadedSortRef.current = sort
     setIsLoading(true)
-    getLastCallsList(savedSort, reloadSeq)
+    getLastCallsList(sort, reloadSeq)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadSeq])
 
