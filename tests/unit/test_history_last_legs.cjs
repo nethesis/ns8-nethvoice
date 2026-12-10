@@ -34,10 +34,72 @@ function groupRows(legs, desc) {
   });
 }
 
+// The connection pool of a Sequelize instance (connectionManager): "size"
+// connections, the statements that find none wait in line for the next one
+// given back. take() and give() hold connections for others.
+function fakePool(size) {
+  const pool = { inUse: new Set(), waiting: [], acquired: 0, given: 0, next: 1 };
+  const hand = resolve => {
+    const connection = { id: pool.next++ };
+    pool.inUse.add(connection);
+    pool.acquired++;
+    resolve(connection);
+  };
+  pool.connectionManager = {
+    getConnection() {
+      return new Promise(resolve => (pool.inUse.size < size ? hand(resolve) : pool.waiting.push(resolve)));
+    },
+    releaseConnection(connection) {
+      assert.ok(pool.inUse.delete(connection), 'a connection of the pool given back once');
+      pool.given++;
+      if (pool.waiting.length > 0) {
+        hand(pool.waiting.shift());
+      }
+      return Promise.resolve();
+    }
+  };
+  pool.take = () => pool.connectionManager.getConnection();
+  pool.give = connection => pool.connectionManager.releaseConnection(connection);
+  // a statement runs on a connection taken from the pool for it
+  pool.check = opts => assert.ok(opts && opts.transaction && pool.inUse.has(opts.transaction.connection),
+    'the statement runs on a connection of the pool');
+  return pool;
+}
+
+// Timers that run only when the test says so (fire), at the fake time.
+function fakeTimers(now) {
+  const timers = new Map();
+  let next = 1;
+  return {
+    timers,
+    setTimeout(fn, ms) {
+      timers.set(next, { at: now() + ms, fn });
+      return next++;
+    },
+    clearTimeout(id) {
+      timers.delete(id);
+    },
+    fire() {
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now()) {
+          timers.delete(id);
+          timer.fn();
+        }
+      }
+    }
+  };
+}
+
 function load(legs, options = {}) {
   const module = { exports: {} };
-  vm.runInNewContext(source, { module, exports: module.exports, console, JSON, Promise, Object, Array, Number, Math, parseInt, Date: options.Date || Date });
-  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [], linked: [], voicemail: [] };
+  const DateClass = options.Date || Date;
+  const timers = fakeTimers(() => DateClass.now());
+  vm.runInNewContext(source, { module, exports: module.exports, console, JSON, Promise, Object, Array, Number, Math, parseInt,
+    Date: DateClass, setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout });
+  const cdrPool = fakePool(options.poolSize || 5);
+  const voicemailPool = fakePool(options.poolSize || 5);
+  const db = { sql: [], findAll: 0, pending: [], groups: [], plain: [], linked: [], voicemail: [],
+    cdrPool, voicemailPool, timers };
   // the legs that reached a mailbox, and the messages the voicemail table holds
   const voicemail = options.voicemail || { uniqueids: [], messages: [] };
   const answer = (sql, rows) => {
@@ -48,7 +110,9 @@ function load(legs, options = {}) {
     return options.fail && options.fail.test(sql) ? Promise.reject(options.error) : Promise.resolve(rows);
   };
   const conn = {
+    connectionManager: cdrPool.connectionManager,
     query(sql, opts) {
+      cdrPool.check(opts);
       const window = /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR SELECT linkedid, UNIX_TIMESTAMP\(calldate\) AS time FROM \((.*)\) AS legs ORDER BY calldate (ASC|DESC) LIMIT (\d+)$/.exec(sql);
       if (window) {
         // one ordered and limited read per extension and column, then the first legs of all of them
@@ -92,7 +156,9 @@ function load(legs, options = {}) {
   };
   // the voicemail table, on its own connection
   const voicemailConn = {
-    query(sql) {
+    connectionManager: voicemailPool.connectionManager,
+    query(sql, opts) {
+      voicemailPool.check(opts);
       assert.match(sql, /^SET STATEMENT max_statement_time=\d+\.\d{3} FOR MESSAGES /);
       db.voicemail.push(sql);
       return answer(sql, voicemail.messages);
@@ -300,6 +366,8 @@ function track(promise) {
 }
 
 async function drain(db) {
+  // a statement is sent once it has its connection
+  await tick();
   while (db.pending.length > 0) {
     db.pending.shift().resolve();
     await tick();
@@ -480,6 +548,7 @@ test('the statements of a request share one deadline', async () => {
   }
   const { api, db } = load(sparseLegs(), { manual: true, Date: FakeDate });
   const page = track(search(api, request({ skipCount: 'true' })));
+  await tick();
   const limits = [];
   for (let step = 0; step < 20 && db.pending.length > 0; step++) {
     // each statement takes 4.5 seconds
@@ -659,4 +728,128 @@ test('the other callers of the voicemail enrichment keep their lookups', async (
   await search(api, request({ sort: 'duration desc' }));
   assert.equal(db.linked.length, 0);
   assert.ok(db.voicemail.every(sql => /^findAll /.test(sql)));
+});
+
+// A fake clock for the tests on the pool: Date.now() and the timers of the module.
+function fakeClock() {
+  const clock = { now: 1000000 };
+  clock.Date = class extends Date {
+    static now() { return clock.now; }
+  };
+  return clock;
+}
+
+test('a statement still waiting for a connection at the deadline is never sent', async () => {
+  const clock = fakeClock();
+  const { api, db } = load(sparseLegs(), { manual: true, Date: clock.Date, poolSize: 1 });
+  // another request holds the only connection of the pool
+  const held = await db.cdrPool.take();
+  const start = clock.now;
+  const page = track(search(api, request({ skipCount: 'true' })));
+  await tick();
+  assert.equal(db.sql.length, 0, 'the window waits for a connection');
+  assert.equal(db.cdrPool.waiting.length, 1);
+  clock.now = start + 24999;
+  db.timers.fire();
+  await tick();
+  assert.equal(page.state, 'pending');
+  // the deadline: the caller gets the error of a statement stopped by the limit
+  clock.now = start + 25000;
+  db.timers.fire();
+  await tick();
+  assert.equal(page.state, 'rejected');
+  assert.match(String(page.reason), /max_statement_time exceeded/);
+  // the window still waits: an identical request gets the same error, no copy
+  const same = track(search(api, request({ skipCount: 'true' })));
+  await tick();
+  assert.equal(same.state, 'rejected');
+  assert.equal(db.cdrPool.waiting.length, 1);
+  // its connection comes at 32 seconds and goes back without the statement
+  clock.now = start + 32000;
+  await db.cdrPool.give(held);
+  await tick();
+  assert.equal(db.sql.length, 0, 'nothing sent after the deadline');
+  assert.equal(db.cdrPool.inUse.size, 0, 'the connection is back in the pool');
+  assert.equal(db.cdrPool.waiting.length, 0);
+  assert.equal(db.timers.timers.size, 0, 'no timer left');
+  // the search has settled: the same request runs again
+  const again = search(api, request({ skipCount: 'true' }));
+  await drain(db);
+  assert.equal(plain(await again).rows.length, 15);
+  assert.equal(db.cdrPool.inUse.size, 0);
+  assert.equal(db.timers.timers.size, 0);
+});
+
+test('a statement that gets its connection in time has the time left then', async () => {
+  const clock = fakeClock();
+  const { api, db } = load(sparseLegs(), { manual: true, Date: clock.Date, poolSize: 1 });
+  const held = await db.cdrPool.take();
+  const start = clock.now;
+  const page = search(api, request({ skipCount: 'true' }));
+  await tick();
+  clock.now = start + 10000;
+  db.timers.fire();
+  await db.cdrPool.give(held);
+  await tick();
+  assert.equal(db.pending.length, 1);
+  assert.match(db.pending[0].sql, /^SET STATEMENT max_statement_time=15\.000 FOR SELECT linkedid/);
+  await drain(db);
+  assert.equal(plain(await page).rows.length, 15);
+  assert.equal(db.cdrPool.inUse.size, 0);
+  assert.equal(db.cdrPool.given, db.cdrPool.acquired);
+  assert.equal(db.timers.timers.size, 0);
+});
+
+test('a failed statement gives its connection back', async () => {
+  const error = new Error('Lost connection to server during query');
+  const { api, db } = load(randomLegs(5, 300), { fail: /COUNT/, error });
+  await assert.rejects(search(api, request()), /Lost connection/);
+  await tick();
+  assert.equal(db.cdrPool.inUse.size, 0);
+  assert.equal(db.cdrPool.given, db.cdrPool.acquired);
+  assert.equal(db.timers.timers.size, 0);
+});
+
+test('a voicemail lookup waiting for a connection does not hold the page', async () => {
+  const clock = fakeClock();
+  const reached = voicemailLegs()[18].uniqueid;
+  const voicemail = {
+    uniqueids: [reached],
+    messages: [{ id: 7, callerid: '0612345678', origtime: String(Number(reached.split('.')[0]) + 20), mailboxuser: '207' }]
+  };
+  const { api, db } = load(voicemailLegs(), { manual: true, Date: clock.Date, voicemail, poolSize: 1 });
+  // the voicemail table is busy
+  const held = await db.voicemailPool.take();
+  const start = clock.now;
+  const promise = search(api, request({ skipCount: 'true' }));
+  const page = track(promise);
+  await tick();
+  clock.now = start + 12000;
+  db.pending.shift().resolve();
+  await tick();
+  clock.now = start + 24900;
+  db.pending.shift().resolve();
+  await tick();
+  // the VoiceMail legs of the page
+  assert.equal(db.linked.length, 1);
+  db.pending.shift().resolve();
+  await tick();
+  assert.equal(db.voicemailPool.waiting.length, 1, 'the lookup of the message waits for a connection');
+  assert.equal(page.state, 'pending');
+  clock.now = start + 25000;
+  db.timers.fire();
+  await tick();
+  await tick();
+  assert.equal(page.state, 'fulfilled', 'answered at the deadline');
+  const row = plain(await promise).rows.find(r => r.uniqueid === reached);
+  assert.equal(row.reached_voicemail, true);
+  assert.equal(row.has_voicemail_message, false);
+  // the connection comes later and goes back without the lookup
+  clock.now = start + 32000;
+  await db.voicemailPool.give(held);
+  await tick();
+  assert.equal(db.voicemail.length, 0, 'no lookup sent after the deadline');
+  assert.equal(db.voicemailPool.inUse.size, 0);
+  assert.equal(db.cdrPool.inUse.size, 0);
+  assert.equal(db.timers.timers.size, 0);
 });

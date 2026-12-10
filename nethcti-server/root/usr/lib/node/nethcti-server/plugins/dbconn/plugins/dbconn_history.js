@@ -313,12 +313,12 @@ function findClosestVoicemailMatch(rowValues, matches, thresholdSeconds) {
  * @param {object} model The model of the table.
  * @param {string} connKey The key of the connection of the table.
  * @param {object} options The options of findAll.
- * @param {number} [deadline] The time (Date.now()) by which the request ends.
+ * @param {object} [budget] The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with the rows.
  * @private
  */
-function findAllBeforeDeadline(model, connKey, options, deadline) {
-  if (deadline === undefined) {
+function findAllBeforeDeadline(model, connKey, options, budget) {
+  if (budget === undefined) {
     compDbconnMain.incNumExecQueries();
     return model.findAll(options);
   }
@@ -327,17 +327,17 @@ function findAllBeforeDeadline(model, connKey, options, deadline) {
     Object.assign({ attributes: Object.keys(model.tableAttributes) }, options), model);
   return queryBeforeDeadline(compDbconnMain.dbConn[connKey], sql, {
     type: compDbconnMain.Sequelize.QueryTypes.SELECT
-  }, deadline);
+  }, budget);
 }
 
-function hasVoicemailMessage(rowValues, deadline) {
+function hasVoicemailMessage(rowValues, budget) {
   var voicemailModel = compDbconnMain.models[compDbconnMain.JSON_KEYS.VOICEMAIL];
   var mailbox = extractVoicemailMailbox(rowValues.lastdata, rowValues.dst);
   var timeBounds = getVoicemailTimeBounds(rowValues);
   var callerCandidates = buildCallerCandidates(rowValues);
 
   if (!voicemailModel || mailbox === '' || timeBounds === null) {
-    return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, deadline);
+    return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, budget);
   }
 
   return findAllBeforeDeadline(voicemailModel, compDbconnMain.JSON_KEYS.VOICEMAIL, {
@@ -347,9 +347,9 @@ function hasVoicemailMessage(rowValues, deadline) {
     ],
     attributes: ['callerid', 'origtime', 'id'],
     limit: 25
-  }, deadline).then(function(matches) {
+  }, budget).then(function(matches) {
     if (!matches || matches.length === 0) {
-      return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, deadline);
+      return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, budget);
     }
 
     var callerMatchedMatches = matches.filter(function(match) {
@@ -375,7 +375,7 @@ function hasVoicemailMessage(rowValues, deadline) {
   });
 }
 
-function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, deadline) {
+function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, budget) {
   if (!voicemailModel || timeBounds === null || callerCandidates.length === 0) {
     return Promise.resolve(buildVoicemailMatchResult(false, ''));
   }
@@ -387,7 +387,7 @@ function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCa
     ],
     attributes: ['callerid', 'origtime', 'id', 'mailboxuser'],
     limit: 50
-  }, deadline).then(function(matches) {
+  }, budget).then(function(matches) {
     if (!matches || matches.length === 0) {
       return buildVoicemailMatchResult(false, '');
     }
@@ -422,11 +422,11 @@ function getLinkedVoicemailKey(linkedid, uniqueid) {
  *
  * @method findLinkedVoicemailRows
  * @param {array} rowsValues The plain history rows
- * @param {number} [deadline] The time (Date.now()) by which the request ends.
+ * @param {object} [budget] The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with the VoiceMail legs keyed by linkedid and uniqueid
  * @private
  */
-function findLinkedVoicemailRows(rowsValues, deadline) {
+function findLinkedVoicemailRows(rowsValues, budget) {
   var historyModel = compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL];
   var linkedids = {};
 
@@ -450,7 +450,7 @@ function findLinkedVoicemailRows(rowsValues, deadline) {
     return findAllBeforeDeadline(historyModel, compDbconnMain.JSON_KEYS.HISTORY_CALL, {
       where: ['linkedid IN (?) AND lastapp = "VoiceMail"', chunk],
       order: 'calldate DESC'
-    }, deadline);
+    }, budget);
   })).then(function(chunkResults) {
     var voicemailRows = {};
     chunkResults.forEach(function(results) {
@@ -467,7 +467,7 @@ function findLinkedVoicemailRows(rowsValues, deadline) {
   });
 }
 
-function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, deadline) {
+function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, budget) {
   var rowValues = getHistoryRowValues(row);
   var enrichOptions = options || {};
 
@@ -495,7 +495,7 @@ function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, deadli
     return Promise.resolve(row);
   }
 
-  return hasVoicemailMessage(voicemailCandidate, deadline).then(function(voicemailMatch) {
+  return hasVoicemailMessage(voicemailCandidate, budget).then(function(voicemailMatch) {
     rowValues.has_voicemail_message = voicemailMatch.hasMessage === true;
     rowValues.voicemail_message_id = voicemailMatch.messageId || '';
     return row;
@@ -516,23 +516,23 @@ function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, deadli
  *
  * @param {array} results The history rows.
  * @param {object} [options] {allowedMailboxes}: the mailboxes whose messages are looked up.
- * @param {number} [deadline] The time (Date.now()) by which the request ends.
+ * @param {object} [budget] The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with the same rows, once every lookup has settled.
  * @private
  */
-function enrichHistoryResultsWithVoicemail(results, options, deadline) {
+function enrichHistoryResultsWithVoicemail(results, options, budget) {
   if (!(results instanceof Array) || results.length === 0) {
     return Promise.resolve(results);
   }
 
-  return findLinkedVoicemailRows(results.map(getHistoryRowValues), deadline).then(function(linkedVoicemailRows) {
+  return findLinkedVoicemailRows(results.map(getHistoryRowValues), budget).then(function(linkedVoicemailRows) {
     return linkedVoicemailRows;
   }, function(err) {
     logger.log.warn(IDLOG, 'searching linked voicemail CDR for history rows: ' + err.toString());
     return {};
   }).then(function(linkedVoicemailRows) {
     return Promise.all(results.map(function(row) {
-      return enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, deadline);
+      return enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, budget);
     }));
   }).then(function() {
     return results;
@@ -1082,26 +1082,110 @@ var LAST_LEGS_TIME_BUDGET = 25000;
 var STATEMENT_TIMEOUT_MESSAGE = 'Query execution was interrupted (max_statement_time exceeded)';
 
 /**
- * Runs a statement of a last legs request with the time left before the
- * deadline of the request as max_statement_time. When there is no time left it
- * fails at once, as a statement stopped by the limit would.
+ * The time budget of a last legs request: its deadline, and the work of its
+ * statements (see queryBeforeDeadline), which settles once each statement has
+ * given its connection back to the pool.
  *
- * @param {object} conn The CDR connection.
+ * @param {number} ms The time, in milliseconds, the request may take.
+ * @return {object} {deadline, work}
+ * @private
+ */
+function newTimeBudget(ms) {
+  return { deadline: Date.now() + ms, work: [] };
+}
+
+/**
+ * Resolves once the work of every statement of the budget has settled, also
+ * the work of the statements started meanwhile.
+ *
+ * @param {object} budget The time budget of the request (see newTimeBudget).
+ * @return {Promise}
+ * @private
+ */
+function settleTimeBudget(budget) {
+  var count = budget.work.length;
+  return Promise.all(budget.work).then(function() {
+    return budget.work.length > count ? settleTimeBudget(budget) : undefined;
+  });
+}
+
+function statementTimeout(reason) {
+  return new Error(STATEMENT_TIMEOUT_MESSAGE + ': ' + reason);
+}
+
+/**
+ * Runs a statement of a last legs request with the time left before the
+ * deadline of the request as max_statement_time.
+ *
+ * The time a statement waits for a connection of the pool counts: the
+ * connection is taken from the pool first (connectionManager.getConnection,
+ * as a Sequelize transaction does) and the time left is computed once it is
+ * there, right before the statement is sent on it (the "transaction" option
+ * with only the connection, as Sequelize does to read the database version).
+ * When the deadline comes while the statement still waits for its connection,
+ * the caller gets the error of a statement stopped by the limit at once, and
+ * the connection, when it comes, goes back to the pool without running the
+ * statement. With no time left the statement fails at once. The connection is
+ * given back once the statement has ended, whatever its result.
+ *
+ * @param {object} conn The Sequelize instance of the database.
  * @param {string} sql The statement.
  * @param {object} options The options of the query.
- * @param {number} deadline The time (Date.now()) by which the request ends.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
  * @return {Promise} The query.
  * @private
  */
-function queryBeforeDeadline(conn, sql, options, deadline) {
-  var left = deadline - Date.now();
-  if (!(left >= 1)) {
+function queryBeforeDeadline(conn, sql, options, budget) {
+  if (!(budget.deadline - Date.now() >= 1)) {
     // max_statement_time=0 would mean no limit at all
-    return Promise.reject(new Error(STATEMENT_TIMEOUT_MESSAGE + ': the request ran out of its time'));
+    return Promise.reject(statementTimeout('the request ran out of its time'));
   }
-  compDbconnMain.incNumExecQueries();
-  return conn.query('SET STATEMENT max_statement_time=' + (Math.floor(left) / 1000).toFixed(3) + ' FOR ' +
-    sql.replace(/;\s*$/, ''), options);
+  var answered = false;
+  var timer = null;
+  return new Promise(function(resolve, reject) {
+    var finish = function(fn, value) {
+      if (!answered) {
+        answered = true;
+        clearTimeout(timer);
+        fn(value);
+      }
+    };
+    timer = setTimeout(function() {
+      finish(reject, statementTimeout('the request ran out of its time waiting for a database connection'));
+    }, budget.deadline - Date.now());
+
+    var manager = conn.connectionManager;
+    var work = Promise.resolve().then(function() {
+      return manager.getConnection(options);
+    }).then(function(connection) {
+      var left = budget.deadline - Date.now();
+      if (answered || !(left >= 1)) {
+        finish(reject, statementTimeout('the request ran out of its time waiting for a database connection'));
+        return manager.releaseConnection(connection);
+      }
+      clearTimeout(timer);
+      compDbconnMain.incNumExecQueries();
+      var query;
+      try {
+        query = conn.query('SET STATEMENT max_statement_time=' + (Math.floor(left) / 1000).toFixed(3) + ' FOR ' +
+          sql.replace(/;\s*$/, ''), Object.assign({}, options, { transaction: { connection: connection } }));
+      } catch (err) {
+        query = Promise.reject(err);
+      }
+      return Promise.resolve(query).then(function(rows) {
+        finish(resolve, rows);
+      }, function(err) {
+        finish(reject, err);
+      }).then(function() {
+        return manager.releaseConnection(connection);
+      });
+    }, function(err) {
+      finish(reject, err);
+    });
+    budget.work.push(work.then(function() {}, function(err) {
+      logger.log.error(IDLOG, 'giving a database connection back to the pool: ' + String(err));
+    }));
+  });
 }
 
 /**
@@ -1148,11 +1232,11 @@ function isCountSkipped(data) {
  * @param {array} endpoints The extensions of the user.
  * @param {string} order "ASC" or "DESC".
  * @param {number} batch The legs to read.
- * @param {number} deadline The time (Date.now()) by which the request ends.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with {linkedids, boundary, complete}.
  * @private
  */
-function readLegWindow(conn, windowClause, endpoints, order, batch, deadline) {
+function readLegWindow(conn, windowClause, endpoints, order, batch, budget) {
   var parts = [];
   var replacements = [];
   ['cnum', 'dst'].forEach(function(column) {
@@ -1166,7 +1250,7 @@ function readLegWindow(conn, windowClause, endpoints, order, batch, deadline) {
     'SELECT linkedid, UNIX_TIMESTAMP(calldate) AS time FROM (' + parts.join(' UNION ALL ') +
       ') AS legs ORDER BY calldate ' + order + ' LIMIT ' + batch,
     { replacements: replacements, type: compDbconnMain.Sequelize.QueryTypes.SELECT },
-    deadline
+    budget
   ).then(function(legs) {
     var seen = {};
     var linkedids = [];
@@ -1193,11 +1277,11 @@ function readLegWindow(conn, windowClause, endpoints, order, batch, deadline) {
  * @param {array} whereClause The where clause of the history query.
  * @param {array} attributes The columns of a leg.
  * @param {array} linkedids The calls to read.
- * @param {number} deadline The time (Date.now()) by which the request ends.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with the rows, as plain objects.
  * @private
  */
-function readLegGroups(data, whereClause, attributes, linkedids, deadline) {
+function readLegGroups(data, whereClause, attributes, linkedids, budget) {
   var model = compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL];
   var sql = model.QueryInterface.QueryGenerator.selectQuery(model.getTableName(), {
     where: ['(' + whereClause[0] + ') AND linkedid IN (?)'].concat(whereClause.slice(1), [linkedids]),
@@ -1207,7 +1291,7 @@ function readLegGroups(data, whereClause, attributes, linkedids, deadline) {
   }, model);
   return queryBeforeDeadline(compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL], sql, {
     type: compDbconnMain.Sequelize.QueryTypes.SELECT
-  }, deadline);
+  }, budget);
 }
 
 /**
@@ -1216,16 +1300,16 @@ function readLegGroups(data, whereClause, attributes, linkedids, deadline) {
  *
  * @param {object} data The query parameters, as received by the caller.
  * @param {array} whereClause The where clause of the history query.
- * @param {number} deadline The time (Date.now()) by which the request ends.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with the number of rows.
  * @private
  */
-function countHistoryLegs(data, whereClause, deadline) {
+function countHistoryLegs(data, whereClause, budget) {
   return queryBeforeDeadline(compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL],
     'SELECT COUNT(*) AS count FROM (SELECT 1 FROM cdr WHERE ' + whereClause[0] +
       ' GROUP BY ' + historyGroupBy(data).join(', ') + ') AS history_rows',
     { replacements: whereClause.slice(1), type: compDbconnMain.Sequelize.QueryTypes.SELECT },
-    deadline
+    budget
   ).then(function(results) {
     return results && results[0] ? parseInt(results[0].count, 10) : 0;
   });
@@ -1326,10 +1410,18 @@ function copyHistoryResult(res) {
  * Widening the window is not capped otherwise, nor does it fall back to the
  * plain query: that would read the whole interval, with no limit at all.
  *
+ * The time a statement waits for a connection of the pool counts too (see
+ * queryBeforeDeadline): the callers are answered by the deadline also when the
+ * pool is busy.
+ *
  * When a statement fails (the page read or the count), the callers are answered
  * at once and no further window is read, but the search stays registered until
- * the statement still in flight settles: an identical request that comes in
+ * the statement still in flight settles, or the one still waiting for its
+ * connection gets it and gives it back: an identical request that comes in
  * meanwhile gets the same error instead of running the statements once more.
+ * After a success the search goes at once, as every page and count statement
+ * has ended: only a voicemail lookup can still wait for a connection then, and
+ * it gives it back without running.
  *
  * @param {object} data The query parameters, as received by the caller.
  * @param {array} whereClause The where clause of the history query.
@@ -1365,7 +1457,7 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
   }
   var entry = { callbacks: [cb], error: null };
   pendingLastLegs[key] = entry;
-  var deadline = Date.now() + LAST_LEGS_TIME_BUDGET;
+  var budget = newTimeBudget(LAST_LEGS_TIME_BUDGET);
 
   var release = function() {
     if (pendingLastLegs[key] === entry) {
@@ -1395,11 +1487,11 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
       return Promise.resolve([]);
     }
     var conn = compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL];
-    return readLegWindow(conn, windowClause, data.endpoints, order, batch, deadline).then(function(win) {
+    return readLegWindow(conn, windowClause, data.endpoints, order, batch, budget).then(function(win) {
       if (win.linkedids.length === 0 || entry.error !== null) {
         return [];
       }
-      return readLegGroups(data, whereClause, attributes, win.linkedids, deadline).then(function(rows) {
+      return readLegGroups(data, whereClause, attributes, win.linkedids, budget).then(function(rows) {
         var final = win.complete ? rows : rows.filter(function(row) {
           var time = Number(getHistoryRowValues(row).time);
           return order === 'DESC' ? time > win.boundary : time < win.boundary;
@@ -1417,14 +1509,14 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
   };
 
   try {
-    var countQuery = skipCount ? Promise.resolve(null) : countHistoryLegs(data, whereClause, deadline);
+    var countQuery = skipCount ? Promise.resolve(null) : countHistoryLegs(data, whereClause, budget);
     var pageQuery = readPage(Math.max(wanted * LAST_LEGS_PER_ROW, 100));
     // Promise.all rejects as soon as one of the two fails: the callers get the
     // error then, while the other statement may still be running.
     Promise.all([pageQuery, countQuery]).then(function(results) {
       // The voicemail lookups share the deadline: when it comes first, the rows
       // are answered without the voicemail flags they could not get.
-      return enrichHistoryResultsWithVoicemail(results[0], voicemailOptions, deadline).then(function(rows) {
+      return enrichHistoryResultsWithVoicemail(results[0], voicemailOptions, budget).then(function(rows) {
         logger.log.info(IDLOG, rows.length + ' last legs' + (skipCount ? '' : ' of ' + results[1]) +
           ' searching history call interval between ' + data.from + ' to ' + data.to + ' and filter ' + data.filter);
         answer(null, { count: results[1], rows: rows });
@@ -1434,8 +1526,11 @@ function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailO
         ' with filter ' + data.filter + ': ' + err.toString());
       answer(err.toString());
     }).then(function() {
-      // both statements have settled once the page read and the count have
+      // The page read and the count have settled, and every statement has
+      // given its connection back, also one that was still waiting for it.
       return Promise.all([settled(pageQuery), settled(countQuery)]);
+    }).then(function() {
+      return settleTimeBudget(budget);
     }).then(release);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
