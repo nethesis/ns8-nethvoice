@@ -146,7 +146,7 @@ OUT="/tmp/${CASE}"
 mkdir -p "${OUT}"
 
 podman exec mariadb sh -lc \
-  'mysqldump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers --events --add-drop-database --databases asterisk --skip-comments --skip-dump-date' \
+  'mariadb-dump -uroot -p"$MARIADB_ROOT_PASSWORD" --single-transaction --routines --triggers --events --add-drop-database --databases asterisk --skip-comments --skip-dump-date' \
   > "${OUT}/dump.sql"
 
 podman exec freepbx tar -C /etc -czf - asterisk \
@@ -378,7 +378,7 @@ Fixture cases live under `local_testing/fixtures/<case>/` by default.
 
 Each case contains:
 
-- `dump.sql`: a `mysqldump` export of the `asterisk` database
+- `dump.sql`: a `mariadb-dump` export of the `asterisk` database
 - `etc-asterisk.tar.gz`: a tarball of the generated `/etc/asterisk` tree, excluding the volatile `backup/` subdirectory
 
 `dump.sql` can be either a plain dump of the `asterisk` schema or a full
