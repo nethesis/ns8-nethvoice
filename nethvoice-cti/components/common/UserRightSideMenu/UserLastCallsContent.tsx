@@ -21,8 +21,9 @@ import { useTranslation } from 'react-i18next'
 import {
   CallTypes,
   collapseCallsByLinkedid,
-  getLastCalls,
+  getLastCallsKey,
   getEffectiveCnam,
+  lastCallsLoader,
 } from '../../../lib/history'
 import { getNMonthsAgoDate } from '../../../lib/utils'
 import { formatDateLoc, getTimeDifference } from '../../../lib/dateTime'
@@ -342,25 +343,44 @@ export const UserLastCallsContent = () => {
   const { profile } = useSelector((state: RootState) => state.user)
   const [directionFilter, setDirectionFilter] = useState<string>('all')
 
+  const reloadSeq = useSelector((state: RootState) => state.lastCalls.reloadSeq)
+  // the request whose answer this panel shows: a later one replaces it
+  const requestRef = useRef<{ id: number; key: string }>({ id: 0, key: '' })
+
+  // The loads go through the shared lastCallsLoader: one at a time, and one
+  // request for both mounts of the panel when they see the same reload.
   const getLastCallsList = useCallback(
-    async (newSort: SortTypes) => {
+    async (newSort: SortTypes, seq: number = 0) => {
       if (profile?.macro_permissions?.cdr?.value) {
         const dateStart = getNMonthsAgoDate(2)
         const dateEnd = getNMonthsAgoDate()
-        const dateStartString = formatDateLoc(dateStart, 'yyyyMMdd')
-        const dateEndString = formatDateLoc(dateEnd, 'yyyyMMdd')
-        const callsData = await getLastCalls(username, dateStartString, dateEndString, newSort)
-        if (callsData) {
+        const request = {
+          username,
+          dateFrom: formatDateLoc(dateStart, 'yyyyMMdd'),
+          dateTo: formatDateLoc(dateEnd, 'yyyyMMdd'),
+          sort: newSort,
+        }
+        const key = getLastCallsKey(request)
+        const id = requestRef.current.id + 1
+        requestRef.current = { id, key }
+        try {
+          const result = await lastCallsLoader.load(key, request, seq)
+          if (requestRef.current.id !== id || result.key !== key || !result.data) {
+            return
+          }
           // Legs are kept as they come; applyFilters collapses them once the
           // direction filter has run (see there).
-          setLastCalls(callsData.rows)
-          applyFilters(callsData.rows as any, directionFilter)
-          setIsLoading(false)
+          setLastCalls(result.data.rows)
+        } catch (error) {
+          // the error has been handled by getLastCalls
+        } finally {
+          if (requestRef.current.id === id) {
+            setIsLoading(false)
+          }
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [username, profile?.macro_permissions?.cdr?.value, directionFilter],
+    [username, profile?.macro_permissions?.cdr?.value],
   )
 
   const applyFilters = useCallback(
@@ -405,13 +425,13 @@ export const UserLastCallsContent = () => {
 
   const sortCalls = useCallback(
     (newSort: SortTypes): void => {
-      getLastCallsList(newSort)
       setSort(newSort)
       const preferences = getJSONItem(`preferences-${username}`)
       preferences['lastUserCallsSort'] = newSort
       setJSONItem(`preferences-${username}`, preferences)
+      getLastCallsList(newSort, reloadSeq)
     },
-    [getLastCallsList, username],
+    [getLastCallsList, username, reloadSeq],
   )
 
   const [firstRender, setFirstRender] = useState(true)
@@ -424,22 +444,29 @@ export const UserLastCallsContent = () => {
     if (username && !firstLoadedRef.current) {
       firstLoadedRef.current = true
       setIsLoading(true)
-      getLastCallsList(sort)
+      getLastCallsList(sort, reloadSeq)
     }
 
     return () => {
       /* cleanup */
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username, firstRender, getLastCallsList, sort])
 
-  const lastCallsUpdate = useSelector((state: RootState) => state.lastCalls)
-
+  // A call or a ring has ended (see Layout): the history has a new leg, also when
+  // the call was not answered (a missed call is listed too).
+  const shownReloadSeqRef = useRef(reloadSeq)
   useEffect(() => {
-    if (lastCallsUpdate.isReload) {
-      setIsLoading(true)
-      getLastCallsList(sort)
+    if (reloadSeq === shownReloadSeqRef.current) {
+      return
     }
-  }, [lastCallsUpdate.isReload, getLastCallsList, sort])
+    shownReloadSeqRef.current = reloadSeq
+    // the sort saved by the last panel where it was changed, the same for both mounts
+    const savedSort: SortTypes = getJSONItem(`preferences-${username}`).lastUserCallsSort || sort
+    setIsLoading(true)
+    getLastCallsList(savedSort, reloadSeq)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadSeq])
 
   const openLastCardUserDrawer = useCallback((userInformation: any) => {
     // a colleague opens its operator drawer, like its name does
