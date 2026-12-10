@@ -64,6 +64,34 @@ test.describe('login', () => {
     expect(mockApi.callsTo('POST', SIGN_IN_PATH)).toHaveLength(0)
   })
 
+  test('keeps the dark password field when the browser fills it in', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await openLogin(page)
+    const password = page.locator('input[type=password]')
+    const colors = () =>
+      password.evaluate((element) => {
+        const computed = getComputedStyle(element)
+        return {
+          background: computed.backgroundColor,
+          text: computed.getPropertyValue('-webkit-text-fill-color'),
+        }
+      })
+    const before = await colors()
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
+    const { root } = await cdp.send('DOM.getDocument')
+    const { nodeId } = await cdp.send('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: 'input[type=password]',
+    })
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['autofill'] })
+
+    const filled = await colors()
+    expect(filled.background).not.toBe('rgb(232, 240, 254)')
+    expect(filled.text).toBe(before.text)
+  })
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`shows the focus ring on the password toggle and the help link (${colorScheme})`, async ({
       page,
