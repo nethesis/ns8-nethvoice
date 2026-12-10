@@ -8,28 +8,12 @@
 import json
 import sys
 import os
-import requests
 
 import agent
+import rebranding
 
-# get system id
 rdb = agent.redis_connect(privileged=False)
-subscription = rdb.hgetall('cluster/subscription')
-
-# set rebranding as inactive
-rebranding_active = False
-
-# check if system has a key
-if 'system_id' in subscription:
-    key = subscription['system_id']
-
-    # call rebranding api
-    url = f'https://my.nethesis.it/api/systems/rebranding/{key}'
-    data = requests.get(url).json()
-
-    # check if rebrand is active
-    if 'brand' in data:
-        rebranding_active = True
+rebranding_active = rebranding.is_active(rdb.hgetall('cluster/subscription'))
 
 # compose config to return
 config = {
@@ -54,6 +38,7 @@ config = {
     'rebranding_reports_login_background_url': os.getenv('REPORTS_UI_LOGIN_BACKGROUND_URL', ''),
     'rebranding_nethlink_company_name': os.getenv('NETHCTI_UI_COMPANY_NAME', os.getenv('NETHCTI_COMPANY_NAME', 'Nethesis')),
     'rebranding_nethlink_company_url': os.getenv('NETHCTI_UI_COMPANY_URL', os.getenv('NETHCTI_COMPANY_URL', 'https://www.nethesis.it/')),
+    'rebranding_mobile_app': os.getenv('NETHCTI_UI_MOBILE_APP_REBRANDING', 'false') == 'true',
 }
 
 json.dump(config, fp=sys.stdout)

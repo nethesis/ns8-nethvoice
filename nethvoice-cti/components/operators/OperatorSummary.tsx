@@ -28,7 +28,7 @@ import { t } from 'i18next'
 import { isEmpty } from 'lodash'
 import { IconProp } from '@fortawesome/fontawesome-svg-core'
 import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
-import { openChatWith, useChatAllowed } from '../chat'
+import { openChatWith, useCanChatWith } from '../chat'
 import { closeSideDrawer } from '../../lib/utils'
 
 export interface OperatorSummaryProps extends ComponentPropsWithRef<'div'> {
@@ -45,7 +45,7 @@ export const OperatorSummary = forwardRef<HTMLButtonElement, OperatorSummaryProp
     const operatorsStore = useSelector((state: RootState) => state.operators)
     const currentOperatorInformations = operatorsStore?.operators[operator?.username]
     const authStore = useSelector((state: RootState) => state.authentication)
-    const chatAllowed = useChatAllowed()
+    const canChatWith = useCanChatWith()
     const [isFavorite, setFavorite] = useState(false)
     const operatorGroups = Array.from(
       new Set<string>(
@@ -228,7 +228,7 @@ export const OperatorSummary = forwardRef<HTMLButtonElement, OperatorSummaryProp
                 {t('OperatorDrawer.Video call')}
               </Button>
             )}
-          {chatAllowed && operator?.username && operator.username !== authStore?.username && (
+          {canChatWith(operator?.username) && operator.username !== authStore?.username && (
             <Button
               variant='ghost'
               className='h-9 text-primaryActive dark:text-primaryActiveDark'

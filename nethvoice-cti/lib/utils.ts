@@ -178,6 +178,20 @@ export function getBrandName() {
   return window.CONFIG.BRAND_NAME || ''
 }
 
+// Acrobits Cloud ID written at the end of the mobile app QR code: the
+// rebranded app (brand name in upper case) only when the administrator
+// enabled it, otherwise the NethVoice app
+export function getMobileAppId() {
+  if (typeof window === 'undefined') {
+    return 'NETHVOICE'
+  }
+  // @ts-ignore
+  const rebranded = window.CONFIG.MOBILE_APP_REBRANDING === 'true'
+  // Acrobits Cloud IDs cannot contain spaces
+  const brandName = getBrandName().replace(/\s+/g, '')
+  return rebranded && brandName ? brandName.toUpperCase() : 'NETHVOICE'
+}
+
 export function getProductName() {
   if (typeof window === 'undefined') {
     return ''

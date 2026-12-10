@@ -1,11 +1,23 @@
+ARG NODE_IMAGE=docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+
+# Build the standalone Agents UI; the final image receives compiled assets only.
+FROM ${NODE_IMAGE} AS agents-ui-builder
+WORKDIR /build/agents-ui
+COPY agents-ui/package.json agents-ui/package-lock.json ./
+RUN npm ci
+COPY agents-ui/index.html agents-ui/tsconfig.json agents-ui/vite.config.ts ./
+COPY agents-ui/src ./src
+RUN npm run build
+
+
 # Stage 1: Build Asterisk
-FROM docker.io/debian:trixie@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6 as builder
+FROM docker.io/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 as builder
 
 # Set fixed Asterisk version
-ARG ASTERISK_VERSION=22.10.1
-ARG ASTERISK_SHA256=0953564c44fa49827f3c9d70ca6e80db83828c9848440852c6be44c961855353
+ARG ASTERISK_VERSION=22.12.0
+ARG ASTERISK_SHA256=f8b2ba98aac6c4ff3376bc0a2868bea6ed577ca684efb7ec739ae6e8ce6e35e2
 ARG PJSIP_VERSION=2.17
-ARG JANSSON_VERSION=2.15.0
+ARG JANSSON_VERSION=2.15.1
 ARG LIBJWT_VERSION=1.15.3
 ARG ASTERISK_G72X_COMMIT=5106838f3aabf8fe09fa3780a8e9d3ed4c2a0063
 ARG DEBIAN_FRONTEND=noninteractive
@@ -75,6 +87,7 @@ RUN cd /usr/src/asterisk && \
 	cd asterisk-${ASTERISK_VERSION} && \
 	patch --batch --fuzz=0 -p1 < ../asterisk-22-lazymembers.patch && \
 	patch --batch --fuzz=0 -p1 < ../asterisk-22-mp3.patch && \
+	patch --batch --fuzz=0 -p1 < ../asterisk-22-ari-inhibit-state.patch && \
 	sed -i '/#include "asterisk.h"/i#define ASTMM_LIBC ASTMM_REDIRECT' addons/mp3/interface.c && \
 	cd .. && \
 	rm -f asterisk-${ASTERISK_VERSION}.tar.gz && \
@@ -188,6 +201,11 @@ RUN cd /usr/src/asterisk && \
 	cp *.so ${BUILDROOT}${LIBDIR}/asterisk/modules/ && \
 	cp codec_opus_config-en_US.xml ${BUILDROOT}${DATADIR}/asterisk/documentation/thirdparty/
 
+# /var/run is a symlink to /run in the runtime image. Asterisk stages only
+# empty runtime directories there; omit them from the root filesystem copy.
+RUN test -z "$(find ${BUILDROOT}/var/run -type f -print -quit)" && \
+    rm -rf ${BUILDROOT}/var/run
+
 # Build G.729 against the same Asterisk headers as the server. The old bundled
 # Asterisk 18 binary has an incompatible ABI and requests an executable stack.
 RUN apt-get update && apt-get install -y --no-install-recommends libbcg729-dev libtool pkg-config && \
@@ -202,7 +220,50 @@ RUN apt-get update && apt-get install -y --no-install-recommends libbcg729-dev l
 	make -j"$(nproc)" && \
 	install -D -m 0755 .libs/codec_g729.so ${BUILDROOT}${LIBDIR}/asterisk/modules/codec_g729.so
 
-FROM docker.io/library/php:8.3.36-apache-trixie@sha256:a800bbd2c0aa322702259ed475556b2cbc311076a8d3c4bba9bfe96838745472
+# Stage 2: minimal FFmpeg for the video sources check (NethServer/dev#7535):
+# ffprobe reads the codecs of a RTSP(S) device and ffmpeg grabs one JPEG
+# frame. Only the RTSP demuxer, the usual camera codecs and the JPEG encoder
+# are built (about 10 MB instead of ~470 MB for the Debian ffmpeg package);
+# the binaries link only libc and the libssl3 of the final image.
+FROM docker.io/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 as ffmpeg_builder
+ARG FFMPEG_VERSION=8.1.3
+ARG DEBIAN_FRONTEND=noninteractive
+COPY remote-artifacts.sha256 /usr/src/ffmpeg/remote-artifacts.sha256
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends \
+		build-essential \
+		ca-certificates \
+		libssl-dev \
+		nasm \
+		pkg-config \
+		wget \
+		xz-utils && \
+	cd /usr/src/ffmpeg && \
+	wget -O ffmpeg-${FFMPEG_VERSION}.tar.xz https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz && \
+	artifact_checksum=$(grep "  ffmpeg-${FFMPEG_VERSION}.tar.xz$" remote-artifacts.sha256) && \
+	printf "%s\n" "${artifact_checksum}" | sha256sum -c - && \
+	tar xJf ffmpeg-${FFMPEG_VERSION}.tar.xz && \
+	cd ffmpeg-${FFMPEG_VERSION} && \
+	./configure --prefix=/usr/local \
+		--disable-everything --disable-autodetect --disable-doc --disable-debug \
+		--disable-ffplay --enable-ffmpeg --enable-ffprobe \
+		--disable-shared --enable-static --enable-small \
+		--enable-network --enable-openssl \
+		--enable-protocol=file,pipe,tcp,udp,rtp,tls \
+		--enable-demuxer=rtsp,sdp,rtp,concat \
+		--enable-decoder=h264,hevc,mjpeg,mpeg4,pcm_mulaw,pcm_alaw,aac,opus,adpcm_g722,adpcm_g726,adpcm_g726le \
+		--enable-parser=h264,hevc,mjpeg,mpeg4video,aac,opus \
+		--enable-encoder=mjpeg \
+		--enable-muxer=image2,mjpeg \
+		--enable-filter=scale,format,null,anull,aformat,aresample \
+		--enable-swscale --enable-swresample && \
+	make -j"$(nproc)" && \
+	make install && \
+	strip /usr/local/bin/ffmpeg /usr/local/bin/ffprobe
+
+FROM ${NODE_IMAGE} AS node_runtime
+
+FROM docker.io/library/php:8.3.37-apache-trixie@sha256:28e8ffe3a7265b554113c252d42f1367edcc7f2d4d925f87c31b8529e1e58fcd
 WORKDIR /var/lib/asterisk
 ARG DEBIAN_FRONTEND=noninteractive
 RUN groupadd -g 991 -r asterisk && \
@@ -211,6 +272,7 @@ RUN groupadd -g 991 -r asterisk && \
 	apt-get -y upgrade && \
 	apt-get install -y --no-install-recommends \
         ca-certificates \
+        libatomic1 \
         libcrypt1 \
         libcurl4t64 \
         libedit2 \
@@ -241,8 +303,6 @@ RUN groupadd -g 991 -r asterisk && \
 		logrotate \
 		mpg123 \
 		mycli \
-		nodejs \
-		npm \
 		patch \
 		python3-pip \
 		python3-pycurl \
@@ -275,8 +335,14 @@ RUN groupadd -g 991 -r asterisk && \
 		locales \
 		libicu-dev
 
-# User crontabs use /usr/bin:/bin, and legacy scripts also invoke PHP directly.
-RUN ln -s /usr/local/bin/php /usr/bin/php
+# Keep npm's global prefix at /usr/local and support user crontabs and legacy scripts.
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node_runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s /usr/local/bin/node /usr/bin/node && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/bin/npx && \
+    ln -s node /usr/bin/nodejs && \
+    ln -s /usr/local/bin/php /usr/bin/php
 
 # Enable languages for FreePBX UI (all languages from the dropdown menu)
 RUN sed -i 's/^# *bg_BG.UTF-8 UTF-8/bg_BG.UTF-8 UTF-8/' /etc/locale.gen && \
@@ -305,8 +371,10 @@ RUN sed -i 's/^# *bg_BG.UTF-8 UTF-8/bg_BG.UTF-8 UTF-8/' /etc/locale.gen && \
 
 # Copy Asterisk files
 COPY --from=builder /usr/src/asterisk/build/./ /
+COPY --from=ffmpeg_builder /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/
 COPY check-asterisk-libraries.py /tmp/check-asterisk-libraries.py
 RUN ldconfig && python3 /tmp/check-asterisk-libraries.py && rm /tmp/check-asterisk-libraries.py
+RUN mkdir -p /var/run/asterisk
 COPY remote-artifacts.sha256 /tmp/remote-artifacts.sha256
 COPY fetch-remote-artifact /usr/local/bin/fetch-remote-artifact
 
@@ -451,17 +519,30 @@ RUN cd /var/www/html/freepbx/admin/modules/pm2/node && \
 	find . -type f ! -perm /111 -exec chmod 0644 {} + && \
 	rm -rf "${npm_cache}"
 
-# Apply NethVoice compatibility fixes to pinned FreePBX modules.
+# Apply NethVoice compatibility fixes to pinned FreePBX modules and PM2.
 COPY patches /tmp/nethvoice-core-patches
 RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
         patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < "$core_patch" || exit 1; \
     done && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/customcontexts < /tmp/nethvoice-core-patches/freepbx-customcontexts-cti-feature-defaults.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < /tmp/nethvoice-core-patches/freepbx-core-trunks-hook.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < /tmp/nethvoice-core-patches/freepbx-core-bindaddress.patch && \
     patch --batch --forward --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < /tmp/nethvoice-core-patches/freepbx-core-disabled-trunk-return.patch && \
+    patch --batch --forward --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < /tmp/nethvoice-core-patches/freepbx-core-callerid-language.patch && \
+    patch --batch --forward --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/core < /tmp/nethvoice-core-patches/freepbx-core-short-star-codes.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/iaxsettings < /tmp/nethvoice-core-patches/freepbx-iaxsettings-preserve.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/ivr < /tmp/nethvoice-core-patches/freepbx-ivr-blank-destination.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/queues < /tmp/nethvoice-core-patches/freepbx-queues-join-announcement.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/paging < /tmp/nethvoice-core-patches/freepbx-paging-transfers.patch && \
+    patch --batch --forward --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/pm2/node/node_modules/pm2 < /tmp/nethvoice-core-patches/freepbx-pm2-array-isarray.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/recordings < /tmp/nethvoice-core-patches/freepbx-recordings-italian-placeholders.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/userman < /tmp/nethvoice-core-patches/freepbx-userman-sync-status.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/cdr < /tmp/nethvoice-core-patches/freepbx-cdr-record-link.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/voicemail < /tmp/nethvoice-core-patches/freepbx-voicemail-primary-mailbox.patch && \
+    for framework_root in /var/www/html/freepbx /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs; do \
+        patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-saved-agent-destination.patch || exit 1; \
+        patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-agent-destination-guard.patch || exit 1; \
+    done && \
     rm -rf /tmp/nethvoice-core-patches
 
 # PHP 8.x compatibility: harden customcontexts against empty dialpattern array entries
@@ -592,8 +673,10 @@ RUN for asset in $(find /var/www/html/freepbx/admin/modules/ -type d -name asset
 	ln -s $asset /var/www/html/freepbx/admin/assets/$module; \
 done
 
-# Replace FreepBX cron implementation with noop
+# Replace FreepBX cron implementation with noop. The framework module copy
+# is replaced too, because a framework install copies it over the live one.
 COPY var/www/html/freepbx/admin/libraries/BMO/Cron.class.php /var/www/html/freepbx/admin/libraries/BMO/Cron.class.php
+COPY var/www/html/freepbx/admin/libraries/BMO/Cron.class.php /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs/admin/libraries/BMO/Cron.class.php
 
 # PHP 8.2 compatibility: suppress Cron dynamic property deprecation in both
 # the framework source tree and the final admin library copy.
@@ -634,6 +717,7 @@ RUN docker-php-source extract && \
 	docker-php-source delete
 
 # Install nethvoice-wizard-restapi and nethvoice-wizard-ui
+COPY --from=agents-ui-builder --chown=asterisk:asterisk /build/agents-ui/dist /var/www/html/freepbx/agents-ui
 COPY var/www/html/freepbx/rest /var/www/html/freepbx/rest
 COPY wizard-ui /tmp/wizard
 RUN --mount=type=cache,id=nethvoice-freepbx-composer,target=/var/cache/composer \
@@ -735,12 +819,15 @@ COPY etc/amportal.conf /etc
 COPY initdb.d/initdb.php /initdb.d/
 COPY initdb.d/migration.php /initdb.d/
 COPY initdb.d/gateway-migration.php /initdb.d/
+COPY initdb.d/streaming-migration.php /initdb.d/
 COPY etc/logrotate.d/asterisk /etc/logrotate.d/asterisk
 COPY initdb.d/update.php /initdb.d/
 COPY initdb.d/slow_database_updates.php /initdb.d/
 COPY usr/src/nethvoice/samples/* /usr/src/nethvoice/samples/
 COPY configure_users.php /
+COPY usr/local/bin/configure-agent-recipient /usr/local/bin/configure-agent-recipient
 COPY entrypoint.sh /entrypoint
+COPY usr/libexec/voice-agent-recipient.php /usr/libexec/voice-agent-recipient.php
 COPY usr/share/neth-hotel-fias /usr/share/neth-hotel-fias
 CMD ["/usr/bin/supervisord"]
 ENTRYPOINT ["/entrypoint"]

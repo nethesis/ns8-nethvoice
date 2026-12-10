@@ -19,7 +19,7 @@ import { CustomThemedTooltip } from '../common/CustomThemedTooltip'
 import { useOperatorStates } from '../../hooks/useOperatorStates'
 import { useSelector } from 'react-redux'
 import { RootState } from '../../store'
-import { openChatWith, useChatAllowed } from '../chat'
+import { openChatWith, useCanChatWith } from '../chat'
 
 interface CompactOperatorCardProps {
   operator: any
@@ -36,7 +36,7 @@ const CompactOperatorCard = ({
   actionInformation,
   index,
 }: CompactOperatorCardProps) => {
-  const chatAllowed = useChatAllowed()
+  const canChatWith = useCanChatWith()
   const liveOperatorData = useSelector(
     (state: RootState) => state.operators.operators[operator?.username] || operator,
   )
@@ -201,7 +201,7 @@ const CompactOperatorCard = ({
           )}
 
         {/* Message: hidden while the operator rings, the call is the focus */}
-        {chatAllowed && !isRinging && liveOperatorData?.username !== authUsername && (
+        {canChatWith(liveOperatorData?.username) && !isRinging && liveOperatorData?.username !== authUsername && (
           <Button
             variant='ghost'
             size='small'

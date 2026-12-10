@@ -63,12 +63,10 @@ modules_to_install=(
     nethcqr
     nethcti3
     nethdash
-    nethhotel
     outroutemsg
     paging
     parking
     pin
-    pm2
     queues
     queueexit
     queuemetrics
@@ -101,9 +99,33 @@ else
     obsolete_modules+=("nethhotel")
 fi
 
-# List installed modules ant their status
-module_status=$(mktemp)
-fwconsole ma list | grep '^| ' | grep -v '^| Module'| awk '{print $2,$6}' > "$module_status"
+# FreePBX sets its language at bootstrap, so force English for this listing only.
+list_modules() {
+    php -r '
+        require "/etc/freepbx.conf";
+        FreePBX::View()->setLanguage("en_US");
+        require "/var/lib/asterisk/bin/fwconsole";
+    ' -- ma list
+}
+# This is the first FreePBX bootstrap of the container. A deprecated setting
+# left in the database (initdb.php removes the known ones) makes FreePBX delete
+# it and die, and the next bootstrap succeeds: try twice. Without a listing,
+# install every module and remove the obsolete ones, as before.
+if ! module_list=$(list_modules) && ! module_list=$(list_modules); then
+    echo "Could not list the FreePBX modules, installing all of them" >&2
+    module_list=
+fi
+module_status=$(mktemp) || exit $?
+awk -F '|' '
+    function trim(cell) {
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", cell)
+        return cell
+    }
+    /^\|/ {
+        name = trim($2)
+        if (name ~ /^[a-z0-9_-]+$/) print name "|" trim($4)
+    }
+' <<< "$module_list" > "$module_status" || exit $?
 
 php /apply-instance-bindings.php --save-transports || exit $?
 
@@ -112,7 +134,10 @@ php /apply-instance-bindings.php --save-transports || exit $?
     umask 0002
 
     for module in "${modules_to_install[@]}"; do
-        if ! test -s "$module_status" || grep -q "$module " "$module_status" && ! grep -q "$module Enabled" "$module_status" ; then
+        if grep -Fxq "$module|Enabled" "$module_status"; then
+            continue
+        fi
+        if [[ ! -s "$module_status" ]] || grep -q "^${module}|" "$module_status"; then
             echo Installing module "$module"
             fwconsole moduleadmin --skipchown install "$module" || exit $?
         fi
@@ -129,7 +154,7 @@ php /apply-instance-bindings.php --save-transports || exit $?
 
     # Remove obsolete modules if required
     for module in "${obsolete_modules[@]}"; do
-        if grep -q "$module" "$module_status" ; then
+        if [[ ! -s "$module_status" ]] || grep -q "^${module}|" "$module_status"; then
             echo Removing obsolete module "$module"
             fwconsole moduleadmin uninstall "$module" &>/dev/null || true # ignore errors, we know module files are missing
         fi

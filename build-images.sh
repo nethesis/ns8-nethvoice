@@ -89,6 +89,7 @@ declare -A image_sources=(
     [nethvoice-cti-ui]="nethvoice-cti"
     [nethvoice-saml2-proxy]="saml2-proxy"
     [nethvoice-oauth2-proxy]=""
+    [nethvoice-mediamtx]=""
     [nethvoice-janus]="janus"
     [nethvoice-phonebook]="phonebook"
     [nethvoice-reports-api]="reports"
@@ -179,7 +180,7 @@ fi
 reponame="nethvoice-mariadb"
 if should_build "${reponame}" && ! reuse_image "${reponame}"; then
     start_timing "${reponame}"
-    container=$(buildah from docker.io/library/mariadb:11.8.9)
+    container=$(buildah from docker.io/library/mariadb:11.8.10)
     buildah add "${container}" mariadb/ /
 
     # Commit the image
@@ -315,6 +316,31 @@ reponame="nethvoice-oauth2-proxy"
 if should_build "${reponame}" && ! reuse_image "${reponame}"; then
     start_timing "${reponame}"
     container=$(buildah from quay.io/oauth2-proxy/oauth2-proxy:v7.15.6)
+    buildah commit "${container}" "${repobase}/${reponame}"
+    buildah commit "${container}" "${repobase}/${reponame}:${IMAGETAG:-latest}"
+    finish_timing
+    # Append the image URL to the images array
+    images+=("${repobase}/${reponame}")
+else
+    skip_build "${reponame}"
+fi
+
+
+##############################
+##  Video gateway (MediaMTX) ##
+##############################
+# Mirror of the upstream MediaMTX (RTSP to WebRTC/WHEP gateway of the video
+# sources). The plain image is enough: no ffmpeg, configured by the yml file
+# that FreePBX writes into the mediamtx volume.
+reponame="nethvoice-mediamtx"
+if should_build "${reponame}" && ! reuse_image "${reponame}"; then
+    start_timing "${reponame}"
+    # Pinned by digest (tag kept for Renovate)
+    container=$(buildah from docker.io/bluenviron/mediamtx:1.22.1@sha256:6f34ff2cb70de9822abf090b51e9a99cebf90f763b764e2364931df9cc27219a)
+    # The upstream image has no CA certificates: add them, to verify the
+    # rtsps:// devices that do not skip the TLS verification
+    buildah copy --from docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc "${container}" \
+        /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
     buildah commit "${container}" "${repobase}/${reponame}"
     buildah commit "${container}" "${repobase}/${reponame}:${IMAGETAG:-latest}"
     finish_timing

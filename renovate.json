@@ -7,6 +7,9 @@
     "enabled": true
   },
   "postUpdateOptions": ["gomodTidy"],
+  "pip-compile": {
+    "managerFilePatterns": ["/^satellite\\/requirements-agent\\.(lock|hashes\\.txt)$/"]
+  },
   "ignorePaths": [
     "**/node_modules/**",
     "**/bower_components/**",
@@ -138,6 +141,11 @@
       "allowedVersions": "<4"
     },
     {
+      "description": "Satellite runs on Python 3.12 and its voice-agent locks are compiled for it (uv pip compile --python-version=3.12): its images and the workflows that test it stay on 3.12.x until a planned migration",
+      "matchPackageNames": ["actions/python-versions", "docker.io/library/python"],
+      "allowedVersions": "/^3\\.12(\\.|-|$)/"
+    },
+    {
       "description": "Reports UI is Vue 2 on vue-cli 4: no major updates of the Vue toolchain without a migration",
       "matchFileNames": ["reports/ui/**"],
       "matchManagers": ["npm"],
@@ -230,8 +238,8 @@
       "enabled": false
     },
     {
-      "description": "NethVoice CTI: Node.js majors of the Next.js image wait for approval in the Dependency Dashboard and need a CTI check",
-      "matchFileNames": ["nethvoice-cti/**"],
+      "description": "FreePBX and NethVoice CTI Node.js majors need compatibility checks and wait for approval in the Dependency Dashboard",
+      "matchFileNames": ["freepbx/Containerfile", "nethvoice-cti/**"],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["docker.io/library/node"],
       "matchUpdateTypes": ["major"],

@@ -188,6 +188,138 @@ image (see `ejabberd/README.md`): `chat-server` (ejabberd: XMPP over WebSocket, 
   api-cli run module/nethvoice1/set-integrations --data '{"chat_enabled": true, "chat_retention_days": 180}'
   ```
 
+## Softphone codecs
+
+Softphone devices (web client, NethLink, mobile app) get the codec list
+`opus,g722,ulaw,alaw,h264,vp8`, physical phones `g722,ulaw,alaw,h264,vp8`.
+Every module update, restore and import rewrites the lists of existing devices,
+so a list changed by hand does not last.
+
+An instance can keep a different softphone list, for example to avoid the
+Opus transcoding cost on a busy call center whose provider line is G.711 or G.729:
+
+    api-cli run module/nethvoice1/set-softphone-codecs --data '{"softphone_codecs": "alaw,h264,vp8"}'
+
+The list is stored in `NETHVOICE_SOFTPHONE_CODECS`. The action rewrites the
+codec list of the existing softphone devices and reloads FreePBX: calls in
+progress stay up and the next call of each device uses the new list. Softphone
+devices created from then on get it too. Physical phones are not changed.
+Updates, restores and clones keep the setting. An empty value restores the
+default:
+
+    api-cli run module/nethvoice1/set-softphone-codecs --data '{"softphone_codecs": ""}'
+
+- Codecs are comma separated, lowercase, in order of preference: audio `opus`,
+  `g722`, `ulaw`, `alaw`; video `h264`, `vp8`. At least one audio codec is
+  required. These are the codecs that the web client, NethLink and the mobile
+  app all support.
+- List only one audio codec. Asterisk uses the first codec in the order of the
+  side that starts the call, so a softphone that still offers Opus keeps Opus
+  even when G.711 comes first in the list.
+- Calls between two softphones use the configured codec too (G.711 instead of
+  Opus): lower audio quality and less tolerance to packet loss.
+- A value set by hand in the environment that is not valid is ignored with a
+  warning at the next update and softphones keep the default list.
+- Device creation reads the list that the database migration stores in the
+  `softphone_codecs` row of the `asterisk.admin` table; do not edit it by hand.
+
+## Video sources and video gateway
+
+Video sources (door intercoms, cameras, NethServer/dev#7535) are configured in the wizard
+(Applications > Video sources). The URL scheme sets the type:
+
+- `http(s)://`: legacy image source, a JPEG polled by nethcti-server;
+- `rtsp(s)://`: video stream, pulled on demand by the `mediamtx` unit and served to the CTI clients
+  over WebRTC (WHEP). The device is always read over RTSP/TCP: when it sits in a customer LAN, a single
+  TCP port-forward of its RTSP port (allowed only from the PBX public IP, shown in the wizard) or a VPN is enough.
+
+Credentials are stored apart from the URL (pasted credentials are split out) and are write-only in the
+REST API. Every source has up to 10 ordered gates (door openers): `dtmf` (code sent to the source
+extension) or `url` (HTTP GET/POST with optional credentials). The legacy `open` field is kept in
+sync with the first DTMF gate. The wizard "Check" probes the device directly with ffprobe/ffmpeg
+(a minimal build in the FreePBX image) and shows a preview frame, the codecs and the specific reason
+of a failure; H.265 is reported because most browsers cannot play it.
+
+TLS certificates of `https://` and `rtsps://` devices are verified (system CA store, host name or IP
+address) by the wizard Check (`ffprobe -tls_verify 1`, curl), by nethcti-server (snapshots of image
+sources, URL gates) and by the gateway; an untrusted certificate makes the Check fail with reason
+`tls_error`. For devices with a self-signed certificate a source has the option "Skip TLS certificate
+verification" (`tls_skip_verify`, off by default, shown only when the source URL or a URL gate uses
+TLS). It applies to everything the PBX contacts for that source: the Check, the nethcti-server
+requests of that source only (`tls_skip_verify` in `streaming.json`) and the gateway. MediaMTX cannot
+skip the verification, it can only pin the certificate (`sourceFingerprint`): when an `rtsps://`
+source with the option is saved, FreePBX reads the SHA-256 fingerprint of the certificate the device
+presents (column `tls_fingerprint`, kept when the device is unreachable at save time and it is the
+same device) and writes it in the path. If the device certificate changes later (renewal, reset), the
+gateway refuses the device until the source is saved again; the Check of the stored source reports it
+with the warning `tls_certificate_changed`. Without a fingerprint MediaMTX verifies the certificate
+with the Go defaults (system roots, host name); the CA certificates are added to
+the `nethvoice-mediamtx` image by `build-images.sh` (the upstream image has none).
+The `https://` devices of a source with the option (image URL and URL gates, contacted by
+nethcti-server) are pinned the same way (`tls_fingerprint` of the source and of each gate in
+`streaming.json`): nethcti-server checks the certificate before sending the request and its
+credentials, and refuses a different one (gate error `gate_certificate_changed`). A source with the
+option is never saved without the certificate of each of its TLS devices: if one cannot be read and
+none is stored for that device, the save fails with a validation error. Sources saved by an older
+version keep working unpinned and are flagged in the wizard ("certificate not pinned") until they are
+saved again.
+
+Device addresses: loopback, link-local and unspecified addresses (the PBX itself, the cloud metadata
+service), in any numeric form and after resolving the host name, are refused when a source or a gate
+is saved, by the Check (reason `address_not_allowed`) and by nethcti-server before every request.
+The Check returns the content of an image source only when it is a JPEG or PNG image (at most 5 MB);
+nethcti-server never follows redirects and limits the responses (5 MB for snapshots, 64 KB for
+gates). The Check never puts the device URL with its credentials on a command line: ffprobe reads it
+from a file (`-/i`), ffmpeg from a concat script, both mode 0600 and removed after the check.
+
+- Unit: `mediamtx.service`, image `nethvoice-mediamtx` (mirror of `docker.io/bluenviron/mediamtx`),
+  host network, read-only, uid/gid 990:991, no capabilities. Unused listeners (RTMP, SRT, HLS, MoQ,
+  playback, metrics) are disabled.
+- Configuration: `/etc/mediamtx/mediamtx.yml` in the `mediamtx` volume, written atomically by FreePBX
+  (nethcti3 `retrieve_conf`) at every reload and start, together with `/etc/nethcti/streaming.json`, and
+  hot-reloaded by MediaMTX. It is the only source of truth (changes through the MediaMTX API are lost)
+  and it is never backed up: restore and clone regenerate it from the database. It holds the device
+  passwords: mode 0640, owner asterisk.
+- One gateway path per RTSP source, `streaming-gw/<permission>` (e.g. `streaming-gw/vs_front_door`,
+  the CTI permission of the source). Traefik routes `https://<NETHCTI_UI_HOST>/streaming-gw/` to the
+  WHEP listener without stripping the prefix, so the WHEP `Location` header stays valid. CORS is
+  answered by MediaMTX.
+- Authorization: `authMethod: http` with `authHTTPExclude: []`, every request (readers, local RTSP
+  readers and the control API included) is checked with
+  `POST http://127.0.0.1:${NETHCTI_INTERNAL_REST_PORT9}/mediamtx/auth` on nethcti-server. That path
+  is served only on the loopback REST port of the streaming plugin (the nethcti-server HTTP proxy
+  forwards only `/streaming`). nethcti-server allows only WebRTC readers that present a short-lived,
+  single-use token (`POST /streaming/token`, sent as `Authorization: Bearer <token>` on the WHEP
+  request, never in the query string) of a user with the permission of the source; local RTSP readers
+  are denied. A user has at most 3 sessions per source and 30 in total (429 `too_many_sessions` from
+  `/streaming/token`), at most 300 tokens per minute (429 `too_many_requests`), and a source at most
+  100 readers (`maxReaders`). A catch-all path makes unknown paths answer 401 like the configured
+  ones. nethcti-server records the allowed sessions and kicks them through the control API
+  (`mediamtx.api_port` in `/etc/nethcti/services.json`, from `MEDIAMTX_API_PORT`) when the user loses
+  the permission or the source is removed. The control API is allowed only to the user
+  `nethcti-server` with the password `MEDIAMTX_API_PASSWORD` (`passwords.env`, generated by
+  `create-module` and, on existing instances, by `update-module.d/23video_gateway_api_password`;
+  `mediamtx.api_password` in `services.json`): without it the API is refused.
+- Ports (environment):
+
+  | Variable | Protocol | Exposure | Use |
+  | --- | --- | --- | --- |
+  | `MEDIAMTX_WHEP_PORT` | TCP | 127.0.0.1, behind traefik | WHEP HTTP |
+  | `MEDIAMTX_API_PORT` | TCP | 127.0.0.1 only, never routed | control API (returns the device passwords), only for the `nethcti-server` user, to list and kick sessions |
+  | `MEDIAMTX_RTSP_PORT` | TCP | 127.0.0.1 only | RTSP server for local readers |
+  | `MEDIAMTX_ICE_UDP_PORT` | UDP | public, firewall | WebRTC ICE |
+  | `MEDIAMTX_ICE_TCP_PORT` | TCP | public, firewall | WebRTC ICE over TCP (fallback) |
+
+  New installs take the TCP ports from the module range (indexes 42-45). The ICE UDP port is always a
+  separate single-port allocation, outside `UDP_PORTS_RANGE`, so it never changes the size of the RTP
+  block (a different size makes `update-module.d/20allocate_ports` move all the RTP/SIP ports).
+  Existing instances get all of them from `update-module.d/20allocate_video_gateway_ports`; if
+  `20allocate_ports` ever moves the UDP block it also drops the ICE UDP allocation, which is then
+  allocated again. The ICE ports are listed by `get-ports-list` and opened by `create-module/90firewall`.
+- ICE addresses: `MEDIAMTX_ICE_HOSTS` (public and, behind NAT, private address of the node) and
+  `MEDIAMTX_PUBLIC_IP` come from the nethvoice-proxy service record, like `ICEENFORCE` for Janus.
+  When the PBX is behind NAT, the ICE ports must be forwarded too.
+
 ## Timer logs
 
 These units are silenced to keep the journal small:
@@ -266,7 +398,7 @@ still exported.
 
 Notes:
 
-- Services are read from systemd: freepbx (Asterisk), mariadb, janus,
+- Services are read from systemd: freepbx (Asterisk), mariadb, janus, mediamtx,
   nethcti-ui, nethcti-server, nethcti-middleware, phonebook, tancredi,
   satellite, satellite-mqtt, satellite-pgsql, reports-api, reports-redis,
   reports-ui, sftp, saml2-proxy, oauth2-proxy. Disabled services and services
@@ -300,6 +432,22 @@ Notes:
 - The `asterisk_*` metrics of Asterisk (res_prometheus, password
   `ASTERISK_PROMETHEUS_PASSWORD` in `passwords.env`) and the `satellite_*`
   metrics of Satellite are copied as they are and stored by the metrics app.
+
+Every five minutes, including when alerts are disabled, the PBX also reads
+`core show taskprocessors` once. The following gauges group processors into
+`pjsip`, `stasis` and `other`. Only families present in the listing appear.
+
+| Metric | Interpretation |
+|---|---|
+| `nethvoice_asterisk_taskprocessor_queued_tasks` | Sum of current queue depths in the family. Short spikes can fall between exports. |
+| `nethvoice_asterisk_taskprocessor_max_depth` | Largest historical depth reported by any current processor in the family. It has no incident timestamp and can fall when processors reset or disappear. |
+| `nethvoice_asterisk_taskprocessor_at_high_water` | Count of processors whose sampled depth meets their individual high-water threshold. |
+
+Check `nethvoice_exporter_collector_up{collector="taskprocessors"}` for task queue
+read failures. A failed read omits these gauges from the next successful export.
+NS8 keeps the previous textfile after an export timeout and preserves its
+modification time when a successful export produces identical output. Check
+the node's `refresh-module-metrics.service` journal for export timeouts.
 
 Check the output by hand:
 
@@ -437,7 +585,7 @@ Both callers build the same ordered matrix groups with `max-parallel: 3`:
 
 1. `freepbx`
 2. `cti` (`cti-server,cti-middleware,cti-ui`)
-3. `services` (`mariadb,tancredi,phonebook,satellite,sftp,saml2-proxy,oauth2-proxy,ejabberd`)
+3. `services` (`mariadb,tancredi,phonebook,satellite,sftp,saml2-proxy,oauth2-proxy,ejabberd,mediamtx`)
 4. `reports` (`reports-api,reports-ui`)
 5. `janus`
 6. `module` (`nethvoice`)
@@ -490,7 +638,7 @@ no longer updated.
 | `nethcti-middleware` | [nethesis/nethcti-middleware](https://github.com/nethesis/nethcti-middleware) | `main` | [de4bff0](https://github.com/nethesis/nethcti-middleware/commit/de4bff0e2ae79f4b41a57603dcdd38c503048ee6) |
 | `nethvoice-cti` | [nethesis/nethvoice-cti](https://github.com/nethesis/nethvoice-cti) | `main` | [9dd9486](https://github.com/nethesis/nethvoice-cti/commit/9dd948698f3b6c5bc9cc54513b66d50d0d37bf86) |
 | `reports` | [nethesis/nethvoice-report](https://github.com/nethesis/nethvoice-report) | `ns8` | [b2a14d8](https://github.com/nethesis/nethvoice-report/commit/b2a14d8998e46fe19455497463e96b8db0f73591) |
-| `satellite` | [nethesis/satellite](https://github.com/nethesis/satellite) | `main` | [4969fd5](https://github.com/nethesis/satellite/commit/4969fd5558a0426660c601cd2c76aa3887a63c7d) |
+| `satellite` | [nethesis/satellite](https://github.com/nethesis/satellite) | `voice_agents` | [b8acbcc](https://github.com/nethesis/satellite/commit/b8acbccd80b363bfe6f42dac17bdb53b854ee28f) |
 | `tancredi/app` | [nethesis/tancredi](https://github.com/nethesis/tancredi) | `master` | [a27892d](https://github.com/nethesis/tancredi/commit/a27892de5e004fd310400c47939ed6f083ba84da) |
 
 When a component directory already had a `README.md` for the module image, the
@@ -624,3 +772,11 @@ This project incorporates a number of royalty-free, creative commons licensed mu
 * [manolo_camp-morning_coffee] - Manolo Camp, beatbastard@gmx.net
 
 * [reno_project-system] - Reno Project, renoproject@hotmail.com
+
+## Voice agents preview
+
+Enable the preview in Integrations to configure and publish GPT-Live agents.
+NethVoice builds FreePBX and Satellite together. The runtime accepts v8 and v9
+publications, including opt-in attended transfers.
+See [architecture, installation and operations](docs/voice-agents.md) and
+[validation and acceptance gaps](docs/voice-agents-validation.md).

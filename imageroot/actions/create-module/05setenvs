@@ -10,6 +10,8 @@ import sys
 import secrets
 import string
 import agent
+import video_gateway
+import voice_preview
 
 
 def gen_password(length=32):
@@ -196,6 +198,20 @@ agent.set_env('NETHVOICE_MIDDLEWARE_LISTEN_ADDRESS', '127.0.0.1:' + str(port_lis
 # SSO front-doors (loopback, started on demand): see configure-module/45authentication
 agent.set_env('SAML2_PROXY_PORT', port_list[36])
 agent.set_env('OAUTH2_PROXY_PORT', port_list[37])
+# Video gateway (MediaMTX): WHEP, control API and local RTSP on loopback,
+# ICE over TCP public.
+for offset, var in enumerate(video_gateway.TCP_PORT_VARS, start=video_gateway.TCP_RANGE_OFFSET):
+    agent.set_env(var, port_list[offset])
+
+# Agents use dedicated loopback slots after the video gateway.
+for offset, var in enumerate(voice_preview.TCP_PORT_VARS, start=voice_preview.TCP_RANGE_OFFSET):
+    agent.set_env(var, port_list[offset])
+
+# ICE over UDP: a separate single-port allocation, after the UDP block has
+# been shrunk above. It must never be part of UDP_PORTS_RANGE (see
+# update-module.d/20allocate_ports).
+ice_udp = agent.allocate_ports(1, "udp", keep_existing=True)
+agent.set_env(video_gateway.UDP_PORT_VAR, ice_udp[0])
 
 # IAX2 is UDP-only — port derived from UDP_PORTS_RANGE offset 1001
 agent.set_env('ASTERISK_IAX_PORT', iax_udp_port)
@@ -231,6 +247,7 @@ agent.set_env('NETHCTI_COMPANY_URL', 'https://www.nethesis.it/')
 agent.set_env('NETHCTI_UI_COMPANY_NAME', 'Nethesis')
 agent.set_env('NETHCTI_UI_COMPANY_URL', 'https://www.nethesis.it/')
 agent.set_env('NETHCTI_UI_PRODUCT_NAME', 'NethVoice CTI')
+agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'false')
 agent.set_env('NETHCTI_UNAUTHE_CALL', 'disabled')
 agent.set_env('NETHCTI_UNAUTHE_CALL_IP', '')
 agent.set_env('NETHVOICE_HOST_LOCAL_NETWORKS', '{[]}')
@@ -269,7 +286,22 @@ passwords = {
     "SATELLITE_API_TOKEN": gen_password(),
     "NETHVOICE_MIDDLEWARE_SUPER_ADMIN_TOKEN": gen_password(),
     "CHAT_COMPONENT_SECRET": gen_password(),
-    "CHAT_SERVICE_SECRET": gen_password()
+    "CHAT_SERVICE_SECRET": gen_password(),
+    "SATELLITE_AGENT_CONFIG_KEY": gen_password(),
+    "VOICE_AGENT_RUNTIME_TOKEN": gen_password(),
+    "VOICE_AGENT_CONFIG_PASSWORD": gen_password(),
+    "VOICE_AGENT_MONITOR_PASSWORD": gen_password(),
+    "VOICE_AGENT_CHAT_TOKEN": gen_password(),
+    "VOICE_AGENT_RECIPIENT_TOKEN": gen_password(),
+    # Video gateway (MediaMTX) control API: the password of the nethcti-server user
+    "MEDIAMTX_API_PASSWORD": gen_password()
 }
 
+# The copied trunk ciphertext belongs to the data, including on a clone.
+if '--clone' in sys.argv:
+    source = agent.read_envfile("passwords.old")
+    if source.get("SATELLITE_AGENT_CONFIG_KEY"):
+        passwords["SATELLITE_AGENT_CONFIG_KEY"] = source["SATELLITE_AGENT_CONFIG_KEY"]
+    agent.set_env('VOICE_AGENT_SIP_LAB_ENABLED', 'false')
+agent.set_env('VOICE_AGENT_ENABLED', 'false')
 agent.write_envfile("passwords.env", passwords)

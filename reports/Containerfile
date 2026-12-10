@@ -18,7 +18,7 @@ RUN rm public/config/config.production.js \
     && npm run build
 
 # From build, copy content in nginx container
-FROM docker.io/library/nginx:1.31.9-alpine as ui-production
+FROM docker.io/library/nginx:1.31.10-alpine as ui-production
 COPY --from=node_build /app/dist /var/www/html/pbx-report
 # Adding production scripts
 COPY ui/config-gen.sh /docker-entrypoint.d/99-config-gen.sh
@@ -67,7 +67,7 @@ RUN --mount=type=cache,id=nethvoice-reports-tasks-gomod,target=/go/pkg/mod \
     go build
 
 # Using alpine as runtime
-FROM docker.io/library/alpine:3.24.4 as api-production
+FROM docker.io/library/alpine:3.25.0 as api-production
 # Installing runtime dependencies
 RUN apk add --no-cache \
         jq \

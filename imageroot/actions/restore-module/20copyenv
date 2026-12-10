@@ -80,6 +80,7 @@ restore_envs = [
     'NETHCTI_UI_COMPANY_URL',
     'NETHCTI_UI_HOST',
     'NETHCTI_UI_PRODUCT_NAME',
+    'NETHCTI_UI_MOBILE_APP_REBRANDING',
     'NETHCTI_UNAUTHE_CALL',
     'NETHCTI_UNAUTHE_CALL_IP',
     'NETHVOICE_HOST',
@@ -93,6 +94,7 @@ restore_envs = [
     'NETHVOICE_PROXY_FQDN',
     'NETHVOICE_PROXY_SIP_PORT',
     'NETHVOICE_PROXY_SIPS_PORT',
+    'NETHVOICE_SOFTPHONE_CODECS',
     'PHONEBOOK_DB_HOST',
     'PHONEBOOK_DB_NAME',
     'PHONEBOOK_DB_USER',
@@ -133,6 +135,9 @@ restore_envs = [
     'TIMEZONE',
     'TRAEFIK_HTTP2HTTPS',
     'USER_DOMAIN',
+    'VOICE_AGENT_ENABLED',
+    'VOICE_AGENT_MONITORING_RETENTION_DAYS',
+    'VOICE_AGENT_LIVE_WS_MAX_CALLS',
     'SATELLITE_CALL_TRANSCRIPTION_ENABLED',
     'SATELLITE_LOG_LEVEL',
     'SATELLITE_VOICEMAIL_TRANSCRIPTION_ENABLED',
@@ -141,3 +146,10 @@ restore_envs = [
 for env in restore_envs:
     if env in old_envs:
         agent.set_env(env, old_envs[env])
+
+# Backups taken before the Mobile App rebranding toggle: QR codes kept the
+# brand name on rebranded installations, as update-module.d does
+if 'NETHCTI_UI_MOBILE_APP_REBRANDING' not in old_envs:
+    brand_name = old_envs.get('BRAND_NAME', '').strip()
+    rebranded = brand_name.upper() not in ('', 'NETHVOICE')
+    agent.set_env('NETHCTI_UI_MOBILE_APP_REBRANDING', 'true' if rebranded else 'false')

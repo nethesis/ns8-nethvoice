@@ -751,6 +751,15 @@ a {
 .configDevices-item-heading {
   flex: 1 0 calc(40% - 80px) !important;
   max-width: 188px;
+  /* long extensions (e.g. 91203) wrap to a second line instead of being cut */
+  flex-wrap: wrap;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+.configDevices-item-heading .configDevices-extension {
+  white-space: nowrap;
 }
 
 .selected {
@@ -1216,6 +1225,30 @@ a {
   cursor: pointer;
   padding-left: 25px !important;
   padding-top: 10px !important;
+}
+
+/* Submenu links use the same spacing as the adjacent menu items. */
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left {
+  height: auto;
+  padding-right: 0;
+  padding-bottom: 0;
+}
+
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left,
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left:hover,
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left:focus,
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left:visited {
+  color: #fff;
+  text-decoration: none;
+}
+
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left:focus {
+  outline: none;
+}
+
+.nav-pf-vertical-alt .panel-collapse a.menu-item-left:focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: -2px;
 }
 
 .menu-item-left:hover {
@@ -2520,6 +2553,16 @@ iframe body {
 
 .video-sources-margin-top {
   margin-top: 38px;
+}
+
+.streaming-gate {
+  border-bottom: 1px solid #d1d1d1;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+}
+
+.streaming-gate-detail {
+  margin-top: 5px;
 }
 
 .urls-margin-top {
@@ -3922,4 +3965,25 @@ a.black:active {
 #syncingAlert {
   margin-top: 8px !important;
   margin-bottom: -4px !important;
+}
+
+/* Action column as narrow as its button, button centred */
+.streaming-action-cell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+
+/* Credentials managed by the PBX: static rows as tall as the input rows */
+.form-control-static.streaming-static {
+  min-height: 26px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.help-block.streaming-help-tight {
+  margin-top: 2px;
+  margin-bottom: 0;
 }

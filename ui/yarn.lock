@@ -58,8 +58,8 @@ __metadata:
   linkType: hard
 
 "@babel/eslint-parser@npm:^7.11.0":
-  version: 7.29.13
-  resolution: "@babel/eslint-parser@npm:7.29.13"
+  version: 7.29.17
+  resolution: "@babel/eslint-parser@npm:7.29.17"
   dependencies:
     "@nicolo-ribaudo/eslint-scope-5-internals": "npm:5.1.1-v1"
     eslint-visitor-keys: "npm:^2.1.0"
@@ -67,7 +67,7 @@ __metadata:
   peerDependencies:
     "@babel/core": ^7.11.0
     eslint: ^7.5.0 || ^8.0.0 || ^9.0.0
-  checksum: 10c0/b8dc7912871324b47bd2e10eafc877438288cdbe2045f829ed445c1fa75d1f4fcf57ac1042b75c8404af5085482db1aaabe18bb0095332bcb78bf69f29b56da2
+  checksum: 10c0/e96253e06c7d815767b2afd78a569f9238aa612856f73e6879ef09fe8d55ea5b141bdb5d5cc8b2e186d394498aa3ede4d02e0d5443f82514f42b24e55f748ef2
   languageName: node
   linkType: hard
 
@@ -1266,12 +1266,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@carbon/icon-helpers@npm:^10.85.0":
-  version: 10.85.0
-  resolution: "@carbon/icon-helpers@npm:10.85.0"
+"@carbon/icon-helpers@npm:^10.86.0":
+  version: 10.86.0
+  resolution: "@carbon/icon-helpers@npm:10.86.0"
   dependencies:
     "@ibm/telemetry-js": "npm:^1.5.0"
-  checksum: 10c0/108480acde5ff6a52441185b4fdebf637fe5a4068653d6d70ce0eb9c760304e431debc0459109da2e3746a3bf0d81552f2d32734ea6f914a9f6e1ec439f469be
+  checksum: 10c0/c09089dca65670e81be8a3bbc22d4f82b21a84abd064892b15875f4cd07300eaed8d3bada3fd16b0b3bd36503d822edfe591bf8cac71aee6bcf67fb1621ac8e5
   languageName: node
   linkType: hard
 
@@ -1285,12 +1285,12 @@ __metadata:
   linkType: hard
 
 "@carbon/icons-vue@npm:^10.37.0":
-  version: 10.141.0
-  resolution: "@carbon/icons-vue@npm:10.141.0"
+  version: 10.142.0
+  resolution: "@carbon/icons-vue@npm:10.142.0"
   dependencies:
-    "@carbon/icon-helpers": "npm:^10.85.0"
+    "@carbon/icon-helpers": "npm:^10.86.0"
     "@ibm/telemetry-js": "npm:^1.5.0"
-  checksum: 10c0/713135879ef983fe15473c2b899edd9b4543bfd008a42e898c914f58d7a1b000b9ca147f06f9763b5f3c39c19cf7b7796c123d90d5fafe2d8c4a99f2162f591a
+  checksum: 10c0/7dc6abf9c1e8bbebb0a852d830b9ad7c19effcd1d2b6f42dc193d03028f7481a4d410d26941703bff1d8c4c7c6f5a9d3547615211c247c8664730967a13faf19
   languageName: node
   linkType: hard
 
@@ -1444,8 +1444,8 @@ __metadata:
   linkType: hard
 
 "@nethserver/ns8-ui-lib@npm:^2.0.0":
-  version: 2.2.1
-  resolution: "@nethserver/ns8-ui-lib@npm:2.2.1"
+  version: 2.2.2
+  resolution: "@nethserver/ns8-ui-lib@npm:2.2.2"
   dependencies:
     "@rollup/plugin-json": "npm:^4.1.0"
     core-js: "npm:^3.15.2"
@@ -1454,7 +1454,7 @@ __metadata:
     vue-date-fns: "npm:^2.0.1"
   peerDependencies:
     vue: ^2.6.12
-  checksum: 10c0/504dde2831ac069993ee08e133bba1474b1d43ec6cbb1cba36b39f07ee1457cdb54fa600f296c94e0667588dfd0ddfd07babbbdd8309a801a10802c05aa4abfc
+  checksum: 10c0/6bfde0e61680006dab8060380bf241dd71ed8b95f60a9c01f6a5437ea041348d74491bbf8e47ffdcc994c37e1e3c5d33037c4eb4a36527b87e635e4e8726dace
   languageName: node
   linkType: hard
 
@@ -3018,14 +3018,13 @@ __metadata:
   linkType: hard
 
 "axios@npm:^1.18.1":
-  version: 1.21.1
-  resolution: "axios@npm:1.21.1"
+  version: 1.22.0
+  resolution: "axios@npm:1.22.0"
   dependencies:
     follow-redirects: "npm:^1.16.2"
     form-data: "npm:^4.0.6"
     https-proxy-agent: "npm:^5.0.1"
-    proxy-from-env: "npm:^2.1.0"
-  checksum: 10c0/8f0375ff53f1a8edfaadf6259559bb1d8b03daeeb2c4faf550752dac203508803f2430ff8cfe9bfcecbc22d2b8a9ae7a4021f3fc0307c571cbd3177dc5f127eb
+  checksum: 10c0/6005369fc75b99c53502c773c4576a33a4419800841060cb0e7b3e29c076cad0f1863eeab0924e507723194d539b6e1ed5879e1d2c75af7877627eea15a334db
   languageName: node
   linkType: hard
 
@@ -9855,13 +9854,6 @@ __metadata:
     forwarded: "npm:0.2.0"
     ipaddr.js: "npm:1.9.1"
   checksum: 10c0/c3eed999781a35f7fd935f398b6d8920b6fb00bbc14287bc6de78128ccc1a02c89b95b56742bf7cf0362cc333c61d138532049c7dedc7a328ef13343eff81210
-  languageName: node
-  linkType: hard
-
-"proxy-from-env@npm:^2.1.0":
-  version: 2.1.0
-  resolution: "proxy-from-env@npm:2.1.0"
-  checksum: 10c0/ed01729fd4d094eab619cd7e17ce3698b3413b31eb102c4904f9875e677cd207392795d5b4adee9cec359dfd31c44d5ad7595a3a3ad51c40250e141512281c58
   languageName: node
   linkType: hard
 

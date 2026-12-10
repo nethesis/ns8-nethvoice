@@ -37,6 +37,9 @@ its source archive is tagged `2.11.0.4`.
 
 ## PM2 dependencies
 
+The FreePBX runtime and wizard build use Node.js and npm from the pinned
+`NODE_IMAGE` in the Containerfile.
+
 The image installs the PM2 module's Node dependencies during construction using
 `pm2/package-lock.json`. The checksum-verified module's `node/package.json`
 remains authoritative; do not copy or maintain a separate manifest here.
@@ -101,6 +104,14 @@ followed by the PHP/startup regressions and QEMU installation/update jobs.
     - `NETHCTI_DB_USER` NethCTI MariaDB database user (default: nethcti3)
     - `NETHCTI_DB_PASSWORD` NethCTI MariaDB database password
     - `NETHCTI_AMI_PASSWORD` NethCTI AMI password 
+- `MEDIAMTX_*` video gateway settings used to write `/etc/mediamtx/mediamtx.yml` (mounted from the
+  `mediamtx` volume, see the "Video sources and video gateway" section of the main README):
+    - `MEDIAMTX_WHEP_PORT`, `MEDIAMTX_API_PORT`, `MEDIAMTX_RTSP_PORT` loopback TCP ports
+    - `MEDIAMTX_ICE_UDP_PORT`, `MEDIAMTX_ICE_TCP_PORT` public ICE ports
+    - `MEDIAMTX_ICE_HOSTS` comma-separated addresses announced as ICE candidates
+    - `MEDIAMTX_PUBLIC_IP` public address of the PBX shown in the wizard for the device port-forward
+  The image ships a minimal `ffmpeg`/`ffprobe` (RTSP input, camera codecs, JPEG output) used by
+  `POST /cti/sources/test` to probe a RTSP device and grab a preview frame.
 - `NETHVOICE_MARIADB_PORT` port of MariaDB phonebook database
 - `PHONEBOOK_DB_NAME` name of phonebook database
 - `PHONEBOOK_DB_USER` user of phonebook database
@@ -147,6 +158,8 @@ podman exec freepbx sh -lc "sed -n '1,20p' /var/www/html/freepbx/wizard/scripts/
 ```
 
 The wizard is publicly reachable both from `/freepbx/wizard/#!/` and from the shorter `#!/` path because Apache forwards non-`/freepbx` requests to the wizard application.
+
+The Agents UI reuses the Wizard navbar branding through `/freepbx/wizard/branding.json`, generated at the same startup step from the resolved Wizard brand name and navbar logo URL. This public file contains only `BRAND_NAME` and `NAVBAR_LOGO_URL`; it excludes the authentication configuration in `scripts/custom.js`. The default image is the Wizard's existing `images/brandDark.svg`. Wizard-specific overrides, legacy fallback and explicit empty overrides therefore apply to both interfaces without rebuilding the Agents UI. In local development, set `AGENTS_PBX_URL` to proxy the actual Wizard branding; otherwise Vite serves the default metadata and the original Wizard SVG without adding them to the production bundle.
 
 ## Phone RPS reset helper
 
@@ -252,7 +265,7 @@ Its filename must be the name of the module .tar.gz. For instance, for installin
 
 ## Call transcription
 
-Call transcriptio uses https://github.com/nethesis/satellite to transcribe and summarize calls in real time using Deepgram and OpenAI APIs.
+Call transcription uses the [bundled Satellite component](../satellite/README.md) to transcribe and summarize calls in real time using Deepgram and OpenAI APIs.
 
 To enable call transcription, you need to set the following settings on nethserver UI:
 

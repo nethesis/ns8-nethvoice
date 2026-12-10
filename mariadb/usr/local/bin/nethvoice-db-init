@@ -7,10 +7,12 @@ export LC_ALL=C
 export MYSQL_PWD="${MARIADB_ROOT_PASSWORD}"
 socket=false
 migrate=false
+softphone_codecs_only=false
 for option in "$@"; do
     case "$option" in
         --socket) socket=true ;;
         --migrate) migrate=true ;;
+        --softphone-codecs) softphone_codecs_only=true ;;
         *) echo "Unknown option: $option" >&2; exit 2 ;;
     esac
 done
@@ -19,6 +21,40 @@ if ! $socket; then
     mysql_args+=(-h 127.0.0.1 -P "${NETHVOICE_MARIADB_PORT}" --skip-ssl)
 fi
 db() { mariadb "${mysql_args[@]}" "$@"; }
+
+# Codec list of softphone devices (web client, NethLink, mobile app), same
+# default as NETHVOICE_CODECS_SOFTPHONE in
+# freepbx/var/www/html/freepbx/rest/lib/libExtensions.php.
+# NETHVOICE_SOFTPHONE_CODECS replaces it when it matches the pattern and the
+# maxLength of imageroot/actions/set-softphone-codecs/validate-input.json:
+# codecs every softphone supports, at least one of them audio, and a list that
+# fits admin.value (VARCHAR(80)). Device creation reads the resulting list
+# from admin.softphone_codecs.
+apply_softphone_codecs() {
+    local codecs='opus,g722,ulaw,alaw,h264,vp8'
+    local pattern='^((h264|vp8),)*(opus|g722|ulaw|alaw)(,(opus|g722|ulaw|alaw|h264|vp8))*$'
+    local max_length=64
+    if [[ -n "${NETHVOICE_SOFTPHONE_CODECS:-}" ]]; then
+        if (( ${#NETHVOICE_SOFTPHONE_CODECS} > max_length )); then
+            echo "Invalid NETHVOICE_SOFTPHONE_CODECS (longer than $max_length characters), softphones keep $codecs" >&2
+        elif [[ "$NETHVOICE_SOFTPHONE_CODECS" =~ $pattern ]]; then
+            codecs=$NETHVOICE_SOFTPHONE_CODECS
+        else
+            echo "Invalid NETHVOICE_SOFTPHONE_CODECS, softphones keep $codecs" >&2
+        fi
+    fi
+    db asterisk <<SQL
+REPLACE INTO admin (variable, value) VALUES ('softphone_codecs', '$codecs');
+UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
+SET s.data = '$codecs'
+WHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');
+SQL
+}
+# The set-softphone-codecs action changes only the softphone lists.
+if $softphone_codecs_only; then
+    apply_softphone_codecs
+    exit 0
+fi
 
 # Validate all allocated bindings before changing the database.
 for name in ASTERISK_RTPSTART ASTERISK_RTPEND ASTERISK_SIP_UDP_PORT ASTERISK_SIP_PORT ASTERISK_SIPS_PORT ASTERISK_IAX_PORT ASTERISK_WS_PORT ASTERISK_WSS_PORT ASTMANAGERPORT; do
@@ -94,6 +130,21 @@ if [ -n "${VM_CALLERID_LENGTH}" ] && [ "${VM_CALLERID_LENGTH}" -lt 255 ]; then
 fi
 # Run database migrations and refresh bundled catalogs on initialization, update or import.
 if $migrate; then
+    # CEL's installer may be skipped when the module is already enabled.
+    cel_appdata_attributes=$(db -N -B -e "SELECT CONCAT('COLLATE ', COLLATION_NAME, IF(IS_NULLABLE = 'NO', ' NOT NULL', ' NULL'))
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asteriskcdrdb' AND TABLE_NAME = 'cel' AND COLUMN_NAME = 'appdata'
+          AND DATA_TYPE = 'varchar' AND CHARACTER_MAXIMUM_LENGTH < 1024")
+    if [[ -n "$cel_appdata_attributes" ]]; then
+        db -e "ALTER TABLE asteriskcdrdb.cel MODIFY COLUMN appdata VARCHAR(1024) $cel_appdata_attributes"
+    fi
+    # daily_cdr was MyISAM: a long read locked the whole table and Asterisk
+    # waited to write new CDRs. InnoDB locks rows and keeps index statistics
+    # up to date by itself (the MyISAM ones were never computed).
+    daily_cdr_engine=$(db -N -B -e "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'asteriskcdrdb' AND TABLE_NAME = 'daily_cdr'")
+    if [[ "$daily_cdr_engine" == "MyISAM" ]]; then
+        db -e "ALTER TABLE asteriskcdrdb.daily_cdr ENGINE=InnoDB"
+    fi
     db < /docker-entrypoint-initdb.d/85_asterisk.clean_legacy_sip_nat.sql
     # VoIP Providers
     db < /docker-entrypoint-initdb.d/10_asterisk.rest_pjsip_trunks_custom_flags.sql
@@ -113,10 +164,8 @@ fi
 # freepbx/var/www/html/freepbx/rest/lib/libExtensions.php: existing devices
 # converge on update and import. Lists edited by hand are overwritten.
 if $migrate; then
+    apply_softphone_codecs
     db asterisk <<'SQL'
-UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
-SET s.data = 'opus,g722,ulaw,alaw,h264,vp8'
-WHERE s.keyword = 'allow' AND d.type IN ('webrtc','nethlink','mobile');
 UPDATE sip s JOIN rest_devices_phones d ON d.extension = s.id
 SET s.data = 'g722,ulaw,alaw,h264,vp8'
 WHERE s.keyword = 'allow' AND (d.type IS NULL OR d.type NOT IN ('webrtc','nethlink','mobile'));

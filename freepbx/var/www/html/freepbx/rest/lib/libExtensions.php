@@ -23,6 +23,13 @@
 define('NETHVOICE_CODECS_SOFTPHONE', 'opus,g722,ulaw,alaw,h264,vp8');
 define('NETHVOICE_CODECS_PHONE', 'g722,ulaw,alaw,h264,vp8');
 
+// nethvoice-db-init stores the softphone list, NETHVOICE_SOFTPHONE_CODECS
+// once validated or the default, where it can change without a restart.
+function getSoftphoneCodecs() {
+    $codecs = FreePBX::Database()->query("SELECT `value` FROM `admin` WHERE `variable` = 'softphone_codecs'")->fetchColumn();
+    return $codecs ?: NETHVOICE_CODECS_SOFTPHONE;
+}
+
 function setExtensionCodecs($extension, $codecs) {
     return setSipData($extension, 'allow', $codecs);
 }
@@ -186,7 +193,7 @@ function useExtensionAsWebRTC($extension) {
         global $astman;
         $astman->database_del("CW",$extension);
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
 
         //Set SIP options
         // Set rewrite contact = no
@@ -242,7 +249,7 @@ function useExtensionAsNethLink($extension) {
         global $astman;
         $astman->database_del("CW",$extension);
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
 
         //Set SIP options
         // Set rewrite contact = no
@@ -355,7 +362,7 @@ function useExtensionAsMobileApp($extension) {
             throw new Exception("Error creating custom device");
         }
 
-        setExtensionCodecs($extension, NETHVOICE_CODECS_SOFTPHONE);
+        setExtensionCodecs($extension, getSoftphoneCodecs());
         // Set force_rport to no
         setSipData($extension,'force_rport','no');
         // Set maximum_expiration
@@ -682,6 +689,72 @@ function getMainExtension($extension) {
         error_log($e->getMessage());
         return -1;
     }
+}
+
+// Resolve only an exact, unambiguous main extension, never a secondary device.
+function getMainExtensionUser($extension) {
+    if (!preg_match('/\A[0-9]{1,20}\z/D', $extension)) {
+        return null;
+    }
+    $stmt = FreePBX::Database()->prepare('SELECT id, username, default_extension FROM userman_users WHERE default_extension = ? LIMIT 2');
+    $stmt->execute([$extension]);
+    $users = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    return count($users) === 1 ? $users[0] : null;
+}
+
+// Expose availability only; mailbox passwords and addresses stay in FreePBX.
+function getMainExtensionVoicemailEnabled($extension) {
+    global $astman;
+    if (!preg_match('/\A[0-9]{1,20}\z/D', $extension)) {
+        throw new InvalidArgumentException('invalid_main_extension');
+    }
+    $stmt = FreePBX::Database()->prepare('SELECT voicemail FROM users WHERE extension = ? LIMIT 2');
+    $stmt->execute([$extension]);
+    $contexts = $stmt->fetchAll(\PDO::FETCH_COLUMN);
+    $context = count($contexts) === 1 ? $contexts[0] : null;
+    if (!is_string($context) || in_array($context, ['', 'novm', 'disabled'], true)
+        || !preg_match('/\A[A-Za-z0-9_.-]{1,50}\z/D', $context)) return false;
+    try {
+        $mailbox = $astman->GetVar(null, 'VM_INFO('.$extension.'@'.$context.',exists)');
+        return ($mailbox['Response'] ?? '') === 'Success' && ($mailbox['Value'] ?? '') === '1';
+    } catch (Throwable $error) {
+        return false;
+    }
+}
+
+// Read live main-extension hints and forwarding flags without the AstDB cache.
+function getMainExtensionPresence($extension) {
+    global $astman;
+    if (!preg_match('/\A[0-9]{1,20}\z/D', $extension)) {
+        throw new InvalidArgumentException('invalid_main_extension');
+    }
+    $values = [];
+    foreach (['DND', 'CF'] as $family) {
+        // Channel-less AMI GetVar(DB(...)) can return empty despite a set key.
+        $result = $astman->Command('database get '.$family.' '.$extension);
+        if (($result['Response'] ?? '') !== 'Success' || !isset($result['data'])) {
+            throw new RuntimeException('extension_presence_unavailable');
+        }
+        if (preg_match('/^Value: (.*)$/m', $result['data'], $match)) {
+            $values[$family] = trim($match[1]);
+        } elseif (strpos($result['data'], 'Database entry not found.') !== false) {
+            $values[$family] = '';
+        } else {
+            throw new RuntimeException('extension_presence_unavailable');
+        }
+    }
+    $state = $astman->ExtensionState($extension, 'ext-local');
+    if (($state['Response'] ?? '') !== 'Success' || !isset($state['Status'])) {
+        throw new RuntimeException('extension_state_unavailable');
+    }
+    $presence = [0=>'online', 1=>'busy', 2=>'busy', 4=>'offline', 8=>'ringing', 9=>'busy', 16=>'busy', 17=>'busy'][(string)$state['Status']] ?? 'unknown';
+    if ($values['DND'] === 'YES') {
+        $presence = 'dnd';
+    } elseif ($values['CF'] !== '') {
+        // Native voicemail forwarding uses the same CF key with * or vmu.
+        $presence = preg_match('/\A(?:\*|vmu)/', $values['CF']) ? 'voicemail' : 'callforward';
+    }
+    return ['effective_presence'=>$presence, 'device_state'=>(string)$state['Status']];
 }
 
 

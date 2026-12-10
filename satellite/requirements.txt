@@ -1,19 +1,19 @@
-aiohttp
-aiomqtt
-deepgram-sdk==3.*
-fastapi
-langchain
-langchain_openai
-langchain-text-splitters
-numpy
+# Transcription dependencies. The voice-agent packages they share (aiohttp,
+# fastapi, pydantic, uvicorn) come from requirements-agent.in: install
+# requirements-agent.hashes.txt first, then this file with
+# -c requirements-agent.lock.
+aiomqtt==2.5.1
+deepgram-sdk==3.11.0
+langchain==1.5.2
+langchain-openai==1.8.7
+langchain-text-splitters==1.2.0
+numpy==2.5.5
 paho-mqtt==2.2.0
-pgvector
-prometheus_client
-psycopg[binary]
-python-dotenv
-pyaudio
-pydantic
-python-multipart
-uvicorn
-websockets>=11.0.3
-zstandard
+pgvector==0.5.1
+prometheus_client==0.26.0
+psycopg[binary]==3.3.9
+python-dotenv==1.2.4
+pyaudio==0.2.14
+python-multipart==0.0.34
+websockets==17.4
+zstandard==0.26.0

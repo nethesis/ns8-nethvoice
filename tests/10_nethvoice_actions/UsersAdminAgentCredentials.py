@@ -151,6 +151,36 @@ def wait_for_freepbx(timeout=600):
     raise RuntimeError("FreePBX initialization did not complete within " + str(timeout) + " seconds")
 
 
+def unit_state(unit):
+    result = subprocess.run(
+        ["systemctl", "--user", "show", "-p", "ActiveState", "--value", unit],
+        text=True,
+        capture_output=True,
+        timeout=15,
+    )
+    return result.stdout.strip()
+
+
+def wait_for_settled_freepbx(timeout=900):
+    # set-integrations queues a Satellite apply that can restart FreePBX
+    # after the action returns: wait for it before touching the container.
+    deadline = time.monotonic() + timeout
+    waiting_for = "FreePBX"
+    while time.monotonic() < deadline:
+        if any(
+            os.path.exists(os.path.join(state_dir, name))
+            for name in ("satellite-apply.pending", "satellite-apply.running")
+        ) or unit_state("satellite-apply.service") in ("activating", "active", "deactivating"):
+            waiting_for = "the Satellite apply"
+        elif unit_state("freepbx.service") != "active":
+            waiting_for = "FreePBX"
+        else:
+            wait_for_freepbx(max(1, deadline - time.monotonic()))
+            return
+        time.sleep(2)
+    raise RuntimeError("timed out waiting for " + waiting_for)
+
+
 def csv_import_failure(result, token):
     status_text = "unavailable"
     try:
@@ -186,6 +216,7 @@ def csv_import_failure(result, token):
 
 
 def check_contract():
+    wait_for_settled_freepbx()
     require("REDIS_USER" in agent_env, "REDIS_USER is missing from agent.env")
     require("REDIS_PASSWORD" in agent_env, "REDIS_PASSWORD is missing from agent.env")
     require("REDIS_USER" not in environment, "REDIS_USER leaked to environment")
@@ -240,7 +271,7 @@ def check_contract():
 
 
 def check_api_flow():
-    wait_for_freepbx()
+    wait_for_settled_freepbx()
     token = login()
     direct_user = "direct" + secrets.token_hex(4)
     csv_user = "csv" + secrets.token_hex(4)

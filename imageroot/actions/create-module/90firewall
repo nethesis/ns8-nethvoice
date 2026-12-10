@@ -9,6 +9,7 @@ import os
 import sys
 
 import agent
+import video_gateway
 
 # Authoritative public-firewall port set for this instance. Applied with
 # replace_ports=True so it is the single source of truth on both fresh install
@@ -27,7 +28,7 @@ PORTS = [
     os.environ['PHONEBOOK_LDAP_PORT']+"/tcp", # Phonebook LDAPS
     os.environ['ASTERISK_RECORDING_SFTP_PORT']+"/tcp", # Asterisk recordings SFTP
     os.environ['ASTERISK_RTPSTART']+"-"+os.environ['ASTERISK_RTPEND']+"/udp", # Asterisk RTP for WSS
-]
+] + video_gateway.firewall_ports(os.environ) # Video gateway ICE (UDP and TCP), when allocated
 
 # Do not ignore a failure: the node action fails also when the permanent
 # configuration was saved but firewalld could not reload it. A retry would

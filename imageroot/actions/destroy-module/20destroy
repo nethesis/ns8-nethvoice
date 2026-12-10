@@ -26,6 +26,7 @@ services = [
     "server-websocket",
     "janus",
     "asterisk-ws",
+    "mediamtx",
     "reports-api",
     "reports-ui",
     "users-admin",
@@ -37,6 +38,7 @@ services = [
     "chat-ws",
     "chat-upload",
     "chat-gw",
+    "voice-agent-webhooks",
     "chat-gw-pbx",
 ]
 
