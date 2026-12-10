@@ -61,6 +61,7 @@ import { Table } from '../../common/Table'
 import { checkSummaryList } from '../../../services/user'
 import { Skeleton, TableSkeleton } from '../../common/Skeleton'
 import { useRouter } from 'next/router'
+import { createHistoryRefreshScheduler, HistoryRefreshScheduler } from '../../../lib/historyRefresh'
 
 export interface CallsProps extends ComponentProps<'div'> {}
 
@@ -109,7 +110,17 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
   const [isLoadingSummaryStatus, setIsLoadingSummaryStatus] = useState(false)
   const [handledSummaryLinkedId, setHandledSummaryLinkedId] = useState<string | null>(null)
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
-  const historyRefreshTimeoutsRef = useRef<number[]>([])
+  // The refreshes after the end of a call (see lib/historyRefresh)
+  const historyRefreshRef = useRef<HistoryRefreshScheduler | null>(null)
+  if (historyRefreshRef.current === null) {
+    historyRefreshRef.current = createHistoryRefreshScheduler(
+      () => setHistoryRefreshToken((current) => current + 1),
+      {
+        setTimeout: (fn, delayMs) => window.setTimeout(fn, delayMs),
+        clearTimeout: (id) => window.clearTimeout(id as number),
+      },
+    )
+  }
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
 
   const toggleExpanded = (linkedid: string) => {
@@ -296,52 +307,23 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
   }, [router, handledSummaryLinkedId, openSummaryDrawerByCall, clearSummaryLinkedIdQuery])
 
   useEffect(() => {
+    const scheduler = historyRefreshRef.current
     return () => {
-      historyRefreshTimeoutsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId))
-      historyRefreshTimeoutsRef.current = []
+      scheduler?.dispose()
     }
   }, [])
-
-  // History requests running, and whether a refresh came while they ran: a
-  // refresh never overlaps a running request, it runs once after it.
-  const historyFetchesRef = useRef(0)
-  const historyRefreshPendingRef = useRef(false)
-
-  const refreshHistory = useCallback(() => {
-    if (historyFetchesRef.current > 0) {
-      historyRefreshPendingRef.current = true
-      return
-    }
-    setHistoryRefreshToken((current) => current + 1)
-  }, [])
-
-  const scheduleHistoryRefresh = useCallback(
-    (delayMs: number) => {
-      const timeoutId = window.setTimeout(() => {
-        historyRefreshTimeoutsRef.current = historyRefreshTimeoutsRef.current.filter(
-          (storedTimeoutId) => storedTimeoutId !== timeoutId,
-        )
-        refreshHistory()
-      }, delayMs)
-
-      historyRefreshTimeoutsRef.current.push(timeoutId)
-    },
-    [refreshHistory],
-  )
 
   useEffect(() => {
     if (!lastCallsUpdate.isReload) {
       return
     }
 
-    // A queue agent is reloaded at every ring: the refreshes still waiting for
-    // an earlier reload are replaced by these ones.
-    historyRefreshTimeoutsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId))
-    historyRefreshTimeoutsRef.current = []
-    setHistoryLoaded(false)
-    scheduleHistoryRefresh(1500)
-    scheduleHistoryRefresh(5000)
-  }, [lastCallsUpdate.isReload, scheduleHistoryRefresh])
+    // The rows stay on screen until the refresh starts: a queue agent is
+    // reloaded at every ring, and hiding them here would keep the table blank
+    // between the rings and the refresh that covers them. The request itself
+    // shows the loading state, as any other fetch of this page does.
+    historyRefreshRef.current?.reload()
+  }, [lastCallsUpdate.isReload])
 
   useEffect(() => {
     if (!dateBegin) {
@@ -377,7 +359,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
         !checkDateType.test(dateEnd) &&
         !(callType === 'user' && callDirection === 'internal')
       ) {
-        historyFetchesRef.current += 1
+        historyRefreshRef.current?.fetchStarted()
         try {
           setHistoryError('')
           setIsLoadingPagination(true)
@@ -404,11 +386,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
           setHistoryLoaded(true)
         } finally {
           if (!ignore) setIsLoadingPagination(false)
-          historyFetchesRef.current -= 1
-          if (historyFetchesRef.current === 0 && historyRefreshPendingRef.current) {
-            historyRefreshPendingRef.current = false
-            setHistoryRefreshToken((current) => current + 1)
-          }
+          historyRefreshRef.current?.fetchEnded()
         }
       }
     }
