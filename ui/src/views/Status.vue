@@ -239,25 +239,28 @@
             class="min-height-card"
           >
             <template slot="content">
-              <div v-if="recordingsStorage" class="recordings-storage">
-                <div class="mg-bottom-sm">
-                  {{
-                    $t(
-                      "status.recordings_storage_usage",
-                      recordingsStorageUsage
-                    )
-                  }}
-                </div>
-                <NsProgressBar
-                  :value="recordingsStorageUsage.percentage"
-                  :warningThreshold="70"
-                  :dangerThreshold="90"
-                  :useHealthyColor="false"
-                  class="mg-bottom-md"
-                />
-                <div class="recordings-storage-content">
-                  {{ $t("status.recordings_storage_content") }}
-                </div>
+              <!-- keep the root element: NsInfoCard checks the content slot only once -->
+              <div class="recordings-storage">
+                <template v-if="recordingsStorage">
+                  <div class="mg-bottom-sm">
+                    {{
+                      $t(
+                        "status.recordings_storage_usage",
+                        recordingsStorageUsage
+                      )
+                    }}
+                  </div>
+                  <NsProgressBar
+                    :value="recordingsStorageUsage.percentage"
+                    :warningThreshold="70"
+                    :dangerThreshold="90"
+                    :useHealthyColor="false"
+                    class="mg-bottom-md"
+                  />
+                  <div class="recordings-storage-content">
+                    {{ $t("status.recordings_storage_content") }}
+                  </div>
+                </template>
               </div>
             </template>
           </NsInfoCard>
