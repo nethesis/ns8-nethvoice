@@ -21,6 +21,7 @@ const SUPERADMIN_VARIABLES = [
   'ldap_port',
   'ldap_tls',
   'ldap_password',
+  'provisioning_url_scheme',
 ]
 
 const SUPERADMIN_VARIABLE_PATTERN = /^outbound_proxy2?_\d+$/
