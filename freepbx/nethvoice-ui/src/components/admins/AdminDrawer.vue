@@ -6,44 +6,42 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import * as v from 'valibot'
+import { refDebounced } from '@vueuse/core'
 import { useMutation } from '@pinia/colada'
 import {
   focusElement,
   NeButton,
   NeCheckboxCards,
   NeCombobox,
+  NeFormItemLabel,
   NeInlineNotification,
   NeModal,
   NePasswordRequirements,
   NeRadioSelection,
   NeSideDrawer,
   NeTextInput,
+  NeToggle,
   usePasswordRequirements,
   type NeComboboxOption,
 } from '@nethesis/vue-components'
 import {
-  AdminFormSchema,
   buildNewAdmin,
   buildPermissions,
-  convertLocalAdmin,
-  createAdmin,
   getAdminAccess,
-  getAdminCandidates,
   getAdminErrorCode,
   getAdminSections,
-  getNewAdminConflict,
   getNewAdminFieldIssue,
-  getReadOnlySections,
-  isSameAccess,
+  grantAdmin,
+  isSameSettings,
   NewAdminAccountSchema,
-  setAdminPermissions,
+  SectionsSchema,
+  updateAdmin,
   type AdminAccess,
   type AdminAccount,
-  type AdminConversion,
-  type AdminGrant,
-  type AdminPermission,
-  type LocalAdmin,
+  type AdminControl,
+  type AdminSettings,
   type NewAdmin,
   type NewAdminField,
 } from '@/lib/admins/admins'
@@ -52,18 +50,20 @@ import { SECTIONS } from '@/lib/permissions/permissions'
 import { PASSWORD_MIN_LENGTH } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@/lib/users/csv'
 import { useFocusReturn } from '@/composables/useFocusReturn'
-import { useApplyAdminAccess, useInvalidateAdmins } from '@/queries/admins/admins'
-import { useInvalidateAccounts, useUserAccounts, useUsersDomain } from '@/queries/users/accounts'
-import { useInvalidateUsers } from '@/queries/users/users'
-import { useLoginStore } from '@/stores/login'
+import {
+  useAdminCandidates,
+  useAdminControlCache,
+  useInvalidateAdmins,
+} from '@/queries/admins/admins'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
 type UserMode = 'existing' | 'new'
 
 type SaveRequest =
-  | { kind: 'existing'; name: string; granted: AdminGrant[]; readOnly: boolean }
-  | { kind: 'new'; newAdmin: NewAdmin }
-  | { kind: 'convert'; local: string; conversion: AdminConversion }
+  | { kind: 'grant'; newAdmin: NewAdmin }
+  | { kind: 'update'; username: string; settings: AdminSettings }
+
+const SEARCH_DELAY = 300
 
 const NEW_FIELDS: NewAdminField[] = [
   'username',
@@ -91,42 +91,39 @@ const emptyAccount = (): Record<NewAdminField, string> => ({
 const {
   isShown = false,
   currentAdmin = undefined,
-  localAdmin = undefined,
-  admins,
-  localAdmins = [],
+  control = undefined,
 } = defineProps<{
   isShown: boolean
   currentAdmin: AdminAccount | undefined
-  localAdmin?: LocalAdmin
-  admins: AdminAccount[]
-  localAdmins?: LocalAdmin[]
+  control: AdminControl | undefined
 }>()
 
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
-const loginStore = useLoginStore()
+const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
 const invalidateAdmins = useInvalidateAdmins()
-const applyAdminAccess = useApplyAdminAccess()
-const invalidateUsers = useInvalidateUsers()
-const invalidateAccounts = useInvalidateAccounts()
-const { state: accountsState } = useUserAccounts()
-const { state: domainState } = useUsersDomain()
+const adminControlCache = useAdminControlCache()
 
 useFocusReturn(() => isShown)
 
 const mode = ref<UserMode>('existing')
 const username = ref('')
+const search = ref('')
+const debouncedSearch = refDebounced(search, SEARCH_DELAY)
 const newAccount = ref(emptyAccount())
 const access = ref<AdminAccess>('sections')
 const sections = ref<string[]>([])
+const readOnly = ref(false)
+const twoFactorRequired = ref(false)
 const usernameIssue = ref('')
 const sectionsIssue = ref('')
 const newIssues = ref<Partial<Record<NewAdminField, string>>>({})
 const showPasswordErrors = ref(false)
 const focusAfterSave = ref<NewAdminField | null>(null)
 const isShownUnsavedModal = ref(false)
+const initialState = ref('')
 const usernameRef = useTemplateRef<Focusable>('usernameRef')
 const accessRef = useTemplateRef<Focusable>('accessRef')
 const sectionsRef = useTemplateRef<Focusable>('sectionsRef')
@@ -148,9 +145,20 @@ const newFieldRefs: Record<NewAdminField, typeof newUsernameRef> = {
 
 const isEdit = computed(() => currentAdmin !== undefined)
 
-const isConvert = computed(() => !isEdit.value && localAdmin !== undefined)
+const isNew = computed(() => !isEdit.value && mode.value === 'new')
 
-const initialState = ref('')
+const canCreate = computed(() => control?.manageable === true)
+
+const { state: candidatesState, asyncStatus: candidatesStatus } = useAdminCandidates(
+  debouncedSearch,
+  () => isShown && !isEdit.value && mode.value === 'existing',
+)
+
+const settings = computed<AdminSettings>(() => ({
+  permissions: buildPermissions(access.value, sections.value),
+  readOnly: readOnly.value,
+  twoFactorRequired: twoFactorRequired.value,
+}))
 
 const formState = () =>
   JSON.stringify({
@@ -159,11 +167,22 @@ const formState = () =>
     newAccount: newAccount.value,
     access: access.value,
     sections: [...sections.value].sort(),
+    readOnly: readOnly.value,
+    twoFactorRequired: twoFactorRequired.value,
   })
 
-const isNew = computed(() => !isEdit.value && mode.value === 'new')
-
-const domain = computed(() => domainState.value.data)
+const isDirty = computed(() =>
+  currentAdmin
+    ? !isSameSettings(
+        {
+          permissions: currentAdmin.permissions.filter((item) => item !== 'superadmin'),
+          readOnly: currentAdmin.readOnly,
+          twoFactorRequired: currentAdmin.twoFactorRequired,
+        },
+        settings.value,
+      )
+    : formState() !== initialState.value,
+)
 
 const newPassword = computed(() => newAccount.value.password)
 
@@ -177,15 +196,6 @@ const { requirements: passwordRequirements } = usePasswordRequirements(newPasswo
   }),
 })
 
-const newUserUnavailableReason = computed(() => {
-  if (domain.value?.manageable !== false) {
-    return ''
-  }
-  return domain.value.reason === 'external'
-    ? t('admin_control.new_user_unavailable_external')
-    : t('admin_control.new_user_unavailable')
-})
-
 const modeOptions = computed(() => [
   {
     id: 'existing',
@@ -195,8 +205,7 @@ const modeOptions = computed(() => [
   {
     id: 'new',
     label: t('admin_control.new_user'),
-    description: newUserUnavailableReason.value || t('admin_control.new_user_description'),
-    disabled: domain.value?.manageable !== true,
+    description: t('admin_control.new_user_description'),
   },
 ])
 
@@ -209,55 +218,42 @@ const modeValue = computed({
 })
 
 const candidateOptions = computed<NeComboboxOption[]>(() =>
-  getAdminCandidates(accountsState.value.data ?? [], admins, loginStore.username).map(
-    (candidate) => ({
-      id: candidate.username,
-      label: candidate.username,
-      description: candidate.unavailable
-        ? t(`admin_control.candidate_${candidate.unavailable}`)
-        : candidate.displayName || undefined,
-      disabled: candidate.unavailable !== null,
-    }),
-  ),
+  (candidatesState.value.data ?? []).map((candidate) => ({
+    id: candidate.username,
+    label: candidate.displayName || candidate.username,
+    description:
+      candidate.locked === true
+        ? `${candidate.username} · ${t('common.disabled')}`
+        : candidate.displayName
+          ? candidate.username
+          : undefined,
+  })),
 )
 
-const selectedOption = computed<NeComboboxOption | undefined>(() =>
-  currentAdmin
-    ? {
-        id: currentAdmin.username,
-        label: currentAdmin.username,
-        description: currentAdmin.displayName || undefined,
-      }
-    : undefined,
-)
+const selectedOption = ref<NeComboboxOption | undefined>()
 
 const accessOptions = computed(() => [
   {
     id: 'full',
     label: t('admin_control.full_access'),
-    description: t('admin_control.full_access_description'),
+    description: t('admin_control.full_access_description', {
+      brand: runtimeConfigStore.config.brandName,
+    }),
   },
   {
     id: 'sections',
     label: t('admin_control.selected_sections'),
     description: t('admin_control.selected_sections_description'),
   },
-  {
-    id: 'read_only',
-    label: t('admin_control.read_only'),
-    description: t('admin_control.read_only_description'),
-  },
 ])
 
 const accessValue = computed({
   get: () => access.value,
   set: (value: string) => {
-    access.value = value === 'full' || value === 'read_only' ? value : 'sections'
+    access.value = value === 'full' ? 'full' : 'sections'
     sectionsIssue.value = ''
   },
 })
-
-const isReadOnly = computed(() => access.value === 'read_only')
 
 const sectionOptions = computed(() =>
   SECTIONS.map((section) => ({
@@ -268,81 +264,37 @@ const sectionOptions = computed(() =>
 )
 
 const comboboxLabels = computed(() => ({
-  noResultsLabel: t('ne_combobox.no_results'),
+  noResultsLabel: t('admin_control.no_candidates'),
   limitedOptionsLabel: t('ne_combobox.limited_options_label'),
-  noOptionsLabel: t('admin_control.no_domain_users'),
+  noOptionsLabel: t('admin_control.no_candidates'),
   selectedLabel: t('ne_combobox.selected'),
   userInputLabel: t('ne_combobox.user_input_label'),
   optionalLabel: t('common.optional'),
 }))
-
-const initialPermissions = computed<AdminPermission[]>(() => currentAdmin?.permissions ?? [])
-
-const permissions = computed(() => buildPermissions(access.value, sections.value))
-
-const isDirty = computed(() => {
-  if (!isEdit.value) {
-    return formState() !== initialState.value
-  }
-  return !isSameAccess(
-    { permissions: initialPermissions.value, readOnly: currentAdmin?.readOnly ?? false },
-    { permissions: permissions.value, readOnly: isReadOnly.value },
-  )
-})
-
-const drawerTitle = computed(() => {
-  if (isEdit.value) {
-    return t('admin_control.edit_admin')
-  }
-  return isConvert.value ? t('admin_control.convert_to_domain_user') : t('admin_control.add_admin')
-})
 
 const newIssue = (field: NewAdminField) => {
   const key = newIssues.value[field]
   return key ? t(key, ISSUE_PARAMS[key] ?? {}) : ''
 }
 
-const appliedLocally = new WeakSet<SaveRequest>()
-
 const { mutate, isLoading, error, reset } = useMutation({
-  mutation: (request: SaveRequest) => {
-    if (request.kind === 'convert') {
-      return convertLocalAdmin(request.local, request.conversion)
+  mutation: (request: SaveRequest) =>
+    request.kind === 'grant'
+      ? grantAdmin(request.newAdmin)
+      : updateAdmin(request.username, request.settings),
+  onSuccess(saved, request) {
+    const name = request.kind === 'grant' ? request.newAdmin.username : request.username
+    const granted = request.kind === 'grant'
+
+    if (saved) {
+      adminControlCache.save(saved)
     }
-    return request.kind === 'new'
-      ? createAdmin(request.newAdmin)
-      : setAdminPermissions(request.name, request.granted, request.readOnly)
-  },
-  onSuccess(_data, request) {
-    if (
-      request.kind === 'existing' &&
-      applyAdminAccess(request.name, request.granted, request.readOnly)
-    ) {
-      appliedLocally.add(request)
-    }
-    const added = !isEdit.value
-    const name =
-      request.kind === 'new'
-        ? request.newAdmin.username
-        : request.kind === 'convert'
-          ? request.conversion.username
-          : request.name
+
     setTimeout(() => {
-      if (request.kind === 'convert') {
-        notificationsStore.createNotification({
-          kind: 'success',
-          title: t('admin_control.admin_converted'),
-          description: t('admin_control.admin_converted_description', {
-            name: request.local,
-            user: name,
-          }),
-        })
-        return
-      }
       notificationsStore.createNotification({
         kind: 'success',
-        title: added ? t('admin_control.admin_added') : t('admin_control.admin_updated'),
-        description: added
+        title: granted ? t('admin_control.admin_added') : t('admin_control.admin_updated'),
+        description: granted
           ? t('admin_control.admin_added_description', { name })
           : t('admin_control.admin_updated_description', { name }),
       })
@@ -350,43 +302,25 @@ const { mutate, isLoading, error, reset } = useMutation({
     emit('close')
   },
   onError(failure, request) {
-    const isNewAccount =
-      request.kind === 'new' || (request.kind === 'convert' && 'password' in request.conversion)
-    const issue = isNewAccount ? getNewAdminFieldIssue(failure) : null
+    const issue = request.kind === 'grant' && isNew.value ? getNewAdminFieldIssue(failure) : null
 
     if (issue) {
       newIssues.value = { [issue.field]: issue.message }
       focusAfterSave.value = issue.field
     }
   },
-  onSettled: (_data, failure, request) => {
-    if (request.kind !== 'existing') {
-      void invalidateUsers()
-      void invalidateAccounts()
-    }
-    if (!failure && appliedLocally.delete(request)) {
-      return invalidateAccounts()
-    }
-    return invalidateAdmins()
-  },
+  onSettled: () => invalidateAdmins(),
 })
 
 const isErrorShown = computed(
   () => error.value !== null && !(isNew.value && getNewAdminFieldIssue(error.value)),
 )
 
-const errorTitle = computed(() => {
-  if (isEdit.value) {
-    return t('admin_control.cannot_save_admin')
-  }
-  return isConvert.value
-    ? t('admin_control.cannot_convert_admin')
-    : t('admin_control.cannot_add_admin')
-})
-
 const errorDescription = computed(() => {
   const code = getAdminErrorCode(error.value)
-  return code ? t(`admin_control.error_${code}`) : describeError(error.value)
+  return code
+    ? t(`admin_control.error_${code}`, { brand: runtimeConfigStore.config.brandName })
+    : describeError(error.value)
 })
 
 watch(isLoading, async (loading) => {
@@ -414,22 +348,14 @@ watch(
     focusAfterSave.value = null
     isShownUnsavedModal.value = false
     mode.value = 'existing'
+    search.value = ''
+    selectedOption.value = undefined
     newAccount.value = emptyAccount()
-    const source = currentAdmin ?? localAdmin
     username.value = currentAdmin?.username ?? ''
-    if (!currentAdmin && localAdmin) {
-      newAccount.value.username = localAdmin.username.toLowerCase()
-      username.value =
-        accountsState.value.data?.find(
-          (account) => account.username.toLowerCase() === localAdmin.username.toLowerCase(),
-        )?.username ?? ''
-    }
-    access.value = source ? getAdminAccess(source) : 'sections'
-    sections.value = source
-      ? source.readOnly
-        ? getReadOnlySections(source.permissions)
-        : getAdminSections(source.permissions)
-      : []
+    access.value = currentAdmin ? getAdminAccess(currentAdmin.permissions) : 'sections'
+    sections.value = currentAdmin ? getAdminSections(currentAdmin.permissions) : []
+    readOnly.value = currentAdmin?.readOnly ?? false
+    twoFactorRequired.value = currentAdmin?.twoFactorRequired ?? false
     initialState.value = formState()
     focusElement(currentAdmin ? accessRef : usernameRef)
   },
@@ -439,14 +365,20 @@ watch(sections, () => {
   sectionsIssue.value = ''
 })
 
-watch(
-  () => domain.value?.manageable,
-  (manageable) => {
-    if (manageable !== true) {
-      mode.value = 'existing'
-    }
-  },
-)
+watch(username, (value) => {
+  usernameIssue.value = ''
+  const option = candidateOptions.value.find((candidate) => candidate.id === value)
+
+  if (option) {
+    selectedOption.value = option
+  }
+})
+
+watch(canCreate, (manageable) => {
+  if (!manageable) {
+    mode.value = 'existing'
+  }
+})
 
 for (const field of NEW_FIELDS) {
   watch(
@@ -461,19 +393,14 @@ for (const field of NEW_FIELDS) {
   )
 }
 
-function sectionsMessage(): string {
-  const result = v.safeParse(AdminFormSchema, {
-    username: '-',
-    access: access.value,
-    sections: sections.value,
-  })
-  const issue = result.success
-    ? undefined
-    : result.issues.find((candidate) => candidate.path?.[0]?.key === 'sections')
-  return issue ? t(issue.message) : ''
+function validateSections(): boolean {
+  const result = v.safeParse(SectionsSchema, { access: access.value, sections: sections.value })
+  const issue = result.success ? undefined : result.issues[0]
+  sectionsIssue.value = issue ? t(issue.message) : ''
+  return result.success
 }
 
-function validateNewAdmin(): NewAdmin | null {
+function validateNewAccount() {
   const issues: Partial<Record<NewAdminField, string>> = {}
   const result = v.safeParse(NewAdminAccountSchema, newAccount.value)
 
@@ -488,88 +415,52 @@ function validateNewAdmin(): NewAdmin | null {
       }
     }
   }
-
-  if (!issues.username) {
-    const conflict = getNewAdminConflict(
-      newAccount.value.username.trim().toLowerCase(),
-      accountsState.value.data ?? [],
-      admins,
-      localAdmins,
-      localAdmin?.username,
-    )
-
-    if (conflict) {
-      issues.username = conflict
-    }
-  }
   newIssues.value = issues
-  sectionsIssue.value = sectionsMessage()
-  const firstInvalid = NEW_FIELDS.find((field) => issues[field])
-
-  if (firstInvalid) {
-    focusElement(newFieldRefs[firstInvalid])
-    return null
-  }
-
-  if (sectionsIssue.value || !result.success) {
-    focusElement(sectionsRef)
-    return null
-  }
-  return buildNewAdmin(result.output, permissions.value, isReadOnly.value)
+  return { result, firstInvalid: NEW_FIELDS.find((field) => issues[field]) }
 }
 
 function save() {
   reset()
   usernameIssue.value = ''
-  sectionsIssue.value = ''
+
+  if (currentAdmin) {
+    if (validateSections()) {
+      mutate({ kind: 'update', username: currentAdmin.username, settings: settings.value })
+    } else {
+      focusElement(sectionsRef)
+    }
+    return
+  }
 
   if (isNew.value) {
-    const newAdmin = validateNewAdmin()
+    const { result, firstInvalid } = validateNewAccount()
+    const sectionsValid = validateSections()
 
-    if (newAdmin && isConvert.value && localAdmin) {
-      mutate({ kind: 'convert', local: localAdmin.username, conversion: newAdmin })
-    } else if (newAdmin) {
-      mutate({ kind: 'new', newAdmin })
+    if (firstInvalid) {
+      focusElement(newFieldRefs[firstInvalid])
+    } else if (!sectionsValid) {
+      focusElement(sectionsRef)
+    } else if (result.success) {
+      mutate({
+        kind: 'grant',
+        newAdmin: buildNewAdmin(result.output.username, settings.value, result.output),
+      })
     }
     return
   }
-  const result = v.safeParse(AdminFormSchema, {
-    username: username.value,
-    access: access.value,
-    sections: sections.value,
-  })
 
-  if (!result.success) {
-    for (const issue of result.issues) {
-      const field = issue.path?.[0]?.key
+  if (!username.value) {
+    usernameIssue.value = t('admin_control.user_required')
+  }
+  const sectionsValid = validateSections()
 
-      if (field === 'username' && !usernameIssue.value) {
-        usernameIssue.value = t(issue.message)
-      } else if (field === 'sections' && !sectionsIssue.value) {
-        sectionsIssue.value = t(issue.message)
-      }
-    }
-    focusElement(usernameIssue.value ? usernameRef : sectionsRef)
-    return
+  if (usernameIssue.value) {
+    focusElement(usernameRef)
+  } else if (!sectionsValid) {
+    focusElement(sectionsRef)
+  } else {
+    mutate({ kind: 'grant', newAdmin: buildNewAdmin(username.value, settings.value) })
   }
-  if (isConvert.value && localAdmin) {
-    mutate({
-      kind: 'convert',
-      local: localAdmin.username,
-      conversion: {
-        username: result.output.username,
-        permissions: permissions.value,
-        ...(isReadOnly.value ? { read_only: true } : {}),
-      },
-    })
-    return
-  }
-  mutate({
-    kind: 'existing',
-    name: result.output.username,
-    granted: permissions.value,
-    readOnly: isReadOnly.value,
-  })
 }
 
 function requestClose() {
@@ -593,25 +484,45 @@ function discardChanges() {
 <template>
   <NeSideDrawer
     :is-shown="isShown"
-    :title="drawerTitle"
+    :title="isEdit ? t('admin_control.edit_admin') : t('admin_control.add_admin')"
     :close-aria-label="t('shell.close_side_drawer')"
     @close="requestClose"
   >
     <form novalidate @submit.prevent="save">
       <div class="space-y-6">
-        <p v-if="isConvert && localAdmin" class="text-secondary-neutral">
-          {{ t('admin_control.convert_admin_description', { name: localAdmin.username }) }}
-        </p>
-        <NeRadioSelection
-          v-if="!isEdit"
-          v-model="modeValue"
-          :label="t('admin_control.account')"
-          :options="modeOptions"
-          card
-          grid-style="grid-cols-1 gap-3 sm:grid-cols-2"
-          :disabled="isLoading"
-          data-testid="admin-user-mode"
-        />
+        <div v-if="currentAdmin" data-testid="admin-user-name">
+          <NeFormItemLabel>{{ t('admin_control.user') }}</NeFormItemLabel>
+          <div>{{ currentAdmin.displayName || currentAdmin.username }}</div>
+          <div v-if="currentAdmin.displayName" class="text-secondary-neutral text-sm">
+            {{ currentAdmin.username }}
+          </div>
+        </div>
+        <template v-else>
+          <NeRadioSelection
+            v-if="canCreate"
+            v-model="modeValue"
+            :label="t('admin_control.account')"
+            :options="modeOptions"
+            card
+            grid-style="grid-cols-1 gap-3 sm:grid-cols-2"
+            :disabled="isLoading"
+            data-testid="admin-user-mode"
+          />
+          <NeInlineNotification
+            v-else-if="control?.reason === 'external'"
+            kind="info"
+            :title="t('admin_control.external_title')"
+            :description="t('admin_control.new_user_unavailable_external')"
+            data-testid="admin-new-user-unavailable"
+          />
+          <NeInlineNotification
+            v-else-if="control?.reason === 'unavailable'"
+            kind="warning"
+            :title="t('admin_control.unavailable_title')"
+            :description="t('admin_control.new_user_unavailable')"
+            data-testid="admin-new-user-unavailable"
+          />
+        </template>
         <template v-if="isNew">
           <NeTextInput
             ref="newUsernameRef"
@@ -679,27 +590,35 @@ function discardChanges() {
             autocomplete="off"
           />
         </template>
-        <template v-else>
+        <template v-else-if="!isEdit">
           <NeCombobox
             ref="usernameRef"
             v-model="username"
             :label="t('admin_control.user')"
             :options="candidateOptions"
             :selected-option="selectedOption"
-            :placeholder="t('admin_control.choose_user')"
-            :helper-text="isEdit ? '' : t('admin_control.user_helper')"
+            :placeholder="t('admin_control.search_user')"
+            :helper-text="t('admin_control.user_helper')"
             :invalid-message="usernameIssue"
-            :disabled="isLoading || isEdit"
-            :loading-options="accountsState.status === 'pending'"
+            :disabled="isLoading"
+            :loading-options="candidatesStatus === 'loading'"
             :show-selected-label="false"
+            external-filter
             v-bind="comboboxLabels"
             data-testid="admin-user"
+            @filter="search = $event"
           />
           <NeInlineNotification
-            v-if="!isEdit && accountsState.status === 'error'"
+            v-if="candidatesState.status === 'error'"
             kind="error"
             :title="t('admin_control.cannot_load_users')"
-            :description="describeError(accountsState.error)"
+            :description="
+              getAdminErrorCode(candidatesState.error) === 'domain_unavailable' ||
+              getAdminErrorCode(candidatesState.error) === 'provider_error'
+                ? t('admin_control.error_domain_unavailable')
+                : describeError(candidatesState.error)
+            "
+            data-testid="admin-candidates-error"
           />
         </template>
         <NeRadioSelection
@@ -713,7 +632,7 @@ function discardChanges() {
           data-testid="admin-access"
         />
         <NeCheckboxCards
-          v-if="access !== 'full'"
+          v-if="access === 'sections'"
           ref="sectionsRef"
           v-model="sections"
           :label="t('admin_control.sections')"
@@ -722,10 +641,36 @@ function discardChanges() {
           :invalid-message="sectionsIssue"
           :disabled="isLoading"
         />
+        <div>
+          <NeToggle
+            v-model="readOnly"
+            :top-label="t('admin_control.read_only')"
+            :label="readOnly ? t('common.enabled') : t('common.disabled')"
+            :disabled="isLoading"
+            data-testid="admin-read-only"
+          />
+          <p class="text-tertiary-neutral mt-1 text-sm">
+            {{ t('admin_control.read_only_description') }}
+          </p>
+        </div>
+        <div>
+          <NeToggle
+            v-model="twoFactorRequired"
+            :top-label="t('admin_control.require_two_factor')"
+            :label="twoFactorRequired ? t('common.enabled') : t('common.disabled')"
+            :disabled="isLoading"
+            data-testid="admin-two-factor-required"
+          />
+          <p class="text-tertiary-neutral mt-1 text-sm">
+            {{ t('admin_control.require_two_factor_description') }}
+          </p>
+        </div>
         <NeInlineNotification
           v-if="isErrorShown"
           kind="error"
-          :title="errorTitle"
+          :title="
+            isEdit ? t('admin_control.cannot_save_admin') : t('admin_control.cannot_add_admin')
+          "
           :description="errorDescription"
         />
       </div>
@@ -735,13 +680,7 @@ function discardChanges() {
           {{ t('common.cancel') }}
         </NeButton>
         <NeButton type="submit" kind="primary" size="lg" :disabled="isLoading" :loading="isLoading">
-          {{
-            isEdit
-              ? t('common.save')
-              : isConvert
-                ? t('admin_control.convert')
-                : t('admin_control.grant')
-          }}
+          {{ isEdit ? t('common.save') : t('admin_control.grant') }}
         </NeButton>
       </div>
     </form>

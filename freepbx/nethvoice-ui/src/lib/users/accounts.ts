@@ -17,7 +17,7 @@ export type UsersDomain = {
   reason: UsersDomainReason | null
 }
 
-export type AdminAccess = 'superadmin' | 'full_access' | 'sections' | 'other_instance'
+export type AdminAccess = 'superadmin' | 'full_access' | 'sections'
 
 export type UserAccount = {
   username: string
@@ -26,8 +26,7 @@ export type UserAccount = {
   locked: boolean | null
   domainAdmin: boolean | null
   adminAccess: AdminAccess | null
-  readOnly: boolean | null
-  member: boolean | null
+  readOnly: boolean
 }
 
 export type AccountChanges = {
@@ -53,18 +52,14 @@ export const ACCOUNT_ERROR_CODES = [
   'superadmin_account',
   'nethvoice_admin',
   'not_instance_user',
+  'store_unavailable',
   'display_name_too_long',
 ] as const
 
 export type AccountErrorCode = (typeof ACCOUNT_ERROR_CODES)[number]
 
 export type AccountRestriction =
-  | 'own_account'
-  | 'accounts_unavailable'
-  | 'domain_admin'
-  | 'superadmin_account'
-  | 'nethvoice_admin'
-  | 'not_instance_user'
+  'own_account' | 'accounts_unavailable' | 'domain_admin' | 'superadmin_account' | 'nethvoice_admin'
 
 export type DeleteAccountResult = {
   synchronized: boolean
@@ -84,14 +79,10 @@ const AccountsSchema = v.array(
     locked: v.optional(v.nullable(v.boolean()), null),
     domain_admin: v.optional(v.nullable(v.boolean()), null),
     admin_access: v.optional(
-      v.fallback(
-        v.nullable(v.picklist(['superadmin', 'full_access', 'sections', 'other_instance'])),
-        null,
-      ),
+      v.fallback(v.nullable(v.picklist(['superadmin', 'full_access', 'sections'])), null),
       null,
     ),
-    read_only: v.optional(v.nullable(v.boolean()), null),
-    member: v.optional(v.nullable(v.boolean()), null),
+    read_only: v.optional(v.boolean(), false),
   }),
 )
 
@@ -113,7 +104,6 @@ export const parseUserAccounts = (raw: unknown): UserAccount[] =>
     domainAdmin: account.domain_admin,
     adminAccess: account.admin_access,
     readOnly: account.read_only,
-    member: account.member,
   }))
 
 export const parseSyncResult = (raw: unknown): boolean | null => {
@@ -164,8 +154,14 @@ export const findAccount = (accounts: UserAccount[], username: string): UserAcco
   accounts.find((account) => account.username.toLowerCase() === username.toLowerCase())
 
 export const getAccountErrorCode = (error: unknown): AccountErrorCode | null => {
-  if (!isApiError(error) || error.status < 400 || error.status >= 500) {
+  if (!isApiError(error) || error.status < 400) {
     return null
+  }
+  if (error.status >= 500) {
+    // Temporary failures: only the permissions store has its own explanation.
+    return error.status === 503 && getApiErrorType(error) === 'store_unavailable'
+      ? 'store_unavailable'
+      : null
   }
   const body = error.body
   const legacyCode =
@@ -193,14 +189,12 @@ export const getAccountRestriction = ({
   isSuperadmin,
   account,
   accountsLoaded = true,
-  mainExtension,
 }: {
   username: string
   signedInUsername: string
   isSuperadmin: boolean
   account?: UserAccount
   accountsLoaded?: boolean
-  mainExtension?: string
 }): AccountRestriction | null => {
   if (username.toLowerCase() === signedInUsername.toLowerCase()) {
     return 'own_account'
@@ -211,7 +205,7 @@ export const getAccountRestriction = ({
   if (account?.domainAdmin === true) {
     return 'domain_admin'
   }
-  if (account?.adminAccess === 'superadmin' || account?.adminAccess === 'other_instance') {
+  if (account?.adminAccess === 'superadmin') {
     return 'superadmin_account'
   }
   if (
@@ -219,9 +213,6 @@ export const getAccountRestriction = ({
     (account?.adminAccess === 'sections' || account?.adminAccess === 'full_access')
   ) {
     return 'nethvoice_admin'
-  }
-  if (!isSuperadmin && (account?.member === false || (!account?.member && mainExtension === ''))) {
-    return 'not_instance_user'
   }
   return null
 }

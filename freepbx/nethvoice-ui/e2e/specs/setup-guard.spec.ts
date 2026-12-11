@@ -23,7 +23,7 @@ test.describe('setup wizard: navigation guard', () => {
   test('keeps a completed wizard away from the setup pages', async ({ page, mockApi }) => {
     for (const path of ['./setup', './setup/system', './setup/summary']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+      await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     }
 
     await expect(page.getByRole('button', { name: 'Start setup' })).toHaveCount(0)
@@ -35,7 +35,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.goto('./dashboard')
     await expect(page.getByRole('link', { name: 'Users' }).first()).toBeVisible()
     await page.getByRole('link', { name: 'Users' }).first().click()
-    await expect(page).toHaveURL(/\/nethvoice\/users/)
+    await expect(page).toHaveURL(/\/pbx\/users/)
 
     expect(mockApi.callsTo('GET', WIZARD)).toHaveLength(1)
   })
@@ -48,7 +48,7 @@ test.describe('setup wizard: navigation guard', () => {
 
     for (const path of ['./dashboard', './account', './users/users']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     }
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
   })
@@ -62,7 +62,7 @@ test.describe('setup wizard: navigation guard', () => {
 
       await page.goto('./dashboard')
 
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
       await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
       await expect(page.getByText('Step 3/6')).toBeVisible()
       await expect(page.getByRole('button', { name: 'VoIP', exact: true })).toHaveAttribute(
@@ -71,7 +71,7 @@ test.describe('setup wizard: navigation guard', () => {
       )
 
       await page.goto('./setup/inbound-routes')
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
       expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
     })
   }
@@ -84,7 +84,7 @@ test.describe('setup wizard: navigation guard', () => {
 
     for (const path of ['./dashboard', './setup/users']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/system$/)
     }
     await expect(page.getByRole('heading', { name: 'System settings', level: 1 })).toBeVisible()
 
@@ -99,13 +99,13 @@ test.describe('setup wizard: navigation guard', () => {
     mockWizardState(mockApi, 3)
 
     await page.goto('./setup/outbound-routes')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
 
     await page.goto('./setup/summary')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
 
     await page.goto('./setup/users')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     await expect(page.getByText('Step 2/6')).toBeVisible()
   })
 
@@ -141,7 +141,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.goto('./setup')
     await page.getByRole('button', { name: 'Start setup' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeFocused()
     expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
@@ -152,7 +152,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.goto('./setup/trunks')
     await page.getByRole('button', { name: 'Sign out' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    await expect(page).toHaveURL(/\/pbx\/login$/)
     expect(mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`)).toHaveLength(1)
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
     expect(await page.evaluate(() => localStorage.getItem('nethvoiceSetupCountry'))).toBe('')
@@ -188,7 +188,7 @@ test.describe('setup wizard: navigation guard', () => {
     failing = false
     await error.getByRole('button', { name: 'Retry' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
@@ -205,7 +205,7 @@ test.describe('setup wizard: navigation guard', () => {
 
     for (const path of ['./dashboard', './users/users', './no-access']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+      await expect(page).toHaveURL(/\/pbx\/setup$/)
       await expect(page.getByTestId('setup-state-error')).toContainText(
         'Cannot check the setup status',
       )
@@ -214,10 +214,10 @@ test.describe('setup wizard: navigation guard', () => {
 
     failing = false
     await page.getByTestId('setup-state-error').getByRole('button', { name: 'Retry' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
 
     await page.getByRole('link', { name: 'Users' }).first().click()
-    await expect(page).toHaveURL(/\/nethvoice\/users/)
+    await expect(page).toHaveURL(/\/pbx\/users/)
     expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
@@ -233,7 +233,7 @@ test.describe('setup wizard: navigation guard', () => {
 
     await page.goto('./dashboard')
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
     await expect(page.getByTestId('setup-state-error')).toContainText(
       'Cannot check the setup status',
     )
@@ -254,12 +254,12 @@ test.describe('setup wizard: navigation guard', () => {
     )
 
     await page.goto('./dashboard')
-    await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
+    await expect(page).toHaveURL(/\/pbx\/setup-pending$/)
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toHaveCount(0)
 
     failing = false
     await page.getByRole('button', { name: 'Check again' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
   })
 
   test('does not restart a wizard completed in another session from the welcome page', async ({
@@ -273,7 +273,7 @@ test.describe('setup wizard: navigation guard', () => {
     mockApi.on('GET', WIZARD, v2({ setup: { step: 13, in_progress: false } }))
     await page.getByRole('button', { name: 'Start setup' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
@@ -290,7 +290,7 @@ test.describe('setup wizard: navigation guard', () => {
     await page.getByRole('button', { name: 'Start setup' }).click()
 
     await expect(page.getByText('Cannot check the setup status').first()).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
     expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
 
@@ -327,15 +327,15 @@ test.describe('setup wizard: navigation guard', () => {
     mockWizardState(mockApi, 3)
 
     await page.goto('./dashboard')
-    await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
+    await expect(page).toHaveURL(/\/pbx\/setup-pending$/)
 
     await page.getByRole('button', { name: 'Check again' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
+    await expect(page).toHaveURL(/\/pbx\/setup-pending$/)
 
     mockApi.on('GET', WIZARD, v2({ setup: { step: 13, in_progress: false } }))
     await page.getByRole('button', { name: 'Check again' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
   })
 
   test('checks the setup again by itself on the pending page', async ({ page, mockApi }) => {
@@ -344,11 +344,11 @@ test.describe('setup wizard: navigation guard', () => {
     mockWizardState(mockApi, 3)
 
     await page.goto('./dashboard')
-    await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
+    await expect(page).toHaveURL(/\/pbx\/setup-pending$/)
 
     mockApi.on('GET', WIZARD, v2({ setup: { step: 13, in_progress: false } }))
     await page.clock.runFor(30_000)
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
   })
 })

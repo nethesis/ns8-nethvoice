@@ -32,7 +32,7 @@ const DEFAULT_CONFIG = {
 }
 
 const openLogin = async (page: Page, config: Record<string, string> = DEFAULT_CONFIG) => {
-  await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: config }))
+  await page.route('**/pbx/config.json', (route) => route.fulfill({ json: config }))
   await page.goto('./login')
   await expect(page.getByRole('img', { name: 'NethVoice logo' })).toBeVisible()
 }
@@ -50,7 +50,7 @@ test.describe('login', () => {
   test('redirects an anonymous visitor to the login page', async ({ page, mockApi }) => {
     await page.goto('./dashboard')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/login\?redirect=\/dashboard$/)
     await expect(page.getByRole('heading', { name: 'PBX administration', level: 1 })).toBeVisible()
     expect(mockApi.calls).toEqual([])
   })
@@ -120,7 +120,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(mockApi.callsTo('POST', SIGN_IN_PATH)[0].body).toEqual({
       username: 'admin',
       password: 'correct-password',
@@ -154,13 +154,13 @@ test.describe('login', () => {
         'The browser does not let this site save data. Allow cookies and site data for this site, then sign in again.',
       ),
     ).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    await expect(page).toHaveURL(/\/pbx\/login$/)
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(0)
   })
 
   test('opens the FreePBX session only for a superadmin', async ({ page, mockApi }) => {
     mockApi.allowUnmockedCalls()
-    mockSignIn(mockApi, ['dashboard'], 'domain')
+    mockSignIn(mockApi, ['dashboard'])
     mockPermissions(mockApi, ['dashboard'], 'operator')
 
     await page.goto('./login')
@@ -168,7 +168,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(0)
   })
 
@@ -180,7 +180,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(1)
   })
 
@@ -192,7 +192,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByText('Remember username').click()
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
 
     await page.getByRole('button', { name: 'Open account menu' }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
@@ -216,7 +216,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Username' }).fill('admin')
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
 
     expect(headers.user).toBe('admin')
     expect(headers.secretkey).toBe(E2E_SIGN_IN_KEY)
@@ -232,7 +232,7 @@ test.describe('login', () => {
 
     await expect(page.getByText('Username or password is not correct')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Password' })).toBeFocused()
-    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    await expect(page).toHaveURL(/\/pbx\/login$/)
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
   })
 
@@ -257,7 +257,7 @@ test.describe('login', () => {
       page.locator('form').getByRole('link', { name: 'Go to the previous interface' }),
     ).toHaveAttribute('href', '/')
     await expect(page.locator('form')).not.toContainText('local')
-    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    await expect(page).toHaveURL(/\/pbx\/login$/)
     expect(mockApi.callsTo('POST', '/freepbx/rest/testauth')).toHaveLength(0)
     expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
   })
@@ -278,7 +278,7 @@ test.describe('login', () => {
 
     await page.goto('./dashboard')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
     await expect(page.getByText('Access removed')).toBeVisible()
     await expect.poll(() => page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
     await expect.poll(() => mockApi.callsTo('DELETE', LOGOUT_PATH).length).toBe(1)
@@ -289,7 +289,7 @@ test.describe('login', () => {
     mockApi,
   }) => {
     mockApi.allowUnmockedCalls()
-    mockSignIn(mockApi, ['users', 'phones'], 'domain', 'a.miller')
+    mockSignIn(mockApi, ['users', 'phones'], 'a.miller')
     mockPermissions(mockApi, ['users', 'phones'], 'a.miller')
 
     await page.goto('./login')
@@ -298,7 +298,7 @@ test.describe('login', () => {
     await page.getByText('Remember username').click()
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/users\/overview$/)
+    await expect(page).toHaveURL(/\/pbx\/users\/overview$/)
     expect(mockApi.callsTo('POST', SIGN_IN_PATH)[0].body).toEqual({
       username: 'A.Miller',
       password: 'correct-password',
@@ -337,7 +337,7 @@ test.describe('login', () => {
       json: { code: 'account_conflict' },
       title: 'Cannot sign in',
       description:
-        'Your username is reserved or used by a local account. Ask the administrator for help.',
+        'Your username is reserved or used by a local account. Ask the NethVoice administrator for help.',
     },
     {
       name: 'too many attempts, with the wait time',
@@ -374,10 +374,39 @@ test.describe('login', () => {
       await expect(form.getByText(title, { exact: true })).toBeVisible()
       await expect(form.getByText(description, { exact: true })).toBeVisible()
       await expect(page.getByRole('textbox', { name: 'Password' })).toBeFocused()
-      await expect(page).toHaveURL(/\/nethvoice\/login$/)
+      await expect(page).toHaveURL(/\/pbx\/login$/)
       expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
     })
   }
+
+  test('shows the sign-in in progress for the whole request and sends it once', async ({
+    page,
+    mockApi,
+  }) => {
+    let answer = () => {}
+    mockApi.on('POST', SIGN_IN_PATH, async () => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return { status: 503, json: { code: 'domain_unavailable' } }
+    })
+
+    await page.goto('./login')
+    await page.getByRole('textbox', { name: 'Username' }).fill('a.miller')
+    await page.getByRole('textbox', { name: 'Password' }).fill('some-password')
+    const signIn = page.getByRole('button', { name: 'Sign in' })
+    await signIn.click()
+
+    await expect(signIn).toBeDisabled()
+    await page.getByRole('textbox', { name: 'Password' }).press('Enter')
+    await page.waitForTimeout(500)
+    await expect(signIn).toBeDisabled()
+    expect(mockApi.callsTo('POST', SIGN_IN_PATH)).toHaveLength(1)
+
+    answer()
+    await expect(page.locator('form').getByText('Cannot reach the account provider')).toBeVisible()
+    await expect(signIn).toBeEnabled()
+    await page.waitForTimeout(500)
+    expect(mockApi.callsTo('POST', SIGN_IN_PATH)).toHaveLength(1)
+  })
 
   test('resumes the setup wizard when it is still in progress', async ({ page, mockApi }) => {
     mockApi.allowUnmockedCalls()
@@ -391,7 +420,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
   })
 
   test('opens the welcome page on a system that was never configured', async ({
@@ -405,7 +434,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
     await expect(page.getByRole('heading', { name: /setup wizard/i, level: 1 })).toBeVisible()
   })
 
@@ -427,8 +456,11 @@ test.describe('login', () => {
 
     await page.goto('./setup/system')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
-    await expect(page.getByText('Session expired')).toBeVisible()
+    await expect(page).toHaveURL(/\/pbx\/login/)
+    await expect(page.getByText('Session ended')).toBeVisible()
+    await expect(
+      page.getByText('Your session is no longer valid. Sign in again to continue.'),
+    ).toBeVisible()
     await expect.poll(() => mockApi.callsTo('DELETE', LOGOUT_PATH).length).toBe(1)
   })
 
@@ -450,7 +482,7 @@ test.describe('login', () => {
 
     await page.goto('./setup/system')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
     await expect(page.getByText('Session expired')).toBeVisible()
     await expect(page.getByText('Sign in again to continue.')).toBeVisible()
   })
@@ -504,8 +536,8 @@ test.describe('login', () => {
 
       await page.goto(`.${path}`)
 
-      await expect(page).toHaveURL(new RegExp(`/nethvoice/login\\?redirect=${path}$`))
-      await expect(page.getByText('Session expired')).toBeVisible()
+      await expect(page).toHaveURL(new RegExp(`/pbx/login\\?redirect=${path}$`))
+      await expect(page.getByText(json.code ? 'Session expired' : 'Session ended')).toBeVisible()
       expect(await page.evaluate(() => localStorage.getItem('secretkey'))).toBeNull()
 
       rejected = false
@@ -513,7 +545,7 @@ test.describe('login', () => {
       await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
       await page.getByRole('button', { name: 'Sign in' }).click()
 
-      await expect(page).toHaveURL(new RegExp(`/nethvoice${path}`))
+      await expect(page).toHaveURL(new RegExp(`/pbx${path}`))
     })
   }
 
@@ -534,8 +566,8 @@ test.describe('login', () => {
 
     await page.goto('./phones/models')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
-    await expect(page.getByText('Session expired')).toBeVisible()
+    await expect(page).toHaveURL(/\/pbx\/login/)
+    await expect(page.getByText('Session ended')).toBeVisible()
   })
 
   test('follows the redirect when the session is still valid', async ({
@@ -550,7 +582,7 @@ test.describe('login', () => {
 
     await page.goto('./login?redirect=/account')
 
-    await expect(page).toHaveURL(/\/nethvoice\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/account$/)
   })
 
   test('ignores a redirect outside the application', async ({ page, mockApi }) => {
@@ -561,7 +593,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
   })
 
   test('opens the setup status error when the setup status cannot be read', async ({
@@ -576,7 +608,7 @@ test.describe('login', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
     await expect(page.getByTestId('setup-state-error')).toContainText(
       'Cannot check the setup status',
     )

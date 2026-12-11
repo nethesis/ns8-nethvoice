@@ -480,14 +480,14 @@ test.describe('dashboard', () => {
     await expect(card.getByRole('link')).toHaveCount(1)
     await expect(card.getByTestId('counter-title')).toHaveAttribute('tabindex', '-1')
     await card.getByTestId('counter-title').click()
-    await expect(page).toHaveURL(/\/nethvoice\/routes\/inbound$/)
+    await expect(page).toHaveURL(/\/pbx\/routes\/inbound$/)
     await page.goBack()
 
     await page
       .getByTestId('counter-inboundRoutes')
       .getByRole('link', { name: 'Inbound routes: 6' })
       .click()
-    await expect(page).toHaveURL(/\/nethvoice\/routes\/inbound$/)
+    await expect(page).toHaveURL(/\/pbx\/routes\/inbound$/)
   })
 
   test('abbreviates a large counter and shows the full number in a tooltip', async ({
@@ -513,7 +513,7 @@ test.describe('dashboard', () => {
   })
 
   test('shows the system host name, the trunks and the inbound routes', async ({ page }) => {
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org' } }),
     )
     await page.goto('./dashboard')
@@ -2028,8 +2028,8 @@ test.describe('dashboard', () => {
 
     await page.goto('./dashboard')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
-    await expect(page.getByText('Session expired')).toBeVisible()
+    await expect(page).toHaveURL(/\/pbx\/login/)
+    await expect(page.getByText('Session ended')).toBeVisible()
   })
 })
 

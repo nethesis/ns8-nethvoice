@@ -174,7 +174,7 @@ test.describe('administrator phone', () => {
     await expect(page.getByRole('button', { name: 'Use the phone in this tab' })).toBeVisible()
     await page.getByRole('button', { name: 'Call', exact: true }).hover()
     await expect(
-      page.getByRole('tooltip', { name: 'The administrator phone is in use in another browser' }),
+      page.getByRole('tooltip', { name: 'Your test phone is in use in another browser' }),
     ).toBeVisible()
     await expect(page.getByText('Cannot connect administrator phone')).toHaveCount(0)
     await expect(page.getByText('Administrator phone reconnected')).toHaveCount(0)
@@ -241,12 +241,47 @@ test.describe('administrator phone', () => {
     await expect(page.getByTestId('phone-island-host')).toHaveAttribute('aria-hidden', 'true')
   })
 
-  test('shows the island once the phone is registered', async ({ page, mockApi }) => {
+  test('shows the island only during a call', async ({ page, mockApi }) => {
     mockOverview(mockApi)
     await page.goto('./users/overview')
+    const host = page.getByTestId('phone-island-host')
 
+    await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()
+    const callButton = page.getByRole('button', { name: 'Call', exact: true })
+    await expect(callButton).toBeEnabled()
+    // Registered and idle: its alerts must not cover the page.
     await expect(island(page)).toHaveCount(1)
-    await expect(page.getByTestId('phone-island-host')).not.toHaveClass(/invisible/)
+    await expect(host).toHaveClass(/invisible/)
+    await expect(host).toHaveAttribute('aria-hidden', 'true')
+
+    await callButton.click()
+    await expect(island(page)).toHaveAttribute('data-calls', '300')
+    await expect(host).not.toHaveClass(/invisible/)
+    await page.getByRole('button', { name: 'Hang up' }).click()
+    await expect(host).toHaveClass(/invisible/)
+  })
+
+  test('shows the test phone as being prepared while the PBX creates it', async ({
+    page,
+    mockApi,
+  }) => {
+    mockOverview(mockApi).on(
+      'POST',
+      SESSION_PATH,
+      v2({ session: { ...SESSION, extension: '770001', reloading: true } }, 201),
+    )
+    await page.goto('./users/overview')
+
+    await page.getByRole('button', { name: 'Show details of Anna Miller' }).click()
+    await page.getByRole('button', { name: 'Call', exact: true }).hover()
+    await expect(
+      page.getByRole('tooltip', {
+        name: 'Preparing your test phone 770001. This can take a few minutes.',
+      }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('tooltip', { name: 'Call 300 from the administrator phone' }),
+    ).toBeVisible({ timeout: 15_000 })
   })
 
   test('calls the operator from the overview', async ({ page, mockApi }) => {
@@ -327,7 +362,7 @@ test.describe('administrator phone', () => {
     await second.getByRole('button', { name: 'Show details of Anna Miller' }).click()
 
     await expect(second.getByTestId('call-disabled-reason')).toHaveText(
-      'The administrator phone is in a call in another tab',
+      'Your test phone is in a call in another tab',
     )
     await expect(second.getByRole('button', { name: 'Call', exact: true })).toBeDisabled()
     await expect(second.getByRole('button', { name: 'Use the phone in this tab' })).toHaveCount(0)
@@ -396,7 +431,7 @@ test.describe('administrator phone', () => {
     await second.goto('./users/overview')
     await second.getByRole('button', { name: 'Show details of Bob Smith' }).click()
     await expect(second.getByTestId('call-disabled-reason')).toHaveText(
-      'The administrator phone is in a call in another tab',
+      'Your test phone is in a call in another tab',
     )
 
     await island(page).getByRole('button', { name: 'Hang up' }).click()
@@ -533,7 +568,7 @@ test.describe('administrator phone after the sign-in', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(island(page)).toHaveAttribute('data-config', EXPECTED_CONFIG)
     await page.waitForTimeout(1000)
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(1)
@@ -544,7 +579,7 @@ test.describe('administrator phone after the sign-in', () => {
     await page.getByRole('textbox', { name: 'Username' }).fill('admin')
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(island(page)).toHaveAttribute('data-config', EXPECTED_CONFIG)
     await page.waitForTimeout(1000)
     expect(mockApi.callsTo('POST', SESSION_PATH)).toHaveLength(2)

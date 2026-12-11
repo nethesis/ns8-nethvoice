@@ -181,20 +181,6 @@ describe('getExtensionErrorKind', () => {
         }),
       ),
     ).toBe('users_limit')
-    expect(
-      getExtensionErrorKind(
-        new ApiError({
-          status: 403,
-          method: 'POST',
-          url: '/freepbx/rest/mainextensions',
-          body: {
-            code: 403,
-            message: 'not a member',
-            data: { type: 'not_instance_user' },
-          },
-        }),
-      ),
-    ).toBe('not_instance_user')
     expect(getExtensionErrorKind(apiError(404))).toBe('user_not_found')
     expect(
       getExtensionErrorKind(

@@ -221,11 +221,18 @@ export const useSystemAlerts = (isEnabled: () => boolean) => {
     { immediate: true },
   )
 
+  // A new test phone fails to register until the PBX has reloaded: not a problem while it is prepared.
   watch(
-    () => [running.value, adminPhoneStore.state, adminPhoneStore.isEnabled] as const,
-    ([active, state, enabled]) => {
+    () =>
+      [
+        running.value,
+        adminPhoneStore.state,
+        adminPhoneStore.isEnabled,
+        adminPhoneStore.isPreparing,
+      ] as const,
+    ([active, state, enabled, preparing]) => {
       if (active) {
-        update(loginStore.username, [checkAdminPhone(state, enabled)])
+        update(loginStore.username, [checkAdminPhone(state, enabled && !preparing)])
       }
     },
     { immediate: true },

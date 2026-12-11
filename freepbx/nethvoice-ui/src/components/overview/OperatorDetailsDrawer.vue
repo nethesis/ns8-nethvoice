@@ -98,7 +98,9 @@ const callTooltip = computed(() => {
     case 'ready':
       return t('user_overview.call_ready', { extension })
     default:
-      return t('user_overview.call_connecting', { extension })
+      return adminPhoneStore.isPreparing
+        ? t('admin_phone.status_preparing', { extension: adminPhoneStore.preparingExtension })
+        : t('user_overview.call_connecting', { extension })
   }
 })
 

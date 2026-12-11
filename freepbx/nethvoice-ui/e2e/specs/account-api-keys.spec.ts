@@ -108,7 +108,7 @@ test.describe('account, API keys', () => {
     mockKeys(mockApi)
     await page.goto('./settings/api-keys')
 
-    await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
+    await expect(page).toHaveURL(/\/pbx\/account\/api-keys$/)
     await expect(page.getByText('No API keys configured')).toBeVisible()
   })
 
@@ -298,6 +298,7 @@ test.describe('account, API keys', () => {
       key('Expired', { expires_at: '2026-11-02T00:00:00Z' }),
       key('Billing', { mode: 'write', last_used_at: '2026-11-29T08:00:00Z' }),
     ])
+    await page.clock.setFixedTime(new Date('2026-12-01T12:00:00Z'))
     await page.goto('./account/api-keys')
 
     const rows = page.getByTestId('api-key-row')
@@ -308,7 +309,7 @@ test.describe('account, API keys', () => {
     await expect(rows.nth(1)).toContainText('Never')
     await expect(rows.nth(2)).toContainText('Revoked')
     await expect(rows.nth(2).getByTestId('api-key-expiry')).toHaveText(
-      /^Revoked on Nov 10, 2026.* ago$/,
+      /^Revoked on Nov 10, 2026.*3 weeks ago$/,
     )
     await expect(rows.nth(0).getByTestId('api-key-expiry')).toHaveText(/^In \d+ years/)
     await expect(page.getByRole('button', { name: /^Revoke/ })).toHaveCount(1)

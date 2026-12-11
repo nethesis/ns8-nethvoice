@@ -3,7 +3,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureApiClient } from './client'
-import { ApiError, getApiErrorMessage, getApiErrorType, getFieldErrors } from './errors'
+import {
+  ApiError,
+  getApiErrorMessage,
+  getApiErrorType,
+  getFieldErrors,
+  isTwoFactorSetupError,
+} from './errors'
 import { apiV2, unwrap } from './v2'
 
 vi.mock('@/lib/config', async (importOriginal) => ({
@@ -128,6 +134,63 @@ describe('api v2 client', () => {
 
     expect(onAuthenticationFailure).toHaveBeenCalledTimes(2)
     expect(onPermissionDenied).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'the envelope of the v2 routes',
+      envelope(403, 'Set up two-factor authentication to continue', {
+        type: 'two_factor_setup_required',
+      }),
+    ],
+    [
+      'the answer of the authentication middleware',
+      {
+        code: 'two_factor_setup_required',
+        message: 'Set up two-factor authentication to continue',
+      },
+    ],
+  ])(
+    'should send a session that must set up two-factor authentication to the setup (%s)',
+    async (_shape, body) => {
+      const onTwoFactorSetupRequired = vi.fn()
+      const onUnsupportedAccount = vi.fn()
+      configureApiClient({
+        getCredentials: () => ({ user: 'admin', hash: 'secret-key' }),
+        onAuthenticationFailure,
+        onPermissionDenied,
+        onUnsupportedAccount,
+        onTwoFactorSetupRequired,
+      })
+      fetchMock.mockImplementation(async () => jsonResponse(body, 403))
+
+      await expect(apiV2.GET('/groups')).rejects.toMatchObject({ status: 403 })
+      await expect(apiV2.GET('/setup')).rejects.toSatisfy(isTwoFactorSetupError)
+      expect(onTwoFactorSetupRequired).toHaveBeenCalledTimes(2)
+      expect(onPermissionDenied).not.toHaveBeenCalled()
+      expect(onUnsupportedAccount).not.toHaveBeenCalled()
+      expect(onAuthenticationFailure).not.toHaveBeenCalled()
+    },
+  )
+
+  it('should sign out a session whose key expired, and tell it', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(envelope(401, 'Session expired', { type: 'session_expired' }), 401),
+    )
+
+    await expect(apiV2.PUT('/me/two-factor', { body: { otp: '123456' } })).rejects.toMatchObject({
+      status: 401,
+    })
+    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(false, true)
+  })
+
+  it('should sign out a session whose key was replaced or revoked', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(envelope(401, 'invalid credentials', { type: 'unauthorized' }), 401),
+    )
+
+    await expect(apiV2.GET('/users/mobiles')).rejects.toMatchObject({ status: 401 })
+    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(false, false)
   })
 
   it('should report a local account of the previous interface on every v2 path', async () => {

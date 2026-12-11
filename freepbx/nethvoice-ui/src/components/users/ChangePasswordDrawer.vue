@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import * as v from 'valibot'
 import { useMutation } from '@pinia/colada'
 import {
@@ -50,6 +51,7 @@ const emit = defineEmits<{ close: [] }>()
 useFocusReturn(() => isShown)
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
 const invalidateAccounts = useInvalidateAccounts()
 const invalidateUsers = useInvalidateUsers()
@@ -122,7 +124,9 @@ const {
 
 const errorDescription = computed(() => {
   const code = getAccountErrorCode(saveError.value)
-  return code ? t(`users.account_error_${code}`) : describeError(saveError.value)
+  return code
+    ? t(`users.account_error_${code}`, { brand: runtimeConfigStore.config.brandName })
+    : describeError(saveError.value)
 })
 
 const showSaveError = computed(() => {
@@ -220,7 +224,9 @@ function requestClose() {
 }
 
 const issue = (field: Field) =>
-  validationIssues.value[field] ? t(validationIssues.value[field]) : ''
+  validationIssues.value[field]
+    ? t(validationIssues.value[field], { brand: runtimeConfigStore.config.brandName })
+    : ''
 </script>
 
 <template>

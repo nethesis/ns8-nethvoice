@@ -312,7 +312,7 @@ test.describe('setup: trunks', () => {
     await page.getByTestId('delete-confirmation-input').fill('backup_trunk')
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.callsTo('DELETE', `${REST_V2}/trunks/:id`)).toHaveLength(0)
   })

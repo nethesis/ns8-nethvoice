@@ -10,6 +10,10 @@ export const ADMIN_PHONE_RELOAD_DELAY = 5000
 
 export const ADMIN_PHONE_RENEW_LIMIT = 3
 
+// The longest a new test phone is shown as being prepared: the FreePBX reload it waits for takes a few
+// minutes on a loaded PBX. Past it a phone that does not register is reported as a connection problem.
+export const ADMIN_PHONE_PREPARE_LIMIT = 5 * 60_000
+
 export const ADMIN_PHONE_TAKEOVER_WINDOW = 10 * 60_000
 
 export const ADMIN_PHONE_UA_TYPE = 'desktop'
@@ -59,6 +63,7 @@ export const PHONE_ISLAND_EVENT_NAMES = [
   'phone-island-webrtc-unregistered',
   'phone-island-alert-set',
   'phone-island-call-started',
+  'phone-island-call-ringing',
   'phone-island-outgoing-call-started',
   'phone-island-call-answered',
   'phone-island-call-ended',
@@ -154,6 +159,7 @@ export const toPhoneIslandSignal = (name: string, detail: unknown): PhoneIslandS
       return alert.success && alert.output.type === 'webrtc_down' ? 'connection_lost' : null
     }
     case 'phone-island-call-started':
+    case 'phone-island-call-ringing':
     case 'phone-island-outgoing-call-started':
     case 'phone-island-call-answered':
       return 'call_started'

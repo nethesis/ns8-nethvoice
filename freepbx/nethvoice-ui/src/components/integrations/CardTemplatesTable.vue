@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import {
   NeBadgeV2,
   NeButton,
@@ -50,6 +51,7 @@ import { usePermissions } from '@/queries/permissions/me'
 type DrawerMode = 'create' | 'edit' | 'duplicate' | 'view'
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const { state, refetch } = useCardTemplates()
 const { state: cardsState } = useCustomerCards()
 const { isSuperadmin } = usePermissions()
@@ -165,7 +167,9 @@ function deleteCurrentTemplate() {
         {{
           isSuperadmin
             ? t('integrations.cards.templates_description')
-            : t('integrations.cards.templates_description_read_only')
+            : t('integrations.cards.templates_description_read_only', {
+                brand: runtimeConfigStore.config.brandName,
+              })
         }}
       </p>
       <NeButton

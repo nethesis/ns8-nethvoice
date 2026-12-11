@@ -3,16 +3,18 @@
 
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { SECTIONS } from '@/lib/permissions/permissions'
 import { usePermissions } from '@/queries/permissions/me'
 
 export const useAccountRole = () => {
   const { t } = useI18n()
+  const runtimeConfigStore = useRuntimeConfigStore()
   const { isSuperadmin, isReadOnlyAdmin, permissions } = usePermissions()
 
   return computed(() => {
     if (isSuperadmin.value) {
-      return t('shell.superadmin')
+      return t('shell.superadmin', { brand: runtimeConfigStore.config.brandName })
     }
     if (permissions.value.length === 0) {
       return ''

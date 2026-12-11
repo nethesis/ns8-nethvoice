@@ -41,7 +41,7 @@ test.describe('login next to the previous interface', () => {
   test('does not talk about an expired session on the first visit', async ({ page, mockApi }) => {
     await page.goto('./')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
     await expect(page.getByRole('heading', { name: 'PBX administration', level: 1 })).toBeVisible()
     await expect(page.getByText('Session expired')).toHaveCount(0)
     await expect(page.getByTestId('previous-interface-session')).toHaveCount(0)
@@ -60,7 +60,7 @@ test.describe('login next to the previous interface', () => {
 
     await page.goto('./dashboard')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/login\?redirect=\/dashboard$/)
     const notice = page.getByTestId('previous-interface-session')
     await expect(notice).toContainText('Signed in to the previous interface')
     await expect(notice).toContainText(
@@ -96,7 +96,7 @@ test.describe('login next to the previous interface', () => {
         local ? INVALID_USER : v2({ setup: { step: 13, in_progress: false } }),
       )
       .on('GET', PROBE_PATH, { json: [{ step: 13, status: 'false' }] })
-    mockSignIn(mockApi, ['superadmin'], 'domain', 'a.miller')
+    mockSignIn(mockApi, ['superadmin'], 'a.miller')
     mockApi.allowUnmockedCalls()
 
     await page.goto('./dashboard')
@@ -107,7 +107,7 @@ test.describe('login next to the previous interface', () => {
     await page.getByRole('textbox', { name: 'Password' }).fill('correct-password')
     await page.getByRole('button', { name: 'Sign in' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(await storedCredentials(page)).toEqual({ user: 'a.miller', hash: E2E_SIGN_IN_KEY })
     expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
   })
@@ -128,12 +128,12 @@ test.describe('login next to the previous interface', () => {
     mockApi.allowUnmockedCalls()
 
     await page.goto('./account/general')
-    await expect(page).toHaveURL(/\/nethvoice\/account/)
+    await expect(page).toHaveURL(/\/pbx\/account/)
 
     revoked = true
     await page.reload()
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
     await expect(page.getByText('Access removed')).toBeVisible()
     await expect(
       page.getByText('Your access to the administration was removed', { exact: false }),
@@ -156,7 +156,7 @@ test.describe('login next to the previous interface', () => {
 
     await page.goto('./dashboard')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
     await expect(page.getByText('Session expired')).toBeVisible()
     await expect(page.getByTestId('previous-interface-session')).toHaveCount(0)
     await expect.poll(() => storedCredentials(page)).toBeNull()

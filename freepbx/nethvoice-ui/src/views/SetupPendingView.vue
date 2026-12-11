@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useIntervalFn } from '@vueuse/core'
 import { NeButton, NeEmptyState } from '@nethesis/vue-components'
 import {
@@ -21,6 +22,7 @@ import { useNotificationsStore } from '@/stores/notifications'
 const SETUP_PENDING_REFRESH_INTERVAL = 30_000
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const router = useRouter()
 const loginStore = useLoginStore()
 const notificationsStore = useNotificationsStore()
@@ -53,7 +55,9 @@ async function signOut() {
   <div class="elevation-1 flex min-h-full items-center justify-center p-6">
     <NeEmptyState
       :title="$t('permissions.setup_pending_title')"
-      :description="$t('permissions.setup_pending_description')"
+      :description="
+        $t('permissions.setup_pending_description', { brand: runtimeConfigStore.config.brandName })
+      "
       :icon="faHourglassHalf"
       class="w-full max-w-xl"
     >

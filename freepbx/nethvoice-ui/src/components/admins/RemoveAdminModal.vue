@@ -6,44 +6,40 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useMutation } from '@pinia/colada'
 import { NeInlineNotification, NeModal } from '@nethesis/vue-components'
 import { getAdminErrorCode, removeAdmin } from '@/lib/admins/admins'
 import { useFocusReturn } from '@/composables/useFocusReturn'
-import { useInvalidateAdmins } from '@/queries/admins/admins'
+import { useAdminControlCache, useInvalidateAdmins } from '@/queries/admins/admins'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
-type RemovedAdmin = { username: string }
+type RemovedAdmin = { username: string; displayName?: string }
 
-const {
-  visible = false,
-  admin = undefined,
-  local = false,
-} = defineProps<{
+const { visible = false, admin = undefined } = defineProps<{
   visible: boolean
   admin: RemovedAdmin | undefined
-  local?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
 const invalidateAdmins = useInvalidateAdmins()
+const adminControlCache = useAdminControlCache()
 
 useFocusReturn(() => visible)
 
 const { mutate, isLoading, error, reset } = useMutation({
   mutation: (target: RemovedAdmin) => removeAdmin(target.username),
   onSuccess(_data, target) {
-    const deleted = local
+    adminControlCache.remove(target.username)
     setTimeout(() => {
       notificationsStore.createNotification({
         kind: 'success',
-        title: deleted ? t('admin_control.local_admin_deleted') : t('admin_control.admin_removed'),
-        description: deleted
-          ? t('admin_control.local_admin_deleted_description', { name: target.username })
-          : t('admin_control.admin_removed_description', { name: target.username }),
+        title: t('admin_control.admin_removed'),
+        description: t('admin_control.admin_removed_description', { name: target.username }),
       })
     }, 500)
     emit('close')
@@ -53,7 +49,9 @@ const { mutate, isLoading, error, reset } = useMutation({
 
 const errorDescription = computed(() => {
   const code = getAdminErrorCode(error.value)
-  return code ? t(`admin_control.error_${code}`) : describeError(error.value)
+  return code
+    ? t(`admin_control.error_${code}`, { brand: runtimeConfigStore.config.brandName })
+    : describeError(error.value)
 })
 
 watch(
@@ -81,9 +79,9 @@ function confirmRemove() {
 <template>
   <NeModal
     :visible="visible"
-    :title="local ? t('admin_control.delete_local_admin') : t('admin_control.remove_admin')"
+    :title="t('admin_control.remove_admin')"
     kind="warning"
-    :primary-label="local ? t('common.delete') : t('admin_control.revoke')"
+    :primary-label="t('admin_control.revoke')"
     :cancel-label="t('common.cancel')"
     primary-button-kind="danger"
     :primary-button-disabled="isLoading"
@@ -95,23 +93,17 @@ function confirmRemove() {
     <div class="flex flex-col gap-3">
       <p>
         {{
-          local
-            ? t('admin_control.delete_local_admin_confirmation', { name: admin?.username ?? '' })
-            : t('admin_control.remove_admin_confirmation', { name: admin?.username ?? '' })
+          t('admin_control.remove_admin_confirmation', {
+            name: admin?.displayName || admin?.username || '',
+          })
         }}
       </p>
-      <p>
-        {{ local ? t('admin_control.remove_admin_local') : t('admin_control.remove_admin_domain') }}
-      </p>
+      <p>{{ t('admin_control.remove_admin_domain') }}</p>
     </div>
     <NeInlineNotification
       v-if="error"
       kind="error"
-      :title="
-        local
-          ? t('admin_control.cannot_delete_local_admin')
-          : t('admin_control.cannot_remove_admin')
-      "
+      :title="t('admin_control.cannot_remove_admin')"
       :description="errorDescription"
       class="mt-4"
     />

@@ -163,7 +163,7 @@ test.describe('physical phones: settings', () => {
     })
     await page.goto('./phones/settings')
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
   })
 
   test('shows the default configuration to a read-only administrator without changing it', async ({

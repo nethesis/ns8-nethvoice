@@ -1,13 +1,17 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
+import { type MaybeRefOrGetter, toValue } from 'vue'
 import { defineQuery, useQuery, useQueryCache } from '@pinia/colada'
 import {
+  ADMIN_CANDIDATES_KEY,
   ADMINS_KEY,
-  applyAdminAccess,
   getAdminControl,
+  searchAdminCandidates,
+  withoutAdmin,
+  withSavedAdmin,
+  type AdminAccount,
   type AdminControl,
-  type AdminGrant,
 } from '@/lib/admins/admins'
 import { USER_ACCOUNTS_KEY } from '@/lib/users/accounts'
 import { usePermissions } from '@/queries/permissions/me'
@@ -26,26 +30,43 @@ export const useAdminControl = defineQuery(() => {
   return { state, asyncStatus, ...rest }
 })
 
+export const useAdminCandidates = (
+  search: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean>,
+) =>
+  useQuery({
+    key: () => [ADMIN_CANDIDATES_KEY, toValue(search)],
+    enabled: () => toValue(enabled),
+    query: ({ signal }) => searchAdminCandidates(toValue(search), signal),
+    staleTime: 0,
+  })
+
+// Starts the reloads without waiting for them: a mutation that awaited them would stay loading
+// for as long as the account provider takes to list its users.
 export function useInvalidateAdmins() {
   const queryCache = useQueryCache()
 
-  return () =>
-    Promise.all(
-      [ADMINS_KEY, USER_ACCOUNTS_KEY].map((key) => queryCache.invalidateQueries({ key: [key] })),
-    )
+  return () => {
+    for (const key of [ADMINS_KEY, ADMIN_CANDIDATES_KEY, USER_ACCOUNTS_KEY]) {
+      queryCache.invalidateQueries({ key: [key] }).catch(() => undefined)
+    }
+  }
 }
 
-export function useApplyAdminAccess() {
+// The list reads every account in the account provider and can take long: a change shows at once
+// in the table, and the reload that follows only confirms it.
+export function useAdminControlCache() {
   const queryCache = useQueryCache()
+  const update = (change: (control: AdminControl) => AdminControl) => {
+    const control = queryCache.getQueryData<AdminControl>([ADMINS_KEY])
 
-  return (username: string, granted: readonly AdminGrant[], readOnly: boolean): boolean => {
-    let applied = false
-    queryCache.cancelQueries({ key: [ADMINS_KEY] })
-    queryCache.setQueryData<AdminControl | undefined>([ADMINS_KEY], (control) => {
-      const changed = control ? applyAdminAccess(control, username, granted, readOnly) : control
-      applied = changed !== control
-      return changed
-    })
-    return applied
+    if (control) {
+      queryCache.setQueryData([ADMINS_KEY], change(control))
+    }
+  }
+
+  return {
+    save: (admin: AdminAccount) => update((control) => withSavedAdmin(control, admin)),
+    remove: (username: string) => update((control) => withoutAdmin(control, username)),
   }
 }

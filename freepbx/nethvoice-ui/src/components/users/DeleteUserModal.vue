@@ -97,7 +97,9 @@ const { mutate, isLoading, error, reset } = useMutation({
 
 const errorDescription = computed(() => {
   const code = getAccountErrorCode(error.value)
-  return code ? t(`users.account_error_${code}`) : describeError(error.value)
+  return code
+    ? t(`users.account_error_${code}`, { brand: runtimeConfigStore.config.brandName })
+    : describeError(error.value)
 })
 </script>
 

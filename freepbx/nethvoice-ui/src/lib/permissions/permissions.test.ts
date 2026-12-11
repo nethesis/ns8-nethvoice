@@ -8,6 +8,7 @@ import {
   getAccessRedirect,
   getAllowedSections,
   getFirstAllowedRoute,
+  getTwoFactorSetupRoute,
   isDeniedSectionRedirect,
   isReadOnlyAdmin,
   isSuperadmin,
@@ -29,11 +30,11 @@ describe('parseMe', () => {
   it('should keep the known permissions only', () => {
     expect(
       parseMe({ username: 'alice', permissions: ['dashboard', 'reports', 'superadmin'] }),
-    ).toEqual({ username: 'alice', permissions: ['dashboard', 'superadmin'], readOnly: [] })
+    ).toMatchObject({ username: 'alice', permissions: ['dashboard', 'superadmin'], readOnly: [] })
   })
 
   it('should ignore the settings section, which no longer exists', () => {
-    expect(parseMe({ username: 'alice', permissions: ['settings', 'users'] })).toEqual({
+    expect(parseMe({ username: 'alice', permissions: ['settings', 'users'] })).toMatchObject({
       username: 'alice',
       permissions: ['users'],
       readOnly: [],
@@ -47,13 +48,31 @@ describe('parseMe', () => {
         permissions: ['users', 'phones'],
         read_only: ['phones', 'trunks', 'superadmin', 'reports'],
       }),
-    ).toEqual({ username: 'alice', permissions: ['users', 'phones'], readOnly: ['phones'] })
+    ).toMatchObject({ username: 'alice', permissions: ['users', 'phones'], readOnly: ['phones'] })
   })
 
   it('should never make superadmin read-only', () => {
     expect(
       parseMe({ username: 'alice', permissions: ['superadmin'], read_only: ['users'] }).readOnly,
     ).toEqual([])
+  })
+
+  it('should read the administrator and the two-factor flags', () => {
+    expect(
+      parseMe({
+        username: 'admin',
+        permissions: ['superadmin'],
+        read_only: [],
+        administrator: true,
+        two_factor_required: true,
+        two_factor_setup_required: true,
+      }),
+    ).toMatchObject({ administrator: true, twoFactorRequired: true, twoFactorSetupRequired: true })
+    expect(parseMe({ username: 'alice', permissions: ['users'] })).toMatchObject({
+      administrator: false,
+      twoFactorRequired: false,
+      twoFactorSetupRequired: false,
+    })
   })
 
   it('should reject a malformed answer', () => {
@@ -249,5 +268,23 @@ describe('isDeniedSectionRedirect', () => {
     expect(isDeniedSectionRedirect('trunks', 'trunks', nothing, completed)).toBe(false)
     expect(isDeniedSectionRedirect('trunks', 'trunks', undefined, completed)).toBe(false)
     expect(isDeniedSectionRedirect('trunks', 'trunks', dashboardOnly, undefined)).toBe(false)
+  })
+})
+
+describe('getTwoFactorSetupRoute', () => {
+  it('keeps the requested page to open after the enrollment', () => {
+    expect(getTwoFactorSetupRoute({ name: 'phones', fullPath: '/phones/models?q=1' })).toEqual({
+      name: 'two-factor-setup',
+      query: { redirect: '/phones/models?q=1' },
+    })
+  })
+
+  it('does not keep the pages that are no destination of their own', () => {
+    for (const name of ['dashboard', 'no-access', 'setup-pending', 'two-factor-setup', 'login']) {
+      expect(getTwoFactorSetupRoute({ name, fullPath: `/${name}` })).toEqual({
+        name: 'two-factor-setup',
+        query: {},
+      })
+    }
   })
 })

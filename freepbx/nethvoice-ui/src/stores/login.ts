@@ -49,9 +49,18 @@ export const readStoredCredentials = (): Credentials | null => {
 export const useLoginStore = defineStore('login', () => {
   const queryCache = useQueryCache()
   const credentials = ref<Credentials | null>(readStoredCredentials())
+  // A session that ended while in use: by its age ('expired') or for a reason the server does not
+  // tell ('ended': a sign-out, a revoked access, a reset second factor, a new administrator).
   const sessionExpired = ref(false)
+  const sessionEndReason = ref<'expired' | 'ended'>('ended')
   const accessRemoved = ref(false)
   const previousInterfaceUser = ref('')
+  const signInAgain = ref(false)
+  const twoFactorSetupRequests = ref(0)
+  // Set at the first request refused for a pending two-factor enrollment, until the router reaches
+  // the setup page or finds that no enrollment is pending: the page of the app is hidden meanwhile,
+  // so that the refusal never shows up as an error of the page.
+  const leavingForTwoFactorSetup = ref(false)
 
   const isAuthenticated = computed(() => credentials.value !== null)
   const username = computed(() => credentials.value?.user ?? '')
@@ -82,11 +91,34 @@ export const useLoginStore = defineStore('login', () => {
     credentials.value = newCredentials
   }
 
+  // The permissions of a closed session must not drive the next one, not even for a moment: a
+  // stale answer that says nothing of a pending two-factor enrollment would enable the queries
+  // that the server refuses during it.
+  const forgetMe = () => {
+    for (const entry of queryCache.getEntries({ key: [ME_KEY] })) {
+      queryCache.setEntryState(entry, { data: undefined, error: null, status: 'pending' })
+    }
+  }
+
   const clearSession = () => {
     queryCache.cancelQueries()
     clearCachedChecks()
+    forgetMe()
+    leavingForTwoFactorSetup.value = false
     storeCredentials(null)
     queryCache.invalidateQueries(undefined, false).catch(() => undefined)
+  }
+
+  // Reloads the permissions after a refusal. A read already in flight is left alone: replacing
+  // it would abort the one that the router guard awaits, which then sees no permissions at all.
+  const reloadMe = () => {
+    const loading = queryCache
+      .getEntries({ key: [ME_KEY] })
+      .some((entry) => entry.asyncStatus.value === 'loading')
+
+    if (!loading) {
+      queryCache.invalidateQueries({ key: [ME_KEY] }).catch(() => undefined)
+    }
   }
 
   const login = async (user: string, password: string, rememberUsername: boolean, otp = '') => {
@@ -95,7 +127,9 @@ export const useLoginStore = defineStore('login', () => {
     storeCredentials({ user: signIn.user, hash: signIn.secretkey })
     sessionExpired.value = false
     accessRemoved.value = false
+    signInAgain.value = false
     previousInterfaceUser.value = ''
+    leavingForTwoFactorSetup.value = false
 
     tryStorage(() =>
       rememberUsername
@@ -103,9 +137,13 @@ export const useLoginStore = defineStore('login', () => {
         : localStorage.removeItem(REMEMBERED_USERNAME_STORAGE_KEY),
     )
 
-    if (isSuperadmin(signIn.permissions)) {
-      await apiV2.POST('/freepbx-sessions').catch(() => undefined)
+    if (!signIn.twoFactorSetupRequired && isSuperadmin(signIn.permissions)) {
+      await openFreepbxSession()
     }
+  }
+
+  const openFreepbxSession = async () => {
+    await apiV2.POST('/freepbx-sessions').catch(() => undefined)
   }
 
   const endServerSession = async (sessionCredentials: Credentials | null): Promise<boolean> => {
@@ -122,22 +160,49 @@ export const useLoginStore = defineStore('login', () => {
     }
   }
 
-  const logout = async () => {
+  const logout = async (askToSignInAgain = false) => {
     const signedIn = credentials.value
 
     previousInterfaceUser.value = ''
+    signInAgain.value = askToSignInAgain
     clearSession()
     await endServerSession(signedIn)
   }
 
-  const handleAuthenticationFailure = (removed = false) => {
-    const expired = credentials.value
+  const replaceSecretKey = (hash: string) => {
+    const current = credentials.value
 
-    if (expired) {
+    if (!current) {
+      return
+    }
+    const rotated = { user: current.user, hash }
+
+    credentials.value = rotated
+    tryStorage(() => localStorage.setItem(CREDENTIALS_STORAGE_KEY, JSON.stringify(rotated)))
+  }
+
+  const handleAuthenticationFailure = (removed = false, expired = false) => {
+    const expiredCredentials = credentials.value
+    const stored = readStoredCredentials()
+
+    // Another tab rotated the key of the same session (two-factor enrollment): adopt it.
+    if (
+      expiredCredentials &&
+      stored &&
+      stored.user === expiredCredentials.user &&
+      stored.hash !== expiredCredentials.hash
+    ) {
+      credentials.value = stored
+      queryCache.invalidateQueries().catch(() => undefined)
+      return
+    }
+    if (expiredCredentials) {
       sessionExpired.value = !removed
+      sessionEndReason.value = expired ? 'expired' : 'ended'
       accessRemoved.value = removed
+      signInAgain.value = false
       clearSession()
-      void endServerSession(expired)
+      void endServerSession(expiredCredentials)
     }
   }
 
@@ -154,6 +219,7 @@ export const useLoginStore = defineStore('login', () => {
       return
     }
     queryCache.cancelQueries()
+    forgetMe()
     credentials.value = null
     sessionExpired.value = false
     accessRemoved.value = false
@@ -167,6 +233,7 @@ export const useLoginStore = defineStore('login', () => {
         previousInterfaceUser.value = stored.user
       } else if (result === 'removed' || result === 'rejected') {
         sessionExpired.value = result === 'rejected'
+        sessionEndReason.value = 'ended'
         accessRemoved.value = result === 'removed'
         tryStorage(() => localStorage.removeItem(CREDENTIALS_STORAGE_KEY))
         void endServerSession(stored)
@@ -176,7 +243,15 @@ export const useLoginStore = defineStore('login', () => {
 
   const handlePermissionDenied = () => {
     if (credentials.value) {
-      queryCache.invalidateQueries({ key: [ME_KEY] }).catch(() => undefined)
+      reloadMe()
+    }
+  }
+
+  const handleTwoFactorSetupRequired = () => {
+    if (credentials.value) {
+      leavingForTwoFactorSetup.value = true
+      twoFactorSetupRequests.value += 1
+      reloadMe()
     }
   }
 
@@ -185,6 +260,7 @@ export const useLoginStore = defineStore('login', () => {
     onAuthenticationFailure: handleAuthenticationFailure,
     onUnsupportedAccount: handleUnsupportedAccount,
     onPermissionDenied: handlePermissionDenied,
+    onTwoFactorSetupRequired: handleTwoFactorSetupRequired,
   })
 
   return {
@@ -192,10 +268,16 @@ export const useLoginStore = defineStore('login', () => {
     isAuthenticated,
     username,
     sessionExpired,
+    sessionEndReason,
     accessRemoved,
     previousInterfaceUser,
+    signInAgain,
+    twoFactorSetupRequests,
+    leavingForTwoFactorSetup,
     rememberedUsername,
     login,
+    openFreepbxSession,
+    replaceSecretKey,
     logout,
     handleAuthenticationFailure,
     handleUnsupportedAccount,

@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useMutation, useQueryCache } from '@pinia/colada'
 import {
   focusElement,
@@ -63,6 +64,7 @@ const {
 const emit = defineEmits<{ close: [] }>()
 
 const { t, locale } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
 
@@ -282,7 +284,11 @@ function save() {
           <NeInlineNotification
             v-if="readOnly"
             kind="info"
-            :description="t('integrations.cards.template_read_only_info')"
+            :description="
+              t('integrations.cards.template_read_only_info', {
+                brand: runtimeConfigStore.config.brandName,
+              })
+            "
           />
           <NeTextInput
             v-else

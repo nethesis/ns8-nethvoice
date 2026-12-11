@@ -25,8 +25,6 @@ export const KNOWN_IMPORT_PROBLEMS = [
   'invalid_input',
   'stopped',
   'weak_password',
-  'not_instance_user',
-  'membership_failed',
   'account_created',
 ] as const
 

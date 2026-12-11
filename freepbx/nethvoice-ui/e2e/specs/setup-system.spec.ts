@@ -79,7 +79,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await page.getByRole('button', { name: 'Start setup' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/system$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 0,
     })
@@ -94,7 +94,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.goto('./setup')
     await page.getByRole('button', { name: 'Start setup' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/system$/)
     await expect(page.getByText('Cannot save the setup progress')).toHaveCount(0)
   })
 
@@ -170,11 +170,11 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await expect(page.getByRole('main').getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
   })
 
   test('shows the PBX time zone and its current time above the country', async ({ page }) => {
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } }),
     )
     await page.clock.install({ time: new Date('2026-12-01T12:00:30Z') })
@@ -205,7 +205,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
   test('breaks a long time zone only between its parts', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { TIMEZONE: 'America/Argentina/ComodRivadavia' } }),
     )
 
@@ -229,7 +229,7 @@ test.describe('setup wizard: welcome and system settings', () => {
   })
 
   test('says when the PBX time zone is not known', async ({ page }) => {
-    await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: {} }))
+    await page.route('**/pbx/config.json', (route) => route.fulfill({ json: {} }))
 
     await page.goto('./setup/system')
 
@@ -238,6 +238,27 @@ test.describe('setup wizard: welcome and system settings', () => {
       'Not available',
     ])
     await expect(page.getByRole('combobox', { name: 'PBX country' })).toHaveValue('United Kingdom')
+  })
+
+  test('filters the countries from scratch when typing after a click on the field', async ({
+    page,
+  }) => {
+    await page.goto('./setup/system')
+    const country = page.getByRole('combobox', { name: 'PBX country' })
+    await expect(country).toHaveValue('United Kingdom')
+
+    await country.click()
+    await page.keyboard.type('Ita')
+
+    await expect(country).toHaveValue('Ita')
+    await expect(page.getByRole('option')).toHaveText(['Italy'])
+    await page.getByRole('option', { name: 'Italy' }).click()
+    await expect(country).toHaveValue('Italy')
+
+    await page.getByRole('combobox', { name: 'PBX language' }).click()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.type('Ger')
+    await expect(country).toHaveValue('Ger')
   })
 
   test('names the languages in the language of the interface, as the summary does', async ({
@@ -281,7 +302,7 @@ test.describe('setup wizard: welcome and system settings', () => {
   })
 
   test('preselects the country of the PBX time zone over the PBX language', async ({ page }) => {
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } }),
     )
 
@@ -299,7 +320,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     const configHeld = new Promise<void>((resolve) => {
       releaseConfig = resolve
     })
-    await page.route('**/nethvoice/config.json', async (route) => {
+    await page.route('**/pbx/config.json', async (route) => {
       await configHeld
       await route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } })
     })
@@ -318,7 +339,7 @@ test.describe('setup wizard: welcome and system settings', () => {
   })
 
   test('keeps the country chosen before over the one of the PBX time zone', async ({ page }) => {
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } }),
     )
     await page.addInitScript(() => localStorage.setItem('nethvoiceSetupCountry', 'de'))
@@ -342,7 +363,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.getByRole('option', { name: 'Italian' }).click()
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     expect(mockApi.callsTo('PUT', LANGUAGE_PATH)[0].body).toEqual({ language: 'it' })
     expect(mockApi.callsTo('PUT', SETUP_PATH).at(-1)?.body).toEqual({
       step: 1,
@@ -387,7 +408,7 @@ test.describe('setup wizard: welcome and system settings', () => {
       mockApi.allowUnmockedCalls()
       await chooseGermany(page)
 
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
       expect(mockApi.callsTo('PUT', DEFAULTS_PATH).map((call) => call.body)).toEqual([
         { locale: 'de', trunk_ids: [VOIP_TRUNK.trunkid] },
       ])
@@ -402,7 +423,7 @@ test.describe('setup wizard: welcome and system settings', () => {
       await expect(page.getByRole('combobox', { name: 'PBX country' })).toHaveValue('Italy')
       await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
       expect(mockApi.callsTo('PUT', DEFAULTS_PATH)).toHaveLength(0)
       expect(mockApi.callsTo('PUT', SETUP_COUNTRY_PATH).map((call) => call.body)).toEqual([
         { country: 'it' },
@@ -425,7 +446,7 @@ test.describe('setup wizard: welcome and system settings', () => {
       await expect(modal).toContainText('With Germany as PBX country')
       await modal.getByRole('button', { name: 'Cancel' }).click()
       await expect(modal).toHaveCount(0)
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/system$/)
       expect(mockApi.callsTo('PUT', SETUP_COUNTRY_PATH)).toHaveLength(0)
       expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
 
@@ -435,7 +456,7 @@ test.describe('setup wizard: welcome and system settings', () => {
         .getByRole('button', { name: 'Replace routes' })
         .click()
 
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
       expect(mockApi.callsTo('PUT', DEFAULTS_PATH).at(-1)?.body).toEqual({
         locale: 'de',
         trunk_ids: [VOIP_TRUNK.trunkid],
@@ -459,7 +480,7 @@ test.describe('setup wizard: welcome and system settings', () => {
         .getByRole('button', { name: 'Keep current routes' })
         .click()
 
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
       expect(mockApi.callsTo('PUT', DEFAULTS_PATH)).toHaveLength(1)
       expect(mockApi.callsTo('PUT', SETUP_COUNTRY_PATH).map((call) => call.body)).toEqual([
         { country: 'de' },
@@ -482,7 +503,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.getByRole('option', { name: 'Italian' }).click()
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     await expect(page.getByText('Cannot save the setup progress')).toHaveCount(0)
     expect(mockApi.callsTo('PUT', WIZARD_PATH).at(-1)?.body).toEqual({ step: 1 })
   })
@@ -494,7 +515,7 @@ test.describe('setup wizard: welcome and system settings', () => {
     await expect(page.getByRole('combobox', { name: 'PBX language' })).toHaveValue('English')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     expect(mockApi.callsTo('PUT', LANGUAGE_PATH)).toHaveLength(0)
   })
 
@@ -508,7 +529,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await expect(page.getByRole('main').getByText('Cannot save PBX language')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/system$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
@@ -523,7 +544,7 @@ test.describe('setup wizard: welcome and system settings', () => {
 
     await expect(page.getByRole('main').getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/system$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/system$/)
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
   })
 
@@ -562,7 +583,7 @@ test.describe('setup wizard: welcome and system settings', () => {
         : v2PbxLanguage({ it: { default: false }, en: { default: true } }),
     )
 
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { TIMEZONE: 'Europe/Rome' } }),
     )
 
@@ -590,12 +611,12 @@ test.describe('setup wizard: welcome and system settings', () => {
     await page.goto('./setup/system')
     await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
     await expect(page.getByRole('button', { name: 'Start setup' })).toBeVisible()
     expect(mockApi.callsTo('PUT', WIZARD_PATH).map((call) => call.body)).toEqual([{ step: null }])
 
     await page.reload()
-    await expect(page).toHaveURL(/\/nethvoice\/setup$/)
+    await expect(page).toHaveURL(/\/pbx\/setup$/)
     await expect(page.getByRole('button', { name: 'Start setup' })).toBeVisible()
   })
 

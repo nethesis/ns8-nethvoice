@@ -63,8 +63,7 @@ describe('parseUserAccounts', () => {
         locked: true,
         domainAdmin: false,
         adminAccess: null,
-        readOnly: null,
-        member: null,
+        readOnly: false,
       },
       {
         username: 'c.davis',
@@ -73,8 +72,7 @@ describe('parseUserAccounts', () => {
         locked: null,
         domainAdmin: null,
         adminAccess: null,
-        readOnly: null,
-        member: null,
+        readOnly: false,
       },
     ])
   })
@@ -86,7 +84,7 @@ describe('parseUserAccounts', () => {
         { username: 'b.smith', admin_access: 'sections', read_only: false },
         { username: 'c.davis' },
       ]).map((account) => account.readOnly),
-    ).toEqual([true, false, null])
+    ).toEqual([true, false, false])
   })
 
   it('reads the administrator access and ignores an unknown one', () => {
@@ -99,25 +97,7 @@ describe('parseUserAccounts', () => {
       { username: 'f.green', admin_access: 'full_access' },
     ]).map((account) => account.adminAccess)
 
-    expect(accesses).toEqual([
-      'superadmin',
-      'sections',
-      'other_instance',
-      null,
-      null,
-      'full_access',
-    ])
-  })
-
-  it('reads whether the account is a member of this instance', () => {
-    expect(
-      parseUserAccounts([
-        { username: 'a.miller', member: true },
-        { username: 'b.smith', member: false },
-        { username: 'c.davis', member: null },
-        { username: 'd.jones' },
-      ]).map((account) => account.member),
-    ).toEqual([true, false, null, null])
+    expect(accesses).toEqual(['superadmin', 'sections', null, null, null, 'full_access'])
   })
 
   it('rejects accounts without username', () => {
@@ -145,6 +125,21 @@ describe('getAccountErrorCode', () => {
       ),
     ).toBe('invalid_request')
     expect(getAccountErrorCode(apiError(502, { code: 'provider_error' }))).toBeNull()
+    expect(
+      getAccountErrorCode(
+        apiError(403, { code: 403, message: 'x', data: { type: 'not_instance_user' } }),
+      ),
+    ).toBe('not_instance_user')
+    expect(
+      getAccountErrorCode(
+        apiError(503, { code: 503, message: 'x', data: { type: 'store_unavailable' } }),
+      ),
+    ).toBe('store_unavailable')
+    expect(
+      getAccountErrorCode(
+        apiError(503, { code: 503, message: 'x', data: { type: 'domain_unavailable' } }),
+      ),
+    ).toBeNull()
     expect(getAccountErrorCode(apiError(403, 'Forbidden'))).toBeNull()
     expect(getAccountErrorCode(new Error('network'))).toBeNull()
   })
@@ -203,7 +198,6 @@ describe('getAccountRestriction', () => {
     domainAdmin: true,
     adminAccess: 'superadmin' as const,
     readOnly: false,
-    member: true,
   }
 
   it('protects the own account from everyone', () => {
@@ -241,18 +235,16 @@ describe('getAccountRestriction', () => {
     ).toBeNull()
   })
 
-  it('protects superadmins and the administrators of another instance from everyone', () => {
-    for (const adminAccess of ['superadmin', 'other_instance'] as const) {
-      for (const isSuperadmin of [true, false]) {
-        expect(
-          getAccountRestriction({
-            username: 'd.jones',
-            signedInUsername: 'helpdesk',
-            isSuperadmin,
-            account: { ...account, domainAdmin: false, adminAccess },
-          }),
-        ).toBe('superadmin_account')
-      }
+  it('protects the NethVoice administrator from everyone', () => {
+    for (const isSuperadmin of [true, false]) {
+      expect(
+        getAccountRestriction({
+          username: 'd.jones',
+          signedInUsername: 'helpdesk',
+          isSuperadmin,
+          account: { ...account, domainAdmin: false, adminAccess: 'superadmin' },
+        }),
+      ).toBe('superadmin_account')
     }
   })
 
@@ -286,49 +278,15 @@ describe('getAccountRestriction', () => {
   })
 })
 
-describe('getAccountRestriction for users of other applications', () => {
-  const base = { username: 'c.davis', signedInUsername: 'helpdesk' }
-
-  it('leaves the accounts of users without an extension to the superadmin', () => {
-    expect(getAccountRestriction({ ...base, isSuperadmin: false, mainExtension: '' })).toBe(
-      'not_instance_user',
-    )
-    expect(getAccountRestriction({ ...base, isSuperadmin: true, mainExtension: '' })).toBeNull()
-    expect(getAccountRestriction({ ...base, isSuperadmin: false, mainExtension: '201' })).toBeNull()
+describe('getAccountRestriction for users without an extension', () => {
+  it('leaves them to every administrator of the users', () => {
     expect(
       getAccountRestriction({
-        ...base,
-        username: 'helpdesk',
+        username: 'c.davis',
+        signedInUsername: 'helpdesk',
         isSuperadmin: false,
-        mainExtension: '',
       }),
-    ).toBe('own_account')
-  })
-
-  it('uses the members of this instance when the user domain tells them', () => {
-    const account = {
-      username: 'c.davis',
-      displayName: 'Carl Davis',
-      mail: '',
-      locked: false,
-      domainAdmin: false,
-      adminAccess: null,
-      readOnly: null,
-    }
-    const restriction = (member: boolean | null, mainExtension: string, isSuperadmin = false) =>
-      getAccountRestriction({
-        ...base,
-        isSuperadmin,
-        accountsLoaded: true,
-        account: { ...account, member },
-        mainExtension,
-      })
-
-    expect(restriction(false, '201')).toBe('not_instance_user')
-    expect(restriction(true, '')).toBeNull()
-    expect(restriction(null, '')).toBe('not_instance_user')
-    expect(restriction(null, '201')).toBeNull()
-    expect(restriction(false, '201', true)).toBeNull()
+    ).toBeNull()
   })
 })
 
@@ -391,8 +349,7 @@ describe('isPbxAdministrator', () => {
     expect(isPbxAdministrator('sections')).toBe(true)
   })
 
-  it('is false for an administrator of another PBX and for a plain user', () => {
-    expect(isPbxAdministrator('other_instance')).toBe(false)
+  it('is false for a plain user', () => {
     expect(isPbxAdministrator(null)).toBe(false)
     expect(isPbxAdministrator(undefined)).toBe(false)
   })

@@ -501,7 +501,9 @@ function save() {
           "
           :helper-text="
             queryLocked && !readOnly
-              ? t('integrations.cards.query_built_in_helper')
+              ? t('integrations.cards.query_built_in_helper', {
+                  brand: runtimeConfigStore.config.brandName,
+                })
               : t('integrations.cards.query_helper', { placeholder: CALLER_NUMBER_PLACEHOLDER })
           "
           :invalid-message="validationIssues.query ? t(validationIssues.query) : ''"

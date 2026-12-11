@@ -11,7 +11,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** Read whether the administrator phone exists */
+    /**
+     * Read whether the test phone of the signed-in administrator exists
+     * @description Every administrator has a test phone of its own: `extension` is the one of the caller, null until its first session.
+     */
     get: operations['getAdminPhone']
     put?: never
     post?: never
@@ -31,8 +34,8 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Open a session of the administrator phone
-     * @description Creates the shared administrator phone when it is missing and returns the WebRTC credentials of the browser phone: the only answer with a SIP secret, for the phone of the signed-in administrator. The browser sends a random `holder_token` it keeps: the same administrator with the same token keeps the current secret while it is younger than 12 hours (`reused` true), so reloading the page does not disconnect the phone; only a hash of the token is stored. Otherwise the secret is rotated, the registrations made with the old one are removed, and the answer comes once PJSIP has loaded the new secret (`reloading` true when the PBX still has to apply it). When the phone belongs to another holder and is registered, the request answers 409 `admin_phone_in_use` unless `take_over` is true.
+     * Open a session of the test phone of the signed-in administrator
+     * @description Every administrator who signs in (the NethVoice administrator and every granted administrator, read-only ones included) has a test phone of its own, so administrators never take the phone from each other and can call each other. The first session creates it on the first free number from 770000 to 770099 (`reloading` true: FreePBX is reloaded once and registration may fail until the reload completes); when every number is taken the request answers 409 `admin_phone_numbers_exhausted`. The answer is the only one with a SIP secret. The browser sends a random `holder_token` it keeps: the same administrator with the same token keeps the current secret while it is younger than 12 hours (`reused` true), so reloading the page does not disconnect the phone; only a hash of the token is stored. Otherwise the secret is rotated, the registrations made with the old one are removed, and the answer comes once PJSIP has loaded the new secret (`reloading` true when the PBX still has to apply it). When another browser of the same administrator has the phone registered, the request answers 409 `admin_phone_in_use` unless `take_over` is true. `trunk_calls` is true only for the NethVoice administrator and for administrators with write access to the trunks section. A read-only administrator cannot rename its phone: `display_name` answers 403 `read_only`. The phone is removed when its user is no longer an administrator, and its secret changes when the access of the user is reduced, suspended or revoked, or its two-factor authentication is reset.
      */
     post: operations['openAdminPhoneSession']
     delete?: never
@@ -48,14 +51,17 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** List the administrators, the local administrators and the groups of the user domain */
+    /**
+     * List the administrators
+     * @description The NethVoice administrator comes first, then the granted users by username. A granted user that no longer exists in the user domain stays in the list with `exists` false until it is removed. `store_available` false: the administrators file cannot be read, only the NethVoice administrator is listed and every granted user is refused.
+     */
     get: operations['getAccessControl']
     put?: never
     /**
-     * Create an account in the user domain and grant it permissions
-     * @description Validation codes: `mail` `invalid_mail`, `password` `password_rejected`. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     * Grant access to a user of the user domain, or create it
+     * @description Without `account` the user must exist in the user domain. With `account` a new user is created in the user domain managed by NethVoice, with no groups: the password is checked against the password policy of the user domain first (built-in rules when the policy cannot be read: at least 8 characters with upper and lower case letters, digits and symbols), and an account this request created is removed again when a later step fails (`account_created` when it could not be removed). Validation codes: `username` `already_exists`, `account.mail` `invalid_mail`, `account.password` `password_rejected`. `data.type`: `protected_account` (403), `user_not_found` (404), `administrator_account`, `already_granted`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable`, `store_unavailable` (503).
      */
-    post: operations['createAdmin']
+    post: operations['grantAdmin']
     delete?: never
     options?: never
     head?: never
@@ -71,36 +77,16 @@ export interface paths {
     }
     get?: never
     /**
-     * Replace the permissions of an administrator
-     * @description `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     * Replace the access of a granted user
+     * @description The open sessions of the user get the new access at their next request; requiring two-factor authentication from a user that has not enabled it sends its session to the setup. `data.type`: `protected_account` (403), `admin_not_found` (404), `administrator_account` (409), `store_unavailable` (503).
      */
-    put: operations['setAdminPermissions']
+    put: operations['updateAdmin']
     post?: never
     /**
-     * Revoke the access of an administrator
-     * @description Removes the user from the NethVoice groups, or deletes a local administrator created by an earlier build. Idempotent: a user that is not an administrator answers 200 with message `administrator already removed`. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
+     * Revoke the access of a granted user
+     * @description Closes the sessions and revokes the API keys of the user; the user stays in the user domain. Idempotent: a user without access answers 200 with message `access already removed`. `data.type`: `protected_account` (403), `administrator_account` (409), `store_unavailable` (503).
      */
     delete: operations['removeAdmin']
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/admins/{username}/convert': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Replace a local administrator with an account of the user domain
-     * @description With `password` a new account is created (201), otherwise the permissions are granted to an existing user (200); the local administrator is deleted on success. `data.type`: `own_account`, `protected_account`, `domain_admin` (403), `user_not_found` (404), `local_account`, `username_taken`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable` (503).
-     */
-    post: operations['convertLocalAdmin']
-    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -117,10 +103,30 @@ export interface paths {
     put?: never
     post?: never
     /**
-     * Reset the two-factor authentication of another administrator
-     * @description `data.type`: `own_account` (403), `two_factor_unavailable` (503).
+     * Reset the two-factor authentication of a granted user
+     * @description Disables two-factor authentication and closes the session of the user; when it is required, the next sign-in starts the setup again. `data.type`: `own_account` (403, the NethVoice administrator), `admin_not_found` (404), `two_factor_unavailable`, `store_unavailable` (503).
      */
     delete: operations['resetAdminTwoFactor']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/admins/candidates': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Search the users of the user domain that can be granted access
+     * @description Matches the username or the display name, case-insensitive; the NethVoice administrator, the granted users and the reserved accounts are left out. At most 50 users, `truncated` when there are more. `data.type`: `provider_error` (502), `domain_unavailable` (503).
+     */
+    get: operations['searchAdminCandidates']
+    put?: never
+    post?: never
+    delete?: never
     options?: never
     head?: never
     patch?: never
@@ -1219,7 +1225,7 @@ export interface paths {
     }
     /**
      * Read the signed-in administrator and the sections it holds
-     * @description Local FreePBX accounts get 403 `Forbidden: invalid user`: the UI uses it to recognize an account of the previous wizard.
+     * @description Local FreePBX accounts get 403 `Forbidden: invalid user`: the UI uses it to recognize an account of the previous wizard. Answers also a session that must enroll two-factor authentication (`two_factor_setup_required`).
      */
     get: operations['getMe']
     put?: never
@@ -1339,18 +1345,18 @@ export interface paths {
     }
     /**
      * Tell whether two-factor authentication is enabled for the signed-in administrator
-     * @description `data.type` `two_factor_unavailable` (503). Refused to API keys.
+     * @description `required`: it cannot be disabled (always for the NethVoice administrator). `setup_required`: the session must enable it before reaching any other route. `data.type` `two_factor_unavailable` (503). Refused to API keys.
      */
     get: operations['getOwnTwoFactor']
     /**
      * Enable two-factor authentication with a code of the authenticator
-     * @description Validation code `otp` `invalid_otp`. `data.type`: `setup_required`, `already_enabled` (409), `too_many_attempts` (429), `two_factor_unavailable` (503). Refused to API keys.
+     * @description Validation code `otp` `invalid_otp`. On success the session gets a new key, returned in `secretkey`: the client must send it as `Secretkey` from now on, the previous one stops working. A session that had to enroll becomes fully usable. `data.type`: `session_expired` (401, the `Secretkey` of the request is no longer the key of the session; two-factor authentication stays enabled, sign in again with a code). `data.type`: `setup_required`, `already_enabled` (409; a session that has to enroll signs in again with a code), `too_many_attempts` (429), `two_factor_unavailable` (503). Refused to API keys.
      */
     put: operations['enableTwoFactor']
     post?: never
     /**
      * Disable two-factor authentication with the password and a code
-     * @description Validation codes: `password` `incorrect_password`, `otp` `invalid_otp`. `data.type`: `not_enabled`, `setup_required` (409), `too_many_attempts` (429), `two_factor_unavailable`, `domain_unavailable` (503). Refused to API keys.
+     * @description Validation codes: `password` `incorrect_password`, `otp` `invalid_otp`. `data.type`: `two_factor_required` (403, mandatory for the account), `not_enabled`, `setup_required` (409), `too_many_attempts` (429), `two_factor_unavailable`, `domain_unavailable` (503). Refused to API keys.
      */
     delete: operations['disableTwoFactor']
     options?: never
@@ -2082,11 +2088,17 @@ export interface paths {
     get?: never
     put?: never
     post?: never
-    /** Delete a domain account; its extension is kept as an extension of a removed user */
+    /**
+     * Delete a domain account; its extension is kept as an extension of a removed user
+     * @description `data.type` (403): `protected_account` (a builtin account), `own_account`, `domain_admin` (a limited administrator and a domain administrator), `superadmin_account` (the NethVoice administrator), `nethvoice_admin` (a limited administrator and another administrator), `not_instance_user` (a limited administrator and a user without an extension of this NethVoice, other than the own account); `store_unavailable` (503, the administrators file cannot be read and the caller is a limited administrator).
+     */
     delete: operations['deleteUserAccount']
     options?: never
     head?: never
-    /** Change name, mail or lock state of a domain account */
+    /**
+     * Change name, mail or lock state of a domain account
+     * @description `data.type` (403): `protected_account` (a builtin account), `own_account`, `domain_admin` (a limited administrator and a domain administrator), `superadmin_account` (the NethVoice administrator), `nethvoice_admin` (a limited administrator and another administrator), `not_instance_user` (a limited administrator and a user without an extension of this NethVoice, other than the own account); `store_unavailable` (503, the administrators file cannot be read and the caller is a limited administrator).
+     */
     patch: operations['updateUserAccount']
     trace?: never
   }
@@ -2098,7 +2110,10 @@ export interface paths {
       cookie?: never
     }
     get?: never
-    /** Change the password of a domain account */
+    /**
+     * Change the password of a domain account
+     * @description `data.type` (403): `protected_account` (a builtin account), `own_account`, `domain_admin` (a limited administrator and a domain administrator), `superadmin_account` (the NethVoice administrator), `nethvoice_admin` (a limited administrator and another administrator), `not_instance_user` (a limited administrator and a user without an extension of this NethVoice, other than the own account); `store_unavailable` (503, the administrators file cannot be read and the caller is a limited administrator).
+     */
     put: operations['setUserAccountPassword']
     post?: never
     delete?: never
@@ -2134,7 +2149,7 @@ export interface paths {
     get?: never
     /**
      * Assign or change the main extension of a user
-     * @description `data.type`: `users_limit` (409) when the community user limit is reached, `not_instance_user` (403) when the account is not a user of this NethVoice and the caller is not the superadmin, `user_not_found` (404). A number in use is a validation error on `extension` (`in_use`).
+     * @description `data.type`: `users_limit` (409) when the community user limit is reached, `user_not_found` (404). A number in use is a validation error on `extension` (`in_use`).
      */
     put: operations['setUserMainExtension']
     post?: never
@@ -2561,96 +2576,73 @@ export interface components {
       /** @enum {string|null} */
       reason: 'external' | null
     }
+    V2AdminsAccess: {
+      permissions: components['schemas']['V2AdminsPermissionList']
+      read_only: boolean
+      two_factor_required: boolean
+    }
     V2AdminsAccessControl: {
-      prefix: string
-      /** @description Group of the user domain of each permission and of read_only. */
-      groups: {
-        [key: string]: string
-      }
+      admins: components['schemas']['V2AdminsAdmin'][]
+      /** @description New users can be created in the user domain. */
       manageable: boolean
       /** @enum {string|null} */
       reason: 'external' | 'unavailable' | null
-      admins: components['schemas']['V2AdminsAdmin'][]
-      domain_groups: {
-        permission: string
-        group: string
-        exists: boolean | null
-        members: string[] | null
-      }[]
-      local_admins: {
-        username: string
-        permissions: string[]
-        read_only: boolean
-      }[]
+      store_available: boolean
     }
     V2AdminsAdmin: {
       username: string
+      /** @description Null when the user domain cannot be read or the user does not exist. */
       display_name: string | null
-      /** @enum {string} */
-      source: 'domain' | 'domain_admin'
+      /**
+       * @description `administrator`: the NethVoice administrator (NETHVOICE_ADMIN_USER), superadmin, not editable.
+       * @enum {string}
+       */
+      source: 'administrator' | 'granted'
+      /** @description `superadmin` for the NethVoice administrator, otherwise `full_access` alone or the sections. */
       permissions: string[]
       read_only: boolean
-      groups: string[]
+      /** @description Always true for the NethVoice administrator. */
+      two_factor_required: boolean
+      /** @description Null when two-factor authentication cannot be read. */
+      two_factor_enabled: boolean | null
       locked: boolean | null
+      /** @description False when the user no longer exists in the user domain, null when it cannot be read. */
+      exists: boolean | null
       editable: boolean
       removable: boolean
-      /** @enum {string|null} */
-      reason: 'builtin' | 'own_account' | 'domain_admin' | 'domain_not_manageable' | null
-      /** @description Only in the list; null when unknown. */
-      two_factor?: boolean | null
     }
-    V2AdminsAdminCreate: {
+    V2AdminsCandidate: {
       username: string
+      display_name: string | null
+      locked: boolean | null
+    }
+    V2AdminsGrant: {
+      /** @description With `account`: `^[a-z][a-z0-9._-]{0,31}$`. */
+      username: string
+      permissions: components['schemas']['V2AdminsPermissionList']
+      read_only: boolean
+      two_factor_required: boolean
+      account?: components['schemas']['V2AdminsNewAccount']
+    }
+    /** @description The user to create in the user domain. */
+    V2AdminsNewAccount: {
       display_name: string
       /** Format: password */
       password: string
       /** Format: email */
       mail?: string
-      /** @description `full_access` alone, or one or more sections. */
-      permissions: (
-        | 'full_access'
-        | 'dashboard'
-        | 'users'
-        | 'trunks'
-        | 'routes'
-        | 'phones'
-        | 'agents'
-        | 'integrations'
-      )[]
-      /** @description False when absent. */
-      read_only?: boolean
     }
-    V2AdminsGrant: {
-      username: string
-      /** @description `full_access` alone, or one or more sections. */
-      permissions: (
-        | 'full_access'
-        | 'dashboard'
-        | 'users'
-        | 'trunks'
-        | 'routes'
-        | 'phones'
-        | 'agents'
-        | 'integrations'
-      )[]
-      /** @description False when absent. */
-      read_only?: boolean
-    }
-    V2AdminsPermissions: {
-      /** @description `full_access` alone, or one or more sections. */
-      permissions: (
-        | 'full_access'
-        | 'dashboard'
-        | 'users'
-        | 'trunks'
-        | 'routes'
-        | 'phones'
-        | 'agents'
-        | 'integrations'
-      )[]
-      /** @description False when absent. */
-      read_only?: boolean
-    }
+    /** @description `full_access` alone, or one or more sections. */
+    V2AdminsPermissionList: (
+      | 'full_access'
+      | 'dashboard'
+      | 'users'
+      | 'trunks'
+      | 'routes'
+      | 'phones'
+      | 'agents'
+      | 'integrations'
+    )[]
     V2AgentsAccess: {
       contract_version: number
       milestone: string
@@ -3744,8 +3736,6 @@ export interface components {
         | 'import_failed'
         | 'stopped'
         | 'weak_password'
-        | 'not_instance_user'
-        | 'membership_failed'
         | 'account_created'
       /** @description Row of the imported CSV, starting from 1. */
       line?: number
@@ -3777,14 +3767,12 @@ export interface components {
       /** @description Member of the domain admins group of the user domain; null when the groups cannot be read. */
       domain_admin: boolean | null
       /**
-       * @description Administrator permissions of the account: `superadmin` (member of the domain admins group), `full_access` (member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>` groups only), `other_instance` (member of the groups of another NethVoice on the same user domain); null when none or when the groups cannot be read.
+       * @description Administrator permissions in NethVoice, from `NETHVOICE_ADMIN_USER` and the administrators file, `superadmin` (the NethVoice administrator), `full_access` (all the sections), `sections` (some sections); null when the account is not an administrator. Domain administrators are not NethVoice administrators.
        * @enum {string|null}
        */
-      admin_access?: 'superadmin' | 'full_access' | 'sections' | 'other_instance' | null
-      /** @description Administrator with read-only access, a `full_access` or `sections` account that is also a member of `<prefix>-readonly`; null when the groups cannot be read. */
-      read_only?: boolean | null
-      /** @description Member of the `<prefix>-members` group of this NethVoice, which is created on first use with the users that have a main extension; null when the group cannot be used (no prefix, external or read-only user domain, groups not readable), and then a user of this NethVoice is a user with a main extension. */
-      member?: boolean | null
+      admin_access?: 'superadmin' | 'full_access' | 'sections' | null
+      /** @description Administrator with read-only access. */
+      read_only?: boolean
     }
     V2UsersImport: {
       id: string
@@ -4270,7 +4258,16 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The change conflicts with the accounts of the user domain. `data.type`: `local_account` (a local FreePBX account with the same name), `username_taken` (the username exists in the user domain), `domain_not_manageable` (the user domain is managed outside NethVoice). */
+    /** @description Invalid access. `data.type` `validation_error` with `data.errors[]` codes: `permissions`: `required`, `invalid_format`; `read_only`, `two_factor_required`: `required`, `invalid_format`; any other field: `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`. */
+    V2AdminsAccessInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
+    /** @description `data.type`: `administrator_account` (the NethVoice administrator cannot be changed here), `already_granted`, `domain_not_manageable` (the user domain is managed outside NethVoice). */
     V2AdminsConflict: {
       headers: {
         [name: string]: unknown
@@ -4279,8 +4276,8 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid conversion, nothing is written. With `password` the codes of POST /admins; without it `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`; `display_name`, `mail`: `unknown_field` (only for a new account); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`. An invalid username in the path or a body that is not a JSON object answers `bad_request`. */
-    V2AdminsConvertInvalid: {
+    /** @description Invalid request, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`, `already_exists` (with `account`, the username exists in the user domain); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full_access` with other sections); `read_only`, `two_factor_required`: `required`, `invalid_format`; `account`: `invalid_format`; `account.display_name`: `required`, `invalid_format`, `too_long`; `account.password`: `required`, `too_long`, `password_rejected`; `account.mail`: `invalid_format`, `too_long`, `invalid_mail`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    V2AdminsGrantInvalid: {
       headers: {
         [name: string]: unknown
       }
@@ -4288,17 +4285,8 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid administrator, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`; `display_name`: `required`, `invalid_format`, `too_long`; `password`: `required`, `too_long`, `password_rejected` (refused by the password policy of the user domain); `mail`: `invalid_format`, `too_long`, `invalid_mail` (refused by the user domain); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
-    V2AdminsCreateInvalid: {
-      headers: {
-        [name: string]: unknown
-      }
-      content: {
-        'application/json': components['schemas']['ErrorEnvelope']
-      }
-    }
-    /** @description Invalid permissions. `data.type` `validation_error` with `data.errors[]` codes: `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full` with other sections); `read_only`: `invalid_format`; any other field: `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`. */
-    V2AdminsPermissionsInvalid: {
+    /** @description An unknown query parameter: `data.type` `validation_error`, `unknown_field`. */
+    V2AdminsQueryInvalid: {
       headers: {
         [name: string]: unknown
       }
@@ -4315,8 +4303,8 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The username in the path is not valid: `data.type` `bad_request`. */
-    V2AdminsUsernameInvalid: {
+    /** @description `data.type` `validation_error`: `search` `invalid_format`, `too_long`; any other query parameter `unknown_field`. */
+    V2AdminsSearchInvalid: {
       headers: {
         [name: string]: unknown
       }
@@ -4783,7 +4771,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The phone belongs to another holder and is registered: send `take_over` true to take it. */
+    /** @description `admin_phone_in_use`: another browser of the same administrator has the phone registered, send `take_over` true to take it. `admin_phone_numbers_exhausted`: every number of the test phones (770000 to 770099) is taken. */
     V2ShellAdminPhoneInUse: {
       headers: {
         [name: string]: unknown
@@ -4972,7 +4960,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Another CSV import is running: `data.type` `import_running`. */
+    /** @description Another CSV import is running: `data.type` `import_running`. The user domain is managed outside NethVoice, where the users are created: `data.type` `domain_not_manageable`, and no import starts. */
     V2UsersImportConflict: {
       headers: {
         [name: string]: unknown
@@ -5156,7 +5144,7 @@ export interface operations {
           /** @description Random token kept by the browser to keep the current secret across page loads. */
           holder_token?: string
           /**
-           * @description Take the phone even when another holder has it registered.
+           * @description Take the phone even when another browser of the same administrator has it registered.
            * @default false
            */
           take_over?: boolean
@@ -5210,12 +5198,13 @@ export interface operations {
           }
         }
       }
+      400: components['responses']['V2AdminsQueryInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
     }
   }
-  createAdmin: {
+  grantAdmin: {
     parameters: {
       query?: never
       header?: never
@@ -5224,7 +5213,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['V2AdminsAdminCreate']
+        'application/json': components['schemas']['V2AdminsGrant']
       }
     }
     responses: {
@@ -5243,28 +5232,29 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['V2AdminsCreateInvalid']
+      400: components['responses']['V2AdminsGrantInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
       409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
       502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
     }
   }
-  setAdminPermissions: {
+  updateAdmin: {
     parameters: {
       query?: never
       header?: never
       path: {
-        /** @description Username of the administrator. */
+        /** @description Username of the granted user. */
         username: string
       }
       cookie?: never
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['V2AdminsPermissions']
+        'application/json': components['schemas']['V2AdminsAccess']
       }
     }
     responses: {
@@ -5283,13 +5273,12 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['V2AdminsPermissionsInvalid']
+      400: components['responses']['V2AdminsAccessInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
-      502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
     }
   }
@@ -5298,7 +5287,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Username of the administrator. */
+        /** @description Username of the granted user. */
         username: string
       }
       cookie?: never
@@ -5324,49 +5313,6 @@ export interface operations {
       403: components['responses']['Forbidden']
       409: components['responses']['V2AdminsConflict']
       500: components['responses']['ServerError']
-      502: components['responses']['BadGateway']
-      503: components['responses']['ServiceUnavailable']
-    }
-  }
-  convertLocalAdmin: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description Username of the local administrator. */
-        username: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json':
-          components['schemas']['V2AdminsAdminCreate'] | components['schemas']['V2AdminsGrant']
-      }
-    }
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': {
-            code: number
-            message: string
-            data: {
-              admin: components['schemas']['V2AdminsAdmin']
-            }
-          }
-        }
-      }
-      400: components['responses']['V2AdminsConvertInvalid']
-      401: components['responses']['Unauthorized']
-      403: components['responses']['Forbidden']
-      404: components['responses']['NotFound']
-      409: components['responses']['V2AdminsConflict']
-      500: components['responses']['ServerError']
-      502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
     }
   }
@@ -5375,7 +5321,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Username of the administrator. */
+        /** @description Username of the granted user. */
         username: string
       }
       cookie?: never
@@ -5396,10 +5342,46 @@ export interface operations {
           }
         }
       }
-      400: components['responses']['V2AdminsUsernameInvalid']
+      400: components['responses']['V2AdminsRemoveInvalid']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+      503: components['responses']['ServiceUnavailable']
+    }
+  }
+  searchAdminCandidates: {
+    parameters: {
+      query?: {
+        search?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              candidates: components['schemas']['V2AdminsCandidate'][]
+              truncated: boolean
+            }
+          }
+        }
+      }
+      400: components['responses']['V2AdminsSearchInvalid']
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
+      502: components['responses']['BadGateway']
       503: components['responses']['ServiceUnavailable']
     }
   }
@@ -8076,6 +8058,11 @@ export interface operations {
                 permissions: string[]
                 /** @description Sections held with read-only access. */
                 read_only: string[]
+                /** @description The NethVoice administrator (NETHVOICE_ADMIN_USER), the only superadmin. */
+                administrator: boolean
+                two_factor_required: boolean
+                /** @description Every route but the two-factor setup, GET /me and the sign-out answers 403 `two_factor_setup_required` until two-factor authentication is enabled. */
+                two_factor_setup_required: boolean
               }
             }
           }
@@ -8415,6 +8402,8 @@ export interface operations {
             data: {
               two_factor: {
                 enabled: boolean
+                required: boolean
+                setup_required: boolean
               }
             }
           }
@@ -8453,6 +8442,8 @@ export interface operations {
             data: {
               /** @description Shown once. */
               recovery_codes: string[]
+              /** @description The new key of the session, to send as `Secretkey` from now on. */
+              secretkey: string
             }
           }
         }

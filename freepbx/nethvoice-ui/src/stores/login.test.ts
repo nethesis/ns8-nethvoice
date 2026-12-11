@@ -36,7 +36,7 @@ const signIn = (overrides: Partial<SignInResult> = {}): SignInResult => ({
   user: 'admin',
   secretkey: 'a'.repeat(40),
   permissions: ['superadmin'],
-  source: 'local',
+  twoFactorSetupRequired: false,
   ...overrides,
 })
 
@@ -81,9 +81,7 @@ describe('useLoginStore login', () => {
   })
 
   it('should keep the username as the account provider stores it', async () => {
-    vi.mocked(postSignIn).mockResolvedValue(
-      signIn({ user: 'a.miller', permissions: ['users'], source: 'domain' }),
-    )
+    vi.mocked(postSignIn).mockResolvedValue(signIn({ user: 'a.miller', permissions: ['users'] }))
     const store = createStore()
 
     await store.login('A.Miller', 'Password,1', true)
@@ -101,9 +99,19 @@ describe('useLoginStore login', () => {
     expect(sessionCalls()).toHaveLength(1)
   })
 
+  it('should not open the FreePBX session before two-factor authentication is set up', async () => {
+    vi.mocked(postSignIn).mockResolvedValue(signIn({ twoFactorSetupRequired: true }))
+    const store = createStore()
+
+    await store.login('admin', 'Password,1', false)
+
+    expect(store.isAuthenticated).toBe(true)
+    expect(sessionCalls()).toHaveLength(0)
+  })
+
   it('should not open the FreePBX session for a section administrator', async () => {
     vi.mocked(postSignIn).mockResolvedValue(
-      signIn({ user: 'operator', permissions: ['dashboard', 'users'], source: 'domain' }),
+      signIn({ user: 'operator', permissions: ['dashboard', 'users'] }),
     )
     const store = createStore()
 
@@ -254,6 +262,58 @@ describe('useLoginStore session', () => {
     expect(invalidate).toHaveBeenCalledWith({ key: [ME_KEY] })
   })
 
+  it('should ask for the two-factor setup when a call needs it', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+    const invalidate = vi.spyOn(useQueryCache(), 'invalidateQueries').mockResolvedValue([])
+
+    clientHooks()?.onTwoFactorSetupRequired?.()
+
+    expect(store.twoFactorSetupRequests).toBe(1)
+    expect(invalidate).toHaveBeenCalledWith({ key: [ME_KEY] })
+  })
+
+  it('should ask to sign in again after a sign out that needs it', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+
+    await store.logout(true)
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(store.signInAgain).toBe(true)
+    expect(logoutCalls()).toHaveLength(1)
+
+    await store.login('admin', 'Password,1', false)
+    expect(store.signInAgain).toBe(false)
+  })
+
+  it('should send the new key of the session after the two-factor enrollment', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+
+    store.replaceSecretKey('b'.repeat(40))
+
+    expect(clientHooks()?.getCredentials()).toEqual({ user: 'admin', hash: 'b'.repeat(40) })
+    expect(JSON.parse(localStorage.getItem('secretkey') ?? 'null')).toEqual({
+      user: 'admin',
+      hash: 'b'.repeat(40),
+    })
+  })
+
+  it('should adopt the key rotated by another tab instead of signing out', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+    vi.mocked(apiV2.DELETE).mockClear()
+    localStorage.setItem('secretkey', JSON.stringify({ user: 'admin', hash: 'c'.repeat(40) }))
+
+    store.handleAuthenticationFailure()
+
+    expect(store.isAuthenticated).toBe(true)
+    expect(store.sessionExpired).toBe(false)
+    expect(clientHooks()?.getCredentials()).toEqual({ user: 'admin', hash: 'c'.repeat(40) })
+    expect(logoutCalls()).toHaveLength(0)
+  })
+
   it('should not ask the permissions after the sign out', () => {
     createStore()
     const invalidate = vi.spyOn(useQueryCache(), 'invalidateQueries').mockResolvedValue([])
@@ -273,7 +333,7 @@ describe('useLoginStore account of the previous interface', () => {
     resetServer()
     vi.mocked(postSignIn)
       .mockReset()
-      .mockResolvedValue(signIn({ user: 'a.miller', source: 'domain' }))
+      .mockResolvedValue(signIn({ user: 'a.miller' }))
     vi.mocked(checkStoredAccount).mockReset()
   })
 
@@ -335,10 +395,36 @@ describe('useLoginStore account of the previous interface', () => {
     expect(store.accessRemoved).toBe(false)
   })
 
+  it('should tell an expired session from one that ended for another reason', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+
+    clientHooks()?.onAuthenticationFailure(false, true)
+    expect(store.sessionExpired).toBe(true)
+    expect(store.sessionEndReason).toBe('expired')
+
+    await store.login('admin', 'Password,1', false)
+    clientHooks()?.onAuthenticationFailure(false, false)
+    expect(store.sessionExpired).toBe(true)
+    expect(store.sessionEndReason).toBe('ended')
+  })
+
+  it('should hide the pages from the first refusal for a pending enrollment until the sign-out', async () => {
+    const store = createStore()
+    await store.login('admin', 'Password,1', false)
+
+    clientHooks()?.onTwoFactorSetupRequired?.()
+    expect(store.leavingForTwoFactorSetup).toBe(true)
+    expect(store.twoFactorSetupRequests).toBe(1)
+
+    await store.logout()
+    expect(store.leavingForTwoFactorSetup).toBe(false)
+  })
+
   it('should explain a removed access reported by the previous API', async () => {
     const store = createStore()
 
-    clientHooks()?.onAuthenticationFailure(true)
+    clientHooks()?.onAuthenticationFailure(true, false)
 
     expect(store.accessRemoved).toBe(true)
     expect(store.sessionExpired).toBe(false)

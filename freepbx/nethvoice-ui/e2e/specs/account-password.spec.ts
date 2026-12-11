@@ -85,7 +85,7 @@ test.describe('account, change password', () => {
 
     await expect(drawer.getByText('Current password is incorrect')).toBeVisible()
     await expect(drawer.getByLabel('Current password', { exact: true })).toBeFocused()
-    await expect(page).toHaveURL(/\/nethvoice\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/account$/)
     expect(mockApi.callsTo('DELETE', `${REST_V2}/sessions/current`)).toHaveLength(0)
   })
 
@@ -127,7 +127,7 @@ test.describe('account, change password', () => {
     expect(mockApi.callsTo('POST', SIGN_IN_PATH)).toHaveLength(0)
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('secretkey') ?? '{}'))
     expect(stored).toEqual(E2E_CREDENTIALS)
-    await expect(page).toHaveURL(/\/nethvoice\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/account$/)
   })
 
   test('reports a failure inside the drawer', async ({ page, mockApi }) => {

@@ -386,7 +386,7 @@ test.describe('setup wizard: summary', () => {
     mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
     release()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(mockApi.callsTo('POST', SETUP_COMPLETE_PATH)).toHaveLength(1)
     expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
     expect(await page.evaluate(() => localStorage.getItem('nethvoiceSetupCountry'))).toBe('')
@@ -417,7 +417,7 @@ test.describe('setup wizard: summary', () => {
       .getByRole('button', { name: 'Finish', exact: true })
       .click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Cannot complete setup')).toHaveCount(0)
   })
 
@@ -434,7 +434,7 @@ test.describe('setup wizard: summary', () => {
       .getByRole('button', { name: 'Finish', exact: true })
       .click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.callsTo('POST', SETUP_COMPLETE_PATH)).toHaveLength(0)
   })
@@ -453,7 +453,7 @@ test.describe('setup wizard: summary', () => {
       .click()
 
     await expect(page.getByText('Cannot complete setup')).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/summary$/)
     await expect(page.getByRole('button', { name: 'Finish setup' })).toBeEnabled()
   })
 
@@ -466,7 +466,7 @@ test.describe('setup wizard: summary', () => {
     await modal.getByRole('button', { name: 'Cancel' }).click()
 
     await expect(modal).toBeHidden()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/summary$/)
     expect(mockApi.callsTo('POST', SETUP_COMPLETE_PATH)).toHaveLength(0)
   })
 
@@ -482,7 +482,7 @@ test.describe('setup wizard: summary', () => {
       await page.keyboard.press('Enter')
 
       await expect(modal).toHaveCount(0)
-      await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
+      await expect(page).toHaveURL(/\/pbx\/setup\/summary$/)
     })
   }
 

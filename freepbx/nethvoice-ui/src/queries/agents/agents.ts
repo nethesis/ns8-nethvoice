@@ -19,6 +19,11 @@ export const AGENT_MONITORING_KEY = [AGENTS_KEY, 'monitoring'] as const
 
 export const AGENTS_STALE_TIME = 10_000
 
+// Whether the voice agents service is installed (GET /agents/access answers 404 when it is not)
+// changes only with the configuration of the cluster: asked once per session, not at every page
+// that the router guard checks. A new sign-in or a reload asks again.
+export const AGENTS_AVAILABILITY_STALE_TIME = Number.POSITIVE_INFINITY
+
 export const useAgentsAvailability = defineQuery(() => {
   const loginStore = useLoginStore()
   const { can } = usePermissions()
@@ -27,7 +32,7 @@ export const useAgentsAvailability = defineQuery(() => {
     key: () => [...AGENTS_ACCESS_KEY, loginStore.username],
     enabled: () => loginStore.isAuthenticated && can(AGENTS_SECTION),
     query: ({ signal }) => getAgentsAvailability(signal),
-    staleTime: 60_000,
+    staleTime: AGENTS_AVAILABILITY_STALE_TIME,
     refetchOnWindowFocus: false,
   })
 

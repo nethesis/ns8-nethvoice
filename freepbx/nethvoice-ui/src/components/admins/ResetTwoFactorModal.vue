@@ -8,10 +8,11 @@ import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMutation } from '@pinia/colada'
 import { NeInlineNotification, NeModal } from '@nethesis/vue-components'
-import { resetAdminTwoFactor, type AdminAccount } from '@/lib/admins/admins'
+import { getAdminErrorCode, resetAdminTwoFactor, type AdminAccount } from '@/lib/admins/admins'
 import { useFocusReturn } from '@/composables/useFocusReturn'
 import { useInvalidateAdmins } from '@/queries/admins/admins'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 const { visible = false, admin = undefined } = defineProps<{
   visible: boolean
@@ -22,6 +23,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
 const notificationsStore = useNotificationsStore()
+const runtimeConfigStore = useRuntimeConfigStore()
 const invalidateAdmins = useInvalidateAdmins()
 
 useFocusReturn(() => visible)
@@ -78,13 +80,29 @@ function confirmReset() {
     @primary-click="confirmReset"
   >
     <p>
-      {{ t('admin_control.reset_two_factor_confirmation', { name: admin?.username ?? '' }) }}
+      {{
+        t(
+          admin?.twoFactorRequired
+            ? 'admin_control.reset_two_factor_confirmation_required'
+            : 'admin_control.reset_two_factor_confirmation',
+          {
+            name: admin?.displayName || admin?.username || '',
+            cti: runtimeConfigStore.config.ctiProductName,
+          },
+        )
+      }}
     </p>
     <NeInlineNotification
       v-if="error"
       kind="error"
       :title="t('admin_control.cannot_reset_two_factor')"
-      :description="describeError(error)"
+      :description="
+        getAdminErrorCode(error)
+          ? t(`admin_control.error_${getAdminErrorCode(error)}`, {
+              brand: runtimeConfigStore.config.brandName,
+            })
+          : describeError(error)
+      "
       class="mt-4"
     />
   </NeModal>

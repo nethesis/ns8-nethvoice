@@ -169,7 +169,7 @@ test.describe('system alerts', () => {
       mockPermissions(mockApi, sections, 'operator')
       const respond = mockLiveTrunks(mockApi, v2({ trunks: ONLINE }))
       await page.goto('./account')
-      await expect(page).toHaveURL(/\/nethvoice\/account$/)
+      await expect(page).toHaveURL(/\/pbx\/account$/)
       await expect.poll(() => checksDone(mockApi)).toBeGreaterThanOrEqual(1)
 
       respond(v2({ trunks: OFFLINE }))
@@ -188,7 +188,7 @@ test.describe('system alerts', () => {
     mockPermissions(mockApi, ['integrations'], 'operator')
     mockLiveTrunks(mockApi, v2({ trunks: OFFLINE }))
     await page.goto('./account')
-    await expect(page).toHaveURL(/\/nethvoice\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/account$/)
 
     await page.clock.runFor(POLL_INTERVAL * 2)
 

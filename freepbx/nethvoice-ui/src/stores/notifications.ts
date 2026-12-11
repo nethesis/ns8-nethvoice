@@ -10,8 +10,10 @@ import { isValiError } from 'valibot'
 import i18n from '@/i18n'
 import {
   getApiErrorDetail,
+  getApiErrorType,
   isApiError,
   isServiceUnavailable,
+  isTwoFactorSetupError,
   isValidationError,
 } from '@/lib/api/errors'
 import {
@@ -44,6 +46,22 @@ const STATUS_MESSAGES: Record<number, string> = {
 
 const VALIDATION_MESSAGE = 'common.error_invalid_data'
 
+// Refusals of the authentication and of the permissions: their server message is a fixed English
+// sentence for developers, so the text shown is always a translation, by type or else by status.
+const AUTH_TYPE_MESSAGES: Record<string, string> = {
+  two_factor_setup_required: 'common.error_two_factor_setup_required',
+  forbidden: 'common.error_forbidden',
+  unauthorized: 'common.error_unauthorized',
+  session_expired: 'common.error_unauthorized',
+  too_many_requests: 'common.error_too_many_requests',
+}
+
+const AUTH_STATUS_MESSAGES: Record<number, string> = {
+  401: 'common.error_unauthorized',
+  403: 'common.error_forbidden',
+  429: 'common.error_too_many_requests',
+}
+
 const NETWORK_ERROR_REGEX = /failed to fetch|networkerror|load failed|network request failed/i
 
 export const isNetworkError = (error: unknown): boolean =>
@@ -65,6 +83,12 @@ export const describeError: (error: unknown, options?: DescribeErrorOptions) => 
     }
     if (error.status >= 500) {
       return t('common.error_server', { status: error.status })
+    }
+    const authMessage =
+      AUTH_TYPE_MESSAGES[getApiErrorType(error) ?? ''] ?? AUTH_STATUS_MESSAGES[error.status]
+
+    if (authMessage) {
+      return t(authMessage)
     }
     const detail = getClientErrorDetail(error)
     const statusMessage = isValidationError(error)
@@ -194,6 +218,9 @@ export const useNotificationsStore = defineStore('notifications', () => {
     title?: string,
     options?: DescribeErrorOptions,
   ) => {
+    if (isTwoFactorSetupError(error)) {
+      return
+    }
     createNotification({
       kind: 'error',
       title: title || t('common.request_failed'),

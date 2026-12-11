@@ -88,7 +88,7 @@ describe('api client', () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: 'Forbidden: wrong secret key' }, 403))
 
     await expect(api.GET('/configuration/wizard')).rejects.toBeInstanceOf(ApiError)
-    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(false)
+    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(false, false)
   })
 
   it('should report a refused section call without ending the session', async () => {
@@ -99,18 +99,16 @@ describe('api client', () => {
     expect(onAuthenticationFailure).not.toHaveBeenCalled()
   })
 
-  it('should not report the rejected credentials nor the permissions call as a refused section', async () => {
+  it('should not report rejected credentials or a server error as a refused section', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'Forbidden: wrong secret key' }, 403))
-    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Forbidden' }, 403))
     fetchMock.mockResolvedValueOnce(jsonResponse({ error: 'boom' }, 500))
 
     await expect(api.GET('/configuration/wizard')).rejects.toBeInstanceOf(ApiError)
-    await expect(api.GET('/me')).rejects.toBeInstanceOf(ApiError)
     await expect(api.GET('/configuration/wizard')).rejects.toBeInstanceOf(ApiError)
     expect(onPermissionDenied).not.toHaveBeenCalled()
   })
 
-  it('should report an account that only the previous interface accepts', async () => {
+  it('should end the session of an account that the API no longer knows', async () => {
     const onUnsupportedAccount = vi.fn()
     configureApiClient({
       getCredentials: () => ({ user: 'admin', hash: 'secret-key' }),
@@ -118,31 +116,35 @@ describe('api client', () => {
       onUnsupportedAccount,
       onPermissionDenied,
     })
-    fetchMock.mockImplementation(async () =>
-      jsonResponse({ error: 'Forbidden: invalid user' }, 403),
-    )
-
-    await expect(api.GET('/me')).rejects.toMatchObject({ status: 403 })
-    expect(onUnsupportedAccount).toHaveBeenCalledOnce()
-    expect(onAuthenticationFailure).not.toHaveBeenCalled()
-
-    await expect(api.GET('/configuration/wizard')).rejects.toMatchObject({ status: 403 })
-    expect(onUnsupportedAccount).toHaveBeenCalledOnce()
-    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(true)
-
-    fetchMock.mockImplementation(async () =>
-      jsonResponse({ error: 'Forbidden: wrong secret key' }, 403),
-    )
-    await expect(api.GET('/me')).rejects.toMatchObject({ status: 403 })
-    expect(onUnsupportedAccount).toHaveBeenCalledOnce()
-    expect(onAuthenticationFailure).toHaveBeenCalledTimes(2)
-  })
-
-  it('should end the session on an unknown account when nobody checks the previous interface', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: 'Forbidden: invalid user' }, 403))
 
-    await expect(api.GET('/me')).rejects.toMatchObject({ status: 403 })
-    expect(onAuthenticationFailure).toHaveBeenCalledOnce()
+    await expect(api.GET('/configuration/wizard')).rejects.toMatchObject({ status: 403 })
+    expect(onUnsupportedAccount).not.toHaveBeenCalled()
+    expect(onAuthenticationFailure).toHaveBeenCalledExactlyOnceWith(true, false)
+  })
+
+  it('should send a session that must set up two-factor authentication to the setup', async () => {
+    const onTwoFactorSetupRequired = vi.fn()
+    configureApiClient({
+      getCredentials: () => ({ user: 'admin', hash: 'secret-key' }),
+      onAuthenticationFailure,
+      onPermissionDenied,
+      onTwoFactorSetupRequired,
+    })
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          code: 'two_factor_setup_required',
+          message: 'Set up two-factor authentication to continue',
+        },
+        403,
+      ),
+    )
+
+    await expect(api.GET('/configuration/wizard')).rejects.toMatchObject({ status: 403 })
+    expect(onTwoFactorSetupRequired).toHaveBeenCalledOnce()
+    expect(onPermissionDenied).not.toHaveBeenCalled()
+    expect(onAuthenticationFailure).not.toHaveBeenCalled()
   })
 
   it('should not end the session on a failed login', async () => {

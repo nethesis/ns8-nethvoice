@@ -10,6 +10,9 @@ import {
   isApiError,
   isAuthenticationFailure,
   isServiceUnavailable,
+  isSessionExpired,
+  isTwoFactorSetupError,
+  isTwoFactorSetupRequired,
 } from './errors'
 
 describe('getServerMessage', () => {
@@ -251,5 +254,64 @@ describe('isServiceUnavailable', () => {
       true,
       false,
     ])
+  })
+})
+
+describe('isTwoFactorSetupRequired', () => {
+  const message = 'Set up two-factor authentication to continue'
+
+  it('should match the answer of the authentication middleware', () => {
+    expect(isTwoFactorSetupRequired(403, { code: 'two_factor_setup_required', message })).toBe(true)
+  })
+
+  it('should match the envelope of the v2 routes', () => {
+    const body = { code: 403, message, data: { type: 'two_factor_setup_required' } }
+
+    expect(isTwoFactorSetupRequired(403, body)).toBe(true)
+    expect(
+      isTwoFactorSetupError(new ApiError({ status: 403, method: 'GET', url: '/x', body })),
+    ).toBe(true)
+  })
+
+  it('should not match other refusals', () => {
+    expect(
+      isTwoFactorSetupRequired(403, {
+        code: 403,
+        message: 'forbidden',
+        data: { type: 'forbidden' },
+      }),
+    ).toBe(false)
+    expect(
+      isTwoFactorSetupRequired(401, {
+        code: 401,
+        message,
+        data: { type: 'two_factor_setup_required' },
+      }),
+    ).toBe(false)
+    expect(isTwoFactorSetupRequired(403, 'two_factor_setup_required')).toBe(false)
+    expect(isTwoFactorSetupError(new Error('two_factor_setup_required'))).toBe(false)
+  })
+})
+
+describe('isSessionExpired', () => {
+  it('tells an expired key from the other refusals of a session', () => {
+    expect(
+      isSessionExpired(401, { error: 'Unauthorized: session expired', code: 'session_expired' }),
+    ).toBe(true)
+    expect(
+      isSessionExpired(401, {
+        code: 401,
+        message: 'session expired',
+        data: { type: 'session_expired' },
+      }),
+    ).toBe(true)
+    expect(
+      isSessionExpired(401, {
+        code: 401,
+        message: 'invalid credentials',
+        data: { type: 'unauthorized' },
+      }),
+    ).toBe(false)
+    expect(isSessionExpired(403, { error: 'Forbidden: wrong secret key' })).toBe(false)
   })
 })

@@ -4,53 +4,39 @@
 import * as v from 'valibot'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { getApiErrorType, getFieldErrors, isApiError } from '@/lib/api/errors'
-import { compareNatural } from '@/lib/common'
 import { SECTIONS, SUPERADMIN, type Section } from '@/lib/permissions/permissions'
-import { EmailSchema, type UserAccount } from '@/lib/users/accounts'
+import { EmailSchema } from '@/lib/users/accounts'
 import { getFullName, NEW_ACCOUNT_ENTRIES } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, hasControlCharacters } from '@/lib/users/csv'
 import type { components } from '@/lib/api/schema-v2'
 
 export const ADMINS_KEY = 'admins'
 
+export const ADMIN_CANDIDATES_KEY = 'adminCandidates'
+
 export const FULL_ACCESS = 'full_access'
-
-export const READ_ONLY = 'read_only'
-
-export const ADMIN_SOURCES = ['domain', 'domain_admin'] as const
-
-export const ADMIN_REASONS = [
-  'builtin',
-  'own_account',
-  'domain_admin',
-  'domain_not_manageable',
-] as const
 
 export const ADMIN_ERROR_CODES = [
   'invalid_request',
   'own_account',
   'protected_account',
-  'domain_admin',
-  'local_account',
+  'administrator_account',
+  'already_granted',
   'user_not_found',
+  'admin_not_found',
   'domain_not_manageable',
   'domain_unavailable',
   'provider_error',
-  'username_taken',
-  'invalid_mail',
-  'password_rejected',
+  'store_unavailable',
+  'two_factor_unavailable',
   'account_created',
 ] as const
-
-export type AdminSource = (typeof ADMIN_SOURCES)[number]
-
-export type AdminReason = (typeof ADMIN_REASONS)[number]
 
 export type AdminErrorCode = (typeof ADMIN_ERROR_CODES)[number]
 
 export type AdminControlReason = 'external' | 'unavailable'
 
-export type AdminAccess = 'full' | 'sections' | 'read_only'
+export type AdminAccess = 'full' | 'sections'
 
 export type AdminGrant = Section | typeof FULL_ACCESS
 
@@ -59,96 +45,69 @@ export type AdminPermission = AdminGrant | typeof SUPERADMIN
 export type AdminAccount = {
   username: string
   displayName: string
-  source: AdminSource
+  administrator: boolean
   permissions: AdminPermission[]
   readOnly: boolean
-  groups: string[]
+  twoFactorRequired: boolean
+  twoFactorEnabled: boolean | null
   locked: boolean | null
+  exists: boolean | null
   editable: boolean
   removable: boolean
-  reason: AdminReason | null
-  twoFactor: boolean | null
-}
-
-export type LocalAdmin = {
-  username: string
-  permissions: AdminGrant[]
-  readOnly: boolean
 }
 
 export type AdminControl = {
-  prefix: string
-  groups: Record<AdminGrant, string> & { read_only: string }
+  admins: AdminAccount[]
   manageable: boolean
   reason: AdminControlReason | null
-  admins: AdminAccount[]
-  localAdmins: LocalAdmin[]
+  storeAvailable: boolean
 }
 
-export type AdminCandidate = {
-  username: string
-  displayName: string
-  unavailable: AdminCandidateRestriction | null
-}
+export type AdminCandidate = { username: string; displayName: string; locked: boolean | null }
 
-export type AdminCandidateRestriction = 'already_admin' | 'reserved' | 'superadmin'
+export type AdminSettings = {
+  permissions: AdminGrant[]
+  readOnly: boolean
+  twoFactorRequired: boolean
+}
 
 const PERMISSIONS: readonly string[] = [SUPERADMIN, FULL_ACCESS, ...SECTIONS]
 
 const isPermission = (value: string): value is AdminPermission => PERMISSIONS.includes(value)
 
-const isGrant = (value: string): value is AdminGrant =>
-  value !== SUPERADMIN && PERMISSIONS.includes(value)
-
 const isSection = (value: string): value is Section =>
   (SECTIONS as readonly string[]).includes(value)
-
-const GroupsSchema = v.object({
-  full_access: v.string(),
-  dashboard: v.string(),
-  users: v.string(),
-  trunks: v.string(),
-  routes: v.string(),
-  phones: v.string(),
-  agents: v.string(),
-  integrations: v.string(),
-  read_only: v.optional(v.string(), ''),
-})
 
 const AdminAccountSchema = v.object({
   username: v.pipe(v.string(), v.nonEmpty()),
   display_name: v.optional(v.nullable(v.string()), null),
-  source: v.picklist(ADMIN_SOURCES),
+  source: v.picklist(['administrator', 'granted']),
   permissions: v.array(v.string()),
   read_only: v.optional(v.boolean(), false),
-  groups: v.optional(v.array(v.string()), []),
+  two_factor_required: v.optional(v.boolean(), false),
+  two_factor_enabled: v.optional(v.nullable(v.boolean()), null),
   locked: v.optional(v.nullable(v.boolean()), null),
-  editable: v.boolean(),
-  removable: v.boolean(),
-  reason: v.optional(v.nullable(v.picklist(ADMIN_REASONS)), null),
-  two_factor: v.optional(v.nullable(v.boolean()), null),
-})
-
-const LocalAdminSchema = v.object({
-  username: v.pipe(v.string(), v.nonEmpty()),
-  permissions: v.array(v.string()),
-  read_only: v.optional(v.boolean(), false),
+  exists: v.optional(v.nullable(v.boolean()), null),
+  editable: v.optional(v.boolean(), false),
+  removable: v.optional(v.boolean(), false),
 })
 
 const AdminControlSchema = v.object({
-  prefix: v.string(),
-  groups: GroupsSchema,
+  admins: v.array(AdminAccountSchema),
   manageable: v.boolean(),
   reason: v.optional(v.nullable(v.picklist(['external', 'unavailable'])), null),
-  admins: v.array(AdminAccountSchema),
-  local_admins: v.optional(v.array(LocalAdminSchema), []),
+  store_available: v.optional(v.boolean(), true),
 })
 
-const RESERVED_USERNAME = /^(admin|support-.*)$/i
-
-export const isReservedUsername = (username: string): boolean => RESERVED_USERNAME.test(username)
-
-const PROTECTED_USERNAMES = ['administrator', 'guest', 'krbtgt', 'ldapservice']
+const CandidatesSchema = v.object({
+  candidates: v.array(
+    v.object({
+      username: v.pipe(v.string(), v.nonEmpty()),
+      display_name: v.optional(v.nullable(v.string()), null),
+      locked: v.optional(v.nullable(v.boolean()), null),
+    }),
+  ),
+})
 
 export function sortPermissions(permissions: readonly AdminGrant[]): AdminGrant[]
 export function sortPermissions(permissions: readonly AdminPermission[]): AdminPermission[]
@@ -162,83 +121,125 @@ export function sortPermissions(permissions: readonly AdminPermission[]): AdminP
   return SECTIONS.filter((section) => permissions.includes(section))
 }
 
-const parseAdminAccount = (raw: v.InferOutput<typeof AdminAccountSchema>): AdminAccount => ({
-  username: raw.username,
-  displayName: raw.display_name ?? '',
-  source: raw.source,
-  permissions: sortPermissions(raw.permissions.filter(isPermission)),
-  readOnly: raw.read_only && !raw.permissions.includes(SUPERADMIN),
-  groups: raw.groups,
-  locked: raw.locked,
-  editable: raw.editable,
-  removable: raw.removable,
-  reason: raw.reason,
-  twoFactor: raw.two_factor,
-})
+export const parseAdminAccount = (raw: unknown): AdminAccount => {
+  const admin = v.parse(AdminAccountSchema, raw)
+  const administrator = admin.source === 'administrator'
+
+  return {
+    username: admin.username,
+    displayName: admin.display_name ?? '',
+    administrator,
+    permissions: administrator
+      ? [SUPERADMIN]
+      : sortPermissions(admin.permissions.filter(isPermission)),
+    readOnly: admin.read_only && !administrator,
+    twoFactorRequired: admin.two_factor_required,
+    twoFactorEnabled: admin.two_factor_enabled,
+    locked: admin.locked,
+    exists: admin.exists,
+    editable: admin.editable && !administrator,
+    removable: admin.removable && !administrator,
+  }
+}
 
 export const parseAdminControl = (raw: unknown): AdminControl => {
   const control = v.parse(AdminControlSchema, raw)
 
   return {
-    prefix: control.prefix,
-    groups: control.groups,
+    admins: control.admins.map(parseAdminAccount),
     manageable: control.manageable,
     reason: control.manageable ? null : (control.reason ?? 'unavailable'),
-    admins: control.admins
-      .map(parseAdminAccount)
-      .sort((first, second) => compareNatural(first.username, second.username)),
-    localAdmins: control.local_admins
-      .map((admin) => ({
-        username: admin.username,
-        permissions: sortPermissions(admin.permissions.filter(isGrant)),
-        readOnly: admin.read_only,
-      }))
-      .sort((first, second) => compareNatural(first.username, second.username)),
+    storeAvailable: control.store_available,
   }
 }
 
-export const canResetTwoFactor = (admin: AdminAccount): boolean =>
-  admin.twoFactor === true && admin.reason !== 'own_account'
+export const parseAdminCandidates = (raw: unknown): AdminCandidate[] =>
+  v.parse(CandidatesSchema, raw).candidates.map((candidate) => ({
+    username: candidate.username,
+    displayName: candidate.display_name ?? '',
+    locked: candidate.locked,
+  }))
 
-export const resetAdminTwoFactor = async (username: string): Promise<void> => {
-  await apiV2.DELETE('/admins/{username}/two-factor', { params: { path: { username } } })
-}
+export const canResetTwoFactor = (admin: AdminAccount): boolean =>
+  !admin.administrator && admin.twoFactorEnabled === true
 
 export const getAdminControl = async (): Promise<AdminControl> =>
   parseAdminControl(unwrap(await apiV2.GET('/admins')).access_control)
 
-export const setAdminPermissions = async (
+export const searchAdminCandidates = async (
+  search: string,
+  signal?: AbortSignal,
+): Promise<AdminCandidate[]> =>
+  parseAdminCandidates(
+    unwrap(
+      await apiV2.GET('/admins/candidates', {
+        params: { query: search ? { search } : {} },
+        signal,
+      }),
+    ),
+  )
+
+type AccessBody = components['schemas']['V2AdminsAccess']
+
+export type NewAdmin = components['schemas']['V2AdminsGrant']
+
+const toAccessBody = (settings: AdminSettings): AccessBody => ({
+  permissions: settings.permissions,
+  read_only: settings.readOnly,
+  two_factor_required: settings.twoFactorRequired,
+})
+
+// The saved account as the list shows it, or null when the answer does not describe it.
+const readSavedAdmin = (data: { admin?: unknown } | undefined): AdminAccount | null => {
+  try {
+    return parseAdminAccount(data?.admin)
+  } catch {
+    return null
+  }
+}
+
+export const grantAdmin = async (newAdmin: NewAdmin): Promise<AdminAccount | null> =>
+  readSavedAdmin(unwrap(await apiV2.POST('/admins', { body: newAdmin })))
+
+export const updateAdmin = async (
   username: string,
-  permissions: AdminGrant[],
-  readOnly = false,
-): Promise<void> => {
-  await apiV2.PUT('/admins/{username}', {
-    params: { path: { username } },
-    body: { permissions, ...(readOnly ? { read_only: true } : {}) },
-  })
-}
+  settings: AdminSettings,
+): Promise<AdminAccount | null> =>
+  readSavedAdmin(
+    unwrap(
+      await apiV2.PUT('/admins/{username}', {
+        params: { path: { username } },
+        body: toAccessBody(settings),
+      }),
+    ),
+  )
 
-export type AdminConversion =
-  components['schemas']['V2AdminsAdminCreate'] | components['schemas']['V2AdminsGrant']
+const byListOrder = (a: AdminAccount, b: AdminAccount) =>
+  Number(b.administrator) - Number(a.administrator) ||
+  a.username.toLowerCase().localeCompare(b.username.toLowerCase())
 
-export const convertLocalAdmin = async (
-  localUsername: string,
-  conversion: AdminConversion,
-): Promise<void> => {
-  await apiV2.POST('/admins/{username}/convert', {
-    params: { path: { username: localUsername } },
-    body: conversion,
-  })
-}
+// The list with a saved account in place of its old row, in the order of the server.
+export const withSavedAdmin = (control: AdminControl, admin: AdminAccount): AdminControl => ({
+  ...control,
+  admins: [
+    ...control.admins.filter(
+      (item) => item.username.toLowerCase() !== admin.username.toLowerCase(),
+    ),
+    admin,
+  ].sort(byListOrder),
+})
 
-export type NewAdmin = components['schemas']['V2AdminsAdminCreate']
-
-export const createAdmin = async (newAdmin: NewAdmin): Promise<void> => {
-  await apiV2.POST('/admins', { body: newAdmin })
-}
+export const withoutAdmin = (control: AdminControl, username: string): AdminControl => ({
+  ...control,
+  admins: control.admins.filter((item) => item.username.toLowerCase() !== username.toLowerCase()),
+})
 
 export const removeAdmin = async (username: string): Promise<void> => {
   await apiV2.DELETE('/admins/{username}', { params: { path: { username } } })
+}
+
+export const resetAdminTwoFactor = async (username: string): Promise<void> => {
+  await apiV2.DELETE('/admins/{username}/two-factor', { params: { path: { username } } })
 }
 
 export const getAdminErrorCode = (error: unknown): AdminErrorCode | null => {
@@ -246,16 +247,10 @@ export const getAdminErrorCode = (error: unknown): AdminErrorCode | null => {
     return null
   }
   const type = getApiErrorType(error)
-  const codes = [
-    ...Object.values(getFieldErrors(error)),
-    type === 'bad_request' || type === 'validation_error' ? 'invalid_request' : type,
-  ]
-  const known = codes.find((code) => ADMIN_ERROR_CODES.some((item) => item === code))
-  return (known as AdminErrorCode | undefined) ?? null
+  const known = [type === 'bad_request' || type === 'validation_error' ? 'invalid_request' : type]
+  const code = known.find((item) => ADMIN_ERROR_CODES.some((candidate) => candidate === item))
+  return (code as AdminErrorCode | undefined) ?? null
 }
-
-export const isSuperadminAccess = (permissions: readonly AdminPermission[]): boolean =>
-  permissions.includes(SUPERADMIN)
 
 export const isFullAccess = (permissions: readonly AdminPermission[]): boolean =>
   permissions.includes(FULL_ACCESS)
@@ -263,59 +258,19 @@ export const isFullAccess = (permissions: readonly AdminPermission[]): boolean =
 export const getAdminSections = (permissions: readonly AdminPermission[]): Section[] =>
   permissions.filter(isSection)
 
-export const buildPermissions = (
-  access: AdminAccess,
-  sections: readonly string[],
-): AdminGrant[] => {
-  const granted = SECTIONS.filter((section) => sections.includes(section))
-  return access === 'full' || (access === 'read_only' && granted.length === SECTIONS.length)
-    ? [FULL_ACCESS]
-    : granted
-}
+export const buildPermissions = (access: AdminAccess, sections: readonly string[]): AdminGrant[] =>
+  access === 'full' ? [FULL_ACCESS] : SECTIONS.filter((section) => sections.includes(section))
 
-export const getAdminAccess = (admin: {
-  permissions: readonly AdminPermission[]
-  readOnly: boolean
-}): AdminAccess => {
-  if (admin.readOnly) {
-    return 'read_only'
-  }
-  return isFullAccess(admin.permissions) ? 'full' : 'sections'
-}
+export const getAdminAccess = (permissions: readonly AdminPermission[]): AdminAccess =>
+  isFullAccess(permissions) ? 'full' : 'sections'
 
-export const getReadOnlySections = (permissions: readonly AdminPermission[]): Section[] =>
-  isFullAccess(permissions) ? [...SECTIONS] : getAdminSections(permissions)
+export const isSameSettings = (first: AdminSettings, second: AdminSettings): boolean =>
+  first.readOnly === second.readOnly &&
+  first.twoFactorRequired === second.twoFactorRequired &&
+  sortPermissions(first.permissions).join() === sortPermissions(second.permissions).join()
 
-export const isSameAccess = (
-  first: { permissions: readonly AdminPermission[]; readOnly: boolean },
-  second: { permissions: readonly AdminPermission[]; readOnly: boolean },
-): boolean => {
-  const access = getAdminAccess(first)
-
-  if (access !== getAdminAccess(second)) {
-    return false
-  }
-  if (access === 'full') {
-    return true
-  }
-  const sections = (admin: { permissions: readonly AdminPermission[] }) =>
-    access === 'read_only'
-      ? getReadOnlySections(admin.permissions)
-      : getAdminSections(admin.permissions)
-  const firstSections = sections(first)
-  const secondSections = sections(second)
-  return (
-    firstSections.length === secondSections.length &&
-    firstSections.every((section) => secondSections.includes(section))
-  )
-}
-
-export const AdminFormSchema = v.pipe(
-  v.object({
-    username: v.pipe(v.string(), v.trim(), v.nonEmpty('admin_control.user_required')),
-    access: v.picklist(['full', 'sections', 'read_only']),
-    sections: v.array(v.string()),
-  }),
+export const SectionsSchema = v.pipe(
+  v.object({ access: v.picklist(['full', 'sections']), sections: v.array(v.string()) }),
   v.forward(
     v.partialCheck(
       [['access'], ['sections']],
@@ -325,31 +280,6 @@ export const AdminFormSchema = v.pipe(
     ['sections'],
   ),
 )
-
-export type AdminForm = v.InferInput<typeof AdminFormSchema>
-
-const sameUsername = (first: string, second: string) => first.toLowerCase() === second.toLowerCase()
-
-export const getAdminCandidates = (
-  accounts: readonly UserAccount[],
-  admins: readonly AdminAccount[],
-  signedInUsername: string,
-): AdminCandidate[] =>
-  accounts
-    .filter((account) => !sameUsername(account.username, signedInUsername))
-    .map((account) => {
-      let unavailable: AdminCandidateRestriction | null = null
-
-      if (admins.some((admin) => sameUsername(admin.username, account.username))) {
-        unavailable = 'already_admin'
-      } else if (isReservedUsername(account.username)) {
-        unavailable = 'reserved'
-      } else if (account.domainAdmin === true || account.adminAccess === 'superadmin') {
-        unavailable = 'superadmin'
-      }
-      return { username: account.username, displayName: account.displayName, unavailable }
-    })
-    .sort((first, second) => compareNatural(first.username, second.username))
 
 const withoutControlCharacters = <TSchema extends v.GenericSchema<string, string>>(
   schema: TSchema,
@@ -389,92 +319,56 @@ export type NewAdminAccount = v.InferOutput<typeof NewAdminAccountSchema>
 export type NewAdminField = keyof NewAdminAccount
 
 export const buildNewAdmin = (
-  account: NewAdminAccount,
-  permissions: AdminGrant[],
-  readOnly = false,
+  username: string,
+  settings: AdminSettings,
+  account?: NewAdminAccount,
 ): NewAdmin => ({
-  username: account.username,
-  display_name: getFullName(account),
-  password: account.password,
-  ...(account.email ? { mail: account.email } : {}),
-  permissions,
-  ...(readOnly ? { read_only: true } : {}),
+  username,
+  ...toAccessBody(settings),
+  ...(account
+    ? {
+        account: {
+          display_name: getFullName(account),
+          password: account.password,
+          ...(account.email ? { mail: account.email } : {}),
+        },
+      }
+    : {}),
 })
 
-export const getNewAdminConflict = (
-  username: string,
-  accounts: readonly UserAccount[],
-  admins: readonly AdminAccount[],
-  localAdmins: readonly LocalAdmin[] = [],
-  replacing = '',
-): string | null => {
-  if (isReservedUsername(username) || PROTECTED_USERNAMES.includes(username.toLowerCase())) {
-    return 'admin_control.username_reserved'
-  }
-  if (
-    !sameUsername(username, replacing) &&
-    localAdmins.some((local) => sameUsername(local.username, username))
-  ) {
-    return 'admin_control.username_local_admin'
-  }
-  const admin = admins.find((candidate) => sameUsername(candidate.username, username))
-
-  if (admin || accounts.some((account) => sameUsername(account.username, username))) {
-    return 'users.username_already_exists'
-  }
-  return null
-}
-
-const NEW_ADMIN_FIELD_ISSUES: Partial<
-  Record<AdminErrorCode, { field: NewAdminField; message: string }>
+const NEW_ADMIN_FIELD_ISSUES: Record<
+  string,
+  Record<string, { field: NewAdminField; message: string }>
 > = {
-  username_taken: { field: 'username', message: 'users.username_already_exists' },
-  local_account: { field: 'username', message: 'admin_control.username_local_admin' },
-  protected_account: { field: 'username', message: 'admin_control.username_reserved' },
-  invalid_mail: { field: 'email', message: 'users.email_invalid' },
+  username: {
+    already_exists: { field: 'username', message: 'users.username_already_exists' },
+    invalid_format: { field: 'username', message: 'users.username_invalid' },
+  },
+  'account.mail': {
+    invalid_mail: { field: 'email', message: 'users.email_invalid' },
+    invalid_format: { field: 'email', message: 'users.email_invalid' },
+  },
+  'account.password': {
+    password_rejected: { field: 'password', message: 'admin_control.password_rejected' },
+  },
+  'account.display_name': {
+    too_long: { field: 'name', message: 'users.full_name_too_long' },
+    invalid_format: { field: 'name', message: 'users.name_control_characters' },
+  },
 }
 
 export const getNewAdminFieldIssue = (
   error: unknown,
 ): { field: NewAdminField; message: string } | null => {
-  const code = getAdminErrorCode(error)
-  return (code && NEW_ADMIN_FIELD_ISSUES[code]) ?? null
-}
+  for (const [key, code] of Object.entries(getFieldErrors(error))) {
+    const issue = NEW_ADMIN_FIELD_ISSUES[key]?.[code]
 
-export const applyAdminAccess = (
-  control: AdminControl,
-  username: string,
-  granted: readonly AdminGrant[],
-  readOnly: boolean,
-): AdminControl => {
-  const key = username.toLowerCase()
-  const permissions = sortPermissions(granted)
-  const wanted = new Set<AdminPermission | typeof READ_ONLY>(permissions)
-  if (readOnly) {
-    wanted.add(READ_ONLY)
+    if (issue) {
+      return issue
+    }
   }
-  const ownGroups = new Set(Object.values(control.groups).map((group) => group.toLowerCase()))
-  const groupOf = (permission: AdminPermission | typeof READ_ONLY) =>
-    permission === SUPERADMIN ? undefined : control.groups[permission]
-  const target = control.admins.find((admin) => admin.username.toLowerCase() === key)
-
-  if (!target || target.permissions.includes(SUPERADMIN)) {
-    return control
+  if (getAdminErrorCode(error) === 'protected_account') {
+    return { field: 'username', message: 'admin_control.username_reserved' }
   }
-  return {
-    ...control,
-    admins: control.admins.map((admin) =>
-      admin === target
-        ? {
-            ...admin,
-            permissions,
-            readOnly,
-            groups: [
-              ...admin.groups.filter((group) => !ownGroups.has(group.toLowerCase())),
-              ...[...wanted].flatMap((permission) => groupOf(permission) || []),
-            ],
-          }
-        : admin,
-    ),
-  }
+  return null
 }

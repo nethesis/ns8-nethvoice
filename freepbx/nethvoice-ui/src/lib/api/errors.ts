@@ -138,6 +138,26 @@ export const getApiErrorDetail = (error: ApiError): string =>
 export const isUnsupportedAccount = (status: number, body: unknown): boolean =>
   status === 403 && getApiErrorMessage(body) === 'Forbidden: invalid user'
 
+const TWO_FACTOR_SETUP_REQUIRED = 'two_factor_setup_required'
+
+// The authentication middleware refuses with {code, message}; on a version 2 route the envelope
+// middleware wraps it as {code: 403, message, data: {type}}.
+export const isTwoFactorSetupRequired = (status: number, body: unknown): boolean =>
+  status === 403 &&
+  isRecord(body) &&
+  (body.code === TWO_FACTOR_SETUP_REQUIRED ||
+    (isRecord(body.data) && body.data.type === TWO_FACTOR_SETUP_REQUIRED))
+
+export const isTwoFactorSetupError = (error: unknown): boolean =>
+  isApiError(error) && isTwoFactorSetupRequired(error.status, error.body)
+
+// A session key past its lifetime: {code: 'session_expired'} on version 1, data.type on version 2.
+// The other refusals of a session (a key replaced or revoked) do not say why.
+export const isSessionExpired = (status: number, body: unknown): boolean =>
+  status === 401 &&
+  isRecord(body) &&
+  (body.code === 'session_expired' || (isRecord(body.data) && body.data.type === 'session_expired'))
+
 export const isAuthenticationFailure = (status: number, body: unknown): boolean => {
   if (status === 401) {
     return true

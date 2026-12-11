@@ -4,7 +4,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
-const BASE = '/nethvoice/'
+const BASE = '/pbx/'
 const PROXIED_PATHS = [
   '/freepbx/rest',
   '/freepbx/admin',
@@ -36,7 +36,7 @@ const devRuntimeConfig = (): Plugin => ({
             FAVICON_URL: '',
           }),
         )
-      } else if (path === '/' || path === '/nethvoice') {
+      } else if (path === '/' || path === '/pbx') {
         response.statusCode = 302
         response.setHeader('Location', BASE)
         response.end()
