@@ -48,11 +48,11 @@ const SETUP_ROUTES = [
   `DELETE ${REST_V2}/sessions/current`,
 ]
 
-type EnrollmentOptions = { permissions?: string[]; pending?: boolean }
+type EnrollmentOptions = { permissions?: string[]; pending?: boolean; ready?: Promise<void> }
 
 const mockEnrollment = (
   mockApi: MockApi,
-  { permissions = ['users'], pending: initiallyPending = true }: EnrollmentOptions = {},
+  { permissions = ['users'], pending: initiallyPending = true, ready }: EnrollmentOptions = {},
 ) => {
   let pending = initiallyPending
   let gated = true
@@ -93,8 +93,11 @@ const mockEnrollment = (
     .on(
       'GET',
       `${REST_V2}/me`,
-      withSession(() =>
-        v2({
+      withSession(async () => {
+        if (!pending && ready) {
+          await ready
+        }
+        return v2({
           me: {
             username: 'a.miller',
             permissions,
@@ -103,8 +106,8 @@ const mockEnrollment = (
             two_factor_required: true,
             two_factor_setup_required: pending,
           },
-        }),
-      ),
+        })
+      }),
     )
     .on(
       'GET',
@@ -329,6 +332,27 @@ test.describe('mandatory two-factor authentication at sign-in', () => {
     )
     await expect(setup).not.toContainText('ask the NethVoice administrator')
     await expect.poll(() => mockApi.callsTo('POST', `${REST_V2}/freepbx-sessions`).length).toBe(1)
+  })
+
+  test('leaves the setup only once the new session is ready', async ({ page, mockApi }) => {
+    let release = () => {}
+    const ready = new Promise<void>((resolve) => (release = resolve))
+    mockEnrollment(mockApi, { ready })
+    await signIn(page)
+
+    const setup = setupPage(page)
+    await setup.getByRole('button', { name: 'Next' }).click()
+    await setup.getByRole('button', { name: 'Next' }).click()
+    await setup.getByRole('textbox', { name: 'Verification code' }).fill('123456')
+    await setup.getByRole('button', { name: 'Enable' }).click()
+    await expect(setup.getByRole('heading', { name: 'Save the recovery codes' })).toBeVisible()
+
+    const proceed = setup.getByRole('button', { name: 'Continue to NethVoice' })
+    await expect(proceed).toBeDisabled()
+    release()
+    await expect(proceed).toBeEnabled()
+    await proceed.click()
+    await expect(page).toHaveURL(/\/pbx\/users(\/[a-z]+)?$/)
   })
 
   test('keeps the setup after a reload and for every address', async ({ page, mockApi }) => {

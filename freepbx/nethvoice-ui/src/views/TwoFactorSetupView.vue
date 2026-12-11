@@ -56,6 +56,7 @@ const {
 const step = ref(1)
 const copyFailed = ref(false)
 const continuing = ref(false)
+const preparing = ref(false)
 const otpRef = useTemplateRef<Focusable>('otpRef')
 const headingRef = useTemplateRef<HTMLElement>('headingRef')
 
@@ -106,10 +107,16 @@ async function verify() {
     return
   }
   step.value = 4
-  const me = await refetchMe()
+  preparing.value = true
 
-  if (me.data && isSuperadmin(me.data.permissions)) {
-    await loginStore.openFreepbxSession()
+  try {
+    const me = await refetchMe()
+
+    if (me.data && isSuperadmin(me.data.permissions)) {
+      await loginStore.openFreepbxSession()
+    }
+  } finally {
+    preparing.value = false
   }
 }
 
@@ -135,7 +142,7 @@ function submit() {
     step.value = 3
   } else if (step.value === 3) {
     void verify()
-  } else {
+  } else if (!preparing.value) {
     void finish()
   }
 }
@@ -232,8 +239,8 @@ function submit() {
             type="submit"
             kind="primary"
             size="lg"
-            :disabled="enabling || continuing || (step === 2 && !setup)"
-            :loading="enabling || continuing"
+            :disabled="enabling || continuing || preparing || (step === 2 && !setup)"
+            :loading="enabling || continuing || preparing"
           >
             {{
               step === 3
