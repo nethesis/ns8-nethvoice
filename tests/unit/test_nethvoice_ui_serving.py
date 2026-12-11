@@ -12,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 ENTRYPOINT = (ROOT / 'freepbx/entrypoint.sh').read_text()
 VHOST = (ROOT / 'freepbx/etc/apache2/sites-enabled/000-default.conf').read_text()
+UI_CONF = (ROOT / 'freepbx/etc/apache2/conf-available/nethvoice-ui.conf').read_text()
 CONTAINERFILE = (ROOT / 'freepbx/Containerfile').read_text()
 UI_ROOT = '/var/www/html/freepbx/nethvoice-ui'
 INDEX = ROOT / 'freepbx/nethvoice-ui/index.html'
@@ -32,31 +33,64 @@ class LegacyWizardAliasTest(unittest.TestCase):
         self.pattern, self.target = wizard_alias_pattern()
 
     def test_legacy_wizard_keeps_its_paths(self):
-        for path in ['/index.html', '/scripts/custom.js', '/images/brand.svg', '/nethvoicex/app.js']:
+        for path in ['/index.html', '/scripts/custom.js', '/images/brand.svg', '/pbxx/app.js', '/nethvoice/']:
             with self.subTest(path=path):
                 self.assertIsNotNone(self.pattern.match(path))
         self.assertEqual(self.target, '/var/www/html/freepbx/wizard/$1')
 
     def test_new_ui_and_freepbx_paths_are_left_to_their_own_rules(self):
-        for path in ['/nethvoice', '/nethvoice/', '/nethvoice/users/groups', '/nethvoice/assets/index.js',
+        for path in ['/pbx', '/pbx/', '/pbx/users/groups', '/pbx/assets/index.js',
                      '/freepbx/rest/users', '/freepbx/admin/config.php']:
             with self.subTest(path=path):
                 self.assertIsNone(self.pattern.match(path))
 
 
+class RestInternalsDeniedTest(unittest.TestCase):
+    """Libraries, tools and tests of the REST API are never served as URLs."""
+
+    REST = '/var/www/html/freepbx/rest'
+
+    def denied(self, path):
+        for pattern in re.findall(r'<DirectoryMatch "([^"]+)">\s*Require all denied', VHOST):
+            if re.search(pattern, path):
+                return True
+        return False
+
+    def test_libraries_tools_and_tests_are_denied(self):
+        for path in ['lib/domainAdminsSync.php', 'lib/csvimport.php', 'lib/libAdmins.php', 'lib/',
+                     'lib/agents/x.php', 'tools/README.md', 'test/test.php', 'api-v2/openapi.yaml']:
+            with self.subTest(path=path):
+                self.assertTrue(self.denied(f'{self.REST}/{path}'))
+
+    def test_the_api_and_the_mac_vendor_map_stay_reachable(self):
+        for path in ['index.php', 'openapi.yaml', 'library/x', 'testauth']:
+            with self.subTest(path=path):
+                self.assertFalse(self.denied(f'{self.REST}/{path}'))
+        # fetched by the previous wizard (phoneservice.js)
+        self.assertRegex(VHOST, r'<Location "/freepbx/rest/lib/macAddressMap.json">\s*Require all granted')
+
+
 class NewUiVirtualHostTest(unittest.TestCase):
     def test_bare_path_redirects_to_the_application(self):
-        block = VHOST.split('<LocationMatch "^/nethvoice$">', 1)[1].split('</LocationMatch>', 1)[0]
-        self.assertIn('%{HTTP:X-Forwarded-Host}/nethvoice/', block)
+        block = UI_CONF.split('<LocationMatch "^/pbx$">', 1)[1].split('</LocationMatch>', 1)[0]
+        self.assertIn('%{HTTP:X-Forwarded-Host}/pbx/', block)
 
     def test_application_is_aliased_with_history_fallback(self):
-        self.assertIn(f'Alias /nethvoice {UI_ROOT}', VHOST)
-        directory = VHOST.split(f'<Directory {UI_ROOT}>', 1)[1].split('</Directory>', 1)[0]
-        self.assertIn('FallbackResource /nethvoice/index.html', directory)
+        self.assertIn(f'Alias /pbx {UI_ROOT}', UI_CONF)
+        directory = UI_CONF.split(f'<Directory {UI_ROOT}>', 1)[1].split('</Directory>', 1)[0]
+        self.assertIn('FallbackResource /pbx/index.html', directory)
         self.assertIn('Options -Indexes', directory)
 
+    def test_the_application_is_only_in_the_optional_snippet(self):
+        for directive in ('Alias /pbx', 'FallbackResource', 'nethvoice-ui>', '/nethvoice/'):
+            self.assertNotIn(directive, VHOST)
+        self.assertNotIn('/nethvoice/', UI_CONF)
+        self.assertIn('Redirect 404 /freepbx/nethvoice-ui\n', VHOST)
+        self.assertIn('COPY etc/apache2/conf-available/nethvoice-ui.conf /etc/apache2/conf-available/nethvoice-ui.conf\n',
+                      CONTAINERFILE)
+
     def test_entry_point_and_runtime_config_are_revalidated(self):
-        directory = VHOST.split(f'<Directory {UI_ROOT}>', 1)[1].split('</Directory>', 1)[0]
+        directory = UI_CONF.split(f'<Directory {UI_ROOT}>', 1)[1].split('</Directory>', 1)[0]
         files = directory.split('<FilesMatch "', 1)[1].split('">', 1)[0]
         self.assertIsNotNone(re.match(files, 'index.html'))
         self.assertIsNotNone(re.match(files, 'config.json'))
@@ -73,7 +107,71 @@ class NewUiImageTest(unittest.TestCase):
 
     def test_base_path_matches_the_alias(self):
         vite_config = (ROOT / 'freepbx/nethvoice-ui/vite.config.ts').read_text()
-        self.assertIn("const BASE = '/nethvoice/'", vite_config)
+        self.assertIn("const BASE = '/pbx/'", vite_config)
+
+
+class NewUiToggleTest(unittest.TestCase):
+    """The /pbx snippet is enabled at container start only when the
+    NethVoice administrator is set."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / 'conf-available').mkdir()
+        (self.root / 'conf-enabled').mkdir()
+        (self.root / 'conf-available/nethvoice-ui.conf').write_text(UI_CONF)
+        start = ENTRYPOINT.index('# The new administration interface exists only')
+        end = ENTRYPOINT.index('wizard_brand_name="${WIZARD_BRAND_NAME-}"')
+        self.block = ENTRYPOINT[start:end].replace('/etc/apache2/', str(self.root) + '/')
+        self.assertNotIn('/etc/', self.block)
+
+    def run_block(self, **environment):
+        clean = {key: value for key, value in os.environ.items() if not key.startswith('NETHVOICE')}
+        result = subprocess.run(['bash', '-euo', 'pipefail', '-c', self.block], env=dict(clean, **environment),
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.root / 'conf-enabled/nethvoice-ui.conf'
+
+    def test_disabled_without_administrator(self):
+        self.assertFalse(self.run_block().exists())
+        self.assertFalse(self.run_block(NETHVOICE_ADMIN_USER='').exists())
+
+    def test_enabled_with_administrator_and_idempotent(self):
+        for _ in range(2):
+            link = self.run_block(NETHVOICE_ADMIN_USER='Mario.Rossi')
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.read_text(), UI_CONF)
+        self.assertFalse(self.run_block().exists())
+        self.assertFalse(self.run_block().exists())
+
+
+class LegacyWizardNewInterfaceFlagTest(unittest.TestCase):
+    def render(self, **environment):
+        start = ENTRYPOINT.index('cat > /var/www/html/freepbx/wizard/scripts/custom.js <<EOF')
+        end = ENTRYPOINT.index('\nEOF\n', start) + len('\nEOF\n')
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        script = ENTRYPOINT[start:end].replace('/var/www/html/freepbx/wizard/scripts/', directory.name + '/')
+        clean = {key: value for key, value in os.environ.items() if not key.startswith('NETHVOICE')}
+        prelude = 'js_string() { printf "%s" "\'$1\'"; }\n'
+        result = subprocess.run(['bash', '-euo', 'pipefail', '-c', prelude + script],
+                                env=dict(clean, NETHVOICESECRETKEY='key', wizard_brand_name='', **environment),
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return (Path(directory.name) / 'custom.js').read_text()
+
+    def test_flag_is_a_javascript_boolean(self):
+        self.assertIn('  NEW_INTERFACE_ENABLED: false\n', self.render())
+        self.assertIn('  NEW_INTERFACE_ENABLED: false\n', self.render(NETHVOICE_ADMIN_USER=''))
+        self.assertIn('  NEW_INTERFACE_ENABLED: true\n', self.render(NETHVOICE_ADMIN_USER="O'Brien </script>"))
+        self.assertNotIn('Brien', self.render(NETHVOICE_ADMIN_USER="O'Brien"))
+
+    def test_the_wizard_links_the_new_interface_only_when_enabled(self):
+        wizard = ROOT / 'freepbx/wizard-ui/app'
+        self.assertIn('<a href="/pbx/" class="nav-item-iconic" id="new-interface"', (wizard / 'index.html').read_text())
+        init = (wizard / 'scripts/controllers/init.js').read_text()
+        self.assertIn('customConfig.NEW_INTERFACE_ENABLED === true', init)
 
 
 @unittest.skipUnless(shutil.which('php'), 'php is required to render the runtime configuration')
@@ -164,7 +262,7 @@ class RuntimeConfigTest(unittest.TestCase):
         for favicon in ('javascript:alert(1)', 'https://cdn.example.org/a"onload="x', '/local/favicon.ico'):
             with self.subTest(favicon=favicon):
                 self.render(WIZARD_BRAND_NAME='Acme', WIZARD_FAVICON_URL=favicon)
-                self.assertIn('<link rel="icon" href="/nethvoice/favicon.ico" sizes="32x32" />',
+                self.assertIn('<link rel="icon" href="/pbx/favicon.ico" sizes="32x32" />',
                               self.index.read_text())
 
     def test_entry_page_writes_dollar_and_backslash_sequences_literally(self):
