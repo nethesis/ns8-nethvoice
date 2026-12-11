@@ -6,6 +6,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  faCubes,
+  faHouse,
+  faNetworkWired,
+  faRoute,
+  faUserGroup,
+  type IconDefinition,
+} from '@fortawesome/free-solid-svg-icons'
+import { faAiSpark, faOfficePhone } from '@nethesis/nethesis-solid-svg-icons'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import * as v from 'valibot'
 import { refDebounced } from '@vueuse/core'
@@ -46,7 +55,7 @@ import {
   type NewAdminField,
 } from '@/lib/admins/admins'
 import type { Focusable } from '@/lib/common'
-import { SECTIONS } from '@/lib/permissions/permissions'
+import { SECTIONS, type Section } from '@/lib/permissions/permissions'
 import { PASSWORD_MIN_LENGTH } from '@/lib/users/createUser'
 import { DISPLAY_NAME_MAX_LENGTH, USERNAME_MAX_LENGTH } from '@/lib/users/csv'
 import { useFocusReturn } from '@/composables/useFocusReturn'
@@ -255,11 +264,21 @@ const accessValue = computed({
   },
 })
 
+const SECTION_ICONS: Record<Section, IconDefinition> = {
+  dashboard: faHouse,
+  users: faUserGroup,
+  trunks: faNetworkWired,
+  routes: faRoute,
+  phones: faOfficePhone,
+  agents: faAiSpark,
+  integrations: faCubes,
+}
+
 const sectionOptions = computed(() =>
   SECTIONS.map((section) => ({
     id: section,
     label: t(`${section}.title`),
-    description: t(`admin_control.section_description_${section}`),
+    icon: SECTION_ICONS[section],
   })),
 )
 
@@ -503,8 +522,6 @@ function discardChanges() {
             v-model="modeValue"
             :label="t('admin_control.account')"
             :options="modeOptions"
-            card
-            grid-style="grid-cols-1 gap-3 sm:grid-cols-2"
             :disabled="isLoading"
             data-testid="admin-user-mode"
           />
@@ -626,8 +643,6 @@ function discardChanges() {
           v-model="accessValue"
           :label="t('admin_control.access')"
           :options="accessOptions"
-          card
-          grid-style="grid-cols-1 gap-3"
           :disabled="isLoading"
           data-testid="admin-access"
         />
@@ -637,7 +652,7 @@ function discardChanges() {
           v-model="sections"
           :label="t('admin_control.sections')"
           :options="sectionOptions"
-          grid-style="grid-cols-1 gap-3"
+          grid-style="grid-cols-1 gap-3 sm:grid-cols-2"
           :invalid-message="sectionsIssue"
           :disabled="isLoading"
         />

@@ -237,7 +237,7 @@ test.describe('admin control', () => {
 
     await pickUser(page, 'dav', /Christopher Davis/)
     await drawer.getByText('Limited access', { exact: true }).click()
-    await drawer.getByText('Inbound and outbound routes.').click()
+    await drawer.getByRole('checkbox', { name: 'Dialplan' }).check()
     await drawer.getByTestId('admin-read-only').getByText('Disabled').click()
     await drawer.getByTestId('admin-two-factor-required').getByText('Disabled').click()
     await drawer.getByRole('button', { name: 'Grant' }).click()
@@ -275,7 +275,7 @@ test.describe('admin control', () => {
 
     await pickUser(page, 'dav', /Christopher Davis/)
     await drawer.getByText('Limited access', { exact: true }).click()
-    await drawer.getByText('Inbound and outbound routes.').click()
+    await drawer.getByRole('checkbox', { name: 'Dialplan' }).check()
     await drawer.getByRole('button', { name: 'Grant' }).click()
 
     await expect(drawer).toBeHidden()
