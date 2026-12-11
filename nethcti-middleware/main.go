@@ -160,9 +160,6 @@ func createRouter() *gin.Engine {
 	router.DELETE("/admin/tokens/persistent/:username/:audience", middleware.RequireSuperAdmin(), methods.AdminRemovePersistentToken)
 	router.GET("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminGet2FAStatus)
 	router.DELETE("/admin/2fa/:username", middleware.RequireSuperAdmin(), methods.AdminDisable2FA)
-	router.POST("/admin/2fa/:username/qr-code", middleware.RequireSuperAdmin(), methods.AdminQRCode2FA)
-	router.POST("/admin/2fa/:username/verify-otp", middleware.RequireSuperAdmin(), middleware.BodyLimit(32<<10), methods.AdminVerifyOTP)
-	router.POST("/admin/2fa/:username/recovery-codes", middleware.RequireSuperAdmin(), methods.AdminGet2FARecoveryCodes)
 
 	// Define api group
 	api := router.Group("")
