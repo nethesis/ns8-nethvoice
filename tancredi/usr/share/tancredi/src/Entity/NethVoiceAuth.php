@@ -35,6 +35,7 @@ class NethVoiceAuth implements MiddlewareInterface
     private const SUPERADMIN_WRITE_PATTERN = '/^outbound_proxy2?_\d+$/D';
     private const USERS_READABLE_PATHS = ['/phones', '/models', '/defaults', '/macvendors'];
     private const SUPERADMIN_WRITE_PATHS = '#^/templates(/|$)#';
+    private const UPLOAD_PATHS = '#^/(backgrounds|firmware|ringtones|screensavers)$#D';
     private const ADMIN_KEY_LIFETIME = 43200;
 
     private $config;
@@ -82,12 +83,18 @@ class NethVoiceAuth implements MiddlewareInterface
                     if (!self::sectionMayRequest($sections, $request->getMethod(), $request->getUri()->getPath())) {
                         return $this->createForbiddenResponse('Missing permission for this resource');
                     }
+                    // The fields are checked on the body the handlers will read: the middleware parses it
+                    // once, with the parsers of the Slim body parsing middleware, and hands it over.
+                    $checked = self::withCheckedBody($request);
+                    if ($checked === null) {
+                        return $this->createUnsupportedMediaTypeResponse();
+                    }
                     $hidden = self::hiddenFields($sections);
-                    if (self::refusedFields(self::requestFields($request), $hidden)) {
+                    if (self::refusedFields(self::requestFields($checked, $request), $hidden)) {
                         return $this->createForbiddenResponse('Missing permission for this field');
                     }
 
-                    return self::withoutFields($handler->handle($request), $hidden);
+                    return self::withoutFields($handler->handle($checked), $hidden);
                 }
             }
 
@@ -171,9 +178,105 @@ class NethVoiceAuth implements MiddlewareInterface
 
     public static function refusedFields(array $fields, array $hidden): array
     {
-        return array_values(array_filter($fields, fn($field) => in_array($field, $hidden, true)
-            || in_array($field, self::SUPERADMIN_WRITE_FIELDS, true)
-            || preg_match(self::SUPERADMIN_WRITE_PATTERN, $field) === 1));
+        // Variable names are compared without case and surrounding blanks: a variant is refused
+        // rather than stored next to the protected variable.
+        return array_values(array_filter($fields, function ($field) use ($hidden) {
+            $name = strtolower(trim((string) $field));
+
+            return in_array($name, $hidden, true)
+                || in_array($name, self::SUPERADMIN_WRITE_FIELDS, true)
+                || preg_match(self::SUPERADMIN_WRITE_PATTERN, $name) === 1;
+        }));
+    }
+
+    /**
+     * The request of a non-superadmin with its body parsed as the handlers will read it, or null
+     * when a write carries a body of another media type. Writes accept only application/json and
+     * application/x-www-form-urlencoded (optional charset=utf-8), multipart/form-data only for
+     * the file uploads, and no Content-Type only with an empty body.
+     */
+    public static function withCheckedBody(ServerRequestInterface $request): ?ServerRequestInterface
+    {
+        $method = strtoupper($request->getMethod());
+        $types = $request->getHeader('Content-Type');
+        $contents = self::bodyContents($request);
+        if (in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            $type = self::mediaType($types[0] ?? '');
+            $parsed = $type === null ? null : self::parseBody($type, $contents);
+
+            return $parsed === null ? $request : $request->withParsedBody($parsed);
+        }
+        if (count($types) > 1) {
+            return null;
+        }
+        $header = trim((string) ($types[0] ?? ''));
+        if ($header === '') {
+            return $contents === '' && empty($request->getParsedBody()) && !$request->getUploadedFiles() ? $request : null;
+        }
+        $type = self::mediaType($header);
+        if ($type === 'multipart/form-data') {
+            // PHP consumes a multipart body: only the uploads read it, and only their files.
+            return $method === 'POST' && preg_match(self::UPLOAD_PATHS, self::resourcePath($request->getUri()->getPath())) ? $request : null;
+        }
+        if (!in_array($type, ['application/json', 'application/x-www-form-urlencoded'], true) || !self::onlyUtf8Charset($header)) {
+            return null;
+        }
+
+        return $request->withParsedBody(self::parseBody($type, $contents));
+    }
+
+    private static function mediaType(string $header): ?string
+    {
+        $type = strtolower(trim(explode(';', $header)[0]));
+
+        return $type === '' ? null : $type;
+    }
+
+    private static function onlyUtf8Charset(string $header): bool
+    {
+        $parameters = array_slice(explode(';', $header), 1);
+        foreach ($parameters as $parameter) {
+            if (trim($parameter) === '') {
+                continue;
+            }
+            if (!preg_match('/^\s*charset\s*=\s*"?utf-8"?\s*$/iD', $parameter)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The parsers of Slim\Middleware\BodyParsingMiddleware for the two accepted media types.
+    private static function parseBody(string $type, string $contents)
+    {
+        if ($type === 'application/x-www-form-urlencoded') {
+            $before = strstr($contents, "\0", true);
+            parse_str($before === false ? $contents : $before, $data);
+
+            return $data;
+        }
+        if ($type === 'application/json') {
+            $data = json_decode($contents, true);
+
+            return is_array($data) ? $data : null;
+        }
+
+        return null;
+    }
+
+    private static function bodyContents(ServerRequestInterface $request): string
+    {
+        $stream = $request->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        $contents = (string) $stream;
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+
+        return $contents;
     }
 
     public static function hiddenFields($sections): array
@@ -185,20 +288,15 @@ class NethVoiceAuth implements MiddlewareInterface
         return array_merge(self::SUPERADMIN_FIELDS, self::PHONES_FIELDS);
     }
 
-    public static function requestFields(ServerRequestInterface $request): array
+    /**
+     * Every key, at any depth, of the parsed body and of the query string of the request (after
+     * withCheckedBody()), and of the body parsed before it when given.
+     */
+    public static function requestFields(ServerRequestInterface $request, ?ServerRequestInterface $original = null): array
     {
-        $bodies = [$request->getParsedBody()];
-        $stream = $request->getBody();
-        $contents = (string) $stream;
-        if ($stream->isSeekable()) {
-            $stream->rewind();
-        }
-        $type = strtolower(trim(explode(';', $request->getHeaderLine('Content-Type'))[0]));
-        if ($type === 'application/x-www-form-urlencoded') {
-            parse_str($contents, $form);
-            $bodies[] = $form;
-        } else {
-            $bodies[] = json_decode($contents, true);
+        $bodies = [$request->getParsedBody(), $request->getQueryParams()];
+        if ($original !== null) {
+            $bodies[] = $original->getParsedBody();
         }
         $fields = [];
         foreach ($bodies as $body) {
@@ -261,6 +359,21 @@ class NethVoiceAuth implements MiddlewareInterface
     private static function sectionEntries($sections): array
     {
         return array_map('trim', explode(';', (string) $sections));
+    }
+
+    private function createUnsupportedMediaTypeResponse(): ResponseInterface
+    {
+        $response = new Response();
+        $response->getBody()->write(json_encode([
+            'type' => 'https://nethesis.github.io/tancredi/problems#unsupported-media-type',
+            'title' => 'Unsupported media type',
+            'detail' => 'Send the body as application/json or application/x-www-form-urlencoded',
+        ]));
+
+        return $response
+            ->withStatus(415)
+            ->withHeader('Content-Type', 'application/problem+json')
+            ->withHeader('Content-Language', 'en');
     }
 
     private function createForbiddenResponse($detail = 'Invalid client credentials'): ResponseInterface
