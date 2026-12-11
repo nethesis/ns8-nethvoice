@@ -54,7 +54,7 @@ class Box {
     }
 
     public function cleanup(): void {
-        foreach (glob($this->directory . '/{,.}*', GLOB_BRACE) ?: [] as $file) {
+        foreach (array_merge(glob($this->directory . '/*') ?: [], glob($this->directory . '/.*') ?: []) as $file) {
             if (is_file($file)) { unlink($file); }
         }
         rmdir($this->directory);
