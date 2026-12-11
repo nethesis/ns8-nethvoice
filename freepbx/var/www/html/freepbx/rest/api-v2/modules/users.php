@@ -13,11 +13,12 @@ require_once __DIR__ . '/../../lib/libExtensions.php';
 require_once __DIR__ . '/../../lib/libMiddleware.php';
 require_once __DIR__ . '/../../lib/libSecurity.php';
 require_once __DIR__ . '/../../lib/libUsersAdmin.php';
-require_once __DIR__ . '/../../lib/libDomainAdmins.php';
+require_once __DIR__ . '/../../lib/libAdmins.php';
 require_once __DIR__ . '/../../lib/libCsvImport.php';
 require_once __DIR__ . '/../../lib/libUserLimits.php';
 require_once __DIR__ . '/../../lib/libCTI.php';
 require_once __DIR__ . '/../../lib/libCTIGroups.php';
+require_once __DIR__ . '/../../lib/libAdminPhone.php';
 require_once __DIR__ . '/../../lib/libCTIDomainGroups.php';
 require_once __DIR__ . '/../../lib/libCTIProfiles.php';
 require_once __DIR__ . '/../../lib/libBulk.php';
@@ -232,6 +233,10 @@ function nethvoiceV2UsersImportStart(Request $request, Response $response, array
     if (array_key_exists('rfc4180', $body) && !is_bool($body['rfc4180'])) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('rfc4180', 'invalid_format')]);
     }
+    // With an external user domain the users are created in the account provider: the import would create none.
+    if (!usersAdminDefaultClient()->isConfigured()) {
+        return nethvoiceV2Result($response, usersAdminError(409, 'domain_not_manageable'), 'import started');
+    }
     $options = [];
     if (!nethvoiceRequestIsSuperadmin($request)) {
         $options[] = '--caller=' . (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
@@ -323,7 +328,7 @@ function nethvoiceV2UsersUpdateAccount(Request $request, Response $response, arr
     $username = (string) $args['username'];
     $result = usersAdminUpdateAccount(usersAdminDefaultClient(), $username, $body, nethvoiceV2UsersCaller($request), 'usersAdminSynchronize', 'usersAdminApplyDisplayName');
     if ($result[0] === 200 && ($body['locked'] ?? null) === true) {
-        domainAdminsDefault()->sync();
+        adminsDefault()->sync();
         revokeMiddlewareUser($username);
     }
     nethvoiceV2AccountLogResult(NETHVOICE_V2_USERS_COMPONENT, $result, "account $username updated: " . nethvoiceV2UsersAccountChanges($body), "account $username not updated");
@@ -347,7 +352,9 @@ function nethvoiceV2UsersDeleteAccount(Request $request, Response $response, arr
     $prepared = preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) === 1 && prepareUserRemoval($username);
     $result = usersAdminDeleteAccount(usersAdminDefaultClient(), $username, nethvoiceV2UsersCaller($request), 'usersAdminSynchronize', 'usersAdminDeleteNethvoiceData');
     if ($result[0] === 200) {
-        domainAdminsDefault()->userDeleted($username);
+        if (!adminsDefault()->userDeleted($username)) {
+            nethvoiceV2Log('ERROR', NETHVOICE_V2_USERS_COMPONENT, "account $username deleted, but its administrator grant could not be removed: remove it from Admin control");
+        }
         nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "account $username deleted");
     } elseif ($prepared) {
         discardUserRemoval($username);
@@ -381,13 +388,6 @@ function nethvoiceV2UsersSetMainExtension(Request $request, Response $response, 
         nethvoiceV2Invalid([nethvoiceV2FieldError('outbound_cid', 'invalid_format')]);
     }
     $username = (string) $args['username'];
-    $superadmin = nethvoiceRequestIsSuperadmin($request);
-    if (!$superadmin) {
-        $refusal = usersAdminAssignmentError($username, ['superadmin' => false]);
-        if ($refusal !== null) {
-            nethvoiceV2Fail($refusal[0], (string) ($refusal[1]['message'] ?? ''), (string) ($refusal[1]['code'] ?? 'forbidden'));
-        }
-    }
     if (mainExtensionsLimitReached($username, $extension)) {
         nethvoiceV2Fail(409, 'community version is limited to ' . communityUsersLimit() . ' users', 'users_limit');
     }
@@ -395,9 +395,6 @@ function nethvoiceV2UsersSetMainExtension(Request $request, Response $response, 
     nethvoiceV2UsersApply();
     if ($result !== true) {
         nethvoiceV2UsersMainExtensionFailure($result);
-    }
-    if ($superadmin && !usersAdminAddMembers(usersAdminDefaultClient(), [$username])) {
-        nethvoiceV2Log('WARNING', NETHVOICE_V2_USERS_COMPONENT, "cannot add $username to the members of this NethVoice");
     }
     nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "main extension $extension assigned to $username");
 
@@ -531,9 +528,6 @@ function nethvoiceV2ReassignMainExtension(Request $request, Response $response, 
             nethvoiceV2Invalid([nethvoiceV2FieldError('username', 'invalid')], $text === '' ? null : ['message' => $text]);
         }
         nethvoiceV2Fail($status, $text);
-    }
-    if ($superadmin && !usersAdminAddMembers(usersAdminDefaultClient(), [$username])) {
-        nethvoiceV2Log('WARNING', NETHVOICE_V2_USERS_COMPONENT, "cannot add $username to the members of this NethVoice");
     }
     triggerMiddlewareProfilesReloadAfterUserSync();
     nethvoiceV2UsersApply();
@@ -714,6 +708,16 @@ function nethvoiceV2Voicemails(Request $request, Response $response, array $args
 function nethvoiceV2Destinations(Request $request, Response $response, array $args): Response
 {
     $destinations = bulkDestinations();
+    // The test phones of the administrators are not destinations.
+    $adminPhones = adminPhoneHiddenExtensions();
+    if (is_array($destinations) && $adminPhones !== []) {
+        foreach ($destinations as $category => $group) {
+            if (is_array($group)) {
+                $kept = array_filter($group, fn($item) => !is_array($item) || !adminPhoneIsDestination($item['destination'] ?? '', $adminPhones));
+                $destinations[$category] = array_is_list($group) ? array_values($kept) : $kept;
+            }
+        }
+    }
 
     return nethvoiceV2Ok($response, 'destinations listed', ['destinations' => is_array($destinations) && $destinations !== [] ? $destinations : (object) []]);
 }

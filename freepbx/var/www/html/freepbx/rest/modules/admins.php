@@ -6,14 +6,13 @@
 #
 
 include_once('lib/libUsers.php');
-include_once('lib/libDomainAdmins.php');
+include_once('lib/libAdmins.php');
 include_once('lib/libMiddleware.php');
-include_once('lib/libTwoFactor.php');
 
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
-function domainAdminsResponse(Response $response, array $result): Response
+function adminsResponse(Response $response, array $result): Response
 {
     foreach ($result[2] ?? [] as $name => $value) {
         $response = $response->withHeader($name, $value);
@@ -21,44 +20,11 @@ function domainAdminsResponse(Response $response, array $result): Response
     return $result[1] === null ? $response->withStatus($result[0]) : jsonResponse($response, $result[1], $result[0]);
 }
 
-function domainAdminsCaller(Request $request): string
+function adminsClientAddress(Request $request): string
 {
-    return (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
-}
-
-function domainAdminsClientAddress(Request $request): string
-{
-    return domainAdminsTrustedAddress((string) ($request->getServerParams()['REMOTE_ADDR'] ?? ''), $request->getHeaderLine('X-Real-Ip'));
+    return nethvoiceRequestClientAddress($request);
 }
 
 $app->post('/signin', function (Request $request, Response $response) {
-    return domainAdminsResponse($response, domainAdminsDefault()->signIn(nethvoiceRequestBody($request), domainAdminsClientAddress($request)));
-});
-
-$app->get('/admins', function (Request $request, Response $response) {
-    return domainAdminsResponse($response, twoFactorAnnotateAdmins(domainAdminsDefault()->overview(domainAdminsCaller($request)), twoFactorDefault()));
-});
-
-$app->post('/admins', function (Request $request, Response $response) {
-    $result = domainAdminsDefault()->create(nethvoiceRequestBody($request), domainAdminsCaller($request));
-    if ($result[0] === 201 && !usersAdminSynchronize()) {
-        error_log('domain-admins: the new administrator ' . ($result[1]['username'] ?? '') . ' is not synchronized with the PBX users yet');
-    }
-    return domainAdminsResponse($response, $result);
-});
-
-$app->put('/admins/{username}', function (Request $request, Response $response, $args) {
-    return domainAdminsResponse($response, domainAdminsDefault()->setPermissions((string) $args['username'], nethvoiceRequestBody($request), domainAdminsCaller($request)));
-});
-
-$app->delete('/admins/{username}', function (Request $request, Response $response, $args) {
-    return domainAdminsResponse($response, domainAdminsDefault()->remove((string) $args['username'], domainAdminsCaller($request)));
-});
-
-$app->post('/admins/{username}/convert', function (Request $request, Response $response, $args) {
-    $result = domainAdminsDefault()->convert((string) $args['username'], nethvoiceRequestBody($request), domainAdminsCaller($request));
-    if ($result[0] === 201 && !usersAdminSynchronize()) {
-        error_log('domain-admins: the new administrator ' . ($result[1]['username'] ?? '') . ' is not synchronized with the PBX users yet');
-    }
-    return domainAdminsResponse($response, $result);
+    return adminsResponse($response, adminsDefault()->signIn(nethvoiceRequestBody($request), adminsClientAddress($request)));
 });

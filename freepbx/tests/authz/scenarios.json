@@ -21,15 +21,15 @@
       "name": "the FreePBX admin account of the previous wizard cannot open a session of the new UI",
       "as": "admin",
       "method": "GET",
-      "path": "/me",
+      "path": "/v2/me",
       "expect": 403,
       "body_contains": ["Forbidden: invalid user"]
     },
     {
       "name": "the FreePBX admin account of the previous wizard cannot change a password of the user domain",
       "as": "admin",
-      "method": "POST",
-      "path": "/me/change-password",
+      "method": "PUT",
+      "path": "/v2/me/password",
       "body": { "current_password": "x", "new_password": "y" },
       "expect": 403,
       "body_contains": ["Forbidden: invalid user"]
@@ -38,7 +38,7 @@
       "name": "the FreePBX admin account of the previous wizard cannot manage the administrators",
       "as": "admin",
       "method": "GET",
-      "path": "/admins",
+      "path": "/v2/admins",
       "expect": 403,
       "body_contains": ["Forbidden: invalid user"]
     },
@@ -53,7 +53,7 @@
       "name": "a local superadmin created by an earlier build of the new UI keeps only the routes of the previous wizard",
       "as": "localboss",
       "method": "GET",
-      "path": "/me",
+      "path": "/v2/me",
       "expect": 403,
       "body_contains": ["Forbidden: invalid user"]
     },
@@ -69,22 +69,22 @@
       "name": "an administrator from the user domain opens a session of the new UI",
       "as": "userer",
       "method": "GET",
-      "path": "/me",
+      "path": "/v2/me",
       "expect": 200
     },
     {
       "name": "an administrator with one section changes their own password",
       "as": "userer",
-      "method": "POST",
-      "path": "/me/change-password",
+      "method": "PUT",
+      "path": "/v2/me/password",
       "body": { "current_password": "x", "new_password": "y" },
       "expect": 200
     },
     {
       "name": "a read-only administrator changes their own password",
       "as": "readuserer",
-      "method": "POST",
-      "path": "/me/change-password",
+      "method": "PUT",
+      "path": "/v2/me/password",
       "body": { "current_password": "x", "new_password": "y" },
       "expect": 200
     },
@@ -92,131 +92,149 @@
       "name": "a read-only administrator creates a read API key",
       "as": "readuserer",
       "method": "POST",
-      "path": "/me/api-keys",
+      "path": "/v2/me/api-keys",
       "body": { "name": "monitor", "mode": "read", "expires_in_days": 30, "password": "x" },
       "expect": 200
     },
     {
-      "name": "a read-only users administrator reads the users",
+      "name": "version 1 is closed: a read-only users administrator reads the users",
       "as": "readuserer",
       "method": "GET",
       "path": "/users/false",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only users administrator cannot change a user",
+      "name": "version 1 is closed: a read-only users administrator cannot change a user",
       "as": "readuserer",
       "method": "POST",
       "path": "/mainextensions",
       "body": { "username": "alice", "mainextension": "201" },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only users administrator cannot delete a user account",
+      "name": "version 1 is closed: a read-only users administrator cannot delete a user account",
       "as": "readuserer",
       "method": "DELETE",
       "path": "/users/alice/account",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only users administrator reads the voicemails without their PINs",
+      "name": "version 1 is closed: a read-only users administrator reads the voicemails without their PINs",
       "as": "readuserer",
       "method": "GET",
       "path": "/voicemails",
-      "handler_json": [{ "mailbox": "201", "pwd": "1234", "name": "Alice" }],
-      "expect": 200,
-      "json_equals": [{ "mailbox": "201", "name": "Alice" }]
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a users administrator with read-only phones creates a phone line of the users section",
+      "name": "version 1 is closed: a users administrator with read-only phones creates a phone line of the users section",
       "as": "usersreadphones",
       "method": "POST",
       "path": "/physicalextensions",
       "body": { "mainextension": "201", "mac": "ACCDEF010203", "model": "fanvil-X5", "line": 1 },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a users administrator with read-only phones cannot change the phone defaults",
+      "name": "version 1 is closed: a users administrator with read-only phones cannot change the phone defaults",
       "as": "usersreadphones",
       "method": "POST",
       "path": "/physicalextensions/adminpw",
       "body": { "password": "x" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write API key of a read-only administrator cannot change a user",
+      "name": "version 1 is closed: a write API key of a read-only administrator cannot change a user",
       "as": "readusererwritekey",
       "method": "POST",
       "path": "/mainextensions",
       "body": { "username": "alice", "mainextension": "201" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write API key of a read-only administrator reads the users",
+      "name": "version 1 is closed: a write API key of a read-only administrator reads the users",
       "as": "readusererwritekey",
       "method": "GET",
       "path": "/users/false",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only trunks administrator cannot download the configuration of a gateway, which holds the trunk passwords",
+      "name": "version 1 is closed: a read-only trunks administrator cannot download the configuration of a gateway, which holds the trunk passwords",
       "as": "readall",
       "method": "GET",
       "path": "/devices/gateways/download/gw1/00A0BA0B1CDD",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only trunks administrator still reads the configured gateways",
+      "name": "version 1 is closed: a read-only trunks administrator still reads the configured gateways",
       "as": "readall",
       "method": "GET",
       "path": "/devices/gateways/list/1",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a trunks administrator downloads the configuration of a gateway",
+      "name": "version 1 is closed: a trunks administrator downloads the configuration of a gateway",
       "as": "trunker",
       "method": "GET",
       "path": "/devices/gateways/download/gw1/00A0BA0B1CDD",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read key cannot download the configuration of a gateway",
+      "name": "version 1 is closed: a read key cannot download the configuration of a gateway",
       "as": "bossreadkey",
       "method": "GET",
       "path": "/devices/gateways/download/gw1",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write key of a superadmin downloads the configuration of a gateway",
+      "name": "version 1 is closed: a write key of a superadmin downloads the configuration of a gateway",
       "as": "bosswritekey",
       "method": "GET",
       "path": "/devices/gateways/download/gw1",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "a full access administrator cannot manage the administrators",
       "as": "allsections",
       "method": "PUT",
-      "path": "/admins/alice",
-      "body": { "permissions": ["users"] },
+      "path": "/v2/admins/alice",
+      "body": { "permissions": ["users"], "read_only": false, "two_factor_required": false },
       "expect": 403
     },
     {
-      "name": "a full access administrator cannot read the provisioning account of a phone",
+      "name": "version 1 is closed: a full access administrator cannot read the provisioning account of a phone",
       "as": "allsections",
       "method": "GET",
       "path": "/phones/account/AC-CD-EF-01-02-03",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a users administrator cannot pass SQL through the username of GET /mobiles/{username}",
+      "name": "version 1 is closed: a users administrator cannot pass SQL through the username of GET /mobiles/{username}",
       "as": "userer",
       "method": "GET",
       "path": "/mobiles/a%27%20OR%20%271%27%3D%271",
-      "expect": 400
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 400.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin reaches GET /mobiles/{username} with any username, as before",
@@ -226,52 +244,58 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator cannot filter customer cards on undocumented columns",
+      "name": "version 1 is closed: an integrations administrator cannot filter customer cards on undocumented columns",
       "as": "integrator",
       "method": "GET",
       "path": "/cti/customer_card?permission_id=1",
-      "expect": 400
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 400.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "superadmin filters customer cards on any column, as before",
+      "name": "version 1 is closed: superadmin filters customer cards on any column, as before",
       "as": "boss",
       "method": "GET",
       "path": "/cti/customer_card?permission_id=1",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a users administrator cannot pass SQL through the username of HEAD /mobiles/{username}",
+      "name": "version 1 is closed: a users administrator cannot pass SQL through the username of HEAD /mobiles/{username}",
       "as": "userer",
       "method": "HEAD",
       "path": "/mobiles/zz%27%20OR%20SLEEP(3)%20OR%20%27",
-      "expect": 400
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 400."
     },
     {
-      "name": "an integrations administrator cannot filter customer cards on undocumented columns with HEAD",
+      "name": "version 1 is closed: an integrations administrator cannot filter customer cards on undocumented columns with HEAD",
       "as": "integrator",
       "method": "HEAD",
       "path": "/cti/customer_card?id%3D0%09OR%09SLEEP(2)%09OR%09id=1",
-      "expect": 400
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 400."
     },
     {
-      "name": "HEAD follows the superadmin rule of GET /users/{username}/password",
+      "name": "version 1 is closed: HEAD follows the superadmin rule of GET /users/{username}/password",
       "as": "userer",
       "method": "HEAD",
       "path": "/users/alice/password",
       "expect": 403
     },
     {
-      "name": "HEAD follows the superadmin rule of GET /phones/account/{mac}",
+      "name": "version 1 is closed: HEAD follows the superadmin rule of GET /phones/account/{mac}",
       "as": "phoner",
       "method": "HEAD",
       "path": "/phones/account/AC-CD-EF-01-02-03",
       "expect": 403
     },
     {
-      "name": "HEAD follows the lookup rule of GET /me",
+      "name": "HEAD follows the lookup rule of GET /v2/me",
       "as": "dash",
       "method": "HEAD",
-      "path": "/me",
+      "path": "/v2/me",
       "expect": 200
     },
     {
@@ -282,20 +306,23 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator cannot create a customer card on the PBX phonebook database",
+      "name": "version 1 is closed: an integrations administrator cannot create a customer card on the PBX phonebook database",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/customer_card",
       "body": { "name": "Steal", "query": "c2VsZWN0ICogZnJvbSBhc3Rlcmlzay5hbXB1c2Vycw==", "template": "identity", "dbconn_id": 1, "profiles": [1] },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator creates a customer card on an external database",
+      "name": "version 1 is closed: an integrations administrator creates a customer card on an external database",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/customer_card",
       "body": { "name": "CRM", "query": "c2VsZWN0ICogZnJvbSBjcm0gd2hlcmUgbnVtYmVyID0gJE5VTUJFUg==", "template": "identity", "dbconn_id": 5, "profiles": [1] },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin creates a customer card on the PBX phonebook database, as before",
@@ -306,28 +333,33 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator cannot change the query of a built-in customer card",
+      "name": "version 1 is closed: an integrations administrator cannot change the query of a built-in customer card",
       "as": "integrator",
       "method": "PUT",
       "path": "/cti/customer_card/1",
       "body": { "query": "c2VsZWN0ICogZnJvbSBhc3Rlcmlzay5hbXB1c2Vycw==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator renames a built-in customer card",
+      "name": "version 1 is closed: an integrations administrator renames a built-in customer card",
       "as": "integrator",
       "method": "PUT",
       "path": "/cti/customer_card/1",
       "body": { "name": "Who", "profiles": [] },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot send unknown fields to a customer card",
+      "name": "version 1 is closed: an integrations administrator cannot send unknown fields to a customer card",
       "as": "integrator",
       "method": "PUT",
       "path": "/cti/customer_card/10",
       "body": { "name": "CRM", "permission_id": 3 },
-      "expect": 400
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 400.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin sends any field to a customer card and the handler receives it",
@@ -339,76 +371,88 @@
       "body_contains": ["permission_id"]
     },
     {
-      "name": "an integrations administrator cannot point a database connection at the PBX database",
+      "name": "version 1 is closed: an integrations administrator cannot point a database connection at the PBX database",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn",
       "body": { "host": "127.0.0.1", "port": "20011", "type": "mysql", "user": "root", "pass": "x", "name": "asterisk" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot point a database connection at the PBX with a zero-padded port",
+      "name": "version 1 is closed: an integrations administrator cannot point a database connection at the PBX with a zero-padded port",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn",
       "body": { "host": "127.0.0.1", "port": "020011", "type": "mysql", "user": "root", "pass": "x", "name": "asterisk" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot point a database connection at another service of the PBX",
+      "name": "version 1 is closed: an integrations administrator cannot point a database connection at another service of the PBX",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn",
       "body": { "host": "localhost", "port": "5432", "type": "postgres", "user": "app", "pass": "x", "name": "app" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator creates a database connection to an external server",
+      "name": "version 1 is closed: an integrations administrator creates a database connection to an external server",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn",
       "body": { "host": "192.0.2.20", "port": "3306", "type": "mysql", "user": "crm", "pass": "x", "name": "crm" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "superadmin points a database connection at the PBX database, as before",
+      "name": "version 1 is closed: superadmin points a database connection at the PBX database, as before",
       "as": "boss",
       "method": "POST",
       "path": "/cti/dbconn",
       "body": { "host": "127.0.0.1", "port": "20011", "type": "mysql", "user": "root", "pass": "x", "name": "asterisk" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot edit a built-in database connection",
+      "name": "version 1 is closed: an integrations administrator cannot edit a built-in database connection",
       "as": "integrator",
       "method": "PUT",
       "path": "/cti/dbconn/2",
       "body": { "name": "renamed" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator tests a database connection to an external server",
+      "name": "version 1 is closed: an integrations administrator tests a database connection to an external server",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn/test",
       "body": { "host": "192.0.2.20", "port": "3306", "type": "mysql", "user": "crm", "pass": "x", "name": "crm" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot test a database connection to the PBX database",
+      "name": "version 1 is closed: an integrations administrator cannot test a database connection to the PBX database",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn/test",
       "body": { "host": "localhost", "port": "20011", "type": "mysql", "user": "root", "pass": "x", "name": "asterisk" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot test a built-in database connection with its stored password",
+      "name": "version 1 is closed: an integrations administrator cannot test a built-in database connection with its stored password",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/dbconn/test",
       "body": { "id": "1", "host": "127.0.0.1", "port": "20011", "type": "mysql", "user": "nethcti", "pass": "", "name": "phonebook" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin tests a built-in database connection, as before",
@@ -419,39 +463,46 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator cannot delete a built-in database connection",
+      "name": "version 1 is closed: an integrations administrator cannot delete a built-in database connection",
       "as": "integrator",
       "method": "DELETE",
       "path": "/cti/dbconn/1",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator deletes an external database connection",
+      "name": "version 1 is closed: an integrations administrator deletes an external database connection",
       "as": "integrator",
       "method": "DELETE",
       "path": "/cti/dbconn/5",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "superadmin deletes a built-in database connection, as before",
+      "name": "version 1 is closed: superadmin deletes a built-in database connection, as before",
       "as": "boss",
       "method": "DELETE",
       "path": "/cti/dbconn/2",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot delete a custom card template",
+      "name": "version 1 is closed: an integrations administrator cannot delete a custom card template",
       "as": "integrator",
       "method": "DELETE",
       "path": "/cti/customer_card/template/invoices",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot delete a built-in card template",
+      "name": "version 1 is closed: an integrations administrator cannot delete a built-in card template",
       "as": "integrator",
       "method": "DELETE",
       "path": "/cti/customer_card/template/identity",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin deletes a built-in card template, as before",
@@ -461,60 +512,68 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator cannot create a custom card template",
+      "name": "version 1 is closed: an integrations administrator cannot create a custom card template",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/customer_card/template",
       "body": { "name": "invoices", "custom": true, "html": "PCU9IHJlc3VsdHNbMF0ubmFtZSAlPg==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot render a template body",
+      "name": "version 1 is closed: an integrations administrator cannot render a template body",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/customer_card/template/preview",
       "body": { "html": "PCU9IHByb2Nlc3MuZW52ICU+", "results": [] },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an administrator of every section cannot create a custom card template",
+      "name": "version 1 is closed: an administrator of every section cannot create a custom card template",
       "as": "allsections",
       "method": "POST",
       "path": "/cti/customer_card/template",
       "body": { "name": "invoices", "custom": true, "html": "PCU9IHJlc3VsdHNbMF0ubmFtZSAlPg==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot change a custom card template",
+      "name": "version 1 is closed: an integrations administrator cannot change a custom card template",
       "as": "integrator",
       "method": "PUT",
       "path": "/cti/customer_card/template/invoices",
       "body": { "name": "invoices", "custom": true, "html": "PCU9IHJlc3VsdHNbMF0ubmFtZSAlPg==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot change the color of a built-in card template",
+      "name": "version 1 is closed: an integrations administrator cannot change the color of a built-in card template",
       "as": "integrator",
       "method": "PUT",
       "path": "/cti/customer_card/template/identity",
       "body": { "name": "identity", "custom": false, "html": "PCEtLSBjb2xvcjogcmVkIC0tPg==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an administrator of every section cannot change the color of a built-in card template",
+      "name": "version 1 is closed: an administrator of every section cannot change the color of a built-in card template",
       "as": "allsections",
       "method": "PUT",
       "path": "/cti/customer_card/template/identity",
       "body": { "name": "identity", "custom": false, "html": "PCEtLSBjb2xvcjogcmVkIC0tPg==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "superadmin creates a custom card template, as before",
+      "name": "version 1 is closed: superadmin creates a custom card template, as before",
       "as": "boss",
       "method": "POST",
       "path": "/cti/customer_card/template",
       "body": { "name": "invoices", "custom": true, "html": "PCU9IHJlc3VsdHNbMF0ubmFtZSAlPg==" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin changes a built-in card template, as before",
@@ -525,20 +584,23 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator previews a customer card on an external database",
+      "name": "version 1 is closed: an integrations administrator previews a customer card on an external database",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/customer_card/preview",
       "body": { "dbconn_id": "5", "template": "invoices_custom", "query": "c2VsZWN0ICogZnJvbSBjcm0=" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot preview a customer card on the PBX phonebook database",
+      "name": "version 1 is closed: an integrations administrator cannot preview a customer card on the PBX phonebook database",
       "as": "integrator",
       "method": "POST",
       "path": "/cti/customer_card/preview",
       "body": { "dbconn_id": "1", "template": "identity", "query": "c2VsZWN0ICogZnJvbSBhc3Rlcmlzay5hbXB1c2Vycw==" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin previews a customer card on the PBX phonebook database",
@@ -549,89 +611,108 @@
       "expect": 200
     },
     {
-      "name": "an integrations administrator creates a database phonebook source on an external server",
+      "name": "version 1 is closed: an integrations administrator creates a database phonebook source on an external server",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config",
       "body": { "dbtype": "mysql", "host": "192.0.2.9", "port": "3306", "user": "u", "password": "p", "dbname": "d", "query": "select 1", "mapping": { "n": "name" }, "type": "DB" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot create a database phonebook source on the PBX, on any port",
+      "name": "version 1 is closed: an integrations administrator cannot create a database phonebook source on the PBX, on any port",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config",
       "body": { "dbtype": "mysql", "host": "127.0.0.1", "port": "3306", "user": "u", "password": "p", "dbname": "d", "query": "select 1", "mapping": { "n": "name" }, "type": "DB" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "superadmin creates a database phonebook source on the PBX, as before",
+      "name": "version 1 is closed: superadmin creates a database phonebook source on the PBX, as before",
       "as": "boss",
       "method": "POST",
       "path": "/phonebook/config",
       "body": { "dbtype": "mysql", "host": "127.0.0.1", "port": "3306", "user": "u", "password": "p", "dbname": "d", "query": "select 1", "mapping": { "n": "name" }, "type": "DB" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator edits a database phonebook source keeping the stored password",
+      "name": "version 1 is closed: an integrations administrator edits a database phonebook source keeping the stored password",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config/custom_2",
       "body": { "dbtype": "mysql", "host": "192.0.2.9", "port": "3306", "user": "u", "password": "", "dbname": "d", "query": "select 1", "mapping": { "n": "name" }, "type": "Renamed" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot change the query of a database phonebook source with the stored password",
+      "name": "version 1 is closed: an integrations administrator cannot change the query of a database phonebook source with the stored password",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config/custom_2",
       "body": { "dbtype": "mysql", "host": "192.0.2.9", "port": "3306", "user": "u", "password": "", "dbname": "d", "query": "select * from secrets", "mapping": { "n": "name" }, "type": "DB" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot edit a database phonebook source stored on the PBX",
+      "name": "version 1 is closed: an integrations administrator cannot edit a database phonebook source stored on the PBX",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config/custom_3",
       "body": { "dbtype": "mysql", "host": "192.0.2.9", "port": "3306", "user": "u", "password": "p", "dbname": "d", "query": "select 1", "mapping": { "n": "name" }, "type": "DB" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator cannot map a CSV column outside the phonebook fields",
+      "name": "version 1 is closed: an integrations administrator cannot map a CSV column outside the phonebook fields",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config",
       "body": { "dbtype": "csv", "url": "https://192.0.2.5/a.csv", "type": "Shop", "mapping": { "Name": "name) VALUES (1); --" } },
-      "expect": 400
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 400.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator creates a CSV phonebook source",
+      "name": "version 1 is closed: an integrations administrator creates a CSV phonebook source",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/config",
       "body": { "dbtype": "csv", "url": "https://192.0.2.5/a.csv", "type": "Shop", "mapping": { "Name": "name", "Phone": "workphone" } },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator deletes a database phonebook source",
+      "name": "version 1 is closed: an integrations administrator deletes a database phonebook source",
       "as": "integrator",
       "method": "DELETE",
       "path": "/phonebook/config/custom_2",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator synchronizes a database phonebook source stored on the PBX",
+      "name": "version 1 is closed: an integrations administrator synchronizes a database phonebook source stored on the PBX",
       "as": "integrator",
       "method": "POST",
       "path": "/phonebook/syncnow/custom_3",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an integrations administrator deletes a CSV phonebook source",
+      "name": "version 1 is closed: an integrations administrator deletes a CSV phonebook source",
       "as": "integrator",
       "method": "DELETE",
       "path": "/phonebook/config/custom_1",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin deletes a database phonebook source, as before",
@@ -641,13 +722,13 @@
       "expect": 200
     },
     {
-      "name": "a users administrator exports users without their passwords",
+      "name": "version 1 is closed: a users administrator exports users without their passwords",
       "as": "userer",
       "method": "GET",
       "path": "/csv/csvexport",
-      "handler_json": "YWxpY2UsQWxpY2UsMjAxLFMzY3JldCEsMDAzOTEyMzQNCmJvYixCb2IsMjAyLHB3LTIwMiwNCg==",
-      "expect": 200,
-      "json_equals": "YWxpY2UsQWxpY2UsMjAxLCwwMDM5MTIzNA0KYm9iLEJvYiwyMDIsLA0K"
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin exports users with their passwords, as before",
@@ -659,22 +740,22 @@
       "json_equals": "YWxpY2UsQWxpY2UsMjAxLFMzY3JldCEsMDAzOTEyMzQNCmJvYixCb2IsMjAyLHB3LTIwMiwNCg=="
     },
     {
-      "name": "a users administrator reads voicemails without their PIN",
+      "name": "version 1 is closed: a users administrator reads voicemails without their PIN",
       "as": "userer",
       "method": "GET",
       "path": "/voicemails",
-      "handler_json": { "201": { "mailbox": "201", "pwd": "4321", "name": "Alice" } },
-      "expect": 200,
-      "json_equals": { "201": { "mailbox": "201", "name": "Alice" } }
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "superadmin reads voicemails with their PIN, as before",
+      "name": "version 1 is closed: superadmin reads voicemails with their PIN, as before",
       "as": "boss",
       "method": "GET",
       "path": "/voicemails",
-      "handler_json": { "201": { "mailbox": "201", "pwd": "4321", "name": "Alice" } },
-      "expect": 200,
-      "json_equals": { "201": { "mailbox": "201", "pwd": "4321", "name": "Alice" } }
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "superadmin reads the LDAP phonebook credentials, as before",
@@ -686,161 +767,170 @@
       "json_equals": { "ldaps": { "enabled": true, "user": "cn=ldapuser,dc=phonebook,dc=nh", "password": "ldap-secret" } }
     },
     {
-      "name": "a read key of a superadmin reads the trunks",
+      "name": "version 1 is closed: a read key of a superadmin reads the trunks",
       "as": "bossreadkey",
       "method": "GET",
       "path": "/trunks",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read key cannot change anything",
+      "name": "version 1 is closed: a read key cannot change anything",
       "as": "bossreadkey",
       "method": "POST",
       "path": "/trunks",
       "body": { "name": "x" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write key creates but cannot delete",
+      "name": "version 1 is closed: a write key creates but cannot delete",
       "as": "bosswritekey",
       "method": "DELETE",
       "path": "/trunks/1",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write key of a superadmin acts with every section",
+      "name": "version 1 is closed: a write key of a superadmin acts with every section",
       "as": "bosswritekey",
       "method": "POST",
       "path": "/inboundroutes",
       "body": { "description": "x" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key of a superadmin cannot read the password of an account",
+      "name": "version 1 is closed: a key of a superadmin cannot read the password of an account",
       "as": "bosswritekey",
       "method": "GET",
       "path": "/users/alice/password",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key of a superadmin cannot read the provisioning account of a phone",
+      "name": "version 1 is closed: a key of a superadmin cannot read the provisioning account of a phone",
       "as": "bossreadkey",
       "method": "GET",
       "path": "/phones/account/AC-CD-EF-01-02-03",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key of a superadmin cannot read the final report with passwords",
+      "name": "version 1 is closed: a key of a superadmin cannot read the final report with passwords",
       "as": "bossreadkey",
       "method": "GET",
       "path": "/final",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key of a superadmin cannot create a domain user",
+      "name": "version 1 is closed: a key of a superadmin cannot create a domain user",
       "as": "bosswritekey",
       "method": "POST",
       "path": "/users",
       "body": { "username": "x" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key never exceeds the sections of its owner",
+      "name": "version 1 is closed: a key never exceeds the sections of its owner",
       "as": "usererwritekey",
       "method": "POST",
       "path": "/trunks",
       "body": { "name": "x" },
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key of a users administrator reads the users",
+      "name": "version 1 is closed: a key of a users administrator reads the users",
       "as": "usererreadkey",
       "method": "GET",
       "path": "/users/false",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "a key cannot ask who it is",
       "as": "bossreadkey",
       "method": "GET",
-      "path": "/me",
+      "path": "/v2/me",
       "expect": 403
     },
     {
       "name": "a key cannot list the API keys",
       "as": "bossreadkey",
       "method": "GET",
-      "path": "/me/api-keys",
+      "path": "/v2/me/api-keys",
       "expect": 403
     },
     {
       "name": "a key cannot create API keys",
       "as": "bosswritekey",
       "method": "POST",
-      "path": "/me/api-keys",
+      "path": "/v2/me/api-keys",
       "body": { "name": "x", "mode": "write", "expires_in_days": 1, "password": "x" },
       "expect": 403
     },
     {
       "name": "a key cannot change two-factor authentication",
       "as": "bosswritekey",
-      "method": "POST",
-      "path": "/me/2fa/disable",
+      "method": "DELETE",
+      "path": "/v2/me/two-factor",
       "body": { "password": "x", "otp": "1" },
       "expect": 403
     },
     {
       "name": "a key cannot change the password of its owner",
       "as": "bosswritekey",
-      "method": "POST",
-      "path": "/me/change-password",
+      "method": "PUT",
+      "path": "/v2/me/password",
       "body": { "current_password": "x", "new_password": "y" },
       "expect": 403
     },
     {
-      "name": "a key cannot sign the owner out",
+      "name": "version 1 is closed: a key cannot sign the owner out",
       "as": "bossreadkey",
       "method": "GET",
       "path": "/logout",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a key cannot open a FreePBX GUI session",
+      "name": "version 1 is closed: a key cannot open a FreePBX GUI session",
       "as": "bossreadkey",
       "method": "GET",
       "path": "/login",
-      "expect": 403
-    },
-    {
-      "name": "a key cannot start the administrator phone",
-      "as": "bosswritekey",
-      "method": "POST",
-      "path": "/adminphone/session",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "a key cannot manage the administrators",
       "as": "bosswritekey",
       "method": "PUT",
-      "path": "/admins/alice",
-      "body": { "permissions": ["users"] },
+      "path": "/v2/admins/alice",
+      "body": { "permissions": ["users"], "read_only": false, "two_factor_required": false },
       "expect": 403
     },
     {
       "name": "a key cannot reset the two-factor authentication of an administrator",
       "as": "bosswritekey",
       "method": "DELETE",
-      "path": "/admins/alice/2fa",
+      "path": "/v2/admins/alice/two-factor",
       "expect": 403
     },
     {
-      "name": "a key takes the key path even with the session headers of a superadmin",
+      "name": "version 1 is closed: a key takes the key path even with the session headers of a superadmin",
       "as": "usererreadkey",
       "method": "POST",
       "path": "/trunks",
       "body": { "name": "x" },
       "with_session_of": "boss",
-      "expect": 403
+      "expect": 403,
+      "body_contains": ["Forbidden"]
     },
     {
       "name": "a revoked key gets the generic answer",
@@ -891,214 +981,238 @@
       "json_equals": { "error": "Unauthorized: invalid api key" }
     },
     {
-      "name": "a voice agents administrator opens the voice agents pages",
+      "name": "version 1 is closed: a voice agents administrator opens the voice agents pages",
       "as": "agenter",
       "method": "GET",
       "path": "/agents/access",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a voice agents administrator creates an agent",
+      "name": "version 1 is closed: a voice agents administrator creates an agent",
       "as": "agenter",
       "method": "POST",
       "path": "/agents/profiles",
       "body": { "profile": { "name": "Front desk" }, "expected_revision": 0 },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a voice agents administrator publishes an agent",
+      "name": "version 1 is closed: a voice agents administrator publishes an agent",
       "as": "agenter",
       "method": "POST",
       "path": "/agents/profiles/front_desk/publish",
       "body": { "expected_revision": 1 },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a voice agents administrator removes a provider trunk",
+      "name": "version 1 is closed: a voice agents administrator removes a provider trunk",
       "as": "agenter",
       "method": "DELETE",
       "path": "/agents/trunks/openai",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a voice agents administrator tests the credentials of a provider",
+      "name": "version 1 is closed: a voice agents administrator tests the credentials of a provider",
       "as": "agenter",
       "method": "POST",
       "path": "/agents/trunks/models",
       "body": { "provider": "openai", "api_key": "sk-test" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator reads the agents",
+      "name": "version 1 is closed: a read-only voice agents administrator reads the agents",
       "as": "readagenter",
       "method": "GET",
       "path": "/agents/profiles",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator reads an agent",
+      "name": "version 1 is closed: a read-only voice agents administrator reads an agent",
       "as": "readagenter",
       "method": "GET",
       "path": "/agents/profiles/front_desk",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator reads the provider trunks",
+      "name": "version 1 is closed: a read-only voice agents administrator reads the provider trunks",
       "as": "readagenter",
       "method": "GET",
       "path": "/agents/trunks",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator reads the activity",
+      "name": "version 1 is closed: a read-only voice agents administrator reads the activity",
       "as": "readagenter",
       "method": "GET",
       "path": "/agents/runs",
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator searches the activity",
+      "name": "version 1 is closed: a read-only voice agents administrator searches the activity",
       "as": "readagenter",
       "method": "POST",
       "path": "/agents/runs/search",
       "body": { "query": "200" },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot create an agent",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot create an agent",
       "as": "readagenter",
       "method": "POST",
       "path": "/agents/profiles",
       "body": { "profile": { "name": "Front desk" }, "expected_revision": 0 },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot change an agent",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot change an agent",
       "as": "readagenter",
       "method": "PUT",
       "path": "/agents/profiles/front_desk",
       "body": { "profile": { "name": "Front desk" }, "expected_revision": 1 },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot publish an agent",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot publish an agent",
       "as": "readagenter",
       "method": "POST",
       "path": "/agents/profiles/front_desk/publish",
       "body": { "expected_revision": 1 },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot delete an agent",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot delete an agent",
       "as": "readagenter",
       "method": "DELETE",
       "path": "/agents/profiles/front_desk",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot test the credentials of a provider",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot test the credentials of a provider",
       "as": "readagenter",
       "method": "POST",
       "path": "/agents/trunks/models",
       "body": { "provider": "openai", "api_key": "sk-test" },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot configure the webhook of a provider",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot configure the webhook of a provider",
       "as": "readagenter",
       "method": "POST",
       "path": "/agents/trunks/openai/configure-webhook",
       "body": { "expected_revision": 1 },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only voice agents administrator cannot synchronize the agents",
+      "name": "version 1 is closed: a read-only voice agents administrator cannot synchronize the agents",
       "as": "readagenter",
       "method": "POST",
       "path": "/agents/synchronize",
       "body": {},
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "writing the trunks does not write the voice agents read-only",
+      "name": "version 1 is closed: writing the trunks does not write the voice agents read-only",
       "as": "trunksreadagents",
       "method": "POST",
       "path": "/agents/trunks",
       "body": { "trunk": { "provider": "openai" }, "expected_revision": 0 },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an administrator without the voice agents section cannot open them",
+      "name": "version 1 is closed: an administrator without the voice agents section cannot open them",
       "as": "allbutagents",
       "method": "GET",
       "path": "/agents/access",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an administrator without the voice agents section cannot read the agents",
+      "name": "version 1 is closed: an administrator without the voice agents section cannot read the agents",
       "as": "userer",
       "method": "GET",
       "path": "/agents/profiles",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "an administrator with full access changes the agents",
+      "name": "version 1 is closed: an administrator with full access changes the agents",
       "as": "allsections",
       "method": "PUT",
       "path": "/agents/profiles/front_desk",
       "body": { "profile": { "name": "Front desk" }, "expected_revision": 1 },
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a read-only administrator with every section reads the agents and cannot change them",
+      "name": "version 1 is closed: a read-only administrator with every section reads the agents and cannot change them",
       "as": "readall",
       "method": "DELETE",
       "path": "/agents/profiles/front_desk",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a superadmin synchronizes the agents",
+      "name": "version 1 is closed: a superadmin synchronizes the agents",
       "as": "boss",
       "method": "POST",
       "path": "/agents/synchronize",
       "body": {},
-      "expect": 200
+      "expect": 403,
+      "note": "Until version 1 was closed to domain sessions and API keys: answered 200.",
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write API key of a voice agents administrator cannot read the agents",
+      "name": "version 1 is closed: a write API key of a voice agents administrator cannot read the agents",
       "as": "agenterwritekey",
       "method": "GET",
       "path": "/agents/profiles",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write API key of a voice agents administrator cannot open the voice agents pages",
+      "name": "version 1 is closed: a write API key of a voice agents administrator cannot open the voice agents pages",
       "as": "agenterwritekey",
       "method": "GET",
       "path": "/agents/access",
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     },
     {
-      "name": "a write API key of a superadmin cannot change the agents",
+      "name": "version 1 is closed: a write API key of a superadmin cannot change the agents",
       "as": "bosswritekey",
       "method": "POST",
       "path": "/agents/profiles",
       "body": { "profile": { "name": "Front desk" }, "expected_revision": 0 },
       "expect": 403,
-      "body_contains": ["Forbidden: missing permission"]
+      "body_contains": ["Forbidden"]
     }
   ],
   "tancredi": [

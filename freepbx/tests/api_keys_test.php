@@ -34,7 +34,7 @@ class KeyFixture {
         $this->db = new PDO('sqlite::memory:');
         $this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, sections TEXT NOT NULL)");
-        $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL)");
+        $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, two_factor_verified_at TEXT NULL)");
         $this->db->exec("CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('read', 'write')), expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)");
         $this->db->exec("CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT NULL, username TEXT NULL, event TEXT NOT NULL, reason TEXT NULL, key_name TEXT NULL, key_mode TEXT NULL, ip TEXT NULL, method TEXT NULL, path TEXT NULL, created_at TEXT NOT NULL)");
         $this->admin('alice', 'nethvoice:users;nethvoice:phones');
@@ -47,7 +47,8 @@ class KeyFixture {
 
     public function admin(string $username, string $sections): void {
         $this->db->prepare('INSERT INTO ampusers (username, password_sha1, sections) VALUES (?, ?, ?)')->execute([$username, 'session', $sections]);
-        $this->db->prepare('INSERT INTO rest_domain_admins (username, domain, created_at, key_issued_at) VALUES (?, ?, ?, ?)')->execute([$username, 'ns8.example.org', '2026-01-01 00:00:00', gmdate('Y-m-d H:i:s')]);
+        // Sessions opened with the second factor: the administrator must have one.
+        $this->db->prepare('INSERT INTO rest_domain_admins (username, domain, created_at, key_issued_at, two_factor_verified_at) VALUES (?, ?, ?, ?, ?)')->execute([$username, 'ns8.example.org', '2026-01-01 00:00:00', gmdate('Y-m-d H:i:s'), gmdate('Y-m-d H:i:s')]);
     }
 
     public function keys(): ApiKeys {
@@ -56,8 +57,22 @@ class KeyFixture {
             $this->directory . '/api-keys.lock',
             new ApiKeyRateLimiter($this->directory . '/rate.json', fn() => $this->rateNow),
             fn() => $this->now,
-            function (int $length) { $this->bytes++; return random_bytes($length); }
+            function (int $length) { $this->bytes++; return random_bytes($length); },
+            fn(string $username) => $this->access($username)
         );
+    }
+
+    // Stands for NETHVOICE_ADMIN_USER and the administrators file: the access follows the cached sections of the owner.
+    public function access(string $username): ?array {
+        $sections = $this->rows('SELECT sections FROM ampusers WHERE username = ?', [$username])[0]['sections'] ?? '';
+        // A session restricted to the enrollment keeps the grant of the file: here, the administrator.
+        $sections = $sections === NETHVOICE_TWO_FACTOR_SETUP_SECTIONS ? 'nethvoice:superadmin' : $sections;
+        $permissions = nethvoiceParseSections($sections);
+        if ($permissions === []) {
+            return null;
+        }
+        $administrator = $permissions === [NETHVOICE_SUPERADMIN];
+        return ['administrator' => $administrator, 'permissions' => $permissions, 'read_only' => nethvoiceReadOnlySections($sections), 'two_factor_required' => $administrator];
     }
 
     public function create(string $username, array $body): array {
@@ -101,7 +116,7 @@ function app(KeyFixture $f) {
         return $response->withHeader('Content-Type', 'application/json');
     });
     $app->addRoutingMiddleware();
-    $app->add(new AuthMiddleware(SERVER_SECRET, $app->getResponseFactory(), fn() => $f->keys()));
+    $app->add(new AuthMiddleware(SERVER_SECRET, $app->getResponseFactory(), fn() => $f->keys(), fn($username) => $f->access($username), fn() => 'boss'));
     $app->addErrorMiddleware(false, false, false);
     return $app;
 }
@@ -263,6 +278,22 @@ $tests['a key acts as its owner with the owner live sections, a superadmin key a
     $f->cleanup();
 };
 
+$tests['an owner who must enroll a mandatory second factor cannot use the keys'] = function () {
+    $f = new KeyFixture();
+    $boss = $f->create('boss', body('B', 'read'))[1]['token'];
+    $f->db->exec("UPDATE rest_domain_admins SET two_factor_verified_at = NULL WHERE username = 'boss'");
+    check($f->keys()->authenticate($boss, '192.0.2.50', 'GET', '/x') === ['status' => 401], 'a mandatory second factor not verified must refuse the key');
+    $f->db->exec("UPDATE rest_domain_admins SET two_factor_verified_at = '2026-01-01 00:00:00' WHERE username = 'boss'");
+    $f->db->exec("UPDATE ampusers SET sections = '" . NETHVOICE_TWO_FACTOR_SETUP_SECTIONS . "' WHERE username = 'alice'");
+    $alice = $f->create('boss', body('C', 'read'))[1]['token'];
+    check($f->keys()->authenticate($alice, '192.0.2.50', 'GET', '/x')['status'] === 200, 'a verified owner keeps the keys');
+    $f->db->exec("UPDATE ampusers SET sections = '" . NETHVOICE_TWO_FACTOR_SETUP_SECTIONS . "' WHERE username = 'boss'");
+    check($f->keys()->authenticate($alice, '192.0.2.50', 'GET', '/x') === ['status' => 401], 'an owner whose session must enroll cannot use the keys');
+    $reasons = array_column(array_filter($f->audit(), fn($row) => $row[0] === 'auth_failed'), 1);
+    check($reasons === ['two_factor_setup_required', 'two_factor_setup_required'], 'unexpected audit: ' . json_encode($reasons));
+    $f->cleanup();
+};
+
 $tests['every failure gives the same answer and attributable failures are audited'] = function () {
     $f = new KeyFixture();
     $valid = $f->create('alice', body('Valid', 'write', 10))[1]['token'];
@@ -346,7 +377,7 @@ $tests['the mode and the session-only routes limit what a key reaches'] = functi
         ['read', 'GET', '/trunks', true], ['read', 'HEAD', '/trunks', true], ['read', 'POST', '/trunks', false], ['read', 'PUT', '/trunks/{id}', false], ['read', 'PATCH', '/trunks/{id}', false], ['read', 'DELETE', '/trunks/{id}', false],
         ['write', 'GET', '/trunks', true], ['write', 'POST', '/trunks', true], ['write', 'PUT', '/trunks/{id}', true], ['write', 'PATCH', '/trunks/{id}', true], ['write', 'DELETE', '/trunks/{id}', false],
         ['write', 'GET', '/me', false], ['write', 'GET', '/me/api-keys', false], ['write', 'POST', '/me/api-keys', false], ['write', 'DELETE', '/me/api-keys/{id}', false], ['write', 'POST', '/me/2fa/disable', false],
-        ['write', 'GET', '/logout', false], ['read', 'GET', '/login', false], ['read', 'GET', '/admins', false], ['write', 'PUT', '/admins/{username}', false], ['read', 'GET', '/adminphone', false], ['write', 'POST', '/adminphone/session', false],
+        ['write', 'GET', '/logout', false], ['read', 'GET', '/login', false], ['read', 'GET', '/admins', false], ['write', 'PUT', '/admins/{username}', false],
         ['write', 'GET', '/mainextensions', true], ['read', 'GET', '/mediafiles', true], ['other', 'GET', '/trunks', false],
         ['read', 'GET', '/devices/gateways/download/{name}[/{mac}]', false], ['read', 'HEAD', '/devices/gateways/download/{name}[/{mac}]', false], ['write', 'GET', '/devices/gateways/download/{name}[/{mac}]', true], ['read', 'GET', '/devices/gateways/list/{id}', true],
     ];

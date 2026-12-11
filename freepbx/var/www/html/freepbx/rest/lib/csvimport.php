@@ -153,20 +153,20 @@ try {
         }
 
         $exists = userExists($row[0], $token);
-        if ($restricted && $exists) {
-            $usersAdmin = $usersAdmin ?? usersAdminDefaultClient();
-            $refusal = usersAdminTargetError($row[0], $caller, true) ?? usersAdminProtectedTargetError($usersAdmin, $row[0], $caller);
+        if ($restricted) {
+            // A missing account named after an administrator would get that grant at its first sign-in:
+            // refuse those names whether the account exists or not (fail closed without the administrators file).
+            $refusal = usersAdminTargetError($row[0], $caller, true);
+            if ($refusal === null && $exists) {
+                $usersAdmin = $usersAdmin ?? usersAdminDefaultClient();
+                $refusal = usersAdminProtectedTargetError($usersAdmin, $row[0], $caller);
+            } elseif ($refusal === null) {
+                $refusal = usersAdminAdministratorNameError($row[0], $caller);
+            }
             if ($refusal !== null) {
                 $result += 1;
                 $err .= "Error importing user ".$row[0].": this account cannot be managed here\n";
                 csvImportProblem('protected_account', array('line' => $k + 1, 'username' => $row[0]));
-                unset($csv[$k]);
-                continue;
-            }
-            if (usersAdminAssignmentError($row[0], $caller, $usersAdmin) !== null) {
-                $result += 1;
-                $err .= "Error importing user ".$row[0].": the user is not a member of this NethVoice\n";
-                csvImportProblem('not_instance_user', array('line' => $k + 1, 'username' => $row[0]));
                 unset($csv[$k]);
                 continue;
             }
@@ -238,23 +238,6 @@ try {
         $csv[$k] = $row;
     }
 
-    $members = array_keys($created);
-    foreach ($restricted ? array() : $csv as $row) {
-        if (isset($row[2]) && preg_match('/^[0-9]+$/', $row[2])) {
-            $members[] = $row[0];
-        }
-    }
-    if ($members !== array()) {
-        $usersAdmin = $usersAdmin ?? usersAdminDefaultClient();
-        if (!usersAdminAddMembers($usersAdmin, array_values(array_unique($members)))) {
-            error_log('Cannot add the imported users to the members of this NethVoice');
-            if ($created !== array()) {
-                $result += 1;
-                $err .= "Error adding the imported users to the members of this NethVoice\n";
-                csvImportProblem('membership_failed');
-            }
-        }
-    }
     csvImportWriteStatus($statusfile, $statusBase + array('progress'=>round($progress)) + csvImportCreated());
 
     # sync users

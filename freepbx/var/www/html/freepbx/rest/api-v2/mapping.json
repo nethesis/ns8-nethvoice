@@ -6,16 +6,6 @@
   ],
   "routes": [
     {
-      "v1": "DELETE /adminphone",
-      "section": "legacy",
-      "callers": [
-        "none"
-      ],
-      "status": "legacy-only",
-      "v2": null,
-      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
-    },
-    {
       "v1": "DELETE /admins/{username}",
       "section": "admins",
       "callers": [
@@ -415,15 +405,6 @@
           "ConfigurationService.deleteWebRTCExtension (services/configurationservice.js)"
         ]
       }
-    },
-    {
-      "v1": "GET /adminphone",
-      "section": "shell",
-      "callers": [
-        "ui:shell"
-      ],
-      "status": "done",
-      "v2": "GET /admin-phone"
     },
     {
       "v1": "GET /admins",
@@ -2534,16 +2515,6 @@
       ],
       "status": "done",
       "v2": "PATCH /users/{username}/account"
-    },
-    {
-      "v1": "POST /adminphone/session",
-      "section": "shell",
-      "callers": [
-        "ui:shell"
-      ],
-      "status": "done",
-      "v2": "POST /admin-phone/sessions",
-      "note": "Returns the SIP secret of the browser phone of the signed-in administrator, as v1: the phone cannot register without it."
     },
     {
       "v1": "POST /admins",

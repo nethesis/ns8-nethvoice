@@ -28,19 +28,25 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 require_once __DIR__ . '/Permissions.php';
 require_once __DIR__ . '/libApiKeys.php';
+require_once __DIR__ . '/libAdminStore.php';
 
-const NETHVOICE_AUTH_KIND_ATTRIBUTE = 'nethvoice_auth_kind';
+const NETHVOICE_NOT_ENABLED = ['code' => 'not_enabled', 'message' => 'Not found'];
+const NETHVOICE_TWO_FACTOR_SETUP_REQUIRED = ['code' => 'two_factor_setup_required', 'message' => 'Set up two-factor authentication to continue'];
 
 class AuthMiddleware implements MiddlewareInterface
 {
     private $secret = NULL;
     private ResponseFactoryInterface $responseFactory;
     private $apiKeys;
+    private $access;
+    private $administrator;
 
-    public function __construct($secret, ResponseFactoryInterface $responseFactory, ?callable $apiKeys = null) {
+    public function __construct($secret, ResponseFactoryInterface $responseFactory, ?callable $apiKeys = null, ?callable $access = null, ?callable $administrator = null) {
         $this->secret = $secret;
         $this->responseFactory = $responseFactory;
         $this->apiKeys = $apiKeys ?? fn() => apiKeysDefault();
+        $this->access = $access ?? fn(string $username) => adminAccess($username);
+        $this->administrator = $administrator ?? 'nethvoiceAdministrator';
     }
 
     /**
@@ -53,11 +59,15 @@ class AuthMiddleware implements MiddlewareInterface
      */
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $isTestAuthPath = in_array($request->getUri()->getPath(), ['/freepbx/rest/testauth', '/freepbx/rest/signin'], true);
+        $path = $request->getUri()->getPath();
+        // Without the NethVoice administrator the new interface does not exist: refuse before any lookup.
+        if (nethvoiceIsDomainOnlyPath($path) && ($this->administrator)() === '') {
+            return $this->jsonResponse(NETHVOICE_NOT_ENABLED, 404);
+        }
         if (strtoupper($request->getMethod()) === 'OPTIONS') {
             return $this->responseFactory->createResponse(204);
         }
-        if ($isTestAuthPath) {
+        if (in_array($path, ['/freepbx/rest/testauth', '/freepbx/rest/signin'], true)) {
             return $handler->handle($request);
         }
         $token = apiKeysBearer($request->getHeaderLine('Authorization'));
@@ -73,30 +83,59 @@ class AuthMiddleware implements MiddlewareInterface
         $given_user = $request->getHeaderLine('User');
         $given_secret = $request->getHeaderLine('Secretkey');
 
-        $stmt = $dbh->prepare("SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?");
+        $stmt = $dbh->prepare("SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.two_factor_verified_at AS nethvoice_two_factor_verified_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?");
         $stmt->execute(array($given_user));
         $user = $stmt->fetch(\PDO::FETCH_ASSOC) ?: array();
         $password_sha1 = $user['password_sha1'] ?? '';
         $username = $user['username'] ?? '';
-        $permissions = $username ? nethvoicePermissionsFor($user) : [];
+        $managed = ($user['nethvoice_managed'] ?? null) !== null;
+        $permissions = $username && !$managed ? nethvoicePermissionsFor($user) : [];
 
-        if (!$username || !$permissions || !nethvoiceLocalAccountAllowed($user, $permissions, $request->getUri()->getPath())) {
+        if (!$username || (!$managed && (!$permissions || !nethvoiceLocalAccountAllowed($permissions, $path)))) {
             return $this->jsonResponse(['error' => 'Forbidden: invalid user'], 403);
         }
         $hash = sha1($username . $password_sha1 . $this->secret);
         if (!hash_equals($hash, $given_secret)) {
             return $this->jsonResponse(['error' => 'Forbidden: wrong secret key'], 403);
         }
-        if (($user['nethvoice_managed'] ?? null) !== null && nethvoiceAdminKeyExpired($user['nethvoice_key_issued_at'] ?? null, time())) {
+        if (!$managed) {
+            return $handler->handle(
+                $request
+                    ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $username)
+                    ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions)
+                    ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, nethvoiceReadOnlySections($user['sections'] ?? ''))
+                    ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, 'session')
+                    ->withAttribute('nethvoice_admin', $username)
+            );
+        }
+        if (nethvoiceAdminKeyExpired($user['nethvoice_key_issued_at'] ?? null, time())) {
             return $this->jsonResponse(['error' => 'Unauthorized: session expired', 'code' => 'session_expired'], 401);
+        }
+        // Permissions come from NETHVOICE_ADMIN_USER and the administrators file at every request;
+        // empty sections mark a session suspended by the re-read job (account locked in the user domain).
+        $sections = (string) ($user['sections'] ?? '');
+        $access = $sections === '' ? null : ($this->access)($username);
+        if ($access === null) {
+            return $this->jsonResponse(['error' => 'Forbidden: invalid user'], 403);
+        }
+        // Pending follows the live access: a mandatory second factor that was not verified when the key was
+        // issued restricts the session to the enrollment, whatever the cached sections say (the requirement
+        // can appear by a change of NETHVOICE_ADMIN_USER or of the administrators file).
+        $verified = !in_array($user['nethvoice_two_factor_verified_at'] ?? null, [null, ''], true);
+        $setup = $sections === NETHVOICE_TWO_FACTOR_SETUP_SECTIONS || ($access['two_factor_required'] && !$verified);
+        if ($setup && !nethvoiceTwoFactorSetupAllows($request->getMethod(), $path)) {
+            return $this->jsonResponse(NETHVOICE_TWO_FACTOR_SETUP_REQUIRED, 403);
         }
 
         return $handler->handle(
             $request
                 ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $username)
-                ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $permissions)
-                ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, nethvoiceReadOnlySections($user['sections'] ?? ''))
-                ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, ($user['nethvoice_managed'] ?? null) !== null ? 'domain_admin' : 'session')
+                ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $access['permissions'])
+                ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, $access['read_only'])
+                ->withAttribute(NETHVOICE_ADMINISTRATOR_ATTRIBUTE, $access['administrator'])
+                ->withAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE, $access['two_factor_required'])
+                ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $setup)
+                ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, 'domain_admin')
                 ->withAttribute('nethvoice_admin', $username)
         );
     }

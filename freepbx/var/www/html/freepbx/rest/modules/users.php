@@ -24,7 +24,7 @@ include_once('lib/libExtensions.php');
 include_once('lib/libMiddleware.php');
 include_once('lib/libSecurity.php');
 include_once('lib/libUsersAdmin.php');
-include_once('lib/libDomainAdmins.php');
+include_once('lib/libAdmins.php');
 include_once('lib/libCsvImport.php');
 
 use \Psr\Http\Message\ServerRequestInterface as Request;
@@ -58,7 +58,7 @@ $app->patch('/users/{username}/account', function (Request $request, Response $r
     $body = nethvoiceRequestBody($request);
     $result = usersAdminUpdateAccount(usersAdminDefaultClient(), (string) $args['username'], $body, usersAdminCaller($request), 'usersAdminSynchronize', 'usersAdminApplyDisplayName');
     if ($result[0] === 200 && is_array($body) && ($body['locked'] ?? null) === true) {
-        domainAdminsDefault()->sync();
+        adminsDefault()->sync();
         revokeMiddlewareUser((string) $args['username']);
     }
     return usersAdminResponse($response, $result);
@@ -69,7 +69,7 @@ $app->delete('/users/{username}/account', function (Request $request, Response $
     $prepared = preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) === 1 && prepareUserRemoval($username);
     $result = usersAdminDeleteAccount(usersAdminDefaultClient(), $username, usersAdminCaller($request), 'usersAdminSynchronize', 'usersAdminDeleteNethvoiceData');
     if ($result[0] === 200) {
-        domainAdminsDefault()->userDeleted($username);
+        adminsDefault()->userDeleted($username);
     } elseif ($prepared) {
         discardUserRemoval($username);
     }
@@ -235,6 +235,11 @@ $app->post('/users/sync', function (Request $request, Response $response, $args)
 #
 $app->post('/csv/csvimport', function (Request $request, Response $response, $args) {
     try {
+        // With an external user domain the users are created in the account provider: the import would create none.
+        if (!usersAdminDefaultClient()->isConfigured()) {
+            [$status, $payload] = usersAdminError(409, 'domain_not_manageable');
+            return jsonResponse($response, $payload, $status);
+        }
         $params = $request->getParsedBody();
         $base64csv = is_array($params) && is_string($params['file'] ?? null) ? preg_replace('/^data:[a-z\.\-\/]*;base64,/','',$params['file']) : '';
         $options = array();

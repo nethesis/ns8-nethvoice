@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Fakes of the user domain, of the two-factor service and of the account tables (SQLite) for the v2 tests of the account, admins and shell sections.
+// Fakes of the user domain, of the second factor of the administrators and of the account tables (SQLite) for the v2 tests of the account, admins and shell sections.
 
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -14,11 +14,12 @@ const WORLD_SECRET = 'invented-shared-secret';
 const WORLD_PASSWORD = 'Invented-Secret-42!';
 const WORLD_OTP = '123456';
 
-function domainAdminsSandbox(string $sandbox): void
+function adminsSandbox(string $sandbox): void
 {
     foreach ([
-        'libDomainAdmins.php' => 'function domainAdminsDefault(): DomainAdmins',
-        'libTwoFactor.php' => 'function twoFactorDefault(): TwoFactorClient',
+        'libAdmins.php' => 'function adminsDefault(): Admins',
+        'libAdminStore.php' => 'function adminStoreDefault(): AdminStore',
+        'libTwoFactor.php' => 'function twoFactorDefault(): AdminTwoFactor',
         'libApiKeys.php' => 'function apiKeysDefault(): ApiKeys',
         'libAdminAvatars.php' => 'function adminAvatarsDefault(): AdminAvatars',
     ] as $file => $signature) {
@@ -37,17 +38,20 @@ final class World
     public static int $randoms = 0;
     public static array $twoFactor = [];
     public static bool $twoFactorDown = false;
+    public static bool $localTwoFactor = false;
     public static array $twoFactorCalls = [];
     public static array $domainCalls = [];
     public static array $responses = [];
     public static array $accounts = [];
+    public static array $directoryUsers = [];
+    public static ?array $directorySearch = null;
 
     public static function reset(): void
     {
         self::$db = new PDO('sqlite::memory:');
         self::$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         self::$db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, extension_low TEXT NOT NULL DEFAULT '', extension_high TEXT NOT NULL DEFAULT '', deptname TEXT NOT NULL DEFAULT '', sections BLOB NOT NULL, email TEXT DEFAULT '', extension TEXT DEFAULT '')");
-        self::$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL)");
+        self::$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, two_factor_verified_at TEXT NULL)");
         self::$db->exec("CREATE TABLE rest_admin_avatars (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, mime TEXT NOT NULL, image BLOB NOT NULL, updated_at TEXT NOT NULL)");
         self::$db->exec("CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)");
         self::$db->exec("CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT NULL, username TEXT NULL, event TEXT NOT NULL, reason TEXT NULL, key_name TEXT NULL, key_mode TEXT NULL, ip TEXT NULL, method TEXT NULL, path TEXT NULL, created_at TEXT NOT NULL)");
@@ -57,16 +61,23 @@ final class World
         self::$db->prepare('INSERT INTO rest_domain_admins (username, domain, created_at, synced_at, key_issued_at) VALUES (?, ?, ?, ?, ?)')->execute(['boss', 'example.org', '2026-01-01 00:00:00', gmdate('Y-m-d H:i:s', self::$now), gmdate('Y-m-d H:i:s', self::$now)]);
         self::$directory = sys_get_temp_dir() . '/v2-world-' . bin2hex(random_bytes(6));
         @mkdir(self::$directory);
+        @mkdir(self::$directory . '/admins', 0700);
+        $_ENV['NETHVOICE_ADMIN_USER'] = 'boss';
+        self::store(['alice' => ['permissions' => ['trunks'], 'read_only' => false, 'two_factor_required' => false]]);
         self::$now = 1800000000;
         self::$randoms = 0;
         self::$twoFactor = [];
         self::$twoFactorDown = false;
+        self::$localTwoFactor = false;
         self::$twoFactorCalls = [];
         self::$domainCalls = [];
         self::$accounts = [
-            'boss' => ['uid' => 'boss', 'groups' => ['domain admins']],
-            'alice' => ['uid' => 'alice', 'groups' => ['nethvoice3-trunks']],
+            'boss' => ['uid' => 'boss'],
+            'alice' => ['uid' => 'alice'],
+            'dave' => ['uid' => 'dave'],
         ];
+        self::$directoryUsers = [];
+        self::$directorySearch = null;
         self::$responses = [
             'list-users' => self::reply(['status' => 'success', 'message' => 'users_listed', 'users' => [
                 ['user' => 'boss', 'display_name' => 'Boss', 'locked' => false],
@@ -75,8 +86,6 @@ final class World
             ]]),
             'list-groups' => self::reply(['status' => 'success', 'message' => 'groups_listed', 'groups' => [
                 ['group' => 'domain admins', 'description' => '', 'users' => ['boss']],
-                ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['alice']],
-                ['group' => 'nethvoice3-members', 'description' => '', 'users' => ['alice', 'dave']],
             ]]),
         ];
     }
@@ -86,57 +95,33 @@ final class World
         return ['status' => $status, 'body' => json_encode($data)];
     }
 
-    public static function cleanup(): void
+    public static function store(?array $admins): void
     {
-        foreach (glob(self::$directory . '/*') ?: [] as $file) {
-            unlink($file);
+        $file = self::$directory . '/admins/admins.json';
+        if ($admins === null) {
+            @unlink($file);
+            return;
         }
-        @rmdir(self::$directory);
+        file_put_contents($file, json_encode(['version' => 1, 'domain' => adminStoreDomain(), 'admins' => (object) $admins]));
+        chmod($file, 0600);
     }
 
-    public static function twoFactorCall(string $method, string $path, ?array $body): array
+    public static function stored(): ?array
     {
-        self::$twoFactorCalls[] = [$method, $path, $body];
-        if (self::$twoFactorDown) {
-            return ['status' => 0, 'data' => null, 'headers' => []];
-        }
-        if (preg_match('#^/admin/2fa/([^/]+)(/.*)?$#', $path, $match) !== 1) {
-            return ['status' => 404, 'data' => null, 'headers' => []];
-        }
-        $user = rawurldecode($match[1]);
-        $state = self::$twoFactor[$user] ?? ['enabled' => false, 'pending' => false];
-        $action = $match[2] ?? '';
-        if ($method === 'GET' && $action === '') {
-            return ['status' => 200, 'data' => ['status' => $state['enabled']], 'headers' => []];
-        }
-        if ($method === 'POST' && $action === '/qr-code') {
-            if ($state['enabled']) {
-                return ['status' => 409, 'data' => null, 'headers' => []];
+        $raw = @file_get_contents(self::$directory . '/admins/admins.json');
+        return is_string($raw) ? json_decode($raw, true)['admins'] : null;
+    }
+
+    public static function cleanup(): void
+    {
+        foreach ([...(glob(self::$directory . '/admins/*') ?: []), ...(glob(self::$directory . '/admins/.*') ?: []), ...(glob(self::$directory . '/*') ?: [])] as $file) {
+            if (is_file($file)) {
+                unlink($file);
             }
-            self::$twoFactor[$user] = ['enabled' => false, 'pending' => true];
-            return ['status' => 200, 'data' => ['url' => 'otpauth://totp/NethVoice:' . $user . '?secret=JBSWY3DPEHPK3PXP', 'key' => 'JBSWY3DPEHPK3PXP'], 'headers' => []];
         }
-        if ($method === 'POST' && $action === '/verify-otp') {
-            if (!$state['enabled'] && !$state['pending']) {
-                return ['status' => 404, 'data' => null, 'headers' => []];
-            }
-            if (($body['otp'] ?? null) === '999999') {
-                return ['status' => 429, 'data' => null, 'headers' => ['retry-after' => '30']];
-            }
-            if (($body['otp'] ?? null) !== WORLD_OTP) {
-                return ['status' => 400, 'data' => null, 'headers' => []];
-            }
-            self::$twoFactor[$user] = ['enabled' => true, 'pending' => false];
-            return ['status' => 200, 'data' => ['enabled_now' => !$state['enabled']], 'headers' => []];
-        }
-        if ($method === 'POST' && $action === '/recovery-codes') {
-            return ['status' => 200, 'data' => ['codes' => ['111111', '222222']], 'headers' => []];
-        }
-        if ($method === 'DELETE' && $action === '') {
-            self::$twoFactor[$user] = ['enabled' => false, 'pending' => false];
-            return ['status' => 204, 'data' => null, 'headers' => []];
-        }
-        return ['status' => 404, 'data' => null, 'headers' => []];
+        @rmdir(self::$directory . '/admins');
+        @rmdir(self::$directory);
+        unset($_ENV['NETHVOICE_ADMIN_USER']);
     }
 
     public static function key(string $username, string $name, string $mode, string $expiresAt, ?string $revokedAt = null): string
@@ -155,12 +140,19 @@ final class World
     }
 }
 
-function domainAdminsDefault(): DomainAdmins
+function adminStoreDefault(): AdminStore
+{
+    return new AdminStore(World::$directory . '/admins/admins.json');
+}
+
+function adminsDefault(): Admins
 {
     $send = function (string $url, array $payload, string $token) {
         $handler = substr($url, strrpos($url, '/') + 1);
         World::$domainCalls[] = [$handler, $payload];
-        return World::$responses[$handler] ?? World::reply(['status' => 'success', 'message' => 'ok']);
+        $response = World::$responses[$handler] ?? World::reply(['status' => 'success', 'message' => 'ok']);
+        // A closure answers from the request, as a provider whose state changes.
+        return $response instanceof Closure ? $response($payload) : $response;
     };
     $client = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', $send);
     $portal = function (string $handler, array $payload, string $token) {
@@ -170,7 +162,7 @@ function domainAdminsDefault(): DomainAdmins
             if ($account === null || $payload['password'] !== WORLD_PASSWORD) {
                 return ['status' => 401, 'data' => ['code' => 401]];
             }
-            return ['status' => 200, 'data' => ['code' => 200, 'token' => 'user-token', 'claims' => ['uid' => $account['uid'], 'groups' => $account['groups']]]];
+            return ['status' => 200, 'data' => ['code' => 200, 'token' => 'user-token', 'claims' => ['uid' => $account['uid']]]];
         }
         if ($handler === 'change-password') {
             return ['status' => 200, 'data' => ['status' => 'success']];
@@ -178,8 +170,8 @@ function domainAdminsDefault(): DomainAdmins
         return ['status' => 200, 'data' => ['status' => 'success', 'expired' => false, 'must_change' => false]];
     };
 
-    return new DomainAdmins(
-        World::$db, WORLD_SECRET, $client, $portal, 'nethvoice3', 'example.org', 'voice.example.org',
+    return new Admins(
+        World::$db, WORLD_SECRET, $client, $portal, adminStoreDefault(), nethvoiceAdministrator(), 'example.org',
         World::$directory . '/domain-admins.lock', World::$directory . '/signin-failures.json',
         fn() => World::$now,
         function () { World::$randoms++; return str_repeat(dechex(World::$randoms % 16), 40); },
@@ -188,9 +180,102 @@ function domainAdminsDefault(): DomainAdmins
     );
 }
 
-function twoFactorDefault(): TwoFactorClient
+// The tests that need the real file (World::$localTwoFactor) get LocalTwoFactor with a test key and the clock of the World.
+function twoFactorDefault(): AdminTwoFactor
 {
-    return new TwoFactorClient(fn(string $method, string $path, ?array $body) => World::twoFactorCall($method, $path, $body));
+    if (World::$localTwoFactor) {
+        return new LocalTwoFactor(World::$directory . '/admins/two-factor.json', 'invented-two-factor-key-0123456789', adminStoreDomain(), fn() => World::$now, TWO_FACTOR_ISSUER, 'pbx.example.org');
+    }
+    return worldTwoFactor();
+}
+
+// In-memory second factor: WORLD_OTP is the right code, 999999 the code of a locked factor. An anonymous
+// class: the stubs load before libTwoFactor.php declares the interface.
+function worldTwoFactor(): AdminTwoFactor
+{
+    return new class implements AdminTwoFactor
+    {
+        public function status(string $username): ?bool
+        {
+            World::$twoFactorCalls[] = ['status', $username];
+            return World::$twoFactorDown ? null : (World::$twoFactor[strtolower($username)]['enabled'] ?? false);
+        }
+
+        public function setup(string $username): array
+        {
+            World::$twoFactorCalls[] = ['setup', $username];
+            $user = strtolower($username);
+            if (World::$twoFactorDown) {
+                return twoFactorError(503, 'two_factor_unavailable');
+            }
+            if (World::$twoFactor[$user]['enabled'] ?? false) {
+                return twoFactorError(409, 'already_enabled');
+            }
+            World::$twoFactor[$user] = ['enabled' => false, 'pending' => true];
+            return [200, ['url' => 'otpauth://totp/NethVoice%20PBX:' . $user . '?secret=JBSWY3DPEHPK3PXP', 'key' => 'JBSWY3DPEHPK3PXP'], []];
+        }
+
+        public function enable(string $username, string $otp): array
+        {
+            World::$twoFactorCalls[] = ['enable', $username];
+            $user = strtolower($username);
+            $state = World::$twoFactor[$user] ?? ['enabled' => false, 'pending' => false];
+            if ($state['enabled'] && !World::$twoFactorDown) {
+                return ['result' => 'already_enabled'];
+            }
+            $refused = $this->refused($state['pending'], $otp);
+            if ($refused !== null) {
+                return $refused;
+            }
+            World::$twoFactor[$user] = ['enabled' => true, 'pending' => false];
+            return ['result' => 'ok', 'recovery_codes' => ['aaaaa-11111', 'bbbbb-22222']];
+        }
+
+        public function verify(string $username, string $otp): array
+        {
+            World::$twoFactorCalls[] = ['verify', $username];
+            return $this->refused(World::$twoFactor[strtolower($username)]['enabled'] ?? false, $otp) ?? ['result' => 'ok'];
+        }
+
+        public function disable(string $username): bool
+        {
+            World::$twoFactorCalls[] = ['disable', $username];
+            if (World::$twoFactorDown) {
+                return false;
+            }
+            World::$twoFactor[strtolower($username)] = ['enabled' => false, 'pending' => false];
+            return true;
+        }
+
+        public function adoptDomain(): bool
+        {
+            return !World::$twoFactorDown;
+        }
+
+        public function retain(array $usernames): bool
+        {
+            World::$twoFactorCalls[] = ['retain', $usernames];
+            if (World::$twoFactorDown) {
+                return false;
+            }
+            World::$twoFactor = array_intersect_key(World::$twoFactor, array_flip(array_map('strtolower', $usernames)));
+            return true;
+        }
+
+        private function refused(bool $configured, string $otp): ?array
+        {
+            if (World::$twoFactorDown) {
+                return ['result' => 'unavailable'];
+            }
+            if (!$configured) {
+                return ['result' => 'not_configured'];
+            }
+            if ($otp === '999999') {
+                return ['result' => 'locked', 'retry' => 30];
+            }
+            return $otp === WORLD_OTP ? null : ['result' => 'invalid'];
+        }
+    };
 }
 
 function apiKeysDefault(): ApiKeys
@@ -209,7 +294,7 @@ function adminAvatarsDefault(): AdminAvatars
     return new AdminAvatars(World::$db);
 }
 
-function domainAdminsTestApp(string $sandbox)
+function adminsTestApp(string $sandbox)
 {
     $app = AppFactory::create();
     $app->setBasePath('/freepbx/rest');
@@ -228,7 +313,10 @@ function domainAdminsTestApp(string $sandbox)
         $request = $request
             ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $as['permissions'])
             ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, $as['read_only'] ?? [])
-            ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $as['username'] ?? 'boss');
+            ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $as['username'] ?? 'boss')
+            ->withAttribute(NETHVOICE_ADMINISTRATOR_ATTRIBUTE, $as['administrator'] ?? in_array('superadmin', $as['permissions'], true))
+            ->withAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE, $as['two_factor_required'] ?? in_array('superadmin', $as['permissions'], true))
+            ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $as['two_factor_setup'] ?? false);
         if (isset($as['api_key'])) {
             $request = $request->withAttribute(NETHVOICE_API_KEY_ATTRIBUTE, ['id' => 'key', 'mode' => $as['api_key']]);
         }

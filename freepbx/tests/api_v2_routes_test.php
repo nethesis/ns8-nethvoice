@@ -34,6 +34,8 @@ $app->add(function (Request $request, RequestHandlerInterface $handler): Respons
     return $handler->handle($request
         ->withAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE, $as['permissions'])
         ->withAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE, $as['read_only'] ?? [])
+        ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, $as['kind'] ?? 'domain_admin')
+        ->withAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE, $as['setup'] ?? false)
         ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, 'boss'));
 });
 $app->addErrorMiddleware(false, false, false);
@@ -374,8 +376,16 @@ $tests['a FreePBX session is opened only for a superadmin'] = function () {
     ini_set('session.use_cookies', '0');
     expectError(call('POST', '/freepbx-sessions', null, [], ROUTER), 403, 'forbidden', null, 'routes administrator');
     check(session_status() !== PHP_SESSION_ACTIVE, 'a refused request must not start a session');
-    [$status, $json] = @call('POST', '/freepbx-sessions');
+    $owner = ['rows' => [['/FROM ampusers a JOIN rest_domain_admins d/', [['password_sha1' => 'k3y', 'sections' => 'nethvoice:superadmin', 'key_issued_at' => '2026-12-10 08:00:00', 'two_factor_verified_at' => '2026-12-10 08:00:00']]]]];
+    // The handler checks again what the route rules require: the administrator's own, complete session.
+    foreach (['an API key' => ['kind' => 'api_key'], 'the local account' => ['kind' => 'session'], 'a pending enrollment' => ['setup' => true]] as $label => $extra) {
+        expectError(call('POST', '/freepbx-sessions', null, $owner, SUPERADMIN + $extra), 403, 'forbidden', null, $label);
+        check(session_status() !== PHP_SESSION_ACTIVE, "$label: a refused request must not start a session");
+    }
+    expectError(call('POST', '/freepbx-sessions', null, [], SUPERADMIN), 403, 'forbidden', null, 'a session without its row');
+    [$status, $json] = @call('POST', '/freepbx-sessions', null, $owner);
     check($status === 201 && $json['data'] === null && ($_SESSION['AMP_user'] ?? null) instanceof ampuser && $_SESSION['AMP_user']->username === 'admin', 'the FreePBX session must be opened: ' . json_encode($json));
+    check(($_SESSION[FREEPBX_SESSION_BINDING] ?? null) === ['username' => 'boss', 'key' => hash('sha256', 'k3y'), 'issued_at' => '2026-12-10 08:00:00'], 'the session must be bound to the REST session that opened it: ' . json_encode($_SESSION[FREEPBX_SESSION_BINDING] ?? null));
     session_destroy();
 };
 

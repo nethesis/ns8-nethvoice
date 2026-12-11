@@ -34,13 +34,13 @@ class FreePBX {
 class TestDatabase {
     private $row = false;
     public function prepare($sql) {
-        check($sql === 'SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?', "unexpected query: $sql");
+        check($sql === 'SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.two_factor_verified_at AS nethvoice_two_factor_verified_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?', "unexpected query: $sql");
         return $this;
     }
     public function execute($args) {
         $this->row = isset(AMPUSERS[$args[0]])
             ? ['username' => $args[0], 'password_sha1' => sha1($args[0]), 'sections' => AMPUSERS[$args[0]]]
-                + (in_array($args[0], MANAGED, true) ? ['nethvoice_managed' => $args[0], 'nethvoice_key_issued_at' => gmdate('Y-m-d H:i:s')] : ['nethvoice_managed' => null, 'nethvoice_key_issued_at' => null])
+                + (in_array($args[0], MANAGED, true) ? ['nethvoice_managed' => $args[0], 'nethvoice_key_issued_at' => gmdate('Y-m-d H:i:s'), 'nethvoice_two_factor_verified_at' => gmdate('Y-m-d H:i:s')] : ['nethvoice_managed' => null, 'nethvoice_key_issued_at' => null])
             : false;
     }
     public function fetch($mode) { return $this->row; }
@@ -78,7 +78,7 @@ foreach (['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as $method) {
 }
 check(nethvoiceIsAllowed(['users', 'phones'], 'POST', '/physicalextensions', ['phones']), 'a route of two sections must stay open to the writable one');
 check(!nethvoiceIsAllowed(['users', 'phones'], 'POST', '/physicalextensions/adminpw', ['phones']), 'a read-only section must not write through another one');
-check(nethvoiceIsAllowed(['users'], 'POST', '/me/change-password', ['users']) && nethvoiceIsAllowed(['users'], 'POST', '/adminphone/session', ['users']), 'lookups must stay open to read-only administrators');
+check(nethvoiceIsAllowed(['users'], 'GET', '/logout', ['users']) && nethvoiceIsAllowed(['users'], 'GET', '/configuration/wizard', ['users']), 'lookups must stay open to read-only administrators');
 $download = '/devices/gateways/download/{name}[/{mac}]';
 check(!nethvoiceIsAllowed(['trunks'], 'GET', $download, ['trunks']) && !nethvoiceIsAllowed(['trunks'], 'HEAD', $download, ['trunks']), 'a read-only trunks section must not download a gateway configuration with its passwords');
 check(nethvoiceIsAllowed(['trunks'], 'GET', $download) && nethvoiceIsAllowed(['users', 'trunks'], 'GET', $download, ['users']) && nethvoiceIsAllowed(['superadmin'], 'GET', $download), 'a writable trunks section must keep downloading the gateway configuration');
@@ -104,15 +104,8 @@ foreach (['read', 'write'] as $mode) {
 }
 
 $expected = [
-    'GET /me' => 'lookup',
-    'GET /me/api-keys' => 'lookup',
-    'POST /me/api-keys' => 'lookup',
-    'DELETE /me/api-keys/{id}' => 'lookup',
-    'GET /me/2fa' => 'lookup',
-    'POST /me/2fa/setup' => 'lookup',
-    'POST /me/2fa/enable' => 'lookup',
-    'POST /me/2fa/disable' => 'lookup',
-    'DELETE /admins/{username}/2fa' => 'superadmin',
+    'GET /me' => 'superadmin',
+    'GET /me/avatar' => 'superadmin',
     'GET /logout' => 'lookup',
     'GET /users/{all}' => 'lookup',
     'GET /users/count' => 'lookup',
@@ -127,8 +120,6 @@ $expected = [
     'GET /mainextensions/userlimits' => 'lookup',
     'GET /physicalextensions' => 'lookup',
     'GET /configuration/wizard' => 'lookup',
-    'GET /adminphone' => 'lookup',
-    'POST /adminphone/session' => 'lookup',
     'GET /users/sync' => 'users',
     'GET /users/domain' => 'users',
     'GET /users/domain/accounts' => 'users',
@@ -201,11 +192,7 @@ $expected = [
     'POST /migration/importusers' => 'superadmin',
     'GET /final' => 'superadmin',
     'GET /login' => 'superadmin',
-    'DELETE /adminphone' => 'superadmin',
     'GET /admins' => 'superadmin',
-    'POST /admins' => 'superadmin',
-    'PUT /admins/{username}' => 'superadmin',
-    'DELETE /admins/{username}' => 'superadmin',
     'GET /unknown' => 'superadmin',
     'GET /dashboard/calls' => 'dashboard',
     'GET /dashboard/live/extensions' => 'dashboard|users|phones',
@@ -236,12 +223,8 @@ foreach (glob($rest . '/modules/*.php') as $module) {
 }
 sort($superadminOnly);
 $expectedSuperadminOnly = [
-    'DELETE /adminphone',
-    'DELETE /admins/{username}',
-    'DELETE /admins/{username}/2fa',
     'DELETE /cti/customer_card/template/{name}',
     'DELETE /outboundroutes/{route_id}/trunks/{id}',
-    'GET /admins',
     'GET /configuration/allowexternalsips',
     'GET /configuration/externalip',
     'GET /configuration/localnetworks',
@@ -260,8 +243,6 @@ $expectedSuperadminOnly = [
     'GET /phones/account/{mac}',
     'GET /settings/conferenceurl',
     'GET /users/{username}/password',
-    'POST /admins',
-    'POST /admins/{username}/convert',
     'POST /configuration/allowexternalsips/{status:enabled|disabled}',
     'POST /configuration/externalip/{ip}',
     'POST /configuration/localnetworks',
@@ -303,7 +284,6 @@ $expectedSuperadminOnly = [
     'POST /visualplan',
     'POST /visualplan/layout',
     'POST /visualplan/recordings',
-    'PUT /admins/{username}',
     'PUT /cti/customer_card/template/{name}',
 ];
 check($superadminOnly === $expectedSuperadminOnly, "superadmin-only routes changed:\n" . implode("\n", array_diff($superadminOnly, $expectedSuperadminOnly)) . "\n--\n" . implode("\n", array_diff($expectedSuperadminOnly, $superadminOnly)));
@@ -311,13 +291,27 @@ check($superadminOnly === $expectedSuperadminOnly, "superadmin-only routes chang
 $app = AppFactory::create();
 $app->setBasePath('/freepbx/rest');
 $ok = fn($req, $res) => $res->withStatus(200);
-foreach (['/trunks', '/trunks/{trunkid}', '/migration/report', '/settings/defaultlanguage', '/users/domain', '/users/domain/accounts', '/users/{username}/account', '/users/{username}/account/password', '/users/{all}', '/users/{username}/password', '/adminphone', '/adminphone/session', '/physicalextensions/{mac}', '/cti/customer_card/template', '/cti/customer_card/template/{name}'] as $pattern) {
+foreach (['/trunks', '/trunks/{trunkid}', '/migration/report', '/settings/defaultlanguage', '/users/domain', '/users/domain/accounts', '/users/{username}/account', '/users/{username}/account/password', '/users/{all}', '/users/{username}/password', '/physicalextensions/{mac}', '/cti/customer_card/template', '/cti/customer_card/template/{name}'] as $pattern) {
     $app->map(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], $pattern, $ok);
 }
+$app->get('/v2/whoami', function ($request, $response) {
+    $response->getBody()->write(json_encode([
+        'username' => $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE),
+        'permissions' => $request->getAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE),
+        'read_only' => $request->getAttribute(NETHVOICE_READ_ONLY_ATTRIBUTE),
+    ]));
+    return $response;
+});
+nethvoiceV2RegisterRoutes('whoami', [['GET', '/whoami', 'whoami', ['access' => 'lookup', 'session_only' => true]]]);
 require $rest . '/modules/authentication.php';
 $app->add(new PermissionMiddleware($app->getResponseFactory()));
 $app->addRoutingMiddleware();
-$app->add(new AuthMiddleware('server-secret', $app->getResponseFactory()));
+// Stands for NETHVOICE_ADMIN_USER (boss) and the administrators file: the access follows the sections of the fixture.
+$access = function (string $username): ?array {
+    $permissions = nethvoiceParseSections(AMPUSERS[$username] ?? '');
+    return $permissions === [] ? null : ['administrator' => $permissions === ['superadmin'], 'permissions' => $permissions, 'read_only' => nethvoiceReadOnlySections(AMPUSERS[$username]), 'two_factor_required' => false];
+};
+$app->add(new AuthMiddleware('server-secret', $app->getResponseFactory(), null, $access, fn() => 'boss'));
 $app->addErrorMiddleware(false, false, false);
 $factory = new ServerRequestFactory();
 
@@ -333,70 +327,50 @@ function status($app, $factory, $user, $method, $path) {
     return call($app, $factory, $user, $method, $path)->getStatusCode();
 }
 
-foreach (['admin', 'boss'] as $user) {
-    foreach ([['GET', '/migration/report'], ['PATCH', '/trunks/1'], ['GET', '/users/bob/password'], ['POST', '/users/bob/password'], ['DELETE', '/adminphone'], ['POST', '/settings/defaultlanguage']] as [$method, $path]) {
-        check(status($app, $factory, $user, $method, $path) === 200, "$user must bypass section checks on $method $path");
-    }
+foreach ([['GET', '/migration/report'], ['PATCH', '/trunks/1'], ['GET', '/users/bob/password'], ['POST', '/users/bob/password'], ['POST', '/settings/defaultlanguage']] as [$method, $path]) {
+    check(status($app, $factory, 'admin', $method, $path) === 200, "admin must bypass section checks on $method $path");
 }
 
-$me = call($app, $factory, 'boss', 'GET', '/me');
-check($me->getStatusCode() === 200, '/me must answer the administrator');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'boss', 'permissions' => ['superadmin'], 'read_only' => []], '/me must return the administrator permissions');
-foreach ([['GET', '/me'], ['GET', '/admins'], ['PUT', '/admins/bob'], ['DELETE', '/admins/bob'], ['POST', '/admins/qa_old/convert']] as [$method, $path]) {
+// Version 1 serves only the local account of the previous interface: every domain session, the
+// NethVoice administrator included, is refused there whatever its sections, except the sign-out.
+$v1 = [['GET', '/migration/report'], ['PATCH', '/trunks/1'], ['GET', '/trunks'], ['GET', '/users/false'], ['GET', '/users/bob/password'], ['POST', '/users/bob/password'],
+    ['POST', '/settings/defaultlanguage'], ['GET', '/users/domain'], ['GET', '/users/domain/accounts'],
+    ['PUT', '/users/bob/account/password'], ['PATCH', '/users/bob/account'], ['DELETE', '/users/bob/account'], ['PATCH', '/physicalextensions/AA-BB'], ['GET', '/login'],
+    ['GET', '/cti/customer_card/template'], ['POST', '/cti/customer_card/template'], ['PUT', '/cti/customer_card/template/base'], ['DELETE', '/cti/customer_card/template/base']];
+foreach (['boss', 'dash', 'setter', 'integrator', 'mixed', 'reader', 'halfreader'] as $user) {
+    foreach ($v1 as [$method, $path]) {
+        check(status($app, $factory, $user, $method, $path) === 403, "the domain session $user must not reach $method $path of version 1");
+    }
+}
+check(status($app, $factory, 'admin', 'GET', '/trunks') === 200 && status($app, $factory, 'admin', 'POST', '/settings/defaultlanguage') === 200, 'the local account keeps version 1');
+foreach ([['session', true], ['domain_admin', false], ['api_key', false], [null, false], ['', false]] as [$kind, $allowed]) {
+    check(nethvoiceV1Allows($kind, 'GET', '/trunks') === $allowed, 'version 1 must follow the kind of authentication: ' . json_encode($kind));
+    check(nethvoiceV1Allows($kind, 'GET', '/v2/trunks'), 'version 2 is decided by its own table: ' . json_encode($kind));
+}
+check(nethvoiceV1Allows('domain_admin', 'GET', '/logout') && nethvoiceV1Allows('domain_admin', 'HEAD', '/logout') && !nethvoiceV1Allows('api_key', 'GET', '/logout'), 'only domain sessions sign out through version 1');
+
+// The section tables of version 1 stay as they are for the record; the local account bypasses them.
+check(nethvoiceIsAllowed(['users', 'phones'], 'GET', '/users/domain', ['users', 'phones']), 'a read-only administrator must read the section');
+check(!nethvoiceIsAllowed(['users', 'phones'], 'PATCH', '/physicalextensions/{mac}', ['users', 'phones']), 'a read-only administrator must not change the section');
+check(nethvoiceIsAllowed(['dashboard'], 'GET', '/trunks') && !nethvoiceIsAllowed(['dashboard'], 'PATCH', '/trunks/{trunkid}'), 'lookups are open, sections are not');
+check(!nethvoiceIsAllowed(['dashboard'], 'GET', '/migration/report') && !nethvoiceIsAllowed(['dashboard'], 'GET', '/login'), 'unmapped routes are reserved to superadmin');
+check(!nethvoiceIsAllowed(['integrations'], 'DELETE', '/cti/customer_card/template/{name}') && nethvoiceIsAllowed(['integrations'], 'GET', '/cti/customer_card/template'), 'customer card templates: reading is integrations, writing superadmin');
+
+$me = call($app, $factory, 'boss', 'GET', '/v2/whoami');
+check($me->getStatusCode() === 200, 'the session must answer the administrator');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'boss', 'permissions' => ['superadmin'], 'read_only' => []], 'the session must carry the administrator permissions');
+foreach ([['GET', '/v2/whoami'], ['GET', '/v2/admins'], ['PUT', '/v2/admins/bob'], ['DELETE', '/v2/admins/bob']] as [$method, $path]) {
     $refused = call($app, $factory, 'admin', $method, $path);
     check($refused->getStatusCode() === 403 && json_decode((string) $refused->getBody(), true) === ['error' => 'Forbidden: invalid user'], "the FreePBX admin account must not reach $method $path of the new UI");
 }
-$me = call($app, $factory, 'mixed', 'GET', '/me');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'mixed', 'permissions' => ['users', 'phones'], 'read_only' => []], '/me must return the granted sections');
+$me = call($app, $factory, 'mixed', 'GET', '/v2/whoami');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'mixed', 'permissions' => ['users', 'phones'], 'read_only' => []], 'the session must carry the granted sections');
 
-$me = call($app, $factory, 'reader', 'GET', '/me');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'reader', 'permissions' => ['users', 'phones'], 'read_only' => ['users', 'phones']], '/me must return the read-only sections');
-$me = call($app, $factory, 'halfreader', 'GET', '/me');
-check(json_decode((string) $me->getBody(), true) === ['username' => 'halfreader', 'permissions' => ['users', 'phones'], 'read_only' => ['phones']], '/me must count a section held with both levels as writable');
-check(status($app, $factory, 'readboss', 'GET', '/me') === 403, 'a read-only superadmin entry must grant nothing');
-check(status($app, $factory, 'reader', 'GET', '/users/domain') === 200, 'a read-only administrator must read the section');
-check(status($app, $factory, 'reader', 'PATCH', '/physicalextensions/AA-BB') === 403, 'a read-only administrator must not change the section');
-check(status($app, $factory, 'reader', 'DELETE', '/users/bob/account') === 403, 'a read-only administrator must not delete in the section');
-check(status($app, $factory, 'halfreader', 'PATCH', '/physicalextensions/AA-BB') === 200, 'the writable section must still change phones');
-check(status($app, $factory, 'reader', 'POST', '/adminphone/session') === 200, 'a read-only administrator must get the administrator phone');
-
-check(status($app, $factory, 'dash', 'GET', '/trunks') === 200, 'lookups must be open to every administrator');
-check(status($app, $factory, 'dash', 'GET', '/users/false') === 200, 'the users lookup must be open to every administrator');
-check(status($app, $factory, 'dash', 'POST', '/adminphone/session') === 200, 'every administrator must get the administrator phone');
-check(status($app, $factory, 'dash', 'DELETE', '/adminphone') === 403, 'removing the administrator phone is reserved to superadmin');
-$denied = call($app, $factory, 'dash', 'PATCH', '/trunks/1');
-check($denied->getStatusCode() === 403, 'a missing section must be denied');
-check(json_decode((string) $denied->getBody(), true) === ['message' => 'Forbidden: missing permission'], 'a denied route must explain why');
-check(status($app, $factory, 'dash', 'GET', '/migration/report') === 403, 'unmapped routes must be reserved to superadmin');
-check(status($app, $factory, 'dash', 'GET', '/login') === 403, 'the FreePBX session is reserved to superadmin');
-check(status($app, $factory, 'mixed', 'PATCH', '/physicalextensions/AA-BB') === 200, 'phones may be changed from the users section');
-check(status($app, $factory, 'mixed', 'PATCH', '/trunks/1') === 403, 'users and phones must not reach trunks');
-
-check(status($app, $factory, 'setter', 'POST', '/settings/defaultlanguage') === 403, 'the removed settings section must give no access');
-check(status($app, $factory, 'setter', 'GET', '/trunks') === 403, 'the removed settings section must not count as a section');
-foreach (['/users/setter/password', '/users/SETTER/password', '/users/admin/password'] as $path) {
-    check(status($app, $factory, 'setter', 'POST', $path) === 403, "changing a password is reserved to superadmin: $path");
-}
-check(status($app, $factory, 'setter', 'GET', '/users/setter/password') === 403, 'reading passwords is reserved to superadmin');
-check(status($app, $factory, 'mixed', 'POST', '/users/mixed/password') === 403, 'the own password needs superadmin');
-foreach ([['GET', '/users/domain'], ['GET', '/users/domain/accounts'], ['PUT', '/users/bob/account/password'], ['PATCH', '/users/bob/account'], ['DELETE', '/users/bob/account']] as [$method, $path]) {
-    check(status($app, $factory, 'mixed', $method, $path) === 200, "the users section must reach $method $path");
-    check(status($app, $factory, 'admin', $method, $path) === 200, "superadmin must reach $method $path");
-    foreach (['dash', 'setter', 'integrator'] as $user) {
-        check(status($app, $factory, $user, $method, $path) === 403, "$user must not reach $method $path");
-    }
-    check(status($app, $factory, null, $method, $path) === 403, "$method $path must need credentials");
-}
-
-check(status($app, $factory, 'integrator', 'GET', '/cti/customer_card/template') === 200, 'integrations must read the customer card templates');
-foreach (['integrator', 'dash'] as $user) {
-    check(status($app, $factory, $user, 'DELETE', '/cti/customer_card/template/base') === 403, "deleting a customer card template is reserved to superadmin: $user");
-    check(status($app, $factory, $user, 'POST', '/cti/customer_card/template') === 403, "writing a customer card template is reserved to superadmin: $user");
-    check(status($app, $factory, $user, 'PUT', '/cti/customer_card/template/base') === 403, "changing a customer card template is reserved to superadmin: $user");
-}
-check(status($app, $factory, 'boss', 'DELETE', '/cti/customer_card/template/base') === 200, 'superadmin must delete the customer card templates');
-check(status($app, $factory, 'boss', 'POST', '/cti/customer_card/template') === 200, 'superadmin must create the customer card templates');
-check(status($app, $factory, 'boss', 'PUT', '/cti/customer_card/template/base') === 200, 'superadmin must change the customer card templates');
+$me = call($app, $factory, 'reader', 'GET', '/v2/whoami');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'reader', 'permissions' => ['users', 'phones'], 'read_only' => ['users', 'phones']], 'the session must carry the read-only sections');
+$me = call($app, $factory, 'halfreader', 'GET', '/v2/whoami');
+check(json_decode((string) $me->getBody(), true) === ['username' => 'halfreader', 'permissions' => ['users', 'phones'], 'read_only' => ['phones']], 'the session must count a section held with both levels as writable');
+check(status($app, $factory, 'readboss', 'GET', '/v2/whoami') === 403, 'a read-only superadmin entry must grant nothing');
 
 $request = (new ServerRequestFactory())->createServerRequest('GET', '/');
 check(!nethvoiceRequestIsSuperadmin($request) && !nethvoiceRequestHasSection($request, 'users'), 'a request without permissions must grant nothing');
@@ -411,11 +385,11 @@ $forbidden = nethvoiceForbidden((new Slim\Psr7\Factory\ResponseFactory())->creat
 check($forbidden->getStatusCode() === 403 && json_decode((string) $forbidden->getBody(), true) === ['message' => 'Forbidden: missing permission'], 'handlers must deny like the middleware');
 
 foreach (['wildcard', 'star', 'legacy', 'ghost'] as $user) {
-    $response = call($app, $factory, $user, 'GET', '/me');
+    $response = call($app, $factory, $user, 'GET', '/v2/whoami');
     check($response->getStatusCode() === 403, "$user must not authenticate");
     check(json_decode((string) $response->getBody(), true) === ['error' => 'Forbidden: invalid user'], "$user must be rejected as an invalid user");
 }
-check(status($app, $factory, null, 'GET', '/me') === 403, '/me requires credentials');
+check(status($app, $factory, null, 'GET', '/v2/whoami') === 403, 'the session requires credentials');
 
 nethvoiceV2ResetRoutes();
 check(!nethvoiceIsAllowed(['superadmin'], 'GET', '/v2/users') && nethvoiceRouteAccess('GET', '/v2/users')['sections'] === [], 'an undeclared v2 route must be refused to everyone, the superadmin too');

@@ -10,7 +10,16 @@
       "callers": [
         "ui:admin-control"
       ],
-      "reason": "Lists the administrators and the user domain groups that grant their permissions; it decides who manages the PBX.",
+      "reason": "Lists the NethVoice administrator and the users granted access with their permissions; it decides who manages the PBX.",
+      "domain_only": true
+    },
+    "GET /v2/admins/candidates": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": [
+        "ui:admin-control"
+      ],
+      "reason": "Searches the users of the user domain that can be granted access: only the NethVoice administrator grants access.",
       "domain_only": true
     },
     "POST /v2/admins": {
@@ -19,7 +28,7 @@
       "callers": [
         "ui:admin-control"
       ],
-      "reason": "Creates an account in the user domain and grants it permissions by changing the NethVoice groups: only a superadmin grants access.",
+      "reason": "Grants access to a user of the user domain, or creates it, in the administrators file: only the NethVoice administrator grants access.",
       "domain_only": true
     },
     "PUT /v2/admins/{username}": {
@@ -28,7 +37,7 @@
       "callers": [
         "ui:admin-control"
       ],
-      "reason": "Grants permissions by changing the NethVoice groups of the user domain: only a superadmin grants access.",
+      "reason": "Replaces the access of a granted user in the administrators file: only the NethVoice administrator grants access.",
       "domain_only": true
     },
     "DELETE /v2/admins/{username}": {
@@ -37,16 +46,7 @@
       "callers": [
         "ui:admin-control"
       ],
-      "reason": "Removes the permissions of an administrator, or deletes a local administrator created by an earlier build of the new UI.",
-      "domain_only": true
-    },
-    "POST /v2/admins/{username}/convert": {
-      "intent": "superadmin",
-      "session_only": true,
-      "callers": [
-        "ui:admin-control"
-      ],
-      "reason": "Replaces a local administrator created by an earlier build of the new UI with a user of the user domain.",
+      "reason": "Revokes the access of a granted user, its sessions and API keys.",
       "domain_only": true
     },
     "DELETE /v2/admins/{username}/two-factor": {
@@ -55,7 +55,7 @@
       "callers": [
         "ui:admin-control"
       ],
-      "reason": "Resets the two-factor authentication of another administrator who lost the device.",
+      "reason": "Resets the two-factor authentication of a granted user who lost the device.",
       "domain_only": true
     }
   }

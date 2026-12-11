@@ -62,7 +62,7 @@ class FreePBX {
 class TestDatabase {
     private $row = false;
     public function prepare($sql) {
-        check($sql === 'SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?', "unexpected query: $sql");
+        check($sql === 'SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.two_factor_verified_at AS nethvoice_two_factor_verified_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?', "unexpected query: $sql");
         return $this;
     }
     public function execute($args) {
@@ -174,12 +174,23 @@ function samplePath(string $pattern): string {
     }, $path);
 }
 
-function managedColumns(string $username): array {
-    $managed = isset(FreePBX::$managed[$username]);
-    return ['nethvoice_managed' => $managed ? $username : null, 'nethvoice_key_issued_at' => $managed ? gmdate('Y-m-d H:i:s') : null];
+// Stands for NETHVOICE_ADMIN_USER and the administrators file: the access of a persona follows its sections.
+function personaAccess(string $username): ?array {
+    $sections = FreePBX::$users[$username] ?? '';
+    $permissions = nethvoiceParseSections($sections);
+    if ($permissions === []) {
+        return null;
+    }
+    $administrator = $permissions === [NETHVOICE_SUPERADMIN];
+    return ['administrator' => $administrator, 'permissions' => $permissions, 'read_only' => nethvoiceReadOnlySections($sections), 'two_factor_required' => $administrator];
 }
 
-function expectedAllowed(array $entry, array $persona, string $method): bool {
+function managedColumns(string $username): array {
+    $managed = isset(FreePBX::$managed[$username]);
+    return ['nethvoice_managed' => $managed ? $username : null, 'nethvoice_key_issued_at' => $managed ? gmdate('Y-m-d H:i:s') : null, 'nethvoice_two_factor_verified_at' => $managed ? gmdate('Y-m-d H:i:s') : null];
+}
+
+function expectedAllowed(array $entry, array $persona, string $method, string $pattern): bool {
     $intent = (array) $entry['intent'];
     $write = ($method !== 'GET' && empty($entry['read_access'])) || !empty($entry['write_access']);
     if ($intent === ['public']) {
@@ -192,6 +203,12 @@ function expectedAllowed(array $entry, array $persona, string $method): bool {
         }
     }
     if (!empty($entry['domain_only']) && !empty($persona['local'])) {
+        return false;
+    }
+    // Version 1 serves only the local account of the previous interface: domain sessions reach only
+    // the routes marked domain_v1, API keys none.
+    if (!str_starts_with($pattern, '/v2/') && (!empty($persona['managed']) || isset($persona['api_key']))
+        && (isset($persona['api_key']) || empty($entry['domain_v1']))) {
         return false;
     }
     $grants = $persona['grants'];
@@ -226,7 +243,7 @@ function buildApp(array $routes, NethvoiceLimitedAdminLookup $lookup, array &$ha
     }
     $app->add(new PermissionMiddleware($app->getResponseFactory(), $lookup));
     $app->addRoutingMiddleware();
-    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory(), fn() => apiKeyStore()));
+    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory(), fn() => apiKeyStore(), 'personaAccess', fn() => 'boss'));
     $app->addErrorMiddleware(false, false, false);
     return $app;
 }
@@ -238,14 +255,14 @@ function apiKeyStore(): ApiKeys {
         $db = new PDO('sqlite::memory:');
         $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $db->exec('CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, sections TEXT NOT NULL)');
-        $db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, created_at TEXT NOT NULL DEFAULT '2020-01-01 00:00:00')");
+        $db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, created_at TEXT NOT NULL DEFAULT '2020-01-01 00:00:00', two_factor_verified_at TEXT NULL)");
         $db->exec('CREATE TABLE rest_api_keys (id TEXT PRIMARY KEY, username TEXT NOT NULL, name TEXT NOT NULL, key_public TEXT NOT NULL UNIQUE, key_secret_sha256 TEXT NOT NULL, mode TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT NULL, last_used_ip TEXT NULL, revoked_at TEXT NULL, created_at TEXT NOT NULL)');
         $db->exec('CREATE TABLE rest_api_key_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, api_key_id TEXT, username TEXT, event TEXT NOT NULL, reason TEXT, key_name TEXT, key_mode TEXT, ip TEXT, method TEXT, path TEXT, created_at TEXT NOT NULL)');
         foreach (FreePBX::$users as $name => $sections) {
             $db->prepare('INSERT INTO ampusers (username, sections) VALUES (?, ?)')->execute([$name, $sections]);
         }
         foreach (array_keys(FreePBX::$managed) as $name) {
-            $db->prepare('INSERT INTO rest_domain_admins (username) VALUES (?)')->execute([$name]);
+            $db->prepare('INSERT INTO rest_domain_admins (username, two_factor_verified_at) VALUES (?, ?)')->execute([$name, '2020-01-01 00:00:00']);
         }
         foreach ($personas as $name => $persona) {
             if (!isset($persona['api_key'])) {
@@ -271,7 +288,7 @@ function apiKeyStore(): ApiKeys {
         $tick += 1.0;
         return 1800000000.0 + $tick;
     });
-    return new ApiKeys($db, sys_get_temp_dir() . '/authz-api-keys-' . getmypid() . '.lock', $limiter);
+    return new ApiKeys($db, sys_get_temp_dir() . '/authz-api-keys-' . getmypid() . '.lock', $limiter, null, null, 'personaAccess');
 }
 
 function personaToken(string $persona): string {
@@ -333,6 +350,7 @@ foreach ($spec['routes'] as $key => $entry) {
     check(is_string($entry['reason'] ?? null) && $entry['reason'] !== '', "$key: every intent needs a reason");
     check(!array_key_exists('known_finding', $entry) || (is_string($entry['known_finding']) && $entry['known_finding'] !== ''), "$key: a known finding must be described");
     check(!array_key_exists('domain_only', $entry) || $entry['domain_only'] === true, "$key: domain_only can only be true");
+    check(!array_key_exists('domain_v1', $entry) || ($entry['domain_v1'] === true && !str_contains($key, ' /v2/')), "$key: domain_v1 can only be true, on a version 1 route");
     check(!array_key_exists('session_only', $entry) || $entry['session_only'] === true, "$key: session_only can only be true");
     check(!array_key_exists('write_access', $entry) || ($entry['write_access'] === true && str_starts_with($key, 'GET ')), "$key: write_access can only be true, on a GET route");
     check(!array_key_exists('read_access', $entry) || ($entry['read_access'] === true && str_starts_with($key, 'POST ')), "$key: read_access can only be true, on a POST route");
@@ -346,14 +364,14 @@ $checks = 0;
 foreach ($spec['routes'] as $key => $entry) {
     [$method, $pattern] = explode(' ', $key, 2);
     $path = samplePath($pattern);
-    $reached = json_decode((string) sendRequest($app, $personas, 'boss', $method, $path)->getBody(), true);
+    $reached = json_decode((string) sendRequest($app, $personas, str_starts_with($pattern, '/v2/') ? 'boss' : 'admin', $method, $path)->getBody(), true);
     check(($reached['route'] ?? null) === $key, "$key: the sample path $path reaches " . json_encode($reached['route'] ?? null));
     $mismatches = [];
     foreach ($personas as $name => $persona) {
         $response = sendRequest($app, $personas, $name, $method, $path);
         $allowed = !in_array($response->getStatusCode(), [401, 403], true);
         $checks++;
-        if ($allowed !== expectedAllowed($entry, $persona, $method)) {
+        if ($allowed !== expectedAllowed($entry, $persona, $method, $pattern)) {
             $mismatches[] = ($allowed ? 'FAIL-OPEN ' : 'FAIL-CLOSED ') . $name;
         }
     }

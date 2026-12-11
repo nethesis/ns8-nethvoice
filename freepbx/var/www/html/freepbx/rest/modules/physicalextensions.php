@@ -94,7 +94,12 @@ $app->delete('/physicalextensions/{id}', function (Request $request, Response $r
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
         $extension = $id;
-        if (preg_match('/[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}-[A-F0-9]{2}/', $id) === 1) {
+        // A MAC address (AA-BB-CC-DD-EE-FF) or an extension number, nothing else reaches the PBX.
+        $isMac = preg_match('/^[A-F0-9]{2}(?:-[A-F0-9]{2}){5}$/D', $id) === 1;
+        if (!$isMac && !isExtensionNumber($id)) {
+            return jsonResponse($response, array('message' => 'Invalid extension or MAC address'), 400);
+        }
+        if ($isMac) {
             // $id provided is a mac address, get extension from rest_devices_phone
             $id = str_replace('-',':',$id);
             $res = phonesRemoveFromInventory($id);
@@ -240,6 +245,9 @@ $app->get('/extension/{extension}/displayname', function (Request $request, Resp
         global $astman;
         $route = $request->getAttribute('route');
         $extension = $route->getArgument('extension');
+        if (!isExtensionNumber($extension)) {
+            return jsonResponse($response, array('message' => 'Invalid extension'), 400);
+        }
         //get displayname
         $displayname = $astman->database_get("AMPUSER",$extension."/cidname");
         return jsonResponse($response, array('displayname' => $displayname), 200);

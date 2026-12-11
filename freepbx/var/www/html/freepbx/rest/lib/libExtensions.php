@@ -945,7 +945,7 @@ function mainExtensionReassignRefusal($mainextension, $username, $caller, $clien
             return $error;
         }
     }
-    return usersAdminAssignmentError((string) $username, $caller, $client);
+    return null;
 }
 
 function reassignMainExtension($mainextension, $username, &$keyLabels = null, $tancredi = null) {

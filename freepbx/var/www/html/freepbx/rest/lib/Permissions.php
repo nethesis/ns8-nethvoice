@@ -15,39 +15,42 @@ use Slim\Routing\RouteContext;
 
 require_once __DIR__ . '/libSecurity.php';
 require_once __DIR__ . '/ApiV2Routes.php';
+require_once __DIR__ . '/libSections.php';
 
-const NETHVOICE_SUPERADMIN = 'superadmin';
 const NETHVOICE_LOOKUP = 'lookup';
-const NETHVOICE_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
-const NETHVOICE_SECTION_PREFIX = 'nethvoice:';
-const NETHVOICE_READ_SUFFIX = ':read';
 const NETHVOICE_READ_ONLY_ATTRIBUTE = 'nethvoice_read_only';
 const NETHVOICE_USERNAME_ATTRIBUTE = 'nethvoice_username';
 const NETHVOICE_PERMISSIONS_ATTRIBUTE = 'nethvoice_permissions';
-const NETHVOICE_ADMIN_KEY_LIFETIME = 43200;
-const NETHVOICE_DOMAIN_ONLY_PATHS = ['/me', '/admins'];
+// How AuthMiddleware authenticated the request: 'session' (local account of the previous interface),
+// 'domain_admin' or 'api_key'.
+const NETHVOICE_AUTH_KIND_ATTRIBUTE = 'nethvoice_auth_kind';
+const NETHVOICE_DOMAIN_ONLY_PATHS = ['/signin'];
+const NETHVOICE_ADMINISTRATOR_ATTRIBUTE = 'nethvoice_administrator';
+const NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE = 'nethvoice_two_factor_required';
+const NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE = 'nethvoice_two_factor_setup';
+const NETHVOICE_TWO_FACTOR_SETUP_ROUTES = [
+    'GET /freepbx/rest/v2/me',
+    'GET /freepbx/rest/v2/me/two-factor',
+    'POST /freepbx/rest/v2/me/two-factor/setup',
+    'PUT /freepbx/rest/v2/me/two-factor',
+    'DELETE /freepbx/rest/v2/sessions/current',
+    'GET /freepbx/rest/logout',
+];
 const NETHVOICE_API_KEY_ATTRIBUTE = 'nethvoice_api_key';
-const NETHVOICE_API_KEY_SESSION_ONLY_PATHS = ['/me', '/logout', '/login', '/admins', '/adminphone', '/agents'];
+const NETHVOICE_API_KEY_SESSION_ONLY_PATHS = ['/me', '/logout', '/login', '/admins', '/agents'];
+// Version 1 of the REST API serves only the previous interface and its local account (admin): the
+// sessions of the user domain administrators, the NethVoice administrator included, and the API keys
+// use version 2. The public routes (POST /signin, POST /testauth) are outside this check. Only these
+// version 1 routes stay open to a domain session, with their own section rule:
+// - GET /logout: sign-out of the previous interface, also allowed during the two-factor enrollment
+//   (NETHVOICE_TWO_FACTOR_SETUP_ROUTES); it only revokes the caller's own key.
+// API keys reach no version 1 route.
+const NETHVOICE_V1_DOMAIN_SESSION_ROUTES = ['GET /logout'];
 
 const NETHVOICE_ROUTE_RULES = [
-    'GET /me' => NETHVOICE_LOOKUP,
-    'GET /me/api-keys' => NETHVOICE_LOOKUP,
-    'POST /me/api-keys' => NETHVOICE_LOOKUP,
-    'DELETE /me/api-keys/{id}' => NETHVOICE_LOOKUP,
-    'GET /me/2fa' => NETHVOICE_LOOKUP,
-    'POST /me/2fa/setup' => NETHVOICE_LOOKUP,
-    'POST /me/2fa/enable' => NETHVOICE_LOOKUP,
-    'POST /me/2fa/disable' => NETHVOICE_LOOKUP,
-    'GET /me/password' => NETHVOICE_LOOKUP,
-    'POST /me/change-password' => NETHVOICE_LOOKUP,
-    'GET /me/avatar' => NETHVOICE_LOOKUP,
-    'PUT /me/avatar' => NETHVOICE_LOOKUP,
-    'DELETE /me/avatar' => NETHVOICE_LOOKUP,
     'GET /logout' => NETHVOICE_LOOKUP,
     'GET /tasks/{task}' => NETHVOICE_LOOKUP,
     'GET /configuration/wizard' => NETHVOICE_LOOKUP,
-    'GET /adminphone' => NETHVOICE_LOOKUP,
-    'POST /adminphone/session' => NETHVOICE_LOOKUP,
     'GET /users/{all}' => NETHVOICE_LOOKUP,
     'GET /users/count' => NETHVOICE_LOOKUP,
     'GET /mainextensions/userlimits' => NETHVOICE_LOOKUP,
@@ -137,7 +140,6 @@ const NETHVOICE_PREFIX_RULES = [
     '/cti/dbconn' => 'integrations',
     '/cti/customer_card' => 'integrations',
     '/agents' => 'agents',
-    '/admins' => NETHVOICE_SUPERADMIN,
 ];
 
 function nethvoiceSectionLevels($sections): array
@@ -197,20 +199,14 @@ function nethvoiceIsDomainOnlyPath(string $path): bool
     return false;
 }
 
-function nethvoiceLocalAccountAllowed(array $user, array $permissions, string $path): bool
+function nethvoiceLocalAccountAllowed(array $permissions, string $path): bool
 {
-    if (($user['nethvoice_managed'] ?? null) !== null) {
-        return true;
-    }
-
     return $permissions === [NETHVOICE_SUPERADMIN] && !nethvoiceIsDomainOnlyPath($path);
 }
 
-function nethvoiceAdminKeyExpired($issuedAt, int $now): bool
+function nethvoiceTwoFactorSetupAllows(string $method, string $path): bool
 {
-    $issued = is_string($issuedAt) && $issuedAt !== '' ? strtotime($issuedAt . ' UTC') : false;
-
-    return $issued === false || $now - $issued >= NETHVOICE_ADMIN_KEY_LIFETIME;
+    return in_array(nethvoiceRuleMethod($method) . ' ' . $path, NETHVOICE_TWO_FACTOR_SETUP_ROUTES, true);
 }
 
 function nethvoiceApiKeyPermissions(array $ownerPermissions): array
@@ -243,6 +239,21 @@ function nethvoiceApiKeyAllows(string $mode, string $method, string $pattern): b
     }
 
     return $mode === 'write' && $method !== 'DELETE';
+}
+
+/**
+ * Whether a caller authenticated as $kind (AuthMiddleware: 'session' for a local account of the previous
+ * interface, 'domain_admin', 'api_key') may reach the route $pattern. Version 2 is decided elsewhere.
+ * Fails closed: only a local account reaches version 1, apart from the short list above.
+ */
+function nethvoiceV1Allows($kind, string $method, string $pattern): bool
+{
+    if (nethvoiceIsV2Pattern($pattern) || $kind === 'session') {
+        return true;
+    }
+
+    return $kind === 'domain_admin'
+        && in_array(nethvoiceRuleMethod($method) . ' ' . $pattern, NETHVOICE_V1_DOMAIN_SESSION_ROUTES, true);
 }
 
 function nethvoiceNeedsWriteAccess(string $method, string $pattern): bool
@@ -346,11 +357,6 @@ function nethvoiceRequestUsesReadKey(ServerRequestInterface $request): bool
     $key = $request->getAttribute(NETHVOICE_API_KEY_ATTRIBUTE);
 
     return is_array($key) && ($key['mode'] ?? '') !== 'write';
-}
-
-function nethvoiceKeepsFreepbxSession($sections): bool
-{
-    return nethvoiceParseSections($sections) === [NETHVOICE_SUPERADMIN];
 }
 
 function nethvoiceForbidden(ResponseInterface $response, ?string $field = null): ResponseInterface
@@ -736,6 +742,9 @@ class PermissionMiddleware implements MiddlewareInterface
     {
         if ($this->isPublic($request, $route)) {
             return true;
+        }
+        if (!nethvoiceV1Allows($request->getAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE), $request->getMethod(), $route->getPattern())) {
+            return false;
         }
         $key = $request->getAttribute(NETHVOICE_API_KEY_ATTRIBUTE);
         if (is_array($key) && !nethvoiceApiKeyAllows((string) ($key['mode'] ?? ''), $request->getMethod(), $route->getPattern())) {

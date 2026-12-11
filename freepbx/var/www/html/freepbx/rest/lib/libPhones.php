@@ -72,6 +72,10 @@ function phonesSetModel($mac, $model)
 function phonesReconfigureExtension($extension)
 {
     global $astman;
+    // The extension goes into an AMI command line: digits only, no line breaks or spaces.
+    if ((!is_string($extension) && !is_int($extension)) || preg_match('/^[0-9]+$/D', (string) $extension) !== 1) {
+        throw new InvalidArgumentException('Invalid extension');
+    }
     $res = $astman->send_request('Command', array('Command' => "pjsip send notify generic-reload endpoint $extension"));
     $data = is_array($res) ? ($res['data'] ?? '') : '';
     if (!is_array($res) || ($res['Response'] ?? '') !== 'Success' || preg_match('/failed.$/m', $data) || preg_match('/^Unable/m', $data)) {

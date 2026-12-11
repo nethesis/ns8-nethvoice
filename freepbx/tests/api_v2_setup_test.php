@@ -7,12 +7,12 @@ require __DIR__ . '/characterization/sandbox.php';
 [$sandbox, $run] = characterizationSandbox('api_v2_setup', [], true);
 require_once __DIR__ . '/characterization/setup.stubs.php';
 require_once __DIR__ . '/characterization/domain-admins.stubs.php';
-domainAdminsSandbox($sandbox);
+adminsSandbox($sandbox);
 $library = "$sandbox/rest/lib/libSetupWizard.php";
 file_put_contents($library, str_replace("'/notify/'", var_export("$run/", true), (string) file_get_contents($library), $count));
 check($count === 1, 'the notification directory of the setup library was not found');
 require_once "$sandbox/rest/api-v2/bootstrap.php";
-$app = domainAdminsTestApp($sandbox);
+$app = adminsTestApp($sandbox);
 
 const BOSS = ['permissions' => ['superadmin'], 'username' => 'boss'];
 const ROUTER = ['permissions' => ['routes'], 'username' => 'alice'];

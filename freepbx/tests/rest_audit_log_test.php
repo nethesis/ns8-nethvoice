@@ -38,13 +38,13 @@ class StubApiKeys {
 $db = new PDO('sqlite::memory:');
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->exec("CREATE TABLE ampusers (username TEXT NOT NULL PRIMARY KEY, password_sha1 TEXT NOT NULL, sections TEXT NOT NULL)");
-$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL PRIMARY KEY, key_issued_at TEXT NULL)");
+$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL PRIMARY KEY, key_issued_at TEXT NULL, two_factor_verified_at TEXT NULL)");
 $fresh = gmdate('Y-m-d H:i:s');
 foreach ([['admin', 'aaaa', '*'], ['alice', 'bbbb', '*'], ['bob', 'cccc', 'nethvoice:phones']] as [$name, $hash, $sections]) {
     $db->prepare('INSERT INTO ampusers VALUES (?, ?, ?)')->execute([$name, $hash, $sections]);
 }
 foreach (['alice', 'bob'] as $name) {
-    $db->prepare('INSERT INTO rest_domain_admins VALUES (?, ?)')->execute([$name, $fresh]);
+    $db->prepare('INSERT INTO rest_domain_admins (username, key_issued_at, two_factor_verified_at) VALUES (?, ?, ?)')->execute([$name, $fresh, $fresh]);
 }
 FreePBX::$db = $db;
 
@@ -77,8 +77,6 @@ function buildApp(callable $writer, ?string $moduleId = 'nethvoice3') {
     $app->map(['PUT', 'PATCH', 'DELETE'], '/trunks/{id}', fn($request, $response) => $response->withStatus(204));
     $app->post('/trunks/{id}/fail', function () { throw new RuntimeException('handler failure'); });
     $app->post('/cti/sources/test', fn($request, $response) => $json($response, ['reachable' => true], 200));
-    $app->post('/adminphone/session', fn($request, $response) => $json($response, ['extension' => '770000'], 200));
-    $app->delete('/adminphone', fn($request, $response) => $response->withStatus(204));
     $app->delete('/v2/sessions/current', fn($request, $response) => $json($response, ['code' => 200, 'message' => 'signed out', 'data' => null], 200));
     foreach (['/v2/db-connections/test', '/v2/video-sources/test', '/v2/video-sources/reachability', '/v2/phonebook-sources/test', '/v2/customer-cards/preview', '/v2/customer-card-templates/preview'] as $probe) {
         $app->post($probe, fn($request, $response) => $json($response, ['code' => 200, 'message' => 'checked', 'data' => null], 200));
@@ -87,7 +85,12 @@ function buildApp(callable $writer, ?string $moduleId = 'nethvoice3') {
     $app->add(new PermissionMiddleware($app->getResponseFactory()));
     $app->add($audit->capture());
     $app->addRoutingMiddleware();
-    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory(), fn() => new StubApiKeys()));
+    $access = fn(string $username) => match (strtolower($username)) {
+        'alice' => ['administrator' => true, 'permissions' => [NETHVOICE_SUPERADMIN], 'read_only' => [], 'two_factor_required' => true],
+        'bob' => ['administrator' => false, 'permissions' => ['phones'], 'read_only' => [], 'two_factor_required' => false],
+        default => null,
+    };
+    $app->add(new AuthMiddleware(SECRET, $app->getResponseFactory(), fn() => new StubApiKeys(), $access, fn() => 'alice'));
     $app->add($audit);
     $app->addErrorMiddleware(false, false, false);
     return $app;
@@ -138,12 +141,13 @@ check($entry === [
     'path' => '/freepbx/rest/trunks/7', 'status' => 204, 'ip' => '192.0.2.10', 'module' => 'nethvoice3',
 ], 'unexpected local session entry: ' . json_encode($entry));
 
-$entry = run($app, $lines, request('DELETE', '/trunks/7', session('alice', 'bbbb') + ['X-Real-Ip' => '192.0.2.10'], null, '198.51.100.7'), 204);
-check($entry['user'] === 'alice' && $entry['auth'] === 'domain_admin' && $entry['method'] === 'DELETE', 'domain admin not recorded: ' . json_encode($entry));
+// Version 1 refuses domain sessions and API keys: the refusal is recorded with the caller.
+$entry = run($app, $lines, request('DELETE', '/trunks/7', session('alice', 'bbbb') + ['X-Real-Ip' => '192.0.2.10'], null, '198.51.100.7'), 403);
+check($entry['user'] === 'alice' && $entry['auth'] === 'domain_admin' && $entry['method'] === 'DELETE' && $entry['status'] === 403, 'domain admin not recorded: ' . json_encode($entry));
 check($entry['ip'] === '198.51.100.7', 'X-Real-Ip trusted from a non-loopback peer');
 
-$entry = run($app, $lines, request('PATCH', '/trunks/7', ['Authorization' => 'Bearer ' . TOKEN]), 204);
-check($entry['user'] === 'admin' && $entry['auth'] === 'api_key' && $entry['api_key_id'] === 'k3y1d', 'API key not recorded: ' . json_encode($entry));
+$entry = run($app, $lines, request('PATCH', '/trunks/7', ['Authorization' => 'Bearer ' . TOKEN]), 403);
+check($entry['user'] === 'admin' && $entry['auth'] === 'api_key' && $entry['api_key_id'] === 'k3y1d' && $entry['status'] === 403, 'API key not recorded: ' . json_encode($entry));
 
 $entry = run($app, $lines, request('PUT', '/trunks/7', session('bob', 'cccc')), 403);
 check($entry['user'] === 'bob' && $entry['auth'] === 'domain_admin' && $entry['route'] === '/trunks/{id}' && $entry['status'] === 403, 'permission denial not recorded: ' . json_encode($entry));
@@ -187,9 +191,6 @@ foreach (['/v2/db-connections/test', '/v2/video-sources/test', '/v2/video-source
     $app->handle(request('POST', $probe, session('alice', 'bbbb'), ['url' => 'rtsp://192.0.2.30/live']));
     check($lines === [], "the v2 check $probe changes nothing and must not be recorded");
 }
-check(run($app, $lines, request('POST', '/adminphone/session', session('admin', 'aaaa')), 200) === null, 'the automatic admin phone session must not be recorded');
-$entry = run($app, $lines, request('DELETE', '/adminphone', session('admin', 'aaaa')), 204);
-check($entry['event'] === 'request' && $entry['route'] === '/adminphone' && $entry['method'] === 'DELETE', 'disabling the admin phone must be recorded: ' . json_encode($entry));
 check(run($app, $lines, request('OPTIONS', '/trunks/7'), 204) === null, 'preflight recorded');
 
 $broken = buildApp(function (string $line) { throw new RuntimeException('writer down'); });

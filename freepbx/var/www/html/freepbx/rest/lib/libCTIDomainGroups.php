@@ -15,7 +15,6 @@ const CTI_DOMAIN_GROUPS_DRIVERS = ['openldap2', 'msad2', 'openldap', 'msad'];
 const CTI_DOMAIN_GROUPS_LINKED = 'linked';
 const CTI_DOMAIN_GROUPS_DELETED = 'deleted';
 const CTI_DOMAIN_GROUPS_SKIPPED = 'skipped';
-const CTI_DOMAIN_GROUPS_INSTANCE_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:members|settings)$/D';
 const CTI_DOMAIN_GROUPS_BUILTIN = [
     'locals',
     'domain users',
@@ -65,24 +64,11 @@ function ctiDomainGroupsLog(string $level, string $message): void
     nethvoiceV2Log($level, 'USERS', 'user domain groups: ' . $message);
 }
 
-function ctiDomainGroupExcluded(string $name, ?string $prefix): bool
+function ctiDomainGroupExcluded(string $name): bool
 {
     $name = strtolower(trim($name));
-    if ($name === '' || $name === USERS_ADMIN_DOMAIN_ADMINS_GROUP) {
-        return true;
-    }
-    if (in_array($name, USERS_ADMIN_PRIVILEGED_GROUPS, true) || in_array($name, CTI_DOMAIN_GROUPS_BUILTIN, true)) {
-        return true;
-    }
-    if (preg_match(USERS_ADMIN_NETHVOICE_GROUP_PATTERN, $name) === 1 || preg_match(CTI_DOMAIN_GROUPS_INSTANCE_PATTERN, $name) === 1) {
-        return true;
-    }
-    $own = array_map('strtolower', array_values(usersAdminOwnGroups($prefix)));
-    if ($prefix !== null) {
-        $own[] = strtolower($prefix . '-members');
-        $own[] = strtolower($prefix . '-settings');
-    }
-    return in_array($name, $own, true);
+    return $name === '' || $name === USERS_ADMIN_DOMAIN_ADMINS_GROUP
+        || in_array($name, USERS_ADMIN_PRIVILEGED_GROUPS, true) || in_array($name, CTI_DOMAIN_GROUPS_BUILTIN, true);
 }
 
 function ctiDomainGroupKey(array $group): string
@@ -213,7 +199,7 @@ function ctiDomainGroupsApply(): void
     triggerMiddlewareProfilesReload();
 }
 
-function ctiDomainGroupsImport(PDO $db, ?string $prefix, ?callable $create = null, ?callable $now = null): array
+function ctiDomainGroupsImport(PDO $db, ?callable $create = null, ?callable $now = null): array
 {
     $create = $create ?? 'ctiDomainGroupsCreate';
     $now = ($now ?? fn() => gmdate('Y-m-d H:i:s'))();
@@ -225,7 +211,7 @@ function ctiDomainGroupsImport(PDO $db, ?string $prefix, ?callable $create = nul
 
     foreach (ctiDomainGroupsRead($db) as $group) {
         $name = trim((string) $group['groupname']);
-        if (ctiDomainGroupExcluded($name, $prefix)) {
+        if (ctiDomainGroupExcluded($name)) {
             continue;
         }
         $key = ctiDomainGroupKey($group);
@@ -322,12 +308,11 @@ function ctiDomainGroupsChanged(array $report): bool
     return $report['created'] !== [] || $report['linked'] !== [] || $report['members_added'] > 0;
 }
 
-function ctiDomainGroupsSync(?PDO $db = null, ?string $prefix = null, ?callable $apply = null, ?callable $create = null, string $lockFile = CTI_DOMAIN_GROUPS_LOCK): bool
+function ctiDomainGroupsSync(?PDO $db = null, ?callable $apply = null, ?callable $create = null, string $lockFile = CTI_DOMAIN_GROUPS_LOCK): bool
 {
     try {
         $db = $db ?? FreePBX::Database();
-        $prefix = $prefix ?? usersAdminGroupPrefix();
-        $report = usersAdminWithMembersLock($lockFile, fn() => ctiDomainGroupsImport($db, $prefix, $create));
+        $report = usersAdminExclusive($lockFile, fn() => ctiDomainGroupsImport($db, $create));
         if (ctiDomainGroupsChanged($report)) {
             ctiDomainGroupsLog('INFO', ctiDomainGroupsSummary($report));
             ($apply ?? 'ctiDomainGroupsApply')();

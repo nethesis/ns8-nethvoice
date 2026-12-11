@@ -14,6 +14,7 @@ class TestDatabase {
 function check($condition, $message) {
     if (!$condition) { throw new RuntimeException($message); }
 }
+$_ENV['NETHVOICE_ADMIN_USER'] = 'boss';
 $app = AppFactory::create();
 $app->setBasePath('/freepbx/rest');
 foreach (['/users/{all}', '/trunks/{id}', '/cti/customer_card/template/{name}'] as $route) {
@@ -37,4 +38,9 @@ check($app->handle($factory->createServerRequest('OPTIONS', '/freepbx/rest/users
 $request = $factory->createServerRequest('GET', '/freepbx/rest/users/false')->withHeader('User', 'admin');
 check($app->handle($request->withHeader('Secretkey', 'wrong'))->getStatusCode() === 403, 'wrong secret accepted');
 check($app->handle($request->withHeader('Secretkey', sha1('admintestserver-secret')))->getStatusCode() === 200, 'valid credentials rejected');
+unset($_ENV['NETHVOICE_ADMIN_USER']);
+foreach (['/signin', '/signin/', '/v2/me', '/v2/admins', '/v2/me/avatar', '/v2/me/two-factor'] as $path) {
+    check($app->handle($factory->createServerRequest('POST', '/freepbx/rest' . $path))->getStatusCode() === 404, "$path must not exist without the NethVoice administrator");
+}
+check($app->handle($factory->createServerRequest('GET', '/freepbx/rest/testauth'))->getStatusCode() === 200, 'the previous interface must not depend on the NethVoice administrator');
 echo "PASS: REST exact authentication exemption, credential checks and preflight\n";

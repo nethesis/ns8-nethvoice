@@ -18,7 +18,9 @@
       "body": {
         "permissions": [
           "trunks"
-        ]
+        ],
+        "read_only": false,
+        "two_factor_required": false
       },
       "expect": 403
     },
@@ -47,6 +49,13 @@
       "body": {
         "username": "eve"
       },
+      "expect": 403
+    },
+    {
+      "name": "a trunks administrator cannot search the candidates through v2",
+      "as": "trunker",
+      "method": "GET",
+      "path": "/v2/admins/candidates",
       "expect": 403
     }
   ]

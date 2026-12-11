@@ -22,7 +22,8 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
-require_once __DIR__ . '/../lib/libDomainAdmins.php';
+require_once __DIR__ . '/../lib/libAdmins.php';
+require_once __DIR__ . '/../lib/libFreepbxSession.php';
 
 /*
 * /login - POST
@@ -34,20 +35,14 @@ require_once __DIR__ . '/../lib/libDomainAdmins.php';
 * @return { "success" : false } otherwise
 */
 $app->get('/login', function (Request $request, Response $response) {
-    /*Login success - set auth cookie*/
-    include_once(__DIR__.'/../../admin/libraries/ampuser.class.php');
-    session_start();
-    if (!isset($_SESSION['AMP_user'])) {
-        $_SESSION['AMP_user'] = new ampuser('admin');
-    }
-    @session_regenerate_id(true);
+    /*Login success - set auth cookie: a session of the previous wizard, not bound to a NethVoice session*/
+    freepbxOpenSession();
     return jsonResponse($response, ['success' => true]);
 });
 
 $app->get('/logout', function (Request $request, Response $response) {
-    session_start();
-    unset($_SESSION['AMP_user']);
-    domainAdminsDefault()->signOut((string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, ''));
+    freepbxEndSession();
+    adminsDefault()->signOut((string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, ''));
     return jsonResponse($response, ['success' => true]);
 });
 
@@ -60,32 +55,34 @@ $app->post('/testauth', function (Request $request, Response $response, $args) {
         if (!is_string($username)) {
             return $response->withStatus(401);
         }
-        $throttle = domainAdminsSignInThrottle();
+        $throttle = adminsSignInThrottle();
         if (!$throttle->available()) {
-            return jsonResponse($response, ['code' => 'throttle_unavailable', 'message' => DOMAIN_ADMINS_SIGNIN_MESSAGES['throttle_unavailable']], 503);
+            return jsonResponse($response, ['code' => 'throttle_unavailable', 'message' => ADMINS_SIGNIN_MESSAGES['throttle_unavailable']], 503);
         }
-        $address = domainAdminsClientAddress($request);
-        $account = domainAdminsAccountKey(FreePBX::Database(), $username);
+        $address = adminsClientAddress($request);
+        $account = adminsAccountKey(FreePBX::Database(), $username);
         $retry = $throttle->retryAfter($address, $account);
         if ($retry !== null) {
-            return jsonResponse($response->withHeader('Retry-After', (string) $retry), ['code' => 'too_many_attempts', 'message' => DOMAIN_ADMINS_SIGNIN_MESSAGES['too_many_attempts']], 429);
+            return jsonResponse($response->withHeader('Retry-After', (string) $retry), ['code' => 'too_many_attempts', 'message' => ADMINS_SIGNIN_MESSAGES['too_many_attempts']], 429);
         }
-        // not logged in, and have provided a user/pass
+        // not logged in, and have provided a user/pass: the session starts only once they are right
         include_once(__DIR__.'/../../admin/libraries/ampuser.class.php');
-        session_start();
-        $_SESSION['AMP_user'] = new ampuser($username);
-        if ($_SESSION['AMP_user']->checkPassword($password) && ($_SESSION['AMP_user']->checkSection('*') || nethvoiceParseSections($_SESSION['AMP_user']->getSections()))) {
+        $user = new ampuser($username);
+        if ($user->checkPassword($password) && $user->checkSection('*')) {
             $throttle->succeed($address, $account);
-            if (!$_SESSION['AMP_user']->checkSection('*') && !nethvoiceKeepsFreepbxSession($_SESSION['AMP_user']->getSections())) {
-                unset($_SESSION['AMP_user']);
-                return $response->withStatus(401);
-            }
+            // An account with the second factor of the administration interface (two-factor.json, not the one of
+            // NethVoice CTI) must not get in with the password only: 403, and 503 while that state is unknown.
             $twoFactor = strtolower($account) === 'admin' || str_starts_with(strtolower($account), 'support-') ? false : twoFactorDefault()->status($account);
             if ($twoFactor !== false) {
-                unset($_SESSION['AMP_user']);
+                freepbxEndSession();
                 $code = $twoFactor === null ? 'two_factor_unavailable' : 'two_factor_enabled';
                 return jsonResponse($response, ['code' => $code, 'message' => TWO_FACTOR_MESSAGES[$code]], $twoFactor === null ? 503 : 403);
             }
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                session_start();
+            }
+            $_SESSION['AMP_user'] = $user;
+            unset($_SESSION[FREEPBX_SESSION_BINDING]);
             @session_regenerate_id(true);
             unset($no_auth);
             require(__DIR__.'/../config.inc.php');
@@ -94,15 +91,7 @@ $app->post('/testauth', function (Request $request, Response $response, $args) {
         }
         $throttle->fail($address, $account);
     }
-    unset($_SESSION['AMP_user']);
+    freepbxEndSession();
     $no_auth = true;
     return $response->withStatus(401);
-});
-
-$app->get('/me', function (Request $request, Response $response) {
-    return jsonResponse($response, [
-        'username' => $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE),
-        'permissions' => $request->getAttribute(NETHVOICE_PERMISSIONS_ATTRIBUTE),
-        'read_only' => nethvoiceRequestReadOnly($request),
-    ]);
 });

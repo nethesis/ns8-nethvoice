@@ -6,9 +6,9 @@ require __DIR__ . '/characterization/sandbox.php';
 
 [$sandbox, $run] = characterizationSandbox('api_v2_settings', [], true);
 require_once __DIR__ . '/characterization/domain-admins.stubs.php';
-domainAdminsSandbox($sandbox);
+adminsSandbox($sandbox);
 require_once "$sandbox/rest/api-v2/bootstrap.php";
-$app = domainAdminsTestApp($sandbox);
+$app = adminsTestApp($sandbox);
 $amp_conf = ['AS_OVERRIDE_READONLY' => true];
 
 const BOSS = ['permissions' => ['superadmin'], 'username' => 'boss'];

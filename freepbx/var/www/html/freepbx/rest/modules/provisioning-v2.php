@@ -52,6 +52,9 @@ $app->post('/phones/reconfigure', function (Request $request, Response $response
 		if (!is_array($body) || empty($body['extension'])) {
 			return jsonResponse($response, array('error' => 'Extension is required'), 400);
 		}
+		if (!isExtensionNumber($body['extension'])) {
+			return jsonResponse($response, array('error' => 'Invalid extension'), 400);
+		}
 		phonesReconfigureExtension($body['extension']);
 	} catch (Throwable $e) {
 		return $response->withStatus(500);

@@ -79,7 +79,8 @@ function triggerMiddlewareProfilesReload() {}
         (self.root / "libCTIDomainGroups.php").write_text(
             "<?php\nfunction ctiDomainGroupsSync() { file_put_contents(getenv('TEST_SYNCED') . '.groups', file_exists(getenv('TEST_SYNCED')) ? 'after' : 'before'); return true; }\n"
         )
-        shutil.copy(LIB / "libCsvImport.php", self.root / "libCsvImport.php")
+        for name in ("libCsvImport.php", "libAdminStore.php", "libSections.php"):
+            shutil.copy(LIB / name, self.root / name)
         sync = self.root / "fwconsole"
         sync.write_text('''#!/bin/sh
 sleep 0.2

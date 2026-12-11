@@ -1,36 +1,16 @@
 <?php
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Profile pictures of the administrators: validation by content, one picture per account, the routes of the account and the headers of the image, against SQLite.
+// Profile pictures of the administrators: validation by content, one picture per account and the rules of the routes, against SQLite.
 
 $rest = __DIR__ . '/../var/www/html/freepbx/rest';
 require $rest . '/vendor/autoload.php';
-require $rest . '/lib/JsonResponse.php';
 require $rest . '/lib/Permissions.php';
-chdir($rest);
-
-use Slim\Psr7\Factory\ResponseFactory;
-use Slim\Psr7\Factory\ServerRequestFactory;
-
-class FakeApp {
-    public array $routes = [];
-    public function __call($method, $args) { $this->routes[strtoupper($method) . ' ' . $args[0]] = $args[1]; }
-}
+require $rest . '/lib/libAdminAvatars.php';
 
 class FreePBX {
     public static ?PDO $db = null;
     public static function Database() { return self::$db; }
 }
-
-preg_match_all('/^function (?:domainAdminsResponse|domainAdminsCaller)\(.*?^}$/ms', (string) file_get_contents($rest . '/modules/admins.php'), $helpers);
-if (count($helpers[0]) !== 2) {
-    fwrite(STDERR, "the response helpers of modules/admins.php were not found\n");
-    exit(1);
-}
-eval('use Psr\\Http\\Message\\ServerRequestInterface as Request; use Psr\\Http\\Message\\ResponseInterface as Response; ' . implode("\n", $helpers[0]));
-
-$app = new FakeApp();
-require $rest . '/modules/account.php';
-$accountRoutes = array_keys($app->routes);
 
 function check($condition, $message) {
     if (!$condition) { throw new RuntimeException($message); }
@@ -58,23 +38,13 @@ function rows(PDO $db): array {
     return $db->query('SELECT username, mime, length(image) AS size FROM rest_admin_avatars ORDER BY username')->fetchAll(PDO::FETCH_ASSOC);
 }
 
-function call(FakeApp $app, string $method, string $username, $body = null) {
-    $request = (new ServerRequestFactory())->createServerRequest($method, '/freepbx/rest/me/avatar')
-        ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, $username);
-    if ($body !== null) {
-        $request = $request->withParsedBody($body);
-    }
-    return $app->routes["$method /me/avatar"]($request, (new ResponseFactory())->createResponse());
-}
-
 $tests = [];
 
-$tests['the account routes of the picture are registered'] = function () use ($accountRoutes) {
-    check($accountRoutes === ['GET /me/password', 'POST /me/change-password', 'GET /me/avatar', 'PUT /me/avatar', 'DELETE /me/avatar'], 'unexpected routes: ' . json_encode($accountRoutes));
+$tests['the picture belongs to the session of an account of the user domain'] = function () {
     foreach (['GET', 'PUT', 'DELETE'] as $method) {
-        check((NETHVOICE_ROUTE_RULES["$method /me/avatar"] ?? null) === NETHVOICE_LOOKUP, "$method /me/avatar must be open to every administrator for their own account");
-        check(nethvoiceIsDomainOnlyPath('/me/avatar'), 'the picture must belong to accounts of the user domain');
-        foreach (['/freepbx/rest/%6De/avatar', '/freepbx/rest/m%65/avatar', '/freepbx/rest/%61dmins'] as $encoded) {
+        // /v2 refuses every local account; v1 has no /me or /admins any more
+        check(nethvoiceIsDomainOnlyPath('/v2/me/avatar') && nethvoiceIsDomainOnlyPath('/freepbx/rest/v2/me/avatar') && !nethvoiceIsDomainOnlyPath('/me/avatar') && nethvoiceIsDomainOnlyPath('/signin'), 'only /signin is reserved to the user domain in version 1');
+        foreach (['/freepbx/rest/%73ignin', '/freepbx/rest/s%69gnin'] as $encoded) {
             check(nethvoiceIsDomainOnlyPath($encoded), "an encoded path must not skip the domain-only check: $encoded");
         }
         check(!nethvoiceApiKeyAllows('write', $method, '/me/avatar'), 'an API key must not reach the picture');
@@ -140,32 +110,6 @@ $tests['a stored row that is not an image is never served'] = function () {
     $db->prepare('INSERT INTO rest_admin_avatars (username, mime, image, updated_at) VALUES (?, ?, ?, ?)')->execute(['alice', 'text/html', '<script>alert(1)</script>', '2026-01-01 00:00:00']);
     $db->prepare('INSERT INTO rest_admin_avatars (username, mime, image, updated_at) VALUES (?, ?, ?, ?)')->execute(['bob', 'image/png', '<script>alert(1)</script>', '2026-01-01 00:00:00']);
     check(adminAvatarsDefault()->get('alice') === null && adminAvatarsDefault()->get('bob') === null, 'only images may be served');
-};
-
-$tests['the routes use the signed-in administrator and serve the image safely'] = function () use ($app) {
-    freshDatabase();
-    $empty = call($app, 'GET', 'alice');
-    check($empty->getStatusCode() === 204 && (string) $empty->getBody() === '', 'no picture answers 204');
-    check($empty->getHeaderLine('Cache-Control') === 'no-store', 'the empty answer must not be cached');
-
-    $saved = call($app, 'PUT', 'alice', ['image' => WEBP]);
-    check($saved->getStatusCode() === 204, 'the picture must be saved: ' . $saved->getStatusCode());
-    $refused = call($app, 'PUT', 'alice', ['image' => GIF]);
-    check($refused->getStatusCode() === 400 && json_decode((string) $refused->getBody(), true)['code'] === 'image_invalid', 'a GIF must be refused');
-    check($refused->getHeaderLine('Content-Type') === 'application/json;charset=utf-8', 'errors are JSON');
-
-    $image = call($app, 'GET', 'alice');
-    check($image->getStatusCode() === 200 && (string) $image->getBody() === base64_decode(WEBP), 'the stored picture must be served');
-    check($image->getHeaderLine('Content-Type') === 'image/webp', 'the type must come from the content');
-    check($image->getHeaderLine('Content-Length') === (string) strlen(base64_decode(WEBP)), 'the length must be set');
-    check($image->getHeaderLine('X-Content-Type-Options') === 'nosniff', 'the browser must not sniff the picture');
-    check($image->getHeaderLine('Content-Security-Policy') === "default-src 'none'; sandbox", 'the picture must not run anything');
-    check($image->getHeaderLine('Content-Disposition') === 'inline', 'the picture is shown, not downloaded');
-    check($image->getHeaderLine('Cache-Control') === 'private, no-store', 'the picture must not be cached by shared caches');
-
-    check(call($app, 'GET', 'bob')->getStatusCode() === 204, 'bob must not get the picture of alice');
-    check(call($app, 'DELETE', 'bob')->getStatusCode() === 204 && call($app, 'GET', 'alice')->getStatusCode() === 200, 'bob must not remove the picture of alice');
-    check(call($app, 'DELETE', 'alice')->getStatusCode() === 204 && call($app, 'GET', 'alice')->getStatusCode() === 204, 'alice must remove her picture');
 };
 
 $failures = 0;
