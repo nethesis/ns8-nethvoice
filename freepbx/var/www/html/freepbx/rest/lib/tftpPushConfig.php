@@ -19,9 +19,10 @@
 # along with NethServer.  If not, see COPYING.
 #
 
-require_once('/etc/freepbx.conf');
+try {
+    $bootstrap_settings['freepbx_error_handler'] = false;
+    require_once('/etc/freepbx.conf');
 
-try{
     $name = $argv[1] ?? '';
     if ($name === '') {
         throw new InvalidArgumentException('Missing gateway name');
@@ -33,9 +34,6 @@ try{
     }
 
     $tftpdir = "/var/lib/tftpboot";
-
-    $bootstrap_settings['freepbx_error_handler'] = false;
-    define('FREEPBX_IS_AUTH',1);
 
     $dbh = FreePBX::Database();
     /*Check if config exists*/
