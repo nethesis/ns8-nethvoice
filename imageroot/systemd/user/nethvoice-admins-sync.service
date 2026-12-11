@@ -1,5 +1,5 @@
 [Unit]
-Description=Re-read the NethVoice administrators from the user domain
+Description=Housekeeping of the NethVoice administrator sessions
 After=freepbx.service
 
 [Service]

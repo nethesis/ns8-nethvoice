@@ -84,7 +84,8 @@ restore_envs = [
     'NETHCTI_UI_MOBILE_APP_REBRANDING',
     'NETHCTI_UNAUTHE_CALL',
     'NETHCTI_UNAUTHE_CALL_IP',
-    'NETHVOICE_ADMIN_GROUP_PREFIX',
+    # 70configure_module does not send admin_user, so configure-module keeps it
+    'NETHVOICE_ADMIN_USER',
     'NETHVOICE_HOST',
     'NETHVOICE_HOST_LOCAL_NETWORKS',
     'NETHVOICE_LDAP_BASE',
