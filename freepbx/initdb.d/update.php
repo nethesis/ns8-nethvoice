@@ -148,6 +148,7 @@ $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_domain_admins` (
   `created_at` datetime NOT NULL,
   `synced_at` datetime DEFAULT NULL,
   `key_issued_at` datetime DEFAULT NULL,
+  `two_factor_verified_at` datetime DEFAULT NULL,
   PRIMARY KEY (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
@@ -157,6 +158,15 @@ $sql = "SELECT COUNT(*)
           AND COLUMN_NAME = 'key_issued_at'";
 if ((int)$db->query($sql)->fetchColumn() === 0) {
 	$db->exec("ALTER TABLE `asterisk`.`rest_domain_admins` ADD COLUMN `key_issued_at` datetime DEFAULT NULL AFTER `synced_at`");
+}
+
+// When the current key of the session was issued with a verified second factor (NULL: password only)
+$sql = "SELECT COUNT(*)
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = 'asterisk' AND TABLE_NAME = 'rest_domain_admins'
+          AND COLUMN_NAME = 'two_factor_verified_at'";
+if ((int)$db->query($sql)->fetchColumn() === 0) {
+	$db->exec("ALTER TABLE `asterisk`.`rest_domain_admins` ADD COLUMN `two_factor_verified_at` datetime DEFAULT NULL AFTER `key_issued_at`");
 }
 
 $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_api_keys` (

@@ -190,6 +190,14 @@ chown -R asterisk:asterisk \
 	/etc/phonebook/sources.d \
 	/var/lib/nethvoice/phonebook/uploads
 
+# Permissions of the administration interface (pbx-admins volume): written by
+# PHP as the Apache user only, outside the web root, no access for others.
+# Seeded with the same guard file as the phonebook volumes.
+mkdir -p /var/lib/nethvoice/admins
+touch /var/lib/nethvoice/admins/.nethvoice-volume-guard
+chown -R asterisk:asterisk /var/lib/nethvoice/admins
+chmod 0700 /var/lib/nethvoice/admins
+
 /usr/local/bin/configure-agent-recipient || exit $?
 
 # Don't continue with initialization if the database is not ready
@@ -203,14 +211,23 @@ if [[ -z "${AMPDBUSER}" || -z "${AMPDBPASS}" ]]; then
 	exec "$@"
 fi
 
-# Customized wizard page
+# Customized wizard page. /pbx is left out even when the new interface is
+# disabled, so that it answers 404 instead of serving the previous wizard.
 cat > /etc/apache2/sites-available/wizard.conf <<EOF
-AliasMatch ^/(?!freepbx|nethvoice(?:/|\$))(.+)$ /var/www/html/freepbx/wizard/\$1
+AliasMatch ^/(?!freepbx|pbx(?:/|\$))(.+)$ /var/www/html/freepbx/wizard/\$1
 EOF
 
 # Link rewrite configuration
 if [[ ! -f /etc/apache2/sites-enabled/wizard.conf ]] ; then
 	ln -sf /etc/apache2/sites-available/wizard.conf /etc/apache2/sites-enabled/wizard.conf
+fi
+
+# The new administration interface exists only once the NethVoice
+# administrator is chosen in the module settings
+if [[ -n "${NETHVOICE_ADMIN_USER:-}" ]]; then
+	ln -sfn /etc/apache2/conf-available/nethvoice-ui.conf /etc/apache2/conf-enabled/nethvoice-ui.conf
+else
+	rm -f /etc/apache2/conf-enabled/nethvoice-ui.conf
 fi
 
 wizard_brand_name="${WIZARD_BRAND_NAME-}"
@@ -304,7 +321,8 @@ var customConfig = {
   BASE_API_URL_CTI: '/api',
   VPLAN_URL: '/freepbx/visualplan',
   OUTBOUNDS_URL: '/freepbx/admin/config.php?display=routing&view=form&id=',
-  SECRET_KEY: '${NETHVOICESECRETKEY}'
+  SECRET_KEY: '${NETHVOICESECRETKEY}',
+  NEW_INTERFACE_ENABLED: $([[ -n "${NETHVOICE_ADMIN_USER:-}" ]] && echo true || echo false)
 };
 
 EOF
@@ -635,8 +653,9 @@ if [[ ! -f /etc/asterisk/extensions_additional.conf ]]; then
 	php -r 'include_once "/etc/freepbx_db.conf"; $db->query("UPDATE admin SET value = \"true\" WHERE variable = \"need_reload\"");'
 fi
 
-# Configure users
-php /configure_users.php
+# Configure users. A failure never stops FreePBX: the user domain change is
+# recorded only when its cleanup is complete, so the next start retries it.
+php /configure_users.php || echo "entrypoint: user domain configuration or cleanup failed (exit $?), it will be retried at the next start" >&2
 
 # Change Apache httpd port
 sed -i "s/<VirtualHost \*:80>/<VirtualHost \*:${APACHE_PORT}>/" /etc/apache2/sites-enabled/000-default.conf
@@ -654,6 +673,43 @@ fi
 
 # Install freepbx modules and apply changes after asterisk is started by supervisor
 /freepbx_init.sh &
+
+# Align the administration sessions with admins.json once, as soon as FreePBX
+# is initialized, instead of waiting for the first tick of the periodic
+# nethvoice-admins-sync timer. A failure never stops the container: the timer
+# runs the same sync again.
+(
+	for ((admins_sync_attempt=1; admins_sync_attempt<=600; admins_sync_attempt++)); do
+		[[ ! -f /var/run/nethvoice/freepbx-failed ]] || exit 0
+		if [[ -f /var/run/nethvoice/freepbx-ready ]]; then
+			runuser -u asterisk -- php /var/www/html/freepbx/rest/lib/domainAdminsSync.php ||
+				echo "entrypoint: administration sessions sync failed (exit $?), the periodic sync retries" >&2
+			exit 0
+		fi
+		sleep 1
+	done
+	echo "entrypoint: administration sessions sync skipped, FreePBX is not ready" >&2
+) &
+
+# After a user domain change, remove what configure_users.php could not reach
+# before Asterisk started: the Asterisk database keys (also the queue members
+# and the presence loaded by the running Asterisk) and the voicemail boxes of
+# the deleted extensions, and release their phones in Tancredi once it answers
+# (it starts after FreePBX is ready). The list stays until this succeeds, so a
+# failure is retried at the next start.
+(
+	for ((domain_cleanup_attempt=1; domain_cleanup_attempt<=600; domain_cleanup_attempt++)); do
+		[[ ! -f /var/run/nethvoice/freepbx-failed ]] || exit 0
+		if [[ -f /var/run/nethvoice/freepbx-ready ]]; then
+			[[ -f /var/lib/asterisk/db/nethvoice-user-domain-cleanup.json ]] || exit 0
+			runuser -u asterisk -- php /configure_users.php --after-start ||
+				echo "entrypoint: user domain cleanup after the start failed (exit $?), it will be retried at the next start" >&2
+			exit 0
+		fi
+		sleep 1
+	done
+	echo "entrypoint: user domain cleanup after the start skipped, FreePBX is not ready" >&2
+) &
 
 # bash function to URL-encode a string
 url_encode() {
