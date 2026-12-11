@@ -556,6 +556,7 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     for framework_root in /var/www/html/freepbx /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs; do \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-saved-agent-destination.patch || exit 1; \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-agent-destination-guard.patch || exit 1; \
+        patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-ajax-proxied-loopback.patch || exit 1; \
     done && \
     rm -rf /tmp/nethvoice-core-patches
 
@@ -826,6 +827,7 @@ RUN mkdir -p /var/lib/nethvoice/phonebook/uploads \
 RUN echo "source \$VIMRUNTIME/defaults.vim\nset mouse-=a" >> /root/.vimrc
 
 COPY etc/apache2/sites-enabled/000-default.conf /etc/apache2/sites-enabled/000-default.conf
+COPY etc/apache2/conf-available/nethvoice-ui.conf /etc/apache2/conf-available/nethvoice-ui.conf
 COPY etc/supervisor/conf.d/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY freepbx_init.sh /freepbx_init.sh
 COPY apply-instance-bindings.php /apply-instance-bindings.php
