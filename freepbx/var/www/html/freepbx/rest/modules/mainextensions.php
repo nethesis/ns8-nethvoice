@@ -52,15 +52,11 @@ $app->post('/mainextensions', function (Request $request, Response $response, $a
     $mainextension = $params['extension'];
     $outboundcid = $params['outboundcid'] ?? '';
 
-    if (!nethvoiceRequestIsSuperadmin($request) && !empty($mainextension) && $mainextension != 'none' && !isExtensionNumber($mainextension)) {
+    // Every caller, the local account too: the number goes to the dialplan and to Asterisk. An empty
+    // value or exactly 'none' removes the main extension (the old wizard sends digits or those);
+    // anything else, true included, must be digits.
+    if (!empty($mainextension) && $mainextension !== 'none' && !isExtensionNumber($mainextension)) {
         return jsonResponse($response, array('message' => 'Invalid extension'), 400);
-    }
-    $assigning = !empty($mainextension) && $mainextension != 'none';
-    if ($assigning && !nethvoiceRequestIsSuperadmin($request)) {
-        $refusal = usersAdminAssignmentError((string) $username, array('superadmin' => false));
-        if ($refusal !== null) {
-            return jsonResponse($response, $refusal[1], $refusal[0]);
-        }
     }
 
     if (mainExtensionsLimitReached($username, $mainextension)) {
@@ -71,9 +67,6 @@ $app->post('/mainextensions', function (Request $request, Response $response, $a
     system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
     if ($ret === true) {
-        if ($assigning && nethvoiceRequestIsSuperadmin($request) && !usersAdminAddMembers(usersAdminDefaultClient(), array((string) $username))) {
-            error_log('Cannot add '.$username.' to the members of this NethVoice');
-        }
         return $response->withStatus(201);
     }
     return jsonResponse($response, $ret[0],$ret[1]);
@@ -97,9 +90,6 @@ $app->post('/mainextensions/{extension:[0-9]+}/reassign', function (Request $req
         $ret = reassignMainExtension($extension, $username, $keyLabels);
         if ($ret !== true) {
             return jsonResponse($response, $ret[0], $ret[1]);
-        }
-        if (nethvoiceRequestIsSuperadmin($request) && !usersAdminAddMembers(usersAdminDefaultClient(), array($username))) {
-            error_log('Cannot add '.$username.' to the members of this NethVoice');
         }
         triggerMiddlewareProfilesReloadAfterUserSync();
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');

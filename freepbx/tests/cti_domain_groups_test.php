@@ -87,29 +87,27 @@ function linkRow(PDO $db, string $authid): ?array {
 }
 
 function runImport(PDO $db, array &$created, ?callable $create = null): array {
-    return ctiDomainGroupsImport($db, 'nethvoice3', $create ?? creator($db, $created), fn() => '2026-12-04 10:00:00');
+    return ctiDomainGroupsImport($db, $create ?? creator($db, $created), fn() => '2026-12-04 10:00:00');
 }
 
 $tests = [];
 
-$tests['excludes the access groups of every instance, domain admins and built-in groups'] = function () {
-    $excluded = ['domain admins', 'Domain Admins', 'nethvoice3-admins', 'nethvoice3-users', 'nethvoice3-voiceagents', 'nethvoice3-readonly', 'nethvoice3-settings', 'nethvoice3-members', 'nethvoice-members', 'nethvoice7-trunks', 'nethvoice7-members', 'NETHVOICE12-ADMINS', 'Administrators', 'Schema Admins', 'Enterprise Admins', 'Account Operators', 'Domain Users', 'Domain Guests', 'Domain Computers', 'Domain Controllers', 'Read-only Domain Controllers', 'Enterprise Read-only Domain Controllers', 'Cloneable Domain Controllers', 'Group Policy Creator Owners', 'Protected Users', 'Key Admins', 'Enterprise Key Admins', 'DnsAdmins', 'DnsUpdateProxy', 'Cert Publishers', 'RAS and IAS Servers', 'Allowed RODC Password Replication Group', 'Denied RODC Password Replication Group', 'Users', 'Guests', 'Replicator', 'locals', ' ', ''];
+$tests['excludes domain admins and built-in groups'] = function () {
+    $excluded = ['domain admins', 'Domain Admins', 'Administrators', 'Schema Admins', 'Enterprise Admins', 'Account Operators', 'Domain Users', 'Domain Guests', 'Domain Computers', 'Domain Controllers', 'Read-only Domain Controllers', 'Enterprise Read-only Domain Controllers', 'Cloneable Domain Controllers', 'Group Policy Creator Owners', 'Protected Users', 'Key Admins', 'Enterprise Key Admins', 'DnsAdmins', 'DnsUpdateProxy', 'Cert Publishers', 'RAS and IAS Servers', 'Allowed RODC Password Replication Group', 'Denied RODC Password Replication Group', 'Users', 'Guests', 'Replicator', 'locals', ' ', ''];
     foreach ($excluded as $name) {
-        check(ctiDomainGroupExcluded($name, 'nethvoice3'), "$name must be excluded");
+        check(ctiDomainGroupExcluded($name), "$name must be excluded");
     }
-    foreach (['Sales', 'Support team', 'nethvoice3-sales', 'nethvoice fans', 'Domain Users Italy', 'admins'] as $name) {
-        check(!ctiDomainGroupExcluded($name, 'nethvoice3'), "$name must be imported");
+    foreach (['Sales', 'Support team', 'nethvoice3-sales', 'nethvoice3-admins', 'nethvoice fans', 'Domain Users Italy', 'admins'] as $name) {
+        check(!ctiDomainGroupExcluded($name), "$name must be imported");
     }
-    check(ctiDomainGroupExcluded('nethvoice3-members', null) && ctiDomainGroupExcluded('nethvoice3-admins', null), 'the access groups must be excluded also without a prefix');
-    check(ctiDomainGroupExcluded('nethvoicetest-members', 'nethvoicetest') && ctiDomainGroupExcluded('nethvoicetest-settings', 'nethvoicetest'), 'the groups of a custom prefix must be excluded');
 };
 
 $tests['imports a group seen for the first time with the NethVoice users only'] = function () {
     $db = database();
     $created = [];
     ldapGroup($db, 'uuid-sales', 'Sales', [2, 3, 99, 1]);
-    ldapGroup($db, 'uuid-members', 'nethvoice3-members', [2, 3, 4]);
     ldapGroup($db, 'uuid-admins', 'domain admins', [1]);
+    ldapGroup($db, 'uuid-operators', 'Account Operators', [2, 3, 4]);
     $report = runImport($db, $created);
     check($created === ['Sales'], 'only Sales must be created: ' . json_encode($created));
     check(wizardGroups($db) === ['Sales' => [2, 3]], 'unexpected groups: ' . json_encode(wizardGroups($db)));
@@ -127,7 +125,7 @@ $tests['a second import changes nothing'] = function () {
     ldapGroup($db, 'uuid-sales', 'Sales', [2, 3]);
     runImport($db, $created);
     $before = $db->query('SELECT * FROM rest_cti_domain_groups')->fetchAll(PDO::FETCH_ASSOC);
-    $report = ctiDomainGroupsImport($db, 'nethvoice3', creator($db, $created), fn() => '2026-12-05 10:00:00');
+    $report = ctiDomainGroupsImport($db, creator($db, $created), fn() => '2026-12-05 10:00:00');
     check(!ctiDomainGroupsChanged($report) && $created === ['Sales'], 'nothing must change: ' . json_encode($report));
     check($db->query('SELECT * FROM rest_cti_domain_groups')->fetchAll(PDO::FETCH_ASSOC) === $before, 'the link must not be rewritten');
 };
@@ -267,14 +265,14 @@ $tests['the synchronization applies the changes only when something changed and 
     $applied = 0;
     $apply = function () use (&$applied) { $applied++; };
     ldapGroup($db, 'uuid-sales', 'Sales', [2]);
-    check(ctiDomainGroupsSync($db, 'nethvoice3', $apply, creator($db, $created), $lock) === true && $applied === 1, 'the first import must be applied');
-    check(ctiDomainGroupsSync($db, 'nethvoice3', $apply, creator($db, $created), $lock) === true && $applied === 1, 'nothing to apply the second time');
+    check(ctiDomainGroupsSync($db, $apply, creator($db, $created), $lock) === true && $applied === 1, 'the first import must be applied');
+    check(ctiDomainGroupsSync($db, $apply, creator($db, $created), $lock) === true && $applied === 1, 'nothing to apply the second time');
     ldapGroup($db, 'uuid-sales', 'Sales', [2, 3]);
-    check(ctiDomainGroupsSync($db, 'nethvoice3', $apply, creator($db, $created), $lock) === true && $applied === 2, 'new members must be applied');
+    check(ctiDomainGroupsSync($db, $apply, creator($db, $created), $lock) === true && $applied === 2, 'new members must be applied');
     $db->exec('DROP TABLE rest_cti_domain_groups');
-    check(ctiDomainGroupsSync($db, 'nethvoice3', $apply, creator($db, $created), $lock) === false && $applied === 2, 'a missing table must fail without throwing');
+    check(ctiDomainGroupsSync($db, $apply, creator($db, $created), $lock) === false && $applied === 2, 'a missing table must fail without throwing');
     check(ctiDomainGroupsLinkedIds($db) === [], 'a missing table must list no imported group');
-    check(ctiDomainGroupsSync($db, 'nethvoice3', function () { throw new RuntimeException('reload failed'); }, creator($db, $created), "$lock-missing/x") === false, 'a failing reload must not throw');
+    check(ctiDomainGroupsSync($db, function () { throw new RuntimeException('reload failed'); }, creator($db, $created), "$lock-missing/x") === false, 'a failing reload must not throw');
     unlink($lock);
 };
 
@@ -285,9 +283,9 @@ $tests['the import log lines have the level, the component and no credentials'] 
     clearLog();
     ldapGroup($db, 'uuid-sales', 'Sales', [2, 3]);
     ldapGroup($db, 'uuid-comma', 'a,b', [2]);
-    ctiDomainGroupsSync($db, 'nethvoice3', function () {}, creator($db, $created), $lock);
+    ctiDomainGroupsSync($db, function () {}, creator($db, $created), $lock);
     ldapGroup($db, 'uuid-broken', 'Broken', [2]);
-    ctiDomainGroupsSync($db, 'nethvoice3', function () {}, function () { throw new RuntimeException('cannot reach mysql://root:Db-Secret-1@db.example.org'); }, $lock);
+    ctiDomainGroupsSync($db, function () {}, function () { throw new RuntimeException('cannot reach mysql://root:Db-Secret-1@db.example.org'); }, $lock);
     unlink($lock);
     $log = logged();
     check(str_contains($log, '[INFO][USERS] user domain groups: import done, 1 created (Sales), 2 members added'), 'the import must be logged with its result: ' . $log);

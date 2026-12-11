@@ -6,12 +6,17 @@
 #
 
 const DOMAIN_DIRECTORY_INVALID_CREDENTIALS = 49;
+const DOMAIN_DIRECTORY_SIZE_LIMIT_EXCEEDED = 4;
 
-interface DomainAdminsDirectory
+interface UserDirectory
 {
     public function authenticate(string $username, string $password): array|false|null;
 
-    public function read(array $groupNames): ?array;
+    // The users found, keyed by lowercase name: a name missing from a non-null answer does not exist.
+    // Null when the directory cannot answer completely.
+    public function users(array $usernames): ?array;
+
+    public function search(string $text, int $limit): ?array;
 }
 
 function domainDirectoryEscape(string $value): string
@@ -49,7 +54,22 @@ function domainDirectoryEntries($entries): array
     return array_values(array_filter($entries, 'is_array'));
 }
 
-class LdapDomainDirectory implements DomainAdminsDirectory
+/**
+ * Whether a directory entry is locked: AD by the ACCOUNTDISABLE bit of userAccountControl (null when
+ * the attribute is missing or not a number); RFC2307 (OpenLDAP of NS8) by the presence of
+ * pwdAccountLockedTime, as ns8-core does (agent/ldapclient/rfc2307.py). An RFC2307 entry without the
+ * attribute counts as not locked: it is also what a bind account that cannot read it sees.
+ */
+function domainDirectoryLocked(array $entry, bool $ad): ?bool
+{
+    if ($ad) {
+        $control = domainDirectoryValue($entry, 'userAccountControl');
+        return $control !== null && ctype_digit($control) ? ((int) $control & 2) === 2 : null;
+    }
+    return domainDirectoryValues($entry, 'pwdAccountLockedTime') !== [];
+}
+
+class LdapDomainDirectory implements UserDirectory
 {
     public function __construct(
         private string $host,
@@ -78,63 +98,38 @@ class LdapDomainDirectory implements DomainAdminsDirectory
         if ($userConnection === null) {
             return null;
         }
-        if (!@ldap_bind($userConnection, $user['dn'], $password)) {
+        // A password ldap_bind() refuses to send (NUL byte: ValueError) is a wrong password, as for an
+        // unknown user: the answer must not tell whether the user exists.
+        try {
+            $bound = @ldap_bind($userConnection, $user['dn'], $password);
+        } catch (\Throwable $e) {
+            return false;
+        }
+        if (!$bound) {
             return ldap_errno($userConnection) === DOMAIN_DIRECTORY_INVALID_CREDENTIALS ? false : null;
         }
-        $groups = $this->search($connection, $this->isAd()
-            ? '(&(objectClass=group)(member=' . domainDirectoryEscape($user['dn']) . '))'
-            : '(&(objectClass=posixGroup)(memberUid=' . domainDirectoryEscape($user['user']) . '))', ['cn']);
-        if ($groups === null) {
-            return null;
-        }
-        return [
-            'uid' => $user['user'],
-            'groups' => array_values(array_filter(array_map(fn($group) => domainDirectoryValue($group, 'cn'), $groups))),
-        ];
+        return ['uid' => $user['user'], 'display_name' => $user['display_name']];
     }
 
-    public function read(array $groupNames): ?array
+    public function users(array $usernames): ?array
+    {
+        $connection = $this->serviceConnection();
+        return $connection === null ? null : $this->usersByName($connection, array_values(array_filter($usernames, fn($name) => is_string($name) && $name !== '')));
+    }
+
+    public function search(string $text, int $limit): ?array
     {
         $connection = $this->serviceConnection();
         if ($connection === null) {
             return null;
         }
-        if (!$groupNames) {
-            return ['groups' => [], 'users' => []];
-        }
-        $memberAttribute = $this->isAd() ? 'member' : 'memberUid';
-        $entries = $this->search($connection, '(&(objectClass=' . ($this->isAd() ? 'group' : 'posixGroup') . ')' . domainDirectoryAny('cn', $groupNames) . ')', ['cn', $memberAttribute]);
+        $text = domainDirectoryEscape($text);
+        $match = $text === '' ? '' : '(|(' . $this->nameAttribute() . '=*' . $text . '*)(displayName=*' . $text . '*)(cn=*' . $text . '*))';
+        $entries = $this->query($connection, '(&' . $this->userFilter() . $match . ')', $this->userAttributes(), $limit);
         if ($entries === null) {
             return null;
         }
-        $groups = [];
-        $members = [];
-        foreach ($entries as $entry) {
-            $name = domainDirectoryValue($entry, 'cn');
-            if ($name === null) {
-                continue;
-            }
-            $values = domainDirectoryValues($entry, $memberAttribute);
-            $groups[] = ['group' => $name, 'members' => $values];
-            foreach ($values as $value) {
-                $members[strtolower($value)] = $value;
-            }
-        }
-        $users = $this->isAd() ? $this->usersByDn($connection, array_values($members)) : $this->usersByName($connection, array_values($members));
-        if ($users === null) {
-            return null;
-        }
-        $result = [];
-        foreach ($groups as $group) {
-            $names = [];
-            foreach ($group['members'] as $member) {
-                if (isset($users[strtolower($member)])) {
-                    $names[] = $users[strtolower($member)]['user'];
-                }
-            }
-            $result[] = ['group' => $group['group'], 'users' => $names];
-        }
-        return ['groups' => $result, 'users' => array_values(array_unique(array_values($users), SORT_REGULAR))];
+        return array_values(array_filter(array_map(fn($entry) => $this->user($entry), $entries)));
     }
 
     private function isAd(): bool
@@ -172,16 +167,30 @@ class LdapDomainDirectory implements DomainAdminsDirectory
     private function serviceConnection()
     {
         $connection = $this->connect();
-        if ($connection === null || !@ldap_bind($connection, $this->bindDn, $this->bindPassword)) {
+        if ($connection === null) {
             return null;
         }
-        return $connection;
+        try {
+            $bound = @ldap_bind($connection, $this->bindDn, $this->bindPassword);
+        } catch (\Throwable $e) {
+            $bound = false;
+        }
+        return $bound ? $connection : null;
     }
 
-    private function search($connection, string $filter, array $attributes): ?array
+    // The attributes read for a user. pwdAccountLockedTime is operational (ppolicy): it is returned only
+    // when requested by name, and it is simply absent when the bind account cannot read it.
+    private function userAttributes(): array
     {
-        $result = @ldap_search($connection, $this->baseDn, $filter, $attributes);
-        if ($result === false) {
+        return [$this->nameAttribute(), 'displayName', 'cn', $this->isAd() ? 'userAccountControl' : 'pwdAccountLockedTime'];
+    }
+
+    // $complete: a result cut by a size limit is an error, so that a missing user is really missing.
+    private function query($connection, string $filter, array $attributes, int $limit = 0, bool $complete = false): ?array
+    {
+        $result = @ldap_search($connection, $this->baseDn, $filter, $attributes, 0, $limit);
+        $accepted = $complete ? [0] : [0, DOMAIN_DIRECTORY_SIZE_LIMIT_EXCEEDED];
+        if ($result === false || !in_array(ldap_errno($connection), $accepted, true)) {
             return null;
         }
         $entries = @ldap_get_entries($connection, $result);
@@ -194,17 +203,16 @@ class LdapDomainDirectory implements DomainAdminsDirectory
         if ($name === null) {
             return null;
         }
-        $control = domainDirectoryValue($entry, 'userAccountControl');
         return [
             'user' => $name,
             'display_name' => domainDirectoryValue($entry, 'displayName') ?? domainDirectoryValue($entry, 'cn'),
-            'locked' => $this->isAd() && $control !== null && ctype_digit($control) ? ((int) $control & 2) === 2 : null,
+            'locked' => domainDirectoryLocked($entry, $this->isAd()),
         ];
     }
 
     private function findUser($connection, string $username): array|false|null
     {
-        $entries = $this->search($connection, '(&' . $this->userFilter() . '(' . $this->nameAttribute() . '=' . domainDirectoryEscape($username) . '))', [$this->nameAttribute(), 'displayName', 'cn', 'userAccountControl']);
+        $entries = $this->query($connection, '(&' . $this->userFilter() . '(' . $this->nameAttribute() . '=' . domainDirectoryEscape($username) . '))', $this->userAttributes());
         if ($entries === null) {
             return null;
         }
@@ -219,7 +227,7 @@ class LdapDomainDirectory implements DomainAdminsDirectory
     {
         $users = [];
         foreach (array_chunk($names, 50) as $chunk) {
-            $entries = $this->search($connection, '(&' . $this->userFilter() . domainDirectoryAny($this->nameAttribute(), $chunk) . ')', [$this->nameAttribute(), 'displayName', 'cn']);
+            $entries = $this->query($connection, '(&' . $this->userFilter() . domainDirectoryAny($this->nameAttribute(), $chunk) . ')', $this->userAttributes(), 0, true);
             if ($entries === null) {
                 return null;
             }
@@ -232,29 +240,9 @@ class LdapDomainDirectory implements DomainAdminsDirectory
         }
         return $users;
     }
-
-    private function usersByDn($connection, array $dns): ?array
-    {
-        $users = [];
-        foreach ($dns as $dn) {
-            $result = @ldap_read($connection, $dn, '(&' . $this->userFilter() . ')', [$this->nameAttribute(), 'displayName', 'cn', 'userAccountControl']);
-            if ($result === false) {
-                if (ldap_errno($connection) === 32) {
-                    continue;
-                }
-                return null;
-            }
-            $entries = @ldap_get_entries($connection, $result);
-            $user = $entries === false ? null : $this->user(domainDirectoryEntries($entries)[0] ?? []);
-            if ($user !== null) {
-                $users[strtolower($dn)] = $user;
-            }
-        }
-        return $users;
-    }
 }
 
-function domainDirectoryDefault(): ?DomainAdminsDirectory
+function domainDirectoryDefault(): ?UserDirectory
 {
     $env = fn(string $name) => (string) ($_ENV[$name] ?? getenv($name) ?: '');
     if ($env('NETHVOICE_LDAP_HOST') === '' || $env('NETHVOICE_LDAP_BASE') === '') {

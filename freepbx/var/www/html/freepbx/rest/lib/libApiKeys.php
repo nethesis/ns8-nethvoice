@@ -6,6 +6,8 @@
 #
 
 require_once __DIR__ . '/Permissions.php';
+require_once __DIR__ . '/libAdminStore.php';
+require_once __DIR__ . '/libClientAddress.php';
 
 const API_KEYS_PREFIX = 'nvk_';
 const API_KEYS_TOKEN_PATTERN = '/^nvk_([0-9a-f]{30})\.([0-9a-f]{60})$/D';
@@ -71,12 +73,7 @@ function apiKeysBearer(string $authorization): ?string
 
 function apiKeysClientAddress(\Psr\Http\Message\ServerRequestInterface $request): string
 {
-    $remote = (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
-    $forwarded = trim($request->getHeaderLine('X-Real-Ip'));
-    if (in_array($remote, ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true) && filter_var($forwarded, FILTER_VALIDATE_IP) !== false) {
-        return $forwarded;
-    }
-    return $remote;
+    return nethvoiceRequestClientAddress($request);
 }
 
 function apiKeysHash(string $secret, string $salt): string
@@ -150,6 +147,7 @@ class ApiKeys
 {
     private $clock;
     private $random;
+    private $access;
     private ApiKeyRateLimiter $limiter;
 
     public function __construct(
@@ -157,10 +155,12 @@ class ApiKeys
         private string $lockFile = API_KEYS_LOCK,
         ?ApiKeyRateLimiter $limiter = null,
         ?callable $clock = null,
-        ?callable $random = null
+        ?callable $random = null,
+        ?callable $access = null
     ) {
         $this->clock = $clock ?? 'time';
         $this->random = $random ?? fn(int $length) => random_bytes($length);
+        $this->access = $access ?? fn(string $username) => adminAccess($username);
         $this->limiter = $limiter ?? new ApiKeyRateLimiter(API_KEYS_RATE_FILE, $this->clock === 'time' ? null : fn() => (float) ($this->clock)());
     }
 
@@ -293,19 +293,23 @@ class ApiKeys
             return ['status' => 401];
         }
         [$public, $secret] = $parsed;
-        $rows = $this->query('SELECT k.id, k.username, k.name, k.mode, k.key_secret_sha256, k.expires_at, k.revoked_at, k.created_at, d.username AS managed, d.created_at AS managed_since, a.sections FROM rest_api_keys k LEFT JOIN rest_domain_admins d ON d.username = k.username LEFT JOIN ampusers a ON a.username = k.username WHERE k.key_public = ?', [$public]);
+        $rows = $this->query('SELECT k.id, k.username, k.name, k.mode, k.key_secret_sha256, k.expires_at, k.revoked_at, k.created_at, d.username AS managed, d.created_at AS managed_since, d.two_factor_verified_at, a.sections FROM rest_api_keys k LEFT JOIN rest_domain_admins d ON d.username = k.username LEFT JOIN ampusers a ON a.username = k.username WHERE k.key_public = ?', [$public]);
         if (!$rows) {
             error_log('api-keys: unknown key from ' . $ip);
             return ['status' => 401];
         }
         $key = $rows[0];
         $now = ($this->clock)();
-        $permissions = $key['managed'] === null || $key['sections'] === null ? [] : nethvoicePermissionsFor(['sections' => $key['sections']]);
+        $access = $key['managed'] === null || in_array($key['sections'], [null, ''], true) ? null : ($this->access)((string) $key['username']);
+        $permissions = $access === null ? [] : $access['permissions'];
         $reason = match (true) {
             !apiKeysVerify($secret, (string) $key['key_secret_sha256']) => 'invalid_secret',
             $key['revoked_at'] !== null => 'revoked',
             $this->expired((string) $key['expires_at'], $now) => 'expired',
             !$permissions => 'user_inactive',
+            // An owner who must enroll a mandatory second factor first cannot act through a key either.
+            $key['sections'] === NETHVOICE_TWO_FACTOR_SETUP_SECTIONS
+                || ($access['two_factor_required'] && in_array($key['two_factor_verified_at'] ?? null, [null, ''], true)) => 'two_factor_setup_required',
             (string) $key['managed_since'] > (string) $key['created_at'] => 'owner_replaced',
             default => null,
         };
@@ -329,7 +333,7 @@ class ApiKeys
             'status' => 200,
             'username' => $username,
             'permissions' => nethvoiceApiKeyPermissions($permissions),
-            'read_only' => nethvoiceReadOnlySections((string) $key['sections']),
+            'read_only' => $access['read_only'],
             'key' => ['id' => $id, 'mode' => (string) $key['mode']],
         ];
     }
@@ -401,19 +405,22 @@ class ApiKeys
         $this->dbh->prepare($sql)->execute($parameters);
     }
 
+    // Without the lock the work does not run: two concurrent changes could exceed the limits.
     private function locked(callable $work)
     {
         $lock = @fopen($this->lockFile, 'c');
-        if ($lock !== false) {
-            flock($lock, LOCK_EX);
+        if ($lock === false) {
+            throw new RuntimeException('api-keys: cannot open the lock file ' . $this->lockFile);
+        }
+        if (!@flock($lock, LOCK_EX)) {
+            fclose($lock);
+            throw new RuntimeException('api-keys: cannot lock ' . $this->lockFile);
         }
         try {
             return $work();
         } finally {
-            if ($lock !== false) {
-                flock($lock, LOCK_UN);
-                fclose($lock);
-            }
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 }

@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../lib/libParamUrls.php';
 require_once __DIR__ . '/../../lib/libPhonebook.php';
 require_once __DIR__ . '/../../lib/libCTIGroups.php';
 require_once __DIR__ . '/../../lib/libCTIIntegrations.php';
+require_once __DIR__ . '/../../lib/libAdminPhone.php';
 
 const NETHVOICE_V2_INTEGRATIONS = 'INTEGRATIONS';
 const NETHVOICE_V2_DBCONN_FIELDS = ['name', 'type', 'host', 'port', 'username', 'password'];
@@ -1437,8 +1438,10 @@ function nethvoiceV2Extensions(Request $request, Response $response, array $args
 {
     nethvoiceV2Query($request, []);
     $extensions = [];
+    // The test phones of the administrators are not extensions to choose.
+    $adminPhones = adminPhoneHiddenExtensions();
     foreach (FreePBX::create()->Core->getAllUsersByDeviceType('pjsip') ?: [] as $user) {
-        if (is_array($user) && isset($user['extension'])) {
+        if (is_array($user) && isset($user['extension']) && !in_array((string) $user['extension'], $adminPhones, true)) {
             $extensions[] = ['extension' => (string) $user['extension'], 'name' => (string) ($user['name'] ?? '')];
         }
     }

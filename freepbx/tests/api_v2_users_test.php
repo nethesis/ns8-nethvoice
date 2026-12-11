@@ -161,16 +161,17 @@ $tests['the export empties the password column for limited administrators'] = fu
 };
 
 $tests['CSV imports start once and report their state'] = function () {
-    expectError(call('POST', '/users/imports', []), 400, 'validation_error', ['file:required'], 'missing file');
-    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => 'yes']), 400, 'validation_error', ['rfc4180:invalid_format'], 'invalid flag');
-    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'other' => 1]), 400, 'validation_error', ['other:unknown_field'], 'unknown field');
-    expectError(call('POST', '/users/imports', ['file' => str_repeat('A', CSV_IMPORT_MAX_BASE64_LENGTH + 4)]), 413, 'payload_too_large', null, 'file too large');
-    [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'data:text/csv;base64,eA==', 'rfc4180' => true], [], USERER);
+    $managed = ['env' => ['NETHVOICE_USER_PORTAL_URL' => 'https://users-admin.example.org']];
+    expectError(call('POST', '/users/imports', [], $managed), 400, 'validation_error', ['file:required'], 'missing file');
+    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => 'yes'], $managed), 400, 'validation_error', ['rfc4180:invalid_format'], 'invalid flag');
+    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'other' => 1], $managed), 400, 'validation_error', ['other:unknown_field'], 'unknown field');
+    expectError(call('POST', '/users/imports', ['file' => str_repeat('A', CSV_IMPORT_MAX_BASE64_LENGTH + 4)], $managed), 413, 'payload_too_large', null, 'file too large');
+    [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'data:text/csv;base64,eA==', 'rfc4180' => true], $managed, USERER);
     check($status === 202 && preg_match('/^[a-f0-9]{16}$/D', $json['data']['id'] ?? '') === 1, 'the import must start: ' . json_encode($json));
     $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
     check(count($spawn) === 1 && str_contains($spawn[0][1], "'restricted'") && str_contains($spawn[0][1], "'--caller=boss'") && str_contains($spawn[0][1], "'rfc4180'"), 'the importer must run restricted for limited administrators: ' . json_encode($spawn));
     $id = $json['data']['id'];
-    expectError(call('POST', '/users/imports', ['file' => 'eA==']), 409, 'import_running', null, 'second import');
+    expectError(call('POST', '/users/imports', ['file' => 'eA=='], $managed), 409, 'import_running', null, 'second import');
     [$status, $json] = call('GET', "/users/imports/$id");
     check($status === 200 && $json['data']['state'] === 'running' && $json['data']['progress'] === 0 && $json['data']['problems'] === [], 'unexpected state: ' . json_encode($json));
     file_put_contents($GLOBALS['run'] . '/csvimport.code', json_encode(['id' => $id, 'progress' => 100, 'exitcode' => 1, 'errors' => 'Bad file', 'problems' => [['code' => 'weak_password', 'line' => 2]]]));
@@ -178,6 +179,18 @@ $tests['CSV imports start once and report their state'] = function () {
     check($status === 200 && $json['data'] === ['id' => $id, 'state' => 'failed', 'progress' => 100, 'error' => 'Bad file', 'problems' => [['code' => 'weak_password', 'line' => 2]]], 'a failed import is a result, not an error: ' . json_encode($json));
     expectError(call('GET', "/users/imports/$id"), 404, 'not_found', null, 'consumed import');
     expectError(call('GET', '/users/imports/zzz'), 404, 'not_found', null, 'invalid import id');
+};
+
+$tests['a CSV import is refused when the user domain is external'] = function () {
+    $files = fn() => array_map(fn($file) => [$file, (string) @file_get_contents($file)], glob($GLOBALS['run'] . '/csvimport.code*') ?: []);
+    $before = $files();
+    foreach ([SUPERADMIN, USERER] as $caller) {
+        [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'eA=='], ['env' => ['NETHVOICE_USER_PORTAL_URL' => '']], $caller);
+        check($status === 409 && $json['message'] === 'The user domain cannot be managed from NethVoice' && $json['data'] === ['type' => 'domain_not_manageable'], 'the import must be refused like the account creation: ' . json_encode($json));
+        check(array_filter($effects, fn($effect) => $effect[0] === 'system') === [], 'no importer may run: ' . json_encode($effects));
+        check($files() === $before, 'no import state or payload may be written');
+    }
+    expectError(call('POST', '/users/imports', ['file' => 'eA=='], ['env' => ['NETHVOICE_USER_PORTAL_URL' => '']], READ_USERER), 403, 'forbidden', null, 'read-only section');
 };
 
 $tests['mobile numbers are normalized and need an existing user'] = function () {
@@ -360,7 +373,7 @@ $tests['every change is logged with the resource and its outcome'] = function ()
 };
 
 $tests['the outcome of a CSV import is logged once'] = function () {
-    [, $json] = call('POST', '/users/imports', ['file' => 'eA==']);
+    [, $json] = call('POST', '/users/imports', ['file' => 'eA=='], ['env' => ['NETHVOICE_USER_PORTAL_URL' => 'https://users-admin.example.org']]);
     $id = $json['data']['id'];
     file_put_contents($GLOBALS['run'] . '/csvimport.code', json_encode(['id' => $id, 'progress' => 100, 'exitcode' => 0]));
     $log = logged(function () use ($id) {

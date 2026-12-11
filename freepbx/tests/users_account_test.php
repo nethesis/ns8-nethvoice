@@ -3,7 +3,26 @@
 // Run the account management of domain users against a fake users-admin provider.
 
 $rest = __DIR__ . '/../var/www/html/freepbx/rest';
+$adminsDir = sys_get_temp_dir() . '/users-account-admins-' . getmypid();
+function adminStoreDefault(): AdminStore { return new AdminStore($GLOBALS['adminsDir'] . '/admins.json'); }
 require $rest . '/lib/libUsersAdmin.php';
+
+// The NethVoice administrator and the other administrators, as the admin-control API writes them.
+function setAdmins(string $administrator, array $admins): void {
+    $_ENV['NETHVOICE_ADMIN_USER'] = $administrator;
+    @mkdir($GLOBALS['adminsDir'], 0700, true);
+    $entries = [];
+    foreach ($admins as $username => [$permissions, $readOnly]) {
+        $entries[$username] = ['permissions' => $permissions, 'read_only' => $readOnly, 'two_factor_required' => false];
+    }
+    file_put_contents($GLOBALS['adminsDir'] . '/admins.json', json_encode(['version' => 1, 'domain' => adminStoreDomain(), 'admins' => (object) $entries]));
+}
+function clearAdmins(): void {
+    unset($_ENV['NETHVOICE_ADMIN_USER']);
+    @unlink($GLOBALS['adminsDir'] . '/admins.json');
+}
+@mkdir($adminsDir, 0700, true);
+register_shutdown_function(function () { clearAdmins(); @rmdir($GLOBALS['adminsDir']); });
 
 const PASSWORD = 'Invented-Secret-42!';
 
@@ -124,19 +143,33 @@ $tests['administrators with sections change only the accounts of users of this i
         $provider = new FakeProvider();
         check(usersAdminChangePassword($provider->client(), $username, ['password' => PASSWORD], LIMITED) === usersAdminError(403, 'not_instance_user'), "$username: the password of a user without extension was changed");
         check(usersAdminUpdateAccount($provider->client(), $username, ['display_name' => 'Someone Else'], LIMITED, fn() => true) === usersAdminError(403, 'not_instance_user'), "$username: the name of a user without extension was changed");
+        check(usersAdminUpdateAccount($provider->client(), $username, ['mail' => 'x@example.org'], LIMITED, fn() => true) === usersAdminError(403, 'not_instance_user'), "$username: the mail of a user without extension was changed");
         check(usersAdminUpdateAccount($provider->client(), $username, ['locked' => true], LIMITED, fn() => true) === usersAdminError(403, 'not_instance_user'), "$username: a user without extension was disabled");
         check(usersAdminDeleteAccount($provider->client(), $username, LIMITED, fn() => true) === usersAdminError(403, 'not_instance_user'), "$username: a user without extension was deleted");
         check($provider->calls === [], "$username: a refused request reached the provider");
     }
     $provider = new FakeProvider();
     $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => [['user' => 'nora'], ['user' => 'helpdesk'], ['user' => 'alice']]]);
-    check(usersAdminChangePassword($provider->client(), 'nora', ['password' => PASSWORD], SUPERADMIN) === [204, null], 'the superadmin must still change every account');
-    check(usersAdminDeleteAccount($provider->client(), 'nora', SUPERADMIN, fn() => true)[0] === 200, 'the superadmin must still delete every account');
+    check(usersAdminChangePassword($provider->client(), 'nora', ['password' => PASSWORD], SUPERADMIN) === [204, null], 'the administrator must still change every account');
+    check(usersAdminDeleteAccount($provider->client(), 'nora', SUPERADMIN, fn() => true)[0] === 200, 'the administrator must still delete every account');
     check(usersAdminUpdateAccount($provider->client(), 'helpdesk', ['display_name' => 'Help Desk'], LIMITED, fn() => true, null, fn() => false)[0] === 200, 'the own name must be changed without an extension');
     check(usersAdminChangePassword($provider->client(), 'ALICE', ['password' => PASSWORD], LIMITED) === [204, null], 'a user of this instance must be managed whatever the case');
     $asked = [];
     usersAdminChangePassword($provider->client(), 'alice', ['password' => PASSWORD], LIMITED, function ($username) use (&$asked) { $asked[] = $username; return true; });
-    check($asked === ['alice'], 'the instance check was not asked: ' . json_encode($asked));
+    check($asked === ['alice'], 'the extension check was not asked: ' . json_encode($asked));
+};
+
+$tests['an unreadable administrators file refuses the limited administrators only'] = function () {
+    setAdmins('erin', []);
+    file_put_contents($GLOBALS['adminsDir'] . '/admins.json', 'broken');
+    try {
+        $provider = new FakeProvider();
+        check(usersAdminChangePassword($provider->client(), 'alice', ['password' => PASSWORD], LIMITED) === usersAdminError(503, 'store_unavailable'), 'a limited administrator must be refused without the file');
+        check($provider->writes() === [], 'nothing may change');
+        check(usersAdminChangePassword($provider->client(), 'alice', ['password' => PASSWORD], SUPERADMIN) === [204, null], 'the administrator is not affected');
+    } finally {
+        clearAdmins();
+    }
 };
 
 $tests['administrators with sections keep the display name within the extension limit'] = function () {
@@ -149,7 +182,6 @@ $tests['administrators with sections keep the display name within the extension 
 };
 
 $tests['builtin privileged groups of the domain are protected'] = function () {
-    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
     foreach (['Account Operators', 'administrators', 'Enterprise Admins', 'Schema Admins', 'Server Operators', 'Print Operators', 'Backup Operators'] as $group) {
         foreach ([SUPERADMIN, LIMITED] as $caller) {
             $provider = new FakeProvider();
@@ -157,30 +189,7 @@ $tests['builtin privileged groups of the domain are protected'] = function () {
             check(usersAdminChangePassword($provider->client(), 'alice', ['password' => PASSWORD], $caller) === usersAdminError(403, 'domain_admin'), "$group: the password of a privileged account was changed");
             check($provider->writes() === [], "$group: a privileged account reached a write");
         }
-        $roles = usersAdminRoles([['group' => $group, 'users' => ['alice']]], 'nethvoice3');
-        check(isset($roles['privileged']['alice']) && $roles['domain'] === [] && usersAdminAccess($roles, 'alice') === null, "$group: a privileged group gave administrator access");
     }
-    unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
-};
-
-$tests['the voice agents group makes a section administrator, here and on other instances'] = function () {
-    $roles = usersAdminRoles([['group' => 'nethvoice3-voiceagents', 'users' => ['alice']], ['group' => 'nethvoice2-voiceagents', 'users' => ['bob']], ['group' => 'nethvoice3-readonly', 'users' => ['alice']]], 'nethvoice3');
-    check(usersAdminOwnGroups('nethvoice3')['agents'] === 'nethvoice3-voiceagents', 'the voice agents group must belong to the instance');
-    check(usersAdminAccess($roles, 'alice') === 'sections' && usersAdminReadOnly($roles, 'alice') === true, 'a member of the voice agents group must be a section administrator');
-    check(usersAdminAccess($roles, 'bob') === 'other_instance', 'the voice agents group of another instance must be recognized');
-    $callCenter = usersAdminRoles([['group' => 'nethvoice3-agents', 'users' => ['carol']]], 'nethvoice3');
-    check(usersAdminAccess($callCenter, 'carol') !== 'sections', 'a group named after call center agents must not grant the voice agents section');
-};
-
-$tests['the readonly group of the instance alone makes no administrator'] = function () {
-    $roles = usersAdminRoles([['group' => 'NethVoice3-Readonly', 'users' => ['alice', 'bob']], ['group' => 'nethvoice3-users', 'users' => ['bob']], ['group' => 'nethvoice2-readonly', 'users' => ['carol']]], 'nethvoice3');
-    check(usersAdminAccess($roles, 'alice') === null, 'the readonly group alone gave administrator access');
-    check(usersAdminAccess($roles, 'bob') === 'sections', 'a read-only section administrator must stay a section administrator');
-    check(usersAdminAccess($roles, 'carol') === 'other_instance', 'the readonly group of another instance must be recognized');
-    check(usersAdminOwnGroups('nethvoice3')['read_only'] === 'nethvoice3-readonly', 'the readonly group must belong to the instance');
-    check(usersAdminReadOnly($roles, 'bob') === true, 'a section administrator in the readonly group must be read-only');
-    check(usersAdminReadOnly($roles, 'alice') === false, 'the readonly group alone must not make a read-only administrator');
-    check(usersAdminReadOnly($roles, 'carol') === false, 'the readonly group of another instance must not make a read-only administrator');
 };
 
 $tests['starts a background synchronization only when none runs'] = function () {
@@ -264,19 +273,14 @@ $tests['refuses protected accounts, the own account and bad requests'] = functio
     check($provider->calls === [], 'nothing must reach the provider');
 };
 
-$tests['protects domain administrators, full access administrators and administrators of other instances'] = function () {
-    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
+$tests['protects domain administrators, the NethVoice administrator and the other administrators'] = function () {
     $users = reply(200, ['status' => 'success', 'message' => 'users_listed', 'users' => array_map(
         fn($user) => ['user' => $user, 'display_name' => ucfirst($user), 'locked' => false],
-        ['alice', 'Bob', 'carol', 'dave', 'erin', 'frank', 'helpdesk']
+        ['alice', 'Bob', 'carol', 'dave', 'erin', 'helpdesk']
     )]);
     $adminGroups = groups([
         ['group' => 'Domain Admins', 'description' => '', 'users' => ['Bob']],
-        ['group' => 'nethvoice3-admins', 'description' => '', 'users' => ['Carol']],
-        ['group' => 'nethvoice3-trunks', 'description' => '', 'users' => ['dave']],
-        ['group' => 'nethvoice3-users', 'description' => '', 'users' => ['helpdesk']],
-        ['group' => 'nethvoice-users', 'description' => '', 'users' => ['erin']],
-        ['group' => 'nethvoice-sales-admins', 'description' => '', 'users' => ['frank']],
+        ['group' => 'nethvoice3-admins', 'description' => '', 'users' => ['alice']],
         ['group' => 'sales', 'description' => '', 'users' => ['alice']],
     ]);
     $actions = [
@@ -290,11 +294,11 @@ $tests['protects domain administrators, full access administrators and administr
     $expected = [
         'bob' => ['superadmin' => 'domain_admin', 'limited' => 'domain_admin'],
         'carol' => ['superadmin' => null, 'limited' => 'nethvoice_admin'],
-        'erin' => ['superadmin' => 'superadmin_account', 'limited' => 'superadmin_account'],
-        'frank' => ['superadmin' => 'superadmin_account', 'limited' => 'superadmin_account'],
+        'Erin' => ['superadmin' => 'superadmin_account', 'limited' => 'superadmin_account'],
         'dave' => ['superadmin' => null, 'limited' => 'nethvoice_admin'],
         'alice' => ['superadmin' => null, 'limited' => null],
     ];
+    setAdmins('erin', ['carol' => [['full_access'], false], 'dave' => [['trunks'], true], 'helpdesk' => [['users'], false]]);
     try {
         foreach ($actions as $name => $action) {
             foreach ($expected as $user => $codes) {
@@ -323,48 +327,52 @@ $tests['protects domain administrators, full access administrators and administr
         $provider->responses['list-users'] = $users;
         $provider->responses['list-groups'] = $adminGroups;
         check(usersAdminUpdateAccount($provider->client(), 'helpdesk', ['display_name' => 'Help Desk'], LIMITED, fn() => true)[0] === 200, 'an administrator may rename the own account');
-
-        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
-        foreach (['carol', 'dave'] as $user) {
-            $provider = new FakeProvider();
-            $provider->responses['list-users'] = $users;
-            $provider->responses['list-groups'] = $adminGroups;
-            check(usersAdminChangePassword($provider->client(), $user, ['password' => PASSWORD], SUPERADMIN) === usersAdminError(403, 'superadmin_account'), "without a prefix every NethVoice group must protect its members ($user)");
-        }
-        $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'Nethvoice3';
-        $provider = new FakeProvider();
-        $provider->responses['list-users'] = $users;
-        $provider->responses['list-groups'] = $adminGroups;
-        check(usersAdminChangePassword($provider->client(), 'dave', ['password' => PASSWORD], SUPERADMIN) === usersAdminError(403, 'superadmin_account'), 'an invalid prefix must be ignored');
     } finally {
-        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
+        clearAdmins();
+    }
+};
+
+$tests['the names of administrators are refused for accounts that do not exist yet'] = function () {
+    setAdmins('erin', ['carol' => [['full_access'], false], 'dave' => [['trunks'], true]]);
+    try {
+        foreach ([
+            ['Erin', LIMITED, 'superadmin_account'], ['ERIN', SUPERADMIN, 'superadmin_account'],
+            ['carol', LIMITED, 'nethvoice_admin'], ['DAVE', LIMITED, 'nethvoice_admin'],
+            ['carol', SUPERADMIN, null], ['frank', LIMITED, null],
+        ] as [$user, $caller, $code]) {
+            $expected = $code === null ? null : usersAdminError(403, $code);
+            check(usersAdminAdministratorNameError($user, $caller) === $expected, "$user for " . $caller['username'] . ': ' . json_encode(usersAdminAdministratorNameError($user, $caller)));
+        }
+        file_put_contents($GLOBALS['adminsDir'] . '/admins.json', 'broken');
+        check(usersAdminAdministratorNameError('frank', LIMITED) === usersAdminError(503, 'store_unavailable'), 'an unreadable administrators file must refuse new names to a limited administrator');
+        check(usersAdminAdministratorNameError('frank', SUPERADMIN) === null, 'the administrator is not affected by an unreadable administrators file');
+    } finally {
+        clearAdmins();
     }
 };
 
 $tests['tells the administrator access of each account'] = function () {
-    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
+    setAdmins('Erin', ['carol' => [['full_access'], true], 'dave' => [['phones'], true], 'gina' => [['users', 'phones'], false]]);
     try {
         $provider = new FakeProvider();
-        $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => array_map(fn($user) => ['user' => $user], ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'gina'])]);
+        $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => array_map(fn($user) => ['user' => $user], ['alice', 'bob', 'carol', 'dave', 'erin', 'gina'])]);
         $provider->responses['list-groups'] = groups([
             ['group' => 'domain admins', 'users' => ['bob']],
-            ['group' => 'nethvoice3-admins', 'users' => ['carol']],
-            ['group' => 'nethvoice3-phones', 'users' => ['dave', 'gina']],
-            ['group' => 'nethvoice-admins', 'users' => ['erin', 'gina']],
-            ['group' => 'nethvoice3-unknown', 'users' => ['frank']],
-            ['group' => 'nethvoicefans', 'users' => ['frank']],
-            ['group' => 'nethvoice3-settings', 'users' => ['alice']],
-            ['group' => 'nethvoice3-readonly', 'users' => ['alice', 'carol', 'dave']],
+            ['group' => 'nethvoice3-admins', 'users' => ['alice']],
         ]);
         [$status, $accounts] = usersAdminListAccounts($provider->client());
         check($status === 200, 'list must succeed');
         $access = array_column($accounts, 'admin_access', 'username');
-        check($access === ['alice' => null, 'bob' => 'superadmin', 'carol' => 'full_access', 'dave' => 'sections', 'erin' => 'other_instance', 'frank' => null, 'gina' => 'sections'], 'unexpected access: ' . json_encode($access));
-        check(array_column($accounts, 'domain_admin', 'username')['carol'] === false, 'a full access administrator is not a domain administrator');
+        check($access === ['alice' => null, 'bob' => null, 'carol' => 'full_access', 'dave' => 'sections', 'erin' => 'superadmin', 'gina' => 'sections'], 'unexpected access: ' . json_encode($access));
+        check(array_column($accounts, 'domain_admin', 'username') === ['alice' => false, 'bob' => true, 'carol' => false, 'dave' => false, 'erin' => false, 'gina' => false], 'unexpected domain administrators: ' . json_encode($accounts));
         $readOnly = array_column($accounts, 'read_only', 'username');
-        check($readOnly === ['alice' => false, 'bob' => false, 'carol' => true, 'dave' => true, 'erin' => false, 'frank' => false, 'gina' => false], 'unexpected read-only access: ' . json_encode($readOnly));
+        check($readOnly === ['alice' => false, 'bob' => false, 'carol' => true, 'dave' => true, 'erin' => false, 'gina' => false], 'unexpected read-only access: ' . json_encode($readOnly));
+
+        $_ENV['NETHVOICE_ADMIN_USER'] = '';
+        $access = array_column(usersAdminListAccounts($provider->client())[1], 'admin_access', 'username');
+        check(array_unique(array_values($access)) === [null], 'without the NethVoice administrator nobody may be an administrator: ' . json_encode($access));
     } finally {
-        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
+        clearAdmins();
     }
 };
 
@@ -461,71 +469,23 @@ $tests['lists the accounts defensively'] = function () {
     [$status, $accounts] = usersAdminListAccounts($provider->client());
     check($status === 200, 'list must succeed');
     check($accounts === [
-        ['username' => 'alice', 'display_name' => 'Alice White', 'mail' => 'alice@example.org', 'locked' => false, 'domain_admin' => false, 'admin_access' => null, 'read_only' => false, 'member' => null],
-        ['username' => 'bob', 'display_name' => 'Bob Black', 'mail' => '', 'locked' => true, 'domain_admin' => true, 'admin_access' => 'superadmin', 'read_only' => false, 'member' => null],
-        ['username' => 'carol', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => false, 'admin_access' => null, 'read_only' => false, 'member' => null],
+        ['username' => 'alice', 'display_name' => 'Alice White', 'mail' => 'alice@example.org', 'locked' => false, 'domain_admin' => false, 'admin_access' => null, 'read_only' => false],
+        ['username' => 'bob', 'display_name' => 'Bob Black', 'mail' => '', 'locked' => true, 'domain_admin' => true, 'admin_access' => null, 'read_only' => false],
+        ['username' => 'carol', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => false, 'admin_access' => null, 'read_only' => false],
     ], 'unexpected accounts: ' . json_encode($accounts));
 
     $provider = new FakeProvider();
     $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => [['user' => 'alice']]]);
     $provider->responses['list-groups'] = reply(200, 'not json');
     check(usersAdminListAccounts($provider->client())[1][0]['domain_admin'] === null, 'an unknown membership must be null');
-    check(usersAdminListAccounts($provider->client())[1][0]['admin_access'] === null, 'an unknown administrator access must be null');
-    check(usersAdminListAccounts($provider->client())[1][0]['read_only'] === null, 'an unknown read-only access must be null');
+    setAdmins('alice', []);
+    check(usersAdminListAccounts($provider->client())[1][0]['admin_access'] === 'superadmin', 'the administrator access does not depend on the domain groups');
+    clearAdmins();
 
     foreach ([reply(200, ['status' => 'success']), reply(200, ['status' => 'failure', 'users' => []]), reply(500, ''), ['status' => 0, 'body' => '']] as $response) {
         $provider = new FakeProvider();
         $provider->responses['list-users'] = $response;
         check(usersAdminListAccounts($provider->client()) === usersAdminError(502, 'provider_error'), 'a bad list must be a provider error: ' . json_encode($response));
-    }
-};
-
-$tests['the members group of this NethVoice decides which users limited administrators manage'] = function () {
-    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
-    $_ENV['NETHVOICE_HOST'] = 'voice.example.org';
-    $lock = tempnam(sys_get_temp_dir(), 'users-members');
-    try {
-        $members = fn(array $users) => ['group' => 'nethvoice3-members', 'description' => '', 'users' => $users];
-        $provider = new FakeProvider();
-        $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => array_map(fn($user) => ['user' => $user], ['alice', 'Bob', 'carol', 'helpdesk', 'nora', 'admin'])]);
-        $provider->responses['list-groups'] = [groups([['group' => 'nethvoice3-users', 'users' => ['helpdesk']]]), groups([['group' => 'nethvoice3-users', 'users' => ['helpdesk']]]), groups([['group' => 'nethvoice3-users', 'users' => ['helpdesk']], $members(['alice', 'Bob', 'carol', 'helpdesk'])])];
-        [$status, $accounts] = usersAdminListAccounts($provider->client());
-        $created = array_values(array_filter($provider->calls, fn($call) => $call[0] === 'add-group'));
-        check($status === 200 && count($created) === 1 && $created[0][1] === ['group' => 'nethvoice3-members', 'description' => 'NethVoice voice.example.org: users', 'users' => ['alice', 'Bob', 'carol', 'helpdesk']], 'the members group was not created with the users that have an extension: ' . json_encode($provider->calls));
-        check(array_column($accounts, 'member', 'username') === ['alice' => true, 'Bob' => true, 'carol' => true, 'helpdesk' => true, 'nora' => false, 'admin' => false], 'unexpected members: ' . json_encode($accounts));
-
-        $provider = new FakeProvider();
-        $provider->responses['list-groups'] = groups([$members(['alice', 'helpdesk', 'nora'])]);
-        $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => array_map(fn($user) => ['user' => $user], ['alice', 'Bob', 'helpdesk', 'nora'])]);
-        check(usersAdminChangePassword($provider->client(), 'Bob', ['password' => PASSWORD], LIMITED) === usersAdminError(403, 'not_instance_user'), 'a user with an extension who is not a member was managed by a limited administrator');
-        check(usersAdminDeleteAccount($provider->client(), 'Bob', LIMITED, fn() => true) === usersAdminError(403, 'not_instance_user') && $provider->writes() === [], 'a non member was deleted by a limited administrator');
-        check(usersAdminChangePassword($provider->client(), 'nora', ['password' => PASSWORD], LIMITED) === [204, null], 'a member without extension was not managed by a limited administrator');
-        check(usersAdminChangePassword($provider->client(), 'Bob', ['password' => PASSWORD], SUPERADMIN) === [204, null], 'the superadmin must still change every account');
-        check(usersAdminAssignmentError('Bob', LIMITED, $provider->client()) === usersAdminError(403, 'not_instance_user') && usersAdminAssignmentError('NORA', LIMITED, $provider->client()) === null, 'the extension assignment of limited administrators is not limited to members');
-        $before = count($provider->calls);
-        check(usersAdminAssignmentError('Bob', SUPERADMIN, $provider->client()) === null && count($provider->calls) === $before, 'the superadmin assignment was checked');
-
-        $provider = new FakeProvider();
-        $provider->responses['list-groups'] = groups([$members(['alice'])]);
-        check(usersAdminAddMembers($provider->client(), ['ALICE', 'nora', 'admin'], null, $lock) === true, 'members were not added');
-        check($provider->writes() === ['alter-group'] && end($provider->calls)[1] === ['group' => 'nethvoice3-members', 'users' => ['alice', 'nora']], 'unexpected members change: ' . json_encode($provider->calls));
-        $provider = new FakeProvider();
-        $provider->responses['list-groups'] = groups([$members(['alice'])]);
-        check(usersAdminAddMembers($provider->client(), ['alice'], null, $lock) === true && $provider->writes() === [], 'an existing member was added again');
-
-        $provider = new FakeProvider();
-        $provider->responses['list-groups'] = groups([$members(['alice', 'Bob'])]);
-        $provider->responses['list-users'] = reply(200, ['status' => 'success', 'users' => [['user' => 'Bob']]]);
-        check(usersAdminDeleteAccount($provider->client(), 'bob', SUPERADMIN, fn() => true)[0] === 200, 'the removal failed');
-        check($provider->writes() === ['remove-user', 'alter-group'] && end($provider->calls)[1] === ['group' => 'nethvoice3-members', 'users' => ['alice']], 'the removed user is still a member: ' . json_encode($provider->calls));
-
-        $provider = new FakeProvider();
-        $provider->responses['list-groups'] = reply(500, '');
-        check(usersAdminChangePassword($provider->client(), 'nora', ['password' => PASSWORD], LIMITED) === usersAdminError(403, 'not_instance_user'), 'without the groups the extension rule must apply');
-        check(usersAdminAssignmentError('nora', LIMITED, $provider->client('')) === null && usersAdminAddMembers($provider->client(''), ['nora'], null, $lock) === true && $provider->writes() === [], 'an external domain must keep the extension rule');
-    } finally {
-        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'], $_ENV['NETHVOICE_HOST']);
-        @unlink($lock);
     }
 };
 
@@ -862,9 +822,8 @@ $tests['keeps the token when its directory is reached through a symbolic link'] 
 };
 
 $tests['an account change reads the users and the groups once and together'] = function () {
-    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
     try {
-        $members = groups([['group' => 'nethvoice3-members', 'users' => ['alice', 'carol']]]);
+        $members = groups([['group' => 'sales', 'users' => ['alice', 'carol']]]);
         foreach (['superadmin' => SUPERADMIN, 'limited' => LIMITED] as $label => $caller) {
             foreach ([
                 'rename' => fn($client) => usersAdminUpdateAccount($client, 'alice', ['display_name' => 'Alice White'], $caller, fn() => true),
@@ -877,23 +836,23 @@ $tests['an account change reads the users and the groups once and together'] = f
                 $reads = array_values(array_filter($provider->handlers(), fn($handler) => in_array($handler, ['list-users', 'list-groups'], true)));
                 $before = array_slice($provider->handlers(), 0, array_search($provider->writes()[0], $provider->handlers(), true));
                 check(in_array(['list-users', 'list-groups'], $provider->batches, true), "$label $name: the listings must be read together: " . json_encode($provider->batches));
-                check(count(array_keys($before, 'list-users')) === 1 && count(array_keys($before, 'list-groups')) === ($label === 'limited' ? 2 : 1), "$label $name: listings read again before the change: " . json_encode($provider->handlers()));
+                check(count(array_keys($before, 'list-users')) === 1 && count(array_keys($before, 'list-groups')) === 1, "$label $name: listings read again before the change: " . json_encode($provider->handlers()));
             }
         }
         $provider = new FakeProvider();
         $provider->responses['list-groups'] = $members;
         usersAdminDeleteAccount($provider->client('https://users-admin.example.org/api', null, true), 'alice', SUPERADMIN, fn() => true);
-        check($provider->handlers() === ['list-users', 'list-groups', 'remove-user', 'list-groups', 'alter-group'], 'the members must be read again after the account is removed: ' . json_encode($provider->handlers()));
+        check($provider->handlers() === ['list-users', 'list-groups', 'remove-user'], 'no group must change after the account is removed: ' . json_encode($provider->handlers()));
     } finally {
-        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
+        usersAdminDropListCache();
     }
 };
 
 $tests['reads the accounts and the groups with one parallel request'] = function () {
-    $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] = 'nethvoice3';
+    setAdmins('admin1', ['alice' => [['users'], false]]);
     try {
         $provider = new FakeProvider();
-        $provider->responses['list-groups'] = groups([['group' => 'domain admins', 'users' => ['Bob']], ['group' => 'nethvoice3-users', 'users' => ['alice']], ['group' => 'nethvoice3-members', 'users' => ['alice', 'carol']]]);
+        $provider->responses['list-groups'] = groups([['group' => 'domain admins', 'users' => ['Bob']], ['group' => 'sales', 'users' => ['alice', 'carol']]]);
         $sequential = usersAdminListAccounts($provider->client());
         $provider->calls = [];
         $parallel = usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true));
@@ -907,13 +866,13 @@ $tests['reads the accounts and the groups with one parallel request'] = function
         $failing = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', fn() => reply(200, ''), null, function () { throw new RuntimeException('connection refused'); });
         check(usersAdminListAccounts($failing) === usersAdminError(502, 'provider_error'), 'a failing transport must be a provider error');
         $partial = new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', fn() => reply(200, ''), null, fn() => ['list-users' => reply(200, ['status' => 'success', 'users' => [['user' => 'alice']]])]);
-        check(usersAdminListAccounts($partial)[1] === [['username' => 'alice', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => null, 'admin_access' => null, 'read_only' => null, 'member' => null]], 'a missing groups answer must leave the roles unknown');
+        check(usersAdminListAccounts($partial)[1] === [['username' => 'alice', 'display_name' => '', 'mail' => '', 'locked' => null, 'domain_admin' => null, 'admin_access' => 'sections', 'read_only' => false]], 'a missing groups answer must leave only the domain roles unknown');
 
         $provider = new FakeProvider();
         $provider->token = '';
         check(usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true))[0] === 503 && $provider->batches === [], 'nothing must be sent without a token');
     } finally {
-        unset($_ENV['NETHVOICE_ADMIN_GROUP_PREFIX']);
+        clearAdmins();
     }
 };
 

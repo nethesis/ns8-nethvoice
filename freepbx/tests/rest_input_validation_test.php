@@ -237,6 +237,24 @@ foreach ($extensionRoutes as [$path, $field, $extra]) {
         check(FreePBX::$db->log[0] === ['prepare', 'SELECT * FROM `rest_devices_phones` WHERE `extension` = ?', [$value]], "$path did not pass the extension " . json_encode($value) . ' unchanged');
     }
 }
+// Path arguments that reach the database, the Asterisk database or an AMI command line.
+foreach (['2O1', '201;x', '201 ', '-201', '00-15-65-0a-0b-0c', '00-15-65-0A-0B', '00-15-65-0A-0B-0C-0D', 'x00-15-65-0A-0B-0C'] as $value) {
+    resetFakes();
+    lockFakes();
+    check(call($app, 'DELETE', '/physicalextensions/' . rawurlencode($value)) === [400, '{"message":"Invalid extension or MAC address"}'], 'DELETE /physicalextensions accepted ' . json_encode($value));
+    check(call($app, 'GET', '/extension/' . rawurlencode($value) . '/displayname') === [400, '{"message":"Invalid extension"}'], 'the display name was read for ' . json_encode($value));
+    check(call($app, 'GET', '/bulk/201,' . rawurlencode($value)) === [400, '{"message":"Invalid extension"}'], 'the bulk settings were read for ' . json_encode($value));
+    check(FreePBX::$db->log === [] && $astman->log === [], 'an invalid path argument reached the database or the manager: ' . json_encode($value));
+}
+foreach (["201\r\nAction: Originate", '201 x', '2O1', '', ['201']] as $value) {
+    resetFakes();
+    try {
+        phonesReconfigureExtension($value);
+        check(false, 'the reconfiguration accepted ' . json_encode($value));
+    } catch (InvalidArgumentException $e) {
+    }
+    check($astman->log === [], 'an invalid extension reached the AMI command line: ' . json_encode($value));
+}
 error_reporting(E_ALL);
 
 $assignment = ['mainextension' => '201', 'mac' => 'AC:CD:EF:01:02:03', 'model' => 'yealink-T46', 'web_user' => 'admin', 'line' => null, 'clear_temporary' => true];
@@ -596,11 +614,12 @@ foreach (['201', 201, '0201', '91201'] as $value) {
     check($postMainextension(['username' => 'alice', 'extension' => $value]) === [422, json_encode(['message' => "Extension $value already in use"])], 'the main extension ' . json_encode($value) . ' did not reach the free extension check');
     check(FreePBX::$db->log[1] === ['prepare', 'SELECT * FROM `sip` WHERE `id`= ?', [$value]], 'the main extension ' . json_encode($value) . ' was not checked unchanged: ' . json_encode(FreePBX::$db->log));
 }
-foreach ([['extension' => ''], ['extension' => null], ['extension' => '0'], ['extension' => 0], ['extension' => 'none'], ['extension' => false], ['extension' => true], []] as $body) {
+foreach ([['extension' => ''], ['extension' => null], ['extension' => '0'], ['extension' => 0], ['extension' => 'none'], ['extension' => false], []] as $body) {
     check($postMainextension(['username' => 'alice'] + $body) === [200, '{"message":"No extension specified"}'], 'removing the main extension with ' . json_encode($body) . ' changed answer');
     check(FreePBX::$instance->Userman->log === [['getAllUsers'], ['getUserByUsername', 'alice']] && FreePBX::$db->log === [['prepare', 'SELECT `default_extension` FROM `userman_users` WHERE `username` = ?', ['alice']]], 'removing the main extension with ' . json_encode($body) . ' changed path: ' . json_encode(FreePBX::$db->log));
 }
-foreach ([' 201', '201 ', "201\n", "201\r\n", "\t201", "201\0", '2O1', '201.0', '-201', '+201', '1e3', '0x1A', 'NONE', ' ', '";TRUNCATE ampusers#', ['201'], 201.5, -201] as $value) {
+// true is not a number and does not remove the main extension either (loosely equal to 'none' in PHP)
+foreach ([' 201', '201 ', "201\n", "201\r\n", "\t201", "201\0", '2O1', '201.0', '-201', '+201', '1e3', '0x1A', 'NONE', ' ', '";TRUNCATE ampusers#', ['201'], 201.5, -201, true] as $value) {
     check($postMainextension(['username' => 'alice', 'extension' => $value]) === [400, '{"message":"Invalid extension"}'], 'the main extension ' . json_encode($value) . ' was not refused');
     check(FreePBX::$db->log === [] && $astman->log === [] && FreePBX::$instance->Userman->log === [], 'the main extension ' . json_encode($value) . ' reached the database, the manager or userman');
 }
@@ -665,7 +684,6 @@ foreach ([
     ['POST', '/settings/defaultlanguage', ['lang' => "it\t"]],
     ['POST', '/extension/201', ['displayname' => "Alice\tExample"]],
     ['POST', '/devices/gateways', ['name' => "Gateway\t1"] + $gatewayRequest],
-    ['POST', '/mainextensions', ['username' => 'alice', 'extension' => '2O1']],
     ['POST', '/users', ['username' => 'alice', 'fullname' => "Alice\tExample"]],
 ] as [$method, $path, $body]) {
     resetFakes();
@@ -679,6 +697,11 @@ foreach ([
     }
     check(!($status === 400 && in_array($answer, $newRefusals, true)) && !($status === 400 && $answer === '' && in_array($path, ['/settings/defaultlanguage', '/extension/201'], true)), "the superadmin request $method $path " . json_encode($body) . " got a refusal of the limited administrators: $status $answer");
 }
+// Version 1 serves only the local account now: the numbers that reach the dialplan and the Asterisk
+// database are checked for it too.
+resetFakes();
+lockFakes();
+check(call($app, 'POST', '/mainextensions', ['username' => 'alice', 'extension' => '2O1']) === [400, '{"message":"Invalid extension"}'], 'the superadmin must not create a main extension that is not a number');
 $caller = ['users', 'trunks', 'routes', 'phones', 'integrations'];
 error_reporting(E_ALL);
 
@@ -729,6 +752,7 @@ function usersAdminSynchronize() { $GLOBALS["events"][] = ["sync"]; if (getenv("
 function usersAdminDefaultClient() { return "client"; }
 function usersAdminDropListCache() { $GLOBALS["events"][] = ["dropLists"]; }
 function usersAdminTargetError($username, $caller, $selfAllowed) { return $username === "admin" ? [403, ["code" => "protected_account"]] : null; }
+function usersAdminAdministratorNameError($username, $caller) { return in_array($username, explode(",", (string) getenv("QA_ADMIN_NAMES")), true) ? [403, ["code" => "nethvoice_admin"]] : null; }
 function usersAdminProtectedTargetError($client, $username, $caller) { $GLOBALS["events"][] = ["protected", $username, $caller]; return in_array($username, explode(",", (string) getenv("QA_PROTECTED")), true) ? [403, ["code" => "domain_admin"]] : null; }
 function ctiCreateGroup($name) { $GLOBALS["events"][] = ["group", $name]; return 5; }
 function getProfileID($name) { return null; }
@@ -743,8 +767,6 @@ function fake_curl_exec($ch) {
     if (in_array($ch["body"]["user"] ?? "", explode(",", (string) getenv("QA_ADD_CONFLICT")), true)) { return json_encode(["status" => "failure", "error" => [["field" => "user", "error" => "user_already_exists"]]]); }
     return json_encode(["status" => "success"]);
 }
-function usersAdminAssignmentError($username, $caller, $client = null) { return in_array($username, explode(",", (string) getenv("QA_NONMEMBERS")), true) ? [403, ["code" => "not_instance_user"]] : null; }
-function usersAdminAddMembers($client, $usernames) { $GLOBALS["events"][] = ["members", $usernames]; return getenv("QA_MEMBERS_FAIL") !== "1"; }
 function usersAdminPasswordPolicy($client) { return match (getenv("QA_POLICY")) { "1" => ["strength" => ["enforced" => true, "password_min_length" => 8, "complexity_check" => true]], "unreadable" => null, default => ["strength" => ["enforced" => false]] }; }
 function usersAdminRemoveCreatedAccount($client, $username) { $GLOBALS["events"][] = ["removeCreated", $username]; return getenv("QA_REMOVE_FAILS") === "1" ? false : true; }
 function usersAdminAccountError($client, $username) { return getenv("QA_LEFT") === "1" ? null : [404, ["code" => "user_not_found"]]; }
@@ -794,7 +816,6 @@ check($events === [
     ['userExists', 'alice'], ['post', 'add-user', ['user' => 'alice', 'display_name' => 'Alice Example', 'password' => 'Invented-Pass-1!', 'locked' => false, 'groups' => []]], ['dropLists'],
     ['userExists', 'bob'], ['post', 'add-user', ['user' => 'bob', 'display_name' => 'Zoë Müller-Ça', 'password' => 'p"a s#s&ö', 'locked' => false, 'groups' => []]], ['dropLists'],
     ['userExists', 'carol'], ['post', 'add-user', ['user' => 'carol', 'display_name' => 'Anna O\'Brien "R&D" #2 / 50%', 'password' => 'Generated-42!', 'locked' => false, 'groups' => []]], ['dropLists'],
-    ['members', ['alice', 'bob', 'carol']],
     ['sync'],
     ['getUserID', 'alice'], ['createMainExtensionForUser', 'alice', '201'],
     ['getUserID', 'bob'], ['createMainExtensionForUser', 'bob', '202'], ['sql', ['00393330000000', 'bob', '00393330000000']],
@@ -846,6 +867,15 @@ $launchArguments = function (string $command): array {
     preg_match_all("/'([^']*)'/", $command, $matches);
     return $matches[1];
 };
+$userPortalUrl = $_ENV['NETHVOICE_USER_PORTAL_URL'] ?? null;
+foreach ([['superadmin'], ['users']] as $caller) {
+    $_ENV['NETHVOICE_USER_PORTAL_URL'] = '';
+    $systemCalls = [];
+    @unlink($routeImportStatus);
+    $before = glob("$routeImportStatus.*");
+    check(call($app, 'POST', '/csv/csvimport', ['file' => 'ZmFrZQ==']) === [409, '{"code":"domain_not_manageable","message":"The user domain cannot be managed from NethVoice"}'] && $systemCalls === [] && !is_file($routeImportStatus) && glob("$routeImportStatus.*") === $before, 'a CSV import started with an external user domain');
+}
+$_ENV['NETHVOICE_USER_PORTAL_URL'] = 'https://users-admin.example.org';
 foreach ([
     [['users'], ['file' => 'ZmFrZQ=='], ['--caller=', 'restricted']],
     [['users'], ['file' => 'ZmFrZQ==', 'rfc4180' => true], ['--caller=', 'restricted', 'rfc4180']],
@@ -897,6 +927,11 @@ foreach ([['superadmin'], ['users']] as $caller) {
     check(call($app, 'POST', '/csv/csvimport', [])[0] === 400, 'a CSV import without a file was accepted');
     foreach (glob("$routeImportStatus.*") as $file) { unlink($file); }
     @unlink($routeImportStatus);
+}
+if ($userPortalUrl === null) {
+    unset($_ENV['NETHVOICE_USER_PORTAL_URL']);
+} else {
+    $_ENV['NETHVOICE_USER_PORTAL_URL'] = $userPortalUrl;
 }
 check(csvExportCell('=HYPERLINK("http://x")') === '\'=HYPERLINK("http://x")' && csvExportCell('+HYPERLINK("http://x")') === '\'+HYPERLINK("http://x")' && csvExportCell('-cmd') === "'-cmd" && csvExportCell('@SUM(A1)') === "'@SUM(A1)" && csvExportCell("\tx") === "'\tx" && csvExportCell("\rx") === "'\rx", 'formulas are exported as they are');
 check(csvExportCell('Anna Rossi') === 'Anna Rossi' && csvExportCell(201) === '201' && csvExportCell(null) === '' && csvExportCell('a=b') === 'a=b', 'plain values are changed in the export');
@@ -952,14 +987,6 @@ foreach ([true, false] as $restricted) {
 check($problems === [['code' => 'account_created', 'line' => 1, 'username' => 'qa_gen'], ['code' => 'create_failed', 'line' => 1, 'username' => 'qa_gen']], 'an account left by a failed creation that could not be removed was not reported: ' . json_encode([$problems, $events]));
 [$exitCode, $problems, $events] = $problemsOf([['qa_race', 'Race Example', '219']], ['QA_ADD_CONFLICT' => 'qa_race'], false);
 check($problems === [['code' => 'create_failed', 'line' => 1, 'username' => 'qa_race']] && !in_array(['removeCreated', 'qa_race'], $events, true), 'an account created by someone else meanwhile was removed: ' . json_encode([$problems, $events]));
-[$exitCode, $problems, $events] = $problemsOf([['qa_out', 'Out Example', '215'], ['qa_in', 'In Example', '216']], ['QA_EXISTING' => 'qa_out,qa_in', 'QA_NONMEMBERS' => 'qa_out']);
-check($exitCode === 1 && $problems === [['code' => 'not_instance_user', 'line' => 1, 'username' => 'qa_out']] && !in_array(['getUserID', 'qa_out'], $events, true) && in_array(['getUserID', 'qa_in'], $events, true), 'a limited administrator imported a user who is not a member: ' . json_encode([$problems, $events]));
-[$exitCode, $problems, $events] = $problemsOf([['qa_out', 'Out Example', '215'], ['qa_none', 'None Example', '']], ['QA_EXISTING' => 'qa_out,qa_none', 'QA_NONMEMBERS' => 'qa_out'], false);
-check($exitCode === 0 && in_array(['members', ['qa_out']], $events, true), 'the superadmin import did not make the users with an extension members: ' . json_encode([$problems, $events]));
-[$exitCode, $problems, $events] = $problemsOf([['qa_new', 'New Example', '217']], ['QA_MEMBERS_FAIL' => '1']);
-check($exitCode === 1 && $problems === [['code' => 'membership_failed']] && in_array(['getUserID', 'qa_new'], $events, true), 'a new account left out of the members was not reported: ' . json_encode([$problems, $events]));
-[$exitCode, $problems] = $problemsOf([['qa_old', 'Old Example', '218']], ['QA_EXISTING' => 'qa_old', 'QA_MEMBERS_FAIL' => '1'], false);
-check($exitCode === 0 && $problems === [], 'the superadmin import of existing users failed for the members group: ' . json_encode($problems));
 check(csvImportWeakPassword('Abcdef1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === false && csvImportWeakPassword('abcdefg1', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === true && csvImportWeakPassword('Abc1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => false]]) === true && csvImportWeakPassword('abc', ['strength' => ['enforced' => false, 'password_min_length' => 8]]) === false && csvImportWeakPassword('abc', ['strength' => ['enforced' => false]]) === false, 'the password policy is not applied as the user domain does');
 check(csvImportWeakPassword('abc12345', null) && csvImportWeakPassword('Abcdefg1', null) && csvImportWeakPassword('ABCDEFG1!', null) && csvImportWeakPassword('abcdefg1!', null) && csvImportWeakPassword('Abcdefgh!', null) && csvImportWeakPassword('Ab1!', null) && csvImportWeakPassword('Abcdef1 ', null) && !csvImportWeakPassword('Abcdef1!', null) && !csvImportWeakPassword('Zoë-Müller-1', null), 'without a readable policy the rules of the create form are not applied');
 check(csvImportAddUserConflict('{"status":"failure","error":[{"field":"user","error":"user_already_exists"}]}') && !csvImportAddUserConflict('{"status":"failure","error":[{"error":"unexpected"}]}') && !csvImportAddUserConflict(false) && !csvImportAddUserConflict('<html>'), 'an existing account is not recognized in the add-user failure');
@@ -988,6 +1015,18 @@ foreach ([true, false] as $restricted) {
         check(in_array(['protected', 'qa_plain', ['username' => 'qa_helper', 'superadmin' => false]], $events, true) && !in_array('qa_new', array_column(array_filter($events, fn($event) => $event[0] === 'protected'), 1), true), 'the protection was not checked for existing users only: ' . json_encode($events));
     } else {
         check($exitCode === 0 && $touched === ['qa_boss', 'qa_plain', 'admin', 'qa_new'] && !in_array('protected', array_column($events, 0), true), 'the superadmin CSV import changed: ' . json_encode([$status, $events]));
+    }
+}
+// A missing account named after an administrator must not be created by a limited administrator.
+$adminNameRows = serializeRows([['qa_granted', 'Granted Example', '210'], ['qa_fresh', 'Fresh Example', '211']]);
+foreach ([true, false] as $restricted) {
+    file_put_contents($payload, base64_encode($adminNameRows));
+    [$exitCode, $status, $events] = $importWith(array_merge(["--file=$payload", '--id=0123456789abcdef'], $restricted ? ['--caller=qa_helper', 'restricted'] : []), ['QA_ADMIN_NAMES' => 'qa_granted']);
+    $added = array_values(array_map(fn($event) => $event[2]['user'], array_filter($events, fn($event) => $event[0] === 'post')));
+    if ($restricted) {
+        check($exitCode === 1 && $status['problems'] === [['code' => 'protected_account', 'line' => 1, 'username' => 'qa_granted']] && $added === ['qa_fresh'], 'a missing administrator account was created by an administrator with sections: ' . json_encode([$status, $events]));
+    } else {
+        check($exitCode === 0 && $added === ['qa_granted', 'qa_fresh'], 'the superadmin CSV import refused a missing account: ' . json_encode([$status, $events]));
     }
 }
 foreach ([true, false] as $restricted) {

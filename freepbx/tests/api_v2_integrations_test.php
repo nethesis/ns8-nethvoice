@@ -390,6 +390,10 @@ $tests['the extensions lookup returns only numbers and names to every administra
     [$status, $json] = call('GET', '/extensions', null, $case, USERER);
     check($status === 200 && $json['data']['extensions'] === [['extension' => '201', 'name' => 'Alice'], ['extension' => '202', 'name' => 'Bob']], 'unexpected extensions: ' . json_encode($json));
     expectError(call('GET', '/extensions?all=1', null, $case), 400, 'validation_error', ['all:unknown_field'], 'unknown filter');
+    $case['returns']['Core']['getAllUsersByDeviceType'][] = ['extension' => '770001', 'name' => 'dash (test)'];
+    $case['returns']['Nethcti3'] = ['getAll' => fn($id) => $id === 'adminphones' ? ['dash' => ['extension' => '770001']] : [], 'getConfig' => false];
+    [$status, $json] = call('GET', '/extensions', null, $case, USERER);
+    check($status === 200 && array_column($json['data']['extensions'], 'extension') === ['201', '202'], 'the test phones of the administrators must not be listed: ' . json_encode($json));
 };
 
 $failures = 0;

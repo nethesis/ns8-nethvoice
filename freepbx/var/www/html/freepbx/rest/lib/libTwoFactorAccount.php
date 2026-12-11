@@ -6,9 +6,8 @@
 #
 
 require_once __DIR__ . '/libTwoFactor.php';
-require_once __DIR__ . '/libDomainAdmins.php';
 
-function twoFactorOwnStatus(TwoFactorClient $twoFactor, string $caller, bool $wanted): ?array
+function twoFactorOwnStatus(AdminTwoFactor $twoFactor, string $caller, bool $wanted): ?array
 {
     $enabled = $twoFactor->status($caller);
     if ($enabled === null) {
@@ -20,7 +19,7 @@ function twoFactorOwnStatus(TwoFactorClient $twoFactor, string $caller, bool $wa
     return null;
 }
 
-function twoFactorEnable(TwoFactorClient $twoFactor, string $caller, $body): array
+function twoFactorEnable(AdminTwoFactor $twoFactor, string $caller, $body): array
 {
     if (!is_array($body) || array_keys($body) !== ['otp'] || !twoFactorValidOtp($body['otp'])) {
         return twoFactorError(400, 'invalid_otp', 'otp');
@@ -29,15 +28,19 @@ function twoFactorEnable(TwoFactorClient $twoFactor, string $caller, $body): arr
     if ($refused !== null) {
         return $refused;
     }
-    $verify = $twoFactor->verify($caller, $body['otp']);
-    if ($verify['result'] !== 'ok') {
-        return $twoFactor->otpFailure($verify, 'otp');
+    // The recovery codes are generated here and shown only in this answer: only their hashes are stored.
+    $enabled = $twoFactor->enable($caller, $body['otp']);
+    if ($enabled['result'] !== 'ok') {
+        return twoFactorOtpFailure($enabled, 'otp');
     }
-    return [200, ['recovery_codes' => $twoFactor->recoveryCodes($caller) ?? []], []];
+    return [200, ['recovery_codes' => $enabled['recovery_codes']], []];
 }
 
-function twoFactorDisable(TwoFactorClient $twoFactor, string $caller, $body, callable $verifyPassword): array
+function twoFactorDisable(AdminTwoFactor $twoFactor, string $caller, $body, callable $verifyPassword, bool $required = false): array
 {
+    if ($required) {
+        return twoFactorError(403, 'two_factor_required');
+    }
     if (!is_array($body) || array_diff(array_keys($body), ['password', 'otp'])) {
         return twoFactorError(400, 'invalid_request');
     }
@@ -54,18 +57,7 @@ function twoFactorDisable(TwoFactorClient $twoFactor, string $caller, $body, cal
     }
     $verify = $twoFactor->verify($caller, $body['otp']);
     if ($verify['result'] !== 'ok') {
-        return $twoFactor->otpFailure($verify, 'otp');
+        return twoFactorOtpFailure($verify, 'otp');
     }
     return $twoFactor->disable($caller) ? [204, null, []] : twoFactorError(503, 'two_factor_unavailable');
-}
-
-function twoFactorReset(TwoFactorClient $twoFactor, string $username, string $caller): array
-{
-    if (preg_match(USERS_ADMIN_USERNAME_PATTERN, $username) !== 1) {
-        return domainAdminsError(400, 'invalid_request');
-    }
-    if (strcasecmp($username, $caller) === 0) {
-        return domainAdminsError(403, 'own_account');
-    }
-    return $twoFactor->disable($username) ? [204, null, []] : twoFactorError(503, 'two_factor_unavailable');
 }

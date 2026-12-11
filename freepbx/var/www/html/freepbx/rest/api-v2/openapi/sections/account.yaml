@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 tags:
 - name: Account
-  description: 'Account of the signed-in administrator: password, profile picture, two-factor authentication and personal API keys. Every route acts only on the signed-in administrator and is refused to API keys.'
+  description: 'Account of the signed-in administrator: password, profile picture, two-factor authentication and personal API keys. Every route acts only on the signed-in administrator and is refused to API keys. Two-factor authentication protects the administration interface only: it is separate from the one of NethVoice CTI and NethLink, which these routes never change.'
 paths:
   /me/password:
     get:
@@ -207,7 +207,7 @@ paths:
       operationId: getOwnTwoFactor
       tags:
       - Account
-      description: '`data.type` `two_factor_unavailable` (503). Refused to API keys.'
+      description: '`required`: it cannot be disabled (always for the NethVoice administrator). `setup_required`: the session must enable it before reaching any other route. `data.type` `two_factor_unavailable` (503). Refused to API keys.'
       responses:
         '200':
           description: Successful response
@@ -232,8 +232,14 @@ paths:
                         properties:
                           enabled:
                             type: boolean
+                          required:
+                            type: boolean
+                          setup_required:
+                            type: boolean
                         required:
                         - enabled
+                        - required
+                        - setup_required
                     required:
                     - two_factor
         '401':
@@ -249,7 +255,7 @@ paths:
       operationId: enableTwoFactor
       tags:
       - Account
-      description: 'Validation code `otp` `invalid_otp`. `data.type`: `setup_required`, `already_enabled` (409), `too_many_attempts` (429), `two_factor_unavailable` (503). Refused to API keys.'
+      description: 'Validation code `otp` `invalid_otp`. On success the session gets a new key, returned in `secretkey`: the client must send it as `Secretkey` from now on, the previous one stops working. A session that had to enroll becomes fully usable. `data.type`: `session_expired` (401, the `Secretkey` of the request is no longer the key of the session; two-factor authentication stays enabled, sign in again with a code). `data.type`: `setup_required`, `already_enabled` (409; a session that has to enroll signs in again with a code), `too_many_attempts` (429), `two_factor_unavailable` (503). Refused to API keys.'
       responses:
         '200':
           description: Successful response
@@ -274,8 +280,12 @@ paths:
                         items:
                           type: string
                         description: Shown once.
+                      secretkey:
+                        type: string
+                        description: The new key of the session, to send as `Secretkey` from now on.
                     required:
                     - recovery_codes
+                    - secretkey
         '400':
           $ref: '#/components/responses/V2AccountTwoFactorEnableInvalid'
         '401':
@@ -307,7 +317,7 @@ paths:
       operationId: disableTwoFactor
       tags:
       - Account
-      description: 'Validation codes: `password` `incorrect_password`, `otp` `invalid_otp`. `data.type`: `not_enabled`, `setup_required` (409), `too_many_attempts` (429), `two_factor_unavailable`, `domain_unavailable` (503). Refused to API keys.'
+      description: 'Validation codes: `password` `incorrect_password`, `otp` `invalid_otp`. `data.type`: `two_factor_required` (403, mandatory for the account), `not_enabled`, `setup_required` (409), `too_many_attempts` (429), `two_factor_unavailable`, `domain_unavailable` (503). Refused to API keys.'
       responses:
         '200':
           description: Successful response

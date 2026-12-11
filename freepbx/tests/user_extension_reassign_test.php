@@ -220,6 +220,11 @@ namespace {
 
     $astman = new FakeAstman();
     $amp_conf = ['AMPWEBROOT' => '/nonexistent'];
+    // An empty administrators file: a limited caller is refused without one (store_unavailable)
+    $GLOBALS['adminsDir'] = sys_get_temp_dir() . '/reassign-admins-' . getmypid();
+    @mkdir($GLOBALS['adminsDir'], 0700, true);
+    register_shutdown_function(function () { @unlink($GLOBALS['adminsDir'] . '/admins.json'); @rmdir($GLOBALS['adminsDir']); });
+    function adminStoreDefault(): AdminStore { return new AdminStore($GLOBALS['adminsDir'] . '/admins.json'); }
     require __DIR__.'/../var/www/html/freepbx/rest/lib/libExtensions.php';
 
     $userDevices = fn($uid) => array_values(array_map(fn($d) => $d['extension'], array_filter(Pbx::$devices, fn($d) => $d['user_id'] === $uid)));
@@ -354,6 +359,8 @@ namespace {
     check(mainExtensionReassignRefusal('201', 'carol', 'qa_helper', $groupsClient([['group' => 'Account Operators', 'users' => ['carol']]])) === usersAdminError(403, 'domain_admin'), 'an extension was given to a privileged account');
     check(mainExtensionReassignRefusal('201', 'admin', 'qa_helper', $groupsClient([])) === usersAdminError(403, 'protected_account'), 'an extension was given to a protected account');
     check(mainExtensionReassignRefusal('201', 'carol', 'qa_helper', $groupsClient([['group' => 'domain admins', 'users' => ['carol']]], '')) === null, 'an external domain without provider refused the reassign');
+    rmdir($GLOBALS['adminsDir']);
+    check(mainExtensionReassignRefusal('201', 'carol', 'qa_helper', $groupsClient([])) === usersAdminError(503, 'store_unavailable'), 'a limited administrator reassigned without the administrators file');
 
     echo "PASS: main extension reassign, rollback, validation and release of deleted users\n";
 }

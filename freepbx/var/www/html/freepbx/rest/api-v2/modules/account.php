@@ -8,7 +8,7 @@
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
-require_once __DIR__ . '/../../lib/libDomainAdmins.php';
+require_once __DIR__ . '/../../lib/libAdmins.php';
 require_once __DIR__ . '/../../lib/libAdminAvatars.php';
 require_once __DIR__ . '/../../lib/libApiKeys.php';
 require_once __DIR__ . '/../../lib/libTwoFactorAccount.php';
@@ -100,7 +100,7 @@ function nethvoiceV2OwnPasswordStatus(Request $request, Response $response, arra
 {
     nethvoiceV2Query($request, []);
 
-    return nethvoiceV2AccountResult($response, domainAdminsDefault()->passwordStatus(), 'password status read', fn($status) => ['password' => $status]);
+    return nethvoiceV2AccountResult($response, adminsDefault()->passwordStatus(), 'password status read', fn($status) => ['password' => $status]);
 }
 
 function nethvoiceV2ChangeOwnPassword(Request $request, Response $response, array $args): Response
@@ -113,7 +113,7 @@ function nethvoiceV2ChangeOwnPassword(Request $request, Response $response, arra
         nethvoiceV2Invalid($errors);
     }
     $caller = nethvoiceV2AccountCaller($request);
-    $result = domainAdminsDefault()->changePassword($caller, ['current_password' => $current, 'new_password' => $new], apiKeysClientAddress($request));
+    $result = adminsDefault()->changePassword($caller, ['current_password' => $current, 'new_password' => $new], apiKeysClientAddress($request));
     nethvoiceV2AccountLogResult(NETHVOICE_V2_ACCOUNT_COMPONENT, $result, "password of $caller changed", "password of $caller not changed");
 
     return nethvoiceV2AccountResult($response, $result, 'password changed');
@@ -160,7 +160,11 @@ function nethvoiceV2OwnTwoFactor(Request $request, Response $response, array $ar
 {
     nethvoiceV2Query($request, []);
     $enabled = twoFactorDefault()->status(nethvoiceV2AccountCaller($request));
-    $result = $enabled === null ? twoFactorError(503, 'two_factor_unavailable') : [200, ['enabled' => $enabled], []];
+    $result = $enabled === null ? twoFactorError(503, 'two_factor_unavailable') : [200, [
+        'enabled' => $enabled,
+        'required' => $request->getAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE) === true,
+        'setup_required' => $request->getAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE) === true,
+    ], []];
 
     return nethvoiceV2AccountResult($response, $result, 'two-factor status read', fn($status) => ['two_factor' => $status]);
 }
@@ -186,9 +190,16 @@ function nethvoiceV2EnableTwoFactor(Request $request, Response $response, array 
     $result = twoFactorEnable(twoFactorDefault(), $caller, ['otp' => $otp]);
     if ($result[0] < 300) {
         nethvoiceV2Log('INFO', NETHVOICE_V2_ACCOUNT_COMPONENT, "two-factor authentication of $caller enabled");
+        // The session continues with a new key verified with the second factor; every other session ends.
+        $secretKey = adminsDefault()->enrollTwoFactor($caller, $request->getHeaderLine('Secretkey'));
+        if ($secretKey === null) {
+            nethvoiceV2Log('WARNING', NETHVOICE_V2_ACCOUNT_COMPONENT, "the session of $caller changed during the two-factor enrollment: sign in again");
+            throw new NethvoiceV2Error(401, 'session expired', ['type' => 'session_expired']);
+        }
+        $result[1]['secretkey'] = $secretKey;
     }
 
-    return nethvoiceV2AccountResult($response, $result, 'two-factor authentication enabled', fn($enabled) => ['recovery_codes' => $enabled['recovery_codes']]);
+    return nethvoiceV2AccountResult($response, $result, 'two-factor authentication enabled', fn($enabled) => ['recovery_codes' => $enabled['recovery_codes'], 'secretkey' => $enabled['secretkey']]);
 }
 
 function nethvoiceV2DisableTwoFactor(Request $request, Response $response, array $args): Response
@@ -202,7 +213,10 @@ function nethvoiceV2DisableTwoFactor(Request $request, Response $response, array
     }
     $caller = nethvoiceV2AccountCaller($request);
     $address = apiKeysClientAddress($request);
-    $result = twoFactorDisable(twoFactorDefault(), $caller, ['password' => $password, 'otp' => $otp], fn($value) => domainAdminsDefault()->verifyPassword($caller, $value, $address));
+    $result = twoFactorDisable(twoFactorDefault(), $caller, ['password' => $password, 'otp' => $otp], fn($value) => adminsDefault()->verifyPassword($caller, $value, $address), $request->getAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE) === true);
+    if ($result[0] < 300) {
+        adminsDefault()->twoFactorDisabled($caller);
+    }
     nethvoiceV2AccountLogResult(NETHVOICE_V2_ACCOUNT_COMPONENT, $result, "two-factor authentication of $caller disabled", "two-factor authentication of $caller not disabled");
 
     return nethvoiceV2AccountResult($response, $result, 'two-factor authentication disabled');
@@ -251,7 +265,7 @@ function nethvoiceV2CreateApiKey(Request $request, Response $response, array $ar
     $result = apiKeysDefault()->create(
         $caller,
         ['name' => $name, 'mode' => $mode, 'expires_in_days' => $days, 'password' => $password],
-        fn($value) => domainAdminsDefault()->verifyPassword($caller, $value, $address),
+        fn($value) => adminsDefault()->verifyPassword($caller, $value, $address),
         (bool) array_diff(nethvoiceRequestPermissions($request), nethvoiceRequestReadOnly($request)),
         true
     );

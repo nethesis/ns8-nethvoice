@@ -149,8 +149,19 @@ $app->get('/voicemails', $fixed($voicemails));
 $app->get('/voicemails/{extension}', fn($req, $res, $args) => $fixed($args['extension'] === '201' ? $voicemail : 'null')($req, $res));
 $app->get('/phonebook/ldap', $fixed($ldap));
 $app->add(new PermissionMiddleware($app->getResponseFactory(), $lookup));
+// Version 1 refuses every domain session (nethvoiceV1Allows): the guards below stay for the record and
+// for the local account. This test reaches them as if version 1 were open to the session, unless the
+// request asks for the real behaviour with the X-Test-Real-Kind header.
+$app->add(function ($request, $handler) {
+    return $handler->handle($request->hasHeader('X-Test-Real-Kind') ? $request : $request->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, 'session'));
+});
 $app->addRoutingMiddleware();
-$app->add(new AuthMiddleware('server-secret', $app->getResponseFactory()));
+// The managed accounts get the sections of AMPUSERS, as the administrators file would grant them.
+$access = function (string $username) {
+    $permissions = array_map(fn($section) => substr($section, strlen(NETHVOICE_SECTION_PREFIX)), explode(';', AMPUSERS[$username] ?? ''));
+    return isset(AMPUSERS[$username]) ? ['administrator' => false, 'permissions' => $permissions, 'read_only' => [], 'two_factor_required' => false] : null;
+};
+$app->add(new AuthMiddleware('server-secret', $app->getResponseFactory(), null, $access, fn() => 'boss'));
 $app->addErrorMiddleware(false, false, false);
 
 function send($app, $user, $method, $path, $body = null, $type = 'application/json') {
@@ -176,6 +187,12 @@ function expectStatus($app, $want, array $users, $method, $path, $body = null, $
 }
 
 $superadmins = ['admin', 'boss'];
+
+foreach (['userer', 'integrator', 'phoner', 'allsections'] as $user) {
+    $real = (new ServerRequestFactory())->createServerRequest('GET', '/freepbx/rest/mobiles/alice')
+        ->withHeader('User', $user)->withHeader('Secretkey', sha1($user . sha1($user) . 'server-secret'))->withHeader('X-Test-Real-Kind', '1');
+    check($app->handle($real)->getStatusCode() === 403, "the domain session $user must not reach version 1");
+}
 
 expectStatus($app, 200, ['userer'], 'GET', '/mobiles/alice.smith-1_2@example.com');
 foreach (["a'b", 'a b', 'a"b', 'a\\b', 'a;b', "a'%20OR%20'1'='1"] as $username) {
@@ -477,13 +494,6 @@ foreach (['/csv/csvexport', '/voicemails', '/voicemails/{extension}', '/phoneboo
 $head = (new ServerRequestFactory())->createServerRequest('HEAD', '/cti/customer_card?permission_id=1');
 check(nethvoiceLimitedAdminRequestStatus($head, '/cti/customer_card', [], $lookup) === 400, 'HEAD /cti/customer_card must pass the request check of GET');
 check(nethvoiceRouteAccess('HEAD', '/users/{username}/password')['sections'] === [NETHVOICE_SUPERADMIN], 'HEAD must follow the explicit rule of GET');
-
-foreach (['*', 'cdr;*', ['*'], 'nethvoice:superadmin', 'nethvoice:users;nethvoice:superadmin'] as $sections) {
-    check(nethvoiceKeepsFreepbxSession($sections), json_encode($sections) . ' must keep the FreePBX session');
-}
-foreach (['nethvoice:users', 'nethvoice:settings;nethvoice:phones', '', null, 'cdr*', ['nethvoice:integrations']] as $sections) {
-    check(!nethvoiceKeepsFreepbxSession($sections), json_encode($sections) . ' must not keep the FreePBX session');
-}
 
 preg_match("/\\\$app->get\\('\\/phonebook\\/fields'.*?array\\((.*?)\\);/s", file_get_contents($rest . '/modules/phonebook.php'), $match);
 preg_match_all("/'([a-z0-9_]+)'/", $match[1] ?? '', $fields);

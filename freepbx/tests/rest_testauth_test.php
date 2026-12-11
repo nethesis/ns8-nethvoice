@@ -15,6 +15,7 @@ const ACCOUNTS = [
     'admin' => ['Admin-Password-1', '*'],
     'qa_users' => ['Users-Password-1', 'nethvoice:users'],
     'qa_boss' => ['Boss-Password-1', 'nethvoice:superadmin'],
+    'qa_star' => ['Star-Password-1', '*'],
 ];
 
 function check($condition, $message) {
@@ -55,16 +56,24 @@ class FakeApp {
 $twoFactorStatus = [];
 $twoFactorCalls = [];
 
-function testTwoFactor(): TwoFactorClient {
-    return new TwoFactorClient(function (string $method, string $path) {
-        global $twoFactorStatus, $twoFactorCalls;
-        $twoFactorCalls[] = "$method $path";
-        $user = explode('/', $path)[3];
-        return array_key_exists($user, $twoFactorStatus) ? ['status' => 200, 'data' => ['status' => $twoFactorStatus[$user]]] : ['status' => 0];
-    });
+// The second factor of the administration interface: true or false as in $twoFactorStatus, unknown (null) otherwise.
+function testTwoFactor(): AdminTwoFactor {
+    return new class implements AdminTwoFactor {
+        public function status(string $username): ?bool {
+            global $twoFactorStatus, $twoFactorCalls;
+            $twoFactorCalls[] = "status $username";
+            return $twoFactorStatus[$username] ?? null;
+        }
+        public function setup(string $username): array { throw new LogicException('not used'); }
+        public function enable(string $username, string $otp): array { throw new LogicException('not used'); }
+        public function verify(string $username, string $otp): array { throw new LogicException('not used'); }
+        public function disable(string $username): bool { throw new LogicException('not used'); }
+        public function retain(array $usernames): bool { throw new LogicException('not used'); }
+        public function adoptDomain(): bool { throw new LogicException('not used'); }
+    };
 }
 
-function domainAdminsClientAddress($request): string {
+function adminsClientAddress($request): string {
     return (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
 }
 
@@ -73,12 +82,12 @@ mkdir("$sandbox/rest/modules", 0700, true);
 mkdir("$sandbox/admin/libraries", 0700, true);
 define('FAILURES_FILE', "$sandbox/signin-failures.json");
 $source = str_replace(
-    ["__DIR__ . '/../lib/libDomainAdmins.php'", 'domainAdminsSignInThrottle()', 'twoFactorDefault()'],
-    [var_export($rest . '/lib/libDomainAdmins.php', true), 'domainAdminsSignInThrottle(FAILURES_FILE)', 'testTwoFactor()'],
+    ["__DIR__ . '/../lib/libAdmins.php'", "__DIR__ . '/../lib/libFreepbxSession.php'", 'adminsSignInThrottle()', 'twoFactorDefault()'],
+    [var_export($rest . '/lib/libAdmins.php', true), var_export($rest . '/lib/libFreepbxSession.php', true), 'adminsSignInThrottle(FAILURES_FILE)', 'testTwoFactor()'],
     file_get_contents("$rest/modules/authentication.php"),
     $count
 );
-check($count === 3, "authentication.php: unexpected number of replacements ($count)");
+check($count === 4, "authentication.php: unexpected number of replacements ($count)");
 file_put_contents("$sandbox/rest/modules/authentication.php", $source);
 file_put_contents("$sandbox/rest/config.inc.php", '<?php $config = ["settings" => ["secretkey" => ' . var_export(SECRET, true) . ']];');
 file_put_contents("$sandbox/admin/libraries/ampuser.class.php", '<?php
@@ -117,37 +126,43 @@ function testauth($app, $username, string $password, string $address = '192.0.2.
     }
 }
 
-$twoFactorStatus = ['qa_boss' => false];
+$twoFactorStatus = ['qa_star' => false];
 $ok = testauth($app, 'admin', 'Admin-Password-1');
 check($ok->getStatusCode() === 200 && json_decode((string) $ok->getBody(), true) === ['result' => SECRET], 'the superadmin must sign in as before: ' . $ok->getStatusCode());
-check(!file_exists(FAILURES_FILE) || json_decode((string) file_get_contents(FAILURES_FILE), true) === [], 'a successful sign-in must not be counted');
+check(array_filter(array_keys(json_decode((string) file_get_contents(FAILURES_FILE), true)), fn($key) => !str_starts_with($key, 'k')) === [], 'a successful sign-in must not be counted, only its address remembered');
 for ($i = 0; $i < 20; $i++) {
     check(testauth($app, 'admin', 'Admin-Password-1')->getStatusCode() === 200, 'repeated successful sign-ins must not be throttled');
 }
 
-for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT; $i++) {
+for ($i = 0; $i < ADMINS_FAILURES_PER_ACCOUNT; $i++) {
     check(testauth($app, 'admin', 'wrong')->getStatusCode() === 401, 'a wrong password must be refused');
 }
 foreach (['admin', 'ADMIN', 'admin  '] as $username) {
     $throttled = testauth($app, $username, 'Admin-Password-1');
-    check($throttled->getStatusCode() === 429 && $throttled->getHeaderLine('Retry-After') === (string) DOMAIN_ADMINS_FAILURE_WINDOW, json_encode($username) . ' must be throttled after repeated failures, got ' . $throttled->getStatusCode());
+    check($throttled->getStatusCode() === 429 && $throttled->getHeaderLine('Retry-After') === (string) ADMINS_FAILURE_WINDOW, json_encode($username) . ' must be throttled after repeated failures, got ' . $throttled->getStatusCode());
     check(json_decode((string) $throttled->getBody(), true)['code'] === 'too_many_attempts', 'unexpected throttle body: ' . $throttled->getBody());
 }
 check(testauth($app, 'admin', 'Admin-Password-1', '192.0.2.11')->getStatusCode() === 200, 'another address must not be throttled');
+$star = testauth($app, 'qa_star', 'Star-Password-1');
+check($star->getStatusCode() === 200 && json_decode((string) $star->getBody(), true) === ['result' => SECRET], 'another FreePBX superadmin must receive the secret: ' . $star->getStatusCode());
 $boss = testauth($app, 'qa_boss', 'Boss-Password-1');
-check($boss->getStatusCode() === 200 && json_decode((string) $boss->getBody(), true) === ['result' => SECRET], 'a NethVoice superadmin must receive the secret: ' . $boss->getStatusCode());
-for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ACCOUNT + 1; $i++) {
+check($boss->getStatusCode() === 401 && !str_contains((string) $boss->getBody(), SECRET), 'a superadmin of the sections of the new UI must not reach the previous wizard: ' . $boss->getStatusCode());
+for ($i = 0; $i < ADMINS_FAILURES_PER_ACCOUNT; $i++) {
     $limited = testauth($app, 'qa_users', 'Users-Password-1');
     check($limited->getStatusCode() === 401 && !str_contains((string) $limited->getBody(), SECRET), 'an administrator who is not superadmin received the secret: ' . $limited->getStatusCode() . ' ' . $limited->getBody());
 }
-check(testauth($app, 'qa_users', 'wrong')->getStatusCode() === 401, 'the correct password of a limited administrator must not be counted as a failure');
+check(testauth($app, 'qa_users', 'Users-Password-1')->getStatusCode() === 429, 'an account that cannot use the previous wizard counts as a failure, like a wrong password');
 
-for ($i = 0; $i < DOMAIN_ADMINS_FAILURES_PER_ADDRESS; $i++) {
+for ($i = 0; $i < ADMINS_FAILURES_PER_ADDRESS; $i++) {
     testauth($app, 'sprayed' . $i, 'Common-Password-1', '198.51.100.7');
 }
 check(testauth($app, 'qa_users', 'Users-Password-1', '198.51.100.7')->getStatusCode() === 429, 'too many failures from one address must throttle every account');
 check(testauth($app, ['admin'], 'Admin-Password-1', '198.51.100.9')->getStatusCode() === 401, 'a username that is not a string must be refused');
 check(testauth($app, '', 'x', '198.51.100.9')->getStatusCode() === 401, 'an empty username must be refused');
+$sessions = glob("$sandbox/sess_*");
+unset($_COOKIE[session_name()]);
+check(testauth($app, 'admin', 'wrong', '198.51.100.12')->getStatusCode() === 401 && session_status() !== PHP_SESSION_ACTIVE
+    && glob("$sandbox/sess_*") === $sessions, 'a refused sign-in without a session cookie must not start a session');
 
 session_id('qafixatedsession0123456789');
 $level = error_reporting(E_ALL & ~E_WARNING);
@@ -157,15 +172,15 @@ session_destroy();
 error_reporting($level);
 check($fixated->getStatusCode() === 200 && $regenerated !== '' && $regenerated !== 'qafixatedsession0123456789', 'the session id chosen before the sign-in was kept: ' . $regenerated);
 
-check(!in_array('GET /admin/2fa/admin', $twoFactorCalls, true) && in_array('GET /admin/2fa/qa_boss', $twoFactorCalls, true), 'only accounts other than admin must be checked: ' . json_encode($twoFactorCalls));
-$twoFactorStatus = ['qa_boss' => true];
-$refused = testauth($app, 'qa_boss', 'Boss-Password-1', '192.0.2.60');
+check(!in_array('status admin', $twoFactorCalls, true) && in_array('status qa_star', $twoFactorCalls, true), 'only accounts other than admin must be checked: ' . json_encode($twoFactorCalls));
+$twoFactorStatus = ['qa_star' => true];
+$refused = testauth($app, 'qa_star', 'Star-Password-1', '192.0.2.60');
 check($refused->getStatusCode() === 403 && json_decode((string) $refused->getBody(), true)['code'] === 'two_factor_enabled' && !str_contains((string) $refused->getBody(), SECRET), 'an account with two-factor authentication must use the new UI: ' . $refused->getStatusCode() . ' ' . $refused->getBody());
-check(testauth($app, 'qa_boss', 'wrong', '192.0.2.60')->getStatusCode() === 401, 'a wrong password must still be a wrong password');
+check(testauth($app, 'qa_star', 'wrong', '192.0.2.60')->getStatusCode() === 401, 'a wrong password must still be a wrong password');
 $twoFactorStatus = [];
-$unknown = testauth($app, 'qa_boss', 'Boss-Password-1', '192.0.2.61');
+$unknown = testauth($app, 'qa_star', 'Star-Password-1', '192.0.2.61');
 check($unknown->getStatusCode() === 503 && json_decode((string) $unknown->getBody(), true)['code'] === 'two_factor_unavailable', 'an unknown two-factor status must refuse the sign-in: ' . $unknown->getStatusCode());
-check(testauth($app, 'admin', 'Admin-Password-1', '192.0.2.62')->getStatusCode() === 200, 'admin must sign in even when the middleware is not reachable');
+check(testauth($app, 'admin', 'Admin-Password-1', '192.0.2.62')->getStatusCode() === 200, 'admin must sign in even when the two-factor file cannot be read');
 
 rename(FAILURES_FILE, FAILURES_FILE . '.saved');
 mkdir(FAILURES_FILE);
@@ -174,4 +189,17 @@ rmdir(FAILURES_FILE);
 rename(FAILURES_FILE . '.saved', FAILURES_FILE);
 check($closed->getStatusCode() === 503 && json_decode((string) $closed->getBody(), true)['code'] === 'throttle_unavailable', 'a sign-in without the failure file must be refused: ' . $closed->getStatusCode());
 
-echo "PASS: POST /testauth throttles failures per address and account and per address, keeps successful sign-ins, gives the secret only to superadmins without two-factor authentication\n";
+// Account-wide limit: failures spread over many addresses refuse the account from new addresses,
+// never from an address that signed in to it successfully before.
+$twoFactorStatus = ['qa_star' => false];
+check(testauth($app, 'qa_star', 'Star-Password-1', '203.0.113.200')->getStatusCode() === 200, 'qa_star signs in from its usual address');
+for ($i = 0; $i < ADMINS_FAILURES_PER_ACCOUNT_WIDE; $i++) {
+    // 401 until the account-wide limit (earlier failures of qa_star count too), then 429.
+    check(in_array(testauth($app, 'qa_star', 'wrong', '203.0.113.' . $i)->getStatusCode(), [401, 429], true), 'spread failures are wrong passwords');
+}
+$spread = testauth($app, 'qa_star', 'Star-Password-1', '203.0.113.150');
+check($spread->getStatusCode() === 429 && (int) $spread->getHeaderLine('Retry-After') > 0 && (int) $spread->getHeaderLine('Retry-After') <= ADMINS_FAILURE_WINDOW, 'failures from many addresses must throttle the account from a new address: ' . $spread->getStatusCode());
+check(testauth($app, 'qa_star', 'Star-Password-1', '203.0.113.200')->getStatusCode() === 200, 'a known address of the account is not refused by the account-wide limit');
+check(testauth($app, 'admin', 'Admin-Password-1', '203.0.113.151')->getStatusCode() === 200, 'other accounts are not affected');
+
+echo "PASS: POST /testauth throttles failures per address and account and per address, keeps successful sign-ins, gives the secret only to FreePBX superadmins without two-factor authentication\n";

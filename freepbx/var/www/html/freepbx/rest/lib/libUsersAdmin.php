@@ -5,6 +5,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
+require_once __DIR__ . '/libAdminStore.php';
+
+// Builtin accounts of the user domain and the local accounts: never managed from the Users section.
 const USERS_ADMIN_PROTECTED_ACCOUNTS = ['admin', 'administrator', 'guest', 'krbtgt', 'ldapservice'];
 const USERS_ADMIN_DOMAIN_ADMINS_GROUP = 'domain admins';
 const USERS_ADMIN_PRIVILEGED_GROUPS = ['administrators', 'account operators', 'enterprise admins', 'schema admins', 'server operators', 'print operators', 'backup operators'];
@@ -20,14 +23,9 @@ const USERS_ADMIN_LIST_HANDLERS = ['list-users', 'list-groups'];
 const USERS_ADMIN_READ_HANDLERS = ['list-users', 'list-groups', 'get-password-policy'];
 const USERS_ADMIN_SYNC_LOCK = '/var/run/nethvoice/users-sync.lock';
 const USERS_ADMIN_DOMAIN_GROUPS_SCRIPT = '/var/www/html/freepbx/rest/lib/domainGroupsSync.php';
-const USERS_ADMIN_MEMBERS_LOCK = '/var/run/nethvoice/users-members.lock';
 const USERS_ADMIN_SYNC_WAIT_MICROSECONDS = 6000000;
 const USERS_ADMIN_SYNC_STEP_MICROSECONDS = 250000;
 const USERS_ADMIN_DISPLAY_NAME_MAX_LENGTH = 50;
-const USERS_ADMIN_SECTIONS = ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations'];
-const USERS_ADMIN_SECTION_GROUP_SUFFIXES = ['agents' => 'voiceagents'];
-const USERS_ADMIN_GROUP_PREFIX_PATTERN = '/^nethvoice([a-z0-9-]{0,22}[a-z0-9])?$/D';
-const USERS_ADMIN_NETHVOICE_GROUP_PATTERN = '/^nethvoice(?:[a-z0-9-]*[a-z0-9])?-(?:admins|dashboard|users|trunks|routes|phones|voiceagents|integrations|settings|readonly)$/D';
 const USERS_ADMIN_POLICY_ERRORS = [
     'error_password_complexity' => 'password_complexity',
     'error_password_history' => 'password_history',
@@ -38,8 +36,8 @@ const USERS_ADMIN_MESSAGES = [
     'protected_account' => 'This account cannot be managed here',
     'own_account' => 'You cannot change the account you are signed in with',
     'domain_admin' => 'Domain administrator accounts are managed in the user domain',
-    'superadmin_account' => 'The account of another superadmin cannot be changed here',
-    'nethvoice_admin' => 'Only the superadmin can change the account of an administrator',
+    'superadmin_account' => 'The account of the NethVoice administrator cannot be changed here',
+    'nethvoice_admin' => 'Only the NethVoice administrator can change the account of an administrator',
     'domain_not_manageable' => 'The user domain cannot be managed from NethVoice',
     'domain_unavailable' => 'The user domain is not reachable',
     'provider_error' => 'The user domain did not complete the request',
@@ -51,7 +49,8 @@ const USERS_ADMIN_MESSAGES = [
     'invalid_display_name' => 'The display name contains control characters',
     'user_not_found' => 'The user does not exist in the user domain',
     'display_name_too_long' => 'The display name is too long',
-    'not_instance_user' => 'Only the superadmin can manage a user who is not a member of this NethVoice',
+    'not_instance_user' => 'Only the NethVoice administrator can manage a user without an extension of this NethVoice',
+    'store_unavailable' => 'The administrators of NethVoice cannot be read, try again later',
 ];
 
 class UsersAdminTokenCache
@@ -579,25 +578,6 @@ function usersAdminAvailabilityError(UsersAdminClient $client): ?array
     return null;
 }
 
-function usersAdminGroupPrefix(): ?string
-{
-    $prefix = $_ENV['NETHVOICE_ADMIN_GROUP_PREFIX'] ?? getenv('NETHVOICE_ADMIN_GROUP_PREFIX');
-    return is_string($prefix) && preg_match(USERS_ADMIN_GROUP_PREFIX_PATTERN, $prefix) === 1 ? $prefix : null;
-}
-
-function usersAdminOwnGroups(?string $prefix): array
-{
-    if ($prefix === null) {
-        return [];
-    }
-    $groups = ['full_access' => $prefix . '-admins'];
-    foreach (USERS_ADMIN_SECTIONS as $section) {
-        $groups[$section] = $prefix . '-' . (USERS_ADMIN_SECTION_GROUP_SUFFIXES[$section] ?? $section);
-    }
-    $groups['read_only'] = $prefix . '-readonly';
-    return $groups;
-}
-
 function usersAdminGroups(UsersAdminClient $client): ?array
 {
     return usersAdminParseGroups($client->call('list-groups'));
@@ -619,55 +599,31 @@ function usersAdminParseGroups(array $result): ?array
     return $groups;
 }
 
-function usersAdminRoles(array $groups, ?string $prefix): array
+// Lowercase usernames of the members of the privileged groups of the user domain, which NethVoice never manages.
+function usersAdminPrivileged(array $groups): array
 {
-    $own = array_flip(array_map('strtolower', usersAdminOwnGroups($prefix)));
-    $roles = ['domain' => [], 'full' => [], 'sections' => [], 'other' => [], 'privileged' => [], 'readonly' => []];
+    $privileged = [];
     foreach ($groups as $group) {
         $name = strtolower($group['group']);
-        if (in_array($name, USERS_ADMIN_PRIVILEGED_GROUPS, true)) {
-            $role = 'privileged';
-        } elseif ($name === USERS_ADMIN_DOMAIN_ADMINS_GROUP) {
-            $role = 'domain';
-        } elseif ($name === $prefix . '-admins') {
-            $role = 'full';
-        } elseif ($prefix !== null && $name === $prefix . '-readonly') {
-            $role = 'readonly';
-        } elseif ($prefix !== null && $name === $prefix . '-settings') {
-            continue;
-        } elseif (isset($own[$name])) {
-            $role = 'sections';
-        } elseif (preg_match(USERS_ADMIN_NETHVOICE_GROUP_PATTERN, $name) === 1) {
-            $role = 'other';
-        } else {
-            continue;
-        }
-        foreach ($group['users'] as $member) {
-            $roles[$role][strtolower($member)] = true;
+        if ($name === USERS_ADMIN_DOMAIN_ADMINS_GROUP || in_array($name, USERS_ADMIN_PRIVILEGED_GROUPS, true)) {
+            foreach ($group['users'] as $member) {
+                $privileged[strtolower($member)] = true;
+            }
         }
     }
-    return $roles;
+    return $privileged;
 }
 
-function usersAdminAccess(array $roles, string $username): ?string
+// 'superadmin' for the NethVoice administrator, 'full_access' or 'sections' for the users granted in the administrators file.
+function usersAdminAccessOf(?array $access): ?string
 {
-    $username = strtolower($username);
-    if (isset($roles['domain'][$username])) {
+    if ($access === null) {
+        return null;
+    }
+    if ($access['administrator']) {
         return 'superadmin';
     }
-    if (isset($roles['full'][$username])) {
-        return 'full_access';
-    }
-    if (isset($roles['sections'][$username])) {
-        return 'sections';
-    }
-    return isset($roles['other'][$username]) ? 'other_instance' : null;
-}
-
-function usersAdminReadOnly(array $roles, string $username): bool
-{
-    return isset($roles['readonly'][strtolower($username)])
-        && in_array(usersAdminAccess($roles, $username), ['full_access', 'sections'], true);
+    return $access['permissions'] === NETHVOICE_SECTIONS ? 'full_access' : 'sections';
 }
 
 function usersAdminListAccounts(UsersAdminClient $client): array
@@ -682,22 +638,23 @@ function usersAdminListAccounts(UsersAdminClient $client): array
         return usersAdminError(502, 'provider_error');
     }
     $groups = usersAdminParseGroups($results['list-groups']);
-    $roles = $groups === null ? null : usersAdminRoles($groups, usersAdminGroupPrefix());
-    $members = $groups === null ? null : usersAdminInstanceMembers($client, true, $groups);
+    $privileged = $groups === null ? null : usersAdminPrivileged($groups);
+    $administrator = nethvoiceAdministrator();
+    $admins = adminStoreDefault()->read() ?? [];
     $accounts = [];
     foreach ($result['data']['users'] as $user) {
         if (!is_array($user) || !is_string($user['user'] ?? null) || $user['user'] === '') {
             continue;
         }
+        $access = adminAccessOf($user['user'], $administrator, $admins);
         $accounts[] = [
             'username' => $user['user'],
             'display_name' => is_string($user['display_name'] ?? null) ? $user['display_name'] : '',
             'mail' => is_string($user['mail'] ?? null) ? $user['mail'] : '',
             'locked' => is_bool($user['locked'] ?? null) ? $user['locked'] : null,
-            'domain_admin' => $roles === null ? null : isset($roles['domain'][strtolower($user['user'])]),
-            'admin_access' => $roles === null ? null : usersAdminAccess($roles, $user['user']),
-            'read_only' => $roles === null ? null : usersAdminReadOnly($roles, $user['user']),
-            'member' => $members === null ? null : isset($members[strtolower($user['user'])]),
+            'domain_admin' => $privileged === null ? null : isset($privileged[strtolower($user['user'])]),
+            'admin_access' => usersAdminAccessOf($access),
+            'read_only' => $access !== null && $access['read_only'] !== [],
         ];
     }
     return [200, $accounts];
@@ -738,29 +695,7 @@ function usersAdminTargetError(string $username, array $caller, bool $selfAllowe
     return null;
 }
 
-function usersAdminProtectedTargetError(UsersAdminClient $client, string $username, array $caller): ?array
-{
-    if (strcasecmp($username, (string) ($caller['username'] ?? '')) === 0) {
-        return null;
-    }
-    $groups = usersAdminGroups($client);
-    if ($groups === null) {
-        return usersAdminError(502, 'provider_error');
-    }
-    $roles = usersAdminRoles($groups, usersAdminGroupPrefix());
-    $username = strtolower($username);
-    if (isset($roles['domain'][$username]) || isset($roles['privileged'][$username])) {
-        return usersAdminError(403, 'domain_admin');
-    }
-    if (isset($roles['other'][$username])) {
-        return usersAdminError(403, 'superadmin_account');
-    }
-    if ((isset($roles['full'][$username]) || isset($roles['sections'][$username])) && empty($caller['superadmin'])) {
-        return usersAdminError(403, 'nethvoice_admin');
-    }
-    return null;
-}
-
+// A user belongs to this NethVoice when it has a main extension here.
 function usersAdminHasExtension(string $username): bool
 {
     $stmt = FreePBX::Database()->prepare('SELECT default_extension FROM userman_users WHERE LOWER(username) = LOWER(?)');
@@ -774,31 +709,56 @@ function usersAdminHasExtension(string $username): bool
     return false;
 }
 
-function usersAdminExtensionUsers(): array
+/**
+ * Callers other than the NethVoice administrator manage only the users of this NethVoice: a user domain can
+ * be shared by other NethVoice instances and other applications, whose users must stay out of reach.
+ */
+function usersAdminInstanceError(string $username, array $caller, ?callable $hasExtension = null): ?array
 {
-    $stmt = FreePBX::Database()->prepare("SELECT username FROM userman_users WHERE default_extension IS NOT NULL AND default_extension != '' AND default_extension != 'none'");
-    $stmt->execute([]);
-    return array_values(array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN)));
-}
-
-function usersAdminMembersGroup(): ?string
-{
-    $prefix = usersAdminGroupPrefix();
-    return $prefix === null ? null : $prefix . '-members';
-}
-
-function usersAdminMembersOf(array $groups): ?array
-{
-    $name = usersAdminMembersGroup();
-    foreach ($name === null ? [] : $groups as $group) {
-        if (strcasecmp($group['group'], $name) === 0) {
-            return array_fill_keys(array_map('strtolower', $group['users']), true);
-        }
+    if (!empty($caller['superadmin']) || strcasecmp($username, (string) ($caller['username'] ?? '')) === 0) {
+        return null;
     }
-    return null;
+    return ($hasExtension ?? 'usersAdminHasExtension')($username) ? null : usersAdminError(403, 'not_instance_user');
 }
 
-function usersAdminWithMembersLock(string $lockFile, callable $work)
+function usersAdminProtectedTargetError(UsersAdminClient $client, string $username, array $caller, ?AdminStore $store = null, ?string $administrator = null): ?array
+{
+    if (strcasecmp($username, (string) ($caller['username'] ?? '')) === 0) {
+        return null;
+    }
+    $groups = usersAdminGroups($client);
+    if ($groups === null) {
+        return usersAdminError(502, 'provider_error');
+    }
+    if (isset(usersAdminPrivileged($groups)[strtolower($username)])) {
+        return usersAdminError(403, 'domain_admin');
+    }
+    return usersAdminAdministratorNameError($username, $caller, $store, $administrator);
+}
+
+/**
+ * The name of the NethVoice administrator or, for callers other than the administrator, of a granted
+ * administrator. Checked also for accounts that do not exist yet: an account created with such a name
+ * receives that grant at its first sign-in.
+ */
+function usersAdminAdministratorNameError(string $username, array $caller, ?AdminStore $store = null, ?string $administrator = null): ?array
+{
+    $administrator = $administrator ?? nethvoiceAdministrator();
+    if ($administrator !== '' && strcasecmp($username, $administrator) === 0) {
+        return usersAdminError(403, 'superadmin_account');
+    }
+    if (!empty($caller['superadmin'])) {
+        return null;
+    }
+    // Fail closed: without the administrators file a limited administrator could change another one.
+    $admins = ($store ?? adminStoreDefault())->read();
+    if ($admins === null) {
+        return usersAdminError(503, 'store_unavailable');
+    }
+    return isset($admins[strtolower($username)]) ? usersAdminError(403, 'nethvoice_admin') : null;
+}
+
+function usersAdminExclusive(string $lockFile, callable $work)
 {
     $lock = @fopen($lockFile, 'c');
     if ($lock !== false && !@flock($lock, LOCK_EX)) {
@@ -813,57 +773,6 @@ function usersAdminWithMembersLock(string $lockFile, callable $work)
             fclose($lock);
         }
     }
-}
-
-function usersAdminAddMembers(UsersAdminClient $client, array $usernames, ?callable $extensionUsers = null, string $lockFile = USERS_ADMIN_MEMBERS_LOCK): bool
-{
-    $name = usersAdminMembersGroup();
-    if ($name === null || !$client->isConfigured()) {
-        return true;
-    }
-    $usernames = array_values(array_filter($usernames, fn($username) => is_string($username) && $username !== '' && !in_array(strtolower($username), USERS_ADMIN_PROTECTED_ACCOUNTS, true)));
-    return (bool) usersAdminWithMembersLock($lockFile, function () use ($client, $name, $usernames, $extensionUsers) {
-        $groups = usersAdminGroups($client);
-        if ($groups === null) {
-            return false;
-        }
-        foreach ($groups as $group) {
-            if (strcasecmp($group['group'], $name) !== 0) {
-                continue;
-            }
-            $members = $group['users'];
-            $known = array_fill_keys(array_map('strtolower', $members), true);
-            foreach ($usernames as $username) {
-                if (!isset($known[strtolower($username)])) {
-                    $known[strtolower($username)] = true;
-                    $members[] = $username;
-                }
-            }
-            if (count($members) === count($group['users'])) {
-                return true;
-            }
-            return usersAdminSucceeded($client->call('alter-group', ['group' => $group['group'], 'users' => $members]));
-        }
-        $result = $client->call('list-users');
-        if (!usersAdminSucceeded($result) || !is_array($result['data']['users'] ?? null)) {
-            return false;
-        }
-        $domain = [];
-        foreach ($result['data']['users'] as $user) {
-            if (is_array($user) && is_string($user['user'] ?? null) && $user['user'] !== '') {
-                $domain[strtolower($user['user'])] = $user['user'];
-            }
-        }
-        $members = [];
-        foreach (array_merge(($extensionUsers ?? 'usersAdminExtensionUsers')(), $usernames) as $username) {
-            $key = strtolower((string) $username);
-            if (isset($domain[$key]) && !in_array($key, USERS_ADMIN_PROTECTED_ACCOUNTS, true)) {
-                $members[$key] = $domain[$key];
-            }
-        }
-        $host = trim('NethVoice ' . (string) ($_ENV['NETHVOICE_HOST'] ?? getenv('NETHVOICE_HOST') ?: ''));
-        return usersAdminSucceeded($client->call('add-group', ['group' => $name, 'description' => $host . ': users', 'users' => array_values($members)]));
-    });
 }
 
 function usersAdminPasswordPolicy(UsersAdminClient $client): ?array
@@ -889,73 +798,13 @@ function usersAdminRemoveCreatedAccount(UsersAdminClient $client, string $userna
     return true;
 }
 
-function usersAdminRemoveMember(UsersAdminClient $client, string $username, string $lockFile = USERS_ADMIN_MEMBERS_LOCK): bool
-{
-    $name = usersAdminMembersGroup();
-    if ($name === null || !$client->isConfigured()) {
-        return true;
-    }
-    return (bool) usersAdminWithMembersLock($lockFile, function () use ($client, $name, $username) {
-        $groups = usersAdminGroups($client);
-        if ($groups === null) {
-            return false;
-        }
-        foreach ($groups as $group) {
-            if (strcasecmp($group['group'], $name) !== 0) {
-                continue;
-            }
-            $others = array_values(array_filter($group['users'], fn($member) => strcasecmp($member, $username) !== 0));
-            return count($others) === count($group['users']) || usersAdminSucceeded($client->call('alter-group', ['group' => $group['group'], 'users' => $others]));
-        }
-        return true;
-    });
-}
-
-function usersAdminInstanceMembers(UsersAdminClient $client, bool $create = false, ?array $groups = null): ?array
-{
-    if (usersAdminMembersGroup() === null || !$client->isConfigured()) {
-        return null;
-    }
-    $groups = $groups ?? usersAdminGroups($client);
-    $members = $groups === null ? null : usersAdminMembersOf($groups);
-    if ($create && $groups !== null && $members === null && usersAdminAddMembers($client, [])) {
-        $groups = usersAdminGroups($client);
-        $members = $groups === null ? null : usersAdminMembersOf($groups);
-    }
-    return $members;
-}
-
-function usersAdminIsInstanceUser(string $username, ?UsersAdminClient $client = null): bool
-{
-    $members = usersAdminInstanceMembers($client ?? usersAdminDefaultClient());
-    return $members === null ? usersAdminHasExtension($username) : isset($members[strtolower($username)]);
-}
-
-function usersAdminInstanceError(string $username, array $caller, ?callable $isInstanceUser, ?UsersAdminClient $client = null): ?array
-{
-    if (!empty($caller['superadmin']) || strcasecmp($username, (string) ($caller['username'] ?? '')) === 0) {
-        return null;
-    }
-    return ($isInstanceUser ?? 'usersAdminIsInstanceUser')($username, $client) ? null : usersAdminError(403, 'not_instance_user');
-}
-
-function usersAdminAssignmentError(string $username, array $caller, ?UsersAdminClient $client = null): ?array
-{
-    if (!empty($caller['superadmin'])) {
-        return null;
-    }
-    $members = usersAdminInstanceMembers($client ?? usersAdminDefaultClient(), true);
-    return $members === null || isset($members[strtolower($username)]) ? null : usersAdminError(403, 'not_instance_user');
-}
-
-function usersAdminChangePassword(UsersAdminClient $client, string $username, $body, array $caller, ?callable $isInstanceUser = null): array
+function usersAdminChangePassword(UsersAdminClient $client, string $username, $body, array $caller, ?callable $hasExtension = null): array
 {
     $password = is_array($body) ? ($body['password'] ?? null) : null;
     if (!is_string($password) || $password === '' || strlen($password) > USERS_ADMIN_MAX_LENGTH || array_diff(array_keys($body), ['password'])) {
         return usersAdminError(400, 'invalid_request');
     }
-    $error = usersAdminTargetError($username, $caller, false)
-        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client);
+    $error = usersAdminTargetError($username, $caller, false) ?? usersAdminInstanceError($username, $caller, $hasExtension);
     if ($error === null) {
         usersAdminRememberDirectory($client);
     }
@@ -1008,7 +857,7 @@ function usersAdminAccountChanges($body): ?array
     return $changes;
 }
 
-function usersAdminUpdateAccount(UsersAdminClient $client, string $username, $body, array $caller, callable $synchronize, ?callable $renamed = null, ?callable $isInstanceUser = null): array
+function usersAdminUpdateAccount(UsersAdminClient $client, string $username, $body, array $caller, callable $synchronize, ?callable $renamed = null, ?callable $hasExtension = null): array
 {
     $changes = usersAdminAccountChanges($body);
     if ($changes === null) {
@@ -1024,8 +873,7 @@ function usersAdminUpdateAccount(UsersAdminClient $client, string $username, $bo
         return usersAdminError(422, 'invalid_mail');
     }
     $locking = array_key_exists('locked', $changes);
-    $error = usersAdminTargetError($username, $caller, !$locking)
-        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client);
+    $error = usersAdminTargetError($username, $caller, !$locking) ?? usersAdminInstanceError($username, $caller, $hasExtension);
     if ($error === null) {
         usersAdminRememberDirectory($client);
     }
@@ -1054,10 +902,9 @@ function usersAdminUpdateAccount(UsersAdminClient $client, string $username, $bo
     return [200, ['synchronized' => $synchronized]];
 }
 
-function usersAdminDeleteAccount(UsersAdminClient $client, string $username, array $caller, callable $synchronize, ?callable $cleanup = null, ?callable $isInstanceUser = null): array
+function usersAdminDeleteAccount(UsersAdminClient $client, string $username, array $caller, callable $synchronize, ?callable $cleanup = null, ?callable $hasExtension = null): array
 {
-    $error = usersAdminTargetError($username, $caller, false)
-        ?? usersAdminInstanceError($username, $caller, $isInstanceUser, $client);
+    $error = usersAdminTargetError($username, $caller, false) ?? usersAdminInstanceError($username, $caller, $hasExtension);
     if ($error === null) {
         usersAdminRememberDirectory($client);
     }
@@ -1070,9 +917,6 @@ function usersAdminDeleteAccount(UsersAdminClient $client, string $username, arr
     }
     if (!usersAdminSucceeded($client->call('remove-user', ['user' => $username]))) {
         return usersAdminError(502, 'provider_error');
-    }
-    if (!usersAdminRemoveMember($client, $username)) {
-        error_log('users-admin: cannot remove ' . $username . ' from the members of this NethVoice');
     }
     $synchronized = (bool) $synchronize();
     if ($cleanup === null) {

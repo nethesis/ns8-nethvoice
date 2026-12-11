@@ -16,7 +16,7 @@ info:
     Paths are plural nouns in lowercase with words separated by `-` (`/inbound-routes`, `/main-extensions/{extension}`), with sub-resources for what belongs to a parent (`/users/{username}/mobile`). Methods have their HTTP meaning: `GET` reads, `POST` creates (201) or starts a job (202), `PUT` replaces, `PATCH` changes some fields, `DELETE` removes. A verb appears only as the last segment of an action that is not a change of a resource (`POST /db-connections/test`). Lists filter with query parameters; unknown parameters and unknown body fields are validation errors.
 
     ## Authentication
-    Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET` and the `POST` routes that only read, a `write` key everything but `DELETE`. Session-only routes (the signed-in account, the administrators, the administrator phone, the voice agents, the FreePBX session) refuse every API key. Every route is reserved to the administrators of the user domain: local FreePBX accounts, such as the `admin` account of the previous wizard, get 403 `Forbidden: invalid user`.
+    Same as version 1: the `User` and `Secretkey` headers of a session, or a personal API key in `Authorization: Bearer nvk_<public>.<secret>`. A `read` key reaches only `GET` and the `POST` routes that only read, a `write` key everything but `DELETE`. Session-only routes (the signed-in account, the administrators, the administrator phone, the voice agents, the FreePBX session) refuse every API key. Every route is reserved to the administrators of the user domain: local FreePBX accounts, such as the `admin` account of the previous wizard, get 403 `Forbidden: invalid user`. The administrators are the NethVoice administrator (`NETHVOICE_ADMIN_USER`, the only superadmin) and the users the administrator grants access to; without `NETHVOICE_ADMIN_USER` every route answers 404 `not_enabled`. A session that has to enroll two-factor authentication reaches only `GET /me`, `GET /me/two-factor`, `POST /me/two-factor/setup`, `PUT /me/two-factor` and `DELETE /sessions/current`; every other route answers 403 `two_factor_setup_required`. A session becomes such at its next request when two-factor authentication is required from its user and the session was not opened or confirmed with a code; the API keys of that user answer 401 until the setup is completed, and resetting the two-factor authentication of a user revokes all its API keys.
 
     ## Responses
     The conventions follow My Nethesis. Every answer, success or error, is a JSON envelope `{ "code": <HTTP status>, "message": "<short text>", "data": <payload or null> }`, with the payload under a named key (`data.users`, `data.trunk`). Field names are `snake_case`, absent values are `null`. Paginated lists answer `data.pagination` `{ page, page_size, total_count, total_pages, has_next, has_prev }`. Errors put `{ "type": "<machine reason>", "errors": [ { "key", "message", "value" } ], "details": ... }` in `data`:
@@ -188,6 +188,13 @@ components:
                 message: 'Forbidden: invalid user'
                 data:
                   type: forbidden
+            TwoFactorSetupRequired:
+              summary: the session must enable two-factor authentication first
+              value:
+                code: 403
+                message: Set up two-factor authentication to continue
+                data:
+                  type: two_factor_setup_required
     NotFound:
       description: The resource does not exist.
       content:

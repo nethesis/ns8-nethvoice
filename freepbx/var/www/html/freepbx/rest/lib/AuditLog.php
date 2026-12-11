@@ -28,7 +28,6 @@ const NETHVOICE_AUDIT_SKIPPED_ROUTES = [
     '/cti/streaming/reachability',
     '/phonebook/test',
     '/provisioning/connectivitycheck',
-    '/adminphone/session',
     '/v2/admin-phone/sessions',
     '/v2/customer-cards/preview',
     '/v2/customer-card-templates/preview',

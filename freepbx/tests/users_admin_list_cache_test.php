@@ -22,7 +22,7 @@ $users = [['user' => 'alice']];
 $reply = function (string $handler) use (&$users) {
     $body = match ($handler) {
         'list-users' => ['status' => 'success', 'users' => $users],
-        'list-groups' => ['status' => 'success', 'groups' => [['group' => 'nethvoice-members', 'users' => ['alice']]]],
+        'list-groups' => ['status' => 'success', 'groups' => [['group' => 'sales', 'users' => ['alice']]]],
         default => ['status' => 'success'],
     };
     return ['status' => 200, 'body' => json_encode($body)];

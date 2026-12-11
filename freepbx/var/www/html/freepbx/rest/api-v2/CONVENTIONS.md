@@ -1,6 +1,6 @@
 # NethVoice REST API v2
 
-Version 2 of the FreePBX REST API serves only the new administration UI (`freepbx/nethvoice-ui`, served at `/nethvoice/`). Version 1 (`/freepbx/rest/...`, `modules/*.php`) stays exactly as it is for the previous wizard: same paths, request and response formats, status codes. Both versions run in the same Slim application and share the library functions in `rest/lib`.
+Version 2 of the FreePBX REST API serves only the new administration UI (`freepbx/nethvoice-ui`, served at `/pbx/`). Version 1 (`/freepbx/rest/...`, `modules/*.php`) stays exactly as it is for the previous wizard: same paths, request and response formats, status codes. Both versions run in the same Slim application and share the library functions in `rest/lib`.
 
 The model is the REST API of My Nethesis (`backend/response`, `backend/methods`, its OpenAPI): envelope, error types, validation errors, status codes, pagination and log redaction follow it. nethcti-middleware shares the envelope but is not a REST model (actions in paths, mixed codes): do not copy its routes. The deviations from My are listed at the end, with their reason.
 
@@ -88,7 +88,7 @@ Errors put the reason in `data`:
 { "code": 400, "message": "validation failed", "data": { "type": "validation_error", "errors": [ { "key": "extension", "message": "in_use", "value": "201" } ] } }
 ```
 
-- `data.type`: machine reason. Generic values follow the status (`bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `payload_too_large`, `locked`, `too_many_requests`, `internal_error`, `bad_gateway`, `service_unavailable`); a route can use a specific one (`users_limit`, `not_instance_user`, `import_running`, `user_not_found`).
+- `data.type`: machine reason. Generic values follow the status (`bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `conflict`, `validation_error`, `payload_too_large`, `locked`, `too_many_requests`, `internal_error`, `bad_gateway`, `service_unavailable`); a route can use a specific one (`users_limit`, `import_running`, `user_not_found`).
 - `data.errors`: one entry per invalid field, `key` is the field name (dotted for nested objects: `settings.ring_time`), `message` is a stable code the UI translates: `required`, `invalid_format`, `too_long`, `out_of_range`, `already_exists`, `not_found`, `unknown_field`, `forbidden` or a code of the route. `value` is the rejected value, never for secrets.
 - `data.details`: other machine-readable details. `details.message` holds the sentence of a library that explains a validation error (`Enter the password to connect to a different server`): the UI may show it, the API clients should use the codes. Other keys are documented by the route (for instance the phonebook problems that stop a group rename).
 
@@ -137,6 +137,8 @@ Each entry of a route table declares its access:
 - Read-only sections reach `GET` and `read_access` routes only.
 - Fail closed: a `/v2` route that is not in a route table is refused to everyone, the superadmin included, and to every API key.
 - Every `/v2` path is reserved to administrators from the user domain (`domain_only`): local FreePBX accounts, such as the `admin` account of the previous wizard, get 403 `Forbidden: invalid user`.
+- Administrators are the NethVoice administrator (`NETHVOICE_ADMIN_USER`, the only `superadmin`) and the users granted in the administrators file (`/var/lib/nethvoice/admins/admins.json`, `lib/libAdminStore.php`), resolved at every request. Without `NETHVOICE_ADMIN_USER` every `/v2` path, `/signin`, `/me` and `/admins` answer 404 `not_enabled` before any lookup.
+- A session that must enroll two-factor authentication first reaches only `GET /me`, `GET /me/two-factor`, `POST /me/two-factor/setup`, `PUT /me/two-factor`, `DELETE /sessions/current` (and v1 `GET /logout`); everything else answers 403 `two_factor_setup_required`. A session is in that state when its sections say so or when two-factor authentication is required from its user and the session row has no `two_factor_verified_at` (set by a sign-in with a code and by `PUT /me/two-factor`, cleared by a sign-in without a code). A limited administrator changes, renames or deletes only users with an extension of this NethVoice (`not_instance_user`), never the NethVoice administrator or another administrator.
 
 ## OpenAPI
 

@@ -60,6 +60,11 @@ Return example:
 $app->get('/bulk/{mainextensions}', function (Request $request, Response $response, $args) {
     $route = $request->getAttribute('route');
     $mainextensions = explode(',',$route->getArgument('mainextensions'));
+    foreach ($mainextensions as $mainextension) {
+        if (!isExtensionNumber($mainextension)) {
+            return jsonResponse($response, array('message' => 'Invalid extension'), 400);
+        }
+    }
     return jsonResponse($response, bulkSettingsRead($mainextensions),200);
 });
 
