@@ -1,0 +1,51 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the trunks section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "a trunks administrator creates a trunk through v2",
+      "as": "trunker",
+      "method": "POST",
+      "path": "/v2/trunks",
+      "body": {
+        "provider": "acme"
+      },
+      "expect": 200
+    },
+    {
+      "name": "a routes administrator reads the v2 trunk list but cannot create a trunk",
+      "as": "router",
+      "method": "POST",
+      "path": "/v2/trunks",
+      "body": {
+        "provider": "acme"
+      },
+      "expect": 403
+    },
+    {
+      "name": "a read-only trunks section cannot download a gateway configuration with its secrets",
+      "as": "readall",
+      "method": "GET",
+      "path": "/v2/gateways/4/configuration",
+      "expect": 403
+    },
+    {
+      "name": "a trunks administrator downloads a gateway configuration through v2",
+      "as": "trunker",
+      "method": "GET",
+      "path": "/v2/gateways/4/configuration",
+      "expect": 200
+    },
+    {
+      "name": "the FreePBX admin account of the previous wizard cannot reach the v2 trunks",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/trunks",
+      "expect": 403,
+      "body_contains": [
+        "Forbidden: invalid user"
+      ]
+    }
+  ]
+}

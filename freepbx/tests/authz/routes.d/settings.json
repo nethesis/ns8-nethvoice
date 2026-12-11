@@ -1,0 +1,17 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the settings section (api-v2/routes/settings.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "PUT /v2/settings/language": {
+      "intent": "superadmin",
+      "callers": [
+        "ui:settings",
+        "ui:setup"
+      ],
+      "reason": "Changes the PBX language and tone zone, global PBX state.",
+      "domain_only": true
+    }
+  }
+}

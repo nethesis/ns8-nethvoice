@@ -1,4 +1,18 @@
 ARG NODE_IMAGE=docker.io/library/node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+FROM docker.io/library/node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d AS nethvoice-ui-builder
+RUN apt-get update && \
+	apt-get install -y --no-install-recommends ca-certificates git && \
+	rm -rf /var/lib/apt/lists/* && \
+	git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+WORKDIR /build/nethvoice-ui
+COPY nethvoice-ui/package.json nethvoice-ui/package-lock.json ./
+RUN --mount=type=cache,id=nethvoice-ui-npm,target=/root/.npm \
+	npm ci --no-audit --no-fund
+COPY nethvoice-ui/index.html nethvoice-ui/env.d.ts nethvoice-ui/vite.config.ts ./
+COPY nethvoice-ui/tsconfig.json nethvoice-ui/tsconfig.app.json nethvoice-ui/tsconfig.node.json nethvoice-ui/tsconfig.e2e.json ./
+COPY nethvoice-ui/public ./public
+COPY nethvoice-ui/src ./src
+RUN npm run build-only
 
 # Build the standalone Agents UI; the final image receives compiled assets only.
 FROM ${NODE_IMAGE} AS agents-ui-builder
@@ -542,6 +556,7 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     for framework_root in /var/www/html/freepbx /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs; do \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-saved-agent-destination.patch || exit 1; \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-agent-destination-guard.patch || exit 1; \
+        patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-ajax-proxied-loopback.patch || exit 1; \
     done && \
     rm -rf /tmp/nethvoice-core-patches
 
@@ -716,6 +731,8 @@ RUN docker-php-source extract && \
 	docker-php-ext-configure intl && docker-php-ext-install intl && \
 	docker-php-source delete
 
+COPY --from=nethvoice-ui-builder --chown=asterisk:asterisk /build/nethvoice-ui/dist /var/www/html/freepbx/nethvoice-ui
+
 # Install nethvoice-wizard-restapi and nethvoice-wizard-ui
 COPY --from=agents-ui-builder --chown=asterisk:asterisk /build/agents-ui/dist /var/www/html/freepbx/agents-ui
 COPY var/www/html/freepbx/rest /var/www/html/freepbx/rest
@@ -810,6 +827,7 @@ RUN mkdir -p /var/lib/nethvoice/phonebook/uploads \
 RUN echo "source \$VIMRUNTIME/defaults.vim\nset mouse-=a" >> /root/.vimrc
 
 COPY etc/apache2/sites-enabled/000-default.conf /etc/apache2/sites-enabled/000-default.conf
+COPY etc/apache2/conf-available/nethvoice-ui.conf /etc/apache2/conf-available/nethvoice-ui.conf
 COPY etc/supervisor/conf.d/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY freepbx_init.sh /freepbx_init.sh
 COPY apply-instance-bindings.php /apply-instance-bindings.php

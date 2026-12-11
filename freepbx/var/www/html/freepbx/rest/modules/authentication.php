@@ -22,6 +22,9 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+require_once __DIR__ . '/../lib/libAdmins.php';
+require_once __DIR__ . '/../lib/libFreepbxSession.php';
+
 /*
 * /login - POST
 *
@@ -32,18 +35,14 @@ use \Psr\Http\Message\ResponseInterface as Response;
 * @return { "success" : false } otherwise
 */
 $app->get('/login', function (Request $request, Response $response) {
-    /*Login success - set auth cookie*/
-    include_once(__DIR__.'/../../admin/libraries/ampuser.class.php');
-    session_start();
-    if (!isset($_SESSION['AMP_user'])) {
-        $_SESSION['AMP_user'] = new ampuser('admin');
-    }
+    /*Login success - set auth cookie: a session of the previous wizard, not bound to a NethVoice session*/
+    freepbxOpenSession();
     return jsonResponse($response, ['success' => true]);
 });
 
 $app->get('/logout', function (Request $request, Response $response) {
-    session_start();
-    unset($_SESSION['AMP_user']);
+    freepbxEndSession();
+    adminsDefault()->signOut((string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, ''));
     return jsonResponse($response, ['success' => true]);
 });
 
@@ -53,19 +52,46 @@ $app->post('/testauth', function (Request $request, Response $response, $args) {
     $password = $params['password'];
 
     if(!empty($username)) {
-        // not logged in, and have provided a user/pass
+        if (!is_string($username)) {
+            return $response->withStatus(401);
+        }
+        $throttle = adminsSignInThrottle();
+        if (!$throttle->available()) {
+            return jsonResponse($response, ['code' => 'throttle_unavailable', 'message' => ADMINS_SIGNIN_MESSAGES['throttle_unavailable']], 503);
+        }
+        $address = adminsClientAddress($request);
+        $account = adminsAccountKey(FreePBX::Database(), $username);
+        $retry = $throttle->retryAfter($address, $account);
+        if ($retry !== null) {
+            return jsonResponse($response->withHeader('Retry-After', (string) $retry), ['code' => 'too_many_attempts', 'message' => ADMINS_SIGNIN_MESSAGES['too_many_attempts']], 429);
+        }
+        // not logged in, and have provided a user/pass: the session starts only once they are right
         include_once(__DIR__.'/../../admin/libraries/ampuser.class.php');
-        session_start();
-        $_SESSION['AMP_user'] = new ampuser($username);
-        if ($_SESSION['AMP_user']->checkPassword($password) && $_SESSION['AMP_user']->checkSection('*')) {
+        $user = new ampuser($username);
+        if ($user->checkPassword($password) && $user->checkSection('*')) {
+            $throttle->succeed($address, $account);
+            // An account with the second factor of the administration interface (two-factor.json, not the one of
+            // NethVoice CTI) must not get in with the password only: 403, and 503 while that state is unknown.
+            $twoFactor = strtolower($account) === 'admin' || str_starts_with(strtolower($account), 'support-') ? false : twoFactorDefault()->status($account);
+            if ($twoFactor !== false) {
+                freepbxEndSession();
+                $code = $twoFactor === null ? 'two_factor_unavailable' : 'two_factor_enabled';
+                return jsonResponse($response, ['code' => $code, 'message' => TWO_FACTOR_MESSAGES[$code]], $twoFactor === null ? 503 : 403);
+            }
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                session_start();
+            }
+            $_SESSION['AMP_user'] = $user;
+            unset($_SESSION[FREEPBX_SESSION_BINDING]);
+            @session_regenerate_id(true);
             unset($no_auth);
             require(__DIR__.'/../config.inc.php');
             $secret = $config['settings']['secretkey'];
             return jsonResponse($response, ['result' => $secret], 200);
         }
+        $throttle->fail($address, $account);
     }
-    unset($_SESSION['AMP_user']);
+    freepbxEndSession();
     $no_auth = true;
     return $response->withStatus(401);
 });
-

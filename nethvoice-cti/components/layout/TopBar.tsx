@@ -9,7 +9,7 @@
 
 import React from 'react'
 import { FC, useEffect, useState, createRef, RefObject } from 'react'
-import { Avatar, Dropdown, Modal, TextInput, Button, Badge } from '../common'
+import { Modal, TextInput, Button, Badge } from '../common'
 import { doLogout } from '../../services/login'
 import { store } from '../../store'
 import { useSelector, useDispatch } from 'react-redux'
@@ -223,12 +223,13 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
     }
   }
 
-  // Prepare user menu items
-  const userMenuItems = (
+  // Prepare user menu
+  const userMenu = (
     <UserMenu
       name={name}
       mainextension={mainextension}
       mainPresence={mainPresence}
+      avatarSrc={operators[profile?.username]?.avatarBase64}
       profile={profile}
       phoneLinkData={phoneLinkData}
       operatorsStore={operatorsStore}
@@ -298,17 +299,7 @@ export const TopBar: FC<TopBarProps> = ({ openMobileCb }) => {
             )}
 
             {/* Profile dropdown */}
-            <Dropdown items={userMenuItems} position='left' className='pl-3'>
-              <span className='sr-only'>{t('TopBar.Open user menu')}</span>
-              <Avatar
-                size='small'
-                rounded='full'
-                placeholderType='person'
-                src={operators[profile?.username]?.avatarBase64}
-                // the user store gets every presence update, the operators one may miss those before it loads
-                status={mainPresence}
-              />
-            </Dropdown>
+            {userMenu}
           </div>
 
           {/* Call forward modal */}

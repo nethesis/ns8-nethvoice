@@ -65,11 +65,13 @@ require('lib/JsonResponse.php');
 
 # Load middleware classess
 require('lib/AuthMiddleware.php');
+require('lib/AuditLog.php');
 
 # Load configuration
 require_once('config.inc.php');
 
 $app = AppFactory::create();
+$auditLog = new AuditLogMiddleware();
 $app->setBasePath('/freepbx/rest');
 $app->addBodyParsingMiddleware();
 
@@ -82,10 +84,14 @@ $app->add(function (Request $request, RequestHandlerInterface $handler): Respons
   return $handler->handle($request);
 });
 
+$app->add(new PermissionMiddleware($app->getResponseFactory()));
+$app->add($auditLog->capture());
+
 $app->addRoutingMiddleware();
 
 // Slim executes middleware in reverse order: authenticate before routing.
 $app->add(new AuthMiddleware($config['settings']['secretkey'], $app->getResponseFactory()));
+$app->add($auditLog);
 
 $errorMiddleware = $app->addErrorMiddleware(false, true, true);
 $errorMiddleware->setDefaultErrorHandler(
@@ -120,5 +126,9 @@ foreach (glob("modules/*.php") as $filename)
 {
     require($filename);
 }
+
+require('api-v2/bootstrap.php');
+nethvoiceV2Mount($app);
+$app->add(new NethvoiceV2EnvelopeMiddleware($app->getResponseFactory()));
 
 $app->run();

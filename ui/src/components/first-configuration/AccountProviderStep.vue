@@ -46,9 +46,7 @@
                 {{ core.$t("domains.title") }}
               </cv-link>
             </template>
-            <template v-slot:node>
-              {{ nodeLabel }}
-            </template>
+            <template v-slot:node>{{ nodeLabel }}</template>
           </i18n>
         </div>
         <div>
@@ -56,11 +54,14 @@
             {{ $t("welcome.account_provider_type") }}
           </label>
           <cv-radio-group :vertical="true">
+            <!-- disabled when every account provider is used by another
+                 NethVoice instance -->
             <cv-radio-button
               ref="radioVal"
               :label="$t('welcome.use_existing_provider')"
               value="use_existing_provider"
               v-model="accountProviderType"
+              :disabled="!availableDomains.length"
             />
             <cv-radio-button
               ref="radioVal"
@@ -71,25 +72,35 @@
               v-model="accountProviderType"
             />
           </cv-radio-group>
+          <div v-if="!availableDomains.length" class="bx--form__helper-text">
+            {{ $t("welcome.every_provider_in_use") }}
+          </div>
         </div>
-        <NsComboBox
+        <!-- a user domain belongs to one NethVoice instance: the ones of
+             other instances are listed but disabled. NsComboBox has no
+             disabled items, a native select has -->
+        <cv-select
           v-if="accountProviderType == 'use_existing_provider'"
           v-model="domainName"
           :invalid-message="error.accountProvider"
-          :label="
-            loading.listUserDomains
-              ? $t('common.loading')
-              : $t('welcome.account_provider_placeholder')
-          "
-          :title="$t('welcome.account_provider')"
-          :auto-filter="true"
-          :auto-highlight="true"
-          :options="accountProviderOptions"
+          :label="$t('welcome.account_provider')"
           :disabled="loading.listUserDomains"
-          show-item-description
           light
           ref="accountProvider"
-        />
+        >
+          <cv-select-option value="" disabled hidden>{{
+            loading.listUserDomains
+              ? $t("common.loading")
+              : $t("welcome.account_provider_placeholder")
+          }}</cv-select-option>
+          <cv-select-option
+            v-for="option in accountProviderOptions"
+            :key="option.value"
+            :value="option.value"
+            :disabled="option.disabled"
+            >{{ option.label }}</cv-select-option
+          >
+        </cv-select>
       </div>
       <div class="mb-12rem"></div>
     </template>
@@ -106,6 +117,7 @@ import {
 import { mapState } from "vuex";
 import to from "await-to-js";
 import { OPENLDAP_STEP, PROXY_STEP } from "./FirstConfigurationModal.vue";
+import { userDomainLabel } from "@/lib/userDomains";
 
 export default {
   name: "AccountProviderStep",
@@ -126,6 +138,7 @@ export default {
       domains: [],
       accountProviderType: "",
       domainName: "",
+      isDomainsLoaded: false,
       loading: {
         listUserDomains: false,
       },
@@ -136,28 +149,64 @@ export default {
     };
   },
   computed: {
-    ...mapState(["core"]),
+    ...mapState(["core", "defaults"]),
+    // domain -> other NethVoice instances using it (get-defaults)
+    userDomainsInUse() {
+      return (this.defaults && this.defaults.user_domains_in_use) || {};
+    },
+    // a user domain belongs to one NethVoice instance
+    availableDomains() {
+      return this.domains.filter(
+        (domain) => !this.userDomainsInUse[domain.name]
+      );
+    },
+    // every user domain: those of other NethVoice instances are disabled
+    // and name them
     accountProviderOptions() {
       return this.domains.map((domain) => {
+        const label = userDomainLabel(domain, (key) => this.$t(key));
+        const instances = this.userDomainsInUse[domain.name];
+        if (!instances || !instances.length) {
+          return {
+            name: domain.name,
+            value: domain.name,
+            label,
+            disabled: false,
+          };
+        }
         return {
           name: domain.name,
           value: domain.name,
-          label: `${domain.name} - ${this.getDomainType(domain)}`,
+          label: this.$t("settings.user_domain_used_by_option", {
+            domain: label,
+            instances: instances.join(", "),
+          }),
+          disabled: true,
         };
       });
     },
+    isNextEnabled() {
+      return (
+        this.isDomainsLoaded &&
+        !this.loading.listUserDomains &&
+        !this.error.listUserDomains
+      );
+    },
     selectedAccountProvider() {
-      return this.domains.find((domain) => domain.name === this.domainName);
+      return this.availableDomains.find(
+        (domain) => domain.name === this.domainName
+      );
     },
   },
   watch: {
-    "loading.listUserDomains": {
+    // Next waits for the list of the account providers
+    isNextEnabled: {
       immediate: true,
-      handler(newVal) {
-        this.$emit("set-next-enabled", !newVal);
+      handler(enabled) {
+        this.$emit("set-next-enabled", enabled);
       },
     },
-    domains: {
+    isDomainsLoaded: {
       immediate: true,
       handler() {
         this.updateNextButtonLabel();
@@ -170,6 +219,13 @@ export default {
         this.$emit("change-account-provider-type", this.accountProviderType);
       },
     },
+    // get-defaults may complete after list-user-domains, when the user
+    // may have already chosen: only drop a domain that became unavailable
+    userDomainsInUse() {
+      if (this.isDomainsLoaded) {
+        this.dropUnavailableDomain();
+      }
+    },
   },
   created() {
     this.listUserDomains();
@@ -178,13 +234,14 @@ export default {
   },
   methods: {
     updateNextButtonLabel() {
+      // the generic label until the account providers are known
       if (
-        !this.domains.length ||
-        this.accountProviderType == "create_openldap"
+        this.isDomainsLoaded &&
+        (!this.domains.length || this.accountProviderType == "create_openldap")
       ) {
         this.$emit("set-next-label", this.$t("welcome.install_openldap"));
       } else {
-        this.$emit("set-next-label", this.core.$t("common.next"));
+        this.$emit("set-next-label", this.$t("common.next"));
       }
     },
     goToDomainsAndUsers() {
@@ -235,32 +292,49 @@ export default {
     listUserDomainsCompleted(taskContext, taskResult) {
       this.loading.listUserDomains = false;
       this.domains = taskResult.output.domains;
+      this.selectDomain();
+      this.isDomainsLoaded = true;
+    },
+    dropUnavailableDomain() {
+      if (
+        this.domainName &&
+        !this.availableDomains.find((domain) => domain.name === this.domainName)
+      ) {
+        // used by another NethVoice instance
+        this.domainName = "";
+      }
+      if (
+        !this.availableDomains.length &&
+        this.accountProviderType == "use_existing_provider"
+      ) {
+        // nothing left to choose
+        this.accountProviderType = "create_openldap";
+      }
+    },
+    selectDomain() {
+      this.dropUnavailableDomain();
 
-      if (this.domains.length) {
+      if (this.availableDomains.length) {
         this.accountProviderType = "use_existing_provider";
 
-        if (this.domains.length == 1) {
-          // auto select the only available domain
+        if (this.availableDomains.length == 1) {
+          // auto select the only available domain (the options list the
+          // disabled ones too)
           this.$nextTick(() => {
-            this.domainName = this.accountProviderOptions[0].value;
+            this.domainName = this.availableDomains[0].name;
           });
-        } else if (this.accountProvider) {
+        } else if (
+          this.accountProvider &&
+          this.availableDomains.find(
+            (domain) => domain.name === this.accountProvider.domain
+          )
+        ) {
           // coming back from ProxyStep, restore previous selection
           this.domainName = this.accountProvider.domain;
         }
       } else {
+        // no domain, or every domain is used by another NethVoice instance
         this.accountProviderType = "create_openldap";
-      }
-    },
-    getDomainType(domain) {
-      if (domain.location == "internal") {
-        if (domain.schema == "rfc2307") {
-          return this.$t("welcome.internal_openldap");
-        } else if (domain.schema == "ad") {
-          return this.$t("welcome.internal_samba");
-        }
-      } else {
-        return this.$t("welcome.external_ldap");
       }
     },
     next() {
@@ -288,7 +362,7 @@ export default {
 
       if (
         this.accountProviderType == "use_existing_provider" &&
-        !this.domainName
+        !this.selectedAccountProvider
       ) {
         this.error.accountProvider = this.$t("common.required");
         isValidationOk = false;

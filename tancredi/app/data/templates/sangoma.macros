@@ -421,7 +421,7 @@
 {% macro pcode_expkey(m, k, type, value, label) %}
 {% set pcode = 60000 + (m * 1000) + (k * 5) %}
 {% import _self as local %}
-<P{{ pcode }}>{{ local.linekey_type_map(type) | default('0') }}</P{{ pcode }}><P{{ pcode + 1 }}>{{ value | default('') }}</P{{ pcode + 1 }}><P{{ pcode + 2 }}>{{ label | default('') }}</P{{ pcode + 2 }}>
+<P{{ pcode }}>{{ local.linekey_type_map(type) | default('0') }}</P{{ pcode }}><P{{ pcode + 1 }}>{{ value | default('') }}</P{{ pcode + 1 }}><P{{ pcode + 2 }}>{{ label | default('') | replace({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}) }}</P{{ pcode + 2 }}>
 {% endmacro pcode_expkey %}
 
 #

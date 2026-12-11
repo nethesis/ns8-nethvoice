@@ -31,6 +31,7 @@ use \Psr\Http\Message\ResponseInterface as Response;
 include_once 'lib/CronHelper.php';
 include_once 'lib/libExtensions.php';
 include_once 'lib/libCTI.php';
+include_once 'lib/libPhones.php';
 
 /**
  * Endpoint to reconfigure a phone extension.
@@ -47,17 +48,14 @@ include_once 'lib/libCTI.php';
  */
 $app->post('/phones/reconfigure', function (Request $request, Response $response, $args) {
 	try {
-		global $astman;
 		$body = $request->getParsedBody();
 		if (!is_array($body) || empty($body['extension'])) {
 			return jsonResponse($response, array('error' => 'Extension is required'), 400);
 		}
-		$extension = $body['extension'];
-		$res = $astman->send_request('Command',array('Command'=>"pjsip send notify generic-reload endpoint $extension"));
-		$data = is_array($res) ? ($res['data'] ?? '') : '';
-		if (!is_array($res) || ($res['Response'] ?? '') !== 'Success' || preg_match('/failed.$/m', $data) || preg_match('/^Unable/m', $data)) {
-			throw new RuntimeException('Error reconfiguring extension '.$extension.': '.$data);
+		if (!isExtensionNumber($body['extension'])) {
+			return jsonResponse($response, array('error' => 'Invalid extension'), 400);
 		}
+		phonesReconfigureExtension($body['extension']);
 	} catch (Throwable $e) {
 		return $response->withStatus(500);
 	}
@@ -66,10 +64,25 @@ $app->post('/phones/reconfigure', function (Request $request, Response $response
 
 $app->post('/phones/rps/{mac}', function (Request $request, Response $response, $args) {
     $body = $request->getParsedBody();
-    if (!is_array($body) || empty($body['url'])) {
+    $url = is_array($body) ? ($body['url'] ?? null) : null;
+    if (!empty($url) && !nethvoiceRequestIsSuperadmin($request)) {
+        return $response->withStatus(403);
+    }
+    if (preg_match('/^[0-9A-Fa-f]{2}([:-]?[0-9A-Fa-f]{2}){5}$/D', (string) $args['mac']) !== 1) {
         return $response->withStatus(400);
     }
-    $result = setFalconieriRPS($args['mac'], $body['url']);
+    if (empty($url)) {
+        try {
+            $url = tancrediFirstAccessUrl($args['mac'], new TancrediKeyLabelsClient());
+        } catch (Throwable $e) {
+            error_log($e->getMessage());
+            return $response->withStatus(500);
+        }
+        if ($url === null) {
+            return $response->withStatus(409);
+        }
+    }
+    $result = setFalconieriRPS($args['mac'], $url);
     return $response->withStatus($result['httpCode']);
 });
 
@@ -110,10 +123,7 @@ $app->get('/extensions/{extension}/srtp', function (Request $request, Response $
 
 $app->post('/extensions/{extension}/srtp/{enabled}', function (Request $request, Response $response, $args) {
     $media_encryption = ($args['enabled'] == 'true') ? 1 : 0;
-    $dbh = FreePBX::Database();
-    $sql = 'UPDATE rest_devices_phones SET srtp = ? WHERE extension = ?';
-    $stmt = $dbh->prepare($sql);
-    $stmt->execute(array($media_encryption,$args['extension']));
+    phonesSetEncryption($args['extension'], $media_encryption);
     system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
     return $response->withStatus(200);
 });

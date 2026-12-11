@@ -17,9 +17,12 @@ request = json.load(sys.stdin)
 old_envs = request['environment']
 
 # Older transcription-only backups predate the optional Agents credentials.
+# passwords.env comes from the backup: NETHVOICE_ADMIN_TWO_FACTOR_KEY is the
+# one that encrypted the restored two-factor.json, generated only when missing.
 passwords = agent.read_envfile("passwords.env")
 for key in ('VOICE_AGENT_RUNTIME_TOKEN', 'VOICE_AGENT_CONFIG_PASSWORD', 'VOICE_AGENT_MONITOR_PASSWORD',
-            'VOICE_AGENT_RECIPIENT_TOKEN', 'VOICE_AGENT_CHAT_TOKEN', 'SATELLITE_AGENT_CONFIG_KEY'):
+            'VOICE_AGENT_RECIPIENT_TOKEN', 'VOICE_AGENT_CHAT_TOKEN', 'SATELLITE_AGENT_CONFIG_KEY',
+            'NETHVOICE_ADMIN_TWO_FACTOR_KEY'):
     if not passwords.get(key):
         passwords[key] = secrets.token_urlsafe(32)
 agent.write_envfile("passwords.env", passwords)

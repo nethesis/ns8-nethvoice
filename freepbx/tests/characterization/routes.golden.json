@@ -1,0 +1,428 @@
+{
+    "outbound routes": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[{\"route_id\":\"1\",\"name\":\"national_it\",\"seq\":\"0\",\"trunks\":[{\"trunkid\":\"3\",\"name\":\"Trunk-3\"},{\"trunkid\":\"4\",\"name\":\"Trunk-4\"}]},{\"route_id\":\"2\",\"name\":\"Custom\",\"seq\":\"1\",\"trunks\":[]}]",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getAllRoutes",
+                []
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "getRouteTrunksById",
+                [
+                    "1"
+                ]
+            ],
+            [
+                "call",
+                "core",
+                "trunks_getDetails",
+                [
+                    "3"
+                ]
+            ],
+            [
+                "call",
+                "core",
+                "trunks_getDetails",
+                [
+                    "4"
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "getRouteTrunksById",
+                [
+                    "2"
+                ]
+            ]
+        ]
+    },
+    "outbound routes empty": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getAllRoutes",
+                []
+            ]
+        ]
+    },
+    "outbound route defaults": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"it\":[{\"name\":\"national_it\",\"trunks\":[{\"name\":\"Main-Line\",\"trunkid\":\"3\"},{\"name\":\"Backup\",\"trunkid\":\"4\"}]},{\"name\":\"cellphone_it\",\"trunks\":[{\"name\":\"Main-Line\",\"trunkid\":\"3\"},{\"name\":\"Backup\",\"trunkid\":\"4\"}]}],\"en\":[{\"name\":\"national_en\",\"trunks\":[{\"name\":\"Main-Line\",\"trunkid\":\"3\"},{\"name\":\"Backup\",\"trunkid\":\"4\"}]},{\"name\":\"cellphone_en\",\"trunks\":[{\"name\":\"Main-Line\",\"trunkid\":\"3\"},{\"name\":\"Backup\",\"trunkid\":\"4\"}]}]}",
+        "effects": [
+            [
+                "sql",
+                "SELECT DISTINCT `locale` FROM `outbound_routes_locales`",
+                "getAll"
+            ],
+            [
+                "sql",
+                "SELECT DISTINCT `key` FROM `outbound_routes_locales`",
+                "getAll"
+            ],
+            [
+                "call",
+                "Core",
+                "listTrunks",
+                []
+            ]
+        ]
+    },
+    "outbound route defaults without locales": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "[]",
+        "effects": [
+            [
+                "sql",
+                "SELECT DISTINCT `locale` FROM `outbound_routes_locales`",
+                "getAll"
+            ],
+            [
+                "sql",
+                "SELECT DISTINCT `key` FROM `outbound_routes_locales`",
+                "getAll"
+            ],
+            [
+                "call",
+                "Core",
+                "listTrunks",
+                []
+            ]
+        ]
+    },
+    "outbound route trunks and order saved": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Outboundrouting",
+                "setOrder",
+                [
+                    2,
+                    "0"
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "updateTrunks",
+                [
+                    2,
+                    [
+                        4,
+                        3
+                    ],
+                    true
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "setOrder",
+                [
+                    1,
+                    "1"
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "updateTrunks",
+                [
+                    1,
+                    [],
+                    true
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "default outbound routes created": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "SELECT DISTINCT `locale` FROM `outbound_routes_locales`",
+                "getAll"
+            ],
+            [
+                "prepare",
+                "SELECT * FROM `outbound_routes_locales` where locale=?"
+            ],
+            [
+                "execute",
+                "SELECT * FROM `outbound_routes_locales` where locale=?",
+                [
+                    "it"
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "add",
+                [
+                    "national_it",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "default",
+                    null,
+                    [
+                        {
+                            "match_pattern_prefix": "",
+                            "match_pattern_pass": "0ZXXX.",
+                            "match_cid": "",
+                            "prepend_digits": ""
+                        },
+                        {
+                            "match_pattern_prefix": "+39",
+                            "match_pattern_pass": "0ZXXX.",
+                            "match_cid": "",
+                            "prepend_digits": ""
+                        }
+                    ],
+                    [
+                        3
+                    ],
+                    "new",
+                    ""
+                ]
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "add",
+                [
+                    "cellphone_it",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "default",
+                    null,
+                    [
+                        {
+                            "match_pattern_prefix": "",
+                            "match_pattern_pass": "3XXXXXXXX",
+                            "match_cid": "",
+                            "prepend_digits": ""
+                        }
+                    ],
+                    [
+                        3,
+                        4
+                    ],
+                    "new",
+                    ""
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "outbound routes of an unsupported locale created": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "SELECT DISTINCT `locale` FROM `outbound_routes_locales`",
+                "getAll"
+            ],
+            [
+                "call",
+                "Outboundrouting",
+                "add",
+                [
+                    "national_xx",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "default",
+                    null,
+                    [],
+                    [],
+                    "new",
+                    ""
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "outbound routes of an unsafe locale for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Unsupported locale\"}",
+        "effects": [
+            [
+                "sql",
+                "SELECT DISTINCT `locale` FROM `outbound_routes_locales`",
+                "getAll"
+            ]
+        ]
+    },
+    "outbound routes with a control character for a limited administrator": {
+        "status": 400,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"message\":\"Invalid control character\"}",
+        "effects": []
+    },
+    "inbound route deleted with its layout": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getDID",
+                [
+                    "0000000001",
+                    ""
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDID",
+                [
+                    "0000000001",
+                    ""
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getConfig",
+                [
+                    "0000000001/",
+                    "visualplanLayout"
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delConfig",
+                [
+                    "0000000001/",
+                    "visualplanLayout"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "inbound route deleted without layout": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getDID",
+                [
+                    "0000000001",
+                    ""
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "delDID",
+                [
+                    "0000000001",
+                    ""
+                ]
+            ],
+            [
+                "call",
+                "Core",
+                "getConfig",
+                [
+                    "0000000001/",
+                    "visualplanLayout"
+                ]
+            ],
+            [
+                "system",
+                "/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &"
+            ]
+        ]
+    },
+    "inbound route to delete not found": {
+        "status": 404,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "call",
+                "Core",
+                "getDID",
+                [
+                    "0000000009",
+                    "0000000008"
+                ]
+            ]
+        ]
+    },
+    "pbx languages": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"it\":{\"default\":true},\"en\":{\"default\":false}}",
+        "effects": [
+            [
+                "call",
+                "Soundlang",
+                "getLanguage",
+                []
+            ]
+        ]
+    },
+    "pbx languages with another default": {
+        "status": 200,
+        "content_type": "application/json;charset=utf-8",
+        "body": "{\"it\":{\"default\":false},\"en\":{\"default\":false}}",
+        "effects": [
+            [
+                "call",
+                "Soundlang",
+                "getLanguage",
+                []
+            ]
+        ]
+    }
+}

@@ -43,6 +43,9 @@ module.exports = function(options, imports, register) {
       configManager.configPhoneUrls('/etc/nethcti/phone_urls.json');
       configManager.setComNethctiWsListeners();
     });
+    imports.user.on(imports.user.EVT_RELOADED, function() {
+      configManager.configUser();
+    });
 
     imports.dbconn.on(imports.dbconn.EVT_READY, function() {
       configManager.setCompDbconn(imports.dbconn);

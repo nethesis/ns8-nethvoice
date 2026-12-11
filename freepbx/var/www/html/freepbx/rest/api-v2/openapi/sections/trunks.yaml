@@ -1,0 +1,1118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Trunks
+  description: 'Trunks section: VoIP trunks, providers, codecs and gateways.'
+paths:
+  /trunks:
+    get:
+      summary: List the trunks without their secrets
+      operationId: listTrunks
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunks:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2Trunk'
+                    required:
+                    - trunks
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a PJSIP trunk of a VoIP provider
+      operationId: createTrunk
+      tags:
+      - Trunks
+      description: 'Every field is validated before the PBX is touched. Field codes: `required`, `invalid_format`, `too_long`, `not_found` (provider), `already_exists` (name).'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                    - id
+        '400':
+          $ref: '#/components/responses/V2TrunksCreateInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2TrunkCreate'
+  /trunks/{id}:
+    patch:
+      summary: Change the username, secret, number or codecs of a PJSIP trunk
+      operationId: updateTrunk
+      tags:
+      - Trunks
+      description: 'An omitted field is not changed: without `password` the secret is kept. `data.type`: `trunk_not_found` (404); `managed_by_agents`, `managed_by_gateway`, `unsupported_technology` (409).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/V2TrunksUpdateInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2TrunksUpdateConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Trunk id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2TrunkUpdate'
+    delete:
+      summary: Delete a trunk
+      operationId: deleteTrunk
+      tags:
+      - Trunks
+      description: '`data.type`: `trunk_not_found` (404); `managed_by_agents`, `managed_by_gateway` (409).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2TrunksDeleteConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Trunk id.
+  /providers:
+    get:
+      summary: List the VoIP providers
+      operationId: listProviders
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      providers:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2TrunkProvider'
+                    required:
+                    - providers
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /codecs:
+    get:
+      summary: List the codecs selectable for a VoIP trunk
+      operationId: listCodecs
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      codecs:
+                        type: array
+                        items:
+                          type: string
+                    required:
+                    - codecs
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /host-networks:
+    get:
+      summary: List the networks of the host
+      operationId: listHostNetworks
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      networks:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2HostNetwork'
+                    required:
+                    - networks
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /gateway-models:
+    get:
+      summary: List the gateway models
+      operationId: listGatewayModels
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      models:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2GatewayModel'
+                      pbx_address:
+                        type: string
+                        nullable: true
+                        description: Address of the PBX suggested to new gateways.
+                    required:
+                    - models
+                    - pbx_address
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /gateways:
+    get:
+      summary: List the configured gateways
+      operationId: listGateways
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      gateways:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2Gateway'
+                    required:
+                    - gateways
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Create a gateway and its trunks
+      operationId: createGateway
+      tags:
+      - Trunks
+      description: 'The name and the PRI ports come from the model; the ports must match the model. A MAC address already configured is refused (`mac`: `already_exists`), so an existing gateway is never recreated.'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                    required:
+                    - id
+        '400':
+          $ref: '#/components/responses/V2TrunksGatewayCreateInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2GatewayCreate'
+  /gateways/{id}:
+    put:
+      summary: Change a gateway in place, keeping its trunks
+      operationId: updateGateway
+      tags:
+      - Trunks
+      description: 'The model and the number of ports cannot change. `data.type`: `gateway_not_found` (404).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/V2TrunksGatewayUpdateInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Gateway id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2GatewayUpdate'
+    delete:
+      summary: Delete a gateway with its trunks and FXS extensions
+      operationId: deleteGateway
+      tags:
+      - Trunks
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Gateway id.
+  /gateways/{id}/configuration:
+    get:
+      summary: Download the configuration file of a gateway
+      operationId: getGatewayConfiguration
+      tags:
+      - Trunks
+      description: 'The file holds the secrets of the gateway trunks and FXS ports: the writable trunks section is required, also for this read.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      filename:
+                        type: string
+                      content_type:
+                        type: string
+                      content:
+                        type: string
+                        description: Base64 of the file.
+                    required:
+                    - filename
+                    - content_type
+                    - content
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+        description: Gateway id.
+components:
+  schemas:
+    V2Trunk:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        technology:
+          type: string
+          description: Lowercase technology, such as pjsip.
+        provider:
+          type: string
+          nullable: true
+        phone_number:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        sip_server:
+          type: string
+          nullable: true
+        codecs:
+          type: array
+          items:
+            type: string
+        context:
+          type: string
+          nullable: true
+        disabled:
+          type: boolean
+      required:
+      - id
+      - name
+      - technology
+      - provider
+      - phone_number
+      - username
+      - sip_server
+      - codecs
+      - context
+      - disabled
+    V2TrunkCreate:
+      type: object
+      properties:
+        provider:
+          type: string
+        name:
+          type: string
+          maxLength: 50
+          pattern: ^[A-Za-z0-9_.-]+$
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        phone_number:
+          type: string
+          pattern: ^\+?[0-9]+$
+        codecs:
+          type: array
+          items:
+            type: string
+        force_codecs:
+          type: boolean
+          description: Use only the listed codecs, without the defaults of the provider.
+      required:
+      - provider
+      - name
+      - username
+      - password
+      - phone_number
+      additionalProperties: false
+    V2TrunkUpdate:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+          description: New secret; omit it to keep the current one.
+        phone_number:
+          type: string
+        codecs:
+          type: array
+          items:
+            type: string
+        force_codecs:
+          type: boolean
+      additionalProperties: false
+    V2TrunkProvider:
+      type: object
+      properties:
+        provider:
+          type: string
+        description:
+          type: string
+          nullable: true
+        codecs:
+          type: array
+          items:
+            type: string
+        sip_server:
+          type: string
+          nullable: true
+      required:
+      - provider
+      - description
+      - codecs
+      - sip_server
+    V2HostNetwork:
+      type: object
+      properties:
+        network:
+          type: string
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        netmask:
+          type: string
+          nullable: true
+        gateway:
+          type: string
+          nullable: true
+      required:
+      - network
+      - ip
+      - netmask
+      - gateway
+    V2GatewayModel:
+      type: object
+      properties:
+        id:
+          type: integer
+        manufacturer:
+          type: string
+        model:
+          type: string
+        description:
+          type: string
+          nullable: true
+        isdn_ports:
+          type: integer
+        pri_ports:
+          type: integer
+        fxo_ports:
+          type: integer
+        fxs_ports:
+          type: integer
+      required:
+      - id
+      - manufacturer
+      - model
+      - description
+      - isdn_ports
+      - pri_ports
+      - fxo_ports
+      - fxs_ports
+    V2Gateway:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        model_id:
+          type: integer
+        manufacturer:
+          type: string
+          nullable: true
+        mac:
+          type: string
+        ip_address:
+          type: string
+          nullable: true
+        netmask:
+          type: string
+          nullable: true
+        network_gateway:
+          type: string
+          nullable: true
+        pbx_address:
+          type: string
+          nullable: true
+        isdn_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              trunk_id:
+                type: integer
+              mode:
+                type: string
+                enum:
+                - pp
+                - pmp
+            required:
+            - trunk_id
+            - mode
+        pri_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              trunk_id:
+                type: integer
+            required:
+            - trunk_id
+        fxo_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              trunk_id:
+                type: integer
+              number:
+                type: string
+                nullable: true
+            required:
+            - trunk_id
+            - number
+        fxs_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              extension:
+                type: string
+                nullable: true
+            required:
+            - extension
+      required:
+      - id
+      - name
+      - model_id
+      - manufacturer
+      - mac
+      - ip_address
+      - netmask
+      - network_gateway
+      - pbx_address
+      - isdn_ports
+      - pri_ports
+      - fxo_ports
+      - fxs_ports
+    V2GatewayCreate:
+      type: object
+      properties:
+        model_id:
+          type: integer
+        mac: &id001
+          type: string
+          description: MAC address, with or without separators.
+        ip_address: &id002
+          type: string
+          description: IPv4 address of the gateway.
+        netmask: &id003
+          type: string
+        network_gateway: &id004
+          type: string
+          description: IPv4 default gateway of the gateway network.
+        pbx_address: &id005
+          type: string
+          description: Host name or IPv4 address of the PBX.
+        isdn_ports: &id006
+          type: array
+          items:
+            type: object
+            properties:
+              mode:
+                type: string
+                enum:
+                - pp
+                - pmp
+            required:
+            - mode
+        fxo_ports: &id007
+          type: array
+          items:
+            type: object
+            properties:
+              number:
+                type: string
+                nullable: true
+                description: Line number, empty when unknown.
+        fxs_ports: &id008
+          type: array
+          items:
+            type: object
+            properties:
+              extension:
+                type: string
+                description: Main extension of the user of the port.
+            required:
+            - extension
+      required:
+      - model_id
+      - mac
+      - ip_address
+      - netmask
+      - network_gateway
+      - pbx_address
+      additionalProperties: false
+    V2GatewayUpdate:
+      type: object
+      properties:
+        mac: *id001
+        ip_address: *id002
+        netmask: *id003
+        network_gateway: *id004
+        pbx_address: *id005
+        isdn_ports: *id006
+        fxo_ports: *id007
+        fxs_ports: *id008
+      required:
+      - mac
+      - ip_address
+      - netmask
+      - network_gateway
+      - pbx_address
+      additionalProperties: false
+  responses:
+    V2TrunksCreateInvalid:
+      description: 'Invalid trunk, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `provider`: `required`, `not_found`; `name`: `required`, `too_long`, `invalid_format`, `already_exists` (a trunk with the same name, case insensitive); `username`, `password`: `required`, `too_long`, `invalid_format`; `phone_number`: `required`, `invalid_format`; `codecs`: `invalid_format`, `required` (with `force_codecs`); `force_codecs`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            NameInUse:
+              summary: a trunk with the same name exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: name
+                    message: already_exists
+                    value: provider1
+            ProviderNotFound:
+              summary: the provider is not in the list of GET /providers
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: provider
+                    message: not_found
+                    value: acme
+            MissingFields:
+              summary: fields missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: required
+                  - key: password
+                    message: required
+                  - key: phone_number
+                    message: required
+            ForceWithoutCodecs:
+              summary: codecs forced without a list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: codecs
+                    message: required
+            InvalidBody: &id009
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2TrunksUpdateInvalid:
+      description: 'Invalid change, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`, `password`: `required`, `too_long`, `invalid_format`; `phone_number`: `required`, `invalid_format`; `codecs`: `invalid_format`, `required` (with `force_codecs`); `force_codecs`: `invalid_format`; any other field: `unknown_field`. An invalid id or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            EmptyPassword:
+              summary: an empty secret
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: password
+                    message: required
+            PhoneNumberInvalid:
+              summary: not a phone number
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: phone_number
+                    message: invalid_format
+                    value: 12a
+            ForceWithoutCodecs:
+              summary: codecs forced without a list
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: codecs
+                    message: required
+            InvalidId: &id017
+              summary: the id in the path is not a positive integer
+              value:
+                code: 400
+                message: invalid id
+                data:
+                  type: bad_request
+            InvalidBody: *id009
+    V2TrunksUpdateConflict:
+      description: 'The trunk cannot be changed from this route. `data.type`: `managed_by_agents` (change it from the voice agents), `managed_by_gateway` (change the gateway), `unsupported_technology` (only PJSIP trunks can be changed).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ManagedByAgents: &id010
+              summary: the voice agents manage the trunk
+              value:
+                code: 409
+                message: the trunk is managed by the voice agents
+                data:
+                  type: managed_by_agents
+            ManagedByGateway: &id011
+              summary: a gateway manages the trunk
+              value:
+                code: 409
+                message: the trunk is managed by its gateway
+                data:
+                  type: managed_by_gateway
+            UnsupportedTechnology:
+              summary: a chan_sip trunk
+              value:
+                code: 409
+                message: only PJSIP trunks can be changed
+                data:
+                  type: unsupported_technology
+    V2TrunksDeleteConflict:
+      description: 'The trunk cannot be deleted from this route. `data.type`: `managed_by_agents` (delete it from the voice agents), `managed_by_gateway` (delete the gateway).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ManagedByAgents: *id010
+            ManagedByGateway: *id011
+    V2TrunksGatewayCreateInvalid:
+      description: 'Invalid gateway, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `model_id`: `required`, `invalid_format`, `not_found`; `mac`: `required`, `invalid_format`, `already_exists` (a gateway with the same MAC address); `ip_address`, `network_gateway`: `required`, `invalid_format` (not IPv4); `netmask`: `required`, `invalid_format`; `pbx_address`: `required`, `invalid_format`; `isdn_ports`, `fxo_ports`, `fxs_ports`: `invalid_format` (not a list, or not as many ports as the model); `isdn_ports.<n>.mode`, `fxo_ports.<n>.number`: `invalid_format`; `fxs_ports.<n>.extension`: `invalid_format`, `not_found` (not a main extension), `already_exists` (the same extension on two ports); any other field: `unknown_field`. A body that is not a JSON object, or parameters refused by the gateway library without a field, answer `bad_request` with the sentence of the library.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            ModelNotFound:
+              summary: the model is not in GET /gateway-models
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: model_id
+                    message: not_found
+                    value: '999'
+            MacInUse: &id012
+              summary: a gateway with the same MAC address exists
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: mac
+                    message: already_exists
+                    value: 00:A0:BA:00:00:01
+            FxsExtensionTwice: &id013
+              summary: the same extension on two FXS ports
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: fxs_ports.1.extension
+                    message: already_exists
+                    value: '201'
+            PortsOfAnotherModel: &id014
+              summary: not as many ISDN ports as the model
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: isdn_ports
+                    message: invalid_format
+            NetmaskInvalid: &id015
+              summary: not a netmask
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: netmask
+                    message: invalid_format
+                    value: 255.0.255.0
+            GatewayRefused: &id016
+              summary: the gateway library refused the parameters
+              value:
+                code: 400
+                message: Gateway model not found
+                data:
+                  type: bad_request
+            InvalidBody: *id009
+    V2TrunksGatewayUpdateInvalid:
+      description: 'Invalid change, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `mac`: `required`, `invalid_format`, `already_exists` (a gateway with the same MAC address); `ip_address`, `network_gateway`: `required`, `invalid_format` (not IPv4); `netmask`: `required`, `invalid_format`; `pbx_address`: `required`, `invalid_format`; `isdn_ports`, `fxo_ports`, `fxs_ports`: `invalid_format` (not a list, or not as many ports as the model); `isdn_ports.<n>.mode`, `fxo_ports.<n>.number`: `invalid_format`; `fxs_ports.<n>.extension`: `invalid_format`, `not_found` (not a main extension), `already_exists` (the same extension on two ports); any other field: `unknown_field` (`model_id` cannot change: `unknown_field`). An invalid id, a body that is not a JSON object, or parameters refused by the gateway library without a field, answer `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MacInUse: *id012
+            FxsExtensionTwice: *id013
+            PortsOfAnotherModel: *id014
+            NetmaskInvalid: *id015
+            GatewayRefused: *id016
+            InvalidId: *id017
+            InvalidBody: *id009

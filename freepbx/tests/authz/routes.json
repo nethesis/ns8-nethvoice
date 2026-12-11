@@ -1,0 +1,1267 @@
+{
+  "about": [
+    "One entry per route registered in freepbx/var/www/html/freepbx/rest/modules, keyed METHOD /pattern exactly as registered. freepbx/tests/authz_routes_test.php fails on a route with no entry and on an entry with no route.",
+    "intent is what the route SHOULD require, decided from what the endpoint does and from which screen of the new UI calls it (freepbx/nethvoice-ui/src). It is never copied from NETHVOICE_ROUTE_RULES or NETHVOICE_PREFIX_RULES in rest/lib/Permissions.php: a disagreement with the code is the finding.",
+    "Values: public (no credentials, only the authenticator), superadmin, lookup (any administrator with at least one section), one section, or a list of sections (any one is enough).",
+    "Rules of thumb: anything that returns secrets, runs commands, changes global PBX state, or is used only by the previous wizard or by no client is superadmin; reads needed by several sections are lookup. The previous wizard always signs in as a superadmin.",
+    "callers records who calls the route: ui:<area> for the new UI, legacy for the previous wizard, nethcti-server, none.",
+    "known_finding marks a reviewed disagreement between intent and code: the test prints it and does not fail. When the code is fixed the test fails until known_finding is removed.",
+    "Version 1 serves only the local account of the previous interface (admin, support-*): the domain sessions, the NethVoice administrator included, and the API keys are refused on every version 1 route (nethvoiceV1Allows in Permissions.php) except the routes marked domain_v1 true, which only domain sessions reach with their intent. The intents of version 1 still say what each route would require.",
+    "Request-level checks for limited administrators (rejected parameters, removed secrets) and the Tancredi section checks are asserted in scenarios.json.",
+    "Personas with managed true are administrators from the user domain (a row in rest_domain_admins): boss is a member of the domain admins group (superadmin), allsections a member of <prefix>-admins (full access: every section, nothing reserved to the superadmin) or of every section group. setter keeps the nethvoice:settings entry of the Settings section, which no longer exists: the entry is ignored and gives no access. Personas with local true are ampusers rows that the new UI never accepts: admin is the technical FreePBX account of the previous wizard, localboss and localuserer were created by earlier builds of the new UI. A local account other than a superadmin is refused everywhere; a local superadmin keeps the routes of the previous wizard but is refused on the routes marked domain_only, which only the new UI calls.",
+    "Personas with api_key send Authorization: Bearer nvk_... instead of the session headers: the key acts with the current sections of its owner (a superadmin owner gives every section, never superadmin), read keys reach only GET, write keys everything but DELETE, and routes marked session_only refuse every key. Keys that are revoked, expired, with a wrong secret, or whose owner is removed, out of sync or a local account get 401.",
+    "Personas with read_only hold the listed sections with read-only access (ampusers entries nethvoice:<section>:read, from the <prefix>-readonly group of the user domain): they reach the GET routes of those sections and every lookup route, and every other method of a section route is refused, also through an API key of theirs, whatever its mode. A section held with both levels counts as writable.",
+    "Routes marked write_access are GET routes that return secrets: they need the section with write access, so read-only administrators and read API keys are refused.",
+    "Routes marked read_access are POST routes that only read (a search whose terms stay out of the request logs): read-only administrators of the section reach them like a GET.",
+    "The agents section covers the voice agents pages: agenter holds it, readagenter holds it read-only, trunksreadagents writes trunks and reads agents, allbutagents holds every other section (the sections a full access administrator had before the agents section existed, until the next re-read of the user domain). Every /agents route is session_only: the voice agents changes need the CSRF token of the session, so API keys never reach them."
+  ],
+  "personas": {
+    "admin": { "sections": "*", "grants": ["superadmin"], "local": true },
+    "boss": { "sections": "nethvoice:superadmin", "grants": ["superadmin"], "managed": true },
+    "dash": { "sections": "nethvoice:dashboard", "grants": ["dashboard"], "managed": true },
+    "userer": { "sections": "nethvoice:users", "grants": ["users"], "managed": true },
+    "trunker": { "sections": "nethvoice:trunks", "grants": ["trunks"], "managed": true },
+    "router": { "sections": "nethvoice:routes", "grants": ["routes"], "managed": true },
+    "phoner": { "sections": "nethvoice:phones", "grants": ["phones"], "managed": true },
+    "integrator": { "sections": "nethvoice:integrations", "grants": ["integrations"], "managed": true },
+    "agenter": { "sections": "nethvoice:agents", "grants": ["agents"], "managed": true },
+    "setter": { "sections": "nethvoice:settings", "grants": [], "managed": true },
+    "allsections": {
+      "sections": "nethvoice:dashboard;nethvoice:users;nethvoice:trunks;nethvoice:routes;nethvoice:phones;nethvoice:agents;nethvoice:integrations",
+      "grants": ["dashboard", "users", "trunks", "routes", "phones", "agents", "integrations"],
+      "managed": true
+    },
+    "allbutagents": {
+      "sections": "nethvoice:dashboard;nethvoice:users;nethvoice:trunks;nethvoice:routes;nethvoice:phones;nethvoice:integrations",
+      "grants": ["dashboard", "users", "trunks", "routes", "phones", "integrations"],
+      "managed": true
+    },
+    "readuserer": { "sections": "nethvoice:users:read", "grants": ["users"], "read_only": ["users"], "managed": true },
+    "readphoner": { "sections": "nethvoice:phones:read", "grants": ["phones"], "read_only": ["phones"], "managed": true },
+    "readagenter": { "sections": "nethvoice:agents:read", "grants": ["agents"], "read_only": ["agents"], "managed": true },
+    "readrouter": { "sections": "nethvoice:routes:read", "grants": ["routes"], "read_only": ["routes"], "managed": true },
+    "trunksreadagents": { "sections": "nethvoice:trunks;nethvoice:agents:read", "grants": ["trunks", "agents"], "read_only": ["agents"], "managed": true },
+    "readall": {
+      "sections": "nethvoice:dashboard:read;nethvoice:users:read;nethvoice:trunks:read;nethvoice:routes:read;nethvoice:phones:read;nethvoice:agents:read;nethvoice:integrations:read",
+      "grants": ["dashboard", "users", "trunks", "routes", "phones", "agents", "integrations"],
+      "read_only": ["dashboard", "users", "trunks", "routes", "phones", "agents", "integrations"],
+      "managed": true
+    },
+    "usersreadphones": { "sections": "nethvoice:users;nethvoice:phones:read", "grants": ["users", "phones"], "read_only": ["phones"], "managed": true },
+    "readsuperadmin": { "sections": "nethvoice:superadmin:read", "grants": [], "managed": true },
+    "localboss": { "sections": "nethvoice:superadmin", "grants": ["superadmin"], "local": true },
+    "localuserer": { "sections": "nethvoice:users", "grants": [], "local": true },
+    "legacy": { "sections": "cdr;queues", "grants": [] },
+    "ghost": { "sections": null, "grants": [] },
+    "anonymous": { "sections": null, "grants": [], "anonymous": true  },
+    "stale": { "sections": "", "grants": [], "managed": true },
+    "bossreadkey": { "sections": null, "grants": ["dashboard", "users", "trunks", "routes", "phones", "agents", "integrations"], "api_key": { "owner": "boss", "mode": "read" } },
+    "bosswritekey": { "sections": null, "grants": ["dashboard", "users", "trunks", "routes", "phones", "agents", "integrations"], "api_key": { "owner": "boss", "mode": "write" } },
+    "usererreadkey": { "sections": null, "grants": ["users"], "api_key": { "owner": "userer", "mode": "read" } },
+    "usererwritekey": { "sections": null, "grants": ["users"], "api_key": { "owner": "userer", "mode": "write" } },
+    "agenterwritekey": { "sections": null, "grants": ["agents"], "api_key": { "owner": "agenter", "mode": "write" } },
+    "readusererwritekey": { "sections": null, "grants": ["users"], "read_only": ["users"], "api_key": { "owner": "readuserer", "mode": "write" } },
+    "revokedkey": { "sections": null, "grants": [], "api_key": { "owner": "boss", "mode": "write", "state": "revoked" } },
+    "expiredkey": { "sections": null, "grants": [], "api_key": { "owner": "boss", "mode": "write", "state": "expired" } },
+    "wrongsecretkey": { "sections": null, "grants": [], "api_key": { "owner": "boss", "mode": "write", "state": "wrong_secret" } },
+    "stalekey": { "sections": null, "grants": [], "api_key": { "owner": "stale", "mode": "write" } },
+    "removedkey": { "sections": null, "grants": [], "api_key": { "owner": "gone", "mode": "write" } },
+    "localkey": { "sections": null, "grants": [], "api_key": { "owner": "admin", "mode": "write" } }
+  },
+  "routes": {
+    "GET /login": {
+      "intent": "superadmin",
+      "session_only": true,
+      "callers": ["ui:routes", "ui:shell", "legacy"],
+      "reason": "Opens a FreePBX GUI session, which gives full access to the PBX."
+    },
+    "GET /logout": {
+      "intent": "lookup",
+      "domain_v1": true,
+      "session_only": true,
+      "callers": ["ui:shell", "legacy"],
+      "reason": "Every signed-in administrator must be able to sign out."
+    },
+    "POST /testauth": {
+      "intent": "public",
+      "callers": ["ui:shell", "legacy"],
+      "reason": "The login endpoint: it is the authenticator, so it is reachable without credentials; failed attempts share the limits of POST /signin."
+    },
+    "POST /signin": {
+      "intent": "public",
+      "callers": ["ui:shell"],
+      "reason": "The sign-in endpoint of the new UI, for local and domain administrators: it is the authenticator, so it is reachable without credentials."
+    },
+    "GET /contexts": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Lists dialplan contexts for the previous wizard bulk editor; the new UI never calls it."
+    },
+    "GET /bulk/{mainextensions}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Reads the shared settings of the users selected for a bulk edit."
+    },
+    "POST /bulk/{mainextensions}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Applies a bulk edit to the selected users."
+    },
+    "GET /destinations": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Lists call destinations offered by the user bulk editor."
+    },
+    "GET /codecs/voip": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Codec list for the VoIP trunk form."
+    },
+    "GET /configuration/userprovider": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Describes the account provider of the PBX; superadmin only."
+    },
+    "GET /configuration/mode": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Legacy mode of the previous wizard, a global setting."
+    },
+    "GET /configuration/networks": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "ui:setup", "legacy"],
+      "reason": "Local networks offered when configuring a physical gateway."
+    },
+    "GET /configuration/wizard": {
+      "intent": "lookup",
+      "callers": ["ui:shell", "ui:setup", "legacy"],
+      "reason": "Every administrator needs to know whether the first configuration is still in progress to be routed to the right page."
+    },
+    "POST /configuration/wizard": {
+      "intent": "superadmin",
+      "callers": ["ui:setup", "legacy"],
+      "reason": "Moves the first configuration forward and, on completion, restarts Asterisk and the CTI services."
+    },
+    "GET /configuration/externalip": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Global NAT setting of the PBX, managed only by the previous wizard."
+    },
+    "POST /configuration/externalip/{ip}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Changes the global NAT setting of the PBX."
+    },
+    "GET /configuration/suggestedip": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Global NAT helper of the previous wizard."
+    },
+    "GET /configuration/allowexternalsips": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Global SIP exposure setting."
+    },
+    "POST /configuration/allowexternalsips/{status:enabled|disabled}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Changes the global SIP exposure of the PBX."
+    },
+    "GET /configuration/localnetworks": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Global NAT local networks."
+    },
+    "POST /configuration/localnetworks": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Changes the global NAT local networks."
+    },
+    "GET /cti/profiles": {
+      "intent": "lookup",
+      "callers": ["ui:users", "ui:integrations", "legacy"],
+      "reason": "Profile names are needed by the users screen and by every integration that is assigned to profiles."
+    },
+    "GET /cti/profiles/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Profile detail in the profiles tab of Users."
+    },
+    "GET /cti/permissions": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Permission catalogue used only by the previous wizard profile editor."
+    },
+    "POST /cti/profiles/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Edits a profile in the profiles tab of Users."
+    },
+    "POST /cti/profiles": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Creates a profile in the profiles tab of Users."
+    },
+    "GET /cti/profiles/users/{user_id}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Profile of one user, read only by the previous wizard; the new UI reads profiles from the user list."
+    },
+    "POST /cti/profiles/users/{user_id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Assigns a profile to a user."
+    },
+    "DELETE /cti/profiles/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Deletes a profile in the profiles tab of Users."
+    },
+    "GET /cti/groups": {
+      "intent": "lookup",
+      "callers": ["ui:users", "ui:integrations", "ui:dashboard", "legacy"],
+      "reason": "Group names are read by the users screen, the integrations and the dashboard."
+    },
+    "GET /cti/groups/users/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Members of a group in the groups tab of Users."
+    },
+    "GET /cti/users/groups/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Groups of a user in the groups tab of Users."
+    },
+    "POST /cti/groups": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Creates a group."
+    },
+    "PUT /cti/groups/{id}": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Renames a group and the phonebook sharing that names it."
+    },
+    "DELETE /cti/groups/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Deletes a group."
+    },
+    "POST /cti/groups/users/{id}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Changes the members of a group."
+    },
+    "POST /cti/dbconn": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Creates a database connection for customer cards; connections to the PBX own databases are refused to limited administrators by a request check."
+    },
+    "PUT /cti/paramurl/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Edits a parameterized URL."
+    },
+    "PUT /cti/dbconn/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Edits a database connection; the built-in connections are refused to limited administrators by a request check."
+    },
+    "POST /cti/paramurl": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Creates a parameterized URL."
+    },
+    "POST /cti/paramurl/delete": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Deletes a parameterized URL."
+    },
+    "GET /cti/dbconn": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Lists database connections; stored passwords are returned only to superadmin."
+    },
+    "POST /cti/dbconn/test": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Tests a database connection from the connection form; a target on the PBX own databases, or a stored built-in connection, is refused to limited administrators by a request check."
+    },
+    "DELETE /cti/dbconn/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Deletes a database connection; the built-in connections are refused to limited administrators by a request check."
+    },
+    "GET /cti/dbconn/type": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Database types offered by the connection form."
+    },
+    "GET /cti/customer_card/template": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Customer card templates are listed and viewed from Integrations."
+    },
+    "POST /cti/customer_card/template": {
+      "intent": "superadmin",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "A template is EJS code run by the CTI server, whose environment holds the PBX secrets; writing one is reserved to superadmin and the UI shows the templates read only otherwise."
+    },
+    "PUT /cti/customer_card/template/{name}": {
+      "intent": "superadmin",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "A template is EJS code run by the CTI server; the color change of a built-in template rewrites the whole file, so every change is reserved to superadmin."
+    },
+    "DELETE /cti/customer_card/template/{name}": {
+      "intent": "superadmin",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Deleting a template breaks every card that uses it; reserved with the other template writes."
+    },
+    "POST /cti/customer_card/template/preview": {
+      "intent": "superadmin",
+      "callers": ["ui:integrations"],
+      "reason": "Renders a template body sent by the client: its EJS code runs on the CTI server, so it is reserved to superadmin like the template writes."
+    },
+    "POST /cti/customer_card/preview": {
+      "intent": "integrations",
+      "callers": ["ui:integrations"],
+      "reason": "Shows the preview of a customer card through the CTI server; a card on the built-in connections is refused to limited administrators by a request check, and the CTI error text never reaches the client."
+    },
+    "GET /cti/customer_card": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Lists customer cards; filters must be customer card columns for every caller, and only the documented ones for limited administrators."
+    },
+    "POST /cti/customer_card": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Creates a customer card; cards on the built-in connections are refused to limited administrators."
+    },
+    "PUT /cti/customer_card/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Edits a customer card; query changes on the built-in connections are refused to limited administrators."
+    },
+    "DELETE /cti/customer_card/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Deletes a customer card."
+    },
+    "GET /cti/streaming": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Lists video sources with their gates; source and gate passwords are write-only and never returned, has_secret and has_password tell whether one is stored."
+    },
+    "GET /cti/paramurls": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Lists parameterized URLs."
+    },
+    "PUT /cti/streaming/{descr}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Edits a video source and its gates; only video source permissions are renamed, loopback and link-local device addresses are refused, and for limited administrators also the addresses of the PBX node; a stored password is kept only for the same device."
+    },
+    "POST /cti/streaming": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Creates a video source and its gates; loopback and link-local device addresses are refused, and for limited administrators also the addresses of the PBX node."
+    },
+    "POST /cti/sources/test": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Checks a video source from the video source form (ffprobe for RTSP, http(s) snapshot otherwise); loopback and link-local addresses are refused, and for limited administrators also the addresses of the PBX node; only JPEG and PNG previews are returned, a stored password goes only to the same device."
+    },
+    "DELETE /cti/streaming/{name}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Deletes a video source."
+    },
+    "GET /cti/streaming/doorphones": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Lists the provisioned door phones that can become a video source (MAC, model, extension, registered address, suggested RTSP URL, relays); passwords are never returned."
+    },
+    "POST /cti/streaming/doorphones/{mac}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Prepares a video source for a door phone: generates its RTSP password in Tancredi when missing, asks the device to fetch its configuration and returns the form prefill without the password."
+    },
+    "POST /cti/streaming/doorphones/{mac}/sync": {
+      "intent": "integrations",
+      "callers": ["legacy"],
+      "reason": "Copies the current RTSP password of a door phone into the video sources linked to it after its settings are saved; nothing is returned but the count.",
+      "note": "Called by the previous wizard after the phone settings of a door phone are saved; the same sync runs at every configuration reload."
+    },
+    "POST /cti/streaming/reachability": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Opens a TCP connection from the PBX to the host and port of a source URL, sending nothing; loopback and link-local addresses, the addresses of the node and the cluster VPN networks are never contacted, at most 30 checks a minute."
+    },
+    "GET /cti/sources/gateway": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Network facts of the video gateway (public address, ICE hosts and ports) shown in the video source form."
+    },
+    "GET /dashboard/calls": {
+      "intent": "dashboard",
+      "callers": ["ui:dashboard"],
+      "reason": "Call statistics of the dashboard."
+    },
+    "GET /dashboard/system": {
+      "intent": "dashboard",
+      "callers": ["ui:dashboard"],
+      "reason": "System card of the dashboard."
+    },
+    "GET /dashboard/phones": {
+      "intent": "dashboard",
+      "callers": ["ui:dashboard"],
+      "reason": "Phone counters of the dashboard."
+    },
+    "GET /dashboard/live/extensions": {
+      "intent": ["dashboard", "users", "phones"],
+      "callers": ["ui:dashboard", "ui:users", "ui:phones"],
+      "reason": "Live state of the extensions for the calls in progress and devices of the dashboard, the users overview and the phone registration status; only allow-listed fields, never credentials."
+    },
+    "GET /dashboard/live/trunks": {
+      "intent": ["dashboard", "trunks"],
+      "callers": ["ui:dashboard", "ui:trunks", "ui:shell"],
+      "reason": "Live state of the trunks for the dashboard, the trunks screen and the trunk alerts of the notifications drawer; only allow-listed fields."
+    },
+    "GET /dashboard/live/users": {
+      "intent": ["dashboard", "users"],
+      "callers": ["ui:dashboard", "ui:users"],
+      "reason": "Presence and endpoint types of the users for the dashboard and the users overview; never the WebRTC secret or the endpoint usernames."
+    },
+    "POST /devices/scan": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Network scan of the previous wizard."
+    },
+    "GET /devices/{mac}/brand": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "MAC vendor lookup of the previous wizard; the new UI asks Tancredi."
+    },
+    "GET /devices/gateways/list/{id}": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Detail of a configured physical gateway."
+    },
+    "GET /devices/phones/list": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Phone inventory of the previous wizard; the new UI reads phones from Tancredi and from the user list."
+    },
+    "GET /devices/gateways/list": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Gateways found by the network scan of the previous wizard."
+    },
+    "GET /devices/phones/manufacturers": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Phone vendors of the previous wizard; the new UI reads models from Tancredi."
+    },
+    "GET /devices/gateways/manufacturers": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Gateway models offered by the physical gateway form."
+    },
+    "POST /devices/phones/reload/{extension:[0-9]+}": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it; the phones screen reconfigures phones through POST /phones/reconfigure."
+    },
+    "POST /devices/phones/model": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Previous wizard provisioning: deletes and recreates the phone row of a MAC address."
+    },
+    "POST /devices/gateways": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "ui:setup", "legacy"],
+      "reason": "Creates or updates a physical gateway configuration."
+    },
+    "POST /devices/gateways/push": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Runs the TFTP push command of the previous wizard; the new UI downloads the configuration instead."
+    },
+    "DELETE /devices/gateways/{id}": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Deletes a physical gateway."
+    },
+    "PUT /devices/gateways/{id}": {
+      "intent": "trunks",
+      "callers": ["ui:trunks"],
+      "reason": "Updates a configured physical gateway in place."
+    },
+    "GET /devices/gateways/download/{name}[/{mac}]": {
+      "intent": "trunks",
+      "write_access": true,
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Downloads the configuration of a physical gateway, with the trunk and line passwords."
+    },
+    "POST /devices/phones/provision": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "FreePBX provisioning of the previous wizard; it runs a command through sudo."
+    },
+    "POST /devices/phones/reboot": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "Endpoint manager reboot of the FreePBX provisioning era; no client calls this path."
+    },
+    "GET /mobiles": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Mobile numbers shown in the user list."
+    },
+    "GET /mobiles/{username}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Mobile number of one user, read only by the previous wizard; the handler binds the username from the path."
+    },
+    "POST /mobiles": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Saves the mobile number of a user."
+    },
+    "GET /nethlink/{mainextension}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "NethLink extension of a user, read only by the previous wizard; the new UI reads devices from the user list."
+    },
+    "GET /nethlink/info/{username}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "NethLink client details of a user, read only by the previous wizard."
+    },
+    "POST /nethlink": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Enables NethLink for a user."
+    },
+    "DELETE /nethlink/{mainextension}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Disables NethLink for a user."
+    },
+    "GET /physicalextensions": {
+      "intent": "lookup",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Extension directory: the same names and numbers every administrator already reads through GET /users/{all}."
+    },
+    "GET /physicalextensions/{extension}": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it."
+    },
+    "POST /physicalextensions": {
+      "intent": ["users", "phones"],
+      "callers": ["ui:users", "ui:phones", "ui:setup", "legacy"],
+      "reason": "Creates the extension of a phone; the phones screen adds phones and the users screen assigns them to a user."
+    },
+    "DELETE /physicalextensions/{id}": {
+      "intent": ["users", "phones"],
+      "callers": ["ui:users", "ui:phones", "legacy"],
+      "reason": "Removes the extension of a phone; the users screen does it when it unassigns a phone."
+    },
+    "POST /physicalextensions/adminpw": {
+      "intent": "phones",
+      "callers": ["ui:phones", "legacy"],
+      "reason": "Sets the phone web administrator password from the phone settings."
+    },
+    "PATCH /physicalextensions/{mac}": {
+      "intent": "phones",
+      "callers": ["ui:phones", "legacy"],
+      "reason": "Changes the model of a phone; only the phones screen changes models, the users screen keeps the model."
+    },
+    "POST /mobileapp": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Enables the mobile app for a user."
+    },
+    "GET /mobileapp/{mainextension}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Mobile app extension of a user, read only by the previous wizard."
+    },
+    "DELETE /mobileapp/{extension}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Disables the mobile app for a user."
+    },
+    "POST /extension/{mainextension}": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it; it renames every extension whose number ends with the given one."
+    },
+    "GET /extension/{extension}/displayname": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it."
+    },
+    "POST /phones/reconfigure": {
+      "intent": "phones",
+      "callers": ["ui:phones", "ui:setup", "legacy"],
+      "reason": "Sends the reload notify to a phone; only the phones screen offers it."
+    },
+    "POST /phones/rps/{mac}": {
+      "intent": "phones",
+      "callers": ["ui:phones", "ui:setup", "legacy"],
+      "reason": "Registers a new phone to the vendor redirect service; only the phones screen adds phones. Only the superadmin may send the URL: for the others the server sends the first access URL that Tancredi has for the phone."
+    },
+    "GET /phones/account/{mac}": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "Returns the SIP secret of a phone line."
+    },
+    "GET /provisioning/engine": {
+      "intent": "superadmin",
+      "callers": ["legacy", "nethcti-server"],
+      "reason": "Read by the previous wizard and by nethcti-server, which calls it as admin."
+    },
+    "GET /phones/state": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it; the phones screen reads registration state from the CTI server."
+    },
+    "GET /extensions/{extension}/srtp": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Encryption flag of one line, read only by the previous wizard; the new UI reads it from the user list."
+    },
+    "POST /extensions/{extension}/srtp/{enabled}": {
+      "intent": ["users", "phones"],
+      "callers": ["ui:users", "ui:phones", "ui:setup", "legacy"],
+      "reason": "Sets the encryption of a phone line; the users screen calls it when it assigns a phone to a user (lib/phones/phones.ts reassignPhone)."
+    },
+    "POST /provisioning/connectivitycheck": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Placeholder of the previous wizard that always answers success."
+    },
+    "GET /inboundroutes/count": {
+      "intent": "lookup",
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
+    },
+    "GET /inboundroutes": {
+      "intent": "lookup",
+      "callers": ["ui:routes", "ui:trunks", "ui:dashboard", "legacy"],
+      "reason": "Inbound routes are labelled on the routes, trunks and dashboard screens."
+    },
+    "POST /inboundroutes": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Creates an inbound route for the previous wizard; the new UI creates inbound routes in FreePBX, which is superadmin only."
+    },
+    "POST /inboundroutes/delete": {
+      "intent": "routes",
+      "callers": ["ui:routes", "legacy"],
+      "reason": "Deletes an inbound route from the routes screen."
+    },
+    "GET /visualplan": {
+      "intent": "routes",
+      "callers": ["ui:routes"],
+      "reason": "Reads the call flow objects shown by the visual plan of an inbound route."
+    },
+    "POST /visualplan": {
+      "intent": "superadmin",
+      "callers": ["ui:routes"],
+      "reason": "Creates and changes queues, IVRs, time conditions and other call flow objects, then reloads the dialplan; the visual plan is editable only by a superadmin."
+    },
+    "POST /visualplan/layout": {
+      "intent": "superadmin",
+      "callers": ["ui:routes"],
+      "reason": "Saves the canvas layout of an inbound route, only from the editable visual plan."
+    },
+    "POST /visualplan/recordings": {
+      "intent": "superadmin",
+      "callers": ["ui:routes"],
+      "reason": "Uploads a system recording from the editable visual plan."
+    },
+    "GET /outboundroutes/count": {
+      "intent": "lookup",
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
+    },
+    "GET /outboundroutes": {
+      "intent": "lookup",
+      "callers": ["ui:routes", "ui:trunks", "ui:setup", "ui:settings", "legacy"],
+      "reason": "Outbound routes are read by the routes and trunks screens, and by the settings for the country of the default routes."
+    },
+    "GET /outboundroutes/defaults": {
+      "intent": "routes",
+      "callers": ["ui:routes", "ui:setup", "legacy"],
+      "reason": "Default outbound routes offered by the routes screen."
+    },
+    "POST /outboundroutes": {
+      "intent": "routes",
+      "callers": ["ui:routes", "ui:setup", "legacy"],
+      "reason": "Saves outbound routes and their trunk order."
+    },
+    "DELETE /outboundroutes/{route_id}/trunks/{id}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Used only by the previous wizard; the handler concatenates both path arguments into an SQL statement."
+    },
+    "GET /outboundroutes/supportedLocales": {
+      "intent": "lookup",
+      "callers": ["ui:routes", "ui:phones", "ui:setup"],
+      "reason": "Locale list read by the routes, phones and setup screens."
+    },
+    "GET /providers": {
+      "intent": "lookup",
+      "callers": ["ui:trunks", "ui:routes", "legacy"],
+      "reason": "VoIP provider catalogue read by the trunks and routes screens."
+    },
+    "GET /mainextensions": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it."
+    },
+    "GET /mainextensions/{extension:[0-9]+}": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "No client calls it."
+    },
+    "POST /mainextensions": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Creates or changes the main extension of a user."
+    },
+    "POST /mainextensions/{extension:[0-9]+}/reassign": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Moves a main extension to another user."
+    },
+    "GET /mainextensions/orphans": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Lists extensions left without a user."
+    },
+    "POST /mainextensions/orphans/release": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Releases extensions left without a user."
+    },
+    "GET /mainextensions/userlimits": {
+      "intent": "lookup",
+      "callers": ["ui:users", "ui:dashboard", "legacy"],
+      "reason": "Subscription user limit shown by the users and dashboard screens."
+    },
+    "GET /migration/ismigration": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/endmigration": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/migrationstatus": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "GET /migration/migrationstatus": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "GET /migration/oldusers": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "GET /migration/report": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/importusers": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/importprofiles": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/importoldvoiptrunks": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/gateways": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/importoutboundroutes": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/trunksroutesassignements": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/groups": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/queues": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/ivr": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/cqr": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/recordings": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/announcements": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/timegroups": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/timeconditions": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/inboundroutes": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "GET /migration/cdrrowcount": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/cdr": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "GET /migration/cdr": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/iax": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/daynight": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "POST /migration/postmigration": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Migration from NethVoice 14 runs only in the previous wizard."
+    },
+    "GET /phonebook/fields": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Phonebook fields offered by the source mapping form."
+    },
+    "GET /phonebook/config": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Lists phonebook sources; stored passwords are returned only to superadmin."
+    },
+    "POST /phonebook/config[/{id}]": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Creates or edits a phonebook source; for limited administrators a database source on a local address of the PBX, a stored local database source, a query or target change that reuses the stored password, and invalid mappings are refused."
+    },
+    "DELETE /phonebook/config/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Deletes a phonebook source and the contacts imported from it."
+    },
+    "POST /phonebook/test": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Tests a phonebook source; for limited administrators the handler refuses a database test on a local address of the PBX, on a stored local source, or with a changed query or target and the stored password."
+    },
+    "POST /phonebook/syncnow/{id}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "Synchronizes a phonebook source now with its stored configuration."
+    },
+    "GET /phonebook/status": {
+      "intent": "integrations",
+      "callers": ["ui:integrations"],
+      "reason": "Last synchronization of each phonebook source, shown in the sources table."
+    },
+    "POST /phonebook/uploadfile": {
+      "intent": "integrations",
+      "callers": ["ui:integrations"],
+      "reason": "Uploads the CSV file of a phonebook source."
+    },
+    "DELETE /phonebook/uploadfile/{name}": {
+      "intent": "integrations",
+      "callers": ["ui:integrations"],
+      "reason": "Deletes an uploaded CSV file that no phonebook source uses, when its drawer is closed without saving it."
+    },
+    "POST /phonebook/import-cti": {
+      "intent": "integrations",
+      "callers": ["ui:integrations", "legacy"],
+      "reason": "One-time import of an uploaded CSV file into the CTI phonebook of a user, from the Import contacts section."
+    },
+    "GET /phonebook/imports": {
+      "intent": "integrations",
+      "callers": ["ui:integrations"],
+      "reason": "History of the contact imports, shown in the Import contacts section."
+    },
+    "GET /phonebook/ldap": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Returns the LDAP phonebook credentials for the previous wizard phone models; the new UI phone settings do not read it."
+    },
+    "GET /phonebook/sources": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Placeholder of the previous wizard that always answers the same object."
+    },
+    "POST /phonebook/sources/{prop:speeddial|extensions|nethcti}/{status:enabled|disabled}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Placeholder of the previous wizard that does nothing."
+    },
+    "POST /settings/language": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Placeholder of the previous wizard that does nothing."
+    },
+    "POST /settings/defaultlanguage": {
+      "intent": "superadmin",
+      "callers": ["ui:settings", "ui:setup", "legacy"],
+      "reason": "Changes the PBX language and tone zone, global PBX state; the new UI sets it in the setup wizard and in the settings, both reserved to the superadmin."
+    },
+    "GET /settings/languages": {
+      "intent": "lookup",
+      "callers": ["ui:phones", "ui:routes", "ui:setup", "ui:settings", "legacy"],
+      "reason": "Installed languages read by the phones, routes, setup and settings screens."
+    },
+    "GET /settings/conferenceurl": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Conference URL shown only by the previous wizard."
+    },
+    "GET /tasks/{task}": {
+      "intent": "superadmin",
+      "callers": ["none"],
+      "reason": "Placeholder that always answers complete; no client calls it."
+    },
+    "GET /trunks/count": {
+      "intent": "lookup",
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
+    },
+    "GET /trunks": {
+      "intent": "lookup",
+      "callers": ["ui:trunks", "ui:routes", "ui:setup", "legacy"],
+      "reason": "Trunk list read by the trunks and routes screens."
+    },
+    "GET /trunks/{tech}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Trunks of one technology with their usernames, read only by the previous wizard."
+    },
+    "DELETE /trunks/{trunkid}": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Deletes a trunk."
+    },
+    "PATCH /trunks/{trunkid}": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "legacy"],
+      "reason": "Edits a trunk."
+    },
+    "POST /trunks": {
+      "intent": "trunks",
+      "callers": ["ui:trunks", "ui:setup", "legacy"],
+      "reason": "Creates a trunk."
+    },
+    "GET /final": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Final report of the previous wizard with user and voicemail passwords."
+    },
+    "GET /users/count": {
+      "intent": "lookup",
+      "callers": ["ui:dashboard", "legacy"],
+      "reason": "Counter shown on the dashboard, open to any administrator."
+    },
+    "GET /users/sync": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Whether the user synchronization is running."
+    },
+    "GET /users/{all}": {
+      "intent": "lookup",
+      "callers": ["ui:users", "ui:phones", "ui:trunks", "ui:setup", "legacy"],
+      "reason": "User directory read by several screens; secrets are removed for limited administrators and forcing a synchronization (all = true) needs the users section and a session or a write API key, checked by the handler."
+    },
+    "POST /users": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Creates a system account through sudo for the NethServer 7 legacy mode of the previous wizard."
+    },
+    "POST /users/{username}/password": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Changes an account password; only the previous wizard uses it, for the local admin account."
+    },
+    "GET /users/{username}/password": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Returns an account password."
+    },
+    "POST /users/sync": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Starts the user synchronization from the users screen."
+    },
+    "GET /users/domain": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Whether the user domain can be managed from NethVoice; never returns the URL, the credentials or the token of the users-admin service."
+    },
+    "GET /users/domain/accounts": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Name, email, lock state and domain administrator flag of the domain accounts, shown in the users screen."
+    },
+    "PUT /users/{username}/account/password": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Changes the password of a domain account from the users screen; the handler refuses the PBX admin and system accounts, the caller's own account and, for limited administrators, the domain administrators."
+    },
+    "PATCH /users/{username}/account": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Changes name, email and lock state of a domain account from the users screen; the handler refuses locking the caller's own account and, for limited administrators, locking a domain administrator."
+    },
+    "DELETE /users/{username}/account": {
+      "intent": "users",
+      "callers": ["ui:users"],
+      "reason": "Deletes a domain account from the users screen and keeps its extension as an extension of a removed user; the handler refuses the PBX admin and system accounts, the caller's own account and, for limited administrators, the domain administrators."
+    },
+    "POST /csv/csvimport": {
+      "intent": "users",
+      "callers": ["ui:users", "ui:setup", "legacy"],
+      "reason": "Imports users from CSV."
+    },
+    "GET /csv/csvimport": {
+      "intent": "users",
+      "callers": ["ui:users", "ui:setup", "legacy"],
+      "reason": "Progress of the CSV import."
+    },
+    "GET /csv/csvexport": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Exports users to CSV; the password column is emptied for limited administrators."
+    },
+    "GET /voicemails": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Voicemail settings shown in the user list; PINs are removed for limited administrators."
+    },
+    "GET /voicemails/{extension}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "Voicemail of one user, read only by the previous wizard."
+    },
+    "POST /voicemails": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Enables or changes the voicemail of a user."
+    },
+    "GET /webrtc/{mainextension}": {
+      "intent": "superadmin",
+      "callers": ["legacy"],
+      "reason": "WebRTC extension of a user, read only by the previous wizard."
+    },
+    "POST /webrtc": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Enables the web phone for a user."
+    },
+    "DELETE /webrtc/{mainextension}": {
+      "intent": "users",
+      "callers": ["ui:users", "legacy"],
+      "reason": "Disables the web phone for a user."
+    },
+    "GET /agents/access": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Returns the identity and CSRF envelope of the voice agents pages for the signed-in administrator; it answers only while the Agents preview is enabled, so it also tells the UI whether to show the section."
+    },
+    "GET /agents/catalog": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/destinations": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/profiles": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/profiles/{id}": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/profiles": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "PUT /agents/profiles/{id}": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/profiles/{id}/publish": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "DELETE /agents/profiles/{id}": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/trunks": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/trunks/models": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Lists the models of a provider and can test a submitted provider API key against it: it sends credentials to the provider, so it needs the section with write access."
+    },
+    "GET /agents/trunks/{id}/voices": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/trunks/{id}/configure-webhook": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/trunks": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "PUT /agents/trunks/{id}": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "DELETE /agents/trunks/{id}": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/synchronize": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/runs": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "POST /agents/runs/search": {
+      "intent": "agents",
+      "session_only": true,
+      "read_access": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Searches the voice agents activity by caller number; the terms travel in the body to keep them out of the request logs, so it is a read open to read-only administrators of the section."
+    },
+    "GET /agents/monitoring/summary": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/monitoring/health": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/runs/{id}/trace": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    },
+    "GET /agents/runs/{id}": {
+      "intent": "agents",
+      "session_only": true,
+      "callers": ["ui:agents", "legacy"],
+      "reason": "Voice agents configuration and call history (provider credentials, prompts, transcripts), used by the voice agents pages of the admin UI and by the previous Agents UI while the Agents preview is enabled; changes also need the Agents CSRF token, and every method but GET needs the section with write access."
+    }
+  }
+}

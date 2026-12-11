@@ -91,7 +91,7 @@
         {% endif %}
         {{- sangoma.pcode("LineKey#{idx}.Type", sangoma.linekey_type_map(_context["linekey_type_#{idx}"]), '0') }}
         {{ sangoma.pcode("LineKey#{idx}.Value", linekey_value, '') }}
-        {{ sangoma.pcode("LineKey#{idx}.Label", _context["linekey_label_#{idx}"], '') }}
+        {{ sangoma.pcode("LineKey#{idx}.Label", _context["linekey_label_#{idx}"]|replace({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}), '') }}
         {% endfor %}
 
         <!--FunctionKeys/ProgrammableKey-->

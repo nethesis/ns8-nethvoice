@@ -17,6 +17,8 @@ def test_agent_install_failure_does_not_skip_core_updates(tmp_path):
     source = source.replace("include_once '/etc/freepbx_db.conf';", '')
     for name in ('Schema', 'RuntimeAccounts'):
         source = source.replace(f"'/var/www/html/freepbx/rest/lib/agents/{name}.php'", repr(str(empty)))
+    source = source.replace("'/var/www/html/freepbx/rest/lib/libParamUrls.php'",
+                            repr(str(ROOT / 'freepbx/var/www/html/freepbx/rest/lib/libParamUrls.php')))
     update = tmp_path / 'update.php'
     update.write_text(source)
     driver = tmp_path / 'driver.php'
@@ -87,12 +89,17 @@ def test_agents_library_is_not_served_over_http():
     import re
     config = (ROOT / 'freepbx/etc/apache2/sites-enabled/000-default.conf').read_text()
     blocks = re.findall(r'<DirectoryMatch "([^"]+)">\s*Require all denied\s*</DirectoryMatch>', config)
-    assert len(blocks) == 1
-    denied = re.compile(blocks[0])
+    agents = [re.compile(block) for block in blocks if 'lib/agents' in block]
+    assert len(agents) == 1
+    denied = agents[0]
     for path in ('/var/www/html/freepbx/rest/lib/agents', '/var/www/html/freepbx/rest/lib/agents/',
                  '/var/www/html/freepbx/rest/lib/agents/contracts/', '/var/www/html/freepbx/rest/lib/agents/schema'):
         assert denied.search(path), path
-    for path in ('/var/www/html/freepbx/rest/lib/', '/var/www/html/freepbx/rest/lib/agentsx/', '/var/www/html/freepbx/rest/'):
+    for path in ('/var/www/html/freepbx/rest/lib/agentsx/', '/var/www/html/freepbx/rest/'):
         assert not denied.search(path), path
+    # The whole REST library is denied too; the REST entry point stays reachable
+    assert any(re.search(block, '/var/www/html/freepbx/rest/lib/') for block in blocks)
+    for path in ('/var/www/html/freepbx/rest/', '/var/www/html/freepbx/rest'):
+        assert not any(re.search(block, path) for block in blocks), path
     library = ROOT / 'freepbx/var/www/html/freepbx/rest/lib/agents'
     assert (library / 'contracts').is_dir() and (library / 'schema').is_dir()

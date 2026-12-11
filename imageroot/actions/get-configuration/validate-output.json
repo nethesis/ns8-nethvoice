@@ -26,6 +26,28 @@
             "description": "Domain where the user accessing Nethvoice are stored",
             "type": "string"
         },
+        "user_domains_in_use": {
+            "description": "User domains used by other NethVoice instances: each domain maps to the ids of those instances. A user domain can be assigned to one NethVoice instance only",
+            "type": "object",
+            "additionalProperties": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                }
+            }
+        },
+        "admin_user": {
+            "description": "NethVoice administrator (username of a user of user_domain), empty when not set",
+            "type": "string"
+        },
+        "admin_user_applied": {
+            "description": "True when the running FreePBX has admin_user: false while the restart that applies it is pending, or when FreePBX is not running",
+            "type": "boolean"
+        },
+        "freepbx_running": {
+            "description": "True when the freepbx service runs or is restarting, false when it is stopped or failed",
+            "type": "boolean"
+        },
         "reports_international_prefix": {
             "description": "International prefix for the reports app",
             "type": "string"

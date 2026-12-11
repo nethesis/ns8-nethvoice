@@ -6,13 +6,27 @@
 #
 
 import json
+import os
 import sys
 import agent
+import nethvoice_admin_user
 from agent.ldapproxy import Ldapproxy
 
 request = json.load(sys.stdin)
 domain = request.get('user_domain', '')
 domparams = Ldapproxy().get_domain(domain)
+
+# The NethVoice administrator validated by 12validate_admin_user, with the
+# case of the directory, or '' when the user domain changes: stored right
+# before the domain, so a failure between the two cannot leave the
+# administrator of one domain with the other. It is cleared first: a failure
+# right after it leaves no administrator, never a stale one. The previous
+# administrator of the running FreePBX is revoked at once; the container
+# receives the new value (NETHVOICE*) when 80start_services restarts it.
+admin_user = nethvoice_admin_user.resolve(request, os.environ)
+if not nethvoice_admin_user.store(admin_user, os.environ, agent):
+    sys.exit(1)
+
 agent.set_env('USER_DOMAIN', domain)
 
 # read from  the passwords.env file

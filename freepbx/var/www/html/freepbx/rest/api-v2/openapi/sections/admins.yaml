@@ -1,0 +1,544 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Admins
+  description: 'Access control: the NethVoice administrator (NETHVOICE_ADMIN_USER) and the users of the user domain it grants access to. Every change applies at once. Reserved to the NethVoice administrator, refused to API keys.'
+paths:
+  /admins:
+    get:
+      summary: List the administrators
+      operationId: getAccessControl
+      tags:
+      - Admins
+      description: 'The NethVoice administrator comes first, then the granted users by username. A granted user that no longer exists in the user domain stays in the list with `exists` false until it is removed. `store_available` false: the administrators file cannot be read, only the NethVoice administrator is listed and every granted user is refused.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      access_control:
+                        $ref: '#/components/schemas/V2AdminsAccessControl'
+                    required:
+                    - access_control
+        '400':
+          $ref: '#/components/responses/V2AdminsQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+    post:
+      summary: Grant access to a user of the user domain, or create it
+      operationId: grantAdmin
+      tags:
+      - Admins
+      description: 'Without `account` the user must exist in the user domain. With `account` a new user is created in the user domain managed by NethVoice, with no groups: the password is checked against the password policy of the user domain first (built-in rules when the policy cannot be read: at least 8 characters with upper and lower case letters, digits and symbols), and an account this request created is removed again when a later step fails (`account_created` when it could not be removed). Validation codes: `username` `already_exists`, `account.mail` `invalid_mail`, `account.password` `password_rejected`. `data.type`: `protected_account` (403), `user_not_found` (404), `administrator_account`, `already_granted`, `domain_not_manageable` (409), `provider_error`, `account_created` (502), `domain_unavailable`, `store_unavailable` (503).'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin:
+                        $ref: '#/components/schemas/V2AdminsAdmin'
+                    required:
+                    - admin
+        '400':
+          $ref: '#/components/responses/V2AdminsGrantInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2AdminsConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AdminsGrant'
+  /admins/candidates:
+    get:
+      summary: Search the users of the user domain that can be granted access
+      operationId: searchAdminCandidates
+      tags:
+      - Admins
+      description: 'Matches the username or the display name, case-insensitive; the NethVoice administrator, the granted users and the reserved accounts are left out. At most 50 users, `truncated` when there are more. `data.type`: `provider_error` (502), `domain_unavailable` (503).'
+      parameters:
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      candidates:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/V2AdminsCandidate'
+                      truncated:
+                        type: boolean
+                    required:
+                    - candidates
+                    - truncated
+        '400':
+          $ref: '#/components/responses/V2AdminsSearchInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admins/{username}:
+    put:
+      summary: Replace the access of a granted user
+      operationId: updateAdmin
+      tags:
+      - Admins
+      description: 'The open sessions of the user get the new access at their next request; requiring two-factor authentication from a user that has not enabled it sends its session to the setup. `data.type`: `protected_account` (403), `admin_not_found` (404), `administrator_account` (409), `store_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin:
+                        $ref: '#/components/schemas/V2AdminsAdmin'
+                    required:
+                    - admin
+        '400':
+          $ref: '#/components/responses/V2AdminsAccessInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/V2AdminsConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - &id001
+        name: username
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._@-]{1,190}$
+        description: Username of the granted user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2AdminsAccess'
+    delete:
+      summary: Revoke the access of a granted user
+      operationId: removeAdmin
+      tags:
+      - Admins
+      description: 'Closes the sessions and revokes the API keys of the user; the user stays in the user domain. Idempotent: a user without access answers 200 with message `access already removed`. `data.type`: `protected_account` (403), `administrator_account` (409), `store_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: &id002
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/V2AdminsRemoveInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2AdminsConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id001
+  /admins/{username}/two-factor:
+    delete:
+      summary: Reset the two-factor authentication of a granted user
+      operationId: resetAdminTwoFactor
+      tags:
+      - Admins
+      description: 'Disables two-factor authentication and closes the session of the user; when it is required, the next sign-in starts the setup again. `data.type`: `own_account` (403, the NethVoice administrator), `admin_not_found` (404), `two_factor_unavailable`, `store_unavailable` (503).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data: *id002
+        '400':
+          $ref: '#/components/responses/V2AdminsRemoveInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - *id001
+components:
+  schemas:
+    V2AdminsAdmin:
+      type: object
+      properties:
+        username:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+          description: Null when the user domain cannot be read or the user does not exist.
+        source:
+          type: string
+          enum:
+          - administrator
+          - granted
+          description: '`administrator`: the NethVoice administrator (NETHVOICE_ADMIN_USER), superadmin, not editable.'
+        permissions:
+          type: array
+          items:
+            type: string
+          description: '`superadmin` for the NethVoice administrator, otherwise `full_access` alone or the sections.'
+        read_only:
+          type: boolean
+        two_factor_required:
+          type: boolean
+          description: Always true for the NethVoice administrator.
+        two_factor_enabled:
+          type: boolean
+          nullable: true
+          description: Null when two-factor authentication cannot be read.
+        locked:
+          type: boolean
+          nullable: true
+        exists:
+          type: boolean
+          nullable: true
+          description: False when the user no longer exists in the user domain, null when it cannot be read.
+        editable:
+          type: boolean
+        removable:
+          type: boolean
+      required:
+      - username
+      - display_name
+      - source
+      - permissions
+      - read_only
+      - two_factor_required
+      - two_factor_enabled
+      - locked
+      - exists
+      - editable
+      - removable
+    V2AdminsCandidate:
+      type: object
+      properties:
+        username:
+          type: string
+        display_name:
+          type: string
+          nullable: true
+        locked:
+          type: boolean
+          nullable: true
+      required:
+      - username
+      - display_name
+      - locked
+    V2AdminsPermissionList:
+      type: array
+      items:
+        type: string
+        enum:
+        - full_access
+        - dashboard
+        - users
+        - trunks
+        - routes
+        - phones
+        - agents
+        - integrations
+      minItems: 1
+      description: '`full_access` alone, or one or more sections.'
+    V2AdminsAccess:
+      type: object
+      properties:
+        permissions:
+          $ref: '#/components/schemas/V2AdminsPermissionList'
+        read_only:
+          type: boolean
+        two_factor_required:
+          type: boolean
+      required:
+      - permissions
+      - read_only
+      - two_factor_required
+    V2AdminsGrant:
+      type: object
+      properties:
+        username:
+          type: string
+          pattern: ^[A-Za-z0-9._@-]{1,190}$
+          description: 'With `account`: `^[a-z][a-z0-9._-]{0,31}$`.'
+        permissions:
+          $ref: '#/components/schemas/V2AdminsPermissionList'
+        read_only:
+          type: boolean
+        two_factor_required:
+          type: boolean
+        account:
+          $ref: '#/components/schemas/V2AdminsNewAccount'
+      required:
+      - username
+      - permissions
+      - read_only
+      - two_factor_required
+    V2AdminsNewAccount:
+      type: object
+      description: The user to create in the user domain.
+      properties:
+        display_name:
+          type: string
+          maxLength: 50
+        password:
+          type: string
+          format: password
+          maxLength: 256
+        mail:
+          type: string
+          format: email
+      required:
+      - display_name
+      - password
+    V2AdminsAccessControl:
+      type: object
+      properties:
+        admins:
+          type: array
+          items:
+            $ref: '#/components/schemas/V2AdminsAdmin'
+        manageable:
+          type: boolean
+          description: New users can be created in the user domain.
+        reason:
+          type: string
+          nullable: true
+          enum:
+          - external
+          - unavailable
+          - null
+        store_available:
+          type: boolean
+      required:
+      - admins
+      - manageable
+      - reason
+      - store_available
+  responses:
+    V2AdminsGrantInvalid:
+      description: 'Invalid request, nothing is written. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid_format`, `already_exists` (with `account`, the username exists in the user domain); `permissions`: `required`, `invalid_format` (unknown section, a section twice, `full_access` with other sections); `read_only`, `two_factor_required`: `required`, `invalid_format`; `account`: `invalid_format`; `account.display_name`: `required`, `invalid_format`, `too_long`; `account.password`: `required`, `too_long`, `password_rejected`; `account.mail`: `invalid_format`, `too_long`, `invalid_mail`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            MissingFields:
+              summary: fields missing
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: username
+                    message: required
+                  - key: permissions
+                    message: required
+                  - key: read_only
+                    message: required
+                  - key: two_factor_required
+                    message: required
+            PasswordRejected:
+              summary: the user domain refuses the password
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: account.password
+                    message: password_rejected
+            InvalidBody: &id004
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2AdminsAccessInvalid:
+      description: 'Invalid access. `data.type` `validation_error` with `data.errors[]` codes: `permissions`: `required`, `invalid_format`; `read_only`, `two_factor_required`: `required`, `invalid_format`; any other field: `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            PermissionsInvalid:
+              summary: an unknown section
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: permissions
+                    message: invalid_format
+            InvalidUsername: &id005
+              summary: the username in the path is not valid
+              value:
+                code: 400
+                message: invalid username
+                data:
+                  type: bad_request
+            InvalidBody: *id004
+    V2AdminsConflict:
+      description: '`data.type`: `administrator_account` (the NethVoice administrator cannot be changed here), `already_granted`, `domain_not_manageable` (the user domain is managed outside NethVoice).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            AlreadyGranted:
+              summary: the user can already access NethVoice
+              value:
+                code: 409
+                message: This user can already access NethVoice
+                data:
+                  type: already_granted
+    V2AdminsRemoveInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. An invalid username in the path or a body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            InvalidUsername: *id005
+            InvalidBody: *id004
+    V2AdminsSearchInvalid:
+      description: '`data.type` `validation_error`: `search` `invalid_format`, `too_long`; any other query parameter `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    V2AdminsQueryInvalid:
+      description: 'An unknown query parameter: `data.type` `validation_error`, `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'

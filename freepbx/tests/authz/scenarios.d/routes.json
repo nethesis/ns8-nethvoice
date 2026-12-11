@@ -1,0 +1,207 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the routes section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "a routes administrator reads the visual plan through v2",
+      "as": "router",
+      "method": "GET",
+      "path": "/v2/visual-plan",
+      "expect": 200
+    },
+    {
+      "name": "a routes administrator saves the visual plan through v2",
+      "as": "router",
+      "method": "POST",
+      "path": "/v2/visual-plan/changes",
+      "body": {
+        "changes": []
+      },
+      "expect": 200
+    },
+    {
+      "name": "a superadmin saves the visual plan through v2",
+      "as": "boss",
+      "method": "POST",
+      "path": "/v2/visual-plan/changes",
+      "body": {
+        "changes": []
+      },
+      "expect": 200
+    },
+    {
+      "name": "a routes administrator creates an inbound route from the visual plan through v2",
+      "as": "router",
+      "method": "POST",
+      "path": "/v2/visual-plan/changes",
+      "body": {
+        "changes": [
+          {
+            "type": "inbound_route",
+            "ref": "route-1",
+            "is_new": true,
+            "data": {
+              "did": "100200",
+              "cid": "",
+              "description": "Main line"
+            }
+          }
+        ]
+      },
+      "expect": 200
+    },
+    {
+      "name": "a routes administrator saves the layout of an inbound route through v2",
+      "as": "router",
+      "method": "PUT",
+      "path": "/v2/visual-plan/layout",
+      "body": {
+        "route": "100200/",
+        "positions": {}
+      },
+      "expect": 200
+    },
+    {
+      "name": "a routes administrator uploads a recording through v2",
+      "as": "router",
+      "method": "POST",
+      "path": "/v2/recordings",
+      "body": "--b\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nWelcome\r\n--b--\r\n",
+      "content_type": "multipart/form-data; boundary=b",
+      "expect": 200
+    },
+    {
+      "name": "a read-only routes administrator reads the visual plan through v2",
+      "as": "readrouter",
+      "method": "GET",
+      "path": "/v2/visual-plan",
+      "expect": 200
+    },
+    {
+      "name": "a read-only routes administrator cannot create an inbound route through v2",
+      "as": "readrouter",
+      "method": "POST",
+      "path": "/v2/visual-plan/changes",
+      "body": {
+        "changes": [
+          {
+            "type": "inbound_route",
+            "ref": "route-1",
+            "is_new": true,
+            "data": {
+              "did": "100200",
+              "cid": "",
+              "description": "Main line"
+            }
+          }
+        ]
+      },
+      "expect": 403
+    },
+    {
+      "name": "a read-only routes administrator cannot save a layout through v2",
+      "as": "readrouter",
+      "method": "PUT",
+      "path": "/v2/visual-plan/layout",
+      "body": {
+        "route": "100200/",
+        "positions": {}
+      },
+      "expect": 403
+    },
+    {
+      "name": "a read-only routes administrator cannot upload a recording through v2",
+      "as": "readrouter",
+      "method": "POST",
+      "path": "/v2/recordings",
+      "body": "--b\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nWelcome\r\n--b--\r\n",
+      "content_type": "multipart/form-data; boundary=b",
+      "expect": 403
+    },
+    {
+      "name": "a read-only routes administrator cannot delete an inbound route through v2",
+      "as": "readrouter",
+      "method": "DELETE",
+      "path": "/v2/inbound-routes?did=1",
+      "expect": 403
+    },
+    {
+      "name": "an administrator without the routes section cannot read the visual plan through v2",
+      "as": "trunker",
+      "method": "GET",
+      "path": "/v2/visual-plan",
+      "expect": 403
+    },
+    {
+      "name": "an administrator without the routes section cannot save the visual plan through v2",
+      "as": "trunker",
+      "method": "POST",
+      "path": "/v2/visual-plan/changes",
+      "body": {
+        "changes": [
+          {
+            "type": "inbound_route",
+            "ref": "route-1",
+            "is_new": true,
+            "data": {
+              "did": "100200",
+              "cid": "",
+              "description": "Main line"
+            }
+          }
+        ]
+      },
+      "expect": 403
+    },
+    {
+      "name": "an administrator without the routes section cannot upload a recording through v2",
+      "as": "userer",
+      "method": "POST",
+      "path": "/v2/recordings",
+      "body": "--b\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nWelcome\r\n--b--\r\n",
+      "content_type": "multipart/form-data; boundary=b",
+      "expect": 403
+    },
+    {
+      "name": "a routes administrator still cannot write a customer card template through v2",
+      "as": "router",
+      "method": "POST",
+      "path": "/v2/customer-card-templates",
+      "body": {
+        "name": "orders",
+        "html": "PHA+PC9wPg=="
+      },
+      "expect": 403
+    },
+    {
+      "name": "a routes and integrations administrator still cannot render a template preview through v2",
+      "as": "allsections",
+      "method": "POST",
+      "path": "/v2/customer-card-templates/preview",
+      "body": {
+        "html": "PHA+PC9wPg==",
+        "results": [
+          {
+            "name": "Anna"
+          }
+        ]
+      },
+      "expect": 403
+    },
+    {
+      "name": "a trunks administrator cannot delete an inbound route through v2",
+      "as": "trunker",
+      "method": "DELETE",
+      "path": "/v2/inbound-routes?did=1",
+      "expect": 403
+    },
+    {
+      "name": "an API key of a superadmin cannot open a FreePBX session through v2",
+      "as": "bosswritekey",
+      "method": "POST",
+      "path": "/v2/freepbx-sessions",
+      "expect": 403
+    }
+  ]
+}

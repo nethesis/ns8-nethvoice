@@ -1,0 +1,604 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Dashboard
+  description: 'Dashboard section: counters, calls, system, phone provisioning and the live state of extensions, trunks and users read from the CTI server.'
+paths:
+  /dashboard/counters:
+    get:
+      summary: Count users, trunks, inbound and outbound routes
+      operationId: getDashboardCounters
+      tags:
+      - Dashboard
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      counters:
+                        $ref: '#/components/schemas/V2DashboardCounters'
+                    required:
+                    - counters
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /dashboard/calls:
+    get:
+      summary: Calls of today and, with a range, the calls per hour of the period
+      operationId: getDashboardCalls
+      tags:
+      - Dashboard
+      description: 'Field code: range out_of_range.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      calls:
+                        $ref: '#/components/schemas/V2DashboardCalls'
+                    required:
+                    - calls
+        '400':
+          $ref: '#/components/responses/V2DashboardCallsInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      parameters:
+      - name: range
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - 24h
+          - 7d
+          - 15d
+        description: 'Adds range, history_start, queue_count and queues: the calls per hour of each queue in the period.'
+  /dashboard/system:
+    get:
+      summary: Release, uptime, load and memory of the system
+      operationId: getDashboardSystem
+      tags:
+      - Dashboard
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      system:
+                        $ref: '#/components/schemas/V2DashboardSystem'
+                    required:
+                    - system
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /dashboard/phones:
+    get:
+      summary: Provisioning state of the phones of the inventory
+      operationId: getDashboardPhones
+      tags:
+      - Dashboard
+      description: Cached for 30 seconds; 500 when Tancredi cannot be read.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      phones:
+                        $ref: '#/components/schemas/V2DashboardPhones'
+                    required:
+                    - phones
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /live/extensions:
+    get:
+      summary: Live state of the extensions
+      operationId: getLiveExtensions
+      tags:
+      - Dashboard
+      description: Keyed by extension number; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      extensions:
+                        type: object
+                        additionalProperties:
+                          $ref: '#/components/schemas/V2LiveExtension'
+                    required:
+                    - extensions
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /live/trunks:
+    get:
+      summary: Live state of the trunks
+      operationId: getLiveTrunks
+      tags:
+      - Dashboard
+      description: Keyed by trunk id; only allow-listed fields of the CTI server. 503 when the CTI server is not reachable, 502 when it answers with an error.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      trunks:
+                        type: object
+                        additionalProperties:
+                          $ref: '#/components/schemas/V2LiveTrunk'
+                    required:
+                    - trunks
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /live/users:
+    get:
+      summary: Presence and endpoints of the users
+      operationId: getLiveUsers
+      tags:
+      - Dashboard
+      description: Keyed by username; never secrets or endpoint usernames. 503 when the CTI server is not reachable, 502 when it answers with an error.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      users:
+                        type: object
+                        additionalProperties:
+                          $ref: '#/components/schemas/V2LiveUser'
+                    required:
+                    - users
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  schemas:
+    V2DashboardCounters:
+      type: object
+      properties:
+        users: &id001
+          type: integer
+          minimum: 0
+        trunks: *id001
+        inbound_routes: *id001
+        outbound_routes: *id001
+      required:
+      - users
+      - trunks
+      - inbound_routes
+      - outbound_routes
+    V2DashboardCalls:
+      type: object
+      properties:
+        total: *id001
+        answered: *id001
+        missed: *id001
+        invalid: *id001
+        calls_by_hour:
+          type: array
+          maxItems: 24
+          items: *id001
+          description: Calls of each hour of today, up to the current hour.
+        range:
+          type: string
+          enum:
+          - 24h
+          - 7d
+          - 15d
+        history_start:
+          type: integer
+          nullable: true
+          description: Unix time of the oldest call record.
+        queue_count:
+          type: integer
+          minimum: 0
+          description: Number of configured queues.
+        queues:
+          type: array
+          description: Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log.
+          items:
+            $ref: '#/components/schemas/V2DashboardQueueCalls'
+      required:
+      - total
+      - answered
+      - missed
+      - invalid
+      - calls_by_hour
+    V2DashboardQueueCalls:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Number of the queue.
+        name:
+          type: string
+          nullable: true
+          description: Null for a queue without a name or deleted.
+        total:
+          type: integer
+          minimum: 1
+          description: Calls of the period.
+        series:
+          type: array
+          description: One point per hour of the period, oldest first.
+          items:
+            type: object
+            properties:
+              time:
+                type: integer
+                description: Unix time of the hour.
+              calls:
+                type: integer
+                minimum: 0
+                nullable: true
+                description: Null before history_start.
+            required:
+            - time
+            - calls
+      required:
+      - id
+      - name
+      - total
+      - series
+    V2DashboardSystem:
+      type: object
+      properties:
+        release:
+          type: string
+          nullable: true
+        uptime_seconds:
+          type: integer
+        load_average:
+          type: number
+        memory_used_percent:
+          type: number
+      required:
+      - release
+      - uptime_seconds
+      - load_average
+      - memory_used_percent
+    V2DashboardPhones:
+      type: object
+      properties:
+        provisioned: *id001
+        pending: *id001
+        unassigned: *id001
+        failed: *id001
+        unknown: *id001
+        total: *id001
+      required:
+      - provisioned
+      - pending
+      - unassigned
+      - failed
+      - unknown
+      - total
+    V2LiveChannel:
+      type: object
+      nullable: true
+      properties:
+        channel_status:
+          type: string
+          nullable: true
+    V2LiveExtensionConversation:
+      type: object
+      properties:
+        id:
+          type: string
+        linked_id:
+          type: string
+          nullable: true
+        duration:
+          type: number
+          nullable: true
+        direction:
+          type: string
+          nullable: true
+        connected:
+          type: boolean
+          nullable: true
+        through_queue:
+          type: boolean
+          nullable: true
+        through_trunk:
+          type: boolean
+          nullable: true
+        counterpart_num:
+          type: string
+          nullable: true
+        counterpart_name:
+          type: string
+          nullable: true
+    V2LiveExtension:
+      type: object
+      properties:
+        exten:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        conversations:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/V2LiveExtensionConversation'
+        dnd:
+          type: boolean
+          nullable: true
+        cf:
+          type: string
+          nullable: true
+        codecs:
+          type: array
+          items:
+            type: string
+        ip:
+          type: string
+          nullable: true
+        port:
+          type: string
+          nullable: true
+        sipuseragent:
+          type: string
+          nullable: true
+        chan_type:
+          type: string
+          nullable: true
+    V2LiveTrunkConversation:
+      type: object
+      properties:
+        id:
+          type: string
+        duration:
+          type: number
+          nullable: true
+        direction:
+          type: string
+          nullable: true
+        connected:
+          type: boolean
+          nullable: true
+        ch_source:
+          $ref: '#/components/schemas/V2LiveChannel'
+        ch_dest:
+          $ref: '#/components/schemas/V2LiveChannel'
+        internal_num:
+          type: string
+          nullable: true
+        internal_name:
+          type: string
+          nullable: true
+        external_num:
+          type: string
+          nullable: true
+        external_name:
+          type: string
+          nullable: true
+        through_queue:
+          type: boolean
+          nullable: true
+    V2LiveTrunk:
+      type: object
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          nullable: true
+        registration:
+          type: string
+          nullable: true
+        conversations:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/V2LiveTrunkConversation'
+    V2LiveUser:
+      type: object
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+        main_presence:
+          type: string
+        endpoints:
+          type: object
+          properties:
+            mainextension:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+            extension:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  type:
+                    type: string
+  responses:
+    V2DashboardQueryInvalid:
+      description: 'The route takes no query parameters: any parameter is `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownParameter: &id002
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: page
+                    message: unknown_field
+    V2DashboardCallsInvalid:
+      description: 'Invalid query. `data.type` `validation_error` with `data.errors[]` codes: `range`: `out_of_range` (not one of the periods of the chart); any other parameter: `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            RangeOutOfRange:
+              summary: a period the dashboard does not chart
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: range
+                    message: out_of_range
+                    value: year
+            UnknownParameter: *id002

@@ -7,6 +7,7 @@
 
 # A restarted container must not advertise readiness from a previous start.
 rm -f /var/run/nethvoice/freepbx-ready /var/run/nethvoice/freepbx-failed || exit $?
+touch /var/run/nethvoice/freepbx-started || exit $?
 
 # Migration can turn the image's absolute dialplan link into a relative link.
 extensions_link=/etc/asterisk/extensions.conf
@@ -162,6 +163,7 @@ EOF
 
 mkdir -p /var/spool/asterisk/outgoing /var/spool/asterisk/tmp /var/spool/asterisk/uploads /var/lib/nethserver/nethcti/templates/customer_card
 chown asterisk:asterisk /var/lib/asterisk/db /var/spool/asterisk/outgoing /var/spool/asterisk/tmp /var/spool/asterisk/uploads /var/lib/nethserver/nethcti/templates/customer_card
+find /var/lib/nethserver/nethcti/templates/customer_card -maxdepth 1 -type f -name '*.ejs' ! -user asterisk -exec chown asterisk:asterisk {} +
 
 # Make sure /etc/nethcti exists and is writable and the config directory is
 # writable from nethcti and freepbx containers
@@ -188,6 +190,14 @@ chown -R asterisk:asterisk \
 	/etc/phonebook/sources.d \
 	/var/lib/nethvoice/phonebook/uploads
 
+# Permissions of the administration interface (pbx-admins volume): written by
+# PHP as the Apache user only, outside the web root, no access for others.
+# Seeded with the same guard file as the phonebook volumes.
+mkdir -p /var/lib/nethvoice/admins
+touch /var/lib/nethvoice/admins/.nethvoice-volume-guard
+chown -R asterisk:asterisk /var/lib/nethvoice/admins
+chmod 0700 /var/lib/nethvoice/admins
+
 /usr/local/bin/configure-agent-recipient || exit $?
 
 # Don't continue with initialization if the database is not ready
@@ -201,14 +211,23 @@ if [[ -z "${AMPDBUSER}" || -z "${AMPDBPASS}" ]]; then
 	exec "$@"
 fi
 
-# Customized wizard page
+# Customized wizard page. /pbx is left out even when the new interface is
+# disabled, so that it answers 404 instead of serving the previous wizard.
 cat > /etc/apache2/sites-available/wizard.conf <<EOF
-AliasMatch ^/(?!freepbx)(.+)$ /var/www/html/freepbx/wizard/\$1
+AliasMatch ^/(?!freepbx|pbx(?:/|\$))(.+)$ /var/www/html/freepbx/wizard/\$1
 EOF
 
 # Link rewrite configuration
 if [[ ! -f /etc/apache2/sites-enabled/wizard.conf ]] ; then
 	ln -sf /etc/apache2/sites-available/wizard.conf /etc/apache2/sites-enabled/wizard.conf
+fi
+
+# The new administration interface exists only once the NethVoice
+# administrator is chosen in the module settings
+if [[ -n "${NETHVOICE_ADMIN_USER:-}" ]]; then
+	ln -sfn /etc/apache2/conf-available/nethvoice-ui.conf /etc/apache2/conf-enabled/nethvoice-ui.conf
+else
+	rm -f /etc/apache2/conf-enabled/nethvoice-ui.conf
 fi
 
 wizard_brand_name="${WIZARD_BRAND_NAME-}"
@@ -232,12 +251,13 @@ if [[ -z "${WIZARD_LOGIN_BACKGROUND_URL+x}" ]]; then
 fi
 
 wizard_navbar_logo_url="${wizard_login_logo_url}"
+wizard_logo_light_url="${WIZARD_LOGO_LIGHT_URL:-}"
 
 # Serialize configuration values as JavaScript strings instead of interpolating
 # them into quoted literals. Rebranding values are operator-controlled and may
 # contain quotes or other characters with special meaning in JavaScript.
 js_string() {
-	php -r 'echo json_encode($argv[1], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);' "$1"
+	php -r 'echo json_encode($argv[1], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);' -- "$1"
 }
 
 # Serialize a value as a PHP string literal for config.inc.php
@@ -245,30 +265,73 @@ php_string() {
 	php -r 'var_export($argv[1]);' "$1"
 }
 
+BRAND_NAME_VALUE="${wizard_brand_name}" \
+BRAND_SITE_VALUE="${BRAND_SITE:-https://www.nethesis.it/soluzioni/nethvoice}" \
+BRAND_DOCS_VALUE="${BRAND_DOCS:-https://docs.nethvoice.com/it/}" \
+NAVBAR_LOGO_URL_VALUE="${wizard_navbar_logo_url}" \
+LOGO_LIGHT_URL_VALUE="${wizard_logo_light_url}" \
+LOGIN_LOGO_URL_VALUE="${wizard_login_logo_url}" \
+LOGIN_BACKGROUND_URL_VALUE="${wizard_login_background_url}" \
+FAVICON_URL_VALUE="${wizard_favicon_url}" \
+CTI_PRODUCT_NAME_VALUE="${NETHCTI_UI_PRODUCT_NAME:-NethVoice CTI}" \
+HOSTNAME_VALUE="${NETHVOICE_HOST:-}" \
+INSTANCE_NAME_VALUE="${NETHVOICE_UI_NAME:-}" \
+TIMEZONE_VALUE="${TIMEZONE:-}" \
+php -r 'echo json_encode([
+	"BRAND_NAME" => getenv("BRAND_NAME_VALUE"),
+	"BRAND_SITE" => getenv("BRAND_SITE_VALUE"),
+	"BRAND_DOCS" => getenv("BRAND_DOCS_VALUE"),
+	"NAVBAR_LOGO_URL" => getenv("NAVBAR_LOGO_URL_VALUE"),
+	"LOGO_LIGHT_URL" => getenv("LOGO_LIGHT_URL_VALUE"),
+	"LOGIN_LOGO_URL" => getenv("LOGIN_LOGO_URL_VALUE"),
+	"LOGIN_BACKGROUND_URL" => getenv("LOGIN_BACKGROUND_URL_VALUE"),
+	"FAVICON_URL" => getenv("FAVICON_URL_VALUE"),
+	"CTI_PRODUCT_NAME" => getenv("CTI_PRODUCT_NAME_VALUE"),
+	"HOSTNAME" => getenv("HOSTNAME_VALUE"),
+	"INSTANCE_NAME" => getenv("INSTANCE_NAME_VALUE"),
+	"TIMEZONE" => getenv("TIMEZONE_VALUE"),
+], JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), "\n";' > /var/www/html/freepbx/nethvoice-ui/config.json
+
+BRAND_NAME_VALUE="${wizard_brand_name}" \
+FAVICON_URL_VALUE="${wizard_favicon_url}" \
+php -r '$index = $argv[1];
+$html = file_get_contents($index);
+if ($html === false) {
+	exit(0);
+}
+$title = htmlspecialchars(trim(getenv("BRAND_NAME_VALUE")) ?: "NethVoice", ENT_QUOTES);
+$html = preg_replace_callback("~<title>[^<]*</title>~", fn() => "<title>" . $title . "</title>", $html, 1);
+$favicon = getenv("FAVICON_URL_VALUE");
+if (preg_match("~^https?://[^\\s\"<>]+$~i", $favicon)) {
+	$html = preg_replace_callback("~<link rel=\"icon\" href=\"[^\"]*\"~", fn() => "<link rel=\"icon\" href=\"" . htmlspecialchars($favicon, ENT_QUOTES) . "\"", $html, 1);
+}
+file_put_contents($index, $html);' /var/www/html/freepbx/nethvoice-ui/index.html
+
 # Write wizard and restapi configuration
 cat > /var/www/html/freepbx/wizard/scripts/custom.js <<EOF
 var customConfig = {
   BRAND_NAME: $(js_string "${wizard_brand_name}"),
   BRAND_SITE: '${BRAND_SITE:=https://www.nethesis.it/soluzioni/nethvoice}',
   BRAND_DOCS: '${BRAND_DOCS:=https://docs.nethvoice.com/it/}',
-  NAVBAR_LOGO_URL: '${wizard_navbar_logo_url}',
-  LOGIN_LOGO_URL: '${wizard_login_logo_url}',
-  FAVICON_URL: '${wizard_favicon_url}',
-  LOGIN_BACKGROUND_URL: '${wizard_login_background_url}',
+  NAVBAR_LOGO_URL: $(js_string "${wizard_navbar_logo_url}"),
+  LOGIN_LOGO_URL: $(js_string "${wizard_login_logo_url}"),
+  FAVICON_URL: $(js_string "${wizard_favicon_url}"),
+  LOGIN_BACKGROUND_URL: $(js_string "${wizard_login_background_url}"),
   BASE_API_URL: '/freepbx/rest',
   BASE_API_URL_CTI: '/api',
   VPLAN_URL: '/freepbx/visualplan',
   OUTBOUNDS_URL: '/freepbx/admin/config.php?display=routing&view=form&id=',
-  SECRET_KEY: '${NETHVOICESECRETKEY}'
+  SECRET_KEY: '${NETHVOICESECRETKEY}',
+  NEW_INTERFACE_ENABLED: $([[ -n "${NETHVOICE_ADMIN_USER:-}" ]] && echo true || echo false)
 };
 
 EOF
 
 # Share only public branding with the standalone Agents UI. These are the same
-# resolved values used by the Wizard navbar, including legacy fallbacks and
+# resolved values used by the Wizard navbar and the administration UI, including legacy fallbacks and
 # explicit empty Wizard overrides. Do not expose the rest of customConfig.
-php -r 'echo json_encode(["BRAND_NAME" => $argv[1], "NAVBAR_LOGO_URL" => $argv[2]], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);' \
-	"${wizard_brand_name}" "${wizard_navbar_logo_url}" \
+php -r 'echo json_encode(["BRAND_NAME" => $argv[1], "NAVBAR_LOGO_URL" => $argv[2], "LOGO_LIGHT_URL" => $argv[3]], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);' \
+	"${wizard_brand_name}" "${wizard_navbar_logo_url}" "${wizard_logo_light_url}" \
 	> /var/www/html/freepbx/wizard/branding.json
 
 cat > /var/www/html/freepbx/rest/config.inc.php <<EOF
@@ -276,6 +339,7 @@ cat > /var/www/html/freepbx/rest/config.inc.php <<EOF
 \$config = [
     'settings' => [
         'secretkey' => '${NETHVOICESECRETKEY}',
+        'tancredi_port' => '${TANCREDIPORT}',
         'cti_config_path' => '/etc/nethcti'
     ],
     'nethctidb' => [
@@ -589,8 +653,9 @@ if [[ ! -f /etc/asterisk/extensions_additional.conf ]]; then
 	php -r 'include_once "/etc/freepbx_db.conf"; $db->query("UPDATE admin SET value = \"true\" WHERE variable = \"need_reload\"");'
 fi
 
-# Configure users
-php /configure_users.php
+# Configure users. A failure never stops FreePBX: the user domain change is
+# recorded only when its cleanup is complete, so the next start retries it.
+php /configure_users.php || echo "entrypoint: user domain configuration or cleanup failed (exit $?), it will be retried at the next start" >&2
 
 # Change Apache httpd port
 sed -i "s/<VirtualHost \*:80>/<VirtualHost \*:${APACHE_PORT}>/" /etc/apache2/sites-enabled/000-default.conf
@@ -609,6 +674,43 @@ fi
 # Install freepbx modules and apply changes after asterisk is started by supervisor
 /freepbx_init.sh &
 
+# Align the administration sessions with admins.json once, as soon as FreePBX
+# is initialized, instead of waiting for the first tick of the periodic
+# nethvoice-admins-sync timer. A failure never stops the container: the timer
+# runs the same sync again.
+(
+	for ((admins_sync_attempt=1; admins_sync_attempt<=600; admins_sync_attempt++)); do
+		[[ ! -f /var/run/nethvoice/freepbx-failed ]] || exit 0
+		if [[ -f /var/run/nethvoice/freepbx-ready ]]; then
+			runuser -u asterisk -- php /var/www/html/freepbx/rest/lib/domainAdminsSync.php ||
+				echo "entrypoint: administration sessions sync failed (exit $?), the periodic sync retries" >&2
+			exit 0
+		fi
+		sleep 1
+	done
+	echo "entrypoint: administration sessions sync skipped, FreePBX is not ready" >&2
+) &
+
+# After a user domain change, remove what configure_users.php could not reach
+# before Asterisk started: the Asterisk database keys (also the queue members
+# and the presence loaded by the running Asterisk) and the voicemail boxes of
+# the deleted extensions, and release their phones in Tancredi once it answers
+# (it starts after FreePBX is ready). The list stays until this succeeds, so a
+# failure is retried at the next start.
+(
+	for ((domain_cleanup_attempt=1; domain_cleanup_attempt<=600; domain_cleanup_attempt++)); do
+		[[ ! -f /var/run/nethvoice/freepbx-failed ]] || exit 0
+		if [[ -f /var/run/nethvoice/freepbx-ready ]]; then
+			[[ -f /var/lib/asterisk/db/nethvoice-user-domain-cleanup.json ]] || exit 0
+			runuser -u asterisk -- php /configure_users.php --after-start ||
+				echo "entrypoint: user domain cleanup after the start failed (exit $?), it will be retried at the next start" >&2
+			exit 0
+		fi
+		sleep 1
+	done
+	echo "entrypoint: user domain cleanup after the start skipped, FreePBX is not ready" >&2
+) &
+
 # bash function to URL-encode a string
 url_encode() {
     local input_string="$1"
@@ -624,8 +726,30 @@ url_encode() {
 }
 
 # customize voicemail branding
-sed 's/FreePBX/'"${BRAND_NAME}"'/' -i /etc/asterisk/voicemail.conf*
-sed 's/http:\/\/AMPWEBADDRESS\/ucp/https:\/\/'"${NETHCTI_UI_HOST}"'\/history/' -i /etc/asterisk/voicemail.conf*
+sed_replacement() {
+	printf '%s' "$1" | tr -d '\r\n' | sed -e 's/[\/&\\]/\\&/g'
+}
+voicemail_brand="${BRAND_NAME:-NethVoice}"
+voicemail_brand="${voicemail_brand//[$'\r\n']/}"
+voicemail_escaped_semicolon='\;'
+voicemail_brand="${voicemail_brand//;/"${voicemail_escaped_semicolon}"}"
+voicemail_brand_marker=/etc/asterisk/voicemail.brand
+voicemail_previous_brand="$(cat "${voicemail_brand_marker}" 2>/dev/null || true)"
+for voicemail_conf in /etc/asterisk/voicemail.conf*; do
+	[[ -f "${voicemail_conf}" ]] || continue
+	BRAND="${voicemail_brand}" PREVIOUS_BRAND="${voicemail_previous_brand}" awk '
+		function stock(current, suffix) {
+			return current == "FreePBX" suffix || current == "NethVoice" suffix ||
+				(ENVIRON["PREVIOUS_BRAND"] != "" && current == ENVIRON["PREVIOUS_BRAND"] suffix)
+		}
+		/^emailsubject=/ && stock(substr($0, 14), " Voicemail Notification") { $0 = "emailsubject=" ENVIRON["BRAND"] " Voicemail Notification" }
+		/^fromstring=/ && stock(substr($0, 12), " Phone System") { $0 = "fromstring=" ENVIRON["BRAND"] " Phone System" }
+		{ print }
+	' "${voicemail_conf}" > "${voicemail_conf}.branding" && cat "${voicemail_conf}.branding" > "${voicemail_conf}"
+	rm -f "${voicemail_conf}.branding"
+done
+printf '%s' "${voicemail_brand}" > "${voicemail_brand_marker}"
+sed 's/http:\/\/AMPWEBADDRESS\/ucp/https:\/\/'"$(sed_replacement "${NETHCTI_UI_HOST}")"'\/history/' -i /etc/asterisk/voicemail.conf*
 
 # translate FREEPBX_LOG_LEVEL into the supervisord level
 case "${FREEPBX_LOG_LEVEL:-warn}" in

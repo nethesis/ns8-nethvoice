@@ -276,7 +276,7 @@ import {
 } from "@nethserver/ns8-ui-lib";
 import { mapState } from "vuex";
 import to from "await-to-js";
-import { NETHVOICE_STEP } from "./FirstConfigurationModal.vue";
+import { ADMIN_USER_STEP } from "./FirstConfigurationModal.vue";
 
 export default {
   name: "ProxyStep",
@@ -381,7 +381,7 @@ export default {
         if (!newVal) {
           this.$emit("set-next-label", this.$t("welcome.proxy.install_proxy"));
         } else {
-          this.$emit("set-next-label", this.core.$t("common.next"));
+          this.$emit("set-next-label", this.$t("common.next"));
         }
       },
     },
@@ -415,8 +415,8 @@ export default {
       } else if (!this.isProxyConfigured) {
         this.configureModule();
       } else {
-        // go to nethvoice step
-        this.$emit("set-step", NETHVOICE_STEP);
+        // go to the NethVoice administrator step
+        this.$emit("set-step", ADMIN_USER_STEP);
       }
     },
     onFqdnChange() {
@@ -704,8 +704,8 @@ export default {
         `${taskContext.action}-progress-${taskContext.extra.eventId}`
       );
 
-      // go to nethvoice step
-      this.$emit("set-step", NETHVOICE_STEP);
+      // go to the NethVoice administrator step
+      this.$emit("set-step", ADMIN_USER_STEP);
     },
     async installProxy() {
       this.error.installProxy = "";
@@ -786,7 +786,7 @@ export default {
 
       this.$emit("set-proxy-module-id", taskResult.output.module_id);
       this.$emit("set-proxy-installed", true);
-      this.$emit("set-next-label", this.core.$t("common.next"));
+      this.$emit("set-next-label", this.$t("common.next"));
       this.loading.installProxy = false;
     },
     installProxyProgress(progress) {

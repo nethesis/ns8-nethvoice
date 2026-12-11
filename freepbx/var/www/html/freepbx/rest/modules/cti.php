@@ -26,6 +26,11 @@ include_once('lib/libCTI.php');
 include_once('lib/libMiddleware.php');
 include_once('lib/libStreaming.php');
 include_once('lib/libDoorPhones.php');
+include_once('lib/libSecurity.php');
+include_once('lib/libParamUrls.php');
+include_once('lib/libCTIGroups.php');
+include_once('lib/libCTIProfiles.php');
+include_once(__DIR__ . '/../lib/libCTIIntegrations.php');
 
 /* GET /cti/profiles
 Return: [{id:1, name: admin, macro_permissions [ oppanel: {value: true, permissions [ {name: "foo", description: "descrizione...", value: false},{..} ]}
@@ -83,22 +88,18 @@ $app->post('/cti/profiles/{id}', function (Request $request, Response $response,
         $id = $route->getArgument('id');
         $profile = $request->getParsedBody();
 
-        $sharedLock = '/var/run/nethvoice/contextLock';
-        $timeoutSeconds = 5;
-
-        // Check and create lock file
-        if ( !file_exists(dirname($sharedLock))
-            || !is_writable(dirname($sharedLock))
-            || ( file_exists($sharedLock) && filemtime($sharedLock) > time()-$timeoutSeconds )
-            || !touch($sharedLock))
-        {
-            throw new Exception('Can\'t acquire lock');
+        if (!nethvoiceRequestIsSuperadmin($request)) {
+            [$status, $message, $profile] = ctiProfileUpdateCheck($id, $profile);
+            if ($status !== null) {
+                return jsonResponse($response, array('message' => $message), $status);
+            }
         }
 
-        $res = postCTIProfile($profile,$id);
-
-        // Release lock
-        unlink($sharedLock);
+        $outcome = ctiProfileWithLock(fn() => postCTIProfile($profile,$id));
+        if ($outcome === null) {
+            return jsonResponse($response, array('message' => CTI_PROFILES_LOCKED), 423);
+        }
+        $res = $outcome[0];
 
         if ($res) {
             system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
@@ -118,6 +119,12 @@ $app->post('/cti/profiles/{id}', function (Request $request, Response $response,
 $app->post('/cti/profiles', function (Request $request, Response $response, $args) {
     try {
         $profile = $request->getParsedBody();
+        if (!nethvoiceRequestIsSuperadmin($request)) {
+            [$status, $message, $profile] = ctiProfileCreateCheck($profile);
+            if ($status !== null) {
+                return jsonResponse($response, array('message' => $message), $status);
+            }
+        }
         $id = postCTIProfile($profile);
         if ($id) {
             system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
@@ -196,11 +203,7 @@ Return: [{id:1, name: support}, {id:2, name:development}]
 */
 $app->get('/cti/groups', function (Request $request, Response $response, $args) {
     try {
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT id, name FROM `rest_cti_groups`';
-        $res = $dbh->sql($sql, 'getAll', \PDO::FETCH_ASSOC);
-
-        return jsonResponse($response, $res, 200);
+        return jsonResponse($response, ctiGroupsList(FreePBX::Database()), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -215,21 +218,7 @@ $app->get('/cti/groups/users/{id}', function (Request $request, Response $respon
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT rest_cti_groups.id, rest_cti_groups.name'.
-            ' FROM rest_cti_groups'.
-            ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
-            ' WHERE rest_cti_users_groups.user_id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-
-        $data = array();
-
-        while ($res = $sth->fetchObject()) {
-            $data[] = $res->id;
-        }
-
-        return jsonResponse($response, $data, 200);
+        return jsonResponse($response, ctiUserGroupIds(FreePBX::Database(), $id), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -244,24 +233,7 @@ $app->get('/cti/users/groups/{id}', function (Request $request, Response $respon
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.
-            ' FROM rest_cti_groups'.
-            ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
-            ' WHERE rest_cti_users_groups.user_id = ?';
-
-        $sql = 'SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.
-            ' FROM rest_cti_groups'.
-            ' JOIN rest_cti_users_groups ON rest_cti_users_groups.group_id = rest_cti_groups.id'.
-            ' WHERE rest_cti_users_groups.group_id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-        $data = array();
-        while ($res = $sth->fetchObject()) {
-            $data[] = $res;
-        }
-
-        return jsonResponse($response, $data, 200);
+        return jsonResponse($response, ctiGroupMembers(FreePBX::Database(), $id), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -274,6 +246,14 @@ $app->get('/cti/users/groups/{id}', function (Request $request, Response $respon
 $app->post('/cti/groups', function (Request $request, Response $response, $args) {
     try {
         $data = $request->getParsedBody();
+        if (!nethvoiceRequestIsSuperadmin($request)) {
+            $name = is_array($data) ? ($data['name'] ?? null) : null;
+            $issue = ctiGroupNameIssue(FreePBX::Database()->query('SELECT `id`, `name` FROM `rest_cti_groups`')->fetchAll(PDO::FETCH_ASSOC), null, $name);
+            if ($issue !== null) {
+                return jsonResponse($response, array('message' => $issue[1]), $issue[0]);
+            }
+            $data['name'] = trim($name);
+        }
         $res = ctiCreateGroup($data['name']);
         if ($res === false) {
             throw new Exception('Error creating group');
@@ -290,6 +270,31 @@ $app->post('/cti/groups', function (Request $request, Response $response, $args)
     }
 });
 
+/* PUT /cti/groups/{id} {"name": "support"} */
+$app->put('/cti/groups/{id}', function (Request $request, Response $response, $args) {
+    try {
+        $route = $request->getAttribute('route');
+        $data = $request->getParsedBody();
+        list($status, $body, $renamed) = ctiRenameGroup(
+            FreePBX::Database(),
+            phonebookDatabase(),
+            NethCTI::Database(),
+            PHONEBOOK_SOURCES_DIR,
+            $route->getArgument('id'),
+            is_array($data) && isset($data['name']) ? $data['name'] : null
+        );
+        if ($renamed) {
+            system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
+            triggerMiddlewareProfilesReload();
+        }
+
+        return jsonResponse($response, $body, $status);
+    } catch (Exception $e) {
+        error_log($e->getMessage());
+        return $response->withStatus(500);
+    }
+});
+
 /* DELETE /cti/groups/{id} */
 $app->delete('/cti/groups/{id}', function (Request $request, Response $response, $args) {
     try {
@@ -297,18 +302,10 @@ $app->delete('/cti/groups/{id}', function (Request $request, Response $response,
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $query = 'SELECT name FROM rest_cti_groups WHERE id = ?';
-        $sth = $dbh->prepare($query);
-        $sth->execute(array($id));
-        $group_name = $sth->fetchObject();
-
-        $sql = 'DELETE FROM `rest_cti_groups` WHERE `id` = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-
-        $sql = 'DELETE FROM `rest_cti_permissions` WHERE `name` = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array("grp_".trim(strtolower(preg_replace('/[^a-zA-Z0-9]/','',$group_name->name)))));
+        list($status, $body) = ctiDeleteGroup($dbh, $id, fn($name) => ctiDeleteGroupSharing($dbh, phonebookDatabase(), NethCTI::Database(), PHONEBOOK_SOURCES_DIR, $name));
+        if ($status !== 200) {
+            return jsonResponse($response, $body, $status);
+        }
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         triggerMiddlewareProfilesReload();
 
@@ -328,18 +325,7 @@ $app->post('/cti/groups/users/{id}', function (Request $request, Response $respo
         $user_id = $route->getArgument('id');
         $data = $request->getParsedBody();
 
-        // Delete previous assignments
-        $dbh = FreePBX::Database();
-        $sql = 'DELETE FROM rest_cti_users_groups WHERE user_id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($user_id));
-
-        // Add groups for user
-        foreach ($data['groups'] as $group_id) {
-            $sql = 'INSERT INTO rest_cti_users_groups VALUES (NULL, ?, ?)';
-            $sth = $dbh->prepare($sql);
-            $sth->execute(array($user_id, $group_id));
-        }
+        ctiSetUserGroups(FreePBX::Database(), $user_id, $data['groups']);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         triggerMiddlewareProfilesReload();
 
@@ -360,21 +346,11 @@ $app->post('/cti/dbconn', function (Request $request, Response $response, $args)
 
         // Delete previous assignments
         $dbh = NethCTI::Database();
-        $sql = 'INSERT INTO user_dbconn(host, port, type, user, pass, name, creation)'.
-            ' VALUES (?, ?, ?, ?, ?, ?, NOW())';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute(array(
-            $data['host'],
-            $data['port'],
-            $data['type'],
-            $data['user'],
-            $data['pass'],
-            $data['name']
-        ));
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
+        $saveError = ctiDbConnectionSaveError($dbh, $data);
+        if ($saveError !== null) {
+            return jsonResponse($response, $saveError[1], $saveError[0]);
         }
+        ctiCreateDbConnection($dbh, $data);
 
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
@@ -410,6 +386,7 @@ $app->put('/cti/paramurl/{id}', function (Request $request, Response $response, 
       $profiles = array_values(array_unique($profiles));
 
       $dbh = FreePBX::Database();
+      $staleNames = is_scalar($data['url']) ? nethvoiceStaleParamUrlNames($dbh, $profiles, (string) $data['url']) : array();
       foreach ($profiles as $p) {
         $sql = 'INSERT INTO rest_cti_profiles_paramurl (profile_id, url, only_queues) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE profile_id=VALUES(profile_id), url=VALUES(url), only_queues=VALUES(only_queues)';
         $sth = $dbh->prepare($sql);
@@ -431,6 +408,7 @@ $app->put('/cti/paramurl/{id}', function (Request $request, Response $response, 
       if ($res === FALSE) {
           throw new Exception($sth->errorInfo()[2]);
       }
+      nethvoiceRefreshParamUrlNames($dbh, $staleNames);
       system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
       return $response->withStatus(200);
   } catch (Exception $e) {
@@ -447,30 +425,28 @@ $app->put('/cti/dbconn/{id}', function (Request $request, Response $response, $a
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
         $data = $request->getParsedBody();
-        $args = array();
-        $fields = array();
 
         $allowed = ['host', 'port', 'type', 'user', 'pass', 'name'];
         if (!is_array($data) || !$data || array_diff(array_keys($data), $allowed)) {
             return jsonResponse($response, ['message' => 'Invalid database connection fields'], 400);
         }
 
-        foreach ($data as $p=>$v) {
-            $fields[] = $p. ' = ?';
-            $args[] = $v;
-        }
-
-        $args[] = $id;
-
         $dbh = NethCTI::Database();
-        $sql = 'UPDATE user_dbconn SET '. implode(', ', $fields). ' WHERE id = ?';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute($args);
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
+        $saveError = ctiDbConnectionSaveError($dbh, $data, $id);
+        if ($saveError !== null) {
+            return jsonResponse($response, $saveError[1], $saveError[0]);
+        }
+        $data = nethvoiceKeepStoredPassword($data, ctiStoredDbConnection($dbh, $id), 'pass', CTI_DBCONN_TARGET_FIELDS);
+        if ($data === null) {
+            return jsonResponse($response, ['message' => CTI_DBCONN_PASSWORD_REQUIRED], 400);
+        }
+        if (!$data) {
+            return $response->withStatus(200);
         }
 
+        ctiUpdateDbConnection($dbh, $id, $data);
+
+        system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(200);
     } catch (Exception $e) {
         error_log($e->getMessage());
@@ -497,6 +473,7 @@ $app->post('/cti/paramurl', function (Request $request, Response $response, $arg
             throw new Exception($sth->errorInfo()[2]);
         }
       }
+      nethvoiceFillParamUrlNames($dbi);
       system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
       return $response->withStatus(200);
   } catch (Exception $e) {
@@ -539,15 +516,51 @@ $app->get('/cti/dbconn', function (Request $request, Response $response, $args) 
         $route = $request->getAttribute('route');
         $data = $request->getParsedBody();
 
-        // Delete previous assignments
-        $dbh = NethCTI::Database();
-        $sql = 'SELECT * FROM user_dbconn';
-        $sth = $dbh->prepare($sql);
-        $sth->execute();
+        $res = ctiDbConnections(NethCTI::Database());
 
-        $res = $sth->fetchAll(PDO::FETCH_ASSOC);
+        $superadmin = nethvoiceRequestIsSuperadmin($request);
+        $res = nethvoiceWithoutStoredPasswords($res, 'pass', $superadmin);
 
-        return jsonResponse($response, $res);
+        return jsonResponse($response, $superadmin ? $res : ctiWithPbxServerFlags($res));
+    } catch (Exception $e) {
+        error_log($e->getMessage());
+        return $response->withStatus(500);
+    }
+});
+
+$app->post('/cti/dbconn/test', function (Request $request, Response $response, $args) {
+    try {
+        $data = $request->getParsedBody();
+        if (!is_array($data)) {
+            return jsonResponse($response, ['message' => 'Invalid database connection fields'], 400);
+        }
+        $connection = [];
+        foreach (['host', 'port', 'type', 'user', 'name'] as $field) {
+            $value = $data[$field] ?? '';
+            if (!is_scalar($value) || ($field !== 'user' && trim((string) $value) === '')) {
+                return jsonResponse($response, ['message' => "Missing value: $field"], 400);
+            }
+            $connection[$field] = trim((string) $value);
+        }
+        $connection['pass'] = isset($data['pass']) && is_scalar($data['pass']) ? (string) $data['pass'] : '';
+
+        if ($connection['pass'] === '' && isset($data['id']) && $data['id'] !== '') {
+            $stored = ctiStoredDbConnection(NethCTI::Database(), $data['id']);
+            if ($stored === null) {
+                return jsonResponse($response, ['message' => 'Database connection not found'], 404);
+            }
+            $connection = nethvoiceKeepStoredPassword($connection, $stored, 'pass', CTI_DBCONN_TARGET_FIELDS);
+            if ($connection === null) {
+                return jsonResponse($response, ['message' => CTI_DBCONN_PASSWORD_REQUIRED], 400);
+            }
+            $connection['pass'] = $connection['pass'] ?? '';
+        }
+
+        $result = ctiTestDbConnection($connection);
+        if ($result === null) {
+            return jsonResponse($response, ['message' => 'Cannot reach the CTI server'], 502);
+        }
+        return jsonResponse($response, ['status' => $result], 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -563,15 +576,7 @@ $app->delete('/cti/dbconn/{id}', function (Request $request, Response $response,
         $id = $route->getArgument('id');
         $data = $request->getParsedBody();
 
-        // Delete previous assignments
-        $dbh = NethCTI::Database();
-        $sql = 'DELETE FROM user_dbconn WHERE id = ?';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute(array($id));
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
-        }
+        $res = ctiDeleteDbConnection(NethCTI::Database(), $id);
 
         return jsonResponse($response, $res);
     } catch (Exception $e) {
@@ -588,15 +593,7 @@ $app->get('/cti/dbconn/type', function (Request $request, Response $response, $a
         $route = $request->getAttribute('route');
         $data = $request->getParsedBody();
 
-        return jsonResponse($response, array(
-            'mysql' => 'MySQL',
-            'postgres' => 'PostgreSQL',
-            'mssql:7_4' => 'SQL Server 2012/2014',
-            'mssql:7_3_A' => 'SQL Server 2008 R2',
-            'mssql:7_3_B' => 'SQL Server 2008',
-            'mssql:7_2' => 'SQL Server 2005',
-            'mssql:7_1' =>  'SQL Server 2000'
-        ));
+        return jsonResponse($response, CTI_DBCONN_TYPES);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -613,27 +610,7 @@ $app->get('/cti/customer_card/template', function (Request $request, Response $r
 
         $tpl_path = '/var/lib/nethserver/nethcti/templates/customer_card';
 
-        $templates = array();
-
-        if ($handle = opendir($tpl_path)) {
-            while (false !== ($name = readdir($handle))) {
-                if (preg_match('/^.+\.ejs$/', $name)) {
-                    $content = file_get_contents($tpl_path. '/'. $name);
-                    $matches = null;
-                    preg_match('/<!-- color: (.+) -->/', $content, $matches);
-
-                    $templates[] = array(
-                        'name' => str_replace('.ejs', '', str_replace('_custom', '', $name)),
-                        'custom' => (strpos($name, '_custom') !== FALSE),
-                        'html' => base64_encode($content),
-                        'color' => ($matches ? $matches[1] : null)
-                    );
-                }
-            }
-            closedir($handle);
-        }
-
-        return jsonResponse($response, $templates);
+        return jsonResponse($response, ctiCardTemplates($tpl_path));
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -649,14 +626,11 @@ $app->post('/cti/customer_card/template', function (Request $request, Response $
         $data = $request->getParsedBody();
 
         $custom = $data['custom'];
-        $name = trim(strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $data['name']))).
-            ($custom ? '_custom' : ''). '.ejs';
+        $name = ctiCardTemplateFile($data['name'], $custom);
         $html = base64_decode($data['html']);
         $tpl_path = '/var/lib/nethserver/nethcti/templates/customer_card';
 
-        if (!is_writable($tpl_path) || !file_put_contents($tpl_path. '/'. $name, $html)) {
-            throw new Exception('template write error');
-        }
+        ctiWriteCardTemplate($tpl_path, $name, $html);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
         return $response->withStatus(200);
@@ -676,14 +650,11 @@ $app->put('/cti/customer_card/template/{name}', function (Request $request, Resp
 
         $tpl_path = '/var/lib/nethserver/nethcti/templates/customer_card';
         $custom = $data['custom'];
-        $name = trim(strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $data['name']))).
-            ($custom ? '_custom' : ''). '.ejs';
+        $name = ctiCardTemplateFile($data['name'], $custom);
 
         if (file_exists($tpl_path. '/'. $name)) {
             $html = base64_decode($data['html']);
-            if (!is_writable($tpl_path) || !file_put_contents($tpl_path. '/'. $name, $html)) {
-                throw new Exception('template write error');
-            }
+            ctiWriteCardTemplate($tpl_path, $name, $html);
         } else {
             return $response->withStatus(404);
         }
@@ -703,24 +674,48 @@ $app->delete('/cti/customer_card/template/{name}', function (Request $request, R
     try {
         $route = $request->getAttribute('route');
         $name = $route->getArgument('name');
+        if (!nethvoiceRequestIsSuperadmin($request) && !preg_match('/^[a-z0-9]+$/D', $name)) {
+            throw new Exception('template not found');
+        }
 
         $tpl_path = '/var/lib/nethserver/nethcti/templates/customer_card';
 
-        if (file_exists($tpl_path. '/'. $name. '_custom'. '.ejs')) {
-            unlink($tpl_path. '/'. $name. '_custom'. '.ejs');
+        $deleteStatus = ctiCardTemplateDeleteStatus($tpl_path, $name, fn() => NethCTI::Database());
+        if ($deleteStatus !== null) {
+            return jsonResponse($response, $deleteStatus[1], $deleteStatus[0]);
         }
-        else if (file_exists($tpl_path. '/'. $name. '.ejs')) {
-            unlink($tpl_path. '/'. $name. '.ejs');
-        }
-        else {
-            throw new Exception('template not found');
-        }
+
+        ctiDeleteCardTemplate($tpl_path, $name);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
         return $response->withStatus(200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
+    }
+});
+
+$app->post('/cti/customer_card/preview', function (Request $request, Response $response, $args) {
+    try {
+        [$status, $body] = ctiCustomerCardPreviewResponse(
+            $request->getParsedBody(),
+            'ctiServerRequest',
+            [new NethvoiceDatabaseLookup(), 'cardTemplateExists']
+        );
+        return jsonResponse($response, $body, $status);
+    } catch (Exception $e) {
+        error_log($e->getMessage());
+        return jsonResponse($response, ['message' => 'An error occurred'], 500);
+    }
+});
+
+$app->post('/cti/customer_card/template/preview', function (Request $request, Response $response, $args) {
+    try {
+        [$status, $body] = ctiCardTemplatePreviewResponse($request->getParsedBody(), 'ctiServerRequest');
+        return jsonResponse($response, $body, $status);
+    } catch (Exception $e) {
+        error_log($e->getMessage());
+        return jsonResponse($response, ['message' => 'An error occurred'], 500);
     }
 });
 
@@ -731,46 +726,12 @@ $app->get('/cti/customer_card', function (Request $request, Response $response, 
     try {
         $route = $request->getAttribute('route');
         $data = $request->getParsedBody();
-        $params = $request->getQueryParams();
-        $args = array();
-
-        $dbh = NethCTI::Database();
-        $sql = 'SELECT * FROM customer_card';
-
-        if (count($params) > 0) {
-            $sql .= ' WHERE';
-            foreach ($params as $name => $val) {
-                $sql .= ' '. $name. ' = ?';
-                $args[] = $val;
-            }
+        $params = ctiCustomerCardFilters($request->getQueryParams());
+        if ($params === null) {
+            return jsonResponse($response, array('message' => 'Invalid customer card filter'), 400);
         }
 
-        $sth = $dbh->prepare($sql);
-        $sth->execute($args);
-        $rows = $sth->fetchAll(PDO::FETCH_ASSOC);
-
-        $dbi = FreePBX::Database();
-        $sql = 'SELECT pp.profile_id FROM rest_cti_profiles_permissions pp'.
-        ' JOIN rest_cti_permissions p ON p.id = pp.permission_id'.
-        ' WHERE p.id = ?';
-        $sth = $dbi->prepare($sql);
-
-        $res = array();
-        foreach ($rows as $r) {
-            $sth->execute(array($r['permission_id']));
-            $profiles = $sth->fetchAll(PDO::FETCH_COLUMN);
-
-            $r['query'] = base64_encode($r['query']);
-            $r['profiles'] = $profiles;
-            $r['template'] = array(
-                'name' => str_replace('_custom', '', $r['template']),
-                'custom' => (strpos($r['template'], '_custom') !== FALSE)
-            );
-
-            $res[] = $r;
-        }
-
-        return jsonResponse($response, $res);
+        return jsonResponse($response, ctiCustomerCards(NethCTI::Database(), FreePBX::Database(), $params));
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -791,67 +752,20 @@ $app->post('/cti/customer_card', function (Request $request, Response $response,
         $dbconn_id = $data['dbconn_id'];
         $profiles = $data['profiles'];
 
-        $dbi = FreePBX::Database();
-        // Insert into cti permissions
-        $permname = 'cc_'. strtolower(str_replace(' ', '_', preg_replace('/[^a-zA-Z0-9\s]/','',$name)));
-        $sql = 'INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)';
-        $sth = $dbi->prepare($sql);
-        $res = $sth->execute(array($permname, $name, 'Enable the customer card for this profile'));
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
+        $nameIssue = ctiCustomerCardNameIssue($name);
+        if ($nameIssue !== null) {
+            return jsonResponse($response, ['message' => $nameIssue, 'field' => 'name'], 400);
         }
-
-        $sql = 'SELECT id FROM rest_cti_permissions WHERE name = ?';
-        $sth = $dbi->prepare($sql);
-        $sth->execute(array($permname));
-        $res = $sth->fetchObject();
-        $permission_id = null;
-
-        if ($res) {
-            $permission_id = $res->id;
-        } else {
-            throw new Exception('no permission stored for customer card');
-        }
-
-        // Add permission to customer card macro permission
-        $sql = 'INSERT INTO rest_cti_macro_permissions_permissions'.
-            ' SELECT id, ? FROM rest_cti_macro_permissions WHERE name = ?';
-        $sth = $dbi->prepare($sql);
-        $res = $sth->execute(array($permission_id, 'customer_card'));
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
-        }
-
-        // Enable permission for profiles
-        $sql = 'INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)';
-        $sth = $dbi->prepare($sql);
-        foreach ($profiles as $p) {
-            $res = $sth->execute(array($p, $permission_id));
-
-            if ($res === FALSE) {
-                throw new Exception($sth->errorInfo()[2]);
-            }
-        }
-
         $dbh = NethCTI::Database();
-        $sql = 'INSERT INTO customer_card(name, creation, query, template, dbconn_id, permission_id)'.
-            ' VALUES (?, NOW(), ?, ?, ?, ?)';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute(array($name, $query, $template, $dbconn_id, $permission_id));
-
-        if ($res === FALSE) {
-            $sql = 'DELETE FROM rest_cti_permissions WHERE id = ?';
-            $sth = $dbi->prepare($sql);
-            $res = $sth->execute(array($permission_id));
-
-            throw new Exception($sth->errorInfo()[2]);
+        if (ctiCustomerCardNameInUse($dbh, $name)) {
+            return jsonResponse($response, ['message' => CTI_CARD_NAME_IN_USE, 'field' => 'name'], 409);
         }
+
+        ctiCreateCustomerCard($dbh, FreePBX::Database(), $name, $query, $template, $dbconn_id, $profiles);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
         return $response->withStatus(200);
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
     }
@@ -865,99 +779,29 @@ $app->put('/cti/customer_card/{id}', function (Request $request, Response $respo
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
         $data = $request->getParsedBody();
-        $args = array();
-        $fields = array();
 
         $dbh = NethCTI::Database();
-        $sql = 'SELECT name, permission_id FROM customer_card WHERE id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-        $res = $sth->fetchAll(PDO::FETCH_ASSOC);
+        $stored = ctiStoredCustomerCard($dbh, $id);
 
-        if (count($res) != 1) {
+        if ($stored === null) {
             return $response->withStatus(404);
         }
 
-        $name = $res[0]['name'];
-        $permission_id = $res[0]['permission_id'];
+        $name = $stored['name'];
+        $permission_id = $stored['permission_id'];
+        $renamed = isset($data['name']) && $data['name'] !== $name;
 
-        if(!$permission_id) {
-            $dbi = FreePBX::Database();
-            // Insert into cti permissions
-            $permname = 'cc_'. strtolower(str_replace(' ', '_', preg_replace('/[^a-zA-Z0-9\s]/','',$name)));
-            $sql = 'INSERT INTO rest_cti_permissions(name, displayname, description) VALUES (?, ?, ?)';
-            $sth = $dbi->prepare($sql);
-            $res = $sth->execute(array($permname, $name, 'Enable the customer card for this profile'));
-
-            if ($res === FALSE) {
-                throw new Exception($sth->errorInfo()[2]);
+        if ($renamed) {
+            $nameIssue = ctiCustomerCardNameIssue($data['name']);
+            if ($nameIssue !== null) {
+                return jsonResponse($response, ['message' => $nameIssue, 'field' => 'name'], 400);
             }
-
-            $sql = 'SELECT id FROM rest_cti_permissions WHERE name = ?';
-            $sth = $dbi->prepare($sql);
-            $sth->execute(array($permname));
-            $res = $sth->fetchObject();
-            $permission_id = null;
-
-            if ($res) {
-                $permission_id = $res->id;
-                $data['permission_id'] = $permission_id;
-                 // Add permission to customer card macro permission
-                $sql = 'INSERT INTO rest_cti_macro_permissions_permissions'.
-                    ' SELECT id, ? FROM rest_cti_macro_permissions WHERE name = ?';
-                $sth = $dbi->prepare($sql);
-                $res = $sth->execute(array($permission_id, 'customer_card'));
-
-                if ($res === FALSE) {
-                    throw new Exception($sth->errorInfo()[2]);
-                }
-            } else {
-                throw new Exception('no permission stored for customer card');
+            if (!nethvoiceRequestIsSuperadmin($request) && ctiCustomerCardNameInUse($dbh, $data['name'], $id)) {
+                return jsonResponse($response, ['message' => CTI_CARD_NAME_IN_USE, 'field' => 'name'], 409);
             }
         }
 
-        foreach ($data as $p=>$v) {
-            // Exclude profiles from simple params updating
-            if ($p === 'profiles') {
-                continue;
-            }
-
-            $fields[] = $p. ' = ?';
-            $args[] = ($p === 'query' ? base64_decode($v) : $v);
-        }
-
-        $args[] = $id;
-
-        $sql = 'UPDATE customer_card SET '. implode(', ', $fields). ' WHERE id = ?';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute($args);
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
-        }
-
-        if (array_key_exists('profiles', $data)) {
-            // Enable permission for profiles
-            $profiles = $data['profiles'];
-            $dbi = FreePBX::Database();
-            $sql = 'DELETE FROM rest_cti_profiles_permissions WHERE permission_id = ?';
-            $sth = $dbi->prepare($sql);
-            $res = $sth->execute(array($permission_id));
-
-            if ($res === FALSE) {
-                throw new Exception($sth->errorInfo()[2]);
-            }
-
-            $sql = 'INSERT INTO rest_cti_profiles_permissions VALUES(?, ?)';
-            $sth = $dbi->prepare($sql);
-            foreach ($profiles as $p) {
-                $res = $sth->execute(array($p, $permission_id));
-
-                if ($res === FALSE) {
-                    throw new Exception($sth->errorInfo()[2]);
-                }
-            }
-        }
+        ctiApplyCustomerCardUpdate($dbh, $id, $data, $name, $permission_id, $renamed);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
         return $response->withStatus(200);
@@ -975,34 +819,7 @@ $app->delete('/cti/customer_card/{id}', function (Request $request, Response $re
         $route = $request->getAttribute('route');
         $id = $route->getArgument('id');
 
-        $dbh = NethCTI::Database();
-        // Insert into cti permissions
-        $sql = 'SELECT name, permission_id FROM customer_card WHERE id = ?';
-        $sth = $dbh->prepare($sql);
-        $sth->execute(array($id));
-
-        $obj = $sth->fetch(PDO::FETCH_ASSOC);
-
-        if (!$obj) {
-            throw new Exception('no customer card found');
-        }
-
-        $dbi = FreePBX::Database();
-        $sql = 'DELETE FROM rest_cti_permissions WHERE id = ?';
-        $sth = $dbi->prepare($sql);
-        $res = $sth->execute(array($obj['permission_id']));
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
-        }
-
-        $sql = 'DELETE FROM customer_card WHERE id = ?';
-        $sth = $dbh->prepare($sql);
-        $res = $sth->execute(array($id));
-
-        if ($res === FALSE) {
-            throw new Exception($sth->errorInfo()[2]);
-        }
+        ctiDeleteCustomerCard(NethCTI::Database(), $id);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 
         return $response->withStatus(200);
@@ -1016,14 +833,20 @@ $app->delete('/cti/customer_card/{id}', function (Request $request, Response $re
  * GET /cti/streaming
  * Return the video sources: [{ descr, type, url, user, has_secret, frame-rate, exten, open, gates, tls_skip_verify, tls_fingerprint, permission, gateway_path, profiles }]
  * Secrets (source and gate passwords) are never returned.
+ * Limited administrators also get "pbx_server": true when the URL or a gate URL
+ * points to an address of the PBX node, a source they cannot save.
  */
 $app->get('/cti/streaming', function (Request $request, Response $response, $args) {
     try {
         $dbh = FreePBX::Database();
         $res = [];
+        $networks = nethvoiceRequestIsSuperadmin($request) ? null : streaming_node_networks();
         $sth = $dbh->prepare('SELECT `profile_id` FROM `rest_cti_profiles_permissions` JOIN `rest_cti_permissions` ON `rest_cti_permissions`.`id` = `rest_cti_profiles_permissions`.`permission_id` WHERE `rest_cti_permissions`.`name` = ?');
         foreach (streaming_load_sources($dbh) as $source) {
             $item = streaming_public_source($source);
+            if ($networks !== null) {
+                $item['pbx_server'] = ctiStreamingNodeSource($source, null, $networks);
+            }
             $item['profiles'] = [];
             $sth->execute([$item['permission']]);
             foreach ($sth->fetchAll(PDO::FETCH_ASSOC) as $pid) {
@@ -1206,22 +1029,6 @@ function streamingErrorResponse(Response $response, Throwable $e): Response
 }
 
 /*
- * Pin the certificates of the TLS devices of a source that skips the TLS
- * verification (rtsps:// for the gateway, https:// image URL and URL gates
- * for nethcti-server): they trust the certificates the devices present now.
- * A validation error is thrown when a certificate cannot be read and none is
- * stored for that device.
- */
-function streamingPinCertificate(array $source): array
-{
-    [$source, $errors] = streaming_pin_certificates($source);
-    foreach ($errors as $field => $error) {
-        error_log("video source {$source['descr']}: cannot read the device certificate of $field, the stored one is kept: $error");
-    }
-    return $source;
-}
-
-/*
  * PUT /cti/streaming/:descr
  * { currentDescr, descr, url, user, secret, exten, frame-rate, open, gates: [{ id, name, type, code | url, method, username, password }], tls_skip_verify, profiles }
  * "currentDescr" (or the route argument) is the current name of the source.
@@ -1235,32 +1042,10 @@ $app->put('/cti/streaming/{descr}', function (Request $request, Response $respon
         if (!is_array($data)) {
             return jsonResponse($response, ['status' => 'Invalid request'], 400);
         }
+        $superadmin = nethvoiceRequestIsSuperadmin($request);
+        ctiStreamingCheckDoorPhoneConfirmation($data, $superadmin);
         $currentDescr = isset($data['currentDescr']) && is_string($data['currentDescr']) && $data['currentDescr'] !== '' ? $data['currentDescr'] : (string) $args['descr'];
-        $dbh = FreePBX::Database();
-        $sources = streaming_load_sources($dbh);
-        if (!isset($sources[$currentDescr])) {
-            return jsonResponse($response, ['status' => "video source $currentDescr not found"], 404);
-        }
-        // Moved to a door phone: its generated password, never sent to the client
-        $doorSecret = door_phone_request_secret($data, trim((string) ($data['url'] ?? '')), $sources[$currentDescr]);
-        if ($doorSecret !== null) {
-            $data['secret'] = $doorSecret;
-        }
-        $source = streaming_normalize_source($data, $sources[$currentDescr]);
-        // The link to the door phone stays while its password is kept for
-        // the same device: a linked source takes the door phone password at
-        // every reload, it must never follow the URL to another device
-        $source['door_phone'] = $doorSecret !== null
-            ? streaming_door_phone_mac((string) $data['door_phone'])
-            : (((string) ($data['secret'] ?? '') === '' && $source['user'] === $sources[$currentDescr]['user']
-                && streaming_url_endpoint($source['url']) === streaming_url_endpoint((string) $sources[$currentDescr]['url']))
-                ? $sources[$currentDescr]['door_phone'] : null);
-        streaming_check_door_phone_gates($source);
-        $profiles = streaming_normalize_profiles($data['profiles'] ?? []);
-        $source = streamingPinCertificate($source);
-        // A stored password is never kept for a device with a new certificate
-        streaming_check_pin_changes($data, $source, $sources[$currentDescr]);
-        streaming_store_source($dbh, $source, $profiles, $currentDescr);
+        ctiUpdateStreamingSource(FreePBX::Database(), $data, $superadmin, $currentDescr);
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(200);
     } catch (Throwable $e) {
@@ -1291,17 +1076,7 @@ $app->post('/cti/streaming', function (Request $request, Response $response, $ar
         if (!is_array($data)) {
             return jsonResponse($response, ['status' => 'Invalid request'], 400);
         }
-        // Created from a door phone: its generated password, never sent to the client
-        $doorSecret = door_phone_request_secret($data, is_string($data['url'] ?? null) ? trim($data['url']) : '');
-        if ($doorSecret !== null) {
-            $data['secret'] = $doorSecret;
-        }
-        $source = streaming_normalize_source($data);
-        $source['door_phone'] = $doorSecret !== null ? streaming_door_phone_mac((string) $data['door_phone']) : null;
-        streaming_check_door_phone_gates($source);
-        $profiles = streaming_normalize_profiles($data['profiles'] ?? []);
-        $source = streamingPinCertificate($source);
-        streaming_store_source(FreePBX::Database(), $source, $profiles);
+        ctiCreateStreamingSource(FreePBX::Database(), $data, nethvoiceRequestIsSuperadmin($request));
         system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
         return $response->withStatus(200);
     } catch (Throwable $e) {
@@ -1339,74 +1114,11 @@ $app->post('/cti/streaming', function (Request $request, Response $response, $ar
  */
 $app->post('/cti/sources/test', function (Request $request, Response $response, $args) {
     try {
-        $data = $request->getParsedBody();
-
-        if (!is_array($data) || !isset($data['url']) || !is_string($data['url']) || $data['url'] === '') {
-            return jsonResponse($response, array('status' => 'Invalid source URL'), 400);
+        [$status, $body] = ctiCheckStreamingSource($request->getParsedBody(), nethvoiceRequestIsSuperadmin($request), fn() => FreePBX::Database());
+        if ($body === null) {
+            return $response->withStatus($status);
         }
-        $parsed = streaming_parse_url(trim($data['url']));
-        if ($parsed === null) {
-            return jsonResponse($response, array('status' => 'Invalid source URL'), 400);
-        }
-        $user = isset($data['user']) && is_string($data['user']) ? $data['user'] : '';
-        $secret = isset($data['secret']) && is_string($data['secret']) ? $data['secret'] : '';
-        if ($parsed['has_credentials']) {
-            $user = $user !== '' ? $user : $parsed['user'];
-            $secret = $secret !== '' ? $secret : $parsed['secret'];
-        }
-        $stored = null;
-        if (isset($data['descr']) && is_string($data['descr']) && $data['descr'] !== '') {
-            $sources = streaming_load_sources(FreePBX::Database());
-            $stored = $sources[$data['descr']] ?? null;
-            // Never send a stored password to another device
-            if ($stored !== null && streaming_url_endpoint((string) $stored['url']) !== streaming_url_endpoint($parsed['url'])) {
-                $stored = null;
-            }
-        }
-        // A source created from (or linked to) a door phone: its generated
-        // password, only for the address of the door phone
-        try {
-            $doorSecret = door_phone_request_secret(['door_phone' => $data['door_phone'] ?? null, 'door_phone_confirm_address' => $data['door_phone_confirm_address'] ?? false, 'user' => $user, 'secret' => $secret], $parsed['url'], $stored);
-        } catch (StreamingValidationException $e) {
-            return jsonResponse($response, ['status' => $e->getMessage(), 'field' => $e->getField()], 400);
-        }
-        if ($doorSecret !== null) {
-            $secret = $doorSecret;
-        }
-        $usesStoredSecret = false;
-        if ($user !== '' && $secret === '' && $stored !== null && $stored['user'] === $user) {
-            $secret = (string) $stored['secret'];
-            $usesStoredSecret = $secret !== '';
-        }
-        try {
-            $tlsSkipVerify = streaming_bool_field($data, 'tls_skip_verify', $stored !== null && !empty($stored['tls_skip_verify']));
-        } catch (StreamingValidationException $e) {
-            return jsonResponse($response, ['status' => $e->getMessage(), 'field' => $e->getField()], 400);
-        }
-
-        // resolved once: the image check connects to the checked address
-        $addresses = streaming_resolve_host($parsed['host']);
-        // The stored password goes only to the device with the pinned certificate
-        $guard = null;
-        if (streaming_host_blocked($parsed['host'], function () use ($addresses) { return $addresses; })) {
-            $result = streaming_probe_result($parsed['type'], false, 'address_not_allowed', 'loopback and link-local addresses are refused');
-        } elseif (($guard = streaming_stored_secret_guard($stored, $parsed['url'], $usesStoredSecret, $tlsSkipVerify)) !== null) {
-            $result = $guard;
-        } elseif ($parsed['type'] === 'rtsp') {
-            $result = streaming_probe_rtsp($parsed['url'], $user, $secret, $tlsSkipVerify);
-            return jsonResponse($response, streaming_tls_check_warnings($result, $stored, $parsed['url']));
-        } else {
-            $result = streaming_probe_image($parsed['url'], $user, $secret, $tlsSkipVerify, null, $addresses[0] ?? null);
-            $result = streaming_tls_check_warnings($result, $stored, $parsed['url']);
-        }
-        if ($parsed['type'] === 'rtsp' || !empty($data['details'])) {
-            return jsonResponse($response, $result);
-        }
-        if (!$result['success']) {
-            error_log(__FILE__ . ':' . __LINE__ . ' video source check failed: ' . $result['reason'] . ' ' . $result['message']);
-            return $response->withStatus(500);
-        }
-        return jsonResponse($response, $result['image']);
+        return jsonResponse($response, $body, $status);
     } catch (Throwable $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -1421,19 +1133,7 @@ $app->post('/cti/sources/test', function (Request $request, Response $response, 
 $app->get('/cti/sources/gateway', function (Request $request, Response $response, $args) {
     try {
         require('/var/www/html/freepbx/rest/config.inc.php');
-        $env = $config['streaming_gateway'] ?? [];
-        $settings = streaming_gateway_settings($env);
-        $publicIp = (string) ($env['MEDIAMTX_PUBLIC_IP'] ?? '');
-        if ($publicIp === '' && $settings !== null && $settings['ice_hosts']) {
-            $publicIp = $settings['ice_hosts'][0];
-        }
-        return jsonResponse($response, [
-            'public_ip' => $publicIp !== '' ? $publicIp : null,
-            'ice_hosts' => $settings !== null ? $settings['ice_hosts'] : [],
-            'ice_udp_port' => $settings !== null ? $settings['ice_udp_port'] : null,
-            'ice_tcp_port' => $settings !== null ? $settings['ice_tcp_port'] : null,
-            'path_prefix' => '/' . STREAMING_GATEWAY_PREFIX . '/',
-        ]);
+        return jsonResponse($response, ctiStreamingGatewayInfo($config['streaming_gateway'] ?? []));
     } catch (Throwable $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);

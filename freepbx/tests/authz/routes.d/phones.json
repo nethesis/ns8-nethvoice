@@ -1,0 +1,80 @@
+{
+  "about": [
+    "Intent of the REST API v2 routes of the phones section (api-v2/routes/phones.php), keyed METHOD /v2/pattern; same rules as routes.json.",
+    "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
+  ],
+  "routes": {
+    "POST /v2/phones": {
+      "intent": "phones",
+      "callers": [
+        "ui:phones"
+      ],
+      "reason": "Adds a phone to the inventory from the phones screen; the users screen only assigns phones that already exist.",
+      "domain_only": true
+    },
+    "PUT /v2/phones/admin-password": {
+      "intent": "phones",
+      "callers": [
+        "ui:phones"
+      ],
+      "reason": "Sets the web administrator password of every provisioned phone from the phone settings; the password is never returned.",
+      "domain_only": true
+    },
+    "PATCH /v2/phones/{mac}": {
+      "intent": "phones",
+      "callers": [
+        "ui:phones"
+      ],
+      "reason": "Changes the model or the encryption of a phone; only the phones screen edits a phone.",
+      "domain_only": true
+    },
+    "DELETE /v2/phones/{mac}": {
+      "intent": "phones",
+      "callers": [
+        "ui:phones"
+      ],
+      "reason": "Removes a phone from the inventory with its extension; only the phones screen deletes phones.",
+      "domain_only": true
+    },
+    "PUT /v2/phones/{mac}/assignment": {
+      "intent": [
+        "users",
+        "phones"
+      ],
+      "callers": [
+        "ui:users",
+        "ui:phones"
+      ],
+      "reason": "Assigns a phone to the main extension of a user; the phones screen and the phones field of a user both do it. The web password comes from the phone defaults, never from the request.",
+      "domain_only": true
+    },
+    "DELETE /v2/phones/{mac}/assignment": {
+      "intent": [
+        "users",
+        "phones"
+      ],
+      "callers": [
+        "ui:users",
+        "ui:phones"
+      ],
+      "reason": "Releases a phone from its user; the phones screen and the phones field of a user both do it.",
+      "domain_only": true
+    },
+    "POST /v2/phones/{mac}/reconfigure": {
+      "intent": "phones",
+      "callers": [
+        "ui:phones"
+      ],
+      "reason": "Sends the reload notify to the extensions of a phone; only the phones screen offers it.",
+      "domain_only": true
+    },
+    "PUT /v2/phones/{mac}/remote-provisioning": {
+      "intent": "phones",
+      "callers": [
+        "ui:phones"
+      ],
+      "reason": "Registers a phone of the inventory to the vendor redirect service with the first access URL that Tancredi has for it; no caller chooses the URL.",
+      "domain_only": true
+    }
+  }
+}

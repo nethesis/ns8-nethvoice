@@ -76,6 +76,8 @@ All configuration comes from environment variables.
 | `NETHVOICE_MIDDLEWARE_SUPER_ADMIN_TOKEN` | Bearer token for `/admin/*` | random at startup |
 | `NETHVOICE_MIDDLEWARE_SUPER_ADMIN_ALLOW_IPS` | Comma-separated IPs or CIDRs allowed to call `/admin/*` | `127.0.0.0/8` |
 
+The FreePBX paths of `NETHVOICE_MIDDLEWARE_FREEPBX_APIS` accept the `User` and `Secretkey` headers of the FreePBX `admin`, of the support users and of the NethVoice administrators of the user domain (`rest_domain_admins`, key valid for 12 hours). A domain administrator needs superadmin for `/dbconn/test` and `/custcard/preview`; the extensions need the dashboard, users or phones section, the trunks the dashboard or trunks section, `/user/endpoints/all` and `/user/presence` the dashboard or users section (a read-only section is enough except for `/user/presence`). Only a superadmin receives the WebRTC secrets of `/user/endpoints/all`.
+
 ## Development
 
 Requires Go 1.26+ and `oathtool`, used by the 2FA tests.

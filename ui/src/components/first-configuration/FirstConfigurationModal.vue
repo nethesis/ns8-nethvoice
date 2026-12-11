@@ -5,13 +5,16 @@
 <template>
   <NsWizard
     size="default"
+    class="first-configuration-wizard"
     :visible="isShown"
     :cancelLabel="core.$t('common.cancel')"
-    :previousLabel="core.$t('common.previous')"
-    :nextLabel="nextButtonLabel || core.$t('common.next')"
+    :previousLabel="$t('common.previous')"
+    :nextLabel="nextButtonLabel || $t('common.next')"
     :isPreviousDisabled="!isPreviousEnabled"
-    :isNextDisabled="!isNextEnabled || isLoadingProxyStatus"
+    :isNextDisabled="isNextButtonDisabled"
     :isNextLoading="isNextLoading"
+    :isCancelDisabled="isConfiguringNethvoice"
+    :autoHideOff="isConfiguringNethvoice"
     @modal-hidden="$emit('hide')"
     @cancel="$emit('hide')"
     @previousStep="previousStep"
@@ -80,17 +83,37 @@
           @set-next-label="nextButtonLabel = $event"
           ref="proxyStep"
         />
-        <NethvoiceStep
-          v-if="step == NETHVOICE_STEP"
+        <AdminUserStep
+          v-if="step == ADMIN_USER_STEP"
           :accountProvider="accountProvider"
-          :isProxyAlreadyConfigured="isProxyAlreadyConfigured"
-          ref="nethvoiceStep"
+          :adminUser="adminUser"
+          :adminUserError="adminUserError"
+          @set-admin-user="adminUser = $event"
+          @set-step="step = $event"
           @set-previous-enabled="isPreviousEnabled = $event"
           @set-next-enabled="isNextEnabled = $event"
           @set-next-loading="isNextLoading = $event"
           @set-next-label="nextButtonLabel = $event"
-          @finish="$emit('configured')"
+          ref="adminUserStep"
         />
+        <!-- kept alive: what was typed survives a trip back to the
+             administrator step, e.g. when configure-module refuses it;
+             a new key at every opening discards it -->
+        <keep-alive :key="wizardRun">
+          <NethvoiceStep
+            v-if="step == NETHVOICE_STEP"
+            :accountProvider="accountProvider"
+            :adminUser="adminUser"
+            :isProxyAlreadyConfigured="isProxyAlreadyConfigured"
+            ref="nethvoiceStep"
+            @admin-user-invalid="onAdminUserInvalid"
+            @set-previous-enabled="isPreviousEnabled = $event"
+            @set-next-enabled="isNextEnabled = $event"
+            @set-next-loading="isNextLoading = $event"
+            @set-next-label="nextButtonLabel = $event"
+            @finish="$emit('configured')"
+          />
+        </keep-alive>
       </div>
     </template>
   </NsWizard>
@@ -103,12 +126,14 @@ import { mapState, mapActions } from "vuex";
 import AccountProviderStep from "./AccountProviderStep.vue";
 import OpenldapStep from "./OpenldapStep.vue";
 import ProxyStep from "./ProxyStep.vue";
+import AdminUserStep from "./AdminUserStep.vue";
 import NethvoiceStep from "./NethvoiceStep.vue";
 
 // steps:
 export const ACCOUNT_PROVIDER_STEP = "accountProvider";
 export const OPENLDAP_STEP = "openldap";
 export const PROXY_STEP = "proxy";
+export const ADMIN_USER_STEP = "adminUser";
 export const NETHVOICE_STEP = "nethvoice";
 
 export default {
@@ -116,6 +141,7 @@ export default {
     AccountProviderStep,
     OpenldapStep,
     ProxyStep,
+    AdminUserStep,
     NethvoiceStep,
   },
   name: "FirstConfigurationModal",
@@ -130,6 +156,12 @@ export default {
     return {
       step: "",
       accountProvider: null,
+      // optional NethVoice administrator, sent by the NethVoice step
+      adminUser: "",
+      // configure-module refused adminUser
+      adminUserError: "",
+      // incremented at every opening of the wizard
+      wizardRun: 0,
       proxyModuleId: "",
       isProxyInstalled: false,
       isProxyAlreadyConfigured: false,
@@ -144,6 +176,7 @@ export default {
       ACCOUNT_PROVIDER_STEP,
       OPENLDAP_STEP,
       PROXY_STEP,
+      ADMIN_USER_STEP,
       NETHVOICE_STEP,
       loading: {
         getDefaults: false,
@@ -160,6 +193,16 @@ export default {
     ...mapState(["core", "instanceName", "instanceStatus"]),
     isLoadingProxyStatus() {
       return this.loading.getDefaults || this.loading.getProxyConfig;
+    },
+    // configure-module is running: closing the wizard would let "Resume
+    // configuration" open a new one, start the task again and lose the end of
+    // this one. Cancel is disabled, close and Esc do nothing (autoHideOff)
+    isConfiguringNethvoice() {
+      return this.step == NETHVOICE_STEP && this.isNextLoading;
+    },
+    // also checked by next(): Enter submits the wizard with Next disabled
+    isNextButtonDisabled() {
+      return !this.isNextEnabled || this.isLoadingProxyStatus;
     },
     nodeLabel() {
       if (this.instanceStatus && this.instanceStatus.node_ui_name) {
@@ -186,6 +229,11 @@ export default {
         label: "NethVoice Proxy",
       };
 
+      const adminUserProgressStep = {
+        id: ADMIN_USER_STEP,
+        label: this.$t("welcome.nethvoice_administrator"),
+      };
+
       const nethvoiceProgressStep = {
         id: NETHVOICE_STEP,
         label: this.$t("welcome.nethvoice_application"),
@@ -200,6 +248,7 @@ export default {
       if (!this.isProxyAlreadyConfigured) {
         steps.push(proxyProgressStep);
       }
+      steps.push(adminUserProgressStep);
       steps.push(nethvoiceProgressStep);
       return steps;
     },
@@ -207,9 +256,18 @@ export default {
   watch: {
     step: "skipProxyStepIfConfigured",
     isProxyAlreadyConfigured: "skipProxyStepIfConfigured",
+    // the administrator is a user of the chosen domain
+    "accountProvider.domain"() {
+      this.adminUser = "";
+    },
+    adminUser() {
+      this.adminUserError = "";
+    },
     isShown: function () {
       if (this.isShown) {
         this.isProxyAlreadyConfigured = false;
+        this.adminUserError = "";
+        this.wizardRun++;
         this.getDefaults();
 
         if (!this.instanceStatus) {
@@ -226,8 +284,15 @@ export default {
     ...mapActions(["setInstanceStatusInStore", "setDefaultsInStore"]),
     skipProxyStepIfConfigured() {
       if (this.step == PROXY_STEP && this.isProxyAlreadyConfigured) {
-        this.step = NETHVOICE_STEP;
+        this.step = ADMIN_USER_STEP;
       }
+    },
+    onAdminUserInvalid(message) {
+      // show the error on the field of the administrator step
+      this.step = ADMIN_USER_STEP;
+      this.$nextTick(() => {
+        this.adminUserError = message;
+      });
     },
     previousStep() {
       switch (this.step) {
@@ -235,10 +300,13 @@ export default {
         case PROXY_STEP:
           this.step = ACCOUNT_PROVIDER_STEP;
           break;
-        case NETHVOICE_STEP:
+        case ADMIN_USER_STEP:
           this.step = this.isProxyAlreadyConfigured
             ? ACCOUNT_PROVIDER_STEP
             : PROXY_STEP;
+          break;
+        case NETHVOICE_STEP:
+          this.step = ADMIN_USER_STEP;
           break;
       }
     },
@@ -256,6 +324,9 @@ export default {
           break;
         case PROXY_STEP:
           this.$refs.proxyStep.next();
+          break;
+        case ADMIN_USER_STEP:
+          this.$refs.adminUserStep.next();
           break;
         case NETHVOICE_STEP:
           this.$refs.nethvoiceStep.next();
@@ -428,5 +499,17 @@ export default {
 .progress {
   margin-top: 1rem;
   margin-bottom: 3rem;
+}
+
+// ns8-ui-lib lets the modal grow with its content (max-height: none, 120px
+// margins) and scroll with the page: a long step (the OpenLDAP form) pushes
+// the buttons below the fold. Keep the modal within the viewport: the content
+// scrolls (Carbon: overflow-y auto) between the header and the buttons.
+@media (min-width: $breakpoint-medium) {
+  .first-configuration-wizard ::v-deep .bx--modal-container {
+    max-height: calc(100vh - 6rem);
+    margin-top: 3rem;
+    margin-bottom: 3rem;
+  }
 }
 </style>

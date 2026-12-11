@@ -22,6 +22,9 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
+include_once(__DIR__. '/../lib/libTrunks.php');
+include_once(__DIR__. '/../lib/libSetupWizard.php');
+
 function getLegacyMode() {
     exec("/usr/bin/sudo /sbin/e-smith/config getprop nethvoice LegacyMode", $out);
     return $out[0];
@@ -66,21 +69,12 @@ $app->get('/configuration/mode', function (Request $request, Response $response,
 # GET /configuration/networks return green ip address and netmasks
 #
 $app->get('/configuration/networks', function (Request $request, Response $response, $args) {
-	if (!empty($_ENV['NETHVOICE_HOST_LOCAL_NETWORKS'])) {
-		// Here a json object like this is expected [{"network":"192.168.5.0","ip":"192.168.5.14","netmask":"255.255.255.0","gateway":"192.168.5.1"},...]
-		$networks = json_decode($_ENV['NETHVOICE_HOST_LOCAL_NETWORKS']);
-	} else {
-		$networks = [];
-	}
-	return jsonResponse($response, $networks,200);
+	return jsonResponse($response, trunksHostNetworks(),200);
 });
 
 $app->get('/configuration/wizard', function (Request $request, Response $response, $args) {
     try {
-        $dbh = FreePBX::Database();
-        $sql = 'SELECT * FROM rest_wizard';
-        $wizard = $dbh->sql($sql, 'getAll', \PDO::FETCH_ASSOC);
-        return jsonResponse($response, $wizard, 200);
+        return jsonResponse($response, setupWizardRows(), 200);
     } catch (Exception $e) {
         error_log($e->getMessage());
         return $response->withStatus(500);
@@ -93,24 +87,10 @@ $app->post('/configuration/wizard', function (Request $request, Response $respon
         $params = $request->getParsedBody();
         $step = $params['step'];
         $status = $params['status'];
-        // Restart nethcti-server if wizard is completed
-        if ($step == 13) {
-            // Restart Asterisk
-            system("/usr/sbin/asterisk -rx 'core restart when convenient' >/dev/null 2>&1");
-            // Notify nethcti-server and nethcti-middleware restart
-            foreach (['restart_nethcti-server', 'restart_nethcti-middleware'] as $notification) {
-                if (@file_put_contents('/notify/'.$notification, '') === false) {
-                    throw new RuntimeException('Unable to create notification '.$notification);
-                }
-            }
+        if ($step == SETUP_WIZARD_FINAL_STEP) {
+            setupWizardRestartServices();
         }
-        // clean table
-        sql('TRUNCATE `rest_wizard`');
-        // insert wizard data
-        $dbh = FreePBX::Database();
-        $sql = 'REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)';
-        $stmt = $dbh->prepare($sql);
-        if ($res = $stmt->execute(array($step,$status))) {
+        if (setupWizardStore($step, $status)) {
             return $response->withStatus(200);
         } else {
             return $response->withStatus(500);

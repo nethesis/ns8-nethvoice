@@ -1,0 +1,11 @@
+[Unit]
+Description=Housekeeping of the NethVoice administrator sessions
+After=freepbx.service
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/systemctl --user --quiet is-active freepbx.service
+ExecStart=/usr/bin/podman exec freepbx /bin/sh -c 'exec /usr/sbin/runuser -u asterisk -- php /var/www/html/freepbx/rest/lib/domainAdminsSync.php 2>/proc/1/fd/2'
+SyslogIdentifier=%u/%N
+StandardOutput=null
+LogLevelMax=warning

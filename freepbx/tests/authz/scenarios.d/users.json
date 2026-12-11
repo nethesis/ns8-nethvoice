@@ -1,0 +1,59 @@
+{
+  "about": [
+    "Request-level checks of the REST API v2 routes of the users section; same format as the rest entries of scenarios.json."
+  ],
+  "rest": [
+    {
+      "name": "the FreePBX admin account of the previous wizard cannot use the REST API v2",
+      "as": "admin",
+      "method": "GET",
+      "path": "/v2/users",
+      "expect": 403,
+      "body_contains": ["Forbidden: invalid user"]
+    },
+    {
+      "name": "an administrator of the users section reads the mobile numbers through v2",
+      "as": "userer",
+      "method": "GET",
+      "path": "/v2/users/mobiles",
+      "expect": 200
+    },
+    {
+      "name": "an administrator without the users section reads the v2 user directory but not the mobile numbers",
+      "as": "phoner",
+      "method": "GET",
+      "path": "/v2/users/mobiles",
+      "expect": 403
+    },
+    {
+      "name": "a read-only users section cannot change a mobile number through v2",
+      "as": "readuserer",
+      "method": "PUT",
+      "path": "/v2/users/alice/mobile",
+      "body": { "mobile": "1" },
+      "expect": 403
+    },
+    {
+      "name": "a read key reaches the v2 reads of its owner",
+      "as": "usererreadkey",
+      "method": "GET",
+      "path": "/v2/groups/3/members",
+      "expect": 200
+    },
+    {
+      "name": "a read key cannot change a v2 resource",
+      "as": "usererreadkey",
+      "method": "PUT",
+      "path": "/v2/groups/3/members",
+      "body": { "user_ids": [5] },
+      "expect": 403
+    },
+    {
+      "name": "a write key cannot delete through v2",
+      "as": "usererwritekey",
+      "method": "DELETE",
+      "path": "/v2/groups/3",
+      "expect": 403
+    }
+  ]
+}

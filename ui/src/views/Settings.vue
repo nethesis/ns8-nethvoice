@@ -142,17 +142,30 @@
                   "
                   :showCloseButton="false"
                 />
-                <NsComboBox
-                  :title="$t('settings.user_domain')"
-                  :options="domainList"
-                  :auto-highlight="true"
-                  :label="core.$t('common.choose')"
+                <!-- a user domain belongs to one NethVoice instance: the ones
+                     of other instances are listed but disabled. NsComboBox
+                     has no disabled items, a native select has -->
+                <cv-select
+                  :label="$t('settings.user_domain')"
                   :disabled="isFormDisabled"
                   :invalid-message="error.user_domain"
                   v-model="user_domain"
                   ref="user_domain"
-                  :acceptUserInput="false"
-                />
+                >
+                  <cv-select-option value="" disabled hidden>{{
+                    core.$t("common.choose")
+                  }}</cv-select-option>
+                  <cv-select-option
+                    v-for="domain in domainList"
+                    :key="domain.value"
+                    :value="domain.value"
+                    :disabled="domain.disabled"
+                    >{{ domain.label }}</cv-select-option
+                  >
+                </cv-select>
+                <!-- the containers clean up the configuration of the previous
+                     account provider at their next start; Save asks for a
+                     confirmation that lists the consequences -->
                 <NsInlineNotification
                   v-if="showChangeProviderWarning"
                   kind="warning"
@@ -165,204 +178,206 @@
                 <!-- SSO management (saml2/oidc) is shown only when it is enabled
                      for this module via the SSO_AUTH env var -->
                 <template v-if="sso_auth">
-                <!-- authentication method: how users prove identity (orthogonal to
+                  <!-- authentication method: how users prove identity (orthogonal to
                      the account provider above, which is the source of user records) -->
-                <NsComboBox
-                  :title="$t('settings.authentication_method')"
-                  :options="authMethodList"
-                  :auto-highlight="true"
-                  :label="core.$t('common.choose')"
-                  :disabled="isFormDisabled"
-                  :invalid-message="error.authentication_method"
-                  v-model="authentication_method"
-                  ref="authentication_method"
-                  :acceptUserInput="false"
-                >
-                  <template slot="tooltip">
-                    {{ $t("settings.authentication_method_tooltip") }}
-                  </template>
-                </NsComboBox>
-                <template v-if="authentication_method === 'saml2'">
-                  <NsInlineNotification
-                    kind="info"
-                    :title="$t('settings.saml2_info_title')"
-                    :description="$t('settings.saml2_info_description')"
-                    :showCloseButton="false"
-                  />
-                  <div
-                    v-if="saml2SpMetadataUrl"
-                    class="sp-metadata-field mg-bottom-md"
-                  >
-                    <div class="bx--label">
-                      {{ $t("settings.saml2_sp_metadata_url") }}
-                    </div>
-                    <cv-code-snippet
-                      kind="oneline"
-                      :copy-feedback="$t('common.copied_to_clipboard')"
-                      :feedback-aria-label="$t('common.copy_to_clipboard')"
-                      >{{ saml2SpMetadataUrl }}</cv-code-snippet
-                    >
-                    <div class="bx--form__helper-text">
-                      {{ $t("settings.saml2_sp_metadata_url_helper") }}
-                    </div>
-                  </div>
-                  <NsTextInput
-                    :label="$t('settings.saml2_idp_metadata_url')"
-                    v-model.trim="saml2.idp_metadata_url"
-                    placeholder="https://idp.example.com/idp/shibboleth"
+                  <NsComboBox
+                    :title="$t('settings.authentication_method')"
+                    :options="authMethodList"
+                    :auto-highlight="true"
+                    :label="core.$t('common.choose')"
                     :disabled="isFormDisabled"
-                    :invalid-message="error.saml2_idp_metadata_url"
-                    ref="saml2_idp_metadata_url"
+                    :invalid-message="error.authentication_method"
+                    v-model="authentication_method"
+                    ref="authentication_method"
+                    :acceptUserInput="false"
                   >
                     <template slot="tooltip">
-                      {{ $t("settings.saml2_idp_metadata_url_tooltip") }}
+                      {{ $t("settings.authentication_method_tooltip") }}
                     </template>
-                  </NsTextInput>
-                  <NsTextInput
-                    :label="$t('settings.saml2_login_button_label')"
-                    v-model.trim="saml2.login_button_label"
-                    :placeholder="
-                      $t('settings.saml2_login_button_label_placeholder')
-                    "
-                    :disabled="isFormDisabled"
-                  />
-                  <div class="idp-preview">
-                    <div class="bx--label">
-                      {{ $t("settings.saml2_login_preview") }}
+                  </NsComboBox>
+                  <template v-if="authentication_method === 'saml2'">
+                    <NsInlineNotification
+                      kind="info"
+                      :title="$t('settings.saml2_info_title')"
+                      :description="$t('settings.saml2_info_description')"
+                      :showCloseButton="false"
+                    />
+                    <div
+                      v-if="saml2SpMetadataUrl"
+                      class="sp-metadata-field mg-bottom-md"
+                    >
+                      <div class="bx--label">
+                        {{ $t("settings.saml2_sp_metadata_url") }}
+                      </div>
+                      <cv-code-snippet
+                        kind="oneline"
+                        :copy-feedback="$t('common.copied_to_clipboard')"
+                        :feedback-aria-label="$t('common.copy_to_clipboard')"
+                        >{{ saml2SpMetadataUrl }}</cv-code-snippet
+                      >
+                      <div class="bx--form__helper-text">
+                        {{ $t("settings.saml2_sp_metadata_url_helper") }}
+                      </div>
                     </div>
-                    <div class="idp-preview-box">
-                      <cv-skeleton-text
-                        v-if="loading.getIdpInfo"
-                        :paragraph="true"
-                        :line-count="2"
-                      />
-                      <template v-else-if="idpPreview && !error.getIdpInfo">
+                    <NsTextInput
+                      :label="$t('settings.saml2_idp_metadata_url')"
+                      v-model.trim="saml2.idp_metadata_url"
+                      placeholder="https://idp.example.com/idp/shibboleth"
+                      :disabled="isFormDisabled"
+                      :invalid-message="error.saml2_idp_metadata_url"
+                      ref="saml2_idp_metadata_url"
+                    >
+                      <template slot="tooltip">
+                        {{ $t("settings.saml2_idp_metadata_url_tooltip") }}
+                      </template>
+                    </NsTextInput>
+                    <NsTextInput
+                      :label="$t('settings.saml2_login_button_label')"
+                      v-model.trim="saml2.login_button_label"
+                      :placeholder="
+                        $t('settings.saml2_login_button_label_placeholder')
+                      "
+                      :disabled="isFormDisabled"
+                    />
+                    <div class="idp-preview">
+                      <div class="bx--label">
+                        {{ $t("settings.saml2_login_preview") }}
+                      </div>
+                      <div class="idp-preview-box">
+                        <cv-skeleton-text
+                          v-if="loading.getIdpInfo"
+                          :paragraph="true"
+                          :line-count="2"
+                        />
+                        <template v-else-if="idpPreview && !error.getIdpInfo">
+                          <div class="idp-preview-button">
+                            {{
+                              saml2.login_button_label ||
+                              $t("settings.saml2_default_button_label")
+                            }}
+                          </div>
+                          <div
+                            v-if="
+                              idpPreview.display_name || idpPreview.logo_url
+                            "
+                            class="idp-preview-idp"
+                          >
+                            <img
+                              v-if="idpPreview.logo_url"
+                              :src="idpPreview.logo_url"
+                              alt=""
+                            />
+                            <span v-if="idpPreview.display_name">{{
+                              idpPreview.display_name
+                            }}</span>
+                          </div>
+                        </template>
+                        <div v-else class="idp-preview-error">
+                          {{ $t("settings.saml2_preview_not_available") }}
+                        </div>
+                      </div>
+                    </div>
+                    <NsTextInput
+                      :label="$t('settings.saml2_identity_attribute')"
+                      v-model.trim="saml2.identity_attribute"
+                      placeholder="uid"
+                      :disabled="isFormDisabled"
+                      :invalid-message="error.saml2_identity_attribute"
+                      ref="saml2_identity_attribute"
+                    >
+                      <template slot="tooltip">
+                        {{ $t("settings.saml2_identity_attribute_tooltip") }}
+                      </template>
+                    </NsTextInput>
+                  </template>
+                  <template v-if="authentication_method === 'oidc'">
+                    <NsInlineNotification
+                      kind="info"
+                      :title="$t('settings.oidc_info_title')"
+                      :description="$t('settings.oidc_info_description')"
+                      :showCloseButton="false"
+                    />
+                    <div
+                      v-if="oidcRedirectUri"
+                      class="sp-metadata-field mg-bottom-md"
+                    >
+                      <div class="bx--label">
+                        {{ $t("settings.oidc_redirect_uri") }}
+                      </div>
+                      <cv-code-snippet
+                        kind="oneline"
+                        :copy-feedback="$t('common.copied_to_clipboard')"
+                        :feedback-aria-label="$t('common.copy_to_clipboard')"
+                        >{{ oidcRedirectUri }}</cv-code-snippet
+                      >
+                      <div class="bx--form__helper-text">
+                        {{ $t("settings.oidc_redirect_uri_helper") }}
+                      </div>
+                    </div>
+                    <NsTextInput
+                      :label="$t('settings.oidc_issuer_url')"
+                      v-model.trim="oidc.issuer_url"
+                      placeholder="https://idp.example.com"
+                      :disabled="isFormDisabled"
+                      :invalid-message="error.oidc_issuer_url"
+                      ref="oidc_issuer_url"
+                    >
+                      <template slot="tooltip">
+                        {{ $t("settings.oidc_issuer_url_tooltip") }}
+                      </template>
+                    </NsTextInput>
+                    <NsTextInput
+                      :label="$t('settings.oidc_client_id')"
+                      v-model.trim="oidc.client_id"
+                      :disabled="isFormDisabled"
+                      :invalid-message="error.oidc_client_id"
+                      ref="oidc_client_id"
+                    >
+                      <template slot="tooltip">
+                        {{ $t("settings.oidc_client_id_tooltip") }}
+                      </template>
+                    </NsTextInput>
+                    <cv-text-input
+                      :label="$t('settings.oidc_client_secret')"
+                      type="password"
+                      :password-visible="false"
+                      v-model.trim="oidc.client_secret"
+                      :helper-text="$t('settings.oidc_client_secret_helper')"
+                      :invalid-message="error.oidc_client_secret"
+                      :disabled="isFormDisabled"
+                      ref="oidc_client_secret"
+                    />
+                    <NsTextInput
+                      :label="$t('settings.oidc_idp_name')"
+                      v-model.trim="oidc.idp_name"
+                      :placeholder="$t('settings.oidc_idp_name_placeholder')"
+                      :disabled="isFormDisabled"
+                    />
+                    <NsTextInput
+                      :label="$t('settings.saml2_login_button_label')"
+                      v-model.trim="oidc.login_button_label"
+                      :placeholder="
+                        $t('settings.saml2_login_button_label_placeholder')
+                      "
+                      :disabled="isFormDisabled"
+                    />
+                    <div class="idp-preview">
+                      <div class="bx--label">
+                        {{ $t("settings.saml2_login_preview") }}
+                      </div>
+                      <div class="idp-preview-box">
                         <div class="idp-preview-button">
                           {{
-                            saml2.login_button_label ||
+                            oidc.login_button_label ||
                             $t("settings.saml2_default_button_label")
                           }}
                         </div>
-                        <div
-                          v-if="idpPreview.display_name || idpPreview.logo_url"
-                          class="idp-preview-idp"
-                        >
-                          <img
-                            v-if="idpPreview.logo_url"
-                            :src="idpPreview.logo_url"
-                            alt=""
-                          />
-                          <span v-if="idpPreview.display_name">{{
-                            idpPreview.display_name
-                          }}</span>
+                        <div v-if="oidc.idp_name" class="idp-preview-idp">
+                          <span>{{ oidc.idp_name }}</span>
                         </div>
-                      </template>
-                      <div v-else class="idp-preview-error">
-                        {{ $t("settings.saml2_preview_not_available") }}
                       </div>
                     </div>
-                  </div>
-                  <NsTextInput
-                    :label="$t('settings.saml2_identity_attribute')"
-                    v-model.trim="saml2.identity_attribute"
-                    placeholder="uid"
-                    :disabled="isFormDisabled"
-                    :invalid-message="error.saml2_identity_attribute"
-                    ref="saml2_identity_attribute"
-                  >
-                    <template slot="tooltip">
-                      {{ $t("settings.saml2_identity_attribute_tooltip") }}
-                    </template>
-                  </NsTextInput>
-                </template>
-                <template v-if="authentication_method === 'oidc'">
-                  <NsInlineNotification
-                    kind="info"
-                    :title="$t('settings.oidc_info_title')"
-                    :description="$t('settings.oidc_info_description')"
-                    :showCloseButton="false"
-                  />
-                  <div
-                    v-if="oidcRedirectUri"
-                    class="sp-metadata-field mg-bottom-md"
-                  >
-                    <div class="bx--label">
-                      {{ $t("settings.oidc_redirect_uri") }}
-                    </div>
-                    <cv-code-snippet
-                      kind="oneline"
-                      :copy-feedback="$t('common.copied_to_clipboard')"
-                      :feedback-aria-label="$t('common.copy_to_clipboard')"
-                      >{{ oidcRedirectUri }}</cv-code-snippet
-                    >
-                    <div class="bx--form__helper-text">
-                      {{ $t("settings.oidc_redirect_uri_helper") }}
-                    </div>
-                  </div>
-                  <NsTextInput
-                    :label="$t('settings.oidc_issuer_url')"
-                    v-model.trim="oidc.issuer_url"
-                    placeholder="https://idp.example.com"
-                    :disabled="isFormDisabled"
-                    :invalid-message="error.oidc_issuer_url"
-                    ref="oidc_issuer_url"
-                  >
-                    <template slot="tooltip">
-                      {{ $t("settings.oidc_issuer_url_tooltip") }}
-                    </template>
-                  </NsTextInput>
-                  <NsTextInput
-                    :label="$t('settings.oidc_client_id')"
-                    v-model.trim="oidc.client_id"
-                    :disabled="isFormDisabled"
-                    :invalid-message="error.oidc_client_id"
-                    ref="oidc_client_id"
-                  >
-                    <template slot="tooltip">
-                      {{ $t("settings.oidc_client_id_tooltip") }}
-                    </template>
-                  </NsTextInput>
-                  <cv-text-input
-                    :label="$t('settings.oidc_client_secret')"
-                    type="password"
-                    :password-visible="false"
-                    v-model.trim="oidc.client_secret"
-                    :helper-text="$t('settings.oidc_client_secret_helper')"
-                    :invalid-message="error.oidc_client_secret"
-                    :disabled="isFormDisabled"
-                    ref="oidc_client_secret"
-                  />
-                  <NsTextInput
-                    :label="$t('settings.oidc_idp_name')"
-                    v-model.trim="oidc.idp_name"
-                    :placeholder="$t('settings.oidc_idp_name_placeholder')"
-                    :disabled="isFormDisabled"
-                  />
-                  <NsTextInput
-                    :label="$t('settings.saml2_login_button_label')"
-                    v-model.trim="oidc.login_button_label"
-                    :placeholder="
-                      $t('settings.saml2_login_button_label_placeholder')
-                    "
-                    :disabled="isFormDisabled"
-                  />
-                  <div class="idp-preview">
-                    <div class="bx--label">
-                      {{ $t("settings.saml2_login_preview") }}
-                    </div>
-                    <div class="idp-preview-box">
-                      <div class="idp-preview-button">
-                        {{
-                          oidc.login_button_label ||
-                          $t("settings.saml2_default_button_label")
-                        }}
-                      </div>
-                      <div v-if="oidc.idp_name" class="idp-preview-idp">
-                        <span>{{ oidc.idp_name }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </template>
+                  </template>
                 </template>
                 <NsComboBox
                   v-model.trim="timezone"
@@ -433,53 +448,240 @@
             </cv-tile>
           </cv-column>
         </cv-row>
-        <!-- change admin password form -->
+        <!-- administration access: the new interface (/pbx) with its
+             administrator, and the previous one with the local admin user -->
         <cv-row>
           <cv-column>
             <cv-tile light>
-              <h4 class="mb-4">
-                {{ $t("settings.change_nethvoice_admin_password") }}
-              </h4>
-              <cv-form @submit.prevent="changeAdminPassword">
-                <NsPasswordInput
-                  :newPasswordLabel="$t('settings.new_admin_password')"
-                  :confirmPasswordLabel="
-                    $t('settings.confirm_new_admin_password')
-                  "
-                  v-model="nethvoice_admin_password"
-                  @passwordValidation="onPasswordValidation"
-                  :newPasswordInvalidMessage="
-                    $t(error.nethvoice_admin_password)
-                  "
-                  :confirmPasswordInvalidMessage="$t(error.confirmPassword)"
-                  :passwordHideLabel="core.$t('password.hide_password')"
-                  :passwordShowLabel="core.$t('password.show_password')"
-                  :lengthLabel="core.$t('password.long_enough')"
-                  :lowercaseLabel="core.$t('password.lowercase_letter')"
-                  :uppercaseLabel="core.$t('password.uppercase_letter')"
-                  :numberLabel="core.$t('password.number')"
-                  :symbolLabel="core.$t('password.symbol')"
-                  :equalLabel="core.$t('password.equal')"
-                  :focus="focusPasswordField"
-                  :clearConfirmPasswordCommand="clearConfirmPasswordCommand"
-                  :disabled="isFormDisabled"
-                />
-                <NsInlineNotification
-                  v-if="error.setAdminPassword"
-                  kind="error"
-                  :title="$t('action.set-nethvoice-admin-password')"
-                  :description="error.setAdminPassword"
-                  :showCloseButton="false"
-                />
-                <NsButton
-                  kind="secondary"
-                  :icon="Password20"
-                  :loading="loading.setAdminPassword"
-                  :disabled="isFormDisabled || isErrorState"
+              <h4 class="mb-4">{{ $t("settings.admin_access_title") }}</h4>
+              <NsInlineNotification
+                v-if="!isAdminAccessAvailable"
+                kind="info"
+                :title="$t('settings.admin_access_not_configured_title')"
+                :description="
+                  $t('settings.admin_access_not_configured_description')
+                "
+                :showCloseButton="false"
+              />
+              <NsTabs
+                v-else
+                class="admin-access-tabs"
+                :aria-label="$t('settings.admin_access_title')"
+              >
+                <cv-tab
+                  id="admin-access-new-interface"
+                  :label="$t('settings.new_interface_tab')"
+                  selected
                 >
-                  {{ $t("settings.change_password") }}
-                </NsButton>
-              </cv-form>
+                  <p class="mg-bottom-md admin-access-text">
+                    {{ $t("settings.new_interface_description") }}
+                  </p>
+                  <div class="mg-bottom-md">
+                    <div class="bx--label">
+                      {{ $t("settings.interface_address") }}
+                    </div>
+                    <div>
+                      <cv-link
+                        v-if="
+                          currentAdminUser &&
+                          !isAdminUserPending &&
+                          !isFreepbxStopped
+                        "
+                        :href="newInterfaceUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ newInterfaceUrl }}</cv-link
+                      >
+                      <span v-else>{{ newInterfaceUrl }}</span>
+                    </div>
+                  </div>
+                  <!-- the administrator is saved, FreePBX applies it at its
+                       restart (when there are no active calls) -->
+                  <NsInlineNotification
+                    v-if="isAdminUserPending"
+                    kind="warning"
+                    :title="$t('settings.admin_user_pending_title')"
+                    :description="$t('settings.admin_user_pending_description')"
+                    :showCloseButton="false"
+                  />
+                  <!-- stopped: nothing restarts it, nothing to wait for -->
+                  <NsInlineNotification
+                    v-else-if="isFreepbxStopped"
+                    kind="warning"
+                    :title="$t('settings.freepbx_stopped_title')"
+                    :description="$t('settings.freepbx_stopped_description')"
+                    :showCloseButton="false"
+                  />
+                  <NsInlineNotification
+                    v-if="!currentAdminUser"
+                    kind="info"
+                    :title="$t('settings.admin_user_not_set_title')"
+                    :description="$t('settings.admin_user_not_set_description')"
+                    :showCloseButton="false"
+                  />
+                  <cv-form @submit.prevent="setAdminUser">
+                    <NsInlineNotification
+                      v-if="error.domainUsers"
+                      kind="error"
+                      :title="$t('action.list-domain-users')"
+                      :description="error.domainUsers"
+                      :actionLabel="$t('settings.retry')"
+                      @action="listDomainUsers(currentUserDomain)"
+                      :showCloseButton="false"
+                    />
+                    <!-- users of the saved account provider: a new one selected
+                         in the general settings clears the administrator -->
+                    <NsComboBox
+                      :key="
+                        'admin-user-' +
+                        currentUserDomain +
+                        '-' +
+                        adminUserComboKey
+                      "
+                      v-model="admin_user"
+                      :title="$t('settings.admin_user')"
+                      :label="
+                        loading.domainUsers
+                          ? $t('settings.admin_user_loading')
+                          : $t('settings.admin_user_placeholder')
+                      "
+                      :options="domainUsers"
+                      :autoFilter="true"
+                      :autoHighlight="true"
+                      :acceptUserInput="false"
+                      :disabled="isAdminAccessDisabled || loading.domainUsers"
+                      :invalid-message="error.admin_user"
+                      class="admin-access-text"
+                      ref="admin_user"
+                    />
+                    <NsInlineNotification
+                      v-if="error.setAdminUser"
+                      kind="error"
+                      :title="$t('action.set-admin-user')"
+                      :description="error.setAdminUser"
+                      :showCloseButton="false"
+                    />
+                    <NsButton
+                      kind="primary"
+                      :icon="Save20"
+                      :loading="loading.setAdminUser"
+                      :disabled="
+                        isAdminAccessDisabled ||
+                        loading.domainUsers ||
+                        !admin_user ||
+                        admin_user === currentAdminUser
+                      "
+                    >
+                      {{ $t("settings.save_admin_user") }}
+                    </NsButton>
+                  </cv-form>
+                  <template v-if="currentAdminUser">
+                    <h5 class="mb-4 subsection-title">
+                      {{ $t("settings.admin_two_factor_title") }}
+                    </h5>
+                    <p class="mg-bottom-md admin-access-text">
+                      {{
+                        $t("settings.admin_two_factor_description", {
+                          user: currentAdminUser,
+                        })
+                      }}
+                    </p>
+                    <NsInlineNotification
+                      v-if="resetTwoFactorDoneFor === currentAdminUser"
+                      kind="success"
+                      :title="$t('settings.reset_two_factor_done_title')"
+                      :description="
+                        $t('settings.reset_two_factor_done_description', {
+                          user: currentAdminUser,
+                        })
+                      "
+                      :showCloseButton="false"
+                    />
+                    <NsInlineNotification
+                      v-if="error.resetAdminTwoFactor"
+                      kind="error"
+                      :title="$t('action.reset-admin-two-factor')"
+                      :description="error.resetAdminTwoFactor"
+                      :showCloseButton="false"
+                    />
+                    <NsButton
+                      kind="danger--ghost"
+                      :icon="Reset20"
+                      :loading="loading.resetAdminTwoFactor"
+                      :disabled="
+                        isAdminAccessDisabled ||
+                        loading.resetAdminTwoFactor ||
+                        isAdminUserPending ||
+                        isFreepbxStopped
+                      "
+                      @click="showResetTwoFactorModal"
+                    >
+                      {{ $t("settings.reset_two_factor") }}
+                    </NsButton>
+                  </template>
+                </cv-tab>
+                <cv-tab
+                  id="admin-access-previous-interface"
+                  :label="$t('settings.previous_interface_tab')"
+                >
+                  <p class="mg-bottom-md admin-access-text">
+                    {{ $t("settings.previous_interface_description") }}
+                  </p>
+                  <div class="mg-bottom-md">
+                    <div class="bx--label">
+                      {{ $t("settings.interface_address") }}
+                    </div>
+                    <div>
+                      <cv-link
+                        :href="previousInterfaceUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >{{ previousInterfaceUrl }}</cv-link
+                      >
+                    </div>
+                  </div>
+                  <cv-form @submit.prevent="changeAdminPassword">
+                    <NsPasswordInput
+                      :newPasswordLabel="$t('settings.new_admin_password')"
+                      :confirmPasswordLabel="
+                        $t('settings.confirm_new_admin_password')
+                      "
+                      v-model="nethvoice_admin_password"
+                      @passwordValidation="onPasswordValidation"
+                      :newPasswordInvalidMessage="
+                        $t(error.nethvoice_admin_password)
+                      "
+                      :confirmPasswordInvalidMessage="$t(error.confirmPassword)"
+                      :passwordHideLabel="core.$t('password.hide_password')"
+                      :passwordShowLabel="core.$t('password.show_password')"
+                      :lengthLabel="core.$t('password.long_enough')"
+                      :lowercaseLabel="core.$t('password.lowercase_letter')"
+                      :uppercaseLabel="core.$t('password.uppercase_letter')"
+                      :numberLabel="core.$t('password.number')"
+                      :symbolLabel="core.$t('password.symbol')"
+                      :equalLabel="core.$t('password.equal')"
+                      :focus="focusPasswordField"
+                      :clearConfirmPasswordCommand="clearConfirmPasswordCommand"
+                      :disabled="isFormDisabled"
+                    />
+                    <NsInlineNotification
+                      v-if="error.setAdminPassword"
+                      kind="error"
+                      :title="$t('action.set-nethvoice-admin-password')"
+                      :description="error.setAdminPassword"
+                      :showCloseButton="false"
+                    />
+                    <NsButton
+                      kind="secondary"
+                      :icon="Password20"
+                      :loading="loading.setAdminPassword"
+                      :disabled="isFormDisabled || isErrorState"
+                    >
+                      {{ $t("settings.change_password") }}
+                    </NsButton>
+                  </cv-form>
+                </cv-tab>
+              </NsTabs>
             </cv-tile>
           </cv-column>
         </cv-row>
@@ -559,6 +761,76 @@
         </cv-row>
       </template>
     </template>
+    <NsModal
+      v-if="core && isAppConfigured"
+      kind="danger"
+      size="default"
+      :visible="isResetTwoFactorModalShown"
+      :isLoading="loading.resetAdminTwoFactor"
+      :primary-button-disabled="loading.resetAdminTwoFactor"
+      @modal-hidden="isResetTwoFactorModalShown = false"
+      @primary-click="resetAdminTwoFactor"
+    >
+      <template slot="title">{{ $t("settings.reset_two_factor") }}</template>
+      <template slot="content">
+        <p>
+          {{
+            $t("settings.reset_two_factor_confirm", { user: currentAdminUser })
+          }}
+        </p>
+      </template>
+      <template slot="secondary-button">{{
+        core.$t("common.cancel")
+      }}</template>
+      <template slot="primary-button">{{
+        $t("settings.reset_two_factor")
+      }}</template>
+    </NsModal>
+    <!-- the only destructive save: a new account provider deletes the
+         extensions (freepbx/configure_users.php) -->
+    <NsDangerDeleteModal
+      v-if="core && isAppConfigured"
+      :isShown="isChangeDomainModalShown"
+      :name="instanceName"
+      :title="$t('settings.change_domain_provider_modal_title')"
+      :warning="core.$t('common.please_read_carefully')"
+      :typeToConfirm="
+        $t('settings.change_domain_provider_type_to_confirm', {
+          name: instanceName,
+        })
+      "
+      :cancelLabel="core.$t('common.cancel')"
+      :deleteLabel="$t('settings.change_domain_provider_confirm')"
+      @hide="isChangeDomainModalShown = false"
+      @confirmDelete="confirmChangeDomain"
+    >
+      <template slot="description">
+        <!-- domain names keep their hyphens on one line -->
+        <i18n path="settings.change_domain_provider_modal_description" tag="p">
+          <template v-slot:domain>
+            <span class="domain-name">{{ user_domain }}</span>
+          </template>
+          <template v-slot:current>
+            <span class="domain-name">{{ currentUserDomain }}</span>
+          </template>
+        </i18n>
+        <ul class="consequences-list">
+          <li>{{ $t("settings.change_domain_provider_extensions") }}</li>
+          <li>{{ $t("settings.change_domain_provider_voicemail") }}</li>
+          <li>{{ $t("settings.change_domain_provider_groups") }}</li>
+          <li>{{ $t("settings.change_domain_provider_destinations") }}</li>
+          <li>{{ $t("settings.change_domain_provider_main_extension") }}</li>
+          <li>{{ $t("settings.change_domain_provider_admin_grants") }}</li>
+          <li v-if="currentAdminUser">
+            {{
+              $t("settings.change_domain_provider_admin_user", {
+                user: currentAdminUser,
+              })
+            }}
+          </li>
+        </ul>
+      </template>
+    </NsDangerDeleteModal>
   </cv-grid>
 </template>
 
@@ -573,6 +845,8 @@ import {
   PageTitleService,
 } from "@nethserver/ns8-ui-lib";
 import ResumeConfigNotification from "@/components/first-configuration/ResumeConfigNotification.vue";
+import DomainUsersService from "@/mixins/domainUsers";
+import { userDomainLabel } from "@/lib/userDomains";
 
 export default {
   name: "Settings",
@@ -583,6 +857,7 @@ export default {
     UtilService,
     QueryParamService,
     PageTitleService,
+    DomainUsersService,
   ],
   pageTitle() {
     return this.$t("settings.title") + " - " + this.appName;
@@ -601,6 +876,28 @@ export default {
       isLetsEncryptCurrentlyEnabled: false,
       user_domain: "",
       currentUserDomain: "",
+      // saved host name, for the addresses of the administration interfaces
+      currentNethvoiceHost: "",
+      // NethVoice administrator (username of a user of the saved user domain),
+      // saved with set-admin-user
+      admin_user: "",
+      currentAdminUser: "",
+      // the running FreePBX has currentAdminUser (get-configuration): false
+      // while the restart that applies it is pending
+      adminUserApplied: true,
+      // the freepbx service runs, also while it restarts (get-configuration)
+      freepbxRunning: true,
+      adminUserPollTimer: null,
+      // appNavigation (ns8-ui-lib) was seen at least once
+      isAppNavigationSeen: false,
+      // changed to recreate the administrator combobox, which keeps the label
+      // of its previous value in the filter text
+      adminUserComboKey: 0,
+      isResetTwoFactorModalShown: false,
+      isChangeDomainModalShown: false,
+      // the administrator whose two-factor authentication was just reset
+      resetTwoFactorDoneFor: "",
+      domainUsers: [],
       authentication_method: "password",
       saml2: {
         idp_metadata_url: "",
@@ -635,20 +932,31 @@ export default {
         getIdpInfo: false,
         configureModule: false,
         userDomains: false,
+        domainUsers: false,
         getDefaults: false,
         setAdminPassword: false,
+        setAdminUser: false,
+        resetAdminTwoFactor: false,
+        checkAdminUserApplied: false,
         setAlerts: false,
         getStatus: false,
       },
-      domainList: [],
+      // user domains from list-user-domains
+      userDomains: [],
+      // domain -> other NethVoice instances using it (get-configuration)
+      userDomainsInUse: {},
       timezoneList: [],
       error: {
         getConfiguration: "",
         getIdpInfo: "",
         configureModule: "",
         userDomains: "",
+        domainUsers: "",
+        admin_user: "",
         getDefaults: "",
         setAdminPassword: "",
+        setAdminUser: "",
+        resetAdminTwoFactor: "",
         setAlerts: "",
         getStatus: "",
         nethvoice_host: "",
@@ -668,6 +976,26 @@ export default {
     };
   },
   watch: {
+    // the administrator is chosen among the users of the saved account
+    // provider: a new one is applied by the general settings first
+    currentUserDomain(domain) {
+      this.listDomainUsers(domain);
+    },
+    // re-read the configuration every 30 seconds until FreePBX applies the
+    // administrator
+    isAdminUserPending: {
+      immediate: true,
+      handler(pending) {
+        clearInterval(this.adminUserPollTimer);
+        this.adminUserPollTimer = null;
+        if (pending) {
+          this.adminUserPollTimer = setInterval(
+            this.checkAdminUserApplied,
+            30000
+          );
+        }
+      },
+    },
     "saml2.idp_metadata_url"() {
       clearTimeout(this.idpPreviewTimer);
       this.idpPreview = undefined;
@@ -741,6 +1069,54 @@ export default {
         this.error.setAdminPassword
       );
     },
+    // the administration access needs a configured host and user domain
+    isAdminAccessAvailable() {
+      return !!(this.currentNethvoiceHost && this.currentUserDomain);
+    },
+    // the administrator is saved, the running FreePBX applies it at its
+    // restart (admin_user_applied is false also when FreePBX is stopped)
+    isAdminUserPending() {
+      return (
+        !!this.currentAdminUser && !this.adminUserApplied && this.freepbxRunning
+      );
+    },
+    isFreepbxStopped() {
+      return !this.freepbxRunning;
+    },
+    isAdminAccessDisabled() {
+      return (
+        this.isFormDisabled ||
+        this.loading.setAdminUser ||
+        this.loading.resetAdminTwoFactor
+      );
+    },
+    newInterfaceUrl() {
+      return "https://" + this.currentNethvoiceHost + "/pbx";
+    },
+    previousInterfaceUrl() {
+      return "https://" + this.currentNethvoiceHost + "/";
+    },
+    // every user domain; those of other NethVoice instances are disabled and
+    // name them, except the current one (two instances may share it on a
+    // development machine, or after a clone or a restore)
+    domainList() {
+      return this.userDomains.map((domain) => {
+        const instances =
+          domain.value !== this.currentUserDomain &&
+          this.userDomainsInUse[domain.value];
+        if (!instances || !instances.length) {
+          return { ...domain, disabled: false };
+        }
+        return {
+          ...domain,
+          disabled: true,
+          label: this.$t("settings.user_domain_used_by_option", {
+            domain: domain.label,
+            instances: instances.join(", "),
+          }),
+        };
+      });
+    },
     showChangeProviderWarning() {
       return (
         this.currentUserDomain && this.user_domain !== this.currentUserDomain
@@ -767,16 +1143,37 @@ export default {
 
     // register to events
     this.$root.$on("reloadConfig", this.loadConfig);
+    this.$root.$on("appNavigation", this.onAppNavigation);
   },
   beforeDestroy() {
     // remove only the specific event listener registered by this component
     this.$root.$off("reloadConfig", this.loadConfig);
+    this.$root.$off("appNavigation", this.onAppNavigation);
+    clearInterval(this.adminUserPollTimer);
   },
   methods: {
     ...mapActions(["setInstanceStatusInStore"]),
     loadConfig() {
       this.getUserDomains();
       this.getDefaults();
+    },
+    // The core keeps the page of the app while another page of the core
+    // (e.g. Domains and users) is shown: coming back to it by the address
+    // does not create it again. ns8-ui-lib emits appNavigation at every
+    // change of the address (the first one when the page opens, already
+    // loaded by created()): reload the account providers and the instances
+    // that use them.
+    onAppNavigation(instance, page) {
+      if (page !== this.q.page) {
+        return;
+      }
+      if (!this.isAppNavigationSeen) {
+        this.isAppNavigationSeen = true;
+        return;
+      }
+      if (!this.isLoading) {
+        this.loadConfig();
+      }
     },
     async getIdpInfo() {
       this.loading.getIdpInfo = true;
@@ -867,13 +1264,32 @@ export default {
       this.subscription_systemid = config.subscription_systemid || "";
 
       this.nethvoice_host = config.nethvoice_host;
+      this.currentNethvoiceHost = config.nethvoice_host || "";
       this.nethcti_ui_host = config.nethcti_ui_host;
       this.nethvoice_admin_password = "";
       this.lets_encrypt = config.lets_encrypt;
       this.isLetsEncryptCurrentlyEnabled = config.lets_encrypt;
 
-      this.user_domain = config.user_domain;
+      this.userDomainsInUse = config.user_domains_in_use || {};
+      this.currentAdminUser = config.admin_user || "";
+      // older modules do not return it: nothing is pending
+      this.adminUserApplied = config.admin_user_applied !== false;
+      this.freepbxRunning = config.freepbx_running !== false;
+      if (this.admin_user !== this.currentAdminUser) {
+        // NsComboBox keeps the label of the previous value as filter text
+        this.adminUserComboKey++;
+        this.admin_user = this.currentAdminUser;
+        this.showAdminUserLabel("admin_user", this.admin_user);
+      }
+      this.error.admin_user = "";
+      const isSameUserDomain = this.currentUserDomain === config.user_domain;
       this.currentUserDomain = config.user_domain;
+      this.user_domain = config.user_domain;
+      // the watcher lists the users of a new domain; a failed list of the
+      // same domain is retried by reloadConfig
+      if (isSameUserDomain && this.error.domainUsers) {
+        this.listDomainUsers(this.currentUserDomain);
+      }
 
       this.sso_auth = !!config.sso_auth;
       this.alerts_enabled = !!config.alerts_enabled;
@@ -990,15 +1406,36 @@ export default {
           const param = validationError.parameter;
 
           // set i18n error message
-          this.error[param] = this.$t("settings." + validationError.error);
+          this.error[param] = this.userDomainErrorMessage(validationError);
         }
       }
+    },
+    userDomainErrorMessage(validationError) {
+      const instances =
+        validationError.error === "user_domain_in_use" &&
+        this.userDomainsInUse[validationError.value];
+      if (instances && instances.length) {
+        // name the instances using the domain, when known
+        return this.$t("settings.user_domain_in_use_by", {
+          instances: instances.join(", "),
+        });
+      }
+      return this.$t("settings." + validationError.error);
     },
     startConfiguration() {
       const isValidationOk = this.validateConfigureModule();
       if (!isValidationOk) {
         return;
       }
+      if (this.showChangeProviderWarning) {
+        // a new account provider deletes the extensions: confirm first
+        this.isChangeDomainModalShown = true;
+        return;
+      }
+      this.configureModule();
+    },
+    confirmChangeDomain() {
+      this.isChangeDomainModalShown = false;
       this.configureModule();
     },
     async configureModule() {
@@ -1121,7 +1558,8 @@ export default {
     },
     configureModuleAborted(taskResult, taskContext) {
       console.error(`${taskContext.action} aborted`, taskResult);
-      this.error.configureModule = this.$t("error.generic_error");
+      // the previous administrator could not be revoked, or a generic error
+      this.error.configureModule = this.adminErrorMessage(taskResult);
       this.loading.configureModule = false;
     },
     configureModuleCompleted() {
@@ -1174,19 +1612,42 @@ export default {
       this.loading.userDomains = false;
     },
     getUserDomainsCompleted(taskContext, taskResult) {
-      this.domainList = [];
+      this.userDomains = [];
       for (var d in taskResult.output.domains) {
         var domain = taskResult.output.domains[d];
 
-        this.domainList.push({
+        this.userDomains.push({
           name: domain.name,
-          label: domain.name,
+          // same label as the first configuration wizard
+          label: userDomainLabel(domain, (key) => this.$t(key)),
           value: domain.name,
           location: domain.location,
         });
       }
       this.loading.userDomains = false;
       this.getConfiguration();
+    },
+    async listDomainUsers(domain) {
+      this.domainUsers = [];
+      this.error.domainUsers = "";
+      if (!domain) {
+        this.loading.domainUsers = false;
+        return;
+      }
+      this.loading.domainUsers = true;
+      const [err, options] = await to(this.listAdminUserOptions(domain));
+
+      // ignore the answer for a domain that is no longer the saved one
+      if (domain !== this.currentUserDomain) {
+        return;
+      }
+      this.loading.domainUsers = false;
+      if (err) {
+        this.error.domainUsers = err.message;
+        return;
+      }
+      this.domainUsers = options;
+      this.showAdminUserLabel("admin_user", this.admin_user);
     },
     async getDefaults() {
       this.loading.getDefaults = true;
@@ -1384,6 +1845,197 @@ export default {
     onPasswordValidation(passwordValidation) {
       this.passwordValidation = passwordValidation;
     },
+    async setAdminUser() {
+      this.error.admin_user = "";
+      this.error.setAdminUser = "";
+      if (!this.admin_user) {
+        this.error.admin_user = this.$t("settings.admin_user_required");
+        this.focusElement("admin_user");
+        return;
+      }
+      this.loading.setAdminUser = true;
+      const taskAction = "set-admin-user";
+      const eventId = this.getUuid();
+
+      this.core.$root.$once(
+        `${taskAction}-aborted-${eventId}`,
+        this.setAdminUserAborted
+      );
+      this.core.$root.$once(
+        `${taskAction}-validation-failed-${eventId}`,
+        this.setAdminUserValidationFailed
+      );
+      this.core.$root.$once(
+        `${taskAction}-completed-${eventId}`,
+        this.setAdminUserCompleted
+      );
+      // the first step stores the administrator and revokes the previous
+      // one; the task then waits for the restart of FreePBX, maybe for a long
+      // time (until there are no active calls): read the configuration at
+      // once, so that every text names the new administrator
+      this.core.$root.$once(
+        `${taskAction}-validation-ok-${eventId}`,
+        this.setAdminUserValidationOk
+      );
+
+      const res = await to(
+        this.createModuleTaskForApp(this.instanceName, {
+          action: taskAction,
+          data: { admin_user: this.admin_user },
+          extra: {
+            title: this.$t("action." + taskAction),
+            description: this.$t("common.processing"),
+            eventId,
+          },
+        })
+      );
+      const err = res[0];
+
+      if (err) {
+        console.error(`error creating task ${taskAction}`, err);
+        this.error.setAdminUser = this.getErrorMessage(err);
+        this.loading.setAdminUser = false;
+      }
+    },
+    setAdminUserValidationFailed(validationErrors) {
+      this.loading.setAdminUser = false;
+      for (const validationError of validationErrors) {
+        if (validationError.parameter === "admin_user") {
+          this.error.admin_user = this.$t("settings." + validationError.error);
+        }
+      }
+      this.focusElement("admin_user");
+    },
+    setAdminUserAborted(taskResult, taskContext) {
+      console.error(`${taskContext.action} aborted`, taskResult);
+      this.error.setAdminUser = this.adminErrorMessage(taskResult);
+      this.loading.setAdminUser = false;
+    },
+    setAdminUserValidationOk() {
+      this.resetTwoFactorDoneFor = "";
+      this.getConfiguration();
+    },
+    setAdminUserCompleted() {
+      this.loading.setAdminUser = false;
+      this.resetTwoFactorDoneFor = "";
+      this.getConfiguration();
+    },
+    showResetTwoFactorModal() {
+      this.error.resetAdminTwoFactor = "";
+      this.resetTwoFactorDoneFor = "";
+      this.isResetTwoFactorModalShown = true;
+    },
+    async resetAdminTwoFactor() {
+      this.loading.resetAdminTwoFactor = true;
+      this.error.resetAdminTwoFactor = "";
+      const taskAction = "reset-admin-two-factor";
+      const eventId = this.getUuid();
+      const user = this.currentAdminUser;
+
+      this.core.$root.$once(
+        `${taskAction}-aborted-${eventId}`,
+        (taskResult, taskContext) => {
+          console.error(`${taskContext.action} aborted`, taskResult);
+          // the task returns a code for the known failures
+          this.error.resetAdminTwoFactor = this.adminErrorMessage(taskResult);
+          this.loading.resetAdminTwoFactor = false;
+          this.isResetTwoFactorModalShown = false;
+        }
+      );
+      this.core.$root.$once(`${taskAction}-completed-${eventId}`, () => {
+        this.resetTwoFactorDoneFor = user;
+        this.loading.resetAdminTwoFactor = false;
+        this.isResetTwoFactorModalShown = false;
+      });
+
+      const res = await to(
+        this.createModuleTaskForApp(this.instanceName, {
+          action: taskAction,
+          data: {},
+          extra: {
+            title: this.$t("action." + taskAction),
+            description: this.$t("common.processing"),
+            eventId,
+          },
+        })
+      );
+      const err = res[0];
+
+      if (err) {
+        console.error(`error creating task ${taskAction}`, err);
+        this.error.resetAdminTwoFactor = this.getErrorMessage(err);
+        this.loading.resetAdminTwoFactor = false;
+        this.isResetTwoFactorModalShown = false;
+      }
+    },
+    // {"error": code} written by the administrator actions on failure
+    taskErrorCode(taskResult) {
+      let output = taskResult && taskResult.output;
+      if (typeof output === "string") {
+        try {
+          output = JSON.parse(output);
+        } catch (e) {
+          output = null;
+        }
+      }
+      return output && typeof output === "object" && !Array.isArray(output)
+        ? output.error || ""
+        : "";
+    },
+    // translated message of a known failure, a generic one otherwise: the
+    // task stderr is for the log, not for the page
+    adminErrorMessage(taskResult) {
+      const key = "settings.admin_error_" + this.taskErrorCode(taskResult);
+      return this.taskErrorCode(taskResult) && this.$te(key)
+        ? this.$t(key)
+        : this.$t("error.generic_error");
+    },
+    // light re-read of the configuration while the restart is pending
+    async checkAdminUserApplied() {
+      if (this.loading.checkAdminUserApplied || this.loading.getConfiguration) {
+        return;
+      }
+      this.loading.checkAdminUserApplied = true;
+      const taskAction = "get-configuration";
+      const eventId = this.getUuid();
+      const abortedEvent = `${taskAction}-aborted-${eventId}`;
+      const completedEvent = `${taskAction}-completed-${eventId}`;
+      const onAborted = () => {
+        this.core.$root.$off(completedEvent, onCompleted);
+        this.loading.checkAdminUserApplied = false;
+      };
+      const onCompleted = (taskContext, taskResult) => {
+        this.core.$root.$off(abortedEvent, onAborted);
+        this.loading.checkAdminUserApplied = false;
+        const config = taskResult.output;
+        if ((config.admin_user || "") !== this.currentAdminUser) {
+          // changed elsewhere: reload the whole page
+          this.getConfiguration();
+          return;
+        }
+        this.adminUserApplied = config.admin_user_applied !== false;
+        this.freepbxRunning = config.freepbx_running !== false;
+      };
+      this.core.$root.$once(abortedEvent, onAborted);
+      this.core.$root.$once(completedEvent, onCompleted);
+
+      const [err] = await to(
+        this.createModuleTaskForApp(this.instanceName, {
+          action: taskAction,
+          extra: {
+            title: this.$t("action." + taskAction),
+            isNotificationHidden: true,
+            eventId,
+          },
+        })
+      );
+      if (err) {
+        console.error(`error creating task ${taskAction}`, err);
+        this.core.$root.$off(abortedEvent, onAborted);
+        this.core.$root.$off(completedEvent, onCompleted);
+        this.loading.checkAdminUserApplied = false;
+      }
+    },
     goToSoftwareCenter() {
       this.core.$router.push("/software-center");
     },
@@ -1442,6 +2094,39 @@ export default {
 
 <style scoped lang="scss">
 @import "../styles/carbon-utils";
+
+.subsection-title {
+  margin-top: $spacing-07;
+}
+
+.admin-access-text {
+  max-width: 38rem;
+}
+
+.admin-access-tabs ::v-deep .bx--tab-content {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+// cv-tabs renders the Carbon scrollable tabs: every tab is 10rem wide and a
+// longer label ("Interfaccia precedente") is cut. Size the tabs on their
+// labels, never narrower than Carbon; on small screens the tab list keeps
+// scrolling sideways (scrollable tabs have no dropdown mode)
+.admin-access-tabs ::v-deep .bx--tabs--scrollable__nav-link,
+.admin-access-tabs ::v-deep .bx--tabs--scrollable__nav-link:focus,
+.admin-access-tabs ::v-deep .bx--tabs--scrollable__nav-link:active {
+  width: auto;
+  min-width: 10rem;
+}
+
+.domain-name {
+  white-space: nowrap;
+}
+
+.consequences-list {
+  list-style: disc;
+  padding-left: 1.5rem;
+}
 
 .alerts-list {
   list-style: disc;

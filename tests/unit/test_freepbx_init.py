@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Nethesis S.r.l.
 # SPDX-License-Identifier: GPL-3.0-or-later
+from html.parser import HTMLParser
 import os
 from pathlib import Path
 import subprocess
@@ -278,3 +279,124 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FreepbxAdminBrandingTest(unittest.TestCase):
+    def render(self, environment):
+        source = (ROOT / 'freepbx/freepbx_init.sh').read_text()
+        section = source[source.index('freepbx_admin_brand_name='):source.index('php /apply-instance-bindings.php ||')]
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory, 'db.php')
+            database.write_text('''<?php
+class Statement { public function __construct(private string $file) {}
+    public function execute(array $values) { file_put_contents($this->file, $values[':keyword'] . '=' . $values[':value'] . "\\n", FILE_APPEND); } }
+$db = new class(getenv('TEST_SETTINGS')) { public function __construct(private string $file) {}
+    public function prepare($sql) { return new Statement($this->file); } };
+''')
+            settings = Path(directory, 'settings')
+            section = section.replace('/etc/freepbx_db.conf', str(database))
+            env = {key: value for key, value in os.environ.items()
+                   if not key.startswith(('WIZARD_', 'BRAND_', 'LOGIN_', 'FAVICON_', 'FREEPBX_ADMIN_'))}
+            env.update(environment, TEST_SETTINGS=str(settings))
+            result = subprocess.run(['bash', '-eu', '-c', section], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return dict(line.split('=', 1) for line in settings.read_text().splitlines())
+
+    def test_custom_urls_are_written(self):
+        settings = self.render({'FREEPBX_ADMIN_LOGO_URL': 'https://example.test/logo.svg',
+                                'FREEPBX_ADMIN_FAVICON_URL': 'https://example.test/favicon.png'})
+        self.assertEqual(settings['BRAND_IMAGE_TANGO_LEFT'], 'https://example.test/logo.svg')
+        self.assertEqual(settings['BRAND_IMAGE_FAVICON'], 'https://example.test/favicon.png')
+
+    def test_empty_urls_restore_the_image_defaults(self):
+        settings = self.render({'FREEPBX_ADMIN_LOGO_URL': '', 'FREEPBX_ADMIN_FAVICON_URL': ''})
+        self.assertEqual(settings['BRAND_IMAGE_TANGO_LEFT'], 'brand/nethvoice.png')
+        self.assertEqual(settings['BRAND_IMAGE_FAVICON'], 'brand/nethvoice.ico')
+
+    def admin_pages(self, settings):
+        return {
+            'menu': '<a class="navbar-brand" href="#"><img src="' + settings['BRAND_IMAGE_TANGO_LEFT'] + '" alt="'
+                    + settings['BRAND_FREEPBX_ALT_LEFT'] + '" title="' + settings['BRAND_FREEPBX_ALT_LEFT']
+                    + '" id="MENU_BRAND_IMAGE_TANGO_LEFT" /></a>',
+            'header': '<html><head><title>' + settings['BRAND_TITLE'] + '</title><link rel="shortcut icon" href="'
+                      + settings['BRAND_IMAGE_FAVICON'] + '"></head>',
+            'footer': '<p>' + settings['DASHBOARD_FREEPBX_BRAND'] + ' requires a new browser</p><script>\n'
+                      '    console.log(("%c%s"), "color: green; font-size: large","'
+                      + settings['DASHBOARD_FREEPBX_BRAND'] + '");\n'
+                      '    console.log(("Thankyou for using %s"),"' + settings['DASHBOARD_FREEPBX_BRAND'] + '");\n'
+                      '</script>',
+        }
+
+    def parse(self, page):
+        parser = AdminPageParser()
+        parser.feed(page)
+        parser.close()
+        return parser
+
+    def assert_safe_admin_pages(self, brand, logo='https://example.test/logo.svg'):
+        settings = self.render({'WIZARD_BRAND_NAME': brand, 'FREEPBX_ADMIN_LOGO_URL': logo,
+                                'FREEPBX_ADMIN_FAVICON_URL': logo})
+        pages = self.admin_pages(settings)
+        menu = self.parse(pages['menu'])
+        self.assertEqual(menu.tags, ['a', 'img'])
+        self.assertEqual(menu.attributes[1], {'src': logo, 'alt': brand, 'title': brand,
+                                              'id': 'MENU_BRAND_IMAGE_TANGO_LEFT'})
+        header = self.parse(pages['header'])
+        self.assertEqual(header.tags, ['html', 'head', 'title', 'link'])
+        self.assertEqual(header.text['title'], brand + ' Administration')
+        self.assertEqual(header.attributes[3]['href'], logo)
+        footer = self.parse(pages['footer'])
+        self.assertEqual(footer.tags, ['p', 'script'])
+        self.assertEqual(footer.text['p'], brand + ' requires a new browser')
+        script = footer.text['script']
+        value = settings['DASHBOARD_FREEPBX_BRAND']
+        self.assertEqual(script.count('"'), 10)
+        for character in '"\\<>\n\r':
+            self.assertNotIn(character, value)
+        self.assertIn('"' + value + '"', script)
+        return settings
+
+    def test_brand_name_cannot_inject_markup_or_script(self):
+        for brand in ('Acme" onerror="alert(1)', "Acme' onerror='alert(1)", 'Acme</title><script>alert(1)</script>',
+                      'Acme");alert(1);//', 'Acme</script><script>alert(1)</script>', 'Acme\\");alert(1);//'):
+            with self.subTest(brand=brand):
+                self.assert_safe_admin_pages(brand)
+
+    def test_logo_url_cannot_break_out_of_its_attribute(self):
+        self.assert_safe_admin_pages('Acme', 'https://example.test/logo.svg?a=1&b="2" onerror="alert(1)')
+
+    def test_common_brand_names_render_unchanged(self):
+        for brand in ("D'Angelo & Figli", 'Società Telefonica Àèìòù', 'R&D "Voce" Srl', 'NethVoice'):
+            with self.subTest(brand=brand):
+                settings = self.assert_safe_admin_pages(brand)
+                self.assertEqual(settings['DASHBOARD_FREEPBX_BRAND'], brand.replace('"', '&quot;'))
+
+    def test_brand_name_without_a_value_falls_back_to_nethvoice(self):
+        settings = self.render({})
+        self.assertEqual(settings['BRAND_TITLE'], 'NethVoice Administration')
+        self.assertEqual(settings['DASHBOARD_FREEPBX_BRAND'], 'NethVoice')
+        self.assertEqual(settings['BRAND_FREEPBX_ALT_LEFT'], 'NethVoice')
+
+
+class AdminPageParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tags = []
+        self.attributes = []
+        self.text = {}
+        self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        self.attributes.append(dict(attrs))
+        self.current = tag
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        self.current = None
+
+    def handle_data(self, data):
+        if self.current:
+            self.text[self.current] = self.text.get(self.current, '') + data

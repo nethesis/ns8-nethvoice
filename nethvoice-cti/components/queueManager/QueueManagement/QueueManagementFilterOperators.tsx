@@ -310,14 +310,14 @@ export const QueueManagementFilterOperators = forwardRef<
         <div className='mx-auto text-center'>
           <section aria-labelledby='filter-heading' className='pb-6'>
             <h2 id='filter-heading' className='sr-only'>
-              Operators filters
+              {t('Operators.Operators filters')}
             </h2>
 
             <div className='flex items-center space-x-8'>
               <div className='flex items-center'>
                 <TextInput
                   placeholder={t('Operators.Filter operators') || ""}
-                  className='max-w-xs sm:min-w-[20rem]'
+                  className='max-w-xs sm:min-w-[calc(20rem*var(--density))]'
                   value={textFilter}
                   onChange={changeTextFilter}
                   ref={textFilterRef}

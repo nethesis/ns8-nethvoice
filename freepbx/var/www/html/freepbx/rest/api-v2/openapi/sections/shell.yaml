@@ -1,0 +1,346 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+tags:
+- name: Shell
+  description: Signed-in administrator, sign-out and administrator phone. Refused to API keys.
+paths:
+  /me:
+    get:
+      summary: Read the signed-in administrator and the sections it holds
+      operationId: getMe
+      tags:
+      - Shell
+      description: 'Local FreePBX accounts get 403 `Forbidden: invalid user`: the UI uses it to recognize an account of the previous wizard. Answers also a session that must enroll two-factor authentication (`two_factor_setup_required`).'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      me:
+                        type: object
+                        properties:
+                          username:
+                            type: string
+                          permissions:
+                            type: array
+                            items:
+                              type: string
+                          read_only:
+                            type: array
+                            items:
+                              type: string
+                            description: Sections held with read-only access.
+                          administrator:
+                            type: boolean
+                            description: The NethVoice administrator (NETHVOICE_ADMIN_USER), the only superadmin.
+                          two_factor_required:
+                            type: boolean
+                          two_factor_setup_required:
+                            type: boolean
+                            description: Every route but the two-factor setup, GET /me and the sign-out answers 403 `two_factor_setup_required` until two-factor authentication is enabled.
+                        required:
+                        - username
+                        - permissions
+                        - read_only
+                        - administrator
+                        - two_factor_required
+                        - two_factor_setup_required
+                    required:
+                    - me
+        '400':
+          $ref: '#/components/responses/V2ShellQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /sessions/current:
+    delete:
+      summary: Sign out
+      operationId: signOut
+      tags:
+      - Shell
+      description: Revokes the session key and closes the FreePBX session. Sign-in is POST /freepbx/rest/signin of version 1.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    nullable: true
+                    type: object
+                    description: Always null.
+        '400':
+          $ref: '#/components/responses/V2ShellNoBodyInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /admin-phone:
+    get:
+      summary: Read whether the test phone of the signed-in administrator exists
+      operationId: getAdminPhone
+      description: 'Every administrator has a test phone of its own: `extension` is the one of the caller, null until its first session.'
+      tags:
+      - Shell
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      admin_phone:
+                        type: object
+                        properties:
+                          enabled:
+                            type: boolean
+                          extension:
+                            type: string
+                            nullable: true
+                        required:
+                        - enabled
+                        - extension
+                    required:
+                    - admin_phone
+        '400':
+          $ref: '#/components/responses/V2ShellQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+  /admin-phone/sessions:
+    post:
+      summary: Open a session of the test phone of the signed-in administrator
+      operationId: openAdminPhoneSession
+      tags:
+      - Shell
+      description: 'Every administrator who signs in (the NethVoice administrator and every granted administrator, read-only ones included) has a test phone of its own, so administrators never take the phone from each other and can call each other. The first session creates it on the first free number from 770000 to 770099 (`reloading` true: FreePBX is reloaded once and registration may fail until the reload completes); when every number is taken the request answers 409 `admin_phone_numbers_exhausted`. The answer is the only one with a SIP secret. The browser sends a random `holder_token` it keeps: the same administrator with the same token keeps the current secret while it is younger than 12 hours (`reused` true), so reloading the page does not disconnect the phone; only a hash of the token is stored. Otherwise the secret is rotated, the registrations made with the old one are removed, and the answer comes once PJSIP has loaded the new secret (`reloading` true when the PBX still has to apply it). When another browser of the same administrator has the phone registered, the request answers 409 `admin_phone_in_use` unless `take_over` is true. `trunk_calls` is true only for the NethVoice administrator and for administrators with write access to the trunks section. A read-only administrator cannot rename its phone: `display_name` answers 403 `read_only`. The phone is removed when its user is no longer an administrator, and its secret changes when the access of the user is reduced, suspended or revoked, or its two-factor authentication is reset.'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      session:
+                        $ref: '#/components/schemas/V2ShellAdminPhoneSession'
+                    required:
+                    - session
+        '400':
+          $ref: '#/components/responses/V2ShellAdminPhoneSessionInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/V2ShellAdminPhoneInUse'
+        '500':
+          $ref: '#/components/responses/ServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                  maxLength: 50
+                holder_token:
+                  type: string
+                  pattern: ^[0-9a-f]{32,64}$
+                  description: Random token kept by the browser to keep the current secret across page loads.
+                take_over:
+                  type: boolean
+                  default: false
+                  description: Take the phone even when another browser of the same administrator has it registered.
+components:
+  schemas:
+    V2ShellAdminPhoneSession:
+      type: object
+      properties:
+        extension:
+          type: string
+        secret:
+          type: string
+          description: SIP secret of the browser phone.
+        display_name:
+          type: string
+        sip_host:
+          type: string
+        sip_port:
+          type: integer
+        cti_host:
+          type: string
+        reloading:
+          type: boolean
+        trunk_calls:
+          type: boolean
+        reused:
+          type: boolean
+          description: True when the holder kept the current secret.
+      required:
+      - extension
+      - secret
+      - display_name
+      - sip_host
+      - sip_port
+      - cti_host
+      - reloading
+      - trunk_calls
+      - reused
+  responses:
+    V2ShellAdminPhoneInUse:
+      description: '`admin_phone_in_use`: another browser of the same administrator has the phone registered, send `take_over` true to take it. `admin_phone_numbers_exhausted`: every number of the test phones (770000 to 770099) is taken.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            AdminPhoneInUse:
+              summary: another browser of the same administrator opened the phone
+              value:
+                code: 409
+                message: administrator phone in use elsewhere
+                data:
+                  type: admin_phone_in_use
+            AdminPhoneNumbersExhausted:
+              summary: no free number for a new test phone
+              value:
+                code: 409
+                message: no free number for the administrator phone
+                data:
+                  type: admin_phone_numbers_exhausted
+    V2ShellQueryInvalid:
+      description: 'The route takes no query parameters: any parameter is `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownParameter:
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: page
+                    message: unknown_field
+    V2ShellNoBodyInvalid:
+      description: 'The route takes no body: any field is `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownField:
+              summary: the route takes no body fields
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: force
+                    message: unknown_field
+            InvalidBody: &id001
+              summary: the body is not a JSON object
+              value:
+                code: 400
+                message: invalid request body
+                data:
+                  type: bad_request
+    V2ShellAdminPhoneSessionInvalid:
+      description: 'Invalid session request. `data.type` `validation_error` with `data.errors[]` codes: `display_name`: `too_long`, `invalid_format`; `holder_token`, `take_over`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            DisplayNameTooLong:
+              summary: the name shown by the phone is too long
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: display_name
+                    message: too_long
+            DisplayNameInvalid:
+              summary: the name is not a string or holds control characters
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: display_name
+                    message: invalid_format
+            UnknownField:
+              summary: a field the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: extension
+                    message: unknown_field
+            InvalidBody: *id001

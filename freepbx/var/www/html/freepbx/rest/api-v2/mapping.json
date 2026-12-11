@@ -1,0 +1,4450 @@
+{
+  "about": [
+    "Mapping of every v1 REST route (freepbx/tests/authz/routes.json) to the REST API v2.",
+    "status: done (served by api-v2 and used by the new UI), planned (used by the new UI, to migrate in phase B), legacy-only (only the previous wizard or nobody calls it: no v2 route).",
+    "section: the menu section that owns the migration; v2: the v2 route (done) or the proposal of the 9 Nov 2026 audit (planned), to be confirmed against CONVENTIONS.md."
+  ],
+  "routes": [
+    {
+      "v1": "DELETE /admins/{username}",
+      "section": "admins",
+      "callers": [
+        "ui:admin-control"
+      ],
+      "status": "done",
+      "v2": "DELETE /admins/{username}",
+      "note": "Idempotent in v2: a user that is not an administrator answers 200 (administrator already removed)."
+    },
+    {
+      "v1": "DELETE /admins/{username}/2fa",
+      "section": "admins",
+      "callers": [
+        "ui:admin-control"
+      ],
+      "status": "done",
+      "v2": "DELETE /admins/{username}/two-factor"
+    },
+    {
+      "v1": "DELETE /agents/profiles/{id}",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /agents/profiles/{id}",
+      "note": "expected_revision moves to the query; no body. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "DELETE /agents/trunks/{id}",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /agents/trunks/{id}",
+      "note": "expected_revision moves to the query; no body. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "DELETE /cti/customer_card/template/{name}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /customer-card-templates/{id}",
+      "audit": {
+        "new": "DELETE /cti/customer_card_templates/{name}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "ApplicationService.deleteTemplate (services/applicationservice.js)"
+        ]
+      },
+      "note": "The path is the template id; built-in templates answer 403."
+    },
+    {
+      "v1": "DELETE /cti/customer_card/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /customer-cards/{id}",
+      "audit": {
+        "new": "DELETE /cti/customer_cards/{id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "ApplicationService.deleteCard (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /cti/dbconn/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /db-connections/{id}",
+      "audit": {
+        "new": "DELETE /cti/db_connections/{id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "ApplicationService.deleteSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /cti/groups/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /groups/{id}",
+      "audit": {
+        "new": "DELETE /cti/groups/{id}",
+        "changes": [
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3 + test 1.5)",
+        "consumers": [
+          "ProfileService.deleteGroup (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /cti/profiles/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /profiles/{id}",
+      "audit": {
+        "new": "DELETE /cti/profiles/{id}",
+        "changes": [
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "S · 3h (dev 2 + test 1)",
+        "consumers": [
+          "ProfileService.delete (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /cti/streaming/{name}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /video-sources/{name}",
+      "audit": {
+        "new": "DELETE /cti/streaming_sources/{descr}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ApplicationService.deleteVideoSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /devices/gateways/{id}",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /gateways/{id}",
+      "audit": {
+        "new": "DELETE /gateways/{id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "DeviceService.deleteGatewayConfig (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /me/api-keys/{id}",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "PATCH /me/api-keys/{id}",
+      "note": "Revoking is PATCH {\"revoked\": true}; DELETE /me/api-keys/{id} removes a revoked or expired key (409 key_active otherwise), keeping its audit events. v1 DELETE still only revokes."
+    },
+    {
+      "v1": "DELETE /me/avatar",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "DELETE /me/avatar"
+    },
+    {
+      "v1": "DELETE /mobileapp/{extension}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /main-extensions/{extension}/devices/mobile",
+      "audit": {
+        "new": "DELETE /extensions/{mainextension}/devices/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "M · 5.5h (dev 3.5 + test 2.0)",
+        "consumers": [
+          "UserService.deleteMobileExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /nethlink/{mainextension}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /main-extensions/{extension}/devices/nethlink",
+      "audit": {
+        "new": "DELETE /extensions/{mainextension}/devices/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.5h (dev 2.5 + test 1.0)",
+        "consumers": [
+          "UserService.deleteNethLinkExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /outboundroutes/{route_id}/trunks/{id}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "DELETE /outbound-routes/{route_id}/trunks/{trunk_id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "RouteService.deleteOutboundTrunk (services/routeservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /phonebook/config/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /phonebook-sources/{id}",
+      "audit": {
+        "new": "DELETE /phonebook/sources/{id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "M · 5.5h (dev 3.5 + test 2.0)",
+        "consumers": [
+          "PhonebookService.deleteConfig (services/phonebookservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "DELETE /phonebook/uploadfile/{name}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "status": "done",
+      "v2": "DELETE /phonebook-uploads/{name}"
+    },
+    {
+      "v1": "DELETE /physicalextensions/{id}",
+      "section": "phones",
+      "callers": [
+        "ui:users",
+        "ui:phones",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /phones/{mac}",
+      "audit": {
+        "new": "DELETE /extensions/{mainextension}/devices/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "UserService.deletePhysicalExtension (services/userservice.js)",
+          "ConfigurationService.deletePhysicalExtension (services/configurationservice.js)"
+        ]
+      },
+      "note": "By MAC only: DELETE /phones/{mac} removes the phone with its extension; the extension of a phone is released with DELETE /phones/{mac}/assignment."
+    },
+    {
+      "v1": "DELETE /trunks/{trunkid}",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /trunks/{id}",
+      "audit": {
+        "new": "DELETE /trunks/{trunkid}",
+        "changes": [
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "TrunkService.deleteTrunk (services/trunkservice.js)"
+        ]
+      },
+      "note": "Trunks of the voice agents and of gateways are refused (403 managed_by_agents, managed_by_gateway)."
+    },
+    {
+      "v1": "DELETE /users/{username}/account",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "DELETE /users/{username}/account"
+    },
+    {
+      "v1": "DELETE /webrtc/{mainextension}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /main-extensions/{extension}/devices/webrtc",
+      "audit": {
+        "new": "DELETE /extensions/{mainextension}/devices/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "UserService.deleteWebRTCExtension (services/userservice.js)",
+          "ConfigurationService.deleteWebRTCExtension (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /admins",
+      "section": "admins",
+      "callers": [
+        "ui:admin-control"
+      ],
+      "status": "done",
+      "v2": "GET /admins"
+    },
+    {
+      "v1": "GET /agents/access",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/access",
+      "note": "data.access with the CSRF token; 404 while the Agents preview is off, also used to show the menu. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/catalog",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/catalog",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/destinations",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/destinations",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/monitoring/health",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/monitoring/health",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/monitoring/summary",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/monitoring/summary",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/profiles",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/profiles",
+      "note": "data.profiles instead of items. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/profiles/{id}",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/profiles/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/runs",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/runs",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/runs/{id}",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/runs/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/runs/{id}/trace",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/runs/{id}/trace",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/trunks",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/trunks",
+      "note": "data.trunks instead of items. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /agents/trunks/{id}/voices",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /agents/trunks/{id}/voices",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "GET /bulk/{mainextensions}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /main-extensions/bulk-settings?extensions=",
+      "audit": {
+        "new": "GET /extensions/bulk-settings?extensions=200,201,202",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "BulkService.getBulkInfo (services/bulkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /codecs/voip",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /codecs",
+      "audit": {
+        "new": "GET /codecs?type=voip",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "CodecService.getVoipCodecs (services/codecservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/allowexternalsips",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ConfigService.getExternalSip (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/externalip",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /configuration/sip-network",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ConfigService.getExternalIp (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/localnetworks",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /configuration/sip-network",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ConfigService.getLocalNetworks (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/mode",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /configuration",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "M · 6.5h (dev 4.5 + test 2.0)"
+      }
+    },
+    {
+      "v1": "GET /configuration/networks",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /host-networks",
+      "audit": {
+        "new": "GET /configuration/host-networks",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ConfigService.getNetworks (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/suggestedip",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /configuration/sip-network/suggested-ip",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ConfigService.getSuggestedIp (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/userprovider",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /configuration",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ConfigService.getConfig (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /configuration/wizard",
+      "section": "setup",
+      "callers": [
+        "ui:shell",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /setup",
+      "audit": {
+        "new": "GET /configuration/wizard",
+        "changes": [
+          "envelope"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ConfigService.getWizard (services/configservice.js)"
+        ]
+      },
+      "note": "Same row as the previous wizard, read as {step, in_progress}. lib/auth.ts still probes the v1 route with stored credentials to recognize a session of the previous wizard, on purpose."
+    },
+    {
+      "v1": "GET /contexts",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /contexts",
+        "changes": [
+          "envelope"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "BulkService.allContexts (services/bulkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /csv/csvexport",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /users/export",
+      "audit": {
+        "new": "GET /users/export",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "UserService.getCsv (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /csv/csvimport",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /users/imports/{id}",
+      "audit": {
+        "new": "GET /users/imports/{task_id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.statusCsvImport (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/customer_card",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /customer-cards",
+      "audit": {
+        "new": "GET /cti/customer_cards",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log",
+          "paginazione"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ApplicationService.allCards (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/customer_card/template",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /customer-card-templates",
+      "audit": {
+        "new": "GET /cti/customer_card_templates",
+        "changes": [
+          "path",
+          "envelope",
+          "log"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ApplicationService.allTemplates (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/dbconn",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /db-connections",
+      "audit": {
+        "new": "GET /cti/db_connections",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ApplicationService.allSources (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/dbconn/type",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /db-connections/types",
+      "audit": {
+        "new": "GET /cti/db_connections/types",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ApplicationService.allDBTypes (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/groups",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "ui:integrations",
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /groups",
+      "audit": {
+        "new": "GET /cti/groups",
+        "changes": [
+          "envelope",
+          "log"
+        ],
+        "effort": "XS · 1.5h (dev 1 + test 0.5)",
+        "consumers": [
+          "ProfileService.allGroups (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/groups/users/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": null,
+      "note": "not needed: PUT /groups/{id}/members replaces the per-user read-modify-write",
+      "audit": {
+        "new": "GET /cti/users/{user_id}/groups",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "S · 3h (dev 2 + test 1)",
+        "consumers": [
+          "ProfileService.getUserGroup (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/paramurls",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /parameterized-urls",
+      "audit": {
+        "new": "GET /cti/param_urls",
+        "changes": [
+          "path",
+          "envelope",
+          "log"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ApplicationService.getParamUrls (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/permissions",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /cti/permissions",
+        "changes": [
+          "envelope",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "XS · 1.5h (dev 1 + test 0.5)",
+        "consumers": [
+          "ProfileService.allPermissions (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/profiles",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /profiles",
+      "audit": {
+        "new": "GET /cti/profiles",
+        "changes": [
+          "envelope",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3 + test 1.5)",
+        "consumers": [
+          "ProfileService.allProfiles (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/profiles/users/{user_id}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /cti/users/{user_id}/profile",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "S · 3h (dev 2 + test 1)",
+        "consumers": [
+          "ProfileService.getUserProfile (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/profiles/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /profiles/{id}",
+      "audit": {
+        "new": "GET /cti/profiles/{id}",
+        "changes": [
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "XS · 1.5h (dev 1 + test 0.5)",
+        "consumers": [
+          "ProfileService.allProfiles (services/profileservice.js)",
+          "ProfileService.getProfile (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/sources/gateway",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /video-sources/gateway"
+    },
+    {
+      "v1": "GET /cti/streaming",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /video-sources",
+      "audit": {
+        "new": "GET /cti/streaming_sources",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ApplicationService.allVideoSources (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /cti/streaming/doorphones",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /video-sources/door-phones"
+    },
+    {
+      "v1": "GET /cti/users/groups/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /groups/{id}/members",
+      "audit": {
+        "new": "GET /cti/groups/{id}/users",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "S · 3h (dev 2 + test 1)",
+        "consumers": [
+          "ProfileService.allUserGroups (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /dashboard/calls",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/calls"
+    },
+    {
+      "v1": "GET /dashboard/live/extensions",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "ui:users",
+        "ui:phones"
+      ],
+      "status": "done",
+      "v2": "GET /live/extensions",
+      "note": "Fields in snake_case; the trunks screen and the shell still read GET /dashboard/live/trunks in v1 until the trunks section moves."
+    },
+    {
+      "v1": "GET /dashboard/live/trunks",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "ui:trunks",
+        "ui:shell"
+      ],
+      "status": "done",
+      "v2": "GET /live/trunks",
+      "note": "Used by the dashboard, the trunks screen and the trunk alerts of the notifications (lib/trunks/liveState.ts), all on v2."
+    },
+    {
+      "v1": "GET /dashboard/live/users",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "GET /live/users",
+      "note": "Fields in snake_case."
+    },
+    {
+      "v1": "GET /dashboard/phones",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/phones"
+    },
+    {
+      "v1": "GET /dashboard/system",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/system"
+    },
+    {
+      "v1": "GET /destinations",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /destinations",
+      "audit": {
+        "new": "GET /destinations?category=",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "BulkService.getDestinations (services/bulkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /devices/gateways/download/{name}[/{mac}]",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /gateways/{id}/configuration",
+      "audit": {
+        "new": "GET /gateways/{id}/configuration",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "DeviceService.downloadConfig (services/deviceservice.js)"
+        ]
+      },
+      "note": "write_access: the file holds the trunk and FXS secrets."
+    },
+    {
+      "v1": "GET /devices/gateways/list",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "DeviceService.gatewayList (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /devices/gateways/list/{id}",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /gateways",
+      "audit": {
+        "new": "GET /gateways",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza",
+          "paginazione"
+        ],
+        "effort": "M · 6.5h (dev 4.5 + test 2.0)",
+        "consumers": [
+          "DeviceService.gatewayList (services/deviceservice.js)",
+          "DeviceService.gatewayListByNetwork (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /devices/gateways/manufacturers",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /gateway-models",
+      "audit": {
+        "new": "GET /gateway-models",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "DeviceService.gatewayModelList (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /devices/phones/list",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /phones",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza",
+          "paginazione"
+        ],
+        "effort": "L · 9.0h (dev 6.0 + test 3.0)",
+        "consumers": [
+          "DeviceService.phoneList (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /devices/phones/manufacturers",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /phone-models",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "DeviceService.phoneModelList (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /devices/{mac}/brand",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /phones/{mac}/vendor",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /extension/{extension}/displayname",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /extensions/{extension}/srtp",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ConfigurationService.getEncryption (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /final",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /users/report",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza",
+          "log",
+          "paginazione"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "UserService.retrieveFinalInfo (services/userservice.js)",
+          "ConfigurationService.retrieveFinalInfo (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /inboundroutes",
+      "section": "dashboard",
+      "callers": [
+        "ui:routes",
+        "ui:trunks",
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /inbound-routes",
+      "audit": {
+        "new": "GET /inbound-routes?page=1&page_size=50&search=",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "RouteService.getInbounds (services/routeservice.js)"
+        ]
+      },
+      "note": "Listed by the routes section (lookup); the dashboard counts through its own counters route."
+    },
+    {
+      "v1": "GET /inboundroutes/count",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/counters",
+      "audit": {
+        "new": "GET /inbound-routes?page_size=1",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "RouteService.countIn (services/routeservice.js)"
+        ]
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
+    },
+    {
+      "v1": "GET /login",
+      "section": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:shell",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /freepbx-sessions",
+      "audit": {
+        "new": "POST /sessions",
+        "changes": [
+          "path",
+          "GET→POST",
+          "envelope",
+          "sicurezza"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "LoginService.login (services/loginservice.js)"
+        ]
+      },
+      "note": "Superadmin, session only: creates a FreePBX GUI session (201), like POST /admin-phone/sessions. The shell (stores/login.ts) opens it through v2 at sign in."
+    },
+    {
+      "v1": "GET /logout",
+      "section": "shell",
+      "callers": [
+        "ui:shell",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /sessions/current",
+      "audit": {
+        "new": "DELETE /sessions/current",
+        "changes": [
+          "path",
+          "GET→DELETE",
+          "envelope",
+          "sicurezza"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "LoginService.removeCredentials (services/loginservice.js)"
+        ]
+      },
+      "note": "Recorded as a logout event by the audit log like the v1 route."
+    },
+    {
+      "v1": "GET /mainextensions",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /main-extensions",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /mainextensions/orphans",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "GET /main-extensions/orphans"
+    },
+    {
+      "v1": "GET /mainextensions/userlimits",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /license/user-limits",
+      "audit": {
+        "new": "GET /license/user-limits",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.statusLicense (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /mainextensions/{extension:[0-9]+}",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /main-extensions/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /me",
+      "section": "shell",
+      "callers": [
+        "ui:shell"
+      ],
+      "status": "done",
+      "v2": "GET /me"
+    },
+    {
+      "v1": "GET /me/2fa",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "GET /me/two-factor"
+    },
+    {
+      "v1": "GET /me/api-keys",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "GET /me/api-keys"
+    },
+    {
+      "v1": "GET /me/avatar",
+      "section": "account",
+      "callers": [
+        "ui:shell",
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "GET /me/avatar",
+      "note": "The picture is base64 in the envelope (data.avatar, null when there is none) instead of the image bytes."
+    },
+    {
+      "v1": "GET /me/password",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "GET /me/password"
+    },
+    {
+      "v1": "GET /migration/cdr",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "GET /migration/cdrrowcount",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "GET /migration/ismigration",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "GET /migration/migrationstatus",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "GET /migration/oldusers",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "GET /migration/report",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "GET /mobileapp/{mainextension}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/{mainextension}/devices?type=mobile",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.getMobileExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /mobiles",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /users/mobiles",
+      "audit": {
+        "new": "GET /users/mobiles",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /mobiles/{username}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /users/{username}/mobile",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "M · 6.5h (dev 4.5 + test 2.0)",
+        "consumers": [
+          "UserService.getMobileNumber (services/userservice.js)",
+          "ConfigurationService.getMobileExtension (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /nethlink/info/{username}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /users/{username}/nethlink",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.getNethLinkInfo (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /nethlink/{mainextension}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/{mainextension}/devices?type=nethlink",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.getNethLinkExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /outboundroutes",
+      "section": "trunks",
+      "callers": [
+        "ui:routes",
+        "ui:trunks",
+        "ui:setup",
+        "ui:settings",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /outbound-routes",
+      "audit": {
+        "new": "GET /outbound-routes",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "RouteService.getOutbounds (services/routeservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /outboundroutes/count",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/counters",
+      "audit": {
+        "new": "GET /outbound-routes?page_size=1",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "RouteService.countOut (services/routeservice.js)"
+        ]
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
+    },
+    {
+      "v1": "GET /outboundroutes/defaults",
+      "section": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /outbound-routes/templates",
+      "audit": {
+        "new": "GET /outbound-routes/templates?locale=it",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "RouteService.getDefaultOutbounds (services/routeservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /outboundroutes/supportedLocales",
+      "section": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:phones",
+        "ui:setup"
+      ],
+      "status": "done",
+      "v2": "GET /outbound-routes/templates",
+      "audit": {
+        "new": "GET /outbound-routes/templates",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      },
+      "note": "The countries are the locales of the templates."
+    },
+    {
+      "v1": "GET /phonebook/config",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /phonebook-sources",
+      "audit": {
+        "new": "GET /phonebook/sources",
+        "changes": [
+          "path",
+          "envelope",
+          "sicurezza"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "PhonebookService.readConfig (services/phonebookservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /phonebook/fields",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /phonebook-fields",
+      "audit": {
+        "new": "GET /phonebook/fields",
+        "changes": [
+          "envelope"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "PhonebookService.readFields (services/phonebookservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /phonebook/imports",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "status": "done",
+      "v2": "GET /phonebook-imports"
+    },
+    {
+      "v1": "GET /phonebook/ldap",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /phonebook/ldap",
+        "changes": [
+          "envelope",
+          "sicurezza"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ModelService.ldapCheck (services/provisioning/modelservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /phonebook/sources",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ConfigService.getPhonebookSettings (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /phonebook/status",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "status": "done",
+      "v2": "GET /phonebook-sources/sync/status"
+    },
+    {
+      "v1": "GET /phones/account/{mac}",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa",
+          "sicurezza"
+        ],
+        "effort": "XS · 1.0h (dev 0.5 + test 0.5)"
+      }
+    },
+    {
+      "v1": "GET /phones/state",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/states",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /physicalextensions",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /extensions",
+      "audit": {
+        "new": "GET /extensions",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.5h (dev 2.5 + test 1.0)",
+        "consumers": [
+          "ApplicationService.allExtensions (services/applicationservice.js)",
+          "DeviceService.noLinkedDevices (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /physicalextensions/{extension}",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/{extension}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.5h (dev 2.5 + test 1.0)",
+        "consumers": [
+          "ApplicationService.allExtensions (services/applicationservice.js)",
+          "DeviceService.noLinkedDevices (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /providers",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:routes",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /providers",
+      "audit": {
+        "new": "GET /providers",
+        "changes": [
+          "envelope"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "TrunkService.getProviders (services/trunkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /provisioning/engine",
+      "section": "legacy",
+      "callers": [
+        "legacy",
+        "nethcti-server"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /provisioning/engine",
+        "changes": [
+          "envelope"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ConfigService.getProvisioningInfo (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /settings/conferenceurl",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /settings/conference",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "ConfigService.getConferenceUrl (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /settings/languages",
+      "section": "routes",
+      "callers": [
+        "ui:phones",
+        "ui:routes",
+        "ui:setup",
+        "ui:settings",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /settings/language",
+      "audit": {
+        "new": "GET /settings/language",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "LanguageService.getInstalledLanguages (services/languageservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /tasks/{task}",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /tasks/{task_id}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 2.5h (dev 1.5 + test 1.0)"
+      }
+    },
+    {
+      "v1": "GET /trunks",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:routes",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /trunks",
+      "audit": {
+        "new": "GET /trunks?tech=pjsip&page=1&page_size=50&sort_by=name",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza",
+          "paginazione"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "TrunkService.getAllTrunks (services/trunkservice.js)"
+        ]
+      },
+      "note": "No secrets for any caller, the superadmin included."
+    },
+    {
+      "v1": "GET /trunks/count",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/counters",
+      "audit": {
+        "new": "GET /trunks?page_size=1",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "TrunkService.count (services/trunkservice.js)"
+        ]
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
+    },
+    {
+      "v1": "GET /trunks/{tech}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /trunks/{trunkid}",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.5h (dev 2.5 + test 1.0)",
+        "consumers": [
+          "TrunkService.getAllTrunks (services/trunkservice.js)",
+          "TrunkService.getSipByTech (services/trunkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /users/count",
+      "section": "dashboard",
+      "callers": [
+        "ui:dashboard",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /dashboard/counters",
+      "audit": {
+        "new": "GET /users?page_size=1",
+        "changes": [
+          "path",
+          "envelope",
+          "paginazione"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.count (services/userservice.js)"
+        ]
+      },
+      "note": "One answer with users, trunks, inbound_routes and outbound_routes."
+    },
+    {
+      "v1": "GET /users/domain",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "GET /user-domain"
+    },
+    {
+      "v1": "GET /users/domain/accounts",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "GET /user-domain/accounts"
+    },
+    {
+      "v1": "GET /users/sync",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /users/sync/status",
+      "audit": {
+        "new": "GET /users/sync/status",
+        "changes": [
+          "path",
+          "envelope"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)",
+        "consumers": [
+          "UserService.statusSynchronization (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /users/{all}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "ui:phones",
+        "ui:trunks",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /users",
+      "audit": {
+        "new": "GET /users",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza",
+          "paginazione"
+        ],
+        "effort": "M · 6.5h (dev 4.5 + test 2.0)",
+        "consumers": [
+          "UserService.list (services/userservice.js)",
+          "ConfigurationService.list (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /users/{username}/password",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa",
+          "sicurezza"
+        ],
+        "effort": "XS · 2.0h (dev 1.5 + test 0.5)",
+        "consumers": [
+          "UserService.list (services/userservice.js)",
+          "ConfigurationService.list (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /visualplan",
+      "section": "routes",
+      "callers": [
+        "ui:routes"
+      ],
+      "status": "done",
+      "v2": "GET /visual-plan",
+      "note": "Singleton document under data.visual_plan, in snake_case: the v2 handler maps the camelCase names of libVisualPlan both ways (object types and unavailable list names included); layouts keep their route and node ids."
+    },
+    {
+      "v1": "GET /voicemails",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "GET /voicemails",
+      "audit": {
+        "new": "GET /voicemails",
+        "changes": [
+          "envelope",
+          "sicurezza",
+          "paginazione"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)"
+      }
+    },
+    {
+      "v1": "GET /voicemails/{extension}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /voicemails/{extension}",
+        "changes": [
+          "envelope",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "UserService.getVoiceMail (services/userservice.js)",
+          "ConfigurationService.getVoiceMail (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "GET /webrtc/{mainextension}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "GET /extensions/{mainextension}/devices?type=webrtc",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.5h (dev 2.5 + test 1.0)",
+        "consumers": [
+          "UserService.getWebRTCExtension (services/userservice.js)",
+          "ConfigurationService.getWebRTCExtension (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "PATCH /physicalextensions/{mac}",
+      "section": "phones",
+      "callers": [
+        "ui:phones",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PATCH /phones/{mac}",
+      "audit": {
+        "new": "PATCH /phones/{mac}",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 5.5h (dev 3.5 + test 2.0)",
+        "consumers": [
+          "UserService.setPhoneModel (services/userservice.js)"
+        ]
+      },
+      "note": "Also changes the encryption of the phone (field encrypted)."
+    },
+    {
+      "v1": "PATCH /trunks/{trunkid}",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PATCH /trunks/{id}",
+      "audit": {
+        "new": "PATCH /trunks/{trunkid}",
+        "changes": [
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "TrunkService.changeTrunkPwd (services/trunkservice.js)"
+        ]
+      },
+      "note": "An omitted password keeps the secret; an empty one is a validation error."
+    },
+    {
+      "v1": "PATCH /users/{username}/account",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "PATCH /users/{username}/account"
+    },
+    {
+      "v1": "POST /admins",
+      "section": "admins",
+      "callers": [
+        "ui:admin-control"
+      ],
+      "status": "done",
+      "v2": "POST /admins"
+    },
+    {
+      "v1": "POST /admins/{username}/convert",
+      "section": "admins",
+      "callers": [
+        "ui:admin-control"
+      ],
+      "status": "done",
+      "v2": "POST /admins/{username}/convert"
+    },
+    {
+      "v1": "POST /agents/profiles",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/profiles",
+      "note": "201 with id and profile. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /agents/profiles/{id}/publish",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/profiles/{id}/publish",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /agents/runs/search",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/runs/search",
+      "note": "read_access: a read for the permissions. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /agents/synchronize",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/sync",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /agents/trunks",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/trunks",
+      "note": "201 with id and trunk. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /agents/trunks/models",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/trunks/models",
+      "note": "A write: it can send a new key to the provider. Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /agents/trunks/{id}/configure-webhook",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /agents/trunks/{id}/webhook",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "POST /bulk/{mainextensions}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PATCH /main-extensions/bulk-settings",
+      "audit": {
+        "new": "PATCH /extensions/bulk-settings",
+        "changes": [
+          "path",
+          "POST→PATCH",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 5.5h (dev 3.5 + test 2.0)",
+        "consumers": [
+          "BulkService.setBulkInfo (services/bulkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /configuration/allowexternalsips/{status:enabled|disabled}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ConfigService.setExternalSip (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /configuration/externalip/{ip}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "PATCH /configuration/sip-network",
+        "changes": [
+          "path",
+          "POST→PATCH",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 5.5h (dev 3.5 + test 2.0)",
+        "consumers": [
+          "ConfigService.setExternalIp (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /configuration/localnetworks",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "PATCH /configuration/sip-network (salvataggio) + POST /asterisk/actions/restart (riavvio esplicito)",
+        "changes": [
+          "path",
+          "POST→PATCH",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ConfigService.setLocalNetworks (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /configuration/wizard",
+      "section": "setup",
+      "callers": [
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /setup + POST /setup/complete",
+      "audit": {
+        "new": "PUT /configuration/wizard + POST /configuration/wizard/actions/complete",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ConfigService.setWizard (services/configservice.js)"
+        ]
+      },
+      "note": "Same row as the previous wizard: PUT saves steps 0-12 without side effects, only POST /setup/complete stores step 13 and restarts Asterisk and the CTI services."
+    },
+    {
+      "v1": "POST /csv/csvimport",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /users/imports",
+      "audit": {
+        "new": "POST /users/imports",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "UserService.setCsvImport (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/customer_card",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /customer-cards",
+      "audit": {
+        "new": "POST /cti/customer_cards",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ApplicationService.createCard (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/customer_card/preview",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "status": "done",
+      "v2": "POST /customer-cards/preview"
+    },
+    {
+      "v1": "POST /cti/customer_card/template",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /customer-card-templates",
+      "audit": {
+        "new": "POST /cti/customer_card_templates",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ApplicationService.createTemplate (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/customer_card/template/preview",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "status": "done",
+      "v2": "POST /customer-card-templates/preview"
+    },
+    {
+      "v1": "POST /cti/dbconn",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /db-connections",
+      "audit": {
+        "new": "POST /cti/db_connections",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6h (dev 4 + test 2)",
+        "consumers": [
+          "ApplicationService.createSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/dbconn/test",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /db-connections/test"
+    },
+    {
+      "v1": "POST /cti/groups",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /groups",
+      "audit": {
+        "new": "POST /cti/groups",
+        "changes": [
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6h (dev 4 + test 2)",
+        "consumers": [
+          "ProfileService.createGroup (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/groups/users/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /users/{username}/groups",
+      "audit": {
+        "new": "PUT /cti/users/{user_id}/groups",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5 + test 2.5)",
+        "consumers": [
+          "ProfileService.setUserGroup (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/paramurl",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /parameterized-urls",
+      "audit": {
+        "new": "POST /cti/param_urls",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ApplicationService.createParamUrl (services/applicationservice.js)"
+        ]
+      },
+      "note": "v2 has one parameterized URL per profile (the table has a unique profile_id)."
+    },
+    {
+      "v1": "POST /cti/paramurl/delete",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /parameterized-urls/{id}",
+      "audit": {
+        "new": "DELETE /cti/param_urls/{id}",
+        "changes": [
+          "path",
+          "POST→DELETE",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "ApplicationService.deleteParamUrl (services/applicationservice.js)"
+        ]
+      },
+      "note": "v2 has one parameterized URL per profile (the table has a unique profile_id): PUT and DELETE address the row id, only_queues is per profile."
+    },
+    {
+      "v1": "POST /cti/profiles",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /profiles",
+      "audit": {
+        "new": "POST /cti/profiles",
+        "changes": [
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6h (dev 4 + test 2)",
+        "consumers": [
+          "ProfileService.create (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/profiles/users/{user_id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /users/{username}/profile",
+      "audit": {
+        "new": "PUT /cti/users/{user_id}/profile",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5 + test 2.5)",
+        "consumers": [
+          "ProfileService.setUserProfile (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/profiles/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /profiles/{id}",
+      "audit": {
+        "new": "PUT /cti/profiles/{id}",
+        "changes": [
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "L · 9h (dev 6 + test 3)",
+        "consumers": [
+          "ProfileService.create (services/profileservice.js)",
+          "ProfileService.update (services/profileservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/sources/test",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /video-sources/test",
+      "audit": {
+        "new": "POST /cti/streaming_sources/actions/test",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "L · 9.0h (dev 6.0 + test 3.0)",
+        "consumers": [
+          "ApplicationService.checkConnectionVideoSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/streaming",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /video-sources",
+      "audit": {
+        "new": "POST /cti/streaming_sources",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ApplicationService.createVideoSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /cti/streaming/doorphones/{mac}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /video-sources/door-phones/{mac}/credentials"
+    },
+    {
+      "v1": "POST /cti/streaming/doorphones/{mac}/sync",
+      "section": "integrations",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /cti/streaming/reachability",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /video-sources/reachability"
+    },
+    {
+      "v1": "POST /devices/gateways",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /gateways",
+      "audit": {
+        "new": "POST /gateways",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "DeviceService.saveGatewayConfig (services/deviceservice.js)"
+        ]
+      },
+      "note": "Create only: a MAC address already configured is refused, so an existing gateway is never recreated with enabled trunks. Name and PRI ports come from the model."
+    },
+    {
+      "v1": "POST /devices/gateways/push",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "POST /gateways/{id}/actions/push",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "S · 3.5h (dev 2.5 + test 1.0)",
+        "consumers": [
+          "DeviceService.pushGatewayConfig (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /devices/phones/model",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "POST /phones",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "DeviceService.setPhoneModel (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /devices/phones/provision",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa",
+          "sicurezza"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "DeviceService.generateDeviceConfig (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /devices/phones/reboot",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "POST /phones/{mac}/actions/reboot",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)"
+      }
+    },
+    {
+      "v1": "POST /devices/phones/reload/{extension:[0-9]+}",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "POST /phones/{mac}/actions/reconfigure",
+        "changes": [
+          "path",
+          "envelope",
+          "codici"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)"
+      }
+    },
+    {
+      "v1": "POST /devices/scan",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "DeviceService.startScan (services/deviceservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /extension/{mainextension}",
+      "section": "legacy",
+      "callers": [
+        "none"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "PATCH /extensions/{mainextension}",
+        "changes": [
+          "path",
+          "POST→PATCH",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)"
+      }
+    },
+    {
+      "v1": "POST /extensions/{extension}/srtp/{enabled}",
+      "section": "phones",
+      "callers": [
+        "ui:users",
+        "ui:phones",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PATCH /phones/{mac}",
+      "audit": {
+        "new": "PATCH /extensions/{extension}",
+        "changes": [
+          "path",
+          "POST→PATCH",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ConfigurationService.setEncryption (services/configurationservice.js)"
+        ]
+      },
+      "note": "Encryption is a field of the phone (encrypted) and of its assignment (PUT /phones/{mac}/assignment)."
+    },
+    {
+      "v1": "POST /inboundroutes",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "POST /inbound-routes",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)"
+      }
+    },
+    {
+      "v1": "POST /inboundroutes/delete",
+      "section": "routes",
+      "callers": [
+        "ui:routes",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "DELETE /inbound-routes?did={did}&cid={cid}",
+      "audit": {
+        "new": "DELETE /inbound-routes?did={did}&cid={cid}",
+        "changes": [
+          "path",
+          "POST→DELETE",
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)",
+        "consumers": [
+          "RouteService.deleteInboundRoute (services/routeservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /mainextensions",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /users/{username}/main-extension (DELETE to remove)",
+      "audit": {
+        "new": "PUT /users/{username}/main-extension",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "UserService.createMainExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /mainextensions/orphans/release",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "POST /main-extensions/orphans/release"
+    },
+    {
+      "v1": "POST /mainextensions/{extension:[0-9]+}/reassign",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "PUT /main-extensions/{extension}/owner"
+    },
+    {
+      "v1": "POST /me/2fa/disable",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "DELETE /me/two-factor"
+    },
+    {
+      "v1": "POST /me/2fa/enable",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "PUT /me/two-factor"
+    },
+    {
+      "v1": "POST /me/2fa/setup",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "POST /me/two-factor/setup",
+      "note": "The only v2 answer with the authenticator secret, returned to its owner before two-factor authentication is enabled."
+    },
+    {
+      "v1": "POST /me/api-keys",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "POST /me/api-keys",
+      "note": "The token is returned once, as in v1."
+    },
+    {
+      "v1": "POST /me/change-password",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "PUT /me/password",
+      "note": "Validation of every field first; the wrong current password is a field error of current_password."
+    },
+    {
+      "v1": "POST /migration/announcements",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/cdr",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/cqr",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/daynight",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/endmigration",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/gateways",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/groups",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/iax",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/importoldvoiptrunks",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/importoutboundroutes",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/importprofiles",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/importusers",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/inboundroutes",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/ivr",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/migrationstatus",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/postmigration",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/queues",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/recordings",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/timeconditions",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/timegroups",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /migration/trunksroutesassignements",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /mobileapp",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /main-extensions/{extension}/devices/mobile",
+      "audit": {
+        "new": "POST /extensions/{mainextension}/devices",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 8.5h (dev 5.5 + test 3.0)",
+        "consumers": [
+          "UserService.createMobileExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /mobiles",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /users/{username}/mobile",
+      "audit": {
+        "new": "PUT /users/{username}/mobile",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "UserService.createMobileNumber (services/userservice.js)",
+          "ConfigurationService.createMobileExtension (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /nethlink",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /main-extensions/{extension}/devices/nethlink",
+      "audit": {
+        "new": "POST /extensions/{mainextension}/devices",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 8.5h (dev 5.5 + test 3.0)",
+        "consumers": [
+          "UserService.createNethLinkExtension (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /outboundroutes",
+      "section": "routes",
+      "callers": [
+        "ui:routes",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /outbound-routes/defaults + PUT /outbound-routes/{id}/trunks",
+      "audit": {
+        "new": "POST /outbound-routes/defaults + PUT /outbound-routes/order",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 10.5h (dev 7.0 + test 3.5)",
+        "consumers": [
+          "RouteService.createDefaultsOutbounds (services/routeservice.js)"
+        ]
+      },
+      "note": "The route order is not changed by the new UI, so there is no order route."
+    },
+    {
+      "v1": "POST /phonebook/config[/{id}]",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /phonebook-sources, PUT /phonebook-sources/{id}",
+      "audit": {
+        "new": "POST /phonebook/sources",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)"
+      },
+      "note": "Split into create (201) and replace."
+    },
+    {
+      "v1": "POST /phonebook/import-cti",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /phonebook-imports",
+      "audit": {
+        "new": "POST /phonebook/imports",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "PhonebookService.importCti (services/phonebookservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /phonebook/sources/{prop:speeddial|extensions|nethcti}/{status:enabled|disabled}",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.0h (dev 0.5 + test 0.5)"
+      }
+    },
+    {
+      "v1": "POST /phonebook/syncnow/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /phonebook-sources/{id}/sync",
+      "audit": {
+        "new": "POST /phonebook/sources/{id}/actions/sync",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "PhonebookService.syncNow (services/phonebookservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /phonebook/test",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /phonebook-sources/test",
+      "audit": {
+        "new": "POST /phonebook/sources/actions/test",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "M · 6.5h (dev 4.5 + test 2.0)",
+        "consumers": [
+          "PhonebookService.testConnections (services/phonebookservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /phonebook/uploadfile",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations"
+      ],
+      "status": "done",
+      "v2": "POST /phonebook-uploads",
+      "audit": {
+        "new": "POST /phonebook/uploads",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 4.5h (dev 3.0 + test 1.5)"
+      }
+    },
+    {
+      "v1": "POST /phones/reconfigure",
+      "section": "phones",
+      "callers": [
+        "ui:phones",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /phones/{mac}/reconfigure",
+      "audit": {
+        "new": "POST /phones/{mac}/actions/reconfigure",
+        "changes": [
+          "path",
+          "envelope",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "DeviceService.reconfigurePhone (services/deviceservice.js)",
+          "PhoneService.setPhoneReconfigure (services/provisioning/phoneservice.js)"
+        ]
+      },
+      "note": "Identified by MAC: the notify goes to the extensions of the phone."
+    },
+    {
+      "v1": "POST /phones/rps/{mac}",
+      "section": "phones",
+      "callers": [
+        "ui:phones",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /phones/{mac}/remote-provisioning",
+      "audit": {
+        "new": "PUT /phones/{mac}/rps",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 8.5h (dev 5.5 + test 3.0)",
+        "consumers": [
+          "PhoneService.toRps (services/provisioning/phoneservice.js)"
+        ]
+      },
+      "note": "No caller chooses the URL: the first access URL of Tancredi is always sent."
+    },
+    {
+      "v1": "POST /physicalextensions",
+      "section": "phones",
+      "callers": [
+        "ui:users",
+        "ui:phones",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /phones",
+      "audit": {
+        "new": "POST /extensions/{mainextension}/devices",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 10.5h (dev 7.0 + test 3.5)",
+        "consumers": [
+          "UserService.createPhysicalExtension (services/userservice.js)"
+        ]
+      },
+      "note": "Split by purpose: POST /phones adds a phone to the inventory, PUT /phones/{mac}/assignment assigns it to a main extension (encryption included, web password read from the phone defaults, previous extension released), DELETE /phones/{mac}/assignment releases it."
+    },
+    {
+      "v1": "POST /physicalextensions/adminpw",
+      "section": "phones",
+      "callers": [
+        "ui:phones",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /phones/admin-password",
+      "audit": {
+        "new": "PUT /phones/admin-credentials",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "ModelService.ldapCheck (services/provisioning/modelservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /provisioning/connectivitycheck",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ModelService.checkConnectivity (services/provisioning/modelservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /settings/defaultlanguage",
+      "section": "settings",
+      "callers": [
+        "ui:settings",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /settings/language",
+      "audit": {
+        "new": "PUT /settings/language",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 5.5h (dev 3.5 + test 2.0)",
+        "consumers": [
+          "ConfigService.setDefaultPBXLang (services/configservice.js)"
+        ]
+      },
+      "note": "Only the available languages (GET /settings/language) are accepted, for every caller."
+    },
+    {
+      "v1": "POST /settings/language",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "changes": [
+          "rimossa"
+        ],
+        "effort": "XS · 1.5h (dev 1.0 + test 0.5)",
+        "consumers": [
+          "ConfigService.setPBXLang (services/configservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /signin",
+      "section": "shell",
+      "callers": [
+        "ui:shell"
+      ],
+      "status": "planned",
+      "v2": null,
+      "note": "Kept in v1 on purpose: it is the only unauthenticated route of the new UI, while every v2 route is authenticated, domain-only and fail-closed; a public v2 sign-in needs a public access level in the route registry, AuthMiddleware, PermissionMiddleware and the audit log. Proposal if wanted: POST /sessions."
+    },
+    {
+      "v1": "POST /testauth",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "audit": {
+        "new": "POST /auth/login",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 9.0h (dev 6.0 + test 3.0)"
+      },
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard."
+    },
+    {
+      "v1": "POST /trunks",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks",
+        "ui:setup",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /trunks",
+      "audit": {
+        "new": "POST /trunks",
+        "changes": [
+          "envelope",
+          "validazione",
+          "codici"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "TrunkService.createTrunkVoip (services/trunkservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /users",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "POST /users",
+        "changes": [
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "L · 9.0h (dev 6.0 + test 3.0)",
+        "consumers": [
+          "UserService.create (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /users/sync",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "POST /users/sync",
+      "audit": {
+        "new": "POST /users/sync",
+        "changes": [
+          "envelope",
+          "codici",
+          "log"
+        ],
+        "effort": "S · 3.0h (dev 2.0 + test 1.0)"
+      }
+    },
+    {
+      "v1": "POST /users/{username}/password",
+      "section": "legacy",
+      "callers": [
+        "legacy"
+      ],
+      "status": "legacy-only",
+      "v2": null,
+      "note": "No caller in the new UI: stays only in v1 for the previous wizard.",
+      "audit": {
+        "new": "PUT /users/{username}/password",
+        "changes": [
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "XL · 16.5h (dev 11.0 + test 5.5)",
+        "consumers": [
+          "UserService.create (services/userservice.js)",
+          "UserService.setPassword (services/userservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /visualplan",
+      "section": "routes",
+      "callers": [
+        "ui:routes"
+      ],
+      "status": "done",
+      "v2": "POST /visual-plan/changes",
+      "note": "Superadmin only, as in v1. Changes, data fields, object types and error keys in snake_case."
+    },
+    {
+      "v1": "POST /visualplan/layout",
+      "section": "routes",
+      "callers": [
+        "ui:routes"
+      ],
+      "status": "done",
+      "v2": "PUT /visual-plan/layout",
+      "note": "Superadmin only, as in v1."
+    },
+    {
+      "v1": "POST /visualplan/recordings",
+      "section": "routes",
+      "callers": [
+        "ui:routes"
+      ],
+      "status": "done",
+      "v2": "POST /recordings",
+      "note": "Superadmin only, as in v1; multipart form data."
+    },
+    {
+      "v1": "POST /voicemails",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT|DELETE /main-extensions/{extension}/voicemail",
+      "audit": {
+        "new": "PUT /voicemails/{extension}",
+        "changes": [
+          "path",
+          "POST→PUT",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6.0h (dev 4.0 + test 2.0)",
+        "consumers": [
+          "UserService.createVoiceMail (services/userservice.js)",
+          "ConfigurationService.createVoiceMail (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "POST /webrtc",
+      "section": "users",
+      "callers": [
+        "ui:users",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /main-extensions/{extension}/devices/webrtc",
+      "audit": {
+        "new": "POST /extensions/{mainextension}/devices",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza"
+        ],
+        "effort": "L · 9.0h (dev 6.0 + test 3.0)",
+        "consumers": [
+          "UserService.createWebRTCExtension (services/userservice.js)",
+          "ConfigurationService.createWebRTCExtension (services/configurationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "PUT /admins/{username}",
+      "section": "admins",
+      "callers": [
+        "ui:admin-control"
+      ],
+      "status": "done",
+      "v2": "PUT /admins/{username}"
+    },
+    {
+      "v1": "PUT /agents/profiles/{id}",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /agents/profiles/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "PUT /agents/trunks/{id}",
+      "section": "agents",
+      "callers": [
+        "ui:agents",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /agents/trunks/{id}",
+      "note": "Same agents service as v1, which stays unchanged for the previous Agents UI; session only, same origin, X-Agents-CSRF from GET /v2/agents/access."
+    },
+    {
+      "v1": "PUT /cti/customer_card/template/{name}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /customer-card-templates/{id}",
+      "audit": {
+        "new": "PUT /cti/customer_card_templates/{name}",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ApplicationService.updateTemplate (services/applicationservice.js)"
+        ]
+      },
+      "note": "The path is the template id (name, with _custom for custom templates): built-in templates can be changed (color), only custom ones deleted."
+    },
+    {
+      "v1": "PUT /cti/customer_card/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PATCH /customer-cards/{id}",
+      "audit": {
+        "new": "PATCH /cti/customer_cards/{id}",
+        "changes": [
+          "path",
+          "PUT→PATCH",
+          "envelope",
+          "validazione",
+          "codici",
+          "sicurezza",
+          "log"
+        ],
+        "effort": "L · 10.5h (dev 7.0 + test 3.5)",
+        "consumers": [
+          "ApplicationService.updateCard (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "PUT /cti/dbconn/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PATCH /db-connections/{id}",
+      "audit": {
+        "new": "PATCH /cti/db_connections/{id}",
+        "changes": [
+          "path",
+          "PUT→PATCH",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 6h (dev 4 + test 2)",
+        "consumers": [
+          "ApplicationService.updateSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "PUT /cti/groups/{id}",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "PUT /groups/{id}"
+    },
+    {
+      "v1": "PUT /cti/paramurl/{id}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /parameterized-urls/{id}",
+      "audit": {
+        "new": "PUT /cti/param_urls/{id}",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5 + test 2.5)",
+        "consumers": [
+          "ApplicationService.updateParamUrl (services/applicationservice.js)"
+        ]
+      },
+      "note": "v1 ignores the id and groups by URL; v2 replaces the row of one profile."
+    },
+    {
+      "v1": "PUT /cti/streaming/{descr}",
+      "section": "integrations",
+      "callers": [
+        "ui:integrations",
+        "legacy"
+      ],
+      "status": "done",
+      "v2": "PUT /video-sources/{name}",
+      "audit": {
+        "new": "PUT /cti/streaming_sources/{descr}",
+        "changes": [
+          "path",
+          "envelope",
+          "validazione",
+          "codici",
+          "log"
+        ],
+        "effort": "M · 7.5h (dev 5.0 + test 2.5)",
+        "consumers": [
+          "ApplicationService.updateVideoSource (services/applicationservice.js)"
+        ]
+      }
+    },
+    {
+      "v1": "PUT /devices/gateways/{id}",
+      "section": "trunks",
+      "callers": [
+        "ui:trunks"
+      ],
+      "status": "done",
+      "v2": "PUT /gateways/{id}",
+      "note": "Changes the gateway in place, keeping its trunks."
+    },
+    {
+      "v1": "PUT /me/avatar",
+      "section": "account",
+      "callers": [
+        "ui:account"
+      ],
+      "status": "done",
+      "v2": "PUT /me/avatar"
+    },
+    {
+      "v1": "PUT /users/{username}/account/password",
+      "section": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "status": "done",
+      "v2": "PUT /users/{username}/account/password"
+    }
+  ]
+}

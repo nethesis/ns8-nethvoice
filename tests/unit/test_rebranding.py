@@ -108,6 +108,7 @@ class RebrandingActionsTest(unittest.TestCase):
         agent.redis_connect = mock.Mock()
         agent.set_env = mock.Mock()
         agent.run_helper = mock.Mock()
+        agent.set_status = mock.Mock()
         agent.SD_ERR = ""
         self.exit_code = 0
         with mock.patch("sys.stdin", mock.Mock(read=mock.Mock(return_value=stdin))), \
@@ -139,7 +140,8 @@ class RebrandingActionsTest(unittest.TestCase):
     def test_set_fails_when_not_active(self):
         request = '{"rebranding_brand_name": "ACME Voice"}'
         agent, _ = self.run_action("actions/set-rebranding/10setenvs", self.answering(False), request)
-        self.assertEqual(self.exit_code, 1)
+        self.assertEqual(self.exit_code, 2)
+        agent.set_status.assert_called_with("validation-failed")
         agent.set_env.assert_not_called()
         agent.run_helper.assert_not_called()
 
@@ -157,7 +159,7 @@ class RebrandingActionsTest(unittest.TestCase):
             "actions/set-rebranding/10setenvs", rebranding_module, '{"rebranding_brand_name": "ACME Voice"}',
         )
         requests.get.assert_called_once()
-        self.assertEqual(self.exit_code, 1)
+        self.assertEqual(self.exit_code, 2)
         agent.set_env.assert_not_called()
         agent.run_helper.assert_not_called()
 

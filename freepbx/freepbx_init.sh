@@ -202,8 +202,8 @@ if [[ -z "${FREEPBX_ADMIN_FAVICON_URL+x}" ]]; then
 fi
 
 # Write branding via a prepared statement so quotes/apostrophes in the brand
-# name cannot break the query. Logo/favicon are updated only when a non-empty
-# URL is provided, otherwise the default in-image asset is preserved.
+# name cannot break the query. An empty logo/favicon URL restores the in-image
+# default, also after a custom URL was removed.
 BRAND_NAME="${freepbx_admin_brand_name}" \
 LOGO_URL="${freepbx_admin_logo_url}" \
 FAVICON_URL="${freepbx_admin_favicon_url}" \
@@ -216,11 +216,14 @@ $set = function($keyword, $value) use ($db) {
 	$sth = $db->prepare("UPDATE freepbx_settings SET value = :value WHERE keyword = :keyword");
 	$sth->execute([":value" => $value, ":keyword" => $keyword]);
 };
-$set("BRAND_TITLE", $brand . " Administration");
-$set("DASHBOARD_FREEPBX_BRAND", $brand);
-$set("BRAND_FREEPBX_ALT_LEFT", $brand);
-if ($logo !== false && $logo !== "") { $set("BRAND_IMAGE_TANGO_LEFT", $logo); }
-if ($favicon !== false && $favicon !== "") { $set("BRAND_IMAGE_FAVICON", $favicon); }
+$html = fn($value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+$text = fn($value) => strtr(preg_replace("/[\\x00-\\x1f\\x7f]/", "", $value),
+	["\"" => "&quot;", "<" => "&lt;", ">" => "&gt;", "\\" => "&#92;"]);
+$set("BRAND_TITLE", $html($brand . " Administration"));
+$set("DASHBOARD_FREEPBX_BRAND", $text($brand));
+$set("BRAND_FREEPBX_ALT_LEFT", $html($brand));
+$set("BRAND_IMAGE_TANGO_LEFT", $html(($logo !== false && $logo !== "") ? $logo : "brand/nethvoice.png"));
+$set("BRAND_IMAGE_FAVICON", $html(($favicon !== false && $favicon !== "") ? $favicon : "brand/nethvoice.ico"));
 '
 
 php /apply-instance-bindings.php || exit $?
