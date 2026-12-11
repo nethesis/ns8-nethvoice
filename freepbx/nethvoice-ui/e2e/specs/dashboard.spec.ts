@@ -456,6 +456,26 @@ test.describe('dashboard', () => {
     await expect(page.getByRole('tooltip', { name: 'Through a queue' })).toBeVisible()
   })
 
+  test('marks the hovered hour of each queue in the hourly chart', async ({ page }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.text().includes('Crosshair')) {
+        warnings.push(message.text())
+      }
+    })
+    await page.goto('./dashboard')
+
+    const chart = page.getByTestId('hourly-chart')
+    await expect(chart.locator('svg text', { hasText: 'Nov 10' })).toHaveCount(1)
+    await chart.scrollIntoViewIfNeeded()
+    const box = await chart.locator('svg').first().boundingBox()
+    await page.mouse.move(box!.x + 10, box!.y + box!.height / 2)
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 10 })
+
+    await expect(chart.locator('svg circle')).toHaveCount(2)
+    expect(warnings).toEqual([])
+  })
+
   test('shows the do not disturb status on the dark card', async ({ page }) => {
     await page.goto('./dashboard')
 
