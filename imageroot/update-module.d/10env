@@ -78,6 +78,8 @@ if 'NETHVOICE_USER_PORTAL_PASSWORD' in passwords:
 
 agent.unset_env('NETHVOICE_USER_PORTAL_USERNAME')
 agent.unset_env('NETHVOICE_USER_PORTAL_PASSWORD')
+# left by development builds: administrator permissions no longer use domain groups
+agent.unset_env('NETHVOICE_ADMIN_GROUP_PREFIX')
 
 if os.getenv('BRAND_SITE') is None:
     agent.set_env('BRAND_SITE', 'https://www.nethesis.it/soluzioni/nethvoice')
@@ -165,6 +167,10 @@ if not 'SATELLITE_PGSQL_PASSWORD' in agent.read_envfile('passwords.env'):
 if not (passwordsfile.get('SATELLITE_API_TOKEN') or '').strip():
     passwordsfile['SATELLITE_API_TOKEN'] = gen_password()
 agent.write_envfile('passwords.env', passwordsfile)
+
+# Key of the second factor of the administration interface (two-factor.json).
+if not passwordsfile.get('NETHVOICE_ADMIN_TWO_FACTOR_KEY'):
+    passwordsfile['NETHVOICE_ADMIN_TWO_FACTOR_KEY'] = gen_password()
 
 # Per-instance voice-agent secrets never belong in Redis environment metadata.
 for key in ('SATELLITE_AGENT_CONFIG_KEY', 'VOICE_AGENT_RUNTIME_TOKEN',

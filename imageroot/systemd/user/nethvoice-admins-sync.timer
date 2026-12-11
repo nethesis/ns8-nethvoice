@@ -1,5 +1,5 @@
 [Unit]
-Description=Re-read the NethVoice administrators from the user domain every minute
+Description=Housekeeping of the NethVoice administrator sessions every minute
 
 [Timer]
 OnCalendar=*-*-* *:*:00

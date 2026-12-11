@@ -50,6 +50,16 @@
         "type": "object"
       }
     },
+    "user_domains_in_use": {
+      "description": "User domains used by other NethVoice instances: each domain maps to the ids of those instances. A user domain can be assigned to one NethVoice instance only",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
     "sso_auth": {
       "description": "Whether SSO methods (saml2/oidc) are enabled in this module",
       "type": "boolean"

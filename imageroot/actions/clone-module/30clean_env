@@ -5,13 +5,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-import json
-import sys
 from pathlib import Path
 
 import agent
-
-request = json.loads(sys.stdin.read() or '{}')
+import nethvoice_admin_user
 
 
 # Cleanup the environment
@@ -21,8 +18,11 @@ agent.mset_env({
     'NETHVOICE_USER_PORTAL_NODE': '',
 })
 agent.unset_env('RESTART_SERVICES')
-if not request.get('replace'):
-    agent.unset_env('NETHVOICE_ADMIN_GROUP_PREFIX')
+# NETHVOICE_ADMIN_USER is kept: the clone uses the same user domain, and the
+# grants of admins.json (pbx-admins volume) keep working. The second factors
+# of the administration interface do not travel: 05setenvs --clone generated
+# a new NETHVOICE_ADMIN_TWO_FACTOR_KEY, so the administrators enroll again.
+nethvoice_admin_user.remove_two_factor_file()
 # per-install SSO secrets (stored in passwords.env): drop them so the clone
 # regenerates its own at configure
 passwords = agent.read_envfile('passwords.env')

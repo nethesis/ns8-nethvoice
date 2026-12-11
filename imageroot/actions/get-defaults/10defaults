@@ -11,6 +11,7 @@ import subprocess
 import os
 from pathlib import Path
 import agent
+import nethvoice_user_domain
 
 # Get list of accepted timezones
 tz_command=["timedatectl", "list-timezones"]
@@ -51,6 +52,9 @@ config={
         "proxy_status": proxy_status,
         "sso_auth": sso_auth,
         "available_authentication_methods": available_authentication_methods,
+        # domains of the other NethVoice instances, not offered by the first
+        # configuration: one domain, one instance
+        "user_domains_in_use": nethvoice_user_domain.in_use(os.environ['MODULE_ID'], rdb),
         }
 
 json.dump(config, fp=sys.stdout)

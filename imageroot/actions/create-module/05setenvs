@@ -296,7 +296,10 @@ passwords = {
     "VOICE_AGENT_CHAT_TOKEN": gen_password(),
     "VOICE_AGENT_RECIPIENT_TOKEN": gen_password(),
     # Video gateway (MediaMTX) control API: the password of the nethcti-server user
-    "MEDIAMTX_API_PASSWORD": gen_password()
+    "MEDIAMTX_API_PASSWORD": gen_password(),
+    # Encrypts the second factor of the administration interface (pbx-admins
+    # volume, two-factor.json). A clone gets a new one and drops that file.
+    "NETHVOICE_ADMIN_TWO_FACTOR_KEY": gen_password(),
 }
 
 # The copied trunk ciphertext belongs to the data, including on a clone.
