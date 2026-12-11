@@ -225,6 +225,42 @@
               </div>
             </template>
           </NsInfoCard>
+          <!-- recordings storage -->
+          <NsInfoCard
+            light
+            :title="recordingsStorageTitle"
+            :titleTooltip="recordingsStorageTitleTooltip"
+            :description="$t('status.recordings_storage')"
+            :icon="VmdkDisk32"
+            :loading="loading.getRecordingsStorage"
+            :isErrorShown="!!error.getRecordingsStorage"
+            :errorTitle="$t('action.get-recordings-storage')"
+            :errorDescription="error.getRecordingsStorage"
+            class="min-height-card"
+          >
+            <template slot="content">
+              <!-- keep the root element: NsInfoCard checks the content slot only once -->
+              <div class="recordings-storage">
+                <template v-if="recordingsStorage">
+                  <div class="mg-bottom-sm">
+                    {{
+                      $t(
+                        "status.recordings_storage_usage",
+                        recordingsStorageUsage
+                      )
+                    }}
+                  </div>
+                  <NsProgressBar
+                    :value="recordingsStorageUsage.percentage"
+                    :warningThreshold="70"
+                    :dangerThreshold="90"
+                    :useStatusColors="true"
+                    :useHealthyColor="false"
+                  />
+                </template>
+              </div>
+            </template>
+          </NsInfoCard>
           <!-- backup -->
           <NsBackupCard
             :title="core.$t('backup.title')"
@@ -581,6 +617,7 @@ import {
 import ResumeConfigNotification from "@/components/first-configuration/ResumeConfigNotification.vue";
 import RestartModuleModal from "@/components/RestartModuleModal.vue";
 import Restart20 from "@carbon/icons-vue/es/restart/20";
+import VmdkDisk32 from "@carbon/icons-vue/es/vmdk-disk/32";
 
 export default {
   name: "Status",
@@ -613,6 +650,8 @@ export default {
       backups: [],
       ports: [],
       Restart20,
+      VmdkDisk32,
+      recordingsStorage: null,
       isShownRestartModuleModal: false,
       proxyModuleId: "",
       imagesTablePage: [],
@@ -632,6 +671,7 @@ export default {
         getPortsList: false,
         getPortsMigration: false,
         dismissPortsMigration: false,
+        getRecordingsStorage: false,
       },
       error: {
         getStatus: "",
@@ -641,6 +681,7 @@ export default {
         getPortsList: "",
         getPortsMigration: "",
         dismissPortsMigration: "",
+        getRecordingsStorage: "",
       },
     };
   },
@@ -671,6 +712,41 @@ export default {
       } else {
         return "";
       }
+    },
+    recordingsStorageTitle() {
+      if (!this.recordingsStorage) {
+        return "-";
+      }
+      if (!this.recordingsStorage.additional_disk) {
+        return this.$t("status.default_volume");
+      }
+      return this.recordingsStorage.label || this.recordingsStorage.path;
+    },
+    recordingsStorageTitleTooltip() {
+      // show the mount point when the title is the disk label
+      if (
+        this.recordingsStorage &&
+        this.recordingsStorage.additional_disk &&
+        this.recordingsStorage.label
+      ) {
+        return this.recordingsStorage.path;
+      }
+      return "";
+    },
+    recordingsStorageUsage() {
+      const storage = this.recordingsStorage || {};
+      const size = Number(storage.size);
+      const available = Number(storage.available);
+      // (size - available) / size, like the volume selector of the core
+      const percentage =
+        size > 0 && Number.isFinite(available)
+          ? Math.round(((size - available) / size) * 100)
+          : 0;
+      return {
+        available: this.$options.filters.byteFormat(storage.available),
+        total: this.$options.filters.byteFormat(storage.size),
+        percentage,
+      };
     },
     i18nPortsTableColumns() {
       return this.portsTableColumns.map((col) => {
@@ -719,6 +795,7 @@ export default {
     this.getDefaults();
     this.getPortsList();
     this.getPortsMigration();
+    this.getRecordingsStorage();
   },
   methods: {
     ...mapActions(["setInstanceStatusInStore", "setDefaultsInStore"]),
@@ -1061,6 +1138,53 @@ export default {
     dismissPortsMigrationCompleted() {
       this.loading.dismissPortsMigration = false;
     },
+    async getRecordingsStorage() {
+      this.loading.getRecordingsStorage = true;
+      this.error.getRecordingsStorage = "";
+      const taskAction = "get-recordings-storage";
+      const eventId = this.getUuid();
+
+      this.core.$root.$once(
+        `${taskAction}-aborted-${eventId}`,
+        this.getRecordingsStorageAborted
+      );
+      this.core.$root.$once(
+        `${taskAction}-completed-${eventId}`,
+        this.getRecordingsStorageCompleted
+      );
+
+      const res = await to(
+        this.createModuleTaskForApp(this.instanceName, {
+          action: taskAction,
+          extra: {
+            title: this.$t("action." + taskAction),
+            isNotificationHidden: true,
+            eventId,
+          },
+        })
+      );
+      const err = res[0];
+
+      if (err) {
+        console.error(`error creating task ${taskAction}`, err);
+        this.error.getRecordingsStorage = this.getErrorMessage(err);
+        this.loading.getRecordingsStorage = false;
+        return;
+      }
+    },
+    getRecordingsStorageAborted(taskResult, taskContext) {
+      console.error(`${taskContext.action} aborted`, taskResult);
+      // exit code 2: the disk of the volume is not mounted
+      this.error.getRecordingsStorage =
+        taskResult.exit_code === 2
+          ? this.$t("status.recordings_storage_disk_not_found")
+          : this.$t("error.generic_error");
+      this.loading.getRecordingsStorage = false;
+    },
+    getRecordingsStorageCompleted(taskContext, taskResult) {
+      this.recordingsStorage = taskResult.output;
+      this.loading.getRecordingsStorage = false;
+    },
     goToDomainsAndUsers() {
       this.core.$router.push("/domains");
     },
@@ -1083,6 +1207,11 @@ export default {
 
 .ports-migration-notification {
   margin-bottom: $spacing-06;
+}
+
+.recordings-storage {
+  width: 100%;
+  text-align: center;
 }
 
 // Let the standard inline notification span the full page width (the component

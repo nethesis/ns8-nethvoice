@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Get recordings storage",
+  "$id": "http://nethserver.org/json-schema/task/output/nethvoice/get-recordings-storage",
+  "description": "Disk that stores the spool volume (call recordings, voicemail and other Asterisk spool files) and its usage.",
+  "examples": [
+    {
+      "additional_disk": true,
+      "path": "/mnt/disk00",
+      "label": "disk00",
+      "size": 21407727616,
+      "used": 183320576,
+      "available": 21224407040
+    },
+    {
+      "additional_disk": false,
+      "path": "/",
+      "label": "",
+      "size": 170573447168,
+      "used": 79171891200,
+      "available": 91401555968
+    }
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "additional_disk",
+    "path",
+    "label",
+    "size",
+    "used",
+    "available"
+  ],
+  "properties": {
+    "additional_disk": {
+      "type": "boolean",
+      "description": "Whether the volume is on an additional disk of the node."
+    },
+    "path": {
+      "type": "string",
+      "description": "Mount point of the disk that stores the volume."
+    },
+    "label": {
+      "type": "string",
+      "description": "Filesystem label of the additional disk, empty for the default disk."
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Disk size, in bytes."
+    },
+    "used": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Used disk space, in bytes."
+    },
+    "available": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Available disk space, in bytes."
+    }
+  }
+}

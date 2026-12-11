@@ -25,6 +25,7 @@
     "restart-module": "Riavvia applicazione",
     "get-ports-list": "Ottieni lista porte",
     "get-port-migration-status": "Recupero migrazione porte",
+    "get-recordings-storage": "Recupero storage delle registrazioni",
     "set-port-migration-status": "Aggiorna avviso migrazione porte",
     "get-idp-info": "Lettura metadata IdP"
   },
@@ -180,7 +181,11 @@
     "i_read_dismiss": "Ho letto, chiudi",
     "ports_changed_modal_title": "Porte dei servizi cambiate",
     "ports_changed_modal_description": "Porte vecchie e nuove di questa istanza dopo l'aggiornamento.",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "recordings_storage": "Storage delle registrazioni",
+    "default_volume": "Volume predefinito",
+    "recordings_storage_usage": "{available} liberi di {total} ({percentage}% in uso)",
+    "recordings_storage_disk_not_found": "Il disco che contiene le registrazioni non è disponibile. Verifica che sia montato."
   },
   "task": {
     "cannot_create_task": "Impossibile eseguire task {action}"
