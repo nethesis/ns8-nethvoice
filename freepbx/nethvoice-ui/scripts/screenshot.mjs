@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:5183/nethvoice'
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:5183/pbx'
 const OUT = process.env.OUT || 'screenshots'
 const [, , theme = 'dark', ...targets] = process.argv
 

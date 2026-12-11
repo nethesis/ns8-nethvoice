@@ -16,7 +16,7 @@ const BACKGROUND = '/brand/background.webp'
 const FAVICON = '/brand/favicon.png'
 
 const serveConfig = async (page: Page, config: Record<string, string>) => {
-  await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: config }))
+  await page.route('**/pbx/config.json', (route) => route.fulfill({ json: config }))
   await page.route('**/brand/*.svg', (route) =>
     route.fulfill({ contentType: 'image/svg+xml', body: LOGO_SVG }),
   )
@@ -143,7 +143,7 @@ test.describe('rebranding: sign in page', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    await page.route('**/nethvoice/config.json', async (route) => {
+    await page.route('**/pbx/config.json', async (route) => {
       await gate
       await route.fulfill({ json: { BRAND_NAME: 'Acme Voice', NAVBAR_LOGO_URL: ON_DARK } })
     })
@@ -223,7 +223,7 @@ test.describe('rebranding: sign in page', () => {
     await page.goto('./login')
 
     await expect(page).toHaveTitle(/Acme Voice$/)
-    await expect(page.locator("link[rel='icon']")).toHaveAttribute('href', '/nethvoice/favicon.ico')
+    await expect(page.locator("link[rel='icon']")).toHaveAttribute('href', '/pbx/favicon.ico')
   })
 })
 
@@ -244,7 +244,7 @@ test.describe('sign in page: default background', () => {
         }
       })
       await page.emulateMedia({ colorScheme })
-      await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: {} }))
+      await page.route('**/pbx/config.json', (route) => route.fulfill({ json: {} }))
       await page.goto('./login')
 
       const background = page.getByTestId('login-background')

@@ -26,19 +26,37 @@ describe('parseSignInResult', () => {
         user: 'a.miller',
         secretkey: 'b'.repeat(40),
         permissions: ['users', 'unknown', 'phones'],
+        read_only: [],
+        administrator: false,
+        two_factor_required: false,
+        two_factor_setup_required: false,
         source: 'domain',
       }),
     ).toEqual({
       user: 'a.miller',
       secretkey: 'b'.repeat(40),
       permissions: ['users', 'phones'],
-      source: 'domain',
+      twoFactorSetupRequired: false,
     })
+  })
+
+  it('tells when the session must set up two-factor authentication', () => {
+    expect(
+      parseSignInResult({
+        user: 'admin',
+        secretkey: 'b'.repeat(40),
+        permissions: ['superadmin'],
+        administrator: true,
+        two_factor_required: true,
+        two_factor_setup_required: true,
+        source: 'domain',
+      }).twoFactorSetupRequired,
+    ).toBe(true)
   })
 
   it('rejects an answer without the key', () => {
     expect(() =>
-      parseSignInResult({ user: 'admin', secretkey: '', permissions: [], source: 'local' }),
+      parseSignInResult({ user: 'admin', secretkey: '', permissions: [], source: 'domain' }),
     ).toThrow()
     expect(() => parseSignInResult({ result: 'shared-secret' })).toThrow()
   })
@@ -58,6 +76,7 @@ describe('toSignInError', () => {
     expect(failure(apiError(503, { code: 'throttle_unavailable' }))).toBe('throttle_unavailable')
     expect(failure(apiError(503, null))).toBe('domain_unavailable')
     expect(failure(apiError(400, { code: 'invalid_request' }))).toBe('generic')
+    expect(failure(apiError(404, { code: 'not_enabled' }))).toBe('generic')
     expect(failure(apiError(500))).toBe('generic')
     expect(failure(new TypeError('Failed to fetch'))).toBe('generic')
   })
@@ -106,7 +125,7 @@ describe('postSignIn', () => {
             user: 'admin',
             secretkey: 'c'.repeat(40),
             permissions: ['superadmin'],
-            source: 'local',
+            source: 'domain',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),

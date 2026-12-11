@@ -67,3 +67,19 @@ export const abbreviateNumber = (
 
 export const editablePlaceholder = (readOnly: boolean, placeholder: string): string =>
   readOnly ? '' : placeholder
+
+// NeCombobox keeps the label of the chosen option in its input, and what is typed is added to it:
+// selecting it when the input gets the focus makes typing filter the options from scratch. After
+// a click, the mouse button release would place the caret and drop the selection: it is skipped.
+export const selectComboboxText = (event: FocusEvent) => {
+  const input = event.target
+
+  if (!(input instanceof HTMLInputElement) || input.getAttribute('role') !== 'combobox') {
+    return
+  }
+  input.select()
+
+  if (!input.matches(':focus-visible')) {
+    input.addEventListener('mouseup', (release) => release.preventDefault(), { once: true })
+  }
+}

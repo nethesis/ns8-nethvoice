@@ -2,15 +2,22 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Middleware } from 'openapi-fetch'
-import { ApiError, isAuthenticationFailure, isUnsupportedAccount } from './errors'
+import {
+  ApiError,
+  isAuthenticationFailure,
+  isSessionExpired,
+  isTwoFactorSetupRequired,
+  isUnsupportedAccount,
+} from './errors'
 
 export type Credentials = { user: string; hash: string }
 
 type ClientHooks = {
   getCredentials: () => Credentials | null
-  onAuthenticationFailure: (accessRemoved: boolean) => void
+  onAuthenticationFailure: (accessRemoved: boolean, expired: boolean) => void
   onUnsupportedAccount?: () => void
   onPermissionDenied?: () => void
+  onTwoFactorSetupRequired?: () => void
 }
 
 let hooks: ClientHooks = {
@@ -80,14 +87,21 @@ export const createAuthMiddleware = ({
     const body = await readBody(response.clone())
 
     if (!unauthenticatedPaths.includes(schemaPath)) {
-      if (
+      // First: a session pending the two-factor enrollment is refused with 403 too, and must not
+      // be treated as a missing permission.
+      if (isTwoFactorSetupRequired(response.status, body)) {
+        hooks.onTwoFactorSetupRequired?.()
+      } else if (
         (domainOnly || schemaPath === permissionsPath) &&
         hooks.onUnsupportedAccount &&
         isUnsupportedAccount(response.status, body)
       ) {
         hooks.onUnsupportedAccount()
       } else if (isAuthenticationFailure(response.status, body)) {
-        hooks.onAuthenticationFailure(isUnsupportedAccount(response.status, body))
+        hooks.onAuthenticationFailure(
+          isUnsupportedAccount(response.status, body),
+          isSessionExpired(response.status, body),
+        )
       } else if (response.status === 403 && schemaPath !== permissionsPath) {
         hooks.onPermissionDenied?.()
       }

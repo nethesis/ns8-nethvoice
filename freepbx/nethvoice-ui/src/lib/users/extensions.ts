@@ -28,8 +28,7 @@ export type ExtensionStep = {
   extension: string
 }
 
-export type ExtensionErrorKind =
-  'in_use' | 'users_limit' | 'not_instance_user' | 'user_not_found' | 'unknown'
+export type ExtensionErrorKind = 'in_use' | 'users_limit' | 'user_not_found' | 'unknown'
 
 const LimitSchema = v.pipe(
   v.union([v.number(), v.boolean(), v.null()]),
@@ -200,7 +199,7 @@ export const getExtensionErrorKind = (error: unknown): ExtensionErrorKind => {
 
   switch (error.status) {
     case 403:
-      return getApiErrorType(error) === 'not_instance_user' ? 'not_instance_user' : 'users_limit'
+      return 'users_limit'
     case 404:
       return 'user_not_found'
     default:

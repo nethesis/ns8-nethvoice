@@ -12,66 +12,41 @@ import { faCirclePlus } from '@fortawesome/free-solid-svg-icons'
 import { NeButton, NeInlineNotification } from '@nethesis/vue-components'
 import AdminDrawer from '@/components/admins/AdminDrawer.vue'
 import AdminsTable from '@/components/admins/AdminsTable.vue'
-import LocalAdminsPanel from '@/components/admins/LocalAdminsPanel.vue'
 import RemoveAdminModal from '@/components/admins/RemoveAdminModal.vue'
 import ResetTwoFactorModal from '@/components/admins/ResetTwoFactorModal.vue'
 import LoadError from '@/components/common/LoadError.vue'
-import { type AdminAccount, type LocalAdmin } from '@/lib/admins/admins'
+import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
+import type { AdminAccount } from '@/lib/admins/admins'
 import { useAdminControl } from '@/queries/admins/admins'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
-import UpdatingTableContainer from '@/components/common/UpdatingTableContainer.vue'
 
 const { t } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
 const { state, asyncStatus, refetch } = useAdminControl()
 
 const currentAdmin = ref<AdminAccount | undefined>()
-const currentLocalAdmin = ref<LocalAdmin | undefined>()
 const isShownDrawer = ref(false)
 const isShownRemoveModal = ref(false)
-const isShownRemoveLocalModal = ref(false)
 const isShownResetTwoFactorModal = ref(false)
 
 const control = computed(() => state.value.data)
 const admins = computed(() => control.value?.admins ?? [])
-const localAdmins = computed(() => control.value?.localAdmins ?? [])
 const loading = computed(() => state.value.status === 'pending')
 const loadError = computed(() => (state.value.status === 'error' ? state.value.error : null))
+const storeUnavailable = computed(() => control.value?.storeAvailable === false)
 
 const isUpdating = computed(
   () => state.value.status === 'success' && asyncStatus.value === 'loading',
 )
 
-const disabledReason = computed(() => {
-  if (!control.value || control.value.manageable) {
-    return ''
-  }
-  return control.value.reason === 'external'
-    ? t('admin_control.reason_external')
-    : t('admin_control.reason_unavailable')
-})
-
 function showAddDrawer() {
   currentAdmin.value = undefined
-  currentLocalAdmin.value = undefined
   isShownDrawer.value = true
 }
 
 function showEditDrawer(admin: AdminAccount) {
   currentAdmin.value = admin
-  currentLocalAdmin.value = undefined
   isShownDrawer.value = true
-}
-
-function showConvertDrawer(admin: LocalAdmin) {
-  currentAdmin.value = undefined
-  currentLocalAdmin.value = admin
-  isShownDrawer.value = true
-}
-
-function showRemoveLocalModal(admin: LocalAdmin) {
-  currentLocalAdmin.value = admin
-  isShownRemoveLocalModal.value = true
 }
 
 function showRemoveModal(admin: AdminAccount) {
@@ -97,7 +72,7 @@ function showResetTwoFactorModal(admin: AdminAccount) {
         kind="primary"
         size="lg"
         class="shrink-0"
-        :disabled="loading || disabledReason !== ''"
+        :disabled="loading || storeUnavailable"
         @click="showAddDrawer"
       >
         <template #prefix>
@@ -115,41 +90,27 @@ function showResetTwoFactorModal(admin: AdminAccount) {
     />
     <div v-if="!loadError || control" class="flex flex-col gap-8">
       <NeInlineNotification
-        v-if="control && !control.manageable"
-        :kind="control.reason === 'external' ? 'info' : 'warning'"
-        :title="
-          control.reason === 'external'
-            ? t('admin_control.external_title')
-            : t('admin_control.unavailable_title')
-        "
-        :description="disabledReason"
-        data-testid="admin-control-not-manageable"
+        v-if="storeUnavailable"
+        kind="error"
+        :title="t('admin_control.store_unavailable_title')"
+        :description="t('admin_control.store_unavailable_description')"
+        data-testid="admin-control-store-unavailable"
       />
       <UpdatingTableContainer :updating="isUpdating">
         <AdminsTable
           :admins="admins"
           :loading="loading"
-          :disabled-reason="disabledReason"
           @add="showAddDrawer"
           @edit="showEditDrawer"
           @remove="showRemoveModal"
           @reset-two-factor="showResetTwoFactorModal"
         />
       </UpdatingTableContainer>
-      <LocalAdminsPanel
-        v-if="localAdmins.length > 0"
-        :local-admins="localAdmins"
-        :can-convert="control?.manageable === true"
-        @convert="showConvertDrawer"
-        @remove="showRemoveLocalModal"
-      />
     </div>
     <AdminDrawer
       :is-shown="isShownDrawer"
       :current-admin="currentAdmin"
-      :local-admin="currentLocalAdmin"
-      :admins="admins"
-      :local-admins="localAdmins"
+      :control="control"
       @close="isShownDrawer = false"
     />
     <RemoveAdminModal
@@ -161,12 +122,6 @@ function showResetTwoFactorModal(admin: AdminAccount) {
       :visible="isShownResetTwoFactorModal"
       :admin="currentAdmin"
       @close="isShownResetTwoFactorModal = false"
-    />
-    <RemoveAdminModal
-      :visible="isShownRemoveLocalModal"
-      :admin="currentLocalAdmin"
-      local
-      @close="isShownRemoveLocalModal = false"
     />
   </div>
 </template>

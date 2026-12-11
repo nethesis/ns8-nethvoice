@@ -283,7 +283,9 @@ const urlPlaceholder = computed(() =>
 )
 
 function issueTextOf(issue: string): string {
-  return te(issue) ? t(issue, issueParams(issue)) : issue
+  return te(issue)
+    ? t(issue, { ...issueParams(issue), brand: runtimeConfigStore.config.brandName })
+    : issue
 }
 
 function issueText(key: string): string {

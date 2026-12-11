@@ -12,22 +12,28 @@ export const OTP_MAX_LENGTH = 64
 
 export type TwoFactorSetup = { url: string; key: string }
 
+export type TwoFactorStatus = { enabled: boolean; required: boolean }
+
 export type TwoFactorField = 'otp' | 'password'
 
 export type TwoFactorFailure =
   | { kind: 'field'; field: TwoFactorField; message: string }
   | { kind: 'locked' }
   | { kind: 'setup_required' }
+  | { kind: 'already_enabled' }
   | { kind: 'other' }
 
-const StatusSchema = v.object({ enabled: v.boolean() })
+const StatusSchema = v.object({ enabled: v.boolean(), required: v.optional(v.boolean(), false) })
 
 const SetupSchema = v.object({
   url: v.pipe(v.string(), v.nonEmpty()),
   key: v.pipe(v.string(), v.nonEmpty()),
 })
 
-const EnabledSchema = v.object({ recovery_codes: v.array(v.string()) })
+const EnabledSchema = v.object({
+  recovery_codes: v.array(v.string()),
+  secretkey: v.pipe(v.string(), v.nonEmpty()),
+})
 
 const FIELD_MESSAGES: Record<string, Record<string, string>> = {
   otp: { invalid_otp: 'account.two_factor.invalid_otp' },
@@ -68,18 +74,30 @@ export const getTwoFactorFailure = (error: unknown): TwoFactorFailure => {
   if (error.status === 409 && getApiErrorType(error) === 'setup_required') {
     return { kind: 'setup_required' }
   }
+  if (error.status === 409 && getApiErrorType(error) === 'already_enabled') {
+    return { kind: 'already_enabled' }
+  }
   return { kind: 'other' }
 }
 
-export const getTwoFactorStatus = async (signal?: AbortSignal): Promise<boolean> =>
-  v.parse(StatusSchema, unwrap(await apiV2.GET('/me/two-factor', { signal })).two_factor).enabled
+export const getTwoFactorStatus = async (signal?: AbortSignal): Promise<TwoFactorStatus> =>
+  v.parse(StatusSchema, unwrap(await apiV2.GET('/me/two-factor', { signal })).two_factor)
 
 export const startTwoFactorSetup = async (): Promise<TwoFactorSetup> =>
   v.parse(SetupSchema, unwrap(await apiV2.POST('/me/two-factor/setup')).setup)
 
-export const enableTwoFactor = async (otp: string): Promise<string[]> =>
-  v.parse(EnabledSchema, unwrap(await apiV2.PUT('/me/two-factor', { body: { otp: otp.trim() } })))
-    .recovery_codes
+export type TwoFactorEnabled = { recoveryCodes: string[]; secretkey: string }
+
+/** Enabling rotates the key of the session: the previous one stops working at once. */
+export const enableTwoFactor = async (otp: string): Promise<TwoFactorEnabled> => {
+  const enabled = v.parse(
+    EnabledSchema,
+    unwrap(await apiV2.PUT('/me/two-factor', { body: { otp: otp.trim() } })),
+  )
+  return { recoveryCodes: enabled.recovery_codes, secretkey: enabled.secretkey }
+}
+
+export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt'
 
 export const disableTwoFactor = async (password: string, otp: string): Promise<void> => {
   await apiV2.DELETE('/me/two-factor', { body: { password, otp: otp.trim() } })

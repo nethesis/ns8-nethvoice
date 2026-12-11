@@ -10,6 +10,7 @@ import {
   ADMIN_PHONE_CHANNEL_NAME,
   ADMIN_PHONE_HOLDER_PREFIX,
   ADMIN_PHONE_HOLDER_TIMEOUT,
+  ADMIN_PHONE_PREPARE_LIMIT,
   ADMIN_PHONE_RELOAD_DELAY,
   ADMIN_PHONE_RENEW_LIMIT,
   ADMIN_PHONE_TAKEOVER_WINDOW,
@@ -279,6 +280,67 @@ describe('useAdminPhoneStore', () => {
     expect(store.dataConfig).not.toBe('')
   })
 
+  it('shows the test phone as being prepared until it registers', async () => {
+    mockSession({ ...SESSION, reloading: true })
+    const store = createStore()
+
+    const enabling = store.enable()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.isPreparing).toBe(true)
+    expect(store.preparingExtension).toBe('770000')
+
+    await vi.advanceTimersByTimeAsync(ADMIN_PHONE_RELOAD_DELAY)
+    await enabling
+    expect(store.isPreparing).toBe(true)
+
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    expect(store.state).toBe('ready')
+    expect(store.isPreparing).toBe(false)
+  })
+
+  it('keeps the test phone as being prepared across the renewals until it registers', async () => {
+    mockSession({ ...SESSION, reloading: true })
+    const store = createStore()
+
+    const enabling = store.enable()
+    await vi.advanceTimersByTimeAsync(ADMIN_PHONE_RELOAD_DELAY)
+    await enabling
+    mockSession()
+    for (let failure = 0; failure <= ADMIN_PHONE_RENEW_LIMIT; failure++) {
+      store.handleIslandEvent('phone-island-alert-set', { type: 'webrtc_down' })
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    expect(store.state).toBe('error')
+    expect(store.preparingExtension).toBe('770000')
+
+    store.handleIslandEvent('phone-island-webrtc-registered', {})
+    expect(store.state).toBe('ready')
+    expect(store.isPreparing).toBe(false)
+  })
+
+  it('stops showing the test phone as being prepared after the limit', async () => {
+    mockSession({ ...SESSION, reloading: true })
+    const store = createStore()
+
+    const enabling = store.enable()
+    await vi.advanceTimersByTimeAsync(ADMIN_PHONE_RELOAD_DELAY)
+    await enabling
+    await vi.advanceTimersByTimeAsync(ADMIN_PHONE_PREPARE_LIMIT - ADMIN_PHONE_RELOAD_DELAY - 1)
+    expect(store.isPreparing).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.isPreparing).toBe(false)
+    expect(store.state).toBe('registering')
+  })
+
+  it('does not show a phone that already exists as being prepared', async () => {
+    mockSession()
+    const store = createStore()
+
+    await store.enable()
+    expect(store.isPreparing).toBe(false)
+  })
+
   it('shows the error when the session cannot be prepared', async () => {
     vi.mocked(apiV2.POST).mockRejectedValue(
       new ApiError({
@@ -533,7 +595,7 @@ describe('useAdminPhoneStore', () => {
     expect(store.dataConfig).toBe('')
   })
 
-  it('shows the island only while the phone is ready or in a call', async () => {
+  it('shows the island only during a call', async () => {
     mockSession()
     const store = createStore()
 
@@ -544,8 +606,12 @@ describe('useAdminPhoneStore', () => {
     expect(store.isIslandVisible).toBe(false)
     await vi.runAllTimersAsync()
     store.handleIslandEvent('phone-island-webrtc-registered', {})
-    expect(store.isIslandVisible).toBe(true)
+    expect(store.isIslandVisible).toBe(false)
     store.handleIslandEvent('phone-island-call-started', {})
+    expect(store.isIslandVisible).toBe(true)
+    store.handleIslandEvent('phone-island-call-ended', {})
+    expect(store.isIslandVisible).toBe(false)
+    store.handleIslandEvent('phone-island-call-ringing', {})
     expect(store.isIslandVisible).toBe(true)
     store.handleIslandEvent('phone-island-webrtc-unregistered', {})
     expect(store.isIslandVisible).toBe(false)

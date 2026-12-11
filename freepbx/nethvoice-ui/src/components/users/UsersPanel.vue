@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { RouterLink } from 'vue-router'
 import {
   NeBadgeV2,
@@ -113,6 +114,7 @@ import { useCompactTable } from '@/composables/useCompactTable'
 const MAX_GROUPS_SHOWN = 2
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 
 const compactTable = useCompactTable(useTemplateRef('usersTable'))
 const notificationsStore = useNotificationsStore()
@@ -172,7 +174,6 @@ const restrictionOf = (row: UserRow) =>
     isSuperadmin: isSuperadmin.value,
     account: findAccount(accounts.value, row.username),
     accountsLoaded: accountsLoaded.value,
-    mainExtension: row.mainExtension,
   })
 
 const creationBlocked = computed(() => {
@@ -183,6 +184,11 @@ const creationBlocked = computed(() => {
     ? t('users.account_provider_unavailable')
     : t('users.users_managed_externally')
 })
+// With an external account provider new users are created there, never here: the notice of the
+// page says so, and no button leads to a drawer or an import that cannot create anything.
+const creationExternal = computed(
+  () => domain.value?.manageable === false && domain.value.reason === 'external',
+)
 const configuredCount = computed(() => countConfiguredUsers(users.value))
 const orphansQuery = useOrphanExtensions()
 const orphans = computed(() => orphansQuery.state.value.data ?? [])
@@ -411,12 +417,17 @@ const exportItem = computed<NeDropdownItem>(() => ({
 }))
 
 const writeActionItems = computed<NeDropdownItem[]>(() => [
-  {
-    id: 'import',
-    label: t('users.import_users_from_csv'),
-    icon: faCircleArrowUp,
-    action: () => (isShownImport.value = true),
-  },
+  // An import creates users in the user domain: with an external account provider it cannot.
+  ...(creationExternal.value
+    ? []
+    : [
+        {
+          id: 'import',
+          label: t('users.import_users_from_csv'),
+          icon: faCircleArrowUp,
+          action: () => (isShownImport.value = true),
+        },
+      ]),
   exportItem.value,
   {
     id: 'sync',
@@ -554,7 +565,7 @@ const filterLabels = computed(() => ({
       <div class="mt-2 flex items-center gap-4 justify-self-start sm:mt-0">
         <UsersActionsDropdown :items="actionItems" size="lg" />
         <NeButton
-          v-if="!isEmptyStateShown && !readOnly"
+          v-if="!isEmptyStateShown && !readOnly && !creationExternal"
           kind="primary"
           size="lg"
           @click="showCreateUser"
@@ -574,7 +585,7 @@ const filterLabels = computed(() => ({
       :description="
         domain.reason === 'unavailable'
           ? t('users.account_provider_unavailable_description')
-          : t('users.users_managed_externally_description')
+          : `${t('users.users_managed_externally_description')} ${t('users.users_created_externally', { action: t('users.sync_users') })}`
       "
       :primary-button-label="domain.reason === 'unavailable' ? t('common.retry') : ''"
       data-testid="users-domain-notice"
@@ -721,7 +732,7 @@ const filterLabels = computed(() => ({
         :description="t('users.no_users_description')"
         :icon="faUserGroup"
       >
-        <div v-if="!readOnly" class="flex flex-wrap justify-center gap-4">
+        <div v-if="!readOnly && !creationExternal" class="flex flex-wrap justify-center gap-4">
           <NeButton kind="secondary" size="lg" @click="isShownImport = true">
             <template #prefix>
               <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
@@ -957,7 +968,11 @@ const filterLabels = computed(() => ({
                         class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
                         :data-testid="`account-restriction-${row.username}`"
                       >
-                        {{ t(`users.${restrictionOf(row)}_restricted`) }}
+                        {{
+                          t(`users.${restrictionOf(row)}_restricted`, {
+                            brand: runtimeConfigStore.config.brandName,
+                          })
+                        }}
                       </p>
                     </template>
                   </NeDropdown>

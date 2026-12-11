@@ -32,6 +32,7 @@ import { setLocale, SUPPORTED_LOCALES } from '@/i18n'
 import { getLanguageLabel } from '@/lib/settings/system'
 import { useOwnPasswordStatus } from '@/queries/account/password'
 import { useTwoFactorStatus } from '@/queries/account/twoFactor'
+import { useMe } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { isTheme, useThemeStore } from '@/stores/theme'
@@ -42,12 +43,14 @@ const runtimeConfigStore = useRuntimeConfigStore()
 const themeStore = useThemeStore()
 const { state, refetch } = useTwoFactorStatus()
 const { state: passwordState } = useOwnPasswordStatus()
+const { state: meState } = useMe()
 
 const isShownChangePasswordDrawer = ref(false)
 const isShownEnableDrawer = ref(false)
 const isShownDisableModal = ref(false)
 
-const enabled = computed(() => state.value.data === true)
+const enabled = computed(() => state.value.data?.enabled === true)
+const required = computed(() => state.value.data?.required === true)
 const passwordChangeDisabled = computed(() => passwordState.value.data?.manageable === false)
 
 const languageOptions = SUPPORTED_LOCALES.map((item) => ({
@@ -149,7 +152,18 @@ const uiTheme = computed({
                     })
               }}
             </p>
-            <div>
+            <p v-if="required" class="text-secondary-neutral" data-testid="two-factor-required">
+              {{
+                meState.data?.administrator
+                  ? t('account.two_factor.required_administrator', {
+                      brand: runtimeConfigStore.config.brandName,
+                    })
+                  : t('account.two_factor.required_by_administrator', {
+                      brand: runtimeConfigStore.config.brandName,
+                    })
+              }}
+            </p>
+            <div v-if="!(enabled && required)">
               <NeButton
                 v-if="enabled"
                 kind="secondary"

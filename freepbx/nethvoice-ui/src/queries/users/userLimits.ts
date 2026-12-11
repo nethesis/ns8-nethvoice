@@ -3,14 +3,14 @@
 
 import { defineQuery, useQuery } from '@pinia/colada'
 import { getUserLimits, USER_LIMITS_KEY } from '@/lib/users/extensions'
-import { useLoginStore } from '@/stores/login'
+import { useSessionUsable } from '@/queries/permissions/me'
 
 export const useUserLimits = defineQuery(() => {
-  const loginStore = useLoginStore()
+  const sessionUsable = useSessionUsable()
 
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [USER_LIMITS_KEY],
-    enabled: () => loginStore.isAuthenticated,
+    enabled: sessionUsable,
     query: () => getUserLimits(),
   })
 

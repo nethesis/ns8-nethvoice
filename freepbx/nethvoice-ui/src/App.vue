@@ -22,7 +22,12 @@ import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useWizardState } from '@/queries/setup/wizardState'
 import { useMe } from '@/queries/permissions/me'
 import { IS_E2E } from '@/lib/config'
-import { canAccess } from '@/lib/permissions/permissions'
+import { isTwoFactorSetupError } from '@/lib/api/errors'
+import {
+  canAccess,
+  getTwoFactorSetupRoute,
+  TWO_FACTOR_SETUP_ROUTE,
+} from '@/lib/permissions/permissions'
 import { areSystemAlertsAllowed, useSystemAlerts } from '@/composables/useSystemAlerts'
 import { loadUserLocale } from '@/i18n'
 
@@ -38,7 +43,13 @@ const { state: meState } = useMe()
 const { t, te } = useI18n()
 const initialTitle = document.title
 
-const layout = computed(() => (route.matched.length > 0 ? (route.meta.layout ?? 'app') : null))
+// A page whose requests the server refuses for a pending two-factor enrollment is not shown while
+// the session moves to the setup page: its errors would describe the refusal.
+const layout = computed(() =>
+  route.matched.length > 0 && !loginStore.leavingForTwoFactorSetup
+    ? (route.meta.layout ?? 'app')
+    : null,
+)
 
 const pageTitle = computed(() => {
   if (!runtimeConfigStore.loaded) {
@@ -72,6 +83,15 @@ watch(
 )
 
 watch(
+  () => loginStore.twoFactorSetupRequests,
+  () => {
+    if (route.name !== TWO_FACTOR_SETUP_ROUTE && !route.meta.public) {
+      router.replace(getTwoFactorSetupRoute(route))
+    }
+  },
+)
+
+watch(
   () => loginStore.username,
   (username) => {
     if (username) {
@@ -95,7 +115,7 @@ watch(
 watch(
   () => wizardState.value.status === 'error',
   (failed) => {
-    if (failed && loginStore.isAuthenticated) {
+    if (failed && loginStore.isAuthenticated && !isTwoFactorSetupError(wizardState.value.error)) {
       notificationsStore.createNotification({
         kind: 'warning',
         title: t('setup.cannot_check_setup'),

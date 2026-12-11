@@ -10,6 +10,7 @@ import {
   foldText,
   matchesText,
   normalize,
+  selectComboboxText,
   paginate,
   stripTrailingPeriod,
 } from './common'
@@ -136,5 +137,34 @@ describe('editablePlaceholder', () => {
 
   it('drops the placeholder of a read-only field', () => {
     expect(editablePlaceholder(true, 'e.g. 3306')).toBe('')
+  })
+})
+
+describe('selectComboboxText', () => {
+  const focusIn = (input: HTMLInputElement) => {
+    document.body.append(input)
+    input.addEventListener('focusin', selectComboboxText)
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+  }
+
+  it('selects the label of the chosen option so that typing replaces it', () => {
+    const input = document.createElement('input')
+    input.setAttribute('role', 'combobox')
+    input.value = 'United Kingdom'
+    focusIn(input)
+
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 'United Kingdom'.length])
+    input.remove()
+  })
+
+  it('leaves the other inputs alone', () => {
+    const input = document.createElement('input')
+    input.value = 'text'
+    focusIn(input)
+
+    expect([input.selectionStart, input.selectionEnd]).toEqual([4, 4])
+    input.remove()
   })
 })

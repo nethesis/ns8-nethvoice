@@ -6,6 +6,7 @@ import i18n from '@/i18n'
 import { APP_BASE_PATH } from '@/lib/config'
 import { useLoginStore } from '@/stores/login'
 import { useNotificationsStore } from '@/stores/notifications'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { SETUP_STEPS, type SetupStepId } from '@/lib/setup/steps'
 import { getInternalRedirect, SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
 import { loadWizardState } from '@/queries/setup/wizardState'
@@ -13,15 +14,17 @@ import {
   AGENTS_SECTION,
   canAccess,
   getAccessRedirect,
+  getTwoFactorSetupRoute,
   isDeniedSectionRedirect,
   isSuperadmin,
   NO_ACCESS_ROUTE,
   SETUP_PENDING_ROUTE,
   SUPERADMIN,
+  TWO_FACTOR_SETUP_ROUTE,
   type Permission,
   type Section,
 } from '@/lib/permissions/permissions'
-import { loadPermissions } from '@/queries/permissions/me'
+import { loadMe } from '@/queries/permissions/me'
 import { loadAgentsAvailability } from '@/queries/agents/agents'
 import { forgetScrollPositions, rememberScrollPosition, scrollBehavior } from '@/lib/scrollRestore'
 
@@ -176,6 +179,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'admin_control.title', section: SUPERADMIN },
   },
   {
+    path: '/two-factor-setup',
+    name: TWO_FACTOR_SETUP_ROUTE,
+    component: () => import('@/views/TwoFactorSetupView.vue'),
+    meta: { layout: 'blank', titleKey: 'two_factor_setup.title' },
+  },
+  {
     path: '/setup-pending',
     name: SETUP_PENDING_ROUTE,
     component: () => import('@/views/SetupPendingView.vue'),
@@ -223,7 +232,22 @@ router.beforeEach(async (to) => {
   if (to.meta.public) {
     return true
   }
-  const [permissions, wizardState] = await Promise.all([loadPermissions(), loadWizardState()])
+  const me = await loadMe()
+
+  if (me?.twoFactorSetupRequired && loginStore.isAuthenticated) {
+    if (to.name === TWO_FACTOR_SETUP_ROUTE) {
+      return true
+    }
+    return getTwoFactorSetupRoute(to)
+  }
+  // No enrollment is pending (any more): show the pages again.
+  loginStore.leavingForTwoFactorSetup = false
+
+  if (to.name === TWO_FACTOR_SETUP_ROUTE && loginStore.isAuthenticated) {
+    return getInternalRedirect(to.query.redirect) ?? { name: 'dashboard' }
+  }
+  const wizardState = await loadWizardState()
+  const permissions = me?.permissions
 
   if (!loginStore.isAuthenticated) {
     const requested = to.fullPath === '/' ? null : getInternalRedirect(to.fullPath)
@@ -245,7 +269,10 @@ router.beforeEach(async (to) => {
   return redirect ?? true
 })
 
-router.afterEach((_to, _from, failure) => {
+router.afterEach((to, _from, failure) => {
+  if (to.name === TWO_FACTOR_SETUP_ROUTE && !failure) {
+    useLoginStore().leavingForTwoFactorSetup = false
+  }
   const agentsUnavailable = agentsUnavailablePending
 
   agentsUnavailablePending = false
@@ -265,7 +292,9 @@ router.afterEach((_to, _from, failure) => {
   useNotificationsStore().createNotification({
     kind: 'info',
     title: i18n.global.t('permissions.section_denied_title'),
-    description: i18n.global.t('permissions.section_denied_description'),
+    description: i18n.global.t('permissions.section_denied_description', {
+      brand: useRuntimeConfigStore().config.brandName,
+    }),
   })
 })
 

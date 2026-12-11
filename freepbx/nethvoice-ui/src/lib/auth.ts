@@ -35,7 +35,7 @@ export type SignInResult = {
   user: string
   secretkey: string
   permissions: Permission[]
-  source: 'local' | 'domain'
+  twoFactorSetupRequired: boolean
 }
 
 export class SignInError extends Error {
@@ -56,17 +56,19 @@ const SignInResponseSchema = v.object({
   user: v.pipe(v.string(), v.nonEmpty()),
   secretkey: v.pipe(v.string(), v.nonEmpty()),
   permissions: v.array(v.string()),
-  source: v.picklist(['local', 'domain']),
+  two_factor_setup_required: v.optional(v.boolean(), false),
 })
 
 export const parseSignInResult = (raw: unknown): SignInResult => {
   const result = v.parse(SignInResponseSchema, raw)
 
   return {
-    ...result,
+    user: result.user,
+    secretkey: result.secretkey,
     permissions: result.permissions.filter((permission): permission is Permission =>
       PERMISSIONS.includes(permission),
     ),
+    twoFactorSetupRequired: result.two_factor_setup_required,
   }
 }
 

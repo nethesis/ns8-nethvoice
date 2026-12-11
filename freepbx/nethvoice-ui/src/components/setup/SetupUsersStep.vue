@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import {
   NeAvatar,
   NeButton,
@@ -76,6 +77,7 @@ import { describeError, useNotificationsStore } from '@/stores/notifications'
 import { useSetupStore } from '@/stores/setup'
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const notificationsStore = useNotificationsStore()
 const setupStore = useSetupStore()
 const invalidateUsers = useInvalidateUsers()
@@ -148,6 +150,12 @@ const overLimit = computed(
 const reservedExtensions = computed(() => Object.values(drafts.value).filter(Boolean))
 
 const accountsManageable = computed(() => domainQuery.state.value.data?.manageable === true)
+// An import creates users in the user domain: with an external account provider it cannot.
+const importBlocked = computed(
+  () =>
+    domainQuery.state.value.data?.manageable === false &&
+    domainQuery.state.value.data.reason === 'external',
+)
 const accounts = computed(() =>
   accountsManageable.value ? (accountsQuery.state.value.data ?? []) : [],
 )
@@ -159,7 +167,6 @@ const restrictionOf = (user: User) =>
     isSuperadmin: isSuperadmin.value,
     account: findAccount(accounts.value, user.username),
     accountsLoaded: accountsQuery.state.value.status === 'success',
-    mainExtension: user.mainExtension,
   })
 
 const visibleUsers = computed(() =>
@@ -305,12 +312,16 @@ async function exportUsers() {
 }
 
 const actionItems = computed<NeDropdownItem[]>(() => [
-  {
-    id: 'import',
-    label: t('users.import_users_from_csv'),
-    icon: faCircleArrowUp,
-    action: () => (isShownImport.value = true),
-  },
+  ...(importBlocked.value
+    ? []
+    : [
+        {
+          id: 'import',
+          label: t('users.import_users_from_csv'),
+          icon: faCircleArrowUp,
+          action: () => (isShownImport.value = true),
+        },
+      ]),
   {
     id: 'export',
     label: t('users.export_users_to_csv'),
@@ -512,7 +523,7 @@ function provisionAndContinue() {
               </template>
               {{ t('users.create_user') }}
             </NeButton>
-            <NeButton kind="tertiary" size="lg" @click="isShownImport = true">
+            <NeButton v-if="!importBlocked" kind="tertiary" size="lg" @click="isShownImport = true">
               <template #prefix>
                 <FontAwesomeIcon :icon="faCircleArrowUp" class="size-4" aria-hidden="true" />
               </template>
@@ -635,7 +646,11 @@ function provisionAndContinue() {
                       class="text-secondary-neutral max-w-xs px-4 py-2 text-sm"
                       :data-testid="`account-restriction-${user.username}`"
                     >
-                      {{ t(`users.${menuRestriction(user.username)}_restricted`) }}
+                      {{
+                        t(`users.${menuRestriction(user.username)}_restricted`, {
+                          brand: runtimeConfigStore.config.brandName,
+                        })
+                      }}
                     </p>
                   </template>
                 </NeDropdown>

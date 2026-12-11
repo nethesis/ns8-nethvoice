@@ -10,6 +10,7 @@ import {
   isReadOnlyAdmin,
   isSuperadmin,
   ME_KEY,
+  type Me,
   type Permission,
   type Section,
 } from '@/lib/permissions/permissions'
@@ -30,6 +31,18 @@ export const useMe = defineQuery(() => {
 
   return { state, asyncStatus, ...rest }
 })
+
+// Whether the queries of the app can run: the session is signed in and its permissions are known
+// to need no two-factor enrollment, during which the server refuses every other route.
+export const useSessionUsable = () => {
+  const loginStore = useLoginStore()
+  const { state } = useMe()
+
+  return () =>
+    loginStore.isAuthenticated &&
+    state.value.data !== undefined &&
+    !state.value.data.twoFactorSetupRequired
+}
 
 export const usePermissions = () => {
   const { state } = useMe()
@@ -55,8 +68,16 @@ export const useSectionReadOnly = (section: Section) => {
   })
 }
 
-export const loadPermissions = async (): Promise<Permission[] | undefined> => {
-  const { refresh } = useMe()
-  const state = await refresh()
-  return state.data?.permissions
+// A new read started while waiting (an invalidation) aborts the awaited one, which then answers
+// with the old state: wait for the read that replaced it.
+const MAX_SUPERSEDED_READS = 3
+
+export const loadMe = async (): Promise<Me | undefined> => {
+  const { refresh, asyncStatus } = useMe()
+  let state = await refresh()
+
+  for (let read = 0; read < MAX_SUPERSEDED_READS && asyncStatus.value === 'loading'; read++) {
+    state = await refresh()
+  }
+  return state.data
 }

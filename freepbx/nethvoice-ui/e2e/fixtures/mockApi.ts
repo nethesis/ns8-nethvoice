@@ -107,6 +107,7 @@ const AMBIENT_CALLS = new Set([routeKey('POST', `${REST_V2}/admin-phone/sessions
 export class MockApi {
   readonly allCalls: RecordedCall[] = []
   private unmockedAllowed = false
+  private gateHandler: ((request: MockRequest) => MockResponse | null) | null = null
   private readonly handlers = new Map<string, { pattern: RegExp; handler: MockHandler }>()
 
   on(method: string, path: string, handler: MockHandler | MockResponse) {
@@ -114,6 +115,13 @@ export class MockApi {
       pattern: toPattern(path),
       handler: typeof handler === 'function' ? handler : () => handler,
     })
+    return this
+  }
+
+  // Answers before the handlers, like the authentication middleware of the server: a gate that
+  // returns null lets the request reach its handler.
+  gate(handler: (request: MockRequest) => MockResponse | null) {
+    this.gateHandler = handler
     return this
   }
 
@@ -154,6 +162,20 @@ export class MockApi {
 
     this.allCalls.push({ method, path: url.pathname, body })
 
+    const mockRequest: MockRequest = {
+      method,
+      path: url.pathname,
+      query: url.searchParams,
+      body,
+      headers: request.headers(),
+    }
+    const gated = this.gateHandler?.(mockRequest) ?? null
+
+    if (gated) {
+      await this.respond(route, gated)
+      return
+    }
+
     const match = [...this.handlers.entries()].find(
       ([key, entry]) => key.startsWith(`${method} `) && entry.pattern.test(url.pathname),
     )
@@ -167,14 +189,10 @@ export class MockApi {
       return
     }
 
-    const response = await match[1].handler({
-      method,
-      path: url.pathname,
-      query: url.searchParams,
-      body,
-      headers: request.headers(),
-    })
+    await this.respond(route, await match[1].handler(mockRequest))
+  }
 
+  private async respond(route: Route, response: MockResponse) {
     await route.fulfill({
       status: response.status ?? 200,
       contentType: response.contentType ?? 'application/json',
@@ -232,20 +250,39 @@ export const mockPermissions = (
   permissions: string[],
   username = E2E_CREDENTIALS.user,
   readOnly: string[] = [],
-) => mockApi.on('GET', `${REST_V2}/me`, v2({ me: { username, permissions, read_only: readOnly } }))
+  twoFactor: { required?: boolean; setupRequired?: boolean } = {},
+) =>
+  mockApi.on(
+    'GET',
+    `${REST_V2}/me`,
+    v2({
+      me: {
+        username,
+        permissions,
+        read_only: readOnly,
+        administrator: permissions.includes('superadmin'),
+        two_factor_required: twoFactor.required ?? permissions.includes('superadmin'),
+        two_factor_setup_required: twoFactor.setupRequired ?? false,
+      },
+    }),
+  )
 
 export const mockSignIn = (
   mockApi: MockApi,
   permissions: string[] = ['superadmin'],
-  source: 'local' | 'domain' = 'local',
   user?: string,
+  twoFactorSetupRequired = false,
 ) =>
   mockApi.on('POST', SIGN_IN_PATH, (request) => ({
     json: {
       user: user ?? (request.body as { username: string }).username,
       secretkey: E2E_SIGN_IN_KEY,
       permissions,
-      source,
+      read_only: [],
+      administrator: permissions.includes('superadmin'),
+      two_factor_required: permissions.includes('superadmin'),
+      two_factor_setup_required: twoFactorSetupRequired,
+      source: 'domain',
     },
   }))
 

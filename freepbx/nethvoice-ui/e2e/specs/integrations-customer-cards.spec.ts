@@ -611,7 +611,7 @@ test.describe('integrations: customer cards', () => {
     await page.getByRole('button', { name: 'Edit Open invoices' }).click()
     await drawer(page).getByRole('button', { name: 'Show preview' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/login/)
+    await expect(page).toHaveURL(/\/pbx\/login/)
   })
 
   test('explains a query that the server cannot run', async ({ page, mockApi }) => {
@@ -1484,7 +1484,7 @@ test.describe('integrations: customer cards', () => {
 
     await expect(
       page.getByText(
-        'Layouts of the customer cards, written in HTML and EJS. Only the superadmin can create, change or delete them.',
+        'Layouts of the customer cards, written in HTML and EJS. Only the NethVoice administrator can create, change or delete them.',
       ),
     ).toBeVisible()
     await expect(page.getByText(/Duplicate a built-in template/)).toHaveCount(0)
@@ -1501,7 +1501,7 @@ test.describe('integrations: customer cards', () => {
     await templatesGrid(page).getByRole('button', { name: 'Details invoices' }).click()
     await expect(drawer(page).getByRole('heading', { name: 'Details of invoices' })).toBeVisible()
     await expect(
-      drawer(page).getByText('Only the superadmin can change the templates.'),
+      drawer(page).getByText('Only the NethVoice administrator can change the templates.'),
     ).toBeVisible()
     await expect(drawer(page).getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0)
     const code = drawer(page).getByRole('textbox', { name: 'Code' })
@@ -1723,7 +1723,7 @@ test.describe('integrations: customer cards', () => {
     await expect(query).toHaveAttribute('readonly')
     await expect(
       drawer(page).getByText(
-        'Only the superadmin can change the query and show the preview of a card on a database of the PBX.',
+        'Only the NethVoice administrator can change the query and show the preview of a card on a database of the PBX.',
       ),
     ).toBeVisible()
     await expect(drawer(page).getByRole('button', { name: 'Show preview' })).toBeDisabled()
@@ -1773,7 +1773,9 @@ test.describe('integrations: customer cards', () => {
       await expect(details.getByRole('textbox', { name: 'Profiles' })).not.toBeEditable()
       await expect(details.getByRole('button', { name: /^Remove / })).toHaveCount(0)
       await expect(details.getByRole('textbox', { name: 'Template' })).toHaveValue('invoices')
-      await expect(details.getByText('Only the superadmin can change the query')).toHaveCount(0)
+      await expect(
+        details.getByText('Only the NethVoice administrator can change the query'),
+      ).toHaveCount(0)
       await expect(details.getByRole('textbox', { name: /^Query/ })).toHaveValue(
         'SELECT * FROM invoices',
       )

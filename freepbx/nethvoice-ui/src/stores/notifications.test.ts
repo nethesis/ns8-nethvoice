@@ -67,6 +67,36 @@ describe('describeError', () => {
     )
   })
 
+  it('translates the refusals of the authentication and of the permissions', () => {
+    const envelope = (code: number, type: string, message: string) => ({
+      code,
+      message,
+      data: { type },
+    })
+
+    expect(
+      describeError(
+        apiError(
+          403,
+          envelope(
+            403,
+            'two_factor_setup_required',
+            'Set up two-factor authentication to continue',
+          ),
+        ),
+      ),
+    ).toBe('Set up two-factor authentication to continue.')
+    expect(describeError(apiError(403, { error: 'Forbidden: missing permission' }))).toBe(
+      'Your account does not have permission for this action.',
+    )
+    expect(describeError(apiError(401, envelope(401, 'unauthorized', 'invalid credentials')))).toBe(
+      'Your session is no longer valid. Sign in again to continue.',
+    )
+    expect(
+      describeError(apiError(429, envelope(429, 'too_many_requests', 'too many requests'))),
+    ).toBe('Too many requests. Wait a moment and try again.')
+  })
+
   it('hides the technical message of an unexpected response', () => {
     const result = v.safeParse(v.object({ destinations: v.string() }), {})
     const error = result.success ? null : new v.ValiError(result.issues)

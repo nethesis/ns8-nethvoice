@@ -29,8 +29,8 @@ const splashSeen = (page: Page) =>
   page.evaluate(() => Reflect.get(window, 'e2eSplashSeen') === true)
 
 const openLogin = async (page: Page, config: Record<string, string>) => {
-  await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: config }))
-  const configLoaded = page.waitForResponse('**/nethvoice/config.json')
+  await page.route('**/pbx/config.json', (route) => route.fulfill({ json: config }))
+  const configLoaded = page.waitForResponse('**/pbx/config.json')
   await page.goto('./login')
   await configLoaded
 }
@@ -65,7 +65,7 @@ test.describe('sign-in splash', () => {
     await expect(logo).toHaveCSS('animation-duration', '0.9s')
     await expect(splash).toHaveCSS('background-color', 'oklch(0.13 0.028 261.692)')
     await expect(splash).toHaveAttribute('aria-busy', 'true')
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
 
     await page.clock.runFor(SPLASH_MS - 1)
@@ -98,7 +98,7 @@ test.describe('sign-in splash', () => {
 
     await page.getByTestId('account-menu').click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    await expect(page).toHaveURL(/\/pbx\/login$/)
     await page.evaluate(() => {
       ;(Reflect.get(window, 'e2eSplashOpacityOverDashboard') as string[]).length = 0
     })
@@ -137,21 +137,21 @@ test.describe('sign-in splash', () => {
       return v2({ setup: { step: 13, in_progress: false } })
     })
     await freezeClock(page)
-    await page.route('**/nethvoice/config.json', (route) => route.fulfill({ json: DEFAULT_CONFIG }))
-    const configLoaded = page.waitForResponse('**/nethvoice/config.json')
+    await page.route('**/pbx/config.json', (route) => route.fulfill({ json: DEFAULT_CONFIG }))
+    const configLoaded = page.waitForResponse('**/pbx/config.json')
     await page.goto('./account')
     await configLoaded
-    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/login\?redirect=\/account$/)
     await signIn(page)
 
     const splash = page.getByTestId('sign-in-splash')
     await expect(splash).toBeVisible()
     await page.clock.runFor(SPLASH_MS * 2)
     await expect(splash).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/login\?redirect=\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/login\?redirect=\/account$/)
 
     releaseWizard()
-    await expect(page).toHaveURL(/\/nethvoice\/account$/)
+    await expect(page).toHaveURL(/\/pbx\/account$/)
     await page.clock.resume()
     await expect(splash).toBeHidden()
   })
@@ -161,7 +161,7 @@ test.describe('sign-in splash', () => {
     await expect(page.getByText('Acme Voice', { exact: true })).toBeVisible()
     await signIn(page)
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
     expect(await splashSeen(page)).toBe(false)
   })
@@ -169,13 +169,13 @@ test.describe('sign-in splash', () => {
   test('lands directly on the dashboard when the configuration cannot be loaded', async ({
     page,
   }) => {
-    await page.route('**/nethvoice/config.json', (route) => route.fulfill({ status: 500 }))
-    const configLoaded = page.waitForResponse('**/nethvoice/config.json')
+    await page.route('**/pbx/config.json', (route) => route.fulfill({ status: 500 }))
+    const configLoaded = page.waitForResponse('**/pbx/config.json')
     await page.goto('./login')
     await configLoaded
     await signIn(page)
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
     expect(await splashSeen(page)).toBe(false)
   })
@@ -185,7 +185,7 @@ test.describe('sign-in splash', () => {
     await openLogin(page, DEFAULT_CONFIG)
     await signIn(page)
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
     expect(await splashSeen(page)).toBe(false)
   })

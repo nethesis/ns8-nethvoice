@@ -49,6 +49,9 @@ describe('two-factor authentication', () => {
     expect(getTwoFactorFailure(apiError(409, failure(409, 'setup_required')))).toEqual({
       kind: 'setup_required',
     })
+    expect(getTwoFactorFailure(apiError(409, failure(409, 'already_enabled')))).toEqual({
+      kind: 'already_enabled',
+    })
     expect(getTwoFactorFailure(apiError(400, failure(400, 'bad_request')))).toEqual({
       kind: 'other',
     })

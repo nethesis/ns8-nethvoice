@@ -215,6 +215,12 @@ test.describe('user overview', () => {
 
     await expect(page.getByText('Cannot retrieve the status of users')).toBeVisible()
     await expect(page.locator('[data-user]')).toHaveCount(3)
+
+    // The next successful refresh clears the error, without a reload.
+    fail = false
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.getByText('Cannot retrieve the status of users')).toHaveCount(0)
+    await expect(page.locator('[data-user]')).toHaveCount(3)
   })
 
   test('opens the operator details', async ({ page, mockApi }) => {

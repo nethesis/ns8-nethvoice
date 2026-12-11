@@ -9,6 +9,7 @@ import {
   ADMIN_PHONE_HOLDER_TIMEOUT,
   ADMIN_PHONE_IN_USE,
   ADMIN_PHONE_LOCK_NAME,
+  ADMIN_PHONE_PREPARE_LIMIT,
   ADMIN_PHONE_RELOAD_DELAY,
   ADMIN_PHONE_RENEW_LIMIT,
   ADMIN_PHONE_STATUS_KEY,
@@ -60,10 +61,36 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
   const displayName = computed(() => session.value?.displayName ?? '')
   const dataConfig = computed(() => (session.value ? buildPhoneIslandConfig(session.value) : ''))
   const isEnabled = computed(() => state.value === 'starting' || session.value !== null)
-  const isIslandVisible = computed(
-    () => session.value !== null && (state.value === 'ready' || inCall.value),
-  )
+  // The island is registered at once but shown only during a call: when idle, its alerts (such
+  // as the media permissions that it checks at start) would cover the page of a user who is not
+  // calling.
+  const isIslandVisible = computed(() => session.value !== null && inCall.value)
   const isConnecting = computed(() => state.value === 'starting' || state.value === 'registering')
+  // Each administrator has a test phone of its own: the first session creates it, and the PBX
+  // reloads before it can register. The number is shown while it is prepared: until it registers,
+  // also across the renewals of the session (which do not reload again), for at most
+  // ADMIN_PHONE_PREPARE_LIMIT. Meanwhile a registration that fails is not a connection problem.
+  const preparingExtension = ref('')
+  const isPreparing = computed(() => preparingExtension.value !== '')
+  let preparingTimer: ReturnType<typeof setTimeout> | null = null
+
+  const setPreparing = (value: string, restart = false) => {
+    if (value === preparingExtension.value && !restart) {
+      return
+    }
+    if (preparingTimer !== null) {
+      clearTimeout(preparingTimer)
+      preparingTimer = null
+    }
+    preparingExtension.value = value
+
+    if (value) {
+      preparingTimer = setTimeout(() => {
+        preparingTimer = null
+        preparingExtension.value = ''
+      }, ADMIN_PHONE_PREPARE_LIMIT)
+    }
+  }
   const canCall = computed(() => state.value === 'ready' && !inCall.value)
   const isCallBlocked = computed(
     () =>
@@ -85,6 +112,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     pendingNumber.value = ''
     errorMessage.value = message
     takenOver.value = false
+    setPreparing('')
   }
 
   const requestSession = async (current: number, takeOver: boolean) => {
@@ -99,6 +127,13 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
       }
       rememberServiceExtension(newSession.extension)
       queryCache.invalidateQueries({ key: [ADMIN_PHONE_STATUS_KEY] }).catch(() => undefined)
+
+      setPreparing(
+        newSession.reloading || preparingExtension.value === newSession.extension
+          ? newSession.extension
+          : '',
+        newSession.reloading,
+      )
 
       if (newSession.reloading) {
         await wait(ADMIN_PHONE_RELOAD_DELAY)
@@ -470,6 +505,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
       }
     }
     if (next.state === 'ready') {
+      setPreparing('')
       renewals = 0
       errorMessage.value = ''
       recoveredAt = recovering ? Date.now() : recoveredAt
@@ -517,6 +553,8 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
     isEnabled,
     isIslandVisible,
     isConnecting,
+    isPreparing,
+    preparingExtension,
     canCall,
     isCallBlocked,
     enable,

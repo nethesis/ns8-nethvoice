@@ -72,7 +72,7 @@ const loginErrorDescription = computed(() => {
     const minutes = Math.max(1, Math.ceil(retryAfter.value / 60))
     return t('login.too_many_attempts_retry', minutes)
   }
-  return t(`login.${loginError.value}_description`)
+  return t(`login.${loginError.value}_description`, { brand: runtimeConfigStore.config.brandName })
 })
 
 watch(
@@ -126,6 +126,9 @@ function backToPassword() {
 }
 
 async function signIn() {
+  if (loading.value) {
+    return
+  }
   loginError.value = ''
 
   if (!(otpStep.value ? validateOtp() : validate())) {
@@ -195,17 +198,35 @@ async function signIn() {
       </div>
       <form class="flex flex-col gap-6" novalidate @submit.prevent="signIn">
         <NeInlineNotification
-          v-if="loginStore.accessRemoved && !loginError"
+          v-if="loginStore.signInAgain && !loginError"
+          kind="info"
+          :title="$t('login.sign_in_again')"
+          :description="$t('login.sign_in_again_description')"
+          data-testid="sign-in-again"
+        />
+        <NeInlineNotification
+          v-else-if="loginStore.accessRemoved && !loginError"
           kind="warning"
           :title="$t('login.access_removed')"
-          :description="$t('login.access_removed_description')"
+          :description="
+            $t('login.access_removed_description', { brand: runtimeConfigStore.config.brandName })
+          "
           data-testid="access-removed"
         />
         <NeInlineNotification
           v-else-if="loginStore.sessionExpired && !loginError"
           kind="warning"
-          :title="$t('login.session_expired')"
-          :description="$t('login.session_expired_description')"
+          :title="
+            loginStore.sessionEndReason === 'expired'
+              ? $t('login.session_expired')
+              : $t('login.session_ended')
+          "
+          :description="
+            loginStore.sessionEndReason === 'expired'
+              ? $t('login.session_expired_description')
+              : $t('login.session_ended_description')
+          "
+          data-testid="session-ended"
         />
         <NeInlineNotification
           v-else-if="loginStore.previousInterfaceUser && !loginError"

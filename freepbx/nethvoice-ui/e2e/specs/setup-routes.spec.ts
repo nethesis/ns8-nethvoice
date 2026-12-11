@@ -110,7 +110,7 @@ test.describe('setup wizard: inbound routes', () => {
 
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/outbound-routes$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 5,
     })
@@ -147,7 +147,7 @@ test.describe('setup wizard: inbound routes', () => {
     await page.goto('./setup/inbound-routes')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/outbound-routes$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 12,
     })
@@ -161,7 +161,7 @@ test.describe('setup wizard: inbound routes', () => {
     mockApi.on('GET', SETUP_PATH, v2({ setup: { step: 13, in_progress: false } }))
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
@@ -261,7 +261,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await page.getByRole('button', { name: 'Create route', exact: true }).click()
 
     await expect(page.context().pages()).toHaveLength(1)
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes\/editor$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes\/editor$/)
     const editor = page.getByRole('dialog', { name: 'Visual Plan' })
     await expect(editor.getByRole('heading', { name: 'Create inbound route' })).toBeVisible()
     await expect(
@@ -284,7 +284,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await expect(page.getByText('Inbound route created')).toBeVisible()
     await expect(page.getByText('Inbound route Holiday line has been created.')).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await expect(editor).toHaveCount(0)
     await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText('Holiday line')
     await expect(page.getByText('Step 4/6')).toBeVisible()
@@ -314,7 +314,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await editor.getByRole('button', { name: 'Save' }).click()
 
     await expect(page.getByText('Inbound route updated')).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await expect(page.getByRole('grid', { name: 'Inbound routes' })).toContainText('Main line')
     expect(mockApi.callsTo('GET', INBOUND).length).toBeGreaterThan(listCalls)
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(1)
@@ -330,7 +330,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await editor.getByRole('button', { name: 'Save' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await page.waitForTimeout(700)
     expect(await page.getByText('Inbound route updated').count()).toBe(0)
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
@@ -346,7 +346,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(editor.getByRole('complementary', { name: 'Properties' })).toBeVisible()
 
     await page.keyboard.press('Escape')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await expect(editor).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Edit route Main number/ })).toBeFocused()
   })
@@ -359,7 +359,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(editor.getByRole('complementary', { name: 'Properties' })).toBeVisible()
 
     await page.keyboard.press('Escape')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await expect(editor).toHaveCount(0)
   })
 
@@ -376,7 +376,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(editor.getByRole('button', { name: 'Create', exact: true })).toBeInViewport()
     await expect(page.getByRole('heading', { name: 'Properties' })).toHaveCount(0)
     await editor.getByRole('button', { name: 'Cancel' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
   })
 
   test('asks before discarding the changes when leaving with Escape', async ({ page, mockApi }) => {
@@ -442,7 +442,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await editor.getByRole('button', { name: 'Cancel' }).click()
     await modal.getByRole('button', { name: 'Discard changes' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await expect(editor).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Edit route Main number/ })).toBeFocused()
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
@@ -460,7 +460,7 @@ test.describe('setup wizard: inbound route editor', () => {
     await expect(page.getByText('Step 4/6')).toBeAttached()
 
     await editor.getByRole('link', { name: 'Inbound routes' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/inbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/inbound-routes$/)
     await expect(page.getByRole('heading', { name: 'Inbound routes', level: 1 })).toBeVisible()
   })
 
@@ -476,7 +476,7 @@ test.describe('setup wizard: inbound route editor', () => {
 
     await page.goto('./setup/inbound-routes/editor')
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks/)
     await expect(page.getByRole('dialog', { name: 'Visual Plan' })).toHaveCount(0)
   })
 
@@ -494,7 +494,7 @@ test.describe('setup wizard: inbound route editor', () => {
       .getByRole('button', { name: 'Save' })
       .click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0)
     expect(mockApi.callsTo('POST', CHANGES)).toHaveLength(0)
@@ -580,7 +580,7 @@ test.describe('setup wizard: outbound routes', () => {
     mockWizardState(mockApi, 13, false)
     await modal.getByRole('button', { name: 'Create', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
   })
@@ -595,7 +595,7 @@ test.describe('setup wizard: outbound routes', () => {
     await expect(page.getByText('No outbound routes')).toBeVisible()
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/summary$/)
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
   })
 
@@ -612,7 +612,7 @@ test.describe('setup wizard: outbound routes', () => {
 
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/summary$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/summary$/)
     expect(mockApi.callsTo('POST', CREATE_DEFAULTS)).toHaveLength(0)
     expect(mockApi.callsTo('PUT', SETUP_PATH)[0].body).toEqual({
       step: 12,
@@ -789,12 +789,12 @@ test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
 
   const next = async (page: Page, path: string) => {
     await page.getByRole('button', { name: 'Next', exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/nethvoice/setup/${path}$`))
+    await expect(page).toHaveURL(new RegExp(`/pbx/setup/${path}$`))
   }
 
   const previous = async (page: Page, path: string) => {
     await page.getByRole('button', { name: 'Previous', exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/nethvoice/setup/${path}$`))
+    await expect(page).toHaveURL(new RegExp(`/pbx/setup/${path}$`))
   }
 
   const trunkPriority = (page: Page, route: string) =>
@@ -921,10 +921,10 @@ test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
     mockApi.on('GET', `${REST_V2}/trunks`, v2Trunks([...TRUNKS, { ...TIM, tech: 'pjsip' }]))
     await page.goBack()
     await page.goBack()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     await page.goForward()
     await page.goForward()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/outbound-routes$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/outbound-routes$/)
 
     await expect(trunkPriority(page, 'Toll').getByRole('listitem')).toHaveText([
       /TWT-0212345678/,
@@ -948,7 +948,7 @@ test.describe('setup wizard: VoIP trunks in the outbound routes', () => {
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
     await expect(page.getByText('Cannot save the setup progress')).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 })

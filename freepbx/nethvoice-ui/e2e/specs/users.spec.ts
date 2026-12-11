@@ -3127,11 +3127,11 @@ test.describe('user accounts', () => {
       for (const [username, reason] of [
         [
           'a.miller',
-          'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
+          'Only the NethVoice administrator can change the password of a user with access to the administration, disable it or delete it.',
         ],
         [
           'c.davis',
-          "You can't change the password of, disable or delete a superadmin or a user with access to another PBX.",
+          "You can't change the password of, disable or delete the NethVoice administrator.",
         ],
       ]) {
         await openRowMenu(page, username)
@@ -3150,19 +3150,6 @@ test.describe('user accounts', () => {
         await drawer.getByRole('button', { name: 'Cancel' }).click()
         await expect(drawer).toBeHidden()
       }
-
-      await openRowMenu(page, 'd.jones')
-      await expect(page.getByTestId('account-restriction-d.jones')).toHaveText(
-        'Only the superadmin can change the password, the name or the status of a user who is not part of this PBX, or delete it.',
-      )
-      await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled()
-      await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: 'Edit d.jones' }).click()
-      const drawer = page.getByRole('dialog', { name: 'Edit user d.jones' })
-      for (const field of [/^First name$/, /^Last name/, /^Email/]) {
-        await expect(drawer.getByRole('textbox', { name: field })).toBeDisabled()
-      }
-      await expect(drawer.getByRole('textbox', { name: /^Extension/ })).toBeEnabled()
     })
 
     test('cannot act on a full access administrator', async ({ page, mockApi }) => {
@@ -3180,36 +3167,10 @@ test.describe('user accounts', () => {
 
       await openRowMenu(page, 'a.miller')
       await expect(page.getByTestId('account-restriction-a.miller')).toHaveText(
-        'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
+        'Only the NethVoice administrator can change the password of a user with access to the administration, disable it or delete it.',
       )
       await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeDisabled()
       await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled()
-    })
-
-    test('leaves the users who are not part of this PBX to the superadmin', async ({
-      page,
-      mockApi,
-    }) => {
-      mockApi.on(
-        'GET',
-        `${REST_V2}/user-domain/accounts`,
-        v2({
-          accounts: ACCOUNTS.map((account) => ({
-            ...account,
-            member: account.username !== 'a.miller',
-          })),
-        }),
-      )
-      await page.goto('./users/users')
-      await openRowMenu(page, 'a.miller')
-      await expect(page.getByTestId('account-restriction-a.miller')).toHaveText(
-        'Only the superadmin can change the password, the name or the status of a user who is not part of this PBX, or delete it.',
-      )
-      await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeDisabled()
-      await page.keyboard.press('Escape')
-      await openRowMenu(page, 'd.jones')
-      await expect(page.getByTestId('account-restriction-d.jones')).toHaveCount(0)
-      await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeEnabled()
     })
 
     test('shows why the server refused to change an administrator', async ({ page, mockApi }) => {
@@ -3227,9 +3188,41 @@ test.describe('user accounts', () => {
       await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
       await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
       await expect(drawer.getByTestId('change-password-error')).toContainText(
-        'Only the superadmin can change the password of a user with access to the administration, disable it or delete it.',
+        'Only the NethVoice administrator can change the password of a user with access to the administration, disable it or delete it.',
       )
     })
+  })
+
+  test('explains a user without extension on this PBX and a permissions store that cannot answer', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['users'], 'helpdesk')
+    mockApi.on(
+      'PUT',
+      `${REST_V2}/users/:username/account/password`,
+      v2Error(403, 'not_instance_user'),
+    )
+    mockApi.on('DELETE', `${REST_V2}/users/:username/account`, v2Error(503, 'store_unavailable'))
+    await page.goto('./users/users')
+    await openRowMenu(page, 'a.miller')
+    await page.getByRole('menuitem', { name: 'Change password' }).click()
+
+    const drawer = page.getByRole('dialog', { name: 'Change password: a.miller' })
+    await drawer.getByLabel('New password').fill('Invented-Pass1!')
+    await drawer.getByLabel('Confirm password').fill('Invented-Pass1!')
+    await drawer.getByRole('button', { name: 'Change password', exact: true }).click()
+    await expect(drawer.getByTestId('change-password-error')).toContainText(
+      'This user has no extension on this PBX: only the NethVoice administrator can change it.',
+    )
+    await drawer.getByRole('button', { name: 'Cancel' }).click()
+
+    await openRowMenu(page, 'a.miller')
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    const modal = page.getByRole('dialog', { name: 'Delete user' })
+    await modal.getByTestId('delete-confirmation-input').fill('a.miller')
+    await modal.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(modal).toContainText("The permissions can't be verified now. Try again later.")
   })
 
   test('shows one administrator badge next to the name of the administrators of the PBX', async ({
@@ -3285,28 +3278,23 @@ test.describe('user accounts', () => {
     )
   })
 
-  test('a superadmin cannot act on superadmins and administrators of another PBX', async ({
-    page,
-    mockApi,
-  }) => {
+  test('a superadmin cannot act on the superadmin', async ({ page, mockApi }) => {
     mockApi.on(
       'GET',
       `${REST_V2}/user-domain/accounts`,
       v2({
         accounts: ACCOUNTS.map((account) => ({
           ...account,
-          admin_access: ({ 'c.davis': 'superadmin', 'd.jones': 'other_instance' } as const)[
-            account.username as 'c.davis' | 'd.jones'
-          ],
+          admin_access: account.username === 'c.davis' ? 'superadmin' : null,
         })),
       }),
     )
     await page.goto('./users/users')
 
-    for (const username of ['c.davis', 'd.jones']) {
+    for (const username of ['c.davis']) {
       await openRowMenu(page, username)
       await expect(page.getByTestId(`account-restriction-${username}`)).toHaveText(
-        "You can't change the password of, disable or delete a superadmin or a user with access to another PBX.",
+        "You can't change the password of, disable or delete the NethVoice administrator.",
       )
       await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeDisabled()
       await page.keyboard.press('Escape')
@@ -3392,21 +3380,42 @@ test.describe('user accounts', () => {
       expect(mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`)).toHaveLength(0)
     })
 
-    test('says up front that users are created in the account provider', async ({
+    test('offers no user creation and says that users are created in the account provider', async ({
       page,
-      mockApi,
     }) => {
       await page.goto('./users/users')
-      await page.getByRole('button', { name: 'Create user' }).first().click()
-      const drawer = page.getByRole('dialog', { name: 'Create user' })
-      const blocked = drawer.getByTestId('user-creation-blocked')
-      await expect(blocked).toContainText('Users are managed in an external account provider')
-      await expect(blocked).toContainText(
+      const notice = page.getByTestId('users-domain-notice')
+
+      await expect(notice).toContainText(
         'Create new users in the account provider, then choose Synchronize users.',
       )
-      await expect(drawer.getByRole('button', { name: 'Create', exact: true })).toBeDisabled()
-      await expect(drawer.getByRole('textbox', { name: 'Username' })).toBeDisabled()
-      expect(mockApi.callsTo('POST', `${REST_V2}/users/imports`)).toHaveLength(0)
+      await expect(page.getByRole('button', { name: 'Create user' })).toHaveCount(0)
+    })
+
+    test('offers no CSV import in the actions menu', async ({ page }) => {
+      await page.goto('./users/users')
+      await page.getByRole('button', { name: 'Actions', exact: true }).click()
+
+      await expect(page.getByRole('menuitem')).toHaveText([
+        'Export users to CSV',
+        'Synchronize users',
+        'Set voicemail',
+        'Assign profile',
+        'Set devices',
+        'Advanced bulk actions',
+      ])
+    })
+
+    test('offers no CSV import in the empty state', async ({ page, mockApi }) => {
+      mockUsersApi(mockApi, { users: [], domain: { manageable: false, reason: 'external' } })
+      await page.goto('./users/users')
+
+      await expect(page.getByText('No users configured', { exact: true })).toBeVisible()
+      await expect(page.getByTestId('users-domain-notice')).toContainText(
+        'Create new users in the account provider, then choose Synchronize users.',
+      )
+      await expect(page.getByRole('button', { name: 'Import users from CSV' })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Create user' })).toHaveCount(0)
     })
   })
 

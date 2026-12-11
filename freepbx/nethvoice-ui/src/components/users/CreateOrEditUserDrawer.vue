@@ -682,7 +682,9 @@ const describeStepError = (error: UserSettingsStepError): string => {
 const getErrorDescription = (error: unknown): string => {
   if (error instanceof AccountSaveError) {
     const code = getAccountErrorCode(error.original)
-    return code ? t(`users.account_error_${code}`) : describeError(error.original)
+    return code
+      ? t(`users.account_error_${code}`, { brand: runtimeConfigStore.config.brandName })
+      : describeError(error.original)
   }
   if (error instanceof UserSettingsStepError) {
     const detail = describeStepError(error)
@@ -924,7 +926,9 @@ const extensionChangeWarning = computed(
           <p class="text-secondary-neutral mt-2 text-sm" data-testid="user-status-helper">
             {{
               statusLocked
-                ? t(`users.${accountRestriction}_restricted`)
+                ? t(`users.${accountRestriction}_restricted`, {
+                    brand: runtimeConfigStore.config.brandName,
+                  })
                 : t('users.account_status_helper', { brand: runtimeConfigStore.config.brandName })
             }}
           </p>

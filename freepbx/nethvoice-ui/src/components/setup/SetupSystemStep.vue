@@ -30,6 +30,7 @@ import { OUTBOUND_ROUTES_KEY } from '@/lib/routes/outbound'
 import { replaceSetupOutboundRoutes } from '@/lib/setup/outboundRoutes'
 import { getLanguageName } from '@/lib/setup/summary'
 import { saveSetupCountry } from '@/lib/setup/wizard'
+import { selectComboboxText } from '@/lib/common'
 import { usePbxCountry } from '@/queries/setup/pbxCountry'
 import { useSetupStore } from '@/stores/setup'
 import { describeError } from '@/stores/notifications'
@@ -98,7 +99,8 @@ watch(
     if (!settled || !countries || country.value) {
       return
     }
-    country.value = pbxCountry.value || (countries[0] ?? '')
+    // Without a hint (saved country, routes, time zone or PBX language) the field stays empty.
+    country.value = pbxCountry.value
   },
   { immediate: true },
 )
@@ -225,6 +227,7 @@ function saveAndContinue(routesChoice: RoutesChoice = 'ask') {
       <NeCombobox
         ref="countryRef"
         @keydown.capture="keepEmptyCountryOnTab"
+        @focusin="selectComboboxText"
         v-model="country"
         :label="t('setup.system.pbx_country')"
         :options="countryOptions"
@@ -241,6 +244,7 @@ function saveAndContinue(routesChoice: RoutesChoice = 'ask') {
       />
       <NeCombobox
         ref="languageRef"
+        @focusin="selectComboboxText"
         v-model="language"
         :label="t('setup.system.pbx_language')"
         :options="languageOptions"

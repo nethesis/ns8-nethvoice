@@ -88,6 +88,10 @@ const phoneNotice = computed(() => {
       return adminPhoneStore.takenOver
         ? t('admin_phone.status_taken_over')
         : t('admin_phone.status_elsewhere')
+    case 'connecting':
+      return adminPhoneStore.isPreparing
+        ? t('admin_phone.status_preparing', { extension: adminPhoneStore.preparingExtension })
+        : ''
     default:
       return ''
   }

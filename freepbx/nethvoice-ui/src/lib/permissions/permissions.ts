@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import {
   getCurrentSetupRoute,
+  getInternalRedirect,
   getWizardRedirect,
   isSetupRoute,
   type NamedRoute,
@@ -31,13 +32,45 @@ export type Section = (typeof SECTIONS)[number]
 
 export type Permission = Section | typeof SUPERADMIN
 
-export type Me = { username: string; permissions: Permission[]; readOnly: Section[] }
+export type Me = {
+  username: string
+  permissions: Permission[]
+  readOnly: Section[]
+  administrator: boolean
+  twoFactorRequired: boolean
+  twoFactorSetupRequired: boolean
+}
 
 export const NO_ACCESS_ROUTE = 'no-access'
 
 export const SETUP_PENDING_ROUTE = 'setup-pending'
 
+export const TWO_FACTOR_SETUP_ROUTE = 'two-factor-setup'
+
 const DASHBOARD_ROUTE: NamedRoute = { name: 'dashboard' }
+
+// Pages that are not a destination of their own: after the two-factor enrollment the default page
+// is chosen again instead.
+const NOT_REQUESTED_ROUTES: readonly unknown[] = [
+  DASHBOARD_ROUTE.name,
+  NO_ACCESS_ROUTE,
+  SETUP_PENDING_ROUTE,
+  TWO_FACTOR_SETUP_ROUTE,
+  'login',
+]
+
+export type TwoFactorSetupRoute = { name: string; query: { redirect?: string } }
+
+export const getTwoFactorSetupRoute = (requested: {
+  name?: unknown
+  fullPath: string
+}): TwoFactorSetupRoute => {
+  const redirect = NOT_REQUESTED_ROUTES.includes(requested.name)
+    ? null
+    : getInternalRedirect(requested.fullPath)
+
+  return { name: TWO_FACTOR_SETUP_ROUTE, query: redirect ? { redirect } : {} }
+}
 
 const SETUP_ROUTE: NamedRoute = { name: 'setup' }
 
@@ -52,6 +85,9 @@ const MeSchema = v.object({
   username: v.string(),
   permissions: v.array(v.string()),
   read_only: v.optional(v.array(v.string()), []),
+  administrator: v.optional(v.boolean(), false),
+  two_factor_required: v.optional(v.boolean(), false),
+  two_factor_setup_required: v.optional(v.boolean(), false),
 })
 
 export const parseMe = (raw: unknown): Me => {
@@ -64,6 +100,9 @@ export const parseMe = (raw: unknown): Me => {
     readOnly: isSuperadmin(permissions)
       ? []
       : me.read_only.filter(isSection).filter((section) => permissions.includes(section)),
+    administrator: me.administrator,
+    twoFactorRequired: me.two_factor_required,
+    twoFactorSetupRequired: me.two_factor_setup_required,
   }
 }
 

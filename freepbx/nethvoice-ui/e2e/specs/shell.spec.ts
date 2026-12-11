@@ -154,14 +154,14 @@ test.describe('shell', () => {
   test('leads the old settings addresses to the dashboard', async ({ page }) => {
     for (const path of ['./settings', './settings/general']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+      await expect(page).toHaveURL(/\/pbx\/dashboard$/)
       await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
     }
     await expect(page.getByText('Section not available')).toHaveCount(0)
   })
 
   test('shows the instance name in the top bar on Enterprise', async ({ page, mockApi }) => {
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org', INSTANCE_NAME: 'Milan office' } }),
     )
     mockApi.on('GET', USER_LIMITS, v2UserLimits(5, null))
@@ -174,7 +174,7 @@ test.describe('shell', () => {
   })
 
   test('shows the host name in the top bar without an instance name', async ({ page, mockApi }) => {
-    await page.route('**/nethvoice/config.json', (route) =>
+    await page.route('**/pbx/config.json', (route) =>
       route.fulfill({ json: { HOSTNAME: 'pbx.example.org' } }),
     )
     mockApi.on('GET', USER_LIMITS, v2UserLimits(5, null))
@@ -224,7 +224,7 @@ test.describe('shell', () => {
     const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
     await expect(menu.getByText('admin', { exact: true })).toBeVisible()
-    await expect(menu.getByTestId('account-role')).toHaveText('Superadmin')
+    await expect(menu.getByTestId('account-role')).toHaveText('NethVoice administrator')
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Account settings',
       'Open advanced settings',
@@ -262,7 +262,7 @@ test.describe('shell', () => {
   })
 
   for (const [permissions, role] of [
-    [['superadmin'], 'Superadmin'],
+    [['superadmin'], 'NethVoice administrator'],
     [
       ['dashboard', 'users', 'trunks', 'routes', 'phones', 'agents', 'integrations', 'settings'],
       'Administrator',
@@ -275,6 +275,35 @@ test.describe('shell', () => {
 
       await page.getByRole('button', { name: 'Open account menu' }).click()
       await expect(page.getByTestId('account-role')).toHaveText(role)
+    })
+  }
+
+  for (const [role, permissions] of [
+    ['administrator', ['superadmin']],
+    ['limited access', ['dashboard', 'users', 'agents']],
+  ] as const) {
+    test(`asks once whether the voice agents are available (${role})`, async ({
+      page,
+      mockApi,
+    }) => {
+      await page.clock.install()
+      mockPermissions(mockApi, [...permissions])
+      await page.goto('./dashboard')
+      const navigation = page.getByRole('navigation')
+      await expect(navigation.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible()
+
+      for (const name of ['Users and groups', 'Dashboard', 'Users and groups']) {
+        // Minutes go by between the pages.
+        await page.clock.fastForward('02:00')
+        await navigation.getByRole('link', { name, exact: true }).click()
+        await expect(navigation.getByRole('link', { name, exact: true })).toHaveAttribute(
+          'aria-current',
+          'page',
+        )
+      }
+
+      expect(mockApi.callsTo('GET', `${REST_V2}/agents/access`)).toHaveLength(1)
+      await expect(navigation.getByRole('link', { name: 'Voice agents' })).toHaveCount(0)
     })
   }
 
@@ -345,7 +374,7 @@ test.describe('shell', () => {
   })
 
   test('shows the brand name when the custom logo cannot be loaded', async ({ page }) => {
-    await page.route('**/nethvoice/config.json*', (route) =>
+    await page.route('**/pbx/config.json*', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

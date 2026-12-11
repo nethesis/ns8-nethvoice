@@ -3,14 +3,14 @@
 
 import { defineQuery, useQuery } from '@pinia/colada'
 import { getWizardState, WIZARD_STATE_KEY, type WizardState } from '@/lib/setup/wizard'
-import { useLoginStore } from '@/stores/login'
+import { useSessionUsable } from '@/queries/permissions/me'
 
 export const useWizardState = defineQuery(() => {
-  const loginStore = useLoginStore()
+  const sessionUsable = useSessionUsable()
 
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [WIZARD_STATE_KEY],
-    enabled: () => loginStore.isAuthenticated,
+    enabled: sessionUsable,
     query: () => getWizardState(),
     staleTime: Number.POSITIVE_INFINITY,
   })

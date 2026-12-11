@@ -44,218 +44,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/me': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Return the authenticated administrator and the sections he can manage.
-     * @description `superadmin` (members of the domain admins group of the user domain) grants every section and the endpoints reserved to the superadmin. Members of `<prefix>-admins` (full access) get every section, without the endpoints reserved to the superadmin. Members of `<prefix>-readonly` get their sections read-only (`read_only`): only the GET requests of those sections and the self-service endpoints are accepted, except the downloads that return secrets, such as the gateway configuration; the voice agents activity search (`POST /agents/runs/search`) counts as a read. The `agents` section covers the voice agents (`/agents*`), which answer only while the Agents preview is enabled. Requests to a section the administrator cannot manage are rejected with 403 and `{ "message": "Forbidden: missing permission" }`. Local accounts are refused with 403 `Forbidden: invalid user`.
-     */
-    get: operations['get_me']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/api-keys': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * List the API keys of the signed-in administrator.
-     * @description Newest first, revoked and expired keys included. Secrets are never returned. API keys cannot call it.
-     */
-    get: operations['get_me_api_keys']
-    put?: never
-    /**
-     * Create an API key for the signed-in administrator.
-     * @description The password of the administrator is checked again by the user domain, with the limits of `/signin`. At most 5 active keys (not revoked and not expired) per administrator. The `token` is returned only here: only a salted hash of its secret is stored. API keys cannot call it. The keys of an administrator are revoked when the administrator is removed from Access control, deleted or leaves the user domain: adding the same user again does not bring them back. While the account is locked its keys are refused with 401, and they work again after the unlock.
-     */
-    post: operations['post_me_api_keys']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/api-keys/{id}': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    post?: never
-    /**
-     * Revoke an API key of the signed-in administrator.
-     * @description The key stops working at once and stays listed as revoked. API keys cannot call it.
-     */
-    delete: operations['delete_me_api_keys_id']
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/2fa': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Whether two-factor authentication is enabled for the signed-in administrator.
-     * @description Two-factor authentication is shared with the CTI and NethLink of the same user. API keys cannot call it.
-     */
-    get: operations['get_me_2fa']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/2fa/setup': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Return the authenticator secret of the signed-in administrator.
-     * @description The secret is created the first time and kept until two-factor authentication is enabled with `POST /me/2fa/enable`. API keys cannot call it.
-     */
-    post: operations['post_me_2fa_setup']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/2fa/enable': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Enable two-factor authentication with a code of the authenticator.
-     * @description Returns the recovery codes, only this time. The other sessions of the CTI and NethLink of the same user are signed out. After 5 wrong codes the verification is locked for 15 minutes. API keys cannot call it.
-     */
-    post: operations['post_me_2fa_enable']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/2fa/disable': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Disable two-factor authentication with the password and a code.
-     * @description The password is checked by the user domain with the limits of `/signin`; the code can be a recovery code. Every session of the CTI and NethLink of the same user is signed out. API keys cannot call it.
-     */
-    post: operations['post_me_2fa_disable']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/password': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Tell whether the signed-in administrator can change their password.
-     * @description The password cannot be changed here when the user domain is external. API keys cannot call it.
-     */
-    get: operations['get_me_password']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/change-password': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Change the password of the signed-in administrator.
-     * @description The current password is checked by the user domain with the limits of `/signin`, and a wrong one answers 400, never 401. The new password must follow the password policy of the user domain, or the default rules when the policy cannot be read, and is changed by the user domain with the session of the administrator. The session of the new UI stays valid. API keys cannot call it.
-     */
-    post: operations['post_me_change_password']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/me/avatar': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Return the profile picture of the signed-in administrator.
-     * @description The picture is served with the type read from its content, `nosniff` and a sandbox content security policy, and is never cached by shared caches. API keys cannot call it.
-     */
-    get: operations['get_me_avatar']
-    /**
-     * Replace the profile picture of the signed-in administrator.
-     * @description The picture is a PNG, JPEG or WebP image of at most 512 x 512 pixels and 200 KB, checked by its content, not by a declared type. The UI resizes it before sending it. API keys cannot call it.
-     */
-    put: operations['put_me_avatar']
-    post?: never
-    /**
-     * Remove the profile picture of the signed-in administrator.
-     * @description Removing a missing picture is not an error. API keys cannot call it.
-     */
-    delete: operations['delete_me_avatar']
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/testauth': {
     parameters: {
       query?: never
@@ -267,7 +55,7 @@ export interface paths {
     put?: never
     /**
      * Validate FreePBX credentials and disclose the shared secret.
-     * @description Body: `{ "username": "", "password": "" }`. For a superadmin returns `{ "result": "<secret>" }` with status 200; otherwise 401, also for the correct password of an administrator who is not superadmin (use `/signin`). The FreePBX session (`AMP_user`) stays open only for superadmin. Accounts with two-factor authentication are refused (`admin` and `support-*` are never checked). Failed attempts share the limits of `/signin`; correct passwords are not limited.
+     * @description Body: `{ "username": "", "password": "" }`. For a superadmin returns `{ "result": "<secret>" }` with status 200; otherwise 401, also for the correct password of an administrator who is not superadmin (use `/signin`). The FreePBX session (`AMP_user`) stays open only for superadmin. Accounts with two-factor authentication of the administration interface are refused (`admin` and `support-*` are never checked); the two-factor authentication of NethVoice CTI is not considered. Failed attempts share the limits of `/signin`; correct passwords are not limited.
      */
     post: operations['post_testauth']
     delete?: never
@@ -287,94 +75,9 @@ export interface paths {
     put?: never
     /**
      * Sign in an administrator and return the Secretkey to send from then on.
-     * @description Body: `{ "username": "", "password": "" }`. Only accounts of the user domain sign in: a local account (`ampusers`, e.g. `admin`) gets the answer of a wrong password, without counting as a failed attempt. The credentials are checked by the user domain (users-admin for a domain of this cluster, LDAP for an external one): the domain admins group of the user domain (`domain admins`, Samba and Active Directory `Domain Admins`, in any case) gives `superadmin`, `<prefix>-admins` (full access) gives every section, `<prefix>-<section>` its section. The shared secret is never returned. With two-factor authentication (shared with the CTI) the request must also carry `otp`, a code of the authenticator or a recovery code; after 5 wrong codes the verification is locked for 15 minutes (429).
+     * @description Body: `{ "username": "", "password": "" }`. Only accounts of the user domain sign in: a local account (`ampusers`, e.g. `admin`) gets the answer of a wrong password, without counting as a failed attempt. The credentials are checked by the user domain (users-admin for a domain of this cluster, LDAP for an external one); group membership grants nothing. The user named by `NETHVOICE_ADMIN_USER` (any case) gets `superadmin`, the users granted in the administrators file get their permissions; everybody else gets `invalid_credentials`. The shared secret is never returned. With two-factor authentication (of the administration interface only, separate from the one of NethVoice CTI and NethLink) the request must also carry `otp`, a code of the authenticator or a recovery code; after 5 wrong codes the verification is locked for 15 minutes (429). When two-factor authentication is required (always for the NethVoice administrator) and not enabled yet, the session gets `two_factor_setup_required`: it reaches only `GET /v2/me`, `GET /v2/me/two-factor`, `POST /v2/me/two-factor/setup`, `PUT /v2/me/two-factor`, `DELETE /v2/sessions/current` and `GET /logout` until the setup is completed, every other route answers 403 `two_factor_setup_required`.
      */
     post: operations['post_signin']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/admins': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /** List the administrators of NethVoice and the user domain groups that grant the permissions. */
-    get: operations['get_admins']
-    put?: never
-    /**
-     * Create an account in the user domain and make it an administrator.
-     * @description The account is created unlocked, without an extension, and becomes a member of exactly the groups of the given permissions, as with `PUT /admins/{username}`. When the groups cannot be changed, the new account is deleted.
-     */
-    post: operations['post_admins']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/admins/{username}': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    /**
-     * Set the permissions of a domain account.
-     * @description The account becomes a member of exactly the groups of the given permissions (`full_access` alone, or one or more sections) and is removed from the other `<prefix>-*` groups. Missing groups are created. A signed-in administrator gets the new permissions with the next request.
-     */
-    put: operations['put_admins_username']
-    post?: never
-    /**
-     * Remove the administrator permissions of an account.
-     * @description A domain account is removed from every `<prefix>-*` group; the account itself is not changed. A local administrator created by an earlier build of the new UI (an `ampusers` row with only `nethvoice:<section>` sections) is deleted; other local accounts, `admin` included, are `protected_account`. In both cases the administrator is signed out at once.
-     */
-    delete: operations['delete_admins_username']
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/admins/{username}/2fa': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    post?: never
-    /**
-     * Reset the two-factor authentication of another administrator.
-     * @description For an administrator who lost the device. Every session of the CTI and NethLink of that user is signed out. The own account is managed from `/me/2fa`.
-     */
-    delete: operations['delete_admins_username_2fa']
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/admins/{username}/convert': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Replace a local administrator of an earlier build with a user of the user domain.
-     * @description With `password` a new domain user is created, as with `POST /admins`; without it the existing domain user `username` gets the permissions, as with `PUT /admins/{username}`. The domain user may have the same username as the local administrator. The local administrator is deleted only when the permissions were granted.
-     */
-    post: operations['post_admins_username_convert']
     delete?: never
     options?: never
     head?: never
@@ -3544,50 +3247,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/adminphone': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Return the state of the administrator phone.
-     * @description The administrator phone is a service PJSIP extension configured for WebRTC and not linked to any user. It lets the administrator place test calls from the administration UI. The response never contains the SIP secret.
-     */
-    get: operations['get_adminphone']
-    put?: never
-    post?: never
-    /**
-     * Remove the administrator phone.
-     * @description Deletes the service extension and forgets its number. Idempotent. FreePBX is reloaded only when an extension was removed.
-     */
-    delete: operations['delete_adminphone']
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/adminphone/session': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    get?: never
-    put?: never
-    /**
-     * Prepare the administrator phone and return its SIP credentials.
-     * @description Creates the service extension when missing (first free number from 770000 to 770099, then kept in the module kvstore), repairs its WebRTC settings and returns the credentials for the Phone Island in SIP only mode. No Userman user, CTI user or device row is created, so the extension is not listed among users or operators and does not count in the user limit. Calls use the accountcode `nv-admin`. Every call generates a new secret, loads it into Asterisk with a PJSIP reload and removes the registrations made with the previous one, so a client whose registration is refused asks for a new session. The secret also changes when an administrator is removed, locked or loses all sections, or loses both the trunks section and superadmin. FreePBX is reloaded in the background only when something changed that a PJSIP reload cannot apply: `reloading` is then true and registration may fail until the reload completes. The secret must be kept in memory only. Calls through a trunk (`***<trunk id>*<number>`) skip the outbound routes and are accepted only for the session opened by a superadmin or by an administrator with the trunks section; every other session calls only through the outbound routes.
-     */
-    post: operations['post_adminphone_session']
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/devices/gateways/download/{name}/{mac}': {
     parameters: {
       query?: never
@@ -3870,164 +3529,30 @@ export interface components {
       /** @description Code of the authenticator or recovery code, for an account with two-factor authentication. */
       otp?: string
     }
-    ApiKey: {
-      /** Format: uuid */
-      id: string
-      name: string
-      /** @description Public part of the key, after `nvk_`. */
-      key_public: string
-      mode: components['schemas']['ApiKeyMode']
-      /** Format: date-time */
-      expires_at: string
-      /**
-       * Format: date-time
-       * @description Recorded at most once a minute.
-       */
-      last_used_at: string | null
-      last_used_ip: string | null
-      /** Format: date-time */
-      revoked_at: string | null
-      /** Format: date-time */
-      created_at: string
-    }
-    /**
-     * @description `read`: only `GET`, except the downloads that return secrets, such as the gateway configuration; `write`: everything but `DELETE`.
-     * @enum {string}
-     */
-    ApiKeyMode: 'read' | 'write'
-    ApiKeyList: {
-      api_keys: components['schemas']['ApiKey'][]
-    }
-    ApiKeyCreate: {
-      /** @description Trimmed; control characters are refused. */
-      name: string
-      mode: components['schemas']['ApiKeyMode']
-      /** @default 90 */
-      expires_in_days: number
-      /**
-       * Format: password
-       * @description Password of the signed-in administrator.
-       */
-      password: string
-    }
-    ApiKeyCreated: components['schemas']['ApiKey'] & {
-      /** @description The whole key, `nvk_<public>.<secret>`, returned only once. */
-      token: string
-    }
-    ApiKeyError: {
-      /** @enum {string} */
-      code:
-        | 'invalid_request'
-        | 'name_required'
-        | 'name_too_long'
-        | 'mode_required'
-        | 'write_not_allowed'
-        | 'expires_in_days_invalid'
-        | 'password_required'
-        | 'incorrect_password'
-        | 'max_keys_reached'
-        | 'not_found'
-        | 'too_many_attempts'
-        | 'domain_unavailable'
-        | 'throttle_unavailable'
-      message?: string
-      field?: string
-      value?: string
-    }
-    TwoFactorStatus: {
-      enabled: boolean
-    }
-    TwoFactorSetup: {
-      /** @description `otpauth://totp/...` URL to show as a QR code. */
-      url: string
-      /** @description The same secret in base32, to type by hand. */
-      key: string
-    }
-    TwoFactorCode: {
-      otp: string
-    }
-    TwoFactorEnabled: {
-      /** @description One-time codes to sign in without the device, shown only once. */
-      recovery_codes: string[]
-    }
-    ChangeOwnPassword: {
-      /** Format: password */
-      current_password: string
-      /** Format: password */
-      new_password: string
-    }
-    AvatarUpload: {
-      /**
-       * Format: byte
-       * @description The picture encoded in base64, without a data URL prefix
-       */
-      image: string
-    }
-    AvatarError: {
-      /** @enum {string} */
-      code: 'invalid_request' | 'image_invalid' | 'image_too_large'
-      message?: string
-      /** @enum {string} */
-      field?: 'image'
-    }
-    ChangeOwnPasswordError: {
-      /** @enum {string} */
-      code:
-        | 'invalid_request'
-        | 'incorrect_password'
-        | 'domain_not_manageable'
-        | 'password_same'
-        | 'password_complexity'
-        | 'password_history'
-        | 'password_minimum_age'
-        | 'password_rejected'
-        | 'too_many_attempts'
-        | 'domain_unavailable'
-        | 'throttle_unavailable'
-      message?: string
-      field?: string
-    }
-    TwoFactorDisable: {
-      /** Format: password */
-      password: string
-      otp: string
-    }
-    TwoFactorError: {
-      /** @enum {string} */
-      code:
-        | 'invalid_request'
-        | 'invalid_otp'
-        | 'incorrect_password'
-        | 'already_enabled'
-        | 'not_enabled'
-        | 'setup_required'
-        | 'too_many_attempts'
-        | 'two_factor_unavailable'
-        | 'domain_unavailable'
-        | 'throttle_unavailable'
-        | 'own_account'
-      message?: string
-      field?: string
-    }
     TestAuthResponse: {
       /** @description Shared secret used to compute the Secretkey header. */
       result: string
     }
     SignInResponse: {
-      /** @description Username as stored, which can differ in case from the one typed. */
+      /** @description Username as returned by the user domain, which can differ in case from the one typed. */
       user: string
       secretkey: string
       permissions: components['schemas']['AdminSection'][]
-      /**
-       * @description Always `domain`; `local` was returned by earlier builds.
-       * @enum {string}
-       */
-      source: 'local' | 'domain'
+      /** @description Sections held with read-only access. */
+      read_only: string[]
+      /** @description The NethVoice administrator (`NETHVOICE_ADMIN_USER`), the only superadmin. */
+      administrator: boolean
+      two_factor_required: boolean
+      /** @description The session must enable two-factor authentication before reaching any other route. */
+      two_factor_setup_required: boolean
+      /** @enum {string} */
+      source: 'domain'
     }
     SignInError: {
       /** @enum {string} */
       code:
         | 'invalid_request'
+        | 'not_enabled'
         | 'invalid_credentials'
         | 'password_expired'
         | 'account_conflict'
@@ -4038,158 +3563,6 @@ export interface components {
         | 'invalid_otp'
         | 'two_factor_enabled'
         | 'two_factor_unavailable'
-      message?: string
-    }
-    /** @description Name of the user domain group of each permission that NethVoice grants. */
-    AdminGroups: {
-      full_access: string
-      /** @description `<prefix>-readonly`: its members get their sections read-only. */
-      read_only: string
-      dashboard: string
-      users: string
-      trunks: string
-      routes: string
-      phones: string
-      agents: string
-      integrations: string
-    }
-    /**
-     * @description `superadmin`: member of the domain admins group, above every other administrator; `full_access`: member of `<prefix>-admins`, every section without the operations reserved to the superadmin; otherwise a section.
-     * @enum {string}
-     */
-    AdminPermission:
-      | 'superadmin'
-      | 'full_access'
-      | 'dashboard'
-      | 'users'
-      | 'trunks'
-      | 'routes'
-      | 'phones'
-      | 'agents'
-      | 'integrations'
-    /**
-     * @description `full_access` alone, or one or more sections.
-     * @enum {string}
-     */
-    AdminGrant:
-      | 'full_access'
-      | 'dashboard'
-      | 'users'
-      | 'trunks'
-      | 'routes'
-      | 'phones'
-      | 'agents'
-      | 'integrations'
-    AdminDomainGroup: {
-      /**
-       * @description An `AdminPermission`, or `read_only` for the `<prefix>-readonly` group.
-       * @enum {string}
-       */
-      permission:
-        | 'superadmin'
-        | 'full_access'
-        | 'dashboard'
-        | 'users'
-        | 'trunks'
-        | 'routes'
-        | 'phones'
-        | 'agents'
-        | 'integrations'
-        | 'read_only'
-      /** @description The name as the user domain spells it when the group exists. */
-      group: string
-      /** @description Null when the groups cannot be read. */
-      exists: boolean | null
-      members: string[] | null
-    }
-    LocalAdmin: {
-      username: string
-      /** @description The access the local administrator had; a local superadmin is shown as `full_access`, the access it gets when converted. */
-      permissions: components['schemas']['AdminGrant'][]
-      /** @description Whether the local administrator had read-only sections; a conversion keeps it only when `read_only` is sent. */
-      read_only: boolean
-    }
-    AdminConvert: {
-      /** @description The domain user that replaces the local administrator; with `password`, the username of the new domain user (pattern `^[a-z][a-z0-9._-]{0,31}$`). */
-      username: string
-      /** @description Required with `password`. */
-      display_name?: string
-      /** @description Creates a new domain user. */
-      password?: string
-      mail?: string
-      permissions: components['schemas']['AdminGrant'][]
-      /** @description Makes the sections read-only through the `<prefix>-readonly` group; false when omitted. */
-      read_only?: boolean
-    }
-    AdminAccount: {
-      username: string
-      display_name: string | null
-      /**
-       * @description `domain`: a member of the `<prefix>-*` groups; `domain_admin`: a member of the domain admins group, the superadmin. Local administrators are in `local_admins`.
-       * @enum {string}
-       */
-      source: 'domain' | 'domain_admin'
-      permissions: components['schemas']['AdminPermission'][]
-      /** @description Member of `<prefix>-readonly` with at least one section; never true for the superadmin. */
-      read_only: boolean
-      /** @description The `<prefix>-*` groups the account belongs to. */
-      groups: string[]
-      locked: boolean | null
-      editable: boolean
-      removable: boolean
-      /**
-       * @description Why the account is not editable or not removable.
-       * @enum {string|null}
-       */
-      reason: 'builtin' | 'own_account' | 'domain_admin' | 'domain_not_manageable' | null
-      /** @description Only in `GET /admins`; whether two-factor authentication is enabled, `null` when it cannot be read. */
-      two_factor?: boolean | null
-    }
-    AdminControl: {
-      prefix: string
-      groups: components['schemas']['AdminGroups']
-      /** @description Whether the groups of the user domain can be read and changed. */
-      manageable: boolean
-      /** @enum {string|null} */
-      reason: 'external' | 'unavailable' | null
-      admins: components['schemas']['AdminAccount'][]
-      /** @description The domain admins group and the `<prefix>-*` groups, whether each exists in the user domain and its members. */
-      domain_groups: components['schemas']['AdminDomainGroup'][]
-      /** @description Local administrators created by earlier builds of the new UI; they can no longer sign in and can be converted to a domain user or deleted. */
-      local_admins: components['schemas']['LocalAdmin'][]
-    }
-    AdminPermissionsUpdate: {
-      permissions: components['schemas']['AdminGrant'][]
-      /** @description Makes the sections read-only through the `<prefix>-readonly` group; false when omitted. */
-      read_only?: boolean
-    }
-    AdminCreate: {
-      username: string
-      /** @description Trimmed; control characters are refused. */
-      display_name: string
-      password: string
-      /** @description Optional email address; an empty string sets none. */
-      mail?: string
-      permissions: components['schemas']['AdminGrant'][]
-      /** @description Makes the sections read-only through the `<prefix>-readonly` group; false when omitted. */
-      read_only?: boolean
-    }
-    AdminError: {
-      /** @enum {string} */
-      code:
-        | 'invalid_request'
-        | 'own_account'
-        | 'protected_account'
-        | 'domain_admin'
-        | 'local_account'
-        | 'user_not_found'
-        | 'domain_not_manageable'
-        | 'domain_unavailable'
-        | 'provider_error'
-        | 'username_taken'
-        | 'invalid_mail'
-        | 'password_rejected'
-        | 'account_created'
       message?: string
     }
     SuccessFlag: {
@@ -4205,12 +3578,6 @@ export interface components {
       | 'phones'
       | 'agents'
       | 'integrations'
-    CurrentAdmin: {
-      username: string
-      permissions: components['schemas']['AdminSection'][]
-      /** @description The sections of `permissions` that the administrator can only read; never `superadmin`. */
-      read_only: components['schemas']['AdminSection'][]
-    }
     WizardState: {
       /** @description Wizard step reached. 13 is the final step. */
       step: number | string
@@ -4975,35 +4342,6 @@ export interface components {
       /** @description Main extensions of removed users to delete. */
       extensions: string[]
     }
-    AdminPhoneStatus: {
-      /** @description True when the service extension exists. */
-      enabled: boolean
-      /** @description Number of the service extension, null when disabled. */
-      extension: string | null
-    }
-    AdminPhoneSessionRequest: {
-      /** @description Caller ID name of the service extension. Defaults to the last saved value, initially `Admin (test)`. */
-      display_name?: string
-    }
-    AdminPhoneSession: {
-      extension: string
-      /** @description SIP secret of the service extension. Never persist it in the browser. */
-      secret: string
-      display_name: string
-      /**
-       * @description Asterisk address used by Janus to register (loopback).
-       * @example 127.0.0.1
-       */
-      sip_host: string
-      /** @description Asterisk SIP UDP port (ASTERISK_SIP_UDP_PORT). */
-      sip_port: number
-      /** @description Host serving Janus at `https://{cti_host}/janus` (NETHCTI_UI_HOST). */
-      cti_host: string
-      /** @description True when the extension was created or changed and FreePBX is reloading. */
-      reloading: boolean
-      /** @description True when this session may call through a trunk. False for administrators without the trunks section, and when the new secret could not be applied at once. */
-      trunk_calls: boolean
-    }
     UsersMessage: {
       message?: string
     }
@@ -5021,14 +4359,12 @@ export interface components {
       /** @description Member of the domain admins group of the user domain; null when the groups cannot be read. */
       domain_admin: boolean | null
       /**
-       * @description Administrator permissions of the account: `superadmin` (member of the domain admins group), `full_access` (member of `<prefix>-admins`), `sections` (member of `<prefix>-<section>` groups only), `other_instance` (member of the groups of another NethVoice on the same user domain); null when none or when the groups cannot be read.
+       * @description Administrator permissions in NethVoice, from `NETHVOICE_ADMIN_USER` and the administrators file, `superadmin` (the NethVoice administrator), `full_access` (all the sections), `sections` (some sections); null when the account is not an administrator. Domain administrators are not NethVoice administrators.
        * @enum {string|null}
        */
-      admin_access?: 'superadmin' | 'full_access' | 'sections' | 'other_instance' | null
-      /** @description Administrator with read-only access, a `full_access` or `sections` account that is also a member of `<prefix>-readonly`; null when the groups cannot be read. */
-      read_only?: boolean | null
-      /** @description Member of the `<prefix>-members` group of this NethVoice, which is created on first use with the users that have a main extension; null when the group cannot be used (no prefix, external or read-only user domain, groups not readable), and then a user of this NethVoice is a user with a main extension. */
-      member?: boolean | null
+      admin_access?: 'superadmin' | 'full_access' | 'sections' | null
+      /** @description Administrator with read-only access. */
+      read_only?: boolean
     }
     UsersAccountUpdate: {
       display_name?: string
@@ -5062,6 +4398,7 @@ export interface components {
         | 'superadmin_account'
         | 'nethvoice_admin'
         | 'not_instance_user'
+        | 'store_unavailable'
         | 'display_name_too_long'
       message?: string
     }
@@ -5079,7 +4416,12 @@ export interface components {
     }
     UsersCsvImportRefusal: {
       /** @enum {string} */
-      code: 'invalid_request' | 'import_running' | 'file_too_large' | 'import_failed'
+      code:
+        | 'invalid_request'
+        | 'import_running'
+        | 'domain_not_manageable'
+        | 'file_too_large'
+        | 'import_failed'
       message: string
     }
     UsersCsvImportFailure: {
@@ -5109,8 +4451,6 @@ export interface components {
         | 'import_failed'
         | 'stopped'
         | 'weak_password'
-        | 'not_instance_user'
-        | 'membership_failed'
         | 'account_created'
       /** @description Row of the imported CSV, starting from 1. */
       line?: number
@@ -5553,619 +4893,6 @@ export interface operations {
       }
     }
   }
-  get_me: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['CurrentAdmin']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-    }
-  }
-  get_me_api_keys: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyList']
-        }
-      }
-      /** @description Forbidden, also for every API key and every local account */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-    }
-  }
-  post_me_api_keys: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ApiKeyCreate']
-      }
-    }
-    responses: {
-      /** @description Key created */
-      201: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyCreated']
-        }
-      }
-      /** @description `invalid_request`, a field error (`name_required`, `name_too_long`, `mode_required`, `write_not_allowed`, `expires_in_days_invalid`, `password_required`) or `incorrect_password`, with the field in `field`. `write_not_allowed`: an administrator whose every section is read-only can create only `read` keys; the keys created earlier keep working. A wrong password is 400, not 401, so the session stays open. */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyError']
-        }
-      }
-      /** @description Forbidden, also for every API key and every local account */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `max_keys_reached`, with `field` `limit` and the limit in `value` */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyError']
-        }
-      }
-      /** @description `too_many_attempts`: too many wrong passwords */
-      429: {
-        headers: {
-          /** @description Seconds to wait before the next attempt. */
-          'Retry-After'?: number
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyError']
-        }
-      }
-      /** @description `domain_unavailable` or `throttle_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyError']
-        }
-      }
-    }
-  }
-  delete_me_api_keys_id: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Key revoked */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description Forbidden, also for every API key and every local account */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `not_found`: not a key of this administrator, or already revoked */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ApiKeyError']
-        }
-      }
-    }
-  }
-  get_me_2fa: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorStatus']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `two_factor_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-    }
-  }
-  post_me_2fa_setup: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorSetup']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `already_enabled` */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description `two_factor_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-    }
-  }
-  post_me_2fa_enable: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['TwoFactorCode']
-      }
-    }
-    responses: {
-      /** @description Enabled */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorEnabled']
-        }
-      }
-      /** @description `invalid_otp`, with `field` `otp` */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `already_enabled` or `setup_required` */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description `too_many_attempts` */
-      429: {
-        headers: {
-          /** @description Seconds to wait before the next attempt. */
-          'Retry-After'?: number
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description `two_factor_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-    }
-  }
-  post_me_2fa_disable: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['TwoFactorDisable']
-      }
-    }
-    responses: {
-      /** @description Disabled */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description `invalid_request`, `incorrect_password` (field `password`) or `invalid_otp` (field `otp`) */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `not_enabled` */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description `too_many_attempts`: too many wrong passwords or codes */
-      429: {
-        headers: {
-          /** @description Seconds to wait before the next attempt. */
-          'Retry-After'?: number
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-      /** @description `two_factor_unavailable`, `domain_unavailable` or `throttle_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-    }
-  }
-  get_me_password: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['UsersDomainStatus']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-    }
-  }
-  post_me_change_password: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ChangeOwnPassword']
-      }
-    }
-    responses: {
-      /** @description Changed */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description `invalid_request` or `incorrect_password` (field `current_password`) */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ChangeOwnPasswordError']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `domain_not_manageable`: the user domain is external */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ChangeOwnPasswordError']
-        }
-      }
-      /** @description `password_same`, `password_complexity`, `password_history`, `password_minimum_age` or `password_rejected` (field `new_password`) */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ChangeOwnPasswordError']
-        }
-      }
-      /** @description `too_many_attempts`: too many wrong passwords */
-      429: {
-        headers: {
-          /** @description Seconds to wait before the next attempt. */
-          'Retry-After'?: number
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ChangeOwnPasswordError']
-        }
-      }
-      /** @description `domain_unavailable` or `throttle_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ChangeOwnPasswordError']
-        }
-      }
-    }
-  }
-  get_me_avatar: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description The picture */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'image/png': string
-          'image/jpeg': string
-          'image/webp': string
-        }
-      }
-      /** @description The administrator has no picture */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-    }
-  }
-  put_me_avatar: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AvatarUpload']
-      }
-    }
-    responses: {
-      /** @description Saved */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description `invalid_request`, or `image_invalid` (field `image`): not a PNG, JPEG or WebP image */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AvatarError']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-      /** @description `image_too_large` (field `image`): more than 200 KB or 512 pixels on a side */
-      413: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AvatarError']
-        }
-      }
-    }
-  }
-  delete_me_avatar: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Removed */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-    }
-  }
   post_testauth: {
     parameters: {
       query?: never
@@ -6257,7 +4984,7 @@ export interface operations {
           'application/json': components['schemas']['SignInError']
         }
       }
-      /** @description `invalid_credentials`, also for valid domain credentials of an account without NethVoice permissions and for every local account (`admin` included), whatever the password; `otp_required`: the password is right and the account has two-factor authentication, send it again with `otp`; `invalid_otp`: wrong code */
+      /** @description `invalid_credentials`, also for valid domain credentials of a user that is neither the NethVoice administrator nor granted access, and for every local account (`admin` included), whatever the password; `otp_required`: the password is right and the account has two-factor authentication, send it again with `otp`; `invalid_otp`: wrong code */
       401: {
         headers: {
           [name: string]: unknown
@@ -6268,6 +4995,15 @@ export interface operations {
       }
       /** @description `password_expired` (the domain password must be changed first) or `account_conflict` (a local administrator or a reserved name has the same username) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SignInError']
+        }
+      }
+      /** @description `not_enabled`: `NETHVOICE_ADMIN_USER` is not set, the new interface is disabled */
+      404: {
         headers: {
           [name: string]: unknown
         }
@@ -6293,413 +5029,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SignInError']
-        }
-      }
-    }
-  }
-  get_admins: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response. `admins` holds only accounts of the user domain that have at least one section (a member of the readonly group only is not listed). When the user domain is external (`reason` `external`), the administrators and the groups are read from it and every entry is read-only; when it cannot be read (`unavailable`), `admins` holds only what NethVoice knows locally. `local_admins` lists the local administrators created by earlier builds of the new UI, which can no longer sign in. */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminControl']
-        }
-      }
-      /** @description Forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['Error']
-        }
-      }
-    }
-  }
-  post_admins: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AdminCreate']
-      }
-    }
-    responses: {
-      /** @description Account created with its permissions, made a member of this NethVoice and synchronized with the PBX users */
-      201: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminAccount']
-        }
-      }
-      /** @description `invalid_request` */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description Missing permission, or `own_account` or `protected_account` (`admin` or a reserved name) */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `username_taken`: the user domain already has an account with this username; `local_account`: a local administrator has this username; `domain_not_manageable`: the user domain is external */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `invalid_mail`, or `password_rejected` by the rules of the user domain */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `provider_error`: nothing was left in the user domain; `account_created`: the account was created but its permissions could not be granted, and it could not be deleted */
-      502: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `domain_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-    }
-  }
-  put_admins_username: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        username: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AdminPermissionsUpdate']
-      }
-    }
-    responses: {
-      /** @description Permissions set */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminAccount']
-        }
-      }
-      /** @description `invalid_request` */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description Missing permission, or `own_account`, `protected_account` (`admin` or a reserved name), `domain_admin` or `local_account` */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `user_not_found`: the account does not exist in the user domain */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `domain_not_manageable`: the user domain is external */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `provider_error` */
-      502: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `domain_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-    }
-  }
-  delete_admins_username: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        username: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Permissions removed */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description `invalid_request` */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description Missing permission, or `own_account`, `protected_account` or `domain_admin` */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `user_not_found`: neither a local administrator nor a member of the `<prefix>-*` groups */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `domain_not_manageable` */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `provider_error` */
-      502: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `domain_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-    }
-  }
-  delete_admins_username_2fa: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        username: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Reset, also when it was not enabled */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description `invalid_request` */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description Missing permission, or `own_account` */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `two_factor_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['TwoFactorError']
-        }
-      }
-    }
-  }
-  post_admins_username_convert: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description The local administrator to replace. */
-        username: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AdminConvert']
-      }
-    }
-    responses: {
-      /** @description The existing domain user got the permissions; the local administrator was deleted. */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminAccount']
-        }
-      }
-      /** @description The new domain user was created with the permissions; the local administrator was deleted. */
-      201: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminAccount']
-        }
-      }
-      /** @description `invalid_request` */
-      400: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description Missing permission, or `protected_account` (the local account was not created by the new UI), `own_account` or `domain_admin` (the chosen domain user) */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `user_not_found`: no such local administrator, or no such domain user */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `username_taken`, `local_account` (another local administrator has the chosen username) or `domain_not_manageable` */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `invalid_mail` or `password_rejected` */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `provider_error` or `account_created`; the local administrator is kept */
-      502: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
-        }
-      }
-      /** @description `domain_unavailable` */
-      503: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminError']
         }
       }
     }
@@ -9736,7 +8065,7 @@ export interface operations {
           'application/json': components['schemas']['UsersMessage']
         }
       }
-      /** @description Community version limited to 8 configured users. The community limit does not count the current extension of the user being changed. Or `not_instance_user`, an administrator who is not superadmin assigning an extension to a user who is not a member of this NethVoice. */
+      /** @description Community version limited to 8 configured users. The community limit does not count the current extension of the user being changed. */
       403: {
         headers: {
           [name: string]: unknown
@@ -9830,7 +8159,7 @@ export interface operations {
           'application/json': components['schemas']['UsersMessage']
         }
       }
-      /** @description For administrators who are not superadmin, the current owner or the new user is a protected account (`protected_account`, `domain_admin`, `superadmin_account` or `nethvoice_admin`), or the new user is not a member of this NethVoice (`not_instance_user`) */
+      /** @description For administrators who are not superadmin, the current owner or the new user is a protected account (`protected_account`, `domain_admin`, `superadmin_account` or `nethvoice_admin`) */
       403: {
         headers: {
           [name: string]: unknown
@@ -13603,7 +11932,7 @@ export interface operations {
           'application/json': components['schemas']['UsersAccountError']
         }
       }
-      /** @description Missing permission, or `protected_account`, `own_account`, `domain_admin`, `superadmin_account`, `nethvoice_admin` or `not_instance_user` */
+      /** @description Missing permission, or `protected_account`, `own_account`, `domain_admin`, `superadmin_account`, `nethvoice_admin` or `not_instance_user` (a limited administrator and a user without an extension of this NethVoice) */
       403: {
         headers: {
           [name: string]: unknown
@@ -13639,7 +11968,7 @@ export interface operations {
           'application/json': components['schemas']['UsersAccountError']
         }
       }
-      /** @description The user domain is not reachable */
+      /** @description The user domain is not reachable, or `store_unavailable` (the administrators file cannot be read and the caller is a limited administrator) */
       503: {
         headers: {
           [name: string]: unknown
@@ -13683,7 +12012,7 @@ export interface operations {
           'application/json': components['schemas']['UsersAccountError']
         }
       }
-      /** @description Missing permission, or `protected_account`, `own_account` (locking the caller's account), `domain_admin` (a limited administrator locking a domain administrator), `superadmin_account` (locking another superadmin or an administrator of another NethVoice), `nethvoice_admin` (a limited administrator locking an administrator) or `not_instance_user` (a limited administrator changing a user who is not a member of this NethVoice, that is not in the `<prefix>-members` group, or without an extension when the user domain has no such group) */
+      /** @description Missing permission, or `protected_account`, `own_account` (locking the caller's account), `domain_admin` (a limited administrator locking a domain administrator), `superadmin_account` (locking the NethVoice administrator), `nethvoice_admin` (a limited administrator locking another administrator) or `not_instance_user` (a limited administrator changing a user without an extension of this NethVoice, other than the own account) */
       403: {
         headers: {
           [name: string]: unknown
@@ -13728,7 +12057,7 @@ export interface operations {
           'application/json': components['schemas']['UsersAccountError']
         }
       }
-      /** @description The user domain is not reachable */
+      /** @description The user domain is not reachable, or `store_unavailable` (the administrators file cannot be read and the caller is a limited administrator) */
       503: {
         headers: {
           [name: string]: unknown
@@ -13770,7 +12099,7 @@ export interface operations {
           'application/json': components['schemas']['UsersAccountError']
         }
       }
-      /** @description Missing permission, or `protected_account`, `own_account`, `domain_admin`, `superadmin_account`, `nethvoice_admin` or `not_instance_user` */
+      /** @description Missing permission, or `protected_account`, `own_account`, `domain_admin`, `superadmin_account`, `nethvoice_admin` or `not_instance_user` (a limited administrator and a user without an extension of this NethVoice) */
       403: {
         headers: {
           [name: string]: unknown
@@ -13815,7 +12144,7 @@ export interface operations {
           'application/json': components['schemas']['UsersAccountError']
         }
       }
-      /** @description The user domain is not reachable */
+      /** @description The user domain is not reachable, or `store_unavailable` (the administrators file cannot be read and the caller is a limited administrator) */
       503: {
         headers: {
           [name: string]: unknown
@@ -13898,7 +12227,7 @@ export interface operations {
           'application/json': components['schemas']['UsersCsvImportRefusal']
         }
       }
-      /** @description Another import is running (code import_running) */
+      /** @description Another import is running (code import_running), or the user domain is external and users cannot be created from NethVoice (code domain_not_manageable) */
       409: {
         headers: {
           [name: string]: unknown
@@ -14143,104 +12472,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['UsersStatusMessage']
-        }
-      }
-    }
-  }
-  get_adminphone: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminPhoneStatus']
-        }
-      }
-      /** @description Internal server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['UsersMessage']
-        }
-      }
-    }
-  }
-  delete_adminphone: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description No content */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description Internal server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['UsersMessage']
-        }
-      }
-    }
-  }
-  post_adminphone_session: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['AdminPhoneSessionRequest']
-      }
-    }
-    responses: {
-      /** @description Successful response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['AdminPhoneSession']
-        }
-      }
-      /** @description Validation failed */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['UsersMessage']
-        }
-      }
-      /** @description Internal server error */
-      500: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['UsersMessage']
         }
       }
     }

@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { useMutation, useQueryCache } from '@pinia/colada'
 import { useMediaQuery } from '@vueuse/core'
 import {
@@ -92,6 +93,7 @@ const MAX_LISTED_INVALID_MACS = 10
 useFocusReturn(() => isShown)
 
 const { t } = useI18n()
+const runtimeConfigStore = useRuntimeConfigStore()
 const { isSuperadmin } = usePermissions()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
@@ -205,6 +207,7 @@ const {
               isSuperadmin.value
                 ? 'phones.inventory.rps_failed_description'
                 : 'phones.inventory.rps_failed_description_limited',
+              { brand: runtimeConfigStore.config.brandName },
             ),
           })
         }

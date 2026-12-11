@@ -93,7 +93,7 @@ test.describe('section permissions', () => {
     test('redirects a forbidden section to the dashboard and says why', async ({ page }) => {
       for (const path of ['./trunks', './integrations', './users/groups', './setup']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+        await expect(page).toHaveURL(/\/pbx\/dashboard$/)
         await expect(
           page.getByTestId('toast-notifications').getByText('Section not available'),
         ).toBeVisible()
@@ -197,13 +197,13 @@ test.describe('section permissions', () => {
       mockApi.on('GET', `${REST_V2}/me/api-keys`, v2({ api_keys: [] }))
       await page.goto('./settings/api-keys')
 
-      await expect(page).toHaveURL(/\/nethvoice\/account\/api-keys$/)
+      await expect(page).toHaveURL(/\/pbx\/account\/api-keys$/)
       await expect(page.getByRole('heading', { name: 'API keys' })).toBeVisible()
       expect(mockApi.callsTo('GET', `${REST_V2}/settings/language`)).toHaveLength(0)
 
       for (const path of ['./settings', './settings/general']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+        await expect(page).toHaveURL(/\/pbx\/dashboard$/)
       }
       expect(mockApi.callsTo('GET', `${REST_V2}/settings/language`)).toHaveLength(0)
     })
@@ -213,13 +213,13 @@ test.describe('section permissions', () => {
 
       for (const path of ['./dashboard', './setup', './setup/system']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/nethvoice\/setup-pending$/)
+        await expect(page).toHaveURL(/\/pbx\/setup-pending$/)
       }
       await expect(page.getByText('Setup not completed')).toBeVisible()
       expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
 
       await page.getByRole('button', { name: 'Sign out' }).click()
-      await expect(page).toHaveURL(/\/nethvoice\/login/)
+      await expect(page).toHaveURL(/\/pbx\/login/)
     })
   })
 
@@ -248,7 +248,7 @@ test.describe('section permissions', () => {
       await page.getByRole('button', { name: 'Actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Synchronize users' }).click()
 
-      await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+      await expect(page).toHaveURL(/\/pbx\/dashboard$/)
       await expect(page.getByRole('link', { name: 'Users and groups', exact: true })).toHaveCount(0)
       await expect(page.getByRole('link', { name: 'Trunks', exact: true })).toBeVisible()
       await expect(
@@ -267,7 +267,7 @@ test.describe('section permissions', () => {
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
 
       await expect(page.getByRole('link', { name: 'Trunks', exact: true })).toHaveCount(0)
-      await expect(page).toHaveURL(/\/nethvoice\/users\/users$/)
+      await expect(page).toHaveURL(/\/pbx\/users\/users$/)
     })
   })
 
@@ -287,7 +287,7 @@ test.describe('section permissions', () => {
 
     for (const path of ['./setup', './setup/users', './admin-control']) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/nethvoice\/trunks/)
+      await expect(page).toHaveURL(/\/pbx\/trunks/)
     }
   })
 
@@ -295,7 +295,7 @@ test.describe('section permissions', () => {
     mockPermissions(mockApi, ['routes', 'trunks'], 'operator')
     await page.goto('./')
 
-    await expect(page).toHaveURL(/\/nethvoice\/trunks/)
+    await expect(page).toHaveURL(/\/pbx\/trunks/)
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Dialplan' })).toHaveCount(
       1,
     )
@@ -350,7 +350,7 @@ test.describe('section permissions', () => {
     await page.goto('./phones/models')
 
     await expect(page.getByText('Cannot retrieve models')).toBeVisible()
-    await expect(page).toHaveURL(/\/nethvoice\/phones\/models$/)
+    await expect(page).toHaveURL(/\/pbx\/phones\/models$/)
   })
 
   test.describe('no sections', () => {
@@ -361,7 +361,7 @@ test.describe('section permissions', () => {
     test('shows the no access page', async ({ page }) => {
       for (const path of ['./dashboard', './trunks', './']) {
         await page.goto(path)
-        await expect(page).toHaveURL(/\/nethvoice\/no-access$/)
+        await expect(page).toHaveURL(/\/pbx\/no-access$/)
       }
       await expect(page.getByText('No sections available')).toBeVisible()
       await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(0)
@@ -377,13 +377,13 @@ test.describe('section permissions', () => {
     )
     await page.goto('./trunks')
 
-    await expect(page).toHaveURL(/\/nethvoice\/no-access$/)
+    await expect(page).toHaveURL(/\/pbx\/no-access$/)
     await expect(page.getByText('Cannot retrieve your permissions')).toBeVisible()
     await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(0)
 
     available = true
     await page.getByRole('button', { name: 'Retry' }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
   })
 })
 
@@ -403,6 +403,21 @@ test.describe('side menu of a limited administrator', () => {
     const menu = page.getByRole('navigation').first()
     await expect(menu.getByRole('link')).toHaveText(['Trunks', 'Dialplan'])
     await expect(menu.getByRole('link', { name: 'Access control', exact: true })).toHaveCount(0)
+  })
+
+  test('says why a section opened by its address leads to another one', async ({
+    page,
+    mockApi,
+  }) => {
+    mockPermissions(mockApi, ['routes', 'trunks'], 'operator')
+    for (const path of ['./phones', './admin-control']) {
+      await page.goto(path)
+
+      await expect(page).toHaveURL(/\/pbx\/trunks/)
+      await expect(
+        page.getByTestId('toast-notifications').getByText('Section not available'),
+      ).toHaveCount(1)
+    }
   })
 
   test('shows only the dashboard to an administrator of the dashboard only', async ({

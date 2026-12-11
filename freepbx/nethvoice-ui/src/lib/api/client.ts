@@ -14,4 +14,4 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 })
 
-api.use(createAuthMiddleware({ unauthenticatedPaths: ['/testauth'], permissionsPath: '/me' }))
+api.use(createAuthMiddleware({ unauthenticatedPaths: ['/testauth'], permissionsPath: null }))

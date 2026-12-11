@@ -91,10 +91,10 @@ test.describe('setup: users and extensions', () => {
     await page.goto('./setup/users')
 
     await page.getByRole('button', { name: 'Next', exact: true }).click()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
     expect(mockApi.callsTo('POST', `${REST_V2}/users/sync`)).toHaveLength(1)
   })
@@ -124,6 +124,23 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByRole('button', { name: 'Import users from CSV' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Actions', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+  })
+
+  test('offers no CSV import with an external account provider', async ({ page, mockApi }) => {
+    const external = v2({ manageable: false, reason: 'external' })
+    mockStep(mockApi, [])
+    mockApi.on('GET', `${REST_V2}/user-domain`, external)
+    await page.goto('./setup/users')
+
+    await expect(page.getByText('No users configured')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Create user' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Import users from CSV' })).toHaveCount(0)
+
+    mockStep(mockApi)
+    mockApi.on('GET', `${REST_V2}/user-domain`, external)
+    await page.reload()
+    await page.getByRole('button', { name: 'Actions', exact: true }).click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Export users to CSV'])
   })
 
   test('reports a load error', async ({ page, mockApi }) => {
@@ -233,7 +250,7 @@ test.describe('setup: users and extensions', () => {
     await extensionInput(page, 'Daniel Jones').fill('302')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'd.jones', extension: '302' }])
     expect(mockApi.callsTo('PUT', `${REST_V2}/users/d.jones/profile`)[0].body).toEqual({
       profile_id: 1,
@@ -256,7 +273,7 @@ test.describe('setup: users and extensions', () => {
     await expect(extensionInput(page, 'Anna Miller')).toHaveValue('300')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
     expect(mockApi.callsTo('PUT', SETUP_PATH).at(-1)?.body).toEqual({
       step: 3,
@@ -280,7 +297,7 @@ test.describe('setup: users and extensions', () => {
     await extensionInput(page, 'Daniel Jones').fill('302')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.calls.filter((call) => call.method !== 'GET')).toHaveLength(writesBefore)
   })
@@ -302,7 +319,7 @@ test.describe('setup: users and extensions', () => {
       ),
     ).toBeVisible()
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     expect(mockApi.callsTo('PUT', `${REST_V2}/users/:username/profile`)).toHaveLength(0)
     expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
@@ -349,7 +366,7 @@ test.describe('setup: users and extensions', () => {
     await extensionInput(page, 'Anna Miller').fill('310')
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     expect(mainExtensionCalls(mockApi)).toEqual([{ username: 'a.miller', extension: '310' }])
   })
 
@@ -443,7 +460,7 @@ test.describe('setup: users and extensions', () => {
     expect(mockApi.callsTo('GET', `${REST}/logout`)).toHaveLength(0)
 
     release()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     expect(mockApi.callsTo('GET', `${REST}/logout`)).toHaveLength(0)
   })
 
@@ -491,7 +508,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByText('This extension is already in use')).toBeVisible()
     await expect(extensionInput(page, 'Daniel Jones')).toHaveValue('302')
     await expect(extensionInput(page, 'Daniel Jones')).toBeFocused()
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     expect(mockApi.callsTo('PUT', SETUP_PATH)).toHaveLength(0)
   })
 
@@ -527,7 +544,7 @@ test.describe('setup: users and extensions', () => {
     await expect(page.getByTestId('users-counter')).toHaveText(
       '2 out of 3 users configured with an extension',
     )
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
 
     await extension.fill('303')
     await expect(card.getByText('Cannot assign the extension')).toHaveCount(0)
@@ -577,7 +594,7 @@ test.describe('setup: users and extensions', () => {
 
     await expect(page.getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByText('Cannot configure users')).toHaveCount(0)
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
   })
 
   test('creates a user with its extension and keeps it after a reload', async ({
@@ -650,7 +667,7 @@ test.describe('setup: users and extensions', () => {
     )
     await page.getByRole('button', { name: 'Next', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     expect(mainExtensionCalls(mockApi)).toHaveLength(0)
     expect(enabledDevices(mockApi, 'webrtc')).toEqual([{ extension: '305' }])
   })
@@ -697,17 +714,17 @@ test.describe('setup: Previous moves the saved progress back', () => {
 
     await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     await expect(page.getByText('Step 2/6')).toBeVisible()
     expect(mockApi.callsTo('PUT', WIZARD).map((call) => call.body)).toEqual([{ step: 1 }])
 
     await page.goto('./setup/trunks')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
 
     await page.goto('./setup')
     await page.getByRole('button', { name: 'Start setup' }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/users$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/users$/)
     await expect(
       page.getByRole('heading', { name: 'Users and extensions', level: 1 }),
     ).toBeFocused()
@@ -725,7 +742,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
 
     await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     await expect(page.getByText('Setup already completed')).toBeVisible()
     expect(mockApi.callsTo('PUT', WIZARD)).toHaveLength(0)
   })
@@ -753,7 +770,7 @@ test.describe('setup: Previous moves the saved progress back', () => {
 
     await expect(page.getByRole('main').getByText('Cannot save the setup progress')).toBeVisible()
     await expect(page.getByTestId('toast-notifications')).not.toContainText('Cannot save')
-    await expect(page).toHaveURL(/\/nethvoice\/setup\/trunks$/)
+    await expect(page).toHaveURL(/\/pbx\/setup\/trunks$/)
     await expect(page.getByRole('button', { name: 'Previous', exact: true })).toBeEnabled()
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled()
     expect(mockApi.callsTo('PUT', WIZARD)[0].body).toEqual({ step: 1 })

@@ -3,7 +3,7 @@
 
 import { defineConfig, devices } from '@playwright/test'
 
-const BASE_URL = 'http://127.0.0.1:5184/nethvoice/'
+const BASE_URL = 'http://127.0.0.1:5184/pbx/'
 
 export default defineConfig({
   testDir: './e2e/specs',

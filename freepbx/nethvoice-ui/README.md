@@ -1,13 +1,16 @@
 # NethVoice UI
 
-Administration interface and first-configuration wizard of NethVoice, served at `/nethvoice/`.
-It runs next to the previous wizard (`../wizard-ui`, served at `/`): both use the same REST API and
-the same sign-in, so an administrator can move between them at any time.
+Administration interface and first-configuration wizard of NethVoice, served at `/pbx/`.
+It runs next to the previous wizard (`../wizard-ui`, served at `/`): both use the same REST API, but
+they have different accounts. The previous wizard signs in the local `admin` account; this interface
+signs in only users of the user domain: the NethVoice administrator (`NETHVOICE_ADMIN_USER`) and the
+users it grants access to from Access control. `/pbx` exists only while the NethVoice administrator is
+set (see "Administration interfaces" in the module `README.md`).
 
 ```bash
 npx -y npm@11 install
 cp .env.example .env.local      # set NETHVOICE_PBX_URL to a NethVoice instance
-npm run dev                     # http://127.0.0.1:5183/nethvoice/
+npm run dev                     # http://127.0.0.1:5183/pbx/
 ```
 
 
@@ -24,7 +27,7 @@ editor is using all the inotify watches of the system: start it with
 
 ```bash
 npm install                 # needs npm >= 11 (npx -y npm@11 install)
-npm run dev                 # http://127.0.0.1:5183/nethvoice/ - proxies the API to NETHVOICE_PBX_URL (.env.local)
+npm run dev                 # http://127.0.0.1:5183/pbx/ - proxies the API to NETHVOICE_PBX_URL (.env.local)
 npm run pre-commit          # format + lint + type-check + openapi:check + unit tests
 npm run build               # type-check + production bundle in dist/
 npm run test:unit -- --run  # vitest
@@ -141,9 +144,13 @@ allowlist) and `/tancredi/api/v1/*` (phone provisioning). They are called with `
 
 ## Authentication and coexistence with the previous wizard
 
-- Login: `POST /testauth` returns the shared secret; `Secretkey = sha1(user + sha1(password) + secret)`.
-  Credentials are stored in `localStorage.secretkey` as `{user, hash}`, the same entry the previous
-  wizard uses, so signing in to one signs in to the other.
+- Login: `POST /signin` with `{username, password}` (plus `otp` when two-factor authentication is
+  on) returns the `Secretkey` of the session; the shared secret is never returned. Credentials are
+  stored in `localStorage.secretkey` as `{user, hash}`, the same entry the previous wizard uses: a
+  stored session of the local `admin` account is kept (the login page says so) until a user of the
+  domain signs in here, which replaces it.
+- Two-factor authentication is mandatory for the NethVoice administrator and for the users granted
+  with `two_factor_required`: until it is set up the session reaches only the two-factor setup.
 - Wizard progress is the single row of `GET/POST /configuration/wizard`, shared with the previous
   wizard. Steps are saved with their legacy number (`src/lib/setup/steps.ts`). Saving step 13
   restarts Asterisk: only the final "Complete setup" action may do it.

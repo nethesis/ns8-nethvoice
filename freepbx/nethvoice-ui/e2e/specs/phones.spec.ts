@@ -892,7 +892,7 @@ test.describe('physical phones: inventory', () => {
     {
       who: 'an administrator with only the phones section',
       sections: ['phones'],
-      hint: 'Ask an administrator to set the provisioning URL on the device.',
+      hint: 'Ask the NethVoice administrator to set the provisioning URL on the device.',
     },
   ]) {
     test(`tells ${who} how to provision a phone the redirection service refused`, async ({

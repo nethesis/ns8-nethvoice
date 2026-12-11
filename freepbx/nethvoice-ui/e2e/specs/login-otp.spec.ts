@@ -50,7 +50,7 @@ test.describe('login with two-factor authentication', () => {
     await code.fill(' 123456 ')
     await page.keyboard.press('Enter')
 
-    await expect(page).toHaveURL(/\/nethvoice\/dashboard$/)
+    await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     expect(mockApi.callsTo('POST', SIGN_IN_PATH)[1].body).toEqual({
       username: 'a.miller',
       password: 'correct-password',
@@ -75,7 +75,7 @@ test.describe('login with two-factor authentication', () => {
     ).toBeVisible()
     await expect(code).toHaveValue('')
     await expect(code).toBeFocused()
-    await expect(page).toHaveURL(/\/nethvoice\/login$/)
+    await expect(page).toHaveURL(/\/pbx\/login$/)
   })
 
   test('reports the lockout after too many wrong codes', async ({ page, mockApi }) => {
