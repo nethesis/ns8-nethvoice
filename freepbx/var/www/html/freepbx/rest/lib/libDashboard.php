@@ -271,7 +271,8 @@ function dashboardLoadPhoneSummary(?callable $settings = null, ?callable $fetch 
 
     try {
         $tancredi = $settings();
-        $inventory = $fetch(['phones' => "{$tancredi['url']}/phones"], $tancredi['headers'], 5)['phones'] ?? null;
+        $results = $fetch(['phones' => "{$tancredi['url']}/phones"], $tancredi['headers'], 5);
+        $inventory = is_array($results) ? ($results['phones'] ?? null) : null;
     } catch (Throwable $e) {
         error_log('[WARNING][DASHBOARD] phone summary: ' . $e->getMessage());
         return dashboardUnknownPhones($assignments);
