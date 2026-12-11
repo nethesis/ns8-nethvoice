@@ -19,7 +19,7 @@ The `spool` volume (call recordings, voicemail and the other Asterisk spool file
 
     api-cli run add-module --data '{"image":"ghcr.io/nethesis/nethvoice:latest","node":1,"volumes":{"spool":"/mnt/disk00"}}'
 
-The `get-recordings-storage` action returns the disk that stores the volume and its usage, shown on the Status page. The disk cannot be changed after the installation.
+The `get-recordings-storage` action returns the disk that stores the volume and its usage, shown on the Status page. The Software Center asks for the disk only at install, restore and clone time: to move the volume of an installed instance, run `volumectl move-volume` on the node (core 3.26.0 or later). See [Move a volume of an installed application](https://nethserver.github.io/ns8-core/modules/volumes/#move-a-volume-of-an-installed-application).
 
 ## Proxy 
 
