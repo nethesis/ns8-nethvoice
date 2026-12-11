@@ -520,7 +520,7 @@ const describePoint = (row: QueueRow) => {
               <VisCrosshair
                 :data="visibleSeries"
                 :x="getTime"
-                :y-stacked="stackedCalls"
+                :yStacked="stackedCalls"
                 :template="describePoint"
                 :color="getCrosshairColor"
               />
