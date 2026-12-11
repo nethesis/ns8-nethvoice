@@ -7,6 +7,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import types
@@ -69,13 +70,19 @@ def fake_run(volume, filesystems, volume_path="/home/nethvoice1/.local/share/con
 
 
 class GetRecordingsStorageTest(unittest.TestCase):
-    def run_script(self, base_paths, volume, filesystems, existing_paths=None, exists_returncode=None):
+    def run_script(self, base_paths, volume, filesystems, existing_paths=None, exists_returncode=None,
+            mounted_paths=None):
         module = load_script(base_paths)
         run, calls = fake_run(volume, filesystems, exists_returncode=exists_returncode)
         exists = (lambda p: p in existing_paths) if existing_paths is not None else (lambda p: True)
+        # The base paths are mounted, unless a test overrides them
+        if mounted_paths is None:
+            mounted_paths = {bp["path"] for bp in base_paths}
         out = io.StringIO()
         with mock.patch.object(module.subprocess, "run", run), \
                 mock.patch.object(module.os.path, "exists", exists), \
+                mock.patch.object(module.os.path, "ismount", lambda p: p in mounted_paths), \
+                mock.patch.dict(os.environ, {"MODULE_ID": "nethvoice1"}), \
                 mock.patch.object(module.os.path, "expanduser", lambda p: HOME), \
                 redirect_stdout(out):
             module.main()
@@ -143,6 +150,27 @@ class GetRecordingsStorageTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx, redirect_stderr(io.StringIO()):
             self.run_script([], volume, {}, existing_paths={"/mnt/disk00", "/mnt", "/"})
         self.assertEqual(ctx.exception.code, 2)
+
+    def test_additional_disk_not_mounted_directory_exists(self):
+        # The volume directory exists also on the root disk, under the
+        # mount point of the additional disk
+        volume = {
+            "Name": "spool",
+            "Mountpoint": "/home/nethvoice1/.local/share/containers/storage/volumes/spool/_data",
+            "Options": {"device": "/mnt/disk00/nethvoice1/spool/_data", "type": "bind"},
+        }
+        filesystems = {"/mnt/disk00/nethvoice1/spool/_data": ROOT_FS}
+        with self.assertRaises(SystemExit) as ctx, redirect_stderr(io.StringIO()):
+            self.run_script([], volume, filesystems)
+        self.assertEqual(ctx.exception.code, 2)
+
+    def test_bind_volume_outside_base_path_layout(self):
+        # A volume not created by the core is reported as before
+        volume = {"Name": "spool", "Mountpoint": "/x/_data", "Options": {"device": "/srv/recordings", "type": "bind"}}
+        filesystems = {"/srv/recordings": ROOT_FS}
+        output, _ = self.run_script([], volume, filesystems)
+        self.assertFalse(output["additional_disk"])
+        self.assertEqual(output["path"], "/")
 
     def test_volume_check_failed(self):
         with self.assertRaises(SystemExit) as ctx:

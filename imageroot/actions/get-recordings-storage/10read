@@ -21,6 +21,17 @@ VOLUME = "spool"
 EXIT_DATA_PATH_NOT_FOUND = 2
 
 
+def is_base_path_mounted(device):
+    """Return False if device is under a base path that is not mounted.
+    The device directory can exist also on the underlying filesystem,
+    while the additional disk is not mounted."""
+    # Bind volumes are created as BASEPATH/MODULE_ID/VOLUME/_data
+    suffix = f"/{os.environ['MODULE_ID']}/{VOLUME}/_data"
+    if not device.endswith(suffix):
+        return True # not created by the core: nothing to check
+    return os.path.ismount(device[:-len(suffix)])
+
+
 def get_data_path():
     """Return the host path of the volume data. Before the volume exists,
     return the nearest existing parent of the Podman default volume path,
@@ -33,7 +44,7 @@ def get_data_path():
         ovolume = json.loads(proc.stdout)[0]
         # A volume on an additional disk is a bind mount of "device"
         device = (ovolume.get("Options") or {}).get("device")
-        if device and not os.path.exists(device):
+        if device and not (os.path.exists(device) and is_base_path_mounted(device)):
             # Do not report the disk of a parent directory, for example
             # the root disk when the additional disk is not mounted
             print(f"Data path {device} of volume {VOLUME} not found: is its disk mounted?", file=sys.stderr)
