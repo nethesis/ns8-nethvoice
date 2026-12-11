@@ -124,4 +124,23 @@ check(!file_exists($cacheFile), 'a summary with unknown phones must not be cache
 array_map('unlink', glob("$cacheDirectory/*"));
 rmdir($cacheDirectory);
 
+// Tancredi unreachable (host not resolved, connection refused) or not configured: a partial summary, never an error
+$rows = [['mac' => 'AA:BB:CC:DD:EE:01', 'extension' => '91201'], ['mac' => 'AA:BB:CC:DD:EE:02', 'extension' => null]];
+$settings = fn() => ['url' => 'http://127.0.0.1:1/tancredi/api/v1', 'headers' => []];
+$unknown = ['provisioned' => 0, 'pending' => 0, 'unassigned' => 0, 'failed' => 0, 'unknown' => 2, 'total' => 2];
+$log = ini_set('error_log', '/dev/null');
+check(dashboardLoadPhoneSummary(fn() => throw new RuntimeException('Missing Tancredi credentials'), null, $rows, []) === $unknown, 'missing credentials must degrade to unknown phones');
+check(dashboardLoadPhoneSummary($settings, fn() => ['phones' => null], $rows, []) === $unknown, 'an unreadable inventory must degrade to unknown phones');
+check(dashboardLoadPhoneSummary($settings, fn() => throw new RuntimeException('Could not resolve host'), $rows, []) === $unknown, 'a failed request must degrade to unknown phones');
+$started = microtime(true);
+check(dashboardLoadPhoneSummary(fn() => ['url' => 'http://nethvoice.invalid/tancredi/api/v1', 'headers' => []], null, $rows, []) === $unknown, 'a host that does not resolve must degrade to unknown phones');
+check(dashboardLoadPhoneSummary($settings, null, $rows, []) === $unknown, 'a refused connection must degrade to unknown phones');
+check(microtime(true) - $started < 15, 'the requests must time out');
+ini_set('error_log', $log === false ? '' : $log);
+$fetch = function (array $urls) {
+    return isset($urls['phones']) ? ['phones' => [['mac' => 'AA-BB-CC-DD-EE-01'], ['mac' => 'AA-BB-CC-DD-EE-02']]] : array_fill_keys(array_keys($urls), ['tok1' => false, 'tok2' => 'permanent']);
+};
+check(dashboardLoadPhoneSummary($settings, $fetch, $rows, ['91201' => true]) === ['provisioned' => 1, 'pending' => 0, 'unassigned' => 1, 'failed' => 0, 'unknown' => 0, 'total' => 2], 'a reachable Tancredi gives the full summary');
+check(!str_contains(file_get_contents(__DIR__ . '/../var/www/html/freepbx/rest/lib/libDashboard.php'), "NETHVOICE_HOST"), 'Tancredi must not be reached through the public host name');
+
 echo "dashboard phones tests passed\n";

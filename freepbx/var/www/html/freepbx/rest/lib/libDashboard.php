@@ -222,19 +222,21 @@ function dashboardFetchJson(array $urls, array $headers, int $timeout): array
     return $results;
 }
 
+// Tancredi on its local port, as TancrediKeyLabelsClient and nethcti3 reach it: never through the public
+// host name, which may not resolve from inside the container.
 function dashboardTancrediSettings(): array
 {
     global $config;
-    $host = $_ENV['NETHVOICE_HOST'] ?? getenv('NETHVOICE_HOST');
+    $port = getenv('TANCREDIPORT') ?: ($config['settings']['tancredi_port'] ?? '');
     $secret = $config['settings']['secretkey'] ?? ($_ENV['NETHVOICESECRETKEY'] ?? getenv('NETHVOICESECRETKEY'));
     $passwordHash = FreePBX::Database()
         ->query("SELECT `password_sha1` FROM `ampusers` WHERE `username` = 'admin'")
         ->fetchColumn();
-    if (empty($host) || empty($secret) || empty($passwordHash)) {
+    if (empty($port) || !ctype_digit((string) $port) || empty($secret) || empty($passwordHash)) {
         throw new RuntimeException('Missing Tancredi credentials');
     }
     return [
-        'url' => "http://$host/tancredi/api/v1",
+        'url' => "http://127.0.0.1:$port/tancredi/api/v1",
         'headers' => [
             'Accept: application/json;charset=utf-8',
             'user: admin',
@@ -243,19 +245,41 @@ function dashboardTancrediSettings(): array
     ];
 }
 
-function dashboardLoadPhoneSummary(): array
+// Every phone of the inventory of the database counted as unknown: the summary when Tancredi cannot answer.
+function dashboardUnknownPhones(array $assignments): array
+{
+    $summary = array_fill_keys(DASHBOARD_PHONE_STATUSES, 0);
+    $summary['unknown'] = count($assignments);
+    $summary['total'] = count($assignments);
+    return $summary;
+}
+
+/**
+ * The phone summary. Tancredi unreachable or not configured degrades to a partial summary (the phones of
+ * the database, all unknown), never to an error: a partial summary is not cached. $settings and $fetch
+ * are for the test.
+ */
+function dashboardLoadPhoneSummary(?callable $settings = null, ?callable $fetch = null, ?array $rows = null, ?array $registered = null): array
 {
     global $astman;
-    $tancredi = dashboardTancrediSettings();
-    $inventory = dashboardFetchJson(['phones' => "{$tancredi['url']}/phones"], $tancredi['headers'], 5)['phones'];
-    if (!is_array($inventory)) {
-        throw new RuntimeException('Cannot read the phones from Tancredi');
-    }
-
-    $rows = FreePBX::Database()
+    $settings = $settings ?? 'dashboardTancrediSettings';
+    $fetch = $fetch ?? 'dashboardFetchJson';
+    $rows = $rows ?? FreePBX::Database()
         ->query('SELECT `mac`, `extension` FROM `rest_devices_phones` WHERE `mac` IS NOT NULL')
         ->fetchAll(PDO::FETCH_ASSOC);
     $assignments = dashboardPhoneAssignments($rows);
+
+    try {
+        $tancredi = $settings();
+        $inventory = $fetch(['phones' => "{$tancredi['url']}/phones"], $tancredi['headers'], 5)['phones'] ?? null;
+    } catch (Throwable $e) {
+        error_log('[WARNING][DASHBOARD] phone summary: ' . $e->getMessage());
+        return dashboardUnknownPhones($assignments);
+    }
+    if (!is_array($inventory)) {
+        error_log('[WARNING][DASHBOARD] phone summary: cannot read the phones from Tancredi');
+        return dashboardUnknownPhones($assignments);
+    }
 
     $urls = [];
     foreach ($inventory as $phone) {
@@ -266,13 +290,20 @@ function dashboardLoadPhoneSummary(): array
     }
     $details = [];
     foreach (array_chunk($urls, DASHBOARD_PHONES_CONCURRENCY, true) as $chunk) {
-        $details += dashboardFetchJson($chunk, $tancredi['headers'], 5);
+        $details += $fetch($chunk, $tancredi['headers'], 5);
     }
 
-    if (empty($astman->memAstDB)) {
-        $astman->LoadAstDB();
+    if ($registered === null) {
+        $registered = [];
+        try {
+            if (empty($astman->memAstDB)) {
+                $astman->LoadAstDB();
+            }
+            $registered = dashboardRegisteredExtensions(array_keys((array) $astman->getDBCache()));
+        } catch (Throwable $e) {
+            error_log('[WARNING][DASHBOARD] phone summary: cannot read the registrations: ' . $e->getMessage());
+        }
     }
-    $registered = dashboardRegisteredExtensions(array_keys((array) $astman->getDBCache()));
 
     return dashboardSummarizePhones($inventory, $assignments, $details, $registered);
 }

@@ -146,7 +146,7 @@ $tests['the system card reports the release and the machine load'] = function ()
     check(is_int($system['uptime_seconds']) && is_numeric($system['load_average']) && is_numeric($system['memory_used_percent']), 'the system values must be numbers');
 };
 
-$tests['the phone summary comes from the cache and fails in the envelope without Tancredi'] = function () use ($caches, $clean) {
+$tests['the phone summary comes from the cache and degrades without Tancredi'] = function () use ($caches, $clean) {
     $summary = ['provisioned' => 2, 'pending' => 1, 'unassigned' => 0, 'failed' => 0, 'unknown' => 0, 'total' => 3];
     file_put_contents($caches[0], json_encode(['time' => time(), 'summary' => $summary]));
     try {
@@ -155,7 +155,8 @@ $tests['the phone summary comes from the cache and fails in the envelope without
     } finally {
         $clean();
     }
-    expectError(call('GET', '/dashboard/phones'), 500, 'internal_error', null, 'Tancredi not configured');
+    [$status, $json] = call('GET', '/dashboard/phones');
+    check($status === 200 && $json['data']['phones'] === ['provisioned' => 0, 'pending' => 0, 'unassigned' => 0, 'failed' => 0, 'unknown' => 0, 'total' => 0], 'Tancredi not configured: a partial summary, not an error: ' . json_encode($json));
 };
 
 $tests['the live extensions keep only allowed fields, in snake_case, under the same keys'] = function () {
