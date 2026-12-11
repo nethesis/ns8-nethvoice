@@ -111,6 +111,15 @@
           :disabled="loading.configureModule"
           light
         />
+        <!-- the account provider is chosen in a previous step: another
+             NethVoice instance may have taken it meanwhile -->
+        <NsInlineNotification
+          v-if="error.user_domain"
+          kind="error"
+          :title="$t('welcome.account_provider')"
+          :description="error.user_domain"
+          :showCloseButton="false"
+        />
         <NsInlineNotification
           v-if="validationErrorDetails.length"
           kind="error"
@@ -187,6 +196,11 @@ export default {
       type: Boolean,
       default: false,
     },
+    // optional NethVoice administrator, chosen in the previous step
+    adminUser: {
+      type: String,
+      default: "",
+    },
   },
   data() {
     return {
@@ -213,6 +227,7 @@ export default {
         nethvoice_admin_password: "",
         configureModule: "",
         setAdminPassword: "",
+        user_domain: "",
       },
     };
   },
@@ -222,12 +237,19 @@ export default {
   watch: {
     "loading.configureModule": {
       immediate: true,
-      handler(newVal) {
-        this.$emit("set-next-loading", newVal);
-        this.$emit("set-next-enabled", !newVal);
-        this.$emit("set-previous-enabled", !newVal);
+      handler() {
+        this.emitNavigation();
       },
     },
+  },
+  // kept alive by the wizard: coming back from the administrator step keeps
+  // what was typed here
+  activated() {
+    if (!this.loading.configureModule) {
+      this.isConfigureModuleValidationCompleted = false;
+    }
+    this.$emit("set-next-label", this.$t("welcome.configure"));
+    this.emitNavigation();
   },
   created() {
     this.timezoneOptions = this.defaults.accepted_timezone_list.map((tz) => {
@@ -247,6 +269,12 @@ export default {
     this.focusElement("nethvoice_host");
   },
   methods: {
+    emitNavigation() {
+      const busy = this.loading.configureModule;
+      this.$emit("set-next-loading", busy);
+      this.$emit("set-next-enabled", !busy);
+      this.$emit("set-previous-enabled", !busy);
+    },
     validateConfigureModule() {
       this.nethvoice_host = this.nethvoice_host.toLowerCase();
       this.nethcti_ui_host = this.nethcti_ui_host.toLowerCase();
@@ -351,13 +379,32 @@ export default {
           this.validationErrorDetails = validationError.details
             .split("\n")
             .filter((detail) => detail.trim() !== "");
+        } else if (validationError.parameter === "admin_user") {
+          // shown on the field of the administrator step
+          this.$emit(
+            "admin-user-invalid",
+            this.validationErrorMessage(validationError)
+          );
         } else {
           const param = validationError.parameter;
 
           // set i18n error message
-          this.error[param] = this.$t("settings." + validationError.error);
+          this.error[param] = this.validationErrorMessage(validationError);
         }
       }
+    },
+    validationErrorMessage(validationError) {
+      const inUse = (this.defaults && this.defaults.user_domains_in_use) || {};
+      const instances =
+        validationError.error === "user_domain_in_use" &&
+        inUse[validationError.value];
+      if (instances && instances.length) {
+        // name the instances using the domain, when known
+        return this.$t("settings.user_domain_in_use_by", {
+          instances: instances.join(", "),
+        });
+      }
+      return this.$t("settings." + validationError.error);
     },
     goToCertificates() {
       this.core.$router.push("/settings/tls-certificates");
@@ -461,17 +508,25 @@ export default {
         this.configureModuleProgress
       );
 
+      const data = {
+        nethvoice_host: this.nethvoice_host,
+        nethcti_ui_host: this.nethcti_ui_host,
+        lets_encrypt: this.isLetsEncryptEnabled,
+        user_domain: this.accountProvider.domain,
+        reports_international_prefix: "+39",
+        timezone: this.timezone,
+      };
+      // optional: sent only when chosen. Without it configure-module keeps
+      // the current administrator (none on a new instance) and the new
+      // interface stays unavailable until one is chosen in Settings
+      if (this.adminUser) {
+        data.admin_user = this.adminUser;
+      }
+
       const res = await to(
         this.createModuleTaskForApp(this.instanceName, {
           action: taskAction,
-          data: {
-            nethvoice_host: this.nethvoice_host,
-            nethcti_ui_host: this.nethcti_ui_host,
-            lets_encrypt: this.isLetsEncryptEnabled,
-            user_domain: this.accountProvider.domain,
-            reports_international_prefix: "+39",
-            timezone: this.timezone,
-          },
+          data,
           extra: {
             title: this.$t("settings.configure_instance", {
               instance: this.instanceName,

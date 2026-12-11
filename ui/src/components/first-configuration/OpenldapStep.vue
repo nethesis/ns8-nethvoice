@@ -191,7 +191,7 @@ export default {
     },
   },
   created() {
-    this.$emit("set-next-label", this.core.$t("common.next"));
+    this.$emit("set-next-label", this.$t("common.next"));
   },
   methods: {
     next() {
