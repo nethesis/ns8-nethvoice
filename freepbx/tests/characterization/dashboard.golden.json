@@ -39,10 +39,15 @@
         "effects": []
     },
     "phones summary without tancredi": {
-        "status": 500,
+        "status": 200,
         "content_type": "application/json;charset=utf-8",
-        "body": "\"An error occurred\"",
+        "body": "{\"provisioned\":0,\"pending\":0,\"unassigned\":0,\"failed\":0,\"unknown\":0,\"total\":0}",
         "effects": [
+            [
+                "execute",
+                "SELECT `mac`, `extension` FROM `rest_devices_phones` WHERE `mac` IS NOT NULL",
+                []
+            ],
             [
                 "execute",
                 "SELECT `password_sha1` FROM `ampusers` WHERE `username` = 'admin'",
