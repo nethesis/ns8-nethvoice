@@ -9,7 +9,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 require_once __DIR__ . '/account.php';
-require_once __DIR__ . '/../../lib/libDomainAdmins.php';
+require_once __DIR__ . '/../../lib/libAdmins.php';
 require_once __DIR__ . '/../../lib/libAdminPhone.php';
 
 const NETHVOICE_V2_SHELL_COMPONENT = 'SHELL';
@@ -22,6 +22,9 @@ function nethvoiceV2Me(Request $request, Response $response, array $args): Respo
         'username' => (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, ''),
         'permissions' => array_values(nethvoiceRequestPermissions($request)),
         'read_only' => array_values(nethvoiceRequestReadOnly($request)),
+        'administrator' => $request->getAttribute(NETHVOICE_ADMINISTRATOR_ATTRIBUTE) === true,
+        'two_factor_required' => $request->getAttribute(NETHVOICE_TWO_FACTOR_REQUIRED_ATTRIBUTE) === true,
+        'two_factor_setup_required' => $request->getAttribute(NETHVOICE_TWO_FACTOR_SETUP_ATTRIBUTE) === true,
     ]]);
 }
 
@@ -33,7 +36,7 @@ function nethvoiceV2SignOut(Request $request, Response $response, array $args): 
     }
     unset($_SESSION['AMP_user']);
     $username = (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
-    domainAdminsDefault()->signOut($username);
+    adminsDefault()->signOut($username);
     nethvoiceV2Log('INFO', NETHVOICE_V2_SHELL_COMPONENT, "$username signed out");
 
     return nethvoiceV2Ok($response, 'signed out');
@@ -43,7 +46,9 @@ function nethvoiceV2AdminPhone(Request $request, Response $response, array $args
 {
     nethvoiceV2Query($request, []);
 
-    return nethvoiceV2Ok($response, 'administrator phone read', ['admin_phone' => adminPhoneStatus()]);
+    $username = (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
+
+    return nethvoiceV2Ok($response, 'administrator phone read', ['admin_phone' => adminPhoneStatus($username)]);
 }
 
 function nethvoiceV2OpenAdminPhoneSession(Request $request, Response $response, array $args): Response
@@ -68,10 +73,17 @@ function nethvoiceV2OpenAdminPhoneSession(Request $request, Response $response, 
         nethvoiceV2Invalid($errors);
     }
     $username = (string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, '');
+    // Every administrator opens its own phone: take_over takes it from another browser of the same user.
+    // A read-only administrator gets its phone too, but a rename reloads the PBX: refused.
+    $readOnly = adminPhoneReadOnlyCaller(nethvoiceRequestPermissions($request), nethvoiceRequestReadOnly($request));
     try {
-        $result = adminPhoneLocked(fn() => adminPhoneSession($_ENV, $name, ADMINPHONE_AUTH_CONF, $username, $token, $takeOver));
+        $result = adminPhoneLocked(fn() => adminPhoneSession($_ENV, $name, ADMINPHONE_AUTH_CONF, $username, $token, $takeOver, null, $readOnly));
     } catch (AdminPhoneInUseException $e) {
         nethvoiceV2Fail(409, 'administrator phone in use elsewhere', 'admin_phone_in_use');
+    } catch (AdminPhoneExhaustedException $e) {
+        nethvoiceV2Fail(409, 'no free number for the administrator phone', 'admin_phone_numbers_exhausted');
+    } catch (AdminPhoneReadOnlyException $e) {
+        nethvoiceV2Fail(403, 'read-only administrators cannot rename the administrator phone', 'read_only');
     }
     if ($result['changed']) {
         adminPhoneReload();

@@ -28,7 +28,7 @@
       "callers": [
         "ui:shell"
       ],
-      "reason": "Every administrator gets the administrator phone in the top bar.",
+      "reason": "Every administrator has a test phone of its own: returns the one of the caller.",
       "domain_only": true
     },
     "POST /v2/admin-phone/sessions": {
@@ -37,7 +37,7 @@
       "callers": [
         "ui:shell"
       ],
-      "reason": "Starts the administrator phone session for the signed-in administrator: rotates the secret of the shared phone and returns the WebRTC credentials.",
+      "reason": "Starts the session of the test phone of the signed-in administrator (each administrator has its own) and returns its WebRTC credentials.",
       "domain_only": true
     }
   }

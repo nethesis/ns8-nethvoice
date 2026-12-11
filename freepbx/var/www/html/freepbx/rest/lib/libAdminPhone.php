@@ -21,22 +21,47 @@
 #
 
 include_once __DIR__.'/libExtensions.php';
+require_once __DIR__.'/libSections.php';
 
+/*
+ * The test phones of the administration interface: every user who signs in to it (the NethVoice
+ * administrator and every granted administrator) gets a WebRTC extension of its own, created at the
+ * first session and kept in the nethcti3 kvstore under ADMINPHONE_PHONES_ID, one key per lowercase
+ * username: ['extension', 'display_name', 'holder', 'issued_at']. The holder is a hash of the username
+ * and of the random token of one browser: the other browsers of the same user take the phone over,
+ * other users never touch it. ADMINPHONE_KVSTORE_ID held the single phone shared by everybody before:
+ * adminPhoneMigrateLegacy() gives it to the NethVoice administrator, or removes it.
+ */
 define('ADMINPHONE_KVSTORE_ID', 'adminphone');
+define('ADMINPHONE_PHONES_ID', 'adminphones');
 define('ADMINPHONE_ACCOUNTCODE', 'nv-admin');
 define('ADMINPHONE_DEFAULT_NAME', 'Admin (test)');
+define('ADMINPHONE_NAME_SUFFIX', ' (test)');
 define('ADMINPHONE_NAME_MAX_LENGTH', 50);
+define('ADMINPHONE_FIRST_NUMBER', 770000);
+define('ADMINPHONE_MAX_PHONES', 100);
 define('ADMINPHONE_SIP_HOST', '127.0.0.1');
 define('ADMINPHONE_CONTEXT', 'nethvoice-adminphone');
 define('ADMINPHONE_LOCK', '/var/run/nethvoice/adminphone.lock');
 define('ADMINPHONE_AUTH_CONF', '/etc/asterisk/pjsip.auth.conf');
+// The dialplan lets an extension call through trunks only while NETHVOICE_ADMINPHONE/trunks/<extension> exists.
 define('ADMINPHONE_TRUNKS_FAMILY', 'NETHVOICE_ADMINPHONE');
 define('ADMINPHONE_TRUNKS_KEY', 'trunks');
 define('ADMINPHONE_SECRET_LIFETIME', 12 * 3600);
 define('ADMINPHONE_LOAD_TIMEOUT', 3.0);
 define('ADMINPHONE_LOAD_INTERVAL', 200000);
 
+// Another browser of the same user has the phone registered.
 class AdminPhoneInUseException extends RuntimeException {}
+// A read-only administrator asked to rename its phone: a rename reloads the whole PBX.
+class AdminPhoneReadOnlyException extends RuntimeException {}
+// Every number of the range is taken.
+class AdminPhoneExhaustedException extends RuntimeException {}
+
+// An administrator without any writable section (read-only, or no section at all: fail closed).
+function adminPhoneReadOnlyCaller(array $permissions, array $readOnly) {
+    return !in_array(NETHVOICE_SUPERADMIN, $permissions, true) && !array_diff($permissions, $readOnly);
+}
 
 function adminPhoneLocked(callable $callback, $lockFile = ADMINPHONE_LOCK) {
     $lock = fopen($lockFile, 'c');
@@ -57,20 +82,79 @@ function adminPhoneReload() {
 
 function adminPhoneCandidates() {
     $candidates = array();
-    for ($i = 0; $i < 100; $i++) {
-        $candidates[] = '77'.sprintf('%04d', $i);
+    for ($i = 0; $i < ADMINPHONE_MAX_PHONES; $i++) {
+        $candidates[] = (string) (ADMINPHONE_FIRST_NUMBER + $i);
     }
     return $candidates;
 }
 
-function adminPhoneStoredExtension() {
-    $extension = FreePBX::Nethcti3()->getConfig('extension', ADMINPHONE_KVSTORE_ID);
-    return empty($extension) ? null : (string) $extension;
+function adminPhoneKey($username) {
+    $key = is_string($username) ? strtolower(trim($username)) : '';
+    if ($key === '') {
+        throw new InvalidArgumentException('The administrator phone needs the name of its user');
+    }
+    return $key;
 }
 
-function adminPhoneStoredName() {
-    $name = FreePBX::Nethcti3()->getConfig('display_name', ADMINPHONE_KVSTORE_ID);
-    return empty($name) ? ADMINPHONE_DEFAULT_NAME : (string) $name;
+function adminPhoneValidEntry($entry) {
+    return is_array($entry) && is_string($entry['extension'] ?? null) && preg_match('/^[0-9]+$/D', $entry['extension']) === 1;
+}
+
+function adminPhoneEntry($key) {
+    $entry = FreePBX::Nethcti3()->getConfig($key, ADMINPHONE_PHONES_ID);
+    return adminPhoneValidEntry($entry) ? $entry : null;
+}
+
+function adminPhoneSaveEntry($key, $entry) {
+    FreePBX::Nethcti3()->setConfig($key, $entry === null ? false : $entry, ADMINPHONE_PHONES_ID);
+}
+
+// Lowercase username => entry, for every test phone.
+function adminPhoneEntries() {
+    $entries = array();
+    foreach ((array) FreePBX::Nethcti3()->getAll(ADMINPHONE_PHONES_ID) as $key => $entry) {
+        if (adminPhoneValidEntry($entry)) {
+            $entries[(string) $key] = $entry;
+        }
+    }
+    return $entries;
+}
+
+function adminPhoneLegacyExtension() {
+    $extension = FreePBX::Nethcti3()->getConfig('extension', ADMINPHONE_KVSTORE_ID);
+    return is_string($extension) && preg_match('/^[0-9]+$/D', $extension) === 1 ? $extension : null;
+}
+
+// The numbers of every test phone (also the shared phone not migrated yet): not destinations for calls.
+function adminPhoneExtensions() {
+    $extensions = array_column(adminPhoneEntries(), 'extension');
+    $legacy = adminPhoneLegacyExtension();
+    if ($legacy !== null) {
+        $extensions[] = $legacy;
+    }
+    return array_values(array_unique(array_map('strval', $extensions)));
+}
+
+// For the lists of call destinations: a PBX that cannot be read hides nothing.
+function adminPhoneHiddenExtensions() {
+    try {
+        return adminPhoneExtensions();
+    } catch (Throwable $e) {
+        return array();
+    }
+}
+
+// A FreePBX destination (context,extension,priority) that reaches a test phone or its voicemail.
+function adminPhoneIsDestination($destination, array $extensions) {
+    $parts = explode(',', (string) $destination);
+    return count($parts) >= 2 && in_array(preg_replace('/^vm[a-z]/', '', $parts[1]), $extensions, true);
+}
+
+function adminPhoneDefaultName($key) {
+    $name = trim(preg_replace('/[\x00-\x1F\x7F<>"]/u', '', (string) $key));
+    $max = ADMINPHONE_NAME_MAX_LENGTH - iconv_strlen(ADMINPHONE_NAME_SUFFIX, 'UTF-8');
+    $name = trim((string) iconv_substr($name, 0, $max, 'UTF-8'));
+    return $name === '' ? ADMINPHONE_DEFAULT_NAME : $name.ADMINPHONE_NAME_SUFFIX;
 }
 
 function adminPhoneNormalizeName($name) {
@@ -102,12 +186,18 @@ function adminPhoneExtensionExists($extension) {
     return $extension !== null && array_key_exists('secret', adminPhoneSipData($extension));
 }
 
-function adminPhoneStatus() {
-    $extension = adminPhoneStoredExtension();
-    $enabled = adminPhoneExtensionExists($extension);
+// An existing extension that is a test phone: never repair or delete an extension someone else created on its number.
+function adminPhoneOwned($extension) {
+    $data = adminPhoneSipData($extension);
+    return array_key_exists('secret', $data) && (($data['accountcode'] ?? '') === ADMINPHONE_ACCOUNTCODE || ($data['context'] ?? '') === ADMINPHONE_CONTEXT);
+}
+
+function adminPhoneStatus($username) {
+    $entry = adminPhoneEntry(adminPhoneKey($username));
+    $enabled = $entry !== null && adminPhoneOwned($entry['extension']);
     return array(
         'enabled' => $enabled,
-        'extension' => $enabled ? $extension : null,
+        'extension' => $enabled ? $entry['extension'] : null,
     );
 }
 
@@ -121,17 +211,19 @@ function adminPhoneIsFree($candidate) {
     return $stmt->fetchColumn() === false;
 }
 
-function adminPhoneChooseExtension($preferred = null) {
+// The first free number of the range, $preferred first; $reserved are kept for the other phones even when
+// their extension is missing (it is created again on the same number).
+function adminPhoneChooseExtension($preferred = null, array $reserved = array()) {
     $candidates = adminPhoneCandidates();
     if ($preferred !== null) {
         array_unshift($candidates, $preferred);
     }
     foreach (array_unique($candidates) as $candidate) {
-        if (adminPhoneIsFree($candidate)) {
+        if (!in_array($candidate, $reserved, true) && adminPhoneIsFree($candidate)) {
             return $candidate;
         }
     }
-    throw new RuntimeException('No free number available for the administrator phone');
+    throw new AdminPhoneExhaustedException('No free number available for the administrator phone');
 }
 
 function adminPhoneDesiredSettings() {
@@ -167,7 +259,23 @@ function adminPhoneApplySettings($extension, $name) {
         $astman->database_del('CW', $extension);
         $changed = true;
     }
-    if (FreePBX::Nethcti3()->setExtensionsDisplayName(array($extension), $name, $extension)) {
+    if (adminPhoneApplyName($extension, $name)) {
+        $changed = true;
+    }
+    return $changed;
+}
+
+// The name of the phone on its user (users.name, caller ID, AstDB cidname) and on its FreePBX device
+// (devices.description, kept from the creation otherwise: FreePBX 17 has no copy in the AstDB). Returns
+// true when something changed: the caller reloads FreePBX.
+function adminPhoneApplyName($extension, $name) {
+    $changed = FreePBX::Nethcti3()->setExtensionsDisplayName(array($extension), $name, $extension);
+    $dbh = FreePBX::Database();
+    $stmt = $dbh->prepare('SELECT `description` FROM `devices` WHERE `id` = ?');
+    $stmt->execute(array($extension));
+    $description = $stmt->fetchColumn();
+    if ($description !== false && (string) $description !== $name) {
+        $dbh->prepare('UPDATE `devices` SET `description` = ? WHERE `id` = ?')->execute(array($name, $extension));
         $changed = true;
     }
     return $changed;
@@ -177,19 +285,21 @@ function adminPhoneNewSecret() {
     return bin2hex(random_bytes(16));
 }
 
-function adminPhoneEnsure($name = null) {
-    $nethcti3 = FreePBX::Nethcti3();
+// The phone of $key, created on the first free number when missing. Only the numbers of the other phones
+// are reserved: the phone of $key keeps its own number when it is still free.
+function adminPhoneEnsure($key, $name = null) {
     $name = adminPhoneNormalizeName($name);
+    $entry = adminPhoneEntry($key);
     if ($name === null) {
-        $name = adminPhoneStoredName();
-    } elseif ($name !== adminPhoneStoredName()) {
-        $nethcti3->setConfig('display_name', $name, ADMINPHONE_KVSTORE_ID);
+        $name = is_string($entry['display_name'] ?? null) && $entry['display_name'] !== '' ? $entry['display_name'] : adminPhoneDefaultName($key);
     }
 
-    $extension = adminPhoneStoredExtension();
+    $extension = $entry['extension'] ?? null;
     $created = false;
-    if (!adminPhoneExtensionExists($extension)) {
-        $extension = adminPhoneChooseExtension($extension);
+    if ($extension === null || !adminPhoneOwned($extension)) {
+        $reserved = array_values(array_diff(adminPhoneExtensions(), $extension === null ? array() : array($extension)));
+        $preferred = $extension !== null && !adminPhoneExtensionExists($extension) ? $extension : null;
+        $extension = adminPhoneChooseExtension($preferred, $reserved);
         $res = FreePBX::create()->Core->processQuickCreate('pjsip', $extension, array(
             'name' => $name,
             'outboundcid' => '',
@@ -199,8 +309,12 @@ function adminPhoneEnsure($name = null) {
             throw new RuntimeException('Cannot create the administrator phone extension '.$extension);
         }
         setSipData($extension, 'secret', adminPhoneNewSecret());
-        $nethcti3->setConfig('extension', $extension, ADMINPHONE_KVSTORE_ID);
+        $entry = array('extension' => $extension, 'display_name' => $name, 'holder' => '', 'issued_at' => 0);
         $created = true;
+    }
+    if ($created || ($entry['display_name'] ?? null) !== $name) {
+        $entry['display_name'] = $name;
+        adminPhoneSaveEntry($key, $entry);
     }
 
     $changed = adminPhoneApplySettings($extension, $name);
@@ -287,30 +401,37 @@ function adminPhoneDropContacts($extension) {
     return $dropped;
 }
 
-function adminPhoneSetHolder($holder, $now) {
-    $nethcti3 = FreePBX::Nethcti3();
-    $nethcti3->setConfig('holder', $holder === '' ? false : $holder, ADMINPHONE_KVSTORE_ID);
-    $nethcti3->setConfig('issued_at', (string) $now, ADMINPHONE_KVSTORE_ID);
+function adminPhoneSetHolder($key, $holder, $now) {
+    $entry = adminPhoneEntry($key);
+    if ($entry === null) {
+        return;
+    }
+    $entry['holder'] = $holder;
+    $entry['issued_at'] = (int) $now;
+    adminPhoneSaveEntry($key, $entry);
 }
 
-function adminPhoneRotateSecret($extension, $authFile = ADMINPHONE_AUTH_CONF, $now = null, $holder = '') {
+// A new secret for the phone of $key, loaded live when possible: the registrations made with the old one go.
+function adminPhoneRotateSecret($key, $extension, $authFile = ADMINPHONE_AUTH_CONF, $now = null, $holder = '') {
     $secret = adminPhoneNewSecret();
     setSipData($extension, 'secret', $secret);
-    adminPhoneSetHolder($holder, $now ?? time());
+    adminPhoneSetHolder($key, $holder, $now ?? time());
     $live = adminPhoneWriteAuthSecret($extension, $secret, $authFile) && adminPhoneReloadSip() && adminPhoneAwaitSecret($extension, $secret);
     adminPhoneDropContacts($extension);
     return $live;
 }
 
-function adminPhoneHolder($username, $token) {
-    return is_string($token) && $token !== '' ? hash('sha256', (string) $username."\0".$token) : '';
+function adminPhoneHolder($key, $token) {
+    return is_string($token) && $token !== '' ? hash('sha256', (string) $key."\0".$token) : '';
 }
 
-function adminPhoneReusable($extension, $holder, $takeOver, $now) {
-    $nethcti3 = FreePBX::Nethcti3();
-    $stored = (string) $nethcti3->getConfig('holder', ADMINPHONE_KVSTORE_ID);
+// True when the browser of $holder keeps the current secret; a phone registered by another browser of the
+// same user answers AdminPhoneInUseException unless $takeOver.
+function adminPhoneReusable($key, $extension, $holder, $takeOver, $now) {
+    $entry = adminPhoneEntry($key) ?? array();
+    $stored = (string) ($entry['holder'] ?? '');
     if ($holder !== '' && $stored !== '' && hash_equals($stored, $holder)) {
-        $issuedAt = (int) $nethcti3->getConfig('issued_at', ADMINPHONE_KVSTORE_ID);
+        $issuedAt = (int) ($entry['issued_at'] ?? 0);
         return $issuedAt > 0 && $now - $issuedAt < ADMINPHONE_SECRET_LIFETIME;
     }
     if (!$takeOver && $stored !== '' && adminPhoneContactKeys($extension)) {
@@ -319,17 +440,17 @@ function adminPhoneReusable($extension, $holder, $takeOver, $now) {
     return false;
 }
 
-function adminPhoneTrunkCaller() {
+function adminPhoneTrunkCaller($extension) {
     global $astman;
-    $caller = $astman->database_get(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY);
+    $caller = $astman->database_get(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY.'/'.$extension);
     return $caller === false ? null : (string) $caller;
 }
 
-function adminPhoneClearTrunkCaller() {
+function adminPhoneClearTrunkCaller($extension) {
     global $astman;
-    $astman->database_del(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY);
-    if (adminPhoneTrunkCaller() !== null) {
-        throw new RuntimeException('Cannot clear the trunk calls of the administrator phone');
+    $astman->database_del(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY.'/'.$extension);
+    if (adminPhoneTrunkCaller($extension) !== null) {
+        throw new RuntimeException('Cannot clear the trunk calls of the administrator phone '.$extension);
     }
 }
 
@@ -337,25 +458,15 @@ function adminPhoneMayCallTrunks($username) {
     if (!is_string($username) || $username === '') {
         return false;
     }
+    require_once __DIR__ . '/libAdminStore.php';
+    $access = adminAccess($username);
+    if ($access !== null) {
+        return adminCallsTrunks($access);
+    }
+    // FreePBX superadmins of the previous wizard (admin, support accounts); managed rows never hold '*'.
     $stmt = FreePBX::Database()->prepare('SELECT `sections` FROM `ampusers` WHERE `username` = ?');
     $stmt->execute(array($username));
-    $permissions = nethvoiceWritableSections((string) $stmt->fetchColumn());
-    return in_array(NETHVOICE_SUPERADMIN, $permissions, true) || in_array('trunks', $permissions, true);
-}
-
-function adminPhoneRevoke($lockFile = ADMINPHONE_LOCK, $authFile = ADMINPHONE_AUTH_CONF, ?callable $reload = null) {
-    return adminPhoneLocked(function () use ($authFile, $reload) {
-        $extension = adminPhoneStoredExtension();
-        if (!adminPhoneExtensionExists($extension)) {
-            adminPhoneClearTrunkCaller();
-            return false;
-        }
-        if (!adminPhoneRotateSecret($extension, $authFile)) {
-            ($reload ?? 'adminPhoneReload')();
-        }
-        adminPhoneClearTrunkCaller();
-        return true;
-    }, $lockFile);
+    return in_array('*', explode(';', (string) $stmt->fetchColumn()), true);
 }
 
 function adminPhoneSecret($extension) {
@@ -363,26 +474,152 @@ function adminPhoneSecret($extension) {
     return isset($data['secret']) ? $data['secret'] : null;
 }
 
-function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF, $username = null, $token = null, $takeOver = true, $now = null) {
+// Removes a test phone extension, never an extension someone else created on its number. Returns true when
+// FreePBX must be reloaded.
+function adminPhoneDeleteExtension($extension) {
+    global $astman;
+    adminPhoneClearTrunkCaller($extension);
+    if (!adminPhoneOwned($extension)) {
+        return false;
+    }
+    $core = FreePBX::create()->Core;
+    $core->delUser($extension);
+    $core->delDevice($extension);
+    $astman->database_del('CW', $extension);
+    adminPhoneDropContacts($extension);
+    return true;
+}
+
+// Removes the phone of $username with its secret, its registrations and its trunk calls. Returns true when
+// FreePBX must be reloaded. Call it under adminPhoneLocked().
+function adminPhoneDelete($username) {
+    $key = adminPhoneKey($username);
+    $entry = adminPhoneEntry($key);
+    if ($entry === null) {
+        adminPhoneSaveEntry($key, null);
+        return false;
+    }
+    $existed = adminPhoneDeleteExtension($entry['extension']);
+    adminPhoneSaveEntry($key, null);
+    return $existed;
+}
+
+/*
+ * The single phone shared by every administrator before: it becomes the phone of the NethVoice
+ * administrator when it has none (its secret is rotated, so the others lose it), otherwise it is removed.
+ * Idempotent; returns true when FreePBX must be reloaded. Call it under adminPhoneLocked().
+ */
+function adminPhoneMigrateLegacy($authFile = ADMINPHONE_AUTH_CONF, $administrator = null) {
+    global $astman;
+    $nethcti3 = FreePBX::Nethcti3();
+    $extension = adminPhoneLegacyExtension();
+    if ($extension === null && $nethcti3->getConfig('holder', ADMINPHONE_KVSTORE_ID) === false
+        && $astman->database_get(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY) === false) {
+        return false;
+    }
+    $astman->database_del(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY);
+    if ($administrator === null) {
+        require_once __DIR__ . '/libAdminStore.php';
+        $administrator = nethvoiceAdministrator();
+    }
+    $reload = false;
+    if ($extension !== null && adminPhoneOwned($extension)) {
+        $key = $administrator === '' ? null : adminPhoneKey($administrator);
+        if ($key !== null && adminPhoneEntry($key) === null && !in_array($extension, array_column(adminPhoneEntries(), 'extension'), true)) {
+            $name = $nethcti3->getConfig('display_name', ADMINPHONE_KVSTORE_ID);
+            $name = is_string($name) && $name !== '' ? $name : adminPhoneDefaultName($key);
+            adminPhoneSaveEntry($key, array(
+                'extension' => $extension,
+                'display_name' => $name,
+                'holder' => '',
+                'issued_at' => 0,
+            ));
+            adminPhoneClearTrunkCaller($extension);
+            $renamed = adminPhoneApplyName($extension, $name);
+            $reload = !adminPhoneRotateSecret($key, $extension, $authFile) || $renamed;
+        } else {
+            $reload = adminPhoneDeleteExtension($extension);
+        }
+    }
+    foreach (array('extension', 'display_name', 'holder', 'issued_at') as $legacy) {
+        $nethcti3->setConfig($legacy, false, ADMINPHONE_KVSTORE_ID);
+    }
+    return $reload;
+}
+
+/*
+ * Applies the changes of the administrators to their phones, at once and under the lock: $changes maps a
+ * username to 'rotate' (new secret, registrations and trunk calls dropped: access reduced, suspended or
+ * revoked, second factor reset) or 'delete' (no longer an administrator); with $keep (the usernames that
+ * are administrators) the phones of everybody else are removed too. FreePBX is reloaded once, only when
+ * an extension was removed or a secret could not be loaded live.
+ */
+function adminPhoneApply(array $changes, ?array $keep = null, $lockFile = ADMINPHONE_LOCK, $authFile = ADMINPHONE_AUTH_CONF, ?callable $reload = null) {
+    $needed = adminPhoneLocked(function () use ($changes, $keep, $authFile) {
+        $needed = adminPhoneMigrateLegacy($authFile);
+        foreach ($changes as $username => $change) {
+            $key = adminPhoneKey((string) $username);
+            if ($change === 'delete') {
+                $needed = adminPhoneDelete($key) || $needed;
+                continue;
+            }
+            $entry = adminPhoneEntry($key);
+            if ($entry === null) {
+                continue;
+            }
+            adminPhoneClearTrunkCaller($entry['extension']);
+            if (adminPhoneOwned($entry['extension']) && !adminPhoneRotateSecret($key, $entry['extension'], $authFile)) {
+                $needed = true;
+            }
+        }
+        if ($keep !== null) {
+            $kept = array_map(fn($username) => strtolower(trim((string) $username)), $keep);
+            foreach (array_keys(adminPhoneEntries()) as $key) {
+                if (!in_array($key, $kept, true)) {
+                    $needed = adminPhoneDelete($key) || $needed;
+                }
+            }
+        }
+        return $needed;
+    }, $lockFile);
+    if ($needed) {
+        ($reload ?? 'adminPhoneReload')();
+    }
+    return $needed;
+}
+
+/*
+ * Opens a session of the phone of $username, created when missing: every user has its own, so a session
+ * never changes the phone of another user. The same browser ($token) keeps a fresh secret; another browser
+ * of the same user rotates it, or gets AdminPhoneInUseException while the phone is registered unless
+ * $takeOver. A read-only administrator gets its phone too but cannot rename it.
+ */
+function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF, $username = null, $token = null, $takeOver = true, $now = null, $readOnly = false) {
     global $astman;
     $port = isset($env['ASTERISK_SIP_UDP_PORT']) ? (int) $env['ASTERISK_SIP_UDP_PORT'] : 0;
     if ($port <= 0) {
         throw new RuntimeException('ASTERISK_SIP_UDP_PORT is not set');
     }
-    $now = $now ?? time();
-    $holder = adminPhoneHolder($username, $token);
-    $state = adminPhoneEnsure($name);
-    $reused = !$state['created'] && adminPhoneReusable($state['extension'], $holder, $takeOver, $now);
-    adminPhoneClearTrunkCaller();
-    if ($state['created']) {
-        adminPhoneSetHolder($holder, $now);
+    $key = adminPhoneKey($username);
+    $name = adminPhoneNormalizeName($name);
+    if ($readOnly && $name !== null) {
+        throw new AdminPhoneReadOnlyException('A read-only administrator cannot rename the administrator phone');
     }
-    $live = $state['created'] || $reused || adminPhoneRotateSecret($state['extension'], $authFile, $now, $holder);
-    if (!$live) {
+    $now = $now ?? time();
+    $holder = adminPhoneHolder($key, $token);
+    $migrated = adminPhoneMigrateLegacy($authFile);
+    $state = adminPhoneEnsure($key, $name);
+    $reused = !$state['created'] && adminPhoneReusable($key, $state['extension'], $holder, $takeOver, $now);
+    adminPhoneClearTrunkCaller($state['extension']);
+    if ($state['created']) {
+        adminPhoneSetHolder($key, $holder, $now);
+    }
+    $live = $state['created'] || $reused || adminPhoneRotateSecret($key, $state['extension'], $authFile, $now, $holder);
+    if (!$live || $migrated) {
         $state['changed'] = true;
     }
     $trunkCalls = $live && adminPhoneMayCallTrunks($username);
-    if ($trunkCalls && !$astman->database_put(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY, $username)) {
+    if ($trunkCalls && !$astman->database_put(ADMINPHONE_TRUNKS_FAMILY, ADMINPHONE_TRUNKS_KEY.'/'.$state['extension'], $key)) {
         $trunkCalls = false;
     }
     return array(
@@ -399,25 +636,4 @@ function adminPhoneSession($env, $name = null, $authFile = ADMINPHONE_AUTH_CONF,
         ),
         'changed' => $state['changed'],
     );
-}
-
-function adminPhoneDelete() {
-    global $astman;
-    $nethcti3 = FreePBX::Nethcti3();
-    $extension = adminPhoneStoredExtension();
-    if ($extension === null) {
-        return false;
-    }
-    $existed = adminPhoneExtensionExists($extension);
-    if ($existed) {
-        $core = FreePBX::create()->Core;
-        $core->delUser($extension);
-        $core->delDevice($extension);
-        $astman->database_del('CW', $extension);
-    }
-    adminPhoneClearTrunkCaller();
-    $nethcti3->setConfig('extension', false, ADMINPHONE_KVSTORE_ID);
-    $nethcti3->setConfig('holder', false, ADMINPHONE_KVSTORE_ID);
-    $nethcti3->setConfig('issued_at', false, ADMINPHONE_KVSTORE_ID);
-    return $existed;
 }
