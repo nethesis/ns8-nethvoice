@@ -1,7 +1,7 @@
 // Copyright (C) 2024 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { useState, useEffect, useRef, useCallback, memo } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faPhone,
@@ -16,19 +16,22 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { Button, Avatar, EmptyState, Dropdown, Badge } from '../../common'
 import { useSelector } from 'react-redux'
-import { RootState } from '../../../store'
+import { RootState, store } from '../../../store'
 import { useTranslation } from 'react-i18next'
 import {
   CallTypes,
   collapseCallsByLinkedid,
-  getLastCalls,
+  getLastCallsKey,
   getEffectiveCnam,
+  lastCallsLoader,
 } from '../../../lib/history'
 import { getNMonthsAgoDate } from '../../../lib/utils'
 import { formatDateLoc, getTimeDifference } from '../../../lib/dateTime'
 import type { SortTypes } from '../../../lib/history'
 import { UserCallStatusIcon } from '../../history/UserCallStatusIcon'
 import { getJSONItem, setJSONItem } from '../../../lib/storage'
+import { getLastCallsSort } from '../../../lib/lastCallsSort'
+import { createLastCallsView } from '../../../lib/lastCallsView'
 import { openCreateLastCallContact, openShowContactDrawer } from '../../../lib/phonebook'
 import { getOperatorByPhoneNumber, openShowOperatorDrawer } from '../../../lib/operators'
 import { CallDetails } from '../../history/CallDetails'
@@ -337,30 +340,51 @@ export const UserLastCallsContent = () => {
   const [filteredCalls, setFilteredCalls]: any = useState<LastCallsTypes>()
   const firstLoadedRef = useRef<boolean>(false)
   const [isLoading, setIsLoading] = useState<boolean>(false)
-  const defaultSort: string = getJSONItem(`preferences-${username}`).lastUserCallsSort || ''
-  const [sort, setSort] = useState<SortTypes>(defaultSort || 'time_desc')
+  // One sort for both mounts of the panel: the one chosen in this session (in
+  // the lastCalls store model), otherwise the saved preference. The menu, the
+  // first load, the reloads and the sort change all read this value.
+  const sortChoice = useSelector((state: RootState) => state.lastCalls.sortChoice)
+  const sort: SortTypes = useMemo(
+    () =>
+      getLastCallsSort(
+        sortChoice,
+        username,
+        (getJSONItem(`preferences-${username}`) || {}).lastUserCallsSort,
+      ),
+    [sortChoice, username],
+  )
   const { profile } = useSelector((state: RootState) => state.user)
   const [directionFilter, setDirectionFilter] = useState<string>('all')
 
+  const reloadSeq = useSelector((state: RootState) => state.lastCalls.reloadSeq)
+  // The requests of this mount: which answers it shows and when it shows the
+  // skeleton (see lib/lastCallsView). The loads go through the shared
+  // lastCallsLoader: one at a time, and one request for both mounts of the
+  // panel when they see the same reload.
+  const [lastCallsView] = useState(() =>
+    createLastCallsView(lastCallsLoader, {
+      // Legs are kept as they come; applyFilters collapses them once the
+      // direction filter has run (see there).
+      show: (data) => setLastCalls(data.rows),
+      loading: setIsLoading,
+    }),
+  )
+
   const getLastCallsList = useCallback(
-    async (newSort: SortTypes) => {
+    (newSort: SortTypes, seq: number = 0) => {
       if (profile?.macro_permissions?.cdr?.value) {
         const dateStart = getNMonthsAgoDate(2)
         const dateEnd = getNMonthsAgoDate()
-        const dateStartString = formatDateLoc(dateStart, 'yyyyMMdd')
-        const dateEndString = formatDateLoc(dateEnd, 'yyyyMMdd')
-        const callsData = await getLastCalls(username, dateStartString, dateEndString, newSort)
-        if (callsData) {
-          // Legs are kept as they come; applyFilters collapses them once the
-          // direction filter has run (see there).
-          setLastCalls(callsData.rows)
-          applyFilters(callsData.rows as any, directionFilter)
-          setIsLoading(false)
+        const request = {
+          username,
+          dateFrom: formatDateLoc(dateStart, 'yyyyMMdd'),
+          dateTo: formatDateLoc(dateEnd, 'yyyyMMdd'),
+          sort: newSort,
         }
+        lastCallsView.request(getLastCallsKey(request), request, seq)
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [username, profile?.macro_permissions?.cdr?.value, directionFilter],
+    [username, profile?.macro_permissions?.cdr?.value, lastCallsView],
   )
 
   const applyFilters = useCallback(
@@ -403,16 +427,21 @@ export const UserLastCallsContent = () => {
     [lastCalls, applyFilters],
   )
 
+  // The new sort goes to the store, which both mounts read, and to the saved
+  // preference; each mount then loads it (see the effect on sort below), with
+  // one request for both.
   const sortCalls = useCallback(
     (newSort: SortTypes): void => {
-      getLastCallsList(newSort)
-      setSort(newSort)
-      const preferences = getJSONItem(`preferences-${username}`)
+      const preferences = getJSONItem(`preferences-${username}`) || {}
       preferences['lastUserCallsSort'] = newSort
       setJSONItem(`preferences-${username}`, preferences)
+      store.dispatch.lastCalls.setSortChoice({ username, sort: newSort })
     },
-    [getLastCallsList, username],
+    [username],
   )
+
+  // the sort of the rows on screen
+  const loadedSortRef = useRef<SortTypes | null>(null)
 
   const [firstRender, setFirstRender] = useState(true)
 
@@ -423,23 +452,39 @@ export const UserLastCallsContent = () => {
     }
     if (username && !firstLoadedRef.current) {
       firstLoadedRef.current = true
-      setIsLoading(true)
-      getLastCallsList(sort)
+      loadedSortRef.current = sort
+      getLastCallsList(sort, reloadSeq)
     }
 
     return () => {
       /* cleanup */
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username, firstRender, getLastCallsList, sort])
 
-  const lastCallsUpdate = useSelector((state: RootState) => state.lastCalls)
-
+  // The sort has changed, in this mount or in the other one.
   useEffect(() => {
-    if (lastCallsUpdate.isReload) {
-      setIsLoading(true)
-      getLastCallsList(sort)
+    if (!firstLoadedRef.current || loadedSortRef.current === sort) {
+      return
     }
-  }, [lastCallsUpdate.isReload, getLastCallsList, sort])
+    loadedSortRef.current = sort
+    getLastCallsList(sort, reloadSeq)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sort])
+
+  // A call or a ring has ended (see Layout): the history has a new leg, also when
+  // the call was not answered (a missed call is listed too). The rows on screen
+  // stay until the new ones come.
+  const shownReloadSeqRef = useRef(reloadSeq)
+  useEffect(() => {
+    if (reloadSeq === shownReloadSeqRef.current) {
+      return
+    }
+    shownReloadSeqRef.current = reloadSeq
+    loadedSortRef.current = sort
+    getLastCallsList(sort, reloadSeq)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadSeq])
 
   const openLastCardUserDrawer = useCallback((userInformation: any) => {
     // a colleague opens its operator drawer, like its name does

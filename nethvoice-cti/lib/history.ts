@@ -7,6 +7,7 @@ import { store } from '../store'
 import { loadPreference } from './storage'
 import { getOperatorByPhoneNumber, openShowOperatorDrawer } from './operators'
 import { cloneDeep } from 'lodash'
+import { createSerialLoader } from './serialLoader'
 
 export const PAGE_SIZE = 10
 export const DEFAULT_CALL_TYPE_FILTER = 'user'
@@ -256,7 +257,8 @@ export const getLastCalls = async (
       sort = 'time%20asc'
     }
 
-    const requestUrl = `${getHistoryUrl()}/api/historycall/interval/user/${username}/${dateFrom}/${dateTo}?offset=0&limit=15&sort=${sort}&removeLostCalls=false`
+    // skipCount: the panel does not show the total, which costs more than the page
+    const requestUrl = `${getHistoryUrl()}/api/historycall/interval/user/${username}/${dateFrom}/${dateTo}?offset=0&limit=15&sort=${sort}&removeLostCalls=false&skipCount=true`
     const { data, status } = await axios.get(requestUrl)
 
     if (status === 200) {
@@ -269,6 +271,23 @@ export const getLastCalls = async (
     throw error
   }
 }
+
+interface LastCallsRequest {
+  username: string
+  dateFrom: string
+  dateTo: string
+  sort: SortTypes
+}
+
+// The "Last calls" panel can be mounted twice (side column and drawer) and is
+// reloaded at the end of every call and ring: its loads run one at a time and
+// the panels that see the same reload share one request.
+export const lastCallsLoader = createSerialLoader<LastCallsRequest, LastCallsResponse>(
+  ({ username, dateFrom, dateTo, sort }) => getLastCalls(username, dateFrom, dateTo, sort),
+)
+
+export const getLastCallsKey = ({ username, dateFrom, dateTo, sort }: LastCallsRequest) =>
+  [username, dateFrom, dateTo, sort].join('|')
 
 export const downloadCallRec = async (idRecording: string) => {
   try {
@@ -340,7 +359,8 @@ export interface CallTypes {
 }
 
 export interface LastCallsResponse {
-  count: number
+  // null when the request asked to skip it
+  count: number | null
   rows: CallTypes[]
 }
 
