@@ -1,6 +1,6 @@
 FROM docker.io/library/node:26.13.1-slim as node_builder
 # renovate: datasource=npm packageName=corepack
-ARG COREPACK_VERSION=0.36.0
+ARG COREPACK_VERSION=0.37.0
 WORKDIR /app
 # install deps
 COPY package.json .
