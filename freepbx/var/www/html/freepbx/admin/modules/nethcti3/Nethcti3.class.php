@@ -182,24 +182,11 @@ class Nethcti3 extends \FreePBX_Helpers implements \BMO
             if (reattachOrphanExtension($user) === false) {
                 return false;
             }
-            $this->addInstanceMember((string) $user['username']);
             $this->scheduleReload();
             return true;
         } catch (\Throwable $e) {
             error_log('Unable to restore the extensions of Userman user '.$id.': '.$e->getMessage());
             return false;
-        }
-    }
-
-    private function addInstanceMember($username) {
-        try {
-            include_once '/var/www/html/freepbx/rest/lib/libUsers.php';
-            include_once '/var/www/html/freepbx/rest/lib/libUsersAdmin.php';
-            if (!usersAdminAddMembers(usersAdminDefaultClient(), array($username))) {
-                error_log('Cannot add '.$username.' to the members of this NethVoice');
-            }
-        } catch (\Throwable $e) {
-            error_log('Cannot add '.$username.' to the members of this NethVoice: '.$e->getMessage());
         }
     }
 

@@ -158,15 +158,16 @@ function nethcti3_get_config($engine) {
             $ext->add($context, '_.', '', new ext_set('PPI_DID', '${CUT(CUT(PJSIP_HEADER(read,P-Preferred-Identity),@,1),:,2)}'));
             $ext->add($context, '_.', '', new ext_gotoif('$["${PPI_DID}"=""]', 'from-pstn,${EXTEN},1'));
             $ext->add($context, '_.', '', new ext_goto('from-pstn,${PPI_DID},1'));
-            nethcti3_configure_adminphone_context($ext, FreePBX::Nethcti3()->getConfig('extension', 'adminphone'));
+            nethcti3_configure_adminphone_context($ext);
         break;
     }
 }
 
-function nethcti3_configure_adminphone_context($ext, $extension) {
-    if (preg_match('/^[0-9]+$/D', (string) $extension) !== 1) {
-        return;
-    }
+/* The context of the test phones of the administration interface (one per administrator, see
+   libAdminPhone.php): internal calls, plus trunk calls (***<trunk>*<number>) for the phone whose
+   NETHVOICE_ADMINPHONE/trunks/<extension> key exists, written by the REST API for the session of an
+   administrator who may call through trunks. */
+function nethcti3_configure_adminphone_context($ext) {
     $context = 'nethvoice-adminphone';
     $ext->addInclude($context, 'from-internal');
     $exten = '_***X.';
@@ -174,8 +175,8 @@ function nethcti3_configure_adminphone_context($ext, $extension) {
     $trunk = 'NETHVOICE_TRUNK_CALL_TRUNK';
     $number = 'NETHVOICE_TRUNK_CALL_NUMBER';
     $ext->add($context, $exten, '', new ext_gotoif('$["${CHANNEL(channeltype)}" != "PJSIP"]', 'reject'));
-    $ext->add($context, $exten, '', new ext_gotoif('$["${CHANNEL(endpoint)}" != "' . $extension . '"]', 'reject'));
-    $ext->add($context, $exten, '', new ext_gotoif('$[${DB_EXISTS(NETHVOICE_ADMINPHONE/trunks)} = 0]', 'reject'));
+    $ext->add($context, $exten, '', new ext_gotoif('$[${REGEX("^[0-9]+$" ${CHANNEL(endpoint)})} = 0]', 'reject'));
+    $ext->add($context, $exten, '', new ext_gotoif('$[${DB_EXISTS(NETHVOICE_ADMINPHONE/trunks/${CHANNEL(endpoint)})} = 0]', 'reject'));
     $ext->add($context, $exten, '', new ext_set($call, '${EXTEN:3}'));
     $ext->add($context, $exten, '', new ext_gotoif('$[${REGEX("^[0-9]+[*][+]?[0-9]+$" ${' . $call . '})} = 0]', 'reject'));
     $ext->add($context, $exten, '', new ext_set($trunk, '${CUT(' . $call . ',*,1)}'));
@@ -727,8 +728,10 @@ function nethcti3_get_config_late($engine) {
             }
         }
 
-        // Write users.json configuration file
-        $res = $nethcti3->writeCTIConfigurationFile('/users.json',$json);
+        // Write users.json configuration file: an object also without users
+        // ([] is refused by nethcti-middleware, which then keeps the users it
+        // loaded before, e.g. those of the previous user domain)
+        $res = $nethcti3->writeCTIConfigurationFile('/users.json', empty($json) ? new \stdClass() : $json);
 
         if ($res === FALSE) {
             error_log('fail to write users config');

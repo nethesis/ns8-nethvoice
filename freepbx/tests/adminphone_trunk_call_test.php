@@ -28,14 +28,14 @@ function includes($ext, $context) {
 }
 
 $ext = pbx();
-nethcti3_configure_adminphone_context($ext, '770000');
+nethcti3_configure_adminphone_context($ext);
 $context = 'nethvoice-adminphone';
 check(includes($ext, $context) === ['from-internal'], 'the administrator phone context does not keep the internal dialplan');
 check(array_keys($ext->_exts[$context]) === [' _***X. '], 'the administrator phone context has unexpected extensions');
 check(commands($ext, $context, '_***X.') === [
     'GotoIf($["${CHANNEL(channeltype)}" != "PJSIP"]?reject)',
-    'GotoIf($["${CHANNEL(endpoint)}" != "770000"]?reject)',
-    'GotoIf($[${DB_EXISTS(NETHVOICE_ADMINPHONE/trunks)} = 0]?reject)',
+    'GotoIf($[${REGEX("^[0-9]+$" ${CHANNEL(endpoint)})} = 0]?reject)',
+    'GotoIf($[${DB_EXISTS(NETHVOICE_ADMINPHONE/trunks/${CHANNEL(endpoint)})} = 0]?reject)',
     'Set(NETHVOICE_TRUNK_CALL=${EXTEN:3})',
     'GotoIf($[${REGEX("^[0-9]+[*][+]?[0-9]+$" ${NETHVOICE_TRUNK_CALL})} = 0]?reject)',
     'Set(NETHVOICE_TRUNK_CALL_TRUNK=${CUT(NETHVOICE_TRUNK_CALL,*,1)})',
@@ -67,16 +67,10 @@ check(preg_match('/^\[nethvoice-adminphone\]\ninclude => nethvoice-adminphone-cu
 check(substr_count($conf, '_***X.') === count(commands($ext, $context, '_***X.')), 'the trunk call pattern is written outside the administrator phone context');
 check(preg_match('/^include => nethvoice-adminphone$/m', $conf) === 0, 'another context includes the administrator phone context');
 
-foreach ([false, null, '', '77a000', '770000"]?x)', "770000\n"] as $invalid) {
-    $ext = pbx();
-    nethcti3_configure_adminphone_context($ext, $invalid);
-    check(!isset($ext->_exts[$context]) && !isset($ext->_includes[$context]), 'trunk calls are generated without a valid administrator phone: ' . json_encode($invalid));
-}
-
 $library = file_get_contents(__DIR__ . '/../var/www/html/freepbx/rest/lib/libAdminPhone.php');
 check(str_contains($library, "define('ADMINPHONE_CONTEXT', '$context');") && str_contains($library, "'context' => ADMINPHONE_CONTEXT,"), 'the administrator phone does not use the trunk call context');
-check(str_contains($library, "define('ADMINPHONE_TRUNKS_FAMILY', 'NETHVOICE_ADMINPHONE');") && str_contains($library, "define('ADMINPHONE_TRUNKS_KEY', 'trunks');"), 'the dialplan does not read the trunk calls grant of the administrator phone session');
+check(str_contains($library, "define('ADMINPHONE_TRUNKS_FAMILY', 'NETHVOICE_ADMINPHONE');") && str_contains($library, "define('ADMINPHONE_TRUNKS_KEY', 'trunks');") && str_contains($library, "ADMINPHONE_TRUNKS_KEY.'/'.\$state['extension']"), 'the dialplan does not read the trunk calls grant of the administrator phone session');
 $functions = file_get_contents(__DIR__ . '/../var/www/html/freepbx/admin/modules/nethcti3/functions.inc.php');
-check(str_contains($functions, "nethcti3_configure_adminphone_context(\$ext, FreePBX::Nethcti3()->getConfig('extension', 'adminphone'));"), 'the dialplan is not generated for the stored administrator phone');
+check(str_contains($functions, "nethcti3_configure_adminphone_context(\$ext);"), 'the dialplan of the administrator phones is not generated');
 
-echo "PASS: trunk calls reachable only by the administrator phone endpoint\n";
+echo "PASS: trunk calls reachable only by the administrator phone endpoints granted by their session\n";
