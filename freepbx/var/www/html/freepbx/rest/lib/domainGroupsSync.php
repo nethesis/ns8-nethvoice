@@ -5,6 +5,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
 $restAutoloader = require __DIR__ . '/../vendor/autoload.php';
 interface_exists('Psr\\Http\\Message\\ResponseFactoryInterface');
 interface_exists('Psr\\Http\\Message\\ResponseInterface');
