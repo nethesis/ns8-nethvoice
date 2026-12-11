@@ -28,7 +28,10 @@ export const ButtonDropdown: React.FC<ButtonDropdownProps> = ({
   isTransfer,
 }) => {
   const auth = useSelector((state: RootState) => state.authentication)
-  const operatorsStore = useSelector((state: RootState) => state.operators)
+  // only the data of this operator
+  const liveOperator = useSelector(
+    (state: RootState) => state.operators.operators[operator?.username],
+  )
 
   const isDeviceInConversation = operator?.conversations?.some((conversation: any) => {
     const devicesToCheck = [operatorDevices?.mainExtension, operatorDevices?.cellphone].filter(
@@ -46,10 +49,10 @@ export const ButtonDropdown: React.FC<ButtonDropdownProps> = ({
     isDeviceInConversation ||
     ['busy', 'onhold'].includes(
       operator?.status ||
-        operatorsStore?.operators[operator?.username]?.mainPresence === 'busy' ||
-        operatorsStore?.operators[operator?.username]?.status === 'busy' ||
-        operatorsStore?.operators[operator?.username]?.status === 'onhold' ||
-        operatorsStore?.operators[operator?.username]?.username === auth?.username ||
+        liveOperator?.mainPresence === 'busy' ||
+        liveOperator?.status === 'busy' ||
+        liveOperator?.status === 'onhold' ||
+        liveOperator?.username === auth?.username ||
         '',
     )
 

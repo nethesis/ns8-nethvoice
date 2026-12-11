@@ -32,7 +32,6 @@ export const NotificationsDrawerContent = forwardRef<
   const { t } = useTranslation()
   const authStore = useSelector((state: RootState) => state.authentication)
   const notificationsStore = useSelector((state: RootState) => state.notifications)
-  const operatorsStore = useSelector((state: RootState) => state.operators)
 
   const toggleNotificationRead = (notification: any) => {
     store.dispatch.notifications.setNotificationRead({
@@ -146,7 +145,8 @@ export const NotificationsDrawerContent = forwardRef<
               <span
                 className='cursor-pointer hover:underline'
                 onClick={() =>
-                  operatorsStore?.operators[authStore.username]?.mainPresence === 'busy'
+                  // read on click: no subscription to the operators slice
+                  store.getState().operators.operators[authStore.username]?.mainPresence === 'busy'
                     ? transferCallToExtension(notification?.number)
                     : callPhoneNumber(notification?.number)
                 }

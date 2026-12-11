@@ -14,7 +14,7 @@ import {
   callOperator,
   isOperatorVideoCallable,
 } from '../../lib/operators'
-import { useSelector } from 'react-redux'
+import { shallowEqual, useSelector } from 'react-redux'
 import { RootState, store } from '../../store'
 import {
   faPlus,
@@ -42,7 +42,21 @@ export const OperatorSummary = forwardRef<HTMLButtonElement, OperatorSummaryProp
     const auth = useSelector((state: RootState) => state.authentication)
     const user = useSelector((state: RootState) => state.user)
     // Get selected operator information from operators store
-    const operatorsStore = useSelector((state: RootState) => state.operators)
+    // only the fields used here: the whole slice changes on every realtime event
+    const operatorsStore = useSelector(
+      (state: RootState) => ({
+        operators: {
+          [operator?.username]: state.operators.operators[operator?.username],
+          [state.authentication.username]: state.operators.operators[state.authentication.username],
+        } as Record<string, any>,
+        favorites: state.operators.favorites,
+        favoritesObject: state.operators.favoritesObject,
+      }),
+      (a, b) =>
+        a.favorites === b.favorites &&
+        a.favoritesObject === b.favoritesObject &&
+        shallowEqual(a.operators, b.operators),
+    )
     const currentOperatorInformations = operatorsStore?.operators[operator?.username]
     const authStore = useSelector((state: RootState) => state.authentication)
     const canChatWith = useCanChatWith()

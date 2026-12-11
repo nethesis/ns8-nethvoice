@@ -1,0 +1,339 @@
+// Copyright (C) 2026 Nethesis S.r.l.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/**
+ * Batches the high frequency realtime events received from the phone island
+ * (extension updates, conversations, main presence, queue and queue member updates)
+ * and applies them to the store with one dispatch per slice per flush.
+ *
+ * On a big installation every extenUpdate of any extension reached the store
+ * with two dispatches, each one creating a new operators slice and rendering
+ * most of the tree. Here the events are kept in maps (last value per key wins)
+ * and applied every FLUSH_DELAY_MS; values equal to the ones in the store are
+ * dropped, so an unchanged slice keeps its reference and nothing renders.
+ *
+ * This module has no dependency on the store, see lib/realtimeUpdates.ts for the
+ * instance used by the application.
+ */
+
+import { isEqual } from 'lodash'
+
+export const REALTIME_FLUSH_DELAY_MS = 250
+
+interface RealtimeBatcherOptions {
+  getState: () => any
+  dispatch: any
+  delayMs?: number
+}
+
+export interface RealtimeBatcherStats {
+  flushes: number
+  dispatches: number
+}
+
+// two connected calls lists are equal if they reference the same conversations
+const sameConnectedCalls = (a: any[] | undefined, b: any[]) => {
+  if (!Array.isArray(a)) {
+    return b.length === 0 && (a === undefined || a === null || isEqual(a, {}))
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  return a.every(
+    (call: any, i: number) =>
+      call?.operatorUsername === b[i]?.operatorUsername &&
+      (call?.conversation === b[i]?.conversation ||
+        isEqual(call?.conversation, b[i]?.conversation)),
+  )
+}
+
+export const createRealtimeBatcher = ({
+  getState,
+  dispatch,
+  delayMs = REALTIME_FLUSH_DELAY_MS,
+}: RealtimeBatcherOptions) => {
+  // extension number -> fields of the extension (merged, last value wins)
+  let pendingExtensions = new Map<string, Record<string, any>>()
+  // operator username -> conversations object of the event
+  let pendingConversations = new Map<string, any>()
+  // operator username -> main presence
+  let pendingMainPresence = new Map<string, string>()
+  // queue id -> { queueData, seq }
+  let pendingQueues = new Map<string, { queueData: any; seq: number }>()
+  // queue id + member -> { memberData, seq }
+  let pendingQueueMembers = new Map<string, { memberData: any; seq: number }>()
+  let seq = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const stats: RealtimeBatcherStats = { flushes: 0, dispatches: 0 }
+
+  const schedule = () => {
+    if (timer === null) {
+      timer = setTimeout(flush, delayMs)
+    }
+  }
+
+  const hasPending = () =>
+    pendingExtensions.size > 0 ||
+    pendingConversations.size > 0 ||
+    pendingMainPresence.size > 0 ||
+    pendingQueues.size > 0 ||
+    pendingQueueMembers.size > 0
+
+  const enqueueExtenUpdate = (extenNumber: string, extension: Record<string, any>) => {
+    if (extenNumber === undefined || extenNumber === null || !extension) {
+      return
+    }
+    const previous = pendingExtensions.get(extenNumber)
+    pendingExtensions.set(extenNumber, previous ? { ...previous, ...extension } : { ...extension })
+    schedule()
+  }
+
+  const enqueueConversations = (operatorName: string, conversations: any) => {
+    if (!operatorName) {
+      return
+    }
+    pendingConversations.set(operatorName, conversations)
+    schedule()
+  }
+
+  const enqueueMainPresence = (operatorName: string, mainPresence: string) => {
+    if (!operatorName) {
+      return
+    }
+    pendingMainPresence.set(operatorName, mainPresence)
+    schedule()
+  }
+
+  const enqueueQueueUpdate = (queueId: string, queueData: any) => {
+    if (!queueId || !queueData) {
+      return
+    }
+    pendingQueues.set(queueId, { queueData, seq: ++seq })
+    schedule()
+  }
+
+  const enqueueQueueMember = (memberData: any) => {
+    if (!memberData) {
+      return
+    }
+    pendingQueueMembers.set(`${memberData.queue}\u0000${memberData.member}`, {
+      memberData,
+      seq: ++seq,
+    })
+    schedule()
+  }
+
+  const doDispatch = (fn: () => void) => {
+    stats.dispatches++
+    fn()
+  }
+
+  const flushOperators = (
+    extensions: Map<string, Record<string, any>>,
+    conversations: Map<string, any>,
+    mainPresence: Map<string, string>,
+  ) => {
+    const operatorsState = getState()?.operators || {}
+    const storeExtensions = operatorsState.extensions || {}
+    const storeOperators = operatorsState.operators || {}
+    const batch: any = { extensions: {}, conversations: {}, mainPresence: {} }
+    let changed = false
+
+    // keep only the fields that changed and exist in the extension (as updateExten does)
+    extensions.forEach((extension, extenNumber) => {
+      const current = storeExtensions[extenNumber]
+      if (!current) {
+        return
+      }
+      let patch: Record<string, any> | null = null
+      for (const prop in extension) {
+        if (
+          Object.prototype.hasOwnProperty.call(extension, prop) &&
+          Object.prototype.hasOwnProperty.call(current, prop) &&
+          !isEqual(current[prop], extension[prop])
+        ) {
+          patch = patch || {}
+          patch[prop] = extension[prop]
+        }
+      }
+      if (patch) {
+        batch.extensions[extenNumber] = patch
+        changed = true
+      }
+    })
+
+    conversations.forEach((conversationsObj, operatorName) => {
+      const op = storeOperators[operatorName]
+      if (!op) {
+        return
+      }
+      const list = Object.values(conversationsObj || {})
+      if (!isEqual(op.conversations, list)) {
+        batch.conversations[operatorName] = list
+        changed = true
+      }
+    })
+
+    mainPresence.forEach((presence, operatorName) => {
+      const op = storeOperators[operatorName]
+      if (op && op.mainPresence !== presence) {
+        batch.mainPresence[operatorName] = presence
+        changed = true
+      }
+    })
+
+    if (changed) {
+      doDispatch(() => dispatch.operators.applyRealtimeBatch(batch))
+    }
+    return Object.keys(batch.conversations).length > 0
+  }
+
+  const flushQueues = (
+    queuesToProcess: Map<string, { queueData: any; seq: number }>,
+    membersToProcess: Map<string, { memberData: any; seq: number }>,
+    conversationsChanged: boolean,
+  ) => {
+    const state = getState() || {}
+    const operators = state.operators?.operators || {}
+    const username = state.authentication?.username
+    const mainextension = state.user?.mainextension
+    const knownQueues = state.queues?.queues || {}
+    const knownQueueManagerQueues = state.queueManagerQueues?.queues || {}
+
+    // queue updates (same rules of the previous per event handler: unknown queues are
+    // skipped and the queue manager is updated only for queues known to both stores)
+    const queuesPayloads: any[] = []
+    const queueManagerPayloads: any[] = []
+    queuesToProcess.forEach(({ queueData }, queueId) => {
+      if (!knownQueues[queueId]) {
+        return
+      }
+      queuesPayloads.push({ queueData, username, mainextension, operators })
+      if (knownQueueManagerQueues[queueId]) {
+        queueManagerPayloads.push({ queueData, username, mainextension, operators })
+      }
+    })
+    if (queuesPayloads.length) {
+      doDispatch(() => dispatch.queues.processQueueBatch(queuesPayloads))
+    }
+    if (queueManagerPayloads.length) {
+      doDispatch(() => dispatch.queueManagerQueues.processQueueBatch(queueManagerPayloads))
+    }
+
+    // queue member updates: a member update older than a full update of its queue in
+    // the same batch is already included in that update
+    const members: any[] = []
+    membersToProcess.forEach(({ memberData, seq: memberSeq }) => {
+      const queueUpdate = queuesToProcess.get(memberData?.queue)
+      if (!queueUpdate || memberSeq > queueUpdate.seq) {
+        members.push(memberData)
+      }
+    })
+    if (members.length) {
+      doDispatch(() => dispatch.queues.setQueueMemberBatch(members))
+      doDispatch(() => dispatch.queueManagerQueues.setQueueMemberBatch(members))
+    }
+
+    // connected calls of the queues, computed from the conversations of all operators
+    if (conversationsChanged) {
+      const callsByQueue: Record<string, any[]> = {}
+      Object.values(operators).forEach((operator: any) => {
+        ;(operator?.conversations || []).forEach((conversation: any) => {
+          if (conversation?.throughQueue && conversation?.connected && conversation?.queueId) {
+            callsByQueue[conversation.queueId] = callsByQueue[conversation.queueId] || []
+            callsByQueue[conversation.queueId].push({
+              conversation,
+              operatorUsername: operator?.username,
+            })
+          }
+        })
+      })
+
+      const diffConnectedCalls = (queuesStore: any) => {
+        const changedQueues: Record<string, any[]> = {}
+        let anyChange = false
+        for (const queueId in queuesStore) {
+          // queues are stored by id and conversations reference them by the same id
+          const calls = callsByQueue[queueId] || []
+          if (!sameConnectedCalls(queuesStore[queueId]?.connectedCalls, calls)) {
+            changedQueues[queueId] = calls
+            anyChange = true
+          }
+        }
+        return anyChange ? changedQueues : null
+      }
+
+      const latest = getState() || {}
+      const queuesChanges = diffConnectedCalls(latest.queues?.queues || {})
+      if (queuesChanges) {
+        doDispatch(() => dispatch.queues.setConnectedCallsBatch(queuesChanges))
+      }
+      const queueManagerChanges = diffConnectedCalls(latest.queueManagerQueues?.queues || {})
+      if (queueManagerChanges) {
+        doDispatch(() => dispatch.queueManagerQueues.setConnectedCallsBatch(queueManagerChanges))
+      }
+    }
+  }
+
+  // apply all the pending events to the store
+  const flush = () => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    if (!hasPending()) {
+      return
+    }
+
+    const extensions = pendingExtensions
+    const conversations = pendingConversations
+    const mainPresence = pendingMainPresence
+    const queuesToProcess = pendingQueues
+    const membersToProcess = pendingQueueMembers
+    pendingExtensions = new Map()
+    pendingConversations = new Map()
+    pendingMainPresence = new Map()
+    pendingQueues = new Map()
+    pendingQueueMembers = new Map()
+    stats.flushes++
+
+    let conversationsChanged = false
+    try {
+      conversationsChanged = flushOperators(extensions, conversations, mainPresence)
+    } catch (e) {
+      console.error('[realtime-batcher] operators flush failed', e)
+    }
+    try {
+      flushQueues(queuesToProcess, membersToProcess, conversationsChanged)
+    } catch (e) {
+      console.error('[realtime-batcher] queues flush failed', e)
+    }
+  }
+
+  // drop the pending events without applying them
+  const reset = () => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    pendingExtensions = new Map()
+    pendingConversations = new Map()
+    pendingMainPresence = new Map()
+    pendingQueues = new Map()
+    pendingQueueMembers = new Map()
+  }
+
+  return {
+    enqueueExtenUpdate,
+    enqueueConversations,
+    enqueueMainPresence,
+    enqueueQueueUpdate,
+    enqueueQueueMember,
+    flush,
+    reset,
+    hasPending,
+    stats,
+  }
+}
+
+export type RealtimeBatcher = ReturnType<typeof createRealtimeBatcher>

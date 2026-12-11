@@ -20,8 +20,11 @@ function createProxy(pjsipResponses, queuesUnsupported) {
     exports: {},
     require: name => require(name[0] === '.' ? path.resolve(path.dirname(logicPath), name) : name),
     setTimeout: (callback, delay) => {
-      assert.strictEqual(delay, 2000);
       const id = nextTimer++;
+      if (delay !== 2000) {
+        // not an initialization retry: the conversations update requested at the end of a reload
+        return id;
+      }
       timers.set(id, callback);
       return id;
     },

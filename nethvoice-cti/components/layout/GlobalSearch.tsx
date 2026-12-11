@@ -39,7 +39,8 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
   const [query, setQuery] = useState('')
   const globalSearchStore = useSelector((state: RootState) => state.globalSearch)
   const [results, setResults]: any[] = useState([])
-  const operatorsStore = useSelector((state: RootState) => state.operators)
+  // only the groups: the operators are read from the store when searching
+  const operatorsGroups = useSelector((state: RootState) => state.operators.groups)
   const [isLoaded, setLoaded]: any[] = useState(true)
   const [phonebookError, setPhonebookError] = useState('')
   const authStore = useSelector((state: RootState) => state.authentication)
@@ -53,17 +54,17 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
   const userGroups = useMemo(() => {
     return getUserGroups(
       allowedGroupsIds,
-      operatorsStore.groups,
+      operatorsGroups,
       presencePanelPermissions?.['all_groups']?.value,
       username,
     )
-  }, [allowedGroupsIds, operatorsStore.groups, presencePanelPermissions, username])
+  }, [allowedGroupsIds, operatorsGroups, presencePanelPermissions, username])
   const { t } = useTranslation()
 
   const searchOperators = (cleanQuery: string, cleanRegex: RegExp) => {
     store.dispatch.globalSearch.setCustomerCardsRedirect(false)
     // show only operators that are in the same groups as the user (or users that the user has permissions to see)
-    const visibleOperators = Object.values(operatorsStore.operators).filter((op: any) => {
+    const visibleOperators = Object.values(store.getState().operators.operators).filter((op: any) => {
       return userGroups.some((g) => op.groups?.includes(g))
     })
     let operatorsResults = Object.values(visibleOperators).filter((op: any) => {
@@ -134,10 +135,14 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
     debouncedSearch(value)
   }
 
+  // the debounced search is created once and uses the latest searchOperators
+  const searchOperatorsRef = useRef(searchOperators)
+  searchOperatorsRef.current = searchOperators
+
   const debouncedSearch = useMemo(
     () =>
       debounce(async (query: string) => {
-        if (globalSearchStore?.isRightSideTitleClicked) {
+        if (store.getState().globalSearch?.isRightSideTitleClicked) {
           store.dispatch.globalSearch.setRightSideTitleClicked(false)
         }
         setQuery(query)
@@ -166,7 +171,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
 
         if (query.length > 2) {
           store.dispatch.globalSearch.setOpen(true)
-          const operatorsResults = searchOperators(cleanQuery, cleanRegex)
+          const operatorsResults = searchOperatorsRef.current(cleanQuery, cleanRegex)
           const phonebookResults = await searchPhonebook(query.trim(), isPhoneNumber)
           results = results.concat(operatorsResults, phonebookResults)
         }
@@ -174,7 +179,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
         setLoaded(true)
       }, 400),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [operatorsStore?.operators],
+    [],
   )
 
   // Stop invocation of debounced function after unmounting
@@ -189,6 +194,7 @@ export const GlobalSearch: FC<GlobalSearchProps> = () => {
       return
     }
 
+    const operatorsStore: any = store.getState().operators
     switch (result?.resultType) {
       case 'callPhoneNumber':
         if (

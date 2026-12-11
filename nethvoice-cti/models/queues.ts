@@ -32,6 +32,104 @@ interface ProcessQueueProps {
   operators: any
 }
 
+// Shared by processQueue and processQueueBatch
+const applyProcessQueue = (state: any, payload: ProcessQueueProps) => {
+  let queueData = payload.queueData
+  let queueId = queueData.queue
+  const operators = payload.operators
+
+  // convert caller position to number
+  Object.values(queueData.waitingCallers).forEach((caller: any) => {
+    caller.position = parseInt(caller.position)
+  })
+
+  // sort waiting callers
+  queueData.waitingCallersList = Object.values(queueData.waitingCallers)
+  queueData.waitingCallersList.sort(sortByProperty('position'))
+
+  // compute active operators
+  let numActiveOperators = 0
+
+  Object.values(queueData.members).forEach((operator: any) => {
+    if (operator.loggedIn && !operator.paused) {
+      numActiveOperators++
+    }
+  })
+  queueData.numActiveOperators = numActiveOperators
+
+  // compute connected calls
+  let connectedCalls: any[] = []
+
+  Object.values(operators).forEach((operator: any) => {
+    operator.conversations?.forEach((conversation: any) => {
+      if (
+        conversation?.throughQueue &&
+        conversation?.connected &&
+        conversation?.queueId === queueId
+      ) {
+        connectedCalls.push({ conversation, operatorUsername: operator?.username })
+      }
+    })
+  })
+  queueData.connectedCalls = connectedCalls
+
+  // expanded sections
+  queueData.waitingCallsExpanded = true
+  queueData.connectedCallsExpanded = true
+  queueData.operatorsExpanded = true
+
+  // favorite
+  if (state.favoriteQueues.includes(queueId)) {
+    queueData.favorite = true
+  } else {
+    queueData.favorite = false
+  }
+
+  // expanded
+  if (state.expandedQueues.includes(queueId)) {
+    queueData.expanded = true
+  } else {
+    queueData.expanded = false
+  }
+
+  // infinite scroll operators
+
+  const allQueueOperators = Object.values(queueData.members).sort(sortByLoggedStatus)
+
+  queueData.infiniteScrollOperators = {
+    operators: allQueueOperators.slice(0, INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE),
+    hasMore: INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE < allQueueOperators.length,
+    lastIndex: INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE,
+  }
+  queueData.allQueueOperators = allQueueOperators
+
+  state.queues[queueData.queue] = queueData
+  return state
+}
+
+const applyQueueMembers = (state: any, membersData: any[]) => {
+  const touchedQueues = new Set<string>()
+
+  membersData.forEach((memberData: any) => {
+    const queueData = state.queues[memberData?.queue]
+    if (queueData) {
+      queueData.members[memberData.member] = memberData
+      touchedQueues.add(memberData.queue)
+    }
+  })
+
+  // sort the operators once per queue
+  touchedQueues.forEach((queueId) => {
+    const queueData = state.queues[queueId]
+    queueData.allQueueOperators = Object.values(queueData.members).sort(sortByLoggedStatus)
+    queueData.infiniteScrollOperators = {
+      operators: queueData.allQueueOperators.slice(0, INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE),
+      hasMore: INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE < queueData.allQueueOperators.length,
+      lastIndex: INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE,
+    }
+  })
+}
+
 export const queues = createModel<RootModel>()({
   state: defaultState,
   reducers: {
@@ -94,76 +192,12 @@ export const queues = createModel<RootModel>()({
       return state
     },
     processQueue: (state, payload: ProcessQueueProps) => {
-      let queueData = payload.queueData
-      let queueId = queueData.queue
-      const operators = payload.operators
-
-      // convert caller position to number
-      Object.values(queueData.waitingCallers).forEach((caller: any) => {
-        caller.position = parseInt(caller.position)
-      })
-
-      // sort waiting callers
-      queueData.waitingCallersList = Object.values(queueData.waitingCallers)
-      queueData.waitingCallersList.sort(sortByProperty('position'))
-
-      // compute active operators
-      let numActiveOperators = 0
-
-      Object.values(queueData.members).forEach((operator: any) => {
-        if (operator.loggedIn && !operator.paused) {
-          numActiveOperators++
-        }
-      })
-      queueData.numActiveOperators = numActiveOperators
-
-      // compute connected calls
-      let connectedCalls: any[] = []
-
-      Object.values(operators).forEach((operator: any) => {
-        operator.conversations?.forEach((conversation: any) => {
-          if (
-            conversation?.throughQueue &&
-            conversation?.connected &&
-            conversation?.queueId === queueId
-          ) {
-            connectedCalls.push({ conversation, operatorUsername: operator?.username })
-          }
-        })
-      })
-      queueData.connectedCalls = connectedCalls
-
-      // expanded sections
-      queueData.waitingCallsExpanded = true
-      queueData.connectedCallsExpanded = true
-      queueData.operatorsExpanded = true
-
-      // favorite
-      if (state.favoriteQueues.includes(queueId)) {
-        queueData.favorite = true
-      } else {
-        queueData.favorite = false
-      }
-
-      // expanded
-      if (state.expandedQueues.includes(queueId)) {
-        queueData.expanded = true
-      } else {
-        queueData.expanded = false
-      }
-
-      // infinite scroll operators
-
-      const allQueueOperators = Object.values(queueData.members).sort(sortByLoggedStatus)
-
-      queueData.infiniteScrollOperators = {
-        operators: allQueueOperators.slice(0, INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE),
-        hasMore: INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE < allQueueOperators.length,
-        lastIndex: INFINITE_SCROLL_QUEUE_OPERATORS_PAGE_SIZE,
-      }
-      queueData.allQueueOperators = allQueueOperators
-
-      state.queues[queueData.queue] = queueData
+      applyProcessQueue(state, payload)
+      return state
+    },
+    // apply several realtime queue updates with a single dispatch
+    processQueueBatch: (state, payloads: ProcessQueueProps[]) => {
+      payloads.forEach((payload) => applyProcessQueue(state, payload))
       return state
     },
     showMoreInfiniteScrollOperators: (state, queueId) => {
@@ -177,6 +211,20 @@ export const queues = createModel<RootModel>()({
     },
     setConnectedCalls: (state, queueId, connectedCalls) => {
       state.queues[queueId].connectedCalls = connectedCalls
+      return state
+    },
+    // apply several realtime queue member updates with a single dispatch
+    setQueueMemberBatch: (state, membersData: any[]) => {
+      applyQueueMembers(state, membersData)
+      return state
+    },
+    // set the connected calls of several queues with a single dispatch
+    setConnectedCallsBatch: (state, connectedCallsByQueue: Record<string, any[]>) => {
+      Object.entries(connectedCallsByQueue).forEach(([queueId, connectedCalls]) => {
+        if (state.queues[queueId]) {
+          state.queues[queueId].connectedCalls = connectedCalls
+        }
+      })
       return state
     },
     setQueueMember: (state, memberData: any) => {

@@ -199,9 +199,13 @@ if os.getenv('JANUS_DEBUG_LEVEL') == '5':
 if os.getenv('TANCREDI_LOG_LEVEL') is None:
     agent.set_env('TANCREDI_LOG_LEVEL', 'WARNING')
 
-# Gin's mode for the two Go services; release also turns off permissive CORS
-if os.getenv('NETHVOICE_MIDDLEWARE_GIN_MODE') in (None, 'release'):
-    agent.set_env('NETHVOICE_MIDDLEWARE_GIN_MODE', 'debug')
+# Gin's mode for the two Go services. The middleware CORS no longer depends on
+# the mode: it has a setting of its own, whose absence marks the instances that
+# still run in the debug mode forced for CORS. Move them to release once: an
+# admin can set debug again afterwards to get the per-request access log.
+if os.getenv('NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS') is None:
+    agent.set_env('NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS', '*')
+    agent.set_env('NETHVOICE_MIDDLEWARE_GIN_MODE', 'release')
 if os.getenv('REPORTS_GIN_MODE') is None:
     agent.set_env('REPORTS_GIN_MODE', 'release')
 
