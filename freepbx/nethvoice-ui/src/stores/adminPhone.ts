@@ -543,6 +543,7 @@ export const useAdminPhoneStore = defineStore('adminPhone', () => {
   return {
     state,
     inCall,
+    pendingNumber,
     otherTabInCall,
     takenOver,
     errorMessage,

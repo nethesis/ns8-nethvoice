@@ -50,59 +50,47 @@ const HISTORY = {
   range: '24h',
   history_start: 1_763_290_800,
   queue_count: 3,
+  series_start: 1_763_290_800,
   queues: [
     {
       id: '401',
       name: 'Sales',
       total: 2.5,
-      series: [
-        { time: 1_763_290_800, calls: 2.5 },
-        { time: 1_763_294_400, calls: null },
-        { time: 1_763_298_000, calls: 0 },
-      ],
+      series: [{ time: 1_763_290_800, calls: 2.5 }],
     },
     {
       id: '409',
       name: null,
       total: 1,
-      series: [
-        { time: 1_763_290_800, calls: 0 },
-        { time: 1_763_294_400, calls: null },
-        { time: 1_763_298_000, calls: 1 },
-      ],
+      series: [{ time: 1_763_298_000, calls: 1 }],
     },
   ],
 }
 
+const hourly = (calls: Record<number, number | null>) =>
+  Array.from({ length: 24 }, (_, index) => ({
+    time: (1_763_290_800 + index * 3600) * 1000,
+    calls: calls[index] ?? 0,
+  }))
+
 describe('parseCallsHistory', () => {
-  it('should read the range, the start of the history and the series of each queue in milliseconds', () => {
+  it('should read the range, the start of the history and one point per hour of each queue in milliseconds', () => {
     expect(parseCallsHistory(HISTORY)).toEqual({
       range: '24h',
       historyStart: 1_763_290_800_000,
       queueCount: 3,
       queues: [
-        {
-          id: '401',
-          name: 'Sales',
-          total: 2.5,
-          series: [
-            { time: 1_763_290_800_000, calls: 2.5 },
-            { time: 1_763_294_400_000, calls: null },
-            { time: 1_763_298_000_000, calls: 0 },
-          ],
-        },
-        {
-          id: '409',
-          name: null,
-          total: 1,
-          series: [
-            { time: 1_763_290_800_000, calls: 0 },
-            { time: 1_763_294_400_000, calls: null },
-            { time: 1_763_298_000_000, calls: 1 },
-          ],
-        },
+        { id: '401', name: 'Sales', total: 2.5, series: hourly({ 0: 2.5 }) },
+        { id: '409', name: null, total: 1, series: hourly({ 2: 1 }) },
       ],
     })
+  })
+
+  it('should leave unknown the hours that ended before the history', () => {
+    const history = parseCallsHistory({ ...HISTORY, history_start: 1_763_294_400 + 1800 })
+
+    expect(history.queues[1].series.slice(0, 3).map(({ calls }) => calls)).toEqual([null, 0, 1])
+    expect(history.queues[1].series).toHaveLength(24)
   })
 
   it('should not expose the calls of today', () => {
@@ -110,7 +98,13 @@ describe('parseCallsHistory', () => {
   })
 
   it('should accept a history without data and without queues', () => {
-    const empty = parseCallsHistory({ ...HISTORY, history_start: null, queue_count: 0, queues: [] })
+    const empty = parseCallsHistory({
+      ...HISTORY,
+      history_start: null,
+      queue_count: 0,
+      series_start: null,
+      queues: [],
+    })
 
     expect(empty.historyStart).toBeNull()
     expect(empty.queues).toEqual([])
@@ -125,7 +119,7 @@ describe('parseCallsHistory', () => {
     ).toBeNull()
   })
 
-  it('should reject an unknown range, negative calls, a queue without number and missing queues', () => {
+  it('should reject an unknown range, hours without calls, a queue without number and missing queues', () => {
     const [queue] = HISTORY.queues
 
     expect(() => parseCallsHistory({ ...HISTORY, range: '1h' })).toThrow()
@@ -135,6 +129,13 @@ describe('parseCallsHistory', () => {
         queues: [{ ...queue, series: [{ time: 1_763_290_800, calls: -1 }] }],
       }),
     ).toThrow()
+    expect(() =>
+      parseCallsHistory({
+        ...HISTORY,
+        queues: [{ ...queue, series: [{ time: 1_763_290_800, calls: 0 }] }],
+      }),
+    ).toThrow()
+    expect(() => parseCallsHistory({ ...HISTORY, series_start: undefined })).toThrow()
     expect(() => parseCallsHistory({ ...HISTORY, queues: [{ ...queue, id: '' }] })).toThrow()
     expect(() => parseCallsHistory({ ...HISTORY, queues: undefined })).toThrow()
     expect(() => parseCallsHistory({ ...HISTORY, queue_count: undefined })).toThrow()

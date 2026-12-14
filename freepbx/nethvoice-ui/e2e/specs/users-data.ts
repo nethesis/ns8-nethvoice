@@ -1,7 +1,14 @@
 //  Copyright (C) 2026 Nethesis S.r.l.
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
-import { REST_V2, v2, v2Users, type MockApi, type MockResponse } from '../fixtures/mockApi'
+import {
+  REST_V2,
+  v2,
+  v2GroupMembers,
+  v2Users,
+  type MockApi,
+  type MockResponse,
+} from '../fixtures/mockApi'
 
 export const REST = '/freepbx/rest'
 export const TANCREDI = '/tancredi/api/v1'
@@ -162,9 +169,7 @@ export const mockUsersApi = (mockApi: MockApi, options: UsersApiOptions = {}) =>
       json: options.users ?? RAW_USERS,
     })
     .on('GET', `${REST_V2}/groups`, v2({ groups: GROUPS }))
-    .on('GET', `${REST_V2}/groups/:id/members`, (request) =>
-      v2({ user_ids: GROUP_MEMBERS[request.path.split('/').at(-2) ?? ''] ?? [] }),
-    )
+    .on('GET', `${REST_V2}/groups/members`, v2GroupMembers(GROUP_MEMBERS))
     .on('GET', `${REST_V2}/profiles`, v2({ profiles: PROFILES }))
     .on(
       'GET',

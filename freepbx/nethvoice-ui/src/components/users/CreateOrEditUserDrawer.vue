@@ -619,11 +619,11 @@ const {
     }
   },
   onSettled() {
-    return Promise.all([
+    Promise.all([
       invalidateUsers(),
       invalidateAccounts(),
       queryCache.invalidateQueries({ key: [PHONES_KEY] }),
-    ])
+    ]).catch(() => undefined)
   },
 })
 

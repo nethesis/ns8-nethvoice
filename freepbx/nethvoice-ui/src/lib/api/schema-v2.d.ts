@@ -687,6 +687,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/dashboard/overview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Everything the dashboard shows at its first load
+     * @description One request for the first load of the dashboard: the same data as `/dashboard/counters`, `/dashboard/calls` (today), `/dashboard/system`, `/dashboard/phones`, the number of `/groups` and `/live/extensions`, `/live/trunks` and `/live/users`. A part that cannot be read is `null`: the client reads it from its own route. When the CTI server is not reachable the live parts are `null`.
+     */
+    get: operations['getDashboardOverview']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/dashboard/phones': {
     parameters: {
       query?: never
@@ -989,6 +1009,26 @@ export interface paths {
     get: operations['listGroupMembers']
     /** Replace the users of a group */
     put: operations['setGroupMembers']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/groups/members': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Users of every group
+     * @description The members of every group in one request, as `/groups/{id}/members` answers them one group at a time. A group without members is not listed.
+     */
+    get: operations['listAllGroupMembers']
+    put?: never
     post?: never
     delete?: never
     options?: never
@@ -2973,6 +3013,8 @@ export interface components {
       history_start?: number | null
       /** @description Number of configured queues. */
       queue_count?: number
+      /** @description Unix time of the first hour of the period, null without queues. */
+      series_start?: number | null
       /** @description Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log. */
       queues?: components['schemas']['V2DashboardQueueCalls'][]
     }
@@ -2981,6 +3023,22 @@ export interface components {
       trunks: number
       inbound_routes: number
       outbound_routes: number
+    }
+    V2DashboardOverview: {
+      counters: components['schemas']['V2DashboardCounters'] | null
+      groups: number | null
+      calls: components['schemas']['V2DashboardCalls'] | null
+      system: components['schemas']['V2DashboardSystem'] | null
+      phones: components['schemas']['V2DashboardPhones'] | null
+      live_extensions: {
+        [key: string]: components['schemas']['V2LiveExtension']
+      } | null
+      live_trunks: {
+        [key: string]: components['schemas']['V2LiveTrunk']
+      } | null
+      live_users: {
+        [key: string]: components['schemas']['V2LiveUser']
+      } | null
     }
     V2DashboardPhones: {
       provisioned: number
@@ -2997,12 +3055,11 @@ export interface components {
       name: string | null
       /** @description Calls of the period. */
       total: number
-      /** @description One point per hour of the period, oldest first. */
+      /** @description The hours of the period with calls, oldest first. Every other hour from series_start has no calls, or none known when it ended before history_start. */
       series: {
         /** @description Unix time of the hour. */
         time: number
-        /** @description Null before history_start. */
-        calls: number | null
+        calls: number
       }[]
     }
     V2DashboardSystem: {
@@ -5050,6 +5107,15 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
+    /** @description The route takes no query parameters: any parameter is `unknown_field`. */
+    V2UsersQueryInvalid: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope']
+      }
+    }
     /** @description The extension is not reassigned. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid` (the user cannot take the extension; the sentence of the PBX is in `data.details.message`); any other field: `unknown_field`. An invalid extension in the path or a body that is not a JSON object answers `bad_request`. */
     V2UsersReassignInvalid: {
       headers: {
@@ -6743,6 +6809,36 @@ export interface operations {
       500: components['responses']['ServerError']
     }
   }
+  getDashboardOverview: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              overview: components['schemas']['V2DashboardOverview']
+            }
+          }
+        }
+      }
+      400: components['responses']['V2DashboardQueryInvalid']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
+      500: components['responses']['ServerError']
+    }
+  }
   getDashboardPhones: {
     parameters: {
       query?: never
@@ -7496,6 +7592,39 @@ export interface operations {
       401: components['responses']['Unauthorized']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+      500: components['responses']['ServerError']
+    }
+  }
+  listAllGroupMembers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': {
+            code: number
+            message: string
+            data: {
+              members: {
+                group_id: number
+                user_ids: number[]
+              }[]
+            }
+          }
+        }
+      }
+      400: components['responses']['V2UsersQueryInvalid']
+      401: components['responses']['Unauthorized']
+      403: components['responses']['Forbidden']
       500: components['responses']['ServerError']
     }
   }

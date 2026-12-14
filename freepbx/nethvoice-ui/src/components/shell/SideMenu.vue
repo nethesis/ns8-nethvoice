@@ -4,9 +4,9 @@
 -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faHouse as fasHouse,
@@ -34,6 +34,9 @@ import { AGENTS_SECTION, SUPERADMIN, type Permission } from '@/lib/permissions/p
 import { faAiSparkLight as falAiSpark } from '@/lib/agents/icons'
 import { usePermissions } from '@/queries/permissions/me'
 import { useAgentsAvailability } from '@/queries/agents/agents'
+import { preloadRoute } from '@/lib/routePreload'
+import { useAfterFirstView } from '@/composables/useAfterFirstView'
+import { useNavigationStore } from '@/stores/navigation'
 
 type MenuItem = {
   name: string
@@ -46,6 +49,9 @@ type MenuItem = {
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const navigationStore = useNavigationStore()
+const afterFirstView = useAfterFirstView()
 const { can } = usePermissions()
 const { state: agentsAvailability } = useAgentsAvailability()
 
@@ -113,13 +119,30 @@ const allowedNavigation = computed(() =>
   navigation.filter((item) => can(item.permission) && (item.available?.() ?? true)),
 )
 
+const isUnder = (path: string, itemPath: string) =>
+  path === `/${itemPath}` || path.startsWith(`/${itemPath}/`)
+
 function isCurrentRoute(itemPath: string) {
-  return route.path === `/${itemPath}` || route.path.startsWith(`/${itemPath}/`)
+  return isUnder(route.path, itemPath)
 }
+
+function isHighlighted(itemPath: string) {
+  return isUnder(navigationStore.pendingPath ?? route.path, itemPath)
+}
+
+const preload = (itemPath: string) => preloadRoute(router, `/${itemPath}`)
+
+onMounted(async () => {
+  await afterFirstView()
+
+  for (const item of allowedNavigation.value) {
+    preload(item.to)
+  }
+})
 
 function linkClasses(itemPath: string) {
   return [
-    isCurrentRoute(itemPath)
+    isHighlighted(itemPath)
       ? 'border-primary-700 dark:border-primary-500 bg-elevation-2 text-primary-neutral'
       : 'text-tertiary-neutral hover:text-primary-neutral border-transparent',
     'group hover:bg-elevation-2 flex min-h-12.5 cursor-pointer items-center gap-x-4 rounded-md border-l-4 py-2 pr-3 pl-2 text-base leading-6 font-medium transition-colors duration-(--duration-small)',
@@ -133,9 +156,11 @@ function linkClasses(itemPath: string) {
       :to="`/${item.to}`"
       :aria-current="isCurrentRoute(item.to) ? 'page' : undefined"
       :class="linkClasses(item.to)"
+      @mouseenter="preload(item.to)"
+      @focus="preload(item.to)"
     >
       <FontAwesomeIcon
-        :icon="isCurrentRoute(item.to) ? item.solidIcon : item.lightIcon"
+        :icon="isHighlighted(item.to) ? item.solidIcon : item.lightIcon"
         class="size-6 shrink-0"
         aria-hidden="true"
       />

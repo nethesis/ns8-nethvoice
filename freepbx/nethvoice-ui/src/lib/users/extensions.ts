@@ -9,6 +9,8 @@ import { hasMainExtension, type User } from '@/lib/users/users'
 
 export const USER_LIMITS_KEY = 'userLimits'
 
+export const USER_LIMITS_STALE_TIME = 60_000
+
 export type UserLimits = {
   configured: number
   limit: number | null

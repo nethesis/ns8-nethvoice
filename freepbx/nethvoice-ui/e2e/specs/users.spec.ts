@@ -8,6 +8,7 @@ import {
   test,
   v2,
   v2Error,
+  v2GroupMembers,
   type MockApi,
 } from '../fixtures/mockApi'
 import {
@@ -1318,8 +1319,10 @@ test.describe('users', () => {
   })
 
   test('adds only the members of a group that the action lists', async ({ page, mockApi }) => {
-    mockWrites(mockApi).on('GET', `${REST_V2}/groups/:id/members`, (request) =>
-      v2({ user_ids: request.path.includes('/groups/2/') ? [12, 13] : [11] }),
+    mockWrites(mockApi).on(
+      'GET',
+      `${REST_V2}/groups/members`,
+      v2GroupMembers({ '1': [11], '2': [12, 13], '3': [11] }),
     )
     await page.goto('./users/users')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
@@ -1363,8 +1366,10 @@ test.describe('users', () => {
 
   test('chooses the users of a group in the advanced bulk actions', async ({ page, mockApi }) => {
     mockWrites(mockApi)
-      .on('GET', `${REST_V2}/groups/:id/members`, (request) =>
-        v2({ user_ids: request.path.includes('/groups/2/') ? [12, 13] : [11, 12] }),
+      .on(
+        'GET',
+        `${REST_V2}/groups/members`,
+        v2GroupMembers({ '1': [11, 12], '2': [12, 13], '3': [11, 12] }),
       )
       .on(
         'GET',
@@ -1726,13 +1731,13 @@ test.describe('users', () => {
       .on('GET', `${REST_V2}/groups`, () =>
         v2({ groups: imported ? [...GROUPS, { id: 4, name: 'Marketing' }] : GROUPS }),
       )
-      .on('GET', `${REST_V2}/groups/:id/members`, (request) => {
-        const id = request.path.split('/').at(-2) ?? ''
-        const members = imported
-          ? { ...GROUP_MEMBERS, '1': [...GROUP_MEMBERS['1'], 14], '4': [14] }
-          : GROUP_MEMBERS
-        return v2({ user_ids: members[id] ?? [] })
-      })
+      .on('GET', `${REST_V2}/groups/members`, () =>
+        v2GroupMembers(
+          imported
+            ? { ...GROUP_MEMBERS, '1': [...(GROUP_MEMBERS['1'] ?? []), 14], '4': [14] }
+            : GROUP_MEMBERS,
+        ),
+      )
     await page.goto('./users/users')
     await expect(page.getByTestId('user-a.miller')).toContainText('Sales')
     await page.getByRole('button', { name: 'Actions', exact: true }).click()
@@ -1980,11 +1985,9 @@ test.describe('users', () => {
       .on('GET', `${REST_V2}/groups`, () =>
         v2({ groups: created ? [...GROUPS, { id: 4, name: 'Marketing' }] : GROUPS }),
       )
-      .on('GET', `${REST_V2}/groups/:id/members`, (request) => {
-        const id = request.path.split('/').at(-2) ?? ''
-        const members = created ? { ...GROUP_MEMBERS, '4': [11] } : GROUP_MEMBERS
-        return v2({ user_ids: members[id] ?? [] })
-      })
+      .on('GET', `${REST_V2}/groups/members`, () =>
+        v2GroupMembers(created ? { ...GROUP_MEMBERS, '4': [11] } : GROUP_MEMBERS),
+      )
     await page.goto('./users/users')
     await expect(page.getByTestId('user-a.miller')).toContainText('Sales')
     await page

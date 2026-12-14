@@ -8,6 +8,7 @@ import {
   PROFILES_KEY,
   USER_LIMITS_KEY,
 } from '@/lib/profiles/profiles'
+import { USER_LIMITS_STALE_TIME } from '@/lib/users/extensions'
 import { useLoginStore } from '@/stores/login'
 
 export const useProfiles = defineQuery(() => {
@@ -28,6 +29,7 @@ export const useSubscriptionActive = defineQuery(() => {
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [USER_LIMITS_KEY],
     enabled: () => loginStore.isAuthenticated,
+    staleTime: USER_LIMITS_STALE_TIME,
     query: () => getSubscriptionActive(),
   })
 

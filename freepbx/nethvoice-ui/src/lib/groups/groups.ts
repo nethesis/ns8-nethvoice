@@ -33,6 +33,10 @@ const GroupsResponseSchema = v.array(
 
 const GroupMembersResponseSchema = v.object({ user_ids: v.array(NumericIdSchema) })
 
+const AllGroupMembersResponseSchema = v.array(
+  v.object({ group_id: NumericIdSchema, user_ids: v.array(NumericIdSchema) }),
+)
+
 export type Group = {
   id: number
   name: string
@@ -58,6 +62,11 @@ export const parseGroups = (raw: unknown): Omit<Group, 'userIds'>[] =>
 
 export const parseGroupUserIds = (raw: unknown): number[] =>
   v.parse(GroupMembersResponseSchema, raw).user_ids
+
+export const parseAllGroupMembers = (raw: unknown): Map<number, number[]> =>
+  new Map(
+    v.parse(AllGroupMembersResponseSchema, raw).map((entry) => [entry.group_id, entry.user_ids]),
+  )
 
 export const buildGroupFormSchema = (otherGroupNames: string[]) =>
   v.object({
@@ -173,17 +182,16 @@ export const filterGroups = (groups: Group[], users: User[], textFilter: string)
     ),
   )
 
-export const getGroupUserIds = async (groupId: number): Promise<number[]> =>
-  parseGroupUserIds(
-    unwrap(await apiV2.GET('/groups/{id}/members', { params: { path: { id: groupId } } })),
-  )
-
 export const getGroups = async (): Promise<Group[]> => {
-  const groups = parseGroups(unwrap(await apiV2.GET('/groups')).groups)
-  const members = await Promise.all(groups.map((group) => getGroupUserIds(group.id)))
+  const [listed, allMembers] = await Promise.all([
+    apiV2.GET('/groups'),
+    apiV2.GET('/groups/members'),
+  ])
+  const groups = parseGroups(unwrap(listed).groups)
+  const members = parseAllGroupMembers(unwrap(allMembers).members)
 
   return groups
-    .map((group, index) => ({ ...group, userIds: members[index] ?? [] }))
+    .map((group) => ({ ...group, userIds: members.get(group.id) ?? [] }))
     .sort((a, b) => compareNatural(a.name, b.name))
 }
 

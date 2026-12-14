@@ -7,7 +7,7 @@ export const UPDATING_DELAY = 500
 
 export const UPDATING_MIN_VISIBLE = 500
 
-export const useUpdatingIndicator = (isUpdating: () => boolean) => {
+export const useUpdatingIndicator = (isUpdating: () => boolean, delay = UPDATING_DELAY) => {
   const visible = ref(false)
   let showTimer: ReturnType<typeof setTimeout> | undefined
   let hideTimer: ReturnType<typeof setTimeout> | undefined
@@ -25,7 +25,7 @@ export const useUpdatingIndicator = (isUpdating: () => boolean) => {
           showTimer = setTimeout(() => {
             visible.value = true
             shownAt = Date.now()
-          }, UPDATING_DELAY)
+          }, delay)
         }
         return
       }

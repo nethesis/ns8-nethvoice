@@ -11,16 +11,19 @@ import {
 } from '@/lib/dashboard/calls'
 import { DASHBOARD_COUNTERS_STALE_TIME } from '@/lib/dashboard/counters'
 import { useLoginStore } from '@/stores/login'
+import { useDashboardFirstLoad } from './overview'
 
 export const useDashboardCalls = (enabled: () => boolean) => {
   const loginStore = useLoginStore()
+  const firstLoad = useDashboardFirstLoad()
 
   return useQuery({
     key: () => [DASHBOARD_CALLS_KEY],
     enabled: () => loginStore.isAuthenticated && enabled(),
     staleTime: DASHBOARD_COUNTERS_STALE_TIME,
     refetchOnWindowFocus: false,
-    query: ({ signal }) => getDashboardCalls(signal),
+    query: ({ signal }) =>
+      firstLoad([DASHBOARD_CALLS_KEY], 'calls', () => getDashboardCalls(signal)),
   })
 }
 

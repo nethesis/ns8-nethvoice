@@ -12,6 +12,7 @@ import {
   type DashboardCounterId,
 } from '@/lib/dashboard/counters'
 import { useLoginStore } from '@/stores/login'
+import { useDashboardFirstLoad } from './overview'
 import { useDashboardPhones } from './phones'
 
 export const useDashboardCounter = (id: DashboardCounterId) => {
@@ -25,6 +26,7 @@ export const useDashboardCounter = (id: DashboardCounterId) => {
   }
 
   const loginStore = useLoginStore()
+  const firstLoad = useDashboardFirstLoad()
 
   if (id === 'groups') {
     const { state, asyncStatus, ...rest } = useQuery({
@@ -32,7 +34,8 @@ export const useDashboardCounter = (id: DashboardCounterId) => {
       enabled: () => loginStore.isAuthenticated,
       staleTime: DASHBOARD_COUNTERS_STALE_TIME,
       refetchOnWindowFocus: false,
-      query: ({ signal }) => getGroupsCounter(signal),
+      query: ({ signal }) =>
+        firstLoad([DASHBOARD_COUNTER_KEY, id], 'groups', () => getGroupsCounter(signal)),
     })
 
     return { state, asyncStatus, ...rest }
@@ -43,7 +46,8 @@ export const useDashboardCounter = (id: DashboardCounterId) => {
     enabled: () => loginStore.isAuthenticated,
     staleTime: DASHBOARD_COUNTERS_STALE_TIME,
     refetchOnWindowFocus: false,
-    query: ({ signal }) => getDashboardCounters(signal),
+    query: ({ signal }) =>
+      firstLoad([DASHBOARD_COUNTERS_KEY], 'counters', () => getDashboardCounters(signal)),
   })
 
   return {
