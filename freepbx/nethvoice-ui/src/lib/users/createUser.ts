@@ -3,8 +3,10 @@
 
 import * as v from 'valibot'
 import {
+  CSV_IMPORT_POLL_INTERVAL,
   DISPLAY_NAME_MAX_LENGTH,
   hasSurroundingWhitespace,
+  isCsvImportError,
   runCsvImport,
   serializeCsv,
   USERNAME_MAX_LENGTH,
@@ -14,6 +16,7 @@ import { isValidExtension } from '@/lib/users/extensions'
 import { isValidPassword } from '@/lib/users/password'
 import {
   applyUserSettingsSteps,
+  isMobileTooLong,
   planUserSettingsUpdate,
   type UserSettings,
 } from '@/lib/users/userSettings'
@@ -62,7 +65,12 @@ export const NewUserSchema = v.pipe(
       v.trim(),
       v.check((value) => value === '' || isValidExtension(value), 'users.extension_invalid'),
     ),
-    mobile: v.pipe(v.string(), v.trim(), v.regex(MOBILE_NUMBER_REGEX, 'users.mobile_invalid')),
+    mobile: v.pipe(
+      v.string(),
+      v.trim(),
+      v.regex(MOBILE_NUMBER_REGEX, 'users.mobile_invalid'),
+      v.check((value) => !isMobileTooLong(value), 'users.mobile_too_long'),
+    ),
   }),
   v.forward(
     v.partialCheck(
@@ -114,6 +122,23 @@ export const getNewUserConflicts = (
   return conflicts
 }
 
+export const isUserExistsFailure = (error: unknown): boolean =>
+  isCsvImportError(error) &&
+  error.code === 'import_failed' &&
+  error.problems.some((problem) => problem.code === 'user_exists')
+
+export const needsExtensionForAccount = ({
+  superadmin,
+  extension,
+  mail,
+  enabled,
+}: {
+  superadmin: boolean
+  extension: string
+  mail: string
+  enabled: boolean
+}): boolean => !superadmin && extension.trim() === '' && (mail.trim() !== '' || !enabled)
+
 export const getFullName = (newUser: { name: string; surname: string }): string =>
   [newUser.name.trim(), newUser.surname.trim()].filter(Boolean).join(' ')
 
@@ -121,7 +146,12 @@ export const buildNewUserCsv = (newUser: NewUser, extension: string): string =>
   serializeCsv([[newUser.username, getFullName(newUser), extension, newUser.password]])
 
 export const createUser = async (newUser: NewUser, settings: UserSettings): Promise<User> => {
-  await runCsvImport(buildNewUserCsv(newUser, settings.extension))
+  await runCsvImport(
+    buildNewUserCsv(newUser, settings.extension),
+    () => undefined,
+    CSV_IMPORT_POLL_INTERVAL,
+    true,
+  )
   const user = findUserByUsername(await getUsers(), newUser.username)
 
   if (!user) {

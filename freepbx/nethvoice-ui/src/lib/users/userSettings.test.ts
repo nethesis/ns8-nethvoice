@@ -51,6 +51,11 @@ describe('UserSettingsSchema', () => {
     })
   })
 
+  it('limits the mobile number to the digits the PBX keeps', () => {
+    expect(issues({ mobile: `+${'1'.repeat(18)}` })).toEqual({})
+    expect(issues({ mobile: `+${'1'.repeat(19)}` })).toEqual({ mobile: ['users.mobile_too_long'] })
+  })
+
   it('requires a profile only when the user has an extension', () => {
     expect(issues({ profileId: null })).toEqual({ profileId: ['users.profile_required'] })
     expect(issues({ profileId: null, extension: '' })).toEqual({})

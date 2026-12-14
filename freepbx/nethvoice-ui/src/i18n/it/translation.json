@@ -657,7 +657,12 @@
     "group_users_not_listed": "{count} utente non è elencato. | {count} utenti non sono elencati.",
     "group_users_removed": "{count} utente di {group} è stato rimosso. | {count} utenti di {group} sono stati rimossi.",
     "description": "Elenco degli utenti del PBX, con i loro interni, gruppi, profili e dispositivi.",
-    "admin_badge": "Admin"
+    "admin_badge": "Admin",
+    "import_problem_user_exists": "l'utente esiste già e non è stato modificato",
+    "import_problem_users_limit": "è stato raggiunto il limite di utenti della versione Community, la riga non è stata importata",
+    "mobile_too_long": "Inserisci un numero di cellulare di massimo {max} cifre",
+    "import_issue_mobile_too_long": "numero di cellulare più lungo di {mobileMax} cifre",
+    "extension_required_for_account": "Aggiungi un interno per salvare l'email o per disabilitare l'utente"
   },
   "trunks": {
     "title": "Linee",

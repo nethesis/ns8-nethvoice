@@ -3,12 +3,14 @@
 
 import { describe, expect, it } from 'vitest'
 import * as v from 'valibot'
-import { DISPLAY_NAME_MAX_LENGTH, parseCsv } from './csv'
+import { CsvImportError, DISPLAY_NAME_MAX_LENGTH, parseCsv } from './csv'
 import {
   buildNewUserCsv,
   getFullName,
   getNewUserConflicts,
+  isUserExistsFailure,
   isValidPassword,
+  needsExtensionForAccount,
   NewUserSchema,
   PASSWORD_RULES,
   type NewUser,
@@ -88,6 +90,12 @@ describe('NewUserSchema', () => {
     expect(issues({ password: 'Sec ret,123\\', confirmPassword: 'Sec ret,123\\' })).toEqual({})
   })
 
+  it('limits the mobile number to the digits the PBX keeps', () => {
+    expect(issues({ mobile: `+${'1'.repeat(18)}` })).toEqual({})
+    expect(issues({ mobile: `+${'1'.repeat(19)}` })).toEqual({ mobile: 'users.mobile_too_long' })
+    expect(issues({ mobile: '3'.repeat(21) })).toEqual({ mobile: 'users.mobile_too_long' })
+  })
+
   it('accepts a user without extension and mobile', () => {
     expect(issues({ extension: '', mobile: '' })).toEqual({})
   })
@@ -143,5 +151,33 @@ describe('buildNewUserCsv', () => {
     expect(parseCsv(buildNewUserCsv(newUser, '300'))).toEqual([
       ['a.miller', 'Anna Miller', '300', 'Secret,123'],
     ])
+  })
+})
+
+describe('isUserExistsFailure', () => {
+  it('recognizes an account that already exists in the user domain', () => {
+    const problem = { code: 'user_exists', line: 1, username: 'a.miller' }
+
+    expect(isUserExistsFailure(new CsvImportError('import_failed', '', undefined, [problem]))).toBe(
+      true,
+    )
+    expect(
+      isUserExistsFailure(
+        new CsvImportError('import_failed', '', undefined, [{ ...problem, code: 'create_failed' }]),
+      ),
+    ).toBe(false)
+    expect(isUserExistsFailure(new Error('user_exists'))).toBe(false)
+  })
+})
+
+describe('needsExtensionForAccount', () => {
+  const base = { superadmin: false, extension: '', mail: '', enabled: true }
+
+  it('asks for an extension to save the email or the disabled status of a new user', () => {
+    expect(needsExtensionForAccount({ ...base, mail: 'anna@example.org' })).toBe(true)
+    expect(needsExtensionForAccount({ ...base, enabled: false })).toBe(true)
+    expect(needsExtensionForAccount(base)).toBe(false)
+    expect(needsExtensionForAccount({ ...base, enabled: false, extension: '300' })).toBe(false)
+    expect(needsExtensionForAccount({ ...base, enabled: false, superadmin: true })).toBe(false)
   })
 })

@@ -657,7 +657,12 @@
     "group_users_not_listed": "{count} user isn't listed. | {count} users aren't listed.",
     "group_users_removed": "{count} user of {group} has been removed. | {count} users of {group} have been removed.",
     "description": "List of the PBX users, including their extensions, groups, profiles and devices.",
-    "admin_badge": "Admin"
+    "admin_badge": "Admin",
+    "import_problem_user_exists": "the user already exists and was not changed",
+    "import_problem_users_limit": "the Community version user limit has been reached, the row was not imported",
+    "mobile_too_long": "Enter a mobile number of up to {max} digits",
+    "import_issue_mobile_too_long": "mobile number longer than {mobileMax} digits",
+    "extension_required_for_account": "Add an extension to save the email or to disable the user"
   },
   "trunks": {
     "title": "Trunks",

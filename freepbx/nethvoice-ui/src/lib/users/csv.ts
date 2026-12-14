@@ -8,7 +8,11 @@ import { buildGroupFormSchema } from '@/lib/groups/groups'
 import type { UsersDirectory } from '@/lib/users/directory'
 import { isValidExtension } from '@/lib/users/extensions'
 import { isValidPassword } from '@/lib/users/password'
-import { applyUserSettingsSteps, type UserSettingsStep } from '@/lib/users/userSettings'
+import {
+  applyUserSettingsSteps,
+  isMobileTooLong,
+  type UserSettingsStep,
+} from '@/lib/users/userSettings'
 import {
   findUserByUsername,
   getUsers,
@@ -91,6 +95,7 @@ export type ImportIssue =
   | 'control_characters'
   | 'password_whitespace'
   | 'weak_password'
+  | 'mobile_too_long'
 
 export type ImportRowIssue = {
   issue: ImportIssue
@@ -523,6 +528,10 @@ const findRowIssues = (
     issues.push('weak_password')
   }
 
+  if (row.mobile !== null && isMobileTooLong(row.mobile)) {
+    issues.push('mobile_too_long')
+  }
+
   if (row.extension !== '' && !validExtension) {
     issues.push('invalid_extension')
   } else if (validExtension && seen.extensions.has(row.extension)) {
@@ -817,13 +826,17 @@ const getCsvImportRefusal = (error: unknown): CsvImportErrorCode | null => {
   return null
 }
 
-export const postCsvImport = async (csv: string): Promise<string> => {
+export const postCsvImport = async (csv: string, createOnly = false): Promise<string> => {
   if (exceedsImportSizeLimit(csv)) {
     throw new CsvImportError('file_too_large')
   }
   try {
     const result = await apiV2.POST('/users/imports', {
-      body: { file: encodeBase64(csv), rfc4180: true },
+      body: {
+        file: encodeBase64(csv),
+        rfc4180: true,
+        ...(createOnly ? { create_only: true } : {}),
+      },
     })
     return v.parse(StartedSchema, unwrap(result)).id
   } catch (error) {
@@ -848,8 +861,9 @@ export const runCsvImport = async (
   csv: string,
   onProgress: (progress: number) => void = () => undefined,
   pollInterval = CSV_IMPORT_POLL_INTERVAL,
+  createOnly = false,
 ): Promise<void> => {
-  const id = await postCsvImport(csv)
+  const id = await postCsvImport(csv, createOnly)
   let startAttempts = 0
 
   for (;;) {

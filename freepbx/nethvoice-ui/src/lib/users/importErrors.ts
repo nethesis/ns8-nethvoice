@@ -26,6 +26,8 @@ export const KNOWN_IMPORT_PROBLEMS = [
   'stopped',
   'weak_password',
   'account_created',
+  'user_exists',
+  'users_limit',
 ] as const
 
 type Translate = (key: string, values?: Record<string, unknown>, plural?: number) => string
