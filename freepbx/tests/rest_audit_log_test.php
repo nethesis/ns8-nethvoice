@@ -38,7 +38,7 @@ class StubApiKeys {
 $db = new PDO('sqlite::memory:');
 $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $db->exec("CREATE TABLE ampusers (username TEXT NOT NULL PRIMARY KEY, password_sha1 TEXT NOT NULL, sections TEXT NOT NULL)");
-$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL PRIMARY KEY, key_issued_at TEXT NULL, two_factor_verified_at TEXT NULL)");
+$db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL PRIMARY KEY, key_issued_at TEXT NULL, key_used_at TEXT NULL, two_factor_verified_at TEXT NULL)");
 $fresh = gmdate('Y-m-d H:i:s');
 foreach ([['admin', 'aaaa', '*'], ['alice', 'bbbb', '*'], ['bob', 'cccc', 'nethvoice:phones']] as [$name, $hash, $sections]) {
     $db->prepare('INSERT INTO ampusers VALUES (?, ?, ?)')->execute([$name, $hash, $sections]);

@@ -102,12 +102,21 @@ $tests['the guard keeps the sessions of the previous wizard and the valid ones o
     check($result['kept'] === true && $result['lookups'] === [] && $result['data'] === [], 'without a cookie nothing is checked');
 };
 
+$tests['the guard keeps a session that is in use beyond the idle time since the sign-in'] = function () {
+    $now = strtotime('2026-12-10 08:00:00 UTC') + NETHVOICE_ADMIN_KEY_IDLE + 3600;
+    $used = ['key_used_at' => gmdate('Y-m-d H:i:s', $now - 3600)] + ROW;
+    check(freepbxSessionAllowed(bound(), fn() => $used, 'Bob', $now), 'a session used an hour ago must be kept');
+    check(!freepbxSessionAllowed(bound(), fn() => ROW, 'Bob', $now), 'a session never used since the sign-in must end');
+};
+
 $tests['the guard destroys a session whose REST session is over'] = function () {
     $now = strtotime('2026-12-10 09:00:00 UTC');
     $cases = [
         'signed out or rotated' => [['password_sha1' => 'other'] + ROW, 'Bob', $now],
         'reissued' => [['key_issued_at' => '2026-12-10 08:30:00'] + ROW, 'Bob', $now],
         'expired' => [ROW, 'Bob', $now + NETHVOICE_ADMIN_KEY_LIFETIME],
+        'expired while in use' => [['key_used_at' => gmdate('Y-m-d H:i:s', $now + NETHVOICE_ADMIN_KEY_LIFETIME - 60)] + ROW, 'Bob', $now + NETHVOICE_ADMIN_KEY_LIFETIME],
+        'idle' => [ROW, 'Bob', $now + NETHVOICE_ADMIN_KEY_IDLE],
         'suspended' => [['sections' => ''] + ROW, 'Bob', $now],
         'enrolling' => [['sections' => NETHVOICE_TWO_FACTOR_SETUP_SECTIONS] + ROW, 'Bob', $now],
         'second factor reset' => [['two_factor_verified_at' => null] + ROW, 'Bob', $now],

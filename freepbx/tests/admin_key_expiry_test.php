@@ -1,6 +1,6 @@
 <?php
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Lifetime, rotation and fail-closed re-read of the keys of the administrators from the user domain.
+// Idle time, maximum lifetime, rotation and fail-closed re-read of the keys of the administrators from the user domain.
 
 $rest = __DIR__ . '/../var/www/html/freepbx/rest';
 require $rest . '/vendor/autoload.php';
@@ -57,7 +57,7 @@ class Fixture {
         $this->db = new PDO('sqlite::memory:');
         $this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->db->exec("CREATE TABLE ampusers (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, password_sha1 TEXT NOT NULL, extension_low TEXT NOT NULL DEFAULT '', extension_high TEXT NOT NULL DEFAULT '', deptname TEXT NOT NULL DEFAULT '', sections BLOB NOT NULL, email TEXT DEFAULT '', extension TEXT DEFAULT '')");
-        $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, two_factor_verified_at TEXT NULL)");
+        $this->db->exec("CREATE TABLE rest_domain_admins (username TEXT NOT NULL COLLATE NOCASE PRIMARY KEY, domain TEXT NOT NULL, created_at TEXT NOT NULL, synced_at TEXT NULL, key_issued_at TEXT NULL, key_used_at TEXT NULL, two_factor_verified_at TEXT NULL)");
         $this->local('admin', 'Admin-Password-1', '*');
         $this->local('qa_trunks', 'Trunks-Password-1', 'nethvoice:trunks');
         $this->directory = sys_get_temp_dir() . '/admin-key-' . bin2hex(random_bytes(6));
@@ -133,6 +133,16 @@ class Fixture {
         $this->db->prepare('UPDATE rest_domain_admins SET key_issued_at = ? WHERE username = ?')->execute([gmdate('Y-m-d H:i:s', time() - $seconds), $username]);
     }
 
+    // Sign-in and last use $issued and $used seconds ago (null: NULL, a string: stored as is).
+    public function times(string $username, $issued, $used): void {
+        $at = fn($value) => is_int($value) ? gmdate('Y-m-d H:i:s', time() - $value) : $value;
+        $this->db->prepare('UPDATE rest_domain_admins SET key_issued_at = ?, key_used_at = ? WHERE username = ?')->execute([$at($issued), $at($used), $username]);
+    }
+
+    public function usedAt(string $username) {
+        return $this->column('SELECT key_used_at FROM rest_domain_admins WHERE username = ?', $username);
+    }
+
     public function cleanup(): void {
         foreach ([...(glob($this->directory . '/admins/*') ?: []), ...(glob($this->directory . '/admins/.*') ?: []), ...(glob($this->directory . '/*') ?: [])] as $file) {
             if (is_file($file)) { unlink($file); }
@@ -187,7 +197,7 @@ function v2AuthCall(?string $user, ?string $key, string $path = '/v2/me'): array
 
 class TancrediAuth extends NethVoiceAuth {
     protected function findUser(string $username): array {
-        $stmt = FreePBX::$db->prepare('SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?');
+        $stmt = FreePBX::$db->prepare('SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.key_used_at AS nethvoice_key_used_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?');
         $stmt->execute([$username]);
         return $stmt->fetchAll();
     }
@@ -208,7 +218,79 @@ function tancrediCall(string $user, string $key): int {
 
 $tests = [];
 
-$tests['the key of a domain administrator is accepted for 12 hours and then refused with 401'] = function () {
+$tests['the session is renewed by its use and ends after the idle time'] = function () {
+    $f = new Fixture();
+    $key = $f->signIn('alice')[1]['secretkey'];
+    check($f->usedAt('alice') === gmdate('Y-m-d H:i:s', $f->now), 'sign-in must count as a use: ' . json_encode($f->usedAt('alice')));
+
+    // A session opened before the update has no last use: it counts from the sign-in.
+    $f->times('alice', 11 * 3600, null);
+    check(restCall('alice', $key)->getStatusCode() === 200 && tancrediCall('alice', $key) === 200, 'a session without last use, signed in 11 hours ago, must be accepted');
+    check(time() - strtotime($f->usedAt('alice') . ' UTC') <= 5, 'the request must save the use: ' . json_encode($f->usedAt('alice')));
+
+    $f->times('alice', 10 * 86400, NETHVOICE_ADMIN_KEY_IDLE - 60);
+    check(restCall('alice', $key)->getStatusCode() === 200 && tancrediCall('alice', $key) === 200, 'a session used just before the idle time must be accepted');
+    check(time() - strtotime($f->usedAt('alice') . ' UTC') <= 5, 'the use must be renewed');
+    check(restCall('alice', $key)->getStatusCode() === 200, 'the renewed session must keep working');
+
+    $f->times('alice', 10 * 86400, NETHVOICE_ADMIN_KEY_IDLE + 1);
+    $expired = restCall('alice', $key);
+    check($expired->getStatusCode() === 401 && json_decode((string) $expired->getBody(), true)['code'] === 'session_expired', 'an idle session must be refused with 401 session_expired: ' . $expired->getBody());
+    check(tancrediCall('alice', $key) === 403, 'Tancredi must refuse an idle session');
+    check(v2AuthCall('alice', $key) === [401, ['code' => 401, 'message' => 'session expired', 'data' => ['type' => 'session_expired']]], 'an idle session must be 401 session_expired on v2');
+    check(strtotime($f->usedAt('alice') . ' UTC') < time() - NETHVOICE_ADMIN_KEY_IDLE, 'a refused request must not renew the session');
+
+    $f->times('alice', NETHVOICE_ADMIN_KEY_IDLE + 1, null);
+    check(restCall('alice', $key)->getStatusCode() === 401 && tancrediCall('alice', $key) === 403, 'a session without last use counts from the sign-in');
+    $f->cleanup();
+};
+
+$tests['a session in continuous use ends 14 days after the sign-in'] = function () {
+    $f = new Fixture();
+    $key = $f->signIn('alice')[1]['secretkey'];
+    check(NETHVOICE_ADMIN_KEY_LIFETIME === 14 * 86400, 'the absolute maximum must be 14 days');
+    $f->times('alice', 13 * 86400, 600);
+    check(restCall('alice', $key)->getStatusCode() === 200 && tancrediCall('alice', $key) === 200, 'a session used at day 13 must be accepted');
+    $f->times('alice', NETHVOICE_ADMIN_KEY_LIFETIME - 60, 0);
+    check(restCall('alice', $key)->getStatusCode() === 200, 'a session just before the maximum must be accepted');
+    $f->times('alice', NETHVOICE_ADMIN_KEY_LIFETIME + 1, 0);
+    $expired = restCall('alice', $key);
+    check($expired->getStatusCode() === 401 && json_decode((string) $expired->getBody(), true)['code'] === 'session_expired', 'a session at day 14 must be refused even when in use: ' . $expired->getBody());
+    check(tancrediCall('alice', $key) === 403, 'Tancredi must refuse it too');
+    $f->times('alice', NETHVOICE_ADMIN_KEY_LIFETIME + 1, -86400);
+    check(restCall('alice', $key)->getStatusCode() === 401, 'a last use in the future must not extend the maximum');
+    $f->cleanup();
+};
+
+$tests['the last use is saved at most every few minutes'] = function () {
+    $f = new Fixture();
+    $key = $f->signIn('alice')[1]['secretkey'];
+    $f->times('alice', 3600, NETHVOICE_ADMIN_KEY_TOUCH_AFTER - 30);
+    $before = $f->usedAt('alice');
+    check(restCall('alice', $key)->getStatusCode() === 200 && $f->usedAt('alice') === $before, 'a recent use must not be written again');
+    $f->times('alice', 3600, NETHVOICE_ADMIN_KEY_TOUCH_AFTER + 1);
+    check(restCall('alice', $key)->getStatusCode() === 200 && time() - strtotime($f->usedAt('alice') . ' UTC') <= 5, 'an older use must be renewed');
+    $f->times('alice', 3600, null);
+    $f->db->exec('CREATE TRIGGER no_touch BEFORE UPDATE OF key_used_at ON rest_domain_admins BEGIN SELECT RAISE(ABORT, \'read-only\'); END');
+    check(restCall('alice', $key)->getStatusCode() === 200, 'a failed write must not refuse the request');
+    $f->cleanup();
+};
+
+$tests['a session without a valid sign-in time stays expired'] = function () {
+    $f = new Fixture();
+    $key = $f->signIn('alice')[1]['secretkey'];
+    foreach ([null, '', 'not a date'] as $issued) {
+        $f->times('alice', $issued, 0);
+        $used = $f->usedAt('alice');
+        check(restCall('alice', $key)->getStatusCode() === 401 && tancrediCall('alice', $key) === 403, 'a sign-in time ' . json_encode($issued) . ' must be refused');
+        check($f->usedAt('alice') === $used, 'a refused session must not be renewed');
+    }
+    $f->times('alice', 3600, 'not a date');
+    check(restCall('alice', $key)->getStatusCode() === 200, 'a malformed last use counts from the sign-in');
+    $f->cleanup();
+};
+
+$tests['the key of a domain administrator is refused with 401 when the session is over'] = function () {
     $f = new Fixture();
     $key = $f->signIn('alice')[1]['secretkey'];
     check(is_string($f->issuedAt('alice')) && $f->issuedAt('alice') === gmdate('Y-m-d H:i:s', $f->now), 'sign-in must store when the key was issued: ' . json_encode($f->issuedAt('alice')));
@@ -271,6 +353,7 @@ $tests['sign-out replaces the key of a domain administrator only'] = function ()
     $f->admins()->signOut('ALICE');
     check(sha1('alice' . $f->hash('alice') . SECRET) !== $key, 'sign-out must replace the key');
     check($f->issuedAt('alice') === null, 'sign-out must clear the issue time');
+    check($f->usedAt('alice') === null, 'sign-out must clear the last use');
     check(restCall('alice', $key)->getStatusCode() === 403, 'the old key must stop working');
     $again = $f->signIn('alice')[1]['secretkey'];
     check($again !== $key && restCall('alice', $again)->getStatusCode() === 200, 'a new sign-in must work after sign-out');

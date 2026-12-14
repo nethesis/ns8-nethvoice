@@ -430,7 +430,7 @@ class Admins
             $hash = ($this->random)();
             $this->setSections($row['username'], $row['sections'], adminSections($access));
             $this->execute('UPDATE ampusers SET password_sha1 = ? WHERE username = ?', [$hash, $row['username']]);
-            $this->execute('UPDATE rest_domain_admins SET key_issued_at = ?, two_factor_verified_at = ? WHERE username = ?', [$this->now(), $this->now(), $managed]);
+            $this->execute('UPDATE rest_domain_admins SET key_issued_at = ?, key_used_at = ?, two_factor_verified_at = ? WHERE username = ?', [$this->now(), $this->now(), $this->now(), $managed]);
             return sha1($row['username'] . $hash . $this->secret);
         });
     }
@@ -1204,12 +1204,12 @@ class Admins
         $this->noteSections($username, $before, $sections);
         $verifiedAt = $verified ? $this->now() : null;
         if ($managed) {
-            $this->execute('UPDATE rest_domain_admins SET domain = ?, synced_at = ?, two_factor_verified_at = ? WHERE username = ?', [$this->domain, $this->now(), $verifiedAt, $username]);
+            $this->execute('UPDATE rest_domain_admins SET domain = ?, synced_at = ?, key_used_at = ?, two_factor_verified_at = ? WHERE username = ?', [$this->domain, $this->now(), $this->now(), $verifiedAt, $username]);
             if ($issued) {
                 $this->execute('UPDATE rest_domain_admins SET key_issued_at = ? WHERE username = ?', [$this->now(), $username]);
             }
         } else {
-            $this->execute('INSERT INTO rest_domain_admins (username, domain, created_at, synced_at, key_issued_at, two_factor_verified_at) VALUES (?, ?, ?, ?, ?, ?)', [$username, $this->domain, $this->now(), $this->now(), $this->now(), $verifiedAt]);
+            $this->execute('INSERT INTO rest_domain_admins (username, domain, created_at, synced_at, key_issued_at, key_used_at, two_factor_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$username, $this->domain, $this->now(), $this->now(), $this->now(), $this->now(), $verifiedAt]);
         }
     }
 
@@ -1257,7 +1257,7 @@ class Admins
             return;
         }
         $this->execute('UPDATE ampusers SET password_sha1 = ? WHERE username = ?', [($this->random)(), $managed]);
-        $this->execute('UPDATE rest_domain_admins SET key_issued_at = NULL WHERE username = ?', [$managed]);
+        $this->execute('UPDATE rest_domain_admins SET key_issued_at = NULL, key_used_at = NULL WHERE username = ?', [$managed]);
     }
 
     private function suspend(array $row): void

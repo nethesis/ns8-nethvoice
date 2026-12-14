@@ -27,8 +27,9 @@ info:
 
 
     The key of a user domain administrator (returned by `/signin` with `source: domain`)
-    expires 12 hours after it was issued: requests with an expired key are rejected
-    with 401 and `{ "code": "session_expired" }`.
+    stays valid while it is used: it expires after 7 days without requests and, in any
+    case, 14 days after the sign-in. Requests with an expired key are rejected with 401
+    and `{ "code": "session_expired" }`.
 
 
     Local `ampusers` accounts that are not administrators from the user domain (the

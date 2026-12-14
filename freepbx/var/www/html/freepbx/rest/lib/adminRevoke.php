@@ -7,7 +7,7 @@
 
 # Revokes at once every access of an administrator of the new interface, for
 # the cluster administrator who replaced the NethVoice administrator (or must
-# lock one out) and cannot wait for the 12 hours of a session key or for the
+# lock one out) and cannot wait for a session key to expire or for the
 # restart that applies the new NETHVOICE_ADMIN_USER. Command line only, as the
 # asterisk user: Apache denies rest/lib too.
 #
