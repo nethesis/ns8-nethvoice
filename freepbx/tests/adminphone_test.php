@@ -477,6 +477,9 @@ check(adminPhoneApply([], ['boss', 'ADMIN'], $lockFile, $authFile, $reload) === 
 check(array_keys(Pbx::$kvstore['adminphones']) === ['admin', 'boss'] && count(Pbx::$deleted) - count($before) === 4, 'the housekeeping must keep only the phones of the administrators');
 check(isset(Pbx::$sip[$extensions['admin']], Pbx::$sip[$extensions['boss']]) && !isset(Pbx::$sip[$extensions['dash']]), 'the housekeeping removed the wrong phones');
 check(adminPhoneApply([], ['boss', 'admin'], $lockFile, $authFile, $reload) === false && $reloads === 3, 'a housekeeping without changes must not reload');
+Pbx::$kvstore['adminphones']['123'] = ['extension' => '770060', 'display_name' => '123 (test)', 'holder' => '', 'issued_at' => 0];
+check(adminPhoneApply([], ['boss', 'admin', '123'], $lockFile, $authFile, $reload) === false && $phone('123') !== null, 'the phone of an administrator with a numeric name was removed');
+check(adminPhoneApply([], ['boss', 'admin'], $lockFile, $authFile, $reload) === false && $phone('123') === null, 'the phone of a former administrator with a numeric name was left');
 Pbx::$kvstore['adminphones']['intruder'] = ['extension' => '201', 'display_name' => 'x', 'holder' => '', 'issued_at' => 0];
 check(adminPhoneApply(['intruder' => 'delete'], null, $lockFile, $authFile, $reload) === false && $foreign() === $foreignBefore && $phone('intruder') === null, 'the extension of a user was deleted as an administrator phone');
 

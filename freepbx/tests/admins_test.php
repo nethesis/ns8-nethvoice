@@ -376,6 +376,11 @@ $tests['the administrators file is written atomically, sorted and private'] = fu
     check((fileperms($f->file()) & 0777) === 0600 && glob($f->directory . '/admins/.admins-*') === [], 'the file must be private and no temporary file left');
     $before = file_get_contents($f->file());
     check($store->update(function (array &$admins) { return 'nothing'; }) === [true, 'nothing'] && file_get_contents($f->file()) === $before, 'an unchanged list must not be rewritten');
+    [$ok] = $store->update(function (array &$admins) {
+        $admins = ['0' => ['username' => '0', 'permissions' => ['users'], 'read_only' => false, 'two_factor_required' => false, 'created_at' => '2026-01-01T00:00:00Z', 'updated_at' => '2026-01-01T00:00:00Z']];
+    });
+    check($ok && array_map('strval', array_keys($store->read() ?? ['unreadable' => true])) === ['0'], 'a grant to the user 0 made the file unreadable: ' . file_get_contents($f->file()));
+    check($store->update(function (array &$admins) { return 'nothing'; }) === [true, 'nothing'], 'the file with the user 0 can no longer be updated');
     file_put_contents($f->file(), '{"version":9}');
     check($store->update(function (array &$admins) { $admins = []; }) === [false, null] && file_get_contents($f->file()) === '{"version":9}', 'an unreadable file must never be overwritten');
     $f->cleanup();

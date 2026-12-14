@@ -257,6 +257,12 @@ function adminStoreLog(string $level, string $message): void
  * and LocalTwoFactor run one after the other, never one inside the other): flock() does not nest.
  */
 
+function adminStoreJsonMap(string $raw, string $field): bool
+{
+    $object = json_decode($raw, false, 8);
+    return is_object($object) && property_exists($object, $field) && ($object->$field instanceof stdClass || $object->$field === []);
+}
+
 /**
  * The content of $file, '' when it does not exist, null when it cannot be trusted: the directory is
  * missing, or it is not a regular file, has a mode bit of $forbidden, is too large or cannot be read.
@@ -363,7 +369,7 @@ final class AdminStore
         $data = json_decode($raw, true, 8);
         if (!is_array($data) || array_diff(array_keys($data), ['version', 'domain', 'admins']) || ($data['version'] ?? null) !== ADMIN_STORE_VERSION
             || !is_string($data['domain'] ?? null)
-            || !is_array($data['admins'] ?? null) || ($data['admins'] !== [] && array_is_list($data['admins']))) {
+            || !is_array($data['admins'] ?? null) || !adminStoreJsonMap($raw, 'admins')) {
             $this->log('ERROR', 'unknown format or version, no limited administrator has access');
             return null;
         }

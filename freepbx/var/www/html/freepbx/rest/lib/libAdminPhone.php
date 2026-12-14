@@ -574,7 +574,7 @@ function adminPhoneApply(array $changes, ?array $keep = null, $lockFile = ADMINP
         }
         if ($keep !== null) {
             $kept = array_map(fn($username) => strtolower(trim((string) $username)), $keep);
-            foreach (array_keys(adminPhoneEntries()) as $key) {
+            foreach (array_map('strval', array_keys(adminPhoneEntries())) as $key) {
                 if (!in_array($key, $kept, true)) {
                     $needed = adminPhoneDelete($key) || $needed;
                 }
