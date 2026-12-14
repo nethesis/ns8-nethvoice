@@ -464,7 +464,7 @@ test.describe('users', () => {
 
     const failure = drawer.getByTestId('user-save-error')
     await expect(failure).toContainText('Cannot change the voicemail')
-    await expect(failure).toContainText('These changes are already applied: extension, groups.')
+    await expect(failure).toContainText('These changes are already applied: extension.')
     await expect(failure).toBeFocused()
 
     voicemailFails = false
@@ -474,6 +474,7 @@ test.describe('users', () => {
     expect(mockApi.callsTo('PUT', `${REST_V2}/users/c.davis/main-extension`)).toHaveLength(1)
     expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/299/voicemail`)).toHaveLength(2)
     expect(mockApi.callsTo('PUT', `${REST_V2}/main-extensions/299/devices/webrtc`)).toHaveLength(1)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/c.davis/groups`)).toHaveLength(0)
   })
 
   test('asks before closing a drawer with unsaved changes', async ({ page, mockApi }) => {
@@ -622,11 +623,13 @@ test.describe('users', () => {
     const file = mockApi.callsTo('POST', `${REST_V2}/users/imports`)[0].body as {
       file: string
       rfc4180: boolean
+      create_only: boolean
     }
     expect(Buffer.from(file.file, 'base64').toString()).toBe(
       '"e.johnson","Emma Johnson","305","Secret,123"\r\n',
     )
     expect(file.rfc4180).toBe(true)
+    expect(file.create_only).toBe(true)
     expect(mockApi.callsTo('PUT', `${REST_V2}/users/e.johnson/profile`)[0].body).toEqual({
       profile_id: 1,
     })
@@ -721,6 +724,36 @@ test.describe('users', () => {
     await expect(drawer.getByText('users-admin is unavailable')).toHaveCount(0)
     expect(polledIds.length).toBeGreaterThan(1)
     expect(polledIds.every((id) => id === CSV_IMPORT_ID)).toBe(true)
+  })
+
+  test('marks the username of an account that already exists in the user domain', async ({
+    page,
+    mockApi,
+  }) => {
+    csvImportMock(
+      mockApi,
+      csvImportStatus('failed', 50, {
+        error: 'Error creating user e.johnson: the user already exists\n',
+        problems: [{ code: 'user_exists', line: 1, username: 'e.johnson' }],
+      }),
+    )
+    await page.goto('./users/users')
+    await page.getByRole('button', { name: 'Create user' }).first().click()
+    const drawer = page.getByRole('dialog', { name: 'Create user' })
+    const username = drawer.getByRole('textbox', { name: 'Username' })
+    await username.fill('e.johnson')
+    await drawer.getByRole('textbox', { name: 'First name', exact: true }).fill('Emma')
+    await drawer.getByRole('textbox', { name: 'Last name' }).fill('Johnson')
+    await drawer.getByLabel('Password', { exact: true }).fill('Secret,123')
+    await drawer.getByLabel('Confirm password').fill('Secret,123')
+    await drawer.getByRole('button', { name: 'Create' }).click()
+
+    await expect(drawer.getByText('This username already exists')).toBeVisible(IMPORT_TIMEOUT)
+    await expect(username).toBeFocused()
+    await expect(
+      drawer.getByText('e.johnson: the user already exists and was not changed.'),
+    ).toBeVisible()
+    expect(mockApi.callsTo('PUT', `${REST_V2}/users/e.johnson/profile`)).toHaveLength(0)
   })
 
   test('tells that another import is running when a user is created', async ({ page, mockApi }) => {

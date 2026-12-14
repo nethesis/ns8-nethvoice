@@ -1588,6 +1588,31 @@ test.describe('integrations: phonebook', () => {
     ).toHaveCount(0)
   })
 
+  test('shows a sync that imported only some contacts as not fully successful', async ({
+    page,
+  }) => {
+    state.statuses = [
+      ...state.statuses,
+      {
+        id: 'custom_4',
+        status: 'partial',
+        started_at: `${TODAY}T03:00:00Z`,
+        finished_at: `${TODAY}T03:00:01Z`,
+        imported: 8,
+        message: '2 contacts could not be imported',
+      },
+    ]
+
+    await page.goto('./integrations/phonebook')
+    const row = sourceRow(page, 'HR directory')
+    await expect(row).toContainText('Partly synced today at 3:00 AM')
+    await expect(row.locator('svg[data-icon="triangle-exclamation"]')).toHaveCount(1)
+    await row.getByRole('button', { name: 'Show the sync error of HR directory' }).focus()
+    await expect(
+      page.getByText('Some contacts could not be imported (2). Check their values in the source.'),
+    ).toBeVisible()
+  })
+
   test('keeps the sources on screen and shows Updating while they load again', async ({
     page,
     mockApi,
