@@ -37,9 +37,13 @@ The API manages the custom templates that have a new name:
   512 KiB. Tancredi parses the template with the provisioning Twig environment
   before saving it, and returns `400` with the `template-syntax-error` problem,
   its `detail` and `line` when it does not compile.
+  Without `"replace": true` a template with the same name is never
+  overwritten, not even one saved at the same moment: the request returns
+  `409` with the `template-exists` problem.
 - `DELETE /templates/{name}` removes a custom template, and returns `409` with
   the `used_by` scopes while a model or a phone selects it in a `tmpl_*`
-  variable.
+  variable, or with the `used_by_templates` names while another custom
+  template includes, extends, embeds or imports it by its name.
 
 A model or a phone selects a custom template by its name in `tmpl_phone`, so a
 template that fails at render time affects only the phones that use it.
