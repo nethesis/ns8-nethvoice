@@ -120,6 +120,38 @@ const phoneIslandAssets = (): Plugin => ({
   },
 })
 
+// index.html paints a skeleton of the page while the entry chunk downloads. Vite links the
+// stylesheets of the entry in the head, where they hold back that first paint until they have
+// downloaded: at the end of the body they hold back only what follows them, and the entry chunk
+// still runs after them.
+const lateStylesheets = (): Plugin => ({
+  name: 'nethvoice-ui-late-stylesheets',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, context) {
+      const entry = Object.values(context.bundle ?? {}).find(
+        (output) => output.type === 'chunk' && output.isEntry,
+      )
+      const names = entry?.type === 'chunk' ? [...(entry.viteMetadata?.importedCss ?? [])] : []
+      let moved = html
+
+      for (const name of names) {
+        const href = `${BASE}${name}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        const link = moved.match(
+          new RegExp(`[ \\t]*<link rel="stylesheet"[^>]* href="${href}">\\n?`),
+        )
+
+        if (!link) {
+          throw new Error(`nethvoice-ui-late-stylesheets: no link to ${name} in index.html`)
+        }
+        moved = moved.replace(link[0], '').replace('</body>', `  ${link[0].trim()}\n  </body>`)
+      }
+      return moved
+    },
+  },
+})
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const isE2e = env.VITE_E2E === 'true'
@@ -127,7 +159,14 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: BASE,
-    plugins: [vue(), tailwindcss(), devRuntimeConfig(), localePreload(), phoneIslandAssets()],
+    plugins: [
+      vue(),
+      tailwindcss(),
+      devRuntimeConfig(),
+      localePreload(),
+      phoneIslandAssets(),
+      lateStylesheets(),
+    ],
     resolve: {
       alias: [
         ...(isE2e ? [{ find: PHONE_ISLAND_RUNTIME, replacement: PHONE_ISLAND_E2E_STUB }] : []),

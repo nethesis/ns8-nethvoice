@@ -10,43 +10,194 @@
     <link rel="icon" href="/pbx/favicon.ico" sizes="32x32" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NethVoice</title>
+    <script>
+      ;(function () {
+        var root = document.documentElement
+        var preferences = {}
+        var session = false
+        try {
+          session = 'secretkey' in localStorage
+          var user = localStorage.getItem('lastUser')
+          if (user) {
+            preferences = JSON.parse(localStorage.getItem('preferences-' + user) || '{}') || {}
+          }
+        } catch (e) {}
+        var theme = preferences.theme
+        var systemDark =
+          typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
+        if (theme === 'dark' || (theme !== 'light' && systemDark)) {
+          root.classList.add('dark')
+        }
+        if (preferences.density === 'compact') {
+          root.classList.add('compact')
+        }
+        if (session) {
+          root.setAttribute('data-boot', 'shell')
+        }
+      })()
+    </script>
     <style>
       body {
         margin: 0;
       }
 
-      .loader-wrapper {
-        height: 100vh;
-        text-align: center;
-        background-color: oklch(20.8% 0.042 265.755);
+      .boot {
+        --s: 0.25rem;
+        --page: oklch(98.5% 0.002 247.839);
+        --panel: #fff;
+        --line: oklch(92.8% 0.006 264.531);
+        --bar: oklch(87.2% 0.01 258.338);
+        min-height: 100vh;
+        background: var(--page);
       }
 
-      .loader-wrapper .loader {
-        width: 88px;
-        height: 88px;
-        margin-top: 6rem;
-        border: 8px solid oklch(69.6% 0.17 162.48);
-        border-bottom-color: transparent;
-        border-radius: 50%;
-        display: inline-block;
+      .compact .boot {
+        --s: 0.2rem;
+      }
+
+      .dark .boot {
+        --page: oklch(21% 0.034 264.665);
+        --panel: oklch(13% 0.028 261.692);
+        --line: oklch(37.3% 0.034 259.733);
+        --bar: oklch(37.3% 0.034 259.733);
+      }
+
+      .boot * {
         box-sizing: border-box;
-        animation: rotation 500ms linear infinite;
       }
 
-      @keyframes rotation {
-        0% {
-          transform: rotate(0deg);
+      html:not([data-boot='shell']) .boot > * {
+        display: none;
+      }
+
+      .boot-side {
+        display: none;
+      }
+
+      .boot-panel {
+        background: var(--panel);
+        border: 0 solid var(--line);
+      }
+
+      .boot-logo {
+        display: flex;
+        height: calc(var(--s) * 16);
+        align-items: center;
+        padding: 0 calc(var(--s) * 3);
+      }
+
+      .boot-logo > div {
+        width: calc(var(--s) * 28);
+        height: calc(var(--s) * 7);
+      }
+
+      .boot-top {
+        height: calc(var(--s) * 16);
+        border-bottom-width: 1px;
+      }
+
+      .boot-content {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--s) * 8);
+        padding: calc(var(--s) * 10) calc(var(--s) * 4);
+      }
+
+      .boot-bar {
+        height: calc(var(--s) * 5);
+        border-radius: 0.25rem;
+        background: var(--bar);
+        animation: boot-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      }
+
+      .boot-bar + .boot-bar {
+        margin-top: calc(var(--s) * 3);
+      }
+
+      .boot-title {
+        max-width: 20rem;
+        height: calc(var(--s) * 6);
+      }
+
+      @keyframes boot-pulse {
+        50% {
+          opacity: 0.5;
         }
-        100% {
-          transform: rotate(360deg);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar {
+          animation: none;
+        }
+      }
+
+      @media (min-width: 40rem) {
+        .boot-content {
+          padding-right: calc(var(--s) * 6);
+          padding-left: calc(var(--s) * 6);
+        }
+      }
+
+      @media (min-width: 64rem) {
+        .boot-side {
+          position: fixed;
+          top: 0;
+          left: 0;
+          display: flex;
+          flex-direction: column;
+          gap: calc(var(--s) * 5);
+          width: calc(var(--s) * 72);
+          height: 100vh;
+          padding: 0 calc(var(--s) * 2) calc(var(--s) * 4);
+          border-right-width: 1px;
+        }
+
+        .boot-side > .boot-lines {
+          padding: 0 calc(var(--s) * 4);
+        }
+
+        .boot-main {
+          padding-left: calc(var(--s) * 72);
+        }
+
+        .boot-content {
+          padding-right: calc(var(--s) * 8);
+          padding-left: calc(var(--s) * 8);
         }
       }
     </style>
   </head>
   <body>
     <div id="app">
-      <div class="loader-wrapper">
-        <span class="loader"></span>
+      <div class="boot" role="status" aria-busy="true">
+        <div class="boot-side boot-panel">
+          <div class="boot-logo"><div class="boot-bar"></div></div>
+          <div class="boot-lines">
+            <div class="boot-bar" style="width: 88%"></div>
+            <div class="boot-bar" style="width: 72%"></div>
+            <div class="boot-bar" style="width: 94%"></div>
+            <div class="boot-bar" style="width: 79%"></div>
+            <div class="boot-bar" style="width: 68%"></div>
+            <div class="boot-bar" style="width: 91%"></div>
+            <div class="boot-bar" style="width: 76%"></div>
+          </div>
+        </div>
+        <div class="boot-main">
+          <div class="boot-top boot-panel"></div>
+          <div class="boot-content">
+            <div class="boot-bar boot-title"></div>
+            <div class="boot-lines">
+              <div class="boot-bar" style="width: 92%"></div>
+              <div class="boot-bar" style="width: 70%"></div>
+              <div class="boot-bar" style="width: 85%"></div>
+              <div class="boot-bar" style="width: 97%"></div>
+              <div class="boot-bar" style="width: 74%"></div>
+              <div class="boot-bar" style="width: 88%"></div>
+              <div class="boot-bar" style="width: 66%"></div>
+              <div class="boot-bar" style="width: 81%"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
     <script type="text/plain" data-auto-add-css="false"></script>
