@@ -6,6 +6,7 @@
 #
 
 return [
+    ['GET', '/dashboard/overview', 'nethvoiceV2DashboardOverview', ['access' => 'dashboard']],
     ['GET', '/dashboard/counters', 'nethvoiceV2DashboardCounters', ['access' => 'dashboard']],
     ['GET', '/dashboard/calls', 'nethvoiceV2DashboardCalls', ['access' => 'dashboard']],
     ['GET', '/dashboard/system', 'nethvoiceV2DashboardSystem', ['access' => 'dashboard']],

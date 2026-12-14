@@ -239,12 +239,20 @@ $tests['the trunks of one outbound route are replaced'] = function () use ($rout
 $tests['inbound routes are listed with their destinations'] = function () {
     $case = ['returns' => [
         'Core' => ['getAllDIDs' => [['extension' => '0000000001', 'cidnum' => '', 'description' => 'Main', 'destination' => 'ext-queues,401,1', 'grppre' => ''], ['extension' => '', 'cidnum' => null, 'description' => null, 'destination' => '']]],
-        'Modules' => ['getDestinations' => ['ext-queues,401,1' => ['description' => '401 Support', 'category' => 'Queues'], 'from-did-direct,201,1' => ['description' => 'Alice', 'name' => 'Extensions']]],
+        'Modules' => [
+            'getActiveModules' => ['queues' => [], 'core' => [], 'disabled' => []],
+            'checkStatus' => fn($module) => $module !== 'disabled',
+            'getInfo' => fn($module) => [$module => ['displayname' => ['queues' => 'Queues', 'core' => 'Extensions & Users'][$module]]],
+        ],
+        'Destinations' => ['getModuleDestinations' => fn($module) => [
+            'queues' => [['destination' => 'ext-queues,401,1', 'description' => '401 Support', 'category' => 'Queues']],
+            'core' => [['destination' => 'from-did-direct,201,1', 'description' => 'Alice']],
+        ][$module]],
     ]];
     [$status, $json] = call('GET', '/inbound-routes', null, $case, TRUNKER);
     check($status === 200 && $json['data'] === [
         'routes' => [['did' => '0000000001', 'cid' => '', 'description' => 'Main', 'destination' => 'ext-queues,401,1'], ['did' => '', 'cid' => '', 'description' => '', 'destination' => '']],
-        'destinations' => [['destination' => 'ext-queues,401,1', 'description' => '401 Support', 'category' => 'Queues'], ['destination' => 'from-did-direct,201,1', 'description' => 'Alice', 'category' => 'Extensions']],
+        'destinations' => [['destination' => 'ext-queues,401,1', 'description' => '401 Support', 'category' => 'Queues'], ['destination' => 'from-did-direct,201,1', 'description' => 'Alice', 'category' => 'Extensions and Users']],
     ], 'unexpected inbound routes: ' . json_encode($json));
 };
 

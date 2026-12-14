@@ -245,6 +245,23 @@ function ctiUserGroupIds($db, $userId): array
     return $data;
 }
 
+/**
+ * Members of every group in one query: user ids keyed by group id, groups without members left out.
+ */
+function ctiAllGroupMemberIds($db): array
+{
+    $rows = $db->sql('SELECT rest_cti_users_groups.group_id, rest_cti_users_groups.user_id'.
+        ' FROM rest_cti_users_groups'.
+        ' JOIN rest_cti_groups ON rest_cti_groups.id = rest_cti_users_groups.group_id'.
+        ' ORDER BY rest_cti_users_groups.group_id, rest_cti_users_groups.id', 'getAll', \PDO::FETCH_ASSOC);
+    $members = [];
+    foreach ($rows as $row) {
+        $members[(int) $row['group_id']][(int) $row['user_id']] = true;
+    }
+
+    return array_map('array_keys', $members);
+}
+
 function ctiGroupMembers($db, $groupId): array
 {
     $sth = $db->prepare('SELECT rest_cti_users_groups.user_id, rest_cti_groups.name'.

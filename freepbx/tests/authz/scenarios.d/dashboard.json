@@ -4,6 +4,13 @@
   ],
   "rest": [
     {
+      "name": "an administrator of the phones section cannot read the dashboard overview through v2",
+      "as": "phoner",
+      "method": "GET",
+      "path": "/v2/dashboard/overview",
+      "expect": 403
+    },
+    {
       "name": "an administrator of the phones section reads the live extensions through v2",
       "as": "phoner",
       "method": "GET",

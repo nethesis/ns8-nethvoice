@@ -3,6 +3,44 @@ tags:
 - name: Dashboard
   description: 'Dashboard section: counters, calls, system, phone provisioning and the live state of extensions, trunks and users read from the CTI server.'
 paths:
+  /dashboard/overview:
+    get:
+      summary: Everything the dashboard shows at its first load
+      operationId: getDashboardOverview
+      tags:
+      - Dashboard
+      description: 'One request for the first load of the dashboard: the same data as `/dashboard/counters`, `/dashboard/calls` (today), `/dashboard/system`, `/dashboard/phones`, the number of `/groups` and `/live/extensions`, `/live/trunks` and `/live/users`. A part that cannot be read is `null`: the client reads it from its own route. When the CTI server is not reachable the live parts are `null`.'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      overview:
+                        $ref: '#/components/schemas/V2DashboardOverview'
+                    required:
+                    - overview
+        '400':
+          $ref: '#/components/responses/V2DashboardQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /dashboard/counters:
     get:
       summary: Count users, trunks, inbound and outbound routes
@@ -312,6 +350,57 @@ components:
       - trunks
       - inbound_routes
       - outbound_routes
+    V2DashboardOverview:
+      type: object
+      properties:
+        counters:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/V2DashboardCounters'
+          nullable: true
+        groups:
+          type: integer
+          minimum: 0
+          nullable: true
+        calls:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/V2DashboardCalls'
+          nullable: true
+        system:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/V2DashboardSystem'
+          nullable: true
+        phones:
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/V2DashboardPhones'
+          nullable: true
+        live_extensions:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: '#/components/schemas/V2LiveExtension'
+        live_trunks:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: '#/components/schemas/V2LiveTrunk'
+        live_users:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: '#/components/schemas/V2LiveUser'
+      required:
+      - counters
+      - groups
+      - calls
+      - system
+      - phones
+      - live_extensions
+      - live_trunks
+      - live_users
     V2DashboardCalls:
       type: object
       properties:
@@ -338,6 +427,10 @@ components:
           type: integer
           minimum: 0
           description: Number of configured queues.
+        series_start:
+          type: integer
+          nullable: true
+          description: Unix time of the first hour of the period, null without queues.
         queues:
           type: array
           description: Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log.
@@ -365,7 +458,7 @@ components:
           description: Calls of the period.
         series:
           type: array
-          description: One point per hour of the period, oldest first.
+          description: 'The hours of the period with calls, oldest first. Every other hour from series_start has no calls, or none known when it ended before history_start.'
           items:
             type: object
             properties:
@@ -374,9 +467,7 @@ components:
                 description: Unix time of the hour.
               calls:
                 type: integer
-                minimum: 0
-                nullable: true
-                description: Null before history_start.
+                minimum: 1
             required:
             - time
             - calls

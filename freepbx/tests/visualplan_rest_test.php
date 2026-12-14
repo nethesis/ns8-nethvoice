@@ -240,12 +240,16 @@ function fixture() {
                 'description' => '']],
         ]),
         'Music' => new Module(['getCategories' => [['category' => 'default'], ['category' => 'jazz']]]),
-        'Modules' => new Module(['getDestinations' => [
-            'app-blackhole,hangup,1' => ['destination' => 'app-blackhole,hangup,1', 'description' => 'Hangup',
-                'category' => 'Terminate Call', 'module' => 'core'],
-            'ivr-1,s,1' => ['destination' => 'ivr-1,s,1', 'description' => 'Men&ugrave;', 'module' => 'ivr', 'name' => 'IVR'],
-            'custom-odd,s[1],1' => ['destination' => 'custom-odd,s[1],1', 'description' => 'Custom', 'module' => 'customappsreg'],
-        ]]),
+        'Modules' => new Module([
+            'getActiveModules' => ['core' => [], 'ivr' => [], 'customappsreg' => []],
+            'checkStatus' => true,
+            'getInfo' => fn($module) => [$module => ['displayname' => ['core' => 'Core', 'ivr' => 'IVR', 'customappsreg' => 'Custom Applications'][$module]]],
+        ]),
+        'Destinations' => new Module(['getModuleDestinations' => fn($module) => [
+            'core' => [['destination' => 'app-blackhole,hangup,1', 'description' => 'Hangup', 'category' => 'Terminate Call']],
+            'ivr' => [['destination' => 'ivr-1,s,1', 'description' => 'Men&ugrave;']],
+            'customappsreg' => [['destination' => 'custom-odd,s[1],1', 'description' => 'Custom']],
+        ][$module]]),
         'Extensions' => new Module(['checkUsage' => fn($number) => in_array($number, ['201', '202', '401', '600', '800'], true)
             ? ['core' => [$number => []]] : []]),
         'Voicemail' => new Module(['getMailbox' => fn($extension) => $extension === '201' ? ['pwd' => '1'] : null,

@@ -12,6 +12,7 @@ require_once __DIR__ . '/../../lib/libVisualPlan.php';
 require_once __DIR__ . '/../../lib/libRoutes.php';
 require_once __DIR__ . '/../../lib/libSettings.php';
 require_once __DIR__ . '/../../lib/libFreepbxSession.php';
+require_once __DIR__ . '/../../lib/libDestinations.php';
 
 const NETHVOICE_V2_ROUTES_COMPONENT = 'ROUTES';
 const NETHVOICE_V2_ROUTES_DID_MAX = 50;
@@ -180,7 +181,7 @@ function nethvoiceV2InboundRoutes(Request $request, Response $response, array $a
         'destination' => $text($route['destination'] ?? ''),
     ], array_values(FreePBX::Core()->getAllDIDs('extension') ?: []));
     $destinations = [];
-    foreach (FreePBX::Modules()->getDestinations() ?: [] as $destination => $item) {
+    foreach (nethvoiceDestinationsWithoutLinks() as $destination => $item) {
         $item = is_array($item) ? $item : [];
         $destinations[] = [
             'destination' => (string) $destination,
