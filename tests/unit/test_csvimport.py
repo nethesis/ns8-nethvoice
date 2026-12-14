@@ -67,14 +67,16 @@ function setUserPortalCurlDefaults($ch, $headers = array()) {
     curl_setopt($ch, CURLOPT_TIMEOUT, 5);
 }
 function generateRandomPassword() { return 'Generated-42!'; }
-function userExists($username, $token) { return getenv('TEST_NEW') !== '1'; }
+function userExistence($username, $token) { return getenv('TEST_NEW') !== '1'; }
+function getAllUsers($all = 'true', $batched = false) { return array(); }
+function communityUsersLimit() { return 8; }
 function getUserID($username) {
     touch(getenv('TEST_LOOKUP'));
     return file_exists(getenv('TEST_SYNCED')) ? 42 : null;
 }
 function triggerMiddlewareProfilesReload() {}
 ''')
-        for name in ("libExtensions.php", "libCTI.php", "libMiddleware.php", "libMigration.php", "libCTIGroups.php"):
+        for name in ("libExtensions.php", "libCTI.php", "libMiddleware.php", "libMigration.php", "libCTIGroups.php", "libUserLimits.php"):
             (self.root / name).write_text("<?php\n")
         (self.root / "libCTIDomainGroups.php").write_text(
             "<?php\nfunction ctiDomainGroupsSync() { file_put_contents(getenv('TEST_SYNCED') . '.groups', file_exists(getenv('TEST_SYNCED')) ? 'after' : 'before'); return true; }\n"
