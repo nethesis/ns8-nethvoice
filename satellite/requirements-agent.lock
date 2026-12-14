@@ -45,7 +45,7 @@ multidict==7.2.1
     #   yarl
 mysql-connector-python==26.10.0
     # via -r requirements-agent.in
-opentelemetry-api==1.45.3
+opentelemetry-api==1.46.1
     # via fastapi
 propcache==0.5.4
     # via
