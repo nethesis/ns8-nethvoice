@@ -550,6 +550,16 @@ describe('planImportFollowUps', () => {
     ])
   })
 
+  it('removes the mobile app of an existing user that keeps the extension', () => {
+    const withApp: User[] = [{ ...before[0], devices: [device('mobile', '93300')] }, before[1]]
+    const rows = parseImportFile('username,name,extension,mobile_app\na.miller,Anna,300,FALSE')
+
+    expect(needsFollowUps(rows, withApp)).toBe(true)
+    expect(
+      planImportFollowUps(rows, withApp, withApp, directory).map(({ steps }) => steps),
+    ).toEqual([[{ kind: 'disable_device', device: 'mobile' }]])
+  })
+
   it('needs no follow up when the import handles every column', () => {
     const rows = parseImportFile('username,name,extension,voicemail\nk.lee,Kevin,305,TRUE')
 
