@@ -43,10 +43,15 @@ export interface AnnouncementFilterProps extends ComponentPropsWithRef<'div'> {
   resetTrigger?: number
   updateTextFilter: Function
   updateSortFilter: Function
+  // privacy values to show, all of them when empty
+  updatePrivacyFilter?: (privacy: string[]) => void
 }
 
 export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilterProps>(
-  ({ updateTextFilter, updateSortFilter, className, resetTrigger, ...props }, ref) => {
+  (
+    { updateTextFilter, updateSortFilter, updatePrivacyFilter, className, resetTrigger, ...props },
+    ref,
+  ) => {
     const { t } = useTranslation()
     const auth = useSelector((state: RootState) => state.authentication)
     const user = useSelector((state: RootState) => state.user)
@@ -66,6 +71,49 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
         { value: 'desc', label: t('Lines.Newest') },
       ],
     }
+
+    const privacyFilter = {
+      id: 'privacy',
+      name: t('Lines.Privacy'),
+      options: [
+        { value: 'public', label: t('Lines.Public') },
+        { value: 'private', label: t('Lines.Private') },
+      ],
+    }
+    const [privacy, setPrivacy] = useState<string[]>([])
+
+    function changePrivacy(value: string, checked: boolean) {
+      const newPrivacy = checked
+        ? [...privacy.filter((item) => item !== value), value]
+        : privacy.filter((item) => item !== value)
+      setPrivacy(newPrivacy)
+      updatePrivacyFilter?.(newPrivacy)
+    }
+
+    const privacyLabel = privacyFilter.options
+      .filter((option) => privacy.includes(option.value))
+      .map((option) => option.label)
+      .join(', ')
+
+    const privacyCheckboxes = (prefix: string) =>
+      privacyFilter.options.map((option) => (
+        <div key={option.value} className='flex items-center'>
+          <input
+            id={`${prefix}-privacy-${option.value}`}
+            name={`${prefix}-filter-${privacyFilter.id}`}
+            type='checkbox'
+            checked={privacy.includes(option.value)}
+            onChange={(event) => changePrivacy(option.value, event.target.checked)}
+            className='h-4 w-4 rounded border-gray-300 text-primary dark:text-primaryDark focus:ring-primaryLight dark:focus:ring-primaryDark dark:border-gray-600 dark:bg-gray-700'
+          />
+          <label
+            htmlFor={`${prefix}-privacy-${option.value}`}
+            className='ml-3 block text-sm font-medium text-gray-700 dark:text-gray-200'
+          >
+            {option.label}
+          </label>
+        </div>
+      ))
 
     //Sorting filter
     const [sortBy, setSortBy]: any = useState('description')
@@ -99,6 +147,8 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
 
     const resetFilters = () => {
       setTextFilter('')
+      setPrivacy([])
+      updatePrivacyFilter?.([])
       setSortBy(DEFAULT_SORT_BY_ANNOUNCEMENT)
       savePreference('phoneAnnouncementSortBy', DEFAULT_SORT_BY_ANNOUNCEMENT, auth.username)
       // notify parent component
@@ -181,7 +231,30 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                     <div className='mt-2 border-t border-gray-200 dark:border-gray-700'></div>
 
                     {/* Filters (mobile) */}
-                    <form className='mt-4 px-5'>
+                    <form className='mt-4 px-5 space-y-6'>
+                      {/* privacy filter (mobile) */}
+                      <Disclosure as='div' className='relative text-left'>
+                        <h3 className='-mx-2 -my-3 flow-root'>
+                          <DisclosureButton className='flex w-full items-center justify-between px-2 py-3 text-sm bg-white text-gray-400 dark:bg-gray-900 dark:text-gray-500'>
+                            <span className='font-medium text-gray-900 dark:text-gray-100'>
+                              {privacyFilter.name}
+                            </span>
+                            <span className='ml-6 flex items-center'>
+                              <FontAwesomeIcon
+                                icon={faChevronDown}
+                                className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 dark:text-gray-500'
+                                aria-hidden='true'
+                              />
+                            </span>
+                          </DisclosureButton>
+                        </h3>
+                        <DisclosurePanel className='pt-6'>
+                          <fieldset>
+                            <legend className='sr-only'>{privacyFilter.name}</legend>
+                            <div className='space-y-4'>{privacyCheckboxes('mobile')}</div>
+                          </fieldset>
+                        </DisclosurePanel>
+                      </Disclosure>
                       {/* contact type filter (mobile) */}
                       <Disclosure
                         as='div'
@@ -266,6 +339,35 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                   </div>
                   <div className='flex ml-8'>
                     <PopoverGroup className='hidden sm:flex sm:items-baseline sm:space-x-4'>
+                      {/* Privacy filter */}
+                      <Popover as='div' className='relative inline-block text-left'>
+                        <div>
+                          <PopoverButton className='px-3 py-2 text-sm leading-4 p-2 rounded border shadow-sm border-gray-300 bg-white text-gray-700 hover:bg-gray-100 focus:ring-primaryLight dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800 dark:focus:ring-primaryDark group inline-flex items-center justify-center font-medium  hover:text-gray-900 dark:hover:text-gray-100'>
+                            <span>{privacyFilter.name}</span>
+                            <FontAwesomeIcon
+                              icon={faChevronDown}
+                              className='ml-2 h-3 w-3 flex-shrink-0 text-gray-400 group-hover:text-gray-500 dark:text-gray-500 dark:group-hover:text-gray-400'
+                              aria-hidden='true'
+                            />
+                          </PopoverButton>
+                        </div>
+                        <Transition
+                          as={Fragment}
+                          enter='transition ease-out duration-100'
+                          enterFrom='transform opacity-0 scale-95'
+                          enterTo='transform opacity-100 scale-100'
+                          leave='transition ease-in duration-75'
+                          leaveFrom='transform opacity-100 scale-100'
+                          leaveTo='transform opacity-0 scale-95'
+                        >
+                          <PopoverPanel className='absolute left-0 z-10 mt-2 origin-top-left rounded-md p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-600'>
+                            <fieldset className='space-y-4 whitespace-nowrap'>
+                              <legend className='sr-only'>{privacyFilter.name}</legend>
+                              {privacyCheckboxes('desktop')}
+                            </fieldset>
+                          </PopoverPanel>
+                        </Transition>
+                      </Popover>
                       {/* Sort filter */}
                       <Popover
                         as='div'
@@ -366,7 +468,11 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                   }
                 >
                   <Button variant='primary'>
-                    <FontAwesomeIcon icon={faCirclePlus} className='mr-2 h-4 w-4' aria-hidden='true' />
+                    <FontAwesomeIcon
+                      icon={faCirclePlus}
+                      className='mr-2 h-4 w-4'
+                      aria-hidden='true'
+                    />
                     {t('Lines.New announcement')}
                   </Button>
                 </Dropdown>
@@ -380,6 +486,21 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                   </h3>
                   {/* separator */}
                   <div aria-hidden='true' className='h-5 w-px block bg-gray-300 dark:bg-gray-600' />
+                  {/* privacy */}
+                  {privacyLabel && (
+                    <div className='mt-0'>
+                      <div className='-m-1 flex items-center'>
+                        <span className='m-1 inline-flex items-center rounded-full border py-1.5 px-3 text-sm font-medium border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-100'>
+                          <span>
+                            <span className='text-gray-600 dark:text-gray-300'>
+                              {t('Lines.Privacy')}:
+                            </span>{' '}
+                            {privacyLabel}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   {/* sort by */}
                   <div className='mt-0'>
                     <div className='-m-1 flex items-center'>

@@ -5,9 +5,10 @@ import {
   faCircleArrowUp,
   faPlay,
   faEllipsisVertical,
-  faVoicemail,
   faCirclePlus,
   faCircleCheck,
+  faCircleXmark,
+  faChevronDown,
   faTrash,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -15,9 +16,13 @@ import { t } from 'i18next'
 import { Button, ConfirmationModal, Dropdown } from '../common'
 import { faRecord } from '@nethesis/nethesis-solid-svg-icons'
 import { Icon } from '@fortawesome/fontawesome-svg-core'
-import { deleteVoicemailGreetingMessage, getVoicemailGreetingMessage, recordingMessage } from '../../services/voicemail'
+import {
+  deleteVoicemailGreetingMessage,
+  getVoicemailGreetingMessage,
+  recordingMessage,
+} from '../../services/voicemail'
 import { useEffect, useState } from 'react'
-import { playFileAudioBase64 } from '../../lib/utils'
+import { openToast, playFileAudioBase64 } from '../../lib/utils'
 import { useDispatch, useSelector } from 'react-redux'
 import { useTextToSpeech } from '../../hooks/useTextToSpeech'
 import { TextToSpeechMenuItem } from '../tts/TextToSpeechMenuItem'
@@ -25,7 +30,13 @@ import { Dispatch, RootState, store } from '../../store'
 import { useEventListener } from '../../lib/hooks/useEventListener'
 
 const STYLES = {
-  tableCell: 'px-6 py-3 gap-6 text-sm font-normal font-poppins text-gray-700 dark:text-gray-200 h-14',
+  // same colors as the table of the Nebula Design System
+  tableWrapper:
+    'relative overflow-hidden rounded-lg border border-gray-300 shadow-sm dark:border-gray-600',
+  table: 'w-full bg-white dark:bg-gray-950',
+  tableRow: 'border-t border-gray-300 dark:border-gray-600',
+  tableCell:
+    'px-6 py-3 gap-6 text-sm font-normal font-poppins text-gray-700 dark:text-gray-200 h-14',
   tableHeader:
     'text-left relative px-6 py-3 gap-2 bg-gray-100 dark:bg-gray-800 font-poppins font-medium text-sm text-gray-900 dark:text-gray-50',
   iconButton: 'text-emerald-700 dark:text-emerald-500 h-4 w-4',
@@ -44,12 +55,12 @@ export const Voicemail = () => {
       message: '',
     },
     {
-      title: t('Settings.Busy status'),
+      title: t('Settings.Busy message'),
       type: 'busy',
       message: '',
     },
     {
-      title: t('Settings.Unavailable status'),
+      title: t('Settings.Unavailable message'),
       type: 'unavail',
       message: '',
     },
@@ -57,7 +68,7 @@ export const Voicemail = () => {
 
   const [deleteModal, setDeleteModal] = useState({
     isOpen: false,
-    typeToDelete: ''
+    typeToDelete: '',
   })
 
   const user = useSelector((state: RootState) => state.user)
@@ -86,8 +97,11 @@ export const Voicemail = () => {
       setIsLoading(false)
     }
     fetchGreetingMessage()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstRender])
+
+  // types with a custom message, that a new message replaces
+  const customTypes = tablesData.filter((table) => table.message).map((table) => table.type)
 
   const openTtsVoicemailDrawer = () => {
     store.dispatch.sideDrawer.update({
@@ -96,6 +110,7 @@ export const Voicemail = () => {
       config: {
         isRecorded: false,
         isTts: true,
+        customTypes,
         onClose: () => {
           setFirstRender(true)
         },
@@ -107,11 +122,12 @@ export const Voicemail = () => {
     store.dispatch.sideDrawer.update({
       isShown: true,
       contentType: 'showUploadVoicemail',
-      config: { 
+      config: {
         isRecorded: false,
+        customTypes,
         onClose: () => {
           setFirstRender(true)
-        }
+        },
       },
     })
   }
@@ -119,26 +135,37 @@ export const Voicemail = () => {
   const openDeleteModal = (type: string) => {
     setDeleteModal({
       isOpen: true,
-      typeToDelete: type
+      typeToDelete: type,
     })
   }
 
   const closeDeleteModal = () => {
     setDeleteModal({
       isOpen: false,
-      typeToDelete: ''
+      typeToDelete: '',
     })
   }
 
-  const handleDeleteMessage = (type: string) => {
-    deleteVoicemailGreetingMessage(type)
+  const getTypeTitle = (type: string) =>
+    tablesData.find((table) => table.type === type)?.title || ''
+
+  const handleDeleteMessage = async (type: string) => {
+    try {
+      await deleteVoicemailGreetingMessage(type)
+    } catch (error) {
+      closeDeleteModal()
+      return
+    }
     // Update the UI after deleting the message
-    setTablesData(prevTables => 
-      prevTables.map(table => 
-        table.type === type ? { ...table, message: '' } : table
-      )
+    setTablesData((prevTables) =>
+      prevTables.map((table) => (table.type === type ? { ...table, message: '' } : table)),
     )
     closeDeleteModal()
+    openToast(
+      'success',
+      t('Settings.Custom message has been deleted', { type: getTypeTitle(type).toLowerCase() }),
+      t('Settings.Message deleted'),
+    )
   }
 
   const getVoiceMailOptionsTemplate = (type: string) => (
@@ -162,11 +189,12 @@ export const Voicemail = () => {
         contentType: 'showUploadVoicemail',
         config: {
           isRecorded: true,
+          customTypes,
           tempFileName: data.tempFileName,
           audioFileURL: data.audioFileURL,
           onClose: () => {
             setFirstRender(true)
-          }
+          },
         },
       })
     }
@@ -179,6 +207,7 @@ export const Voicemail = () => {
         contentType: 'showUploadVoicemail',
         config: {
           isRecorded: true,
+          customTypes,
           recordedFilename: data.tempFileName,
         },
       })
@@ -192,29 +221,23 @@ export const Voicemail = () => {
       <span className='rounded-t-lg bg-indigo-300 dark:bg-indigo-800 pt-1 pb-3 px-6 gap-10 text-base font-normal font-poppins text-gray-900 dark:text-gray-50'>
         {title}
       </span>
-      <div className='relative overflow-hidden rounded-lg border border-gray-300 dark:border-gray-700'>
-        <table className='w-full'>
+      <div className={STYLES.tableWrapper}>
+        <table className={STYLES.table}>
           <thead>
             <tr>
-              <th className={`${STYLES.tableHeader} w-4/12`}>
+              <th className={`${STYLES.tableHeader} w-6/12`}>
                 <div className={`${STYLES.skeletonBase} h-4 w-24`}></div>
               </th>
-              <th className={`${STYLES.tableHeader} w-3/12`}>
-                <div className={`${STYLES.skeletonBase} h-4 w-20`}></div>
-              </th>
-              <th className={`${STYLES.tableHeader} w-3/12`}>
+              <th className={`${STYLES.tableHeader} w-4/12`}>
                 <div className={`${STYLES.skeletonBase} h-4 w-16`}></div>
               </th>
               <th className={`${STYLES.tableHeader} w-2/12`}></th>
             </tr>
           </thead>
           <tbody>
-            <tr className='border-t border-gray-300 dark:border-gray-700'>
+            <tr className={STYLES.tableRow}>
               <td className={STYLES.tableCell}>
                 <div className={`${STYLES.skeletonBase} h-4 w-32`}></div>
-              </td>
-              <td className={STYLES.tableCell}>
-                <div className={`${STYLES.skeletonBase} h-4 w-20`}></div>
               </td>
               <td className={STYLES.tableCell}>
                 <div className={`${STYLES.skeletonBase} h-4 w-24`}></div>
@@ -230,37 +253,54 @@ export const Voicemail = () => {
   return (
     <>
       <div className='pb-6 flex flex-col'>
-        <div>
-          <h2 className='text-base font-medium leading-6 text-secondaryNeutral dark:text-secondaryNeutralDark mb-8'>
-            {t('Settings.Voicemail')}
-          </h2>
-        </div>
         <div className='flex flex-col'>
-          <div className='flex items-center justify-between mb-4'>
-            <h4 className='text-sm font-medium leading-6 text-gray-900 dark:text-gray-100'>
-              {t('Settings.My voicemail messages')}
-            </h4>
-            <div className='gap-4 flex flex-row'>
+          <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4'>
+            <div className='min-w-60 flex-1'>
+              <h2 className='mb-2 text-xl font-medium text-gray-900 dark:text-gray-50'>
+                {t('Settings.Voicemail')}
+              </h2>
+              <p className='text-sm text-gray-500 dark:text-gray-400'>
+                {t('Settings.Voicemail description')}
+              </p>
+            </div>
+            <div className='gap-4 flex flex-row shrink-0'>
               <Dropdown
                 position='left'
                 className='pb-6 sm:pb-0'
                 items={
                   <>
                     <Dropdown.Item onClick={startRecordingMessage}>
-                      <FontAwesomeIcon icon={faRecord as Icon} className='text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark' aria-hidden='true' />
-                      <span >{t('Settings.Record message')}</span>
+                      <FontAwesomeIcon
+                        icon={faRecord as Icon}
+                        className='text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
+                        aria-hidden='true'
+                      />
+                      <span>{t('Settings.Record message')}</span>
                     </Dropdown.Item>
                     <Dropdown.Item onClick={openUploadVoicemailDrawer}>
-                      <FontAwesomeIcon icon={faCircleArrowUp} className='text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark' aria-hidden='true' />
+                      <FontAwesomeIcon
+                        icon={faCircleArrowUp}
+                        className='text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark'
+                        aria-hidden='true'
+                      />
                       <span>{t('Settings.Upload message')}</span>
                     </Dropdown.Item>
                     <TextToSpeechMenuItem tts={tts} onClick={openTtsVoicemailDrawer} />
                   </>
                 }
               >
-                <Button variant='primary'>
-                  <FontAwesomeIcon icon={faCirclePlus} className='mr-2 h-4 w-4' aria-hidden='true' />
-                  {t('Settings.New message')}
+                <Button variant='primary' size='large' className='whitespace-nowrap'>
+                  <FontAwesomeIcon
+                    icon={faCirclePlus}
+                    className='mr-2 h-4 w-4'
+                    aria-hidden='true'
+                  />
+                  {t('Settings.Create message')}
+                  <FontAwesomeIcon
+                    icon={faChevronDown}
+                    className='ml-2 h-3 w-3'
+                    aria-hidden='true'
+                  />
                 </Button>
               </Dropdown>
             </div>
@@ -280,32 +320,40 @@ export const Voicemail = () => {
                   <span className='rounded-t-lg bg-indigo-300 dark:bg-indigo-800 pt-1 pb-3 px-6 gap-10 text-base font-normal font-poppins text-gray-900 dark:text-gray-50'>
                     {table.title}
                   </span>
-                  <div className='relative overflow-hidden rounded-lg border border-gray-300 dark:border-gray-700'>
-                    <table className='w-full'>
+                  <div className={STYLES.tableWrapper}>
+                    <table className={STYLES.table}>
                       <thead>
                         <tr>
-                          <th className={`${STYLES.tableHeader} w-4/12`}>{t('Settings.Name')}</th>
-                          <th className={`${STYLES.tableHeader} w-3/12`}>{t('Settings.Creation date')}</th>
-                          <th className={`${STYLES.tableHeader} w-3/12`}>{t('Settings.Status')}</th>
+                          <th className={`${STYLES.tableHeader} w-6/12`}>{t('Settings.Name')}</th>
+                          <th className={`${STYLES.tableHeader} w-4/12`}>{t('Settings.Status')}</th>
                           <th className={`${STYLES.tableHeader} w-2/12`}></th>
                         </tr>
                       </thead>
                       <tbody>
-                        <tr className='border-t border-gray-300 dark:border-gray-700'>
+                        <tr className={STYLES.tableRow}>
                           <td className={STYLES.tableCell}>
-                            <div className='flex items-center'>
-                              <span>{t('Settings.Default')}</span>
-                              <FontAwesomeIcon icon={faVoicemail} className='ml-2 h-4 w-4 text-gray-700 dark:text-gray-200' />
-                            </div>
+                            <span>{t('Settings.Default')}</span>
                           </td>
-                          <td className={STYLES.tableCell}></td>
                           <td className={STYLES.tableCell}>
-                            {!table.message && 
+                            {table.message ? (
                               <div className='flex items-center'>
-                                <FontAwesomeIcon icon={faCircleCheck} className='h-4 w-4 mr-2 text-iconStatusOnline dark:text-iconStatusOnlineDark' />
+                                <FontAwesomeIcon
+                                  icon={faCircleXmark}
+                                  className='h-4 w-4 mr-2 text-gray-700 dark:text-gray-400'
+                                  aria-hidden='true'
+                                />
+                                <span>{t('Settings.Disabled')}</span>
+                              </div>
+                            ) : (
+                              <div className='flex items-center'>
+                                <FontAwesomeIcon
+                                  icon={faCircleCheck}
+                                  className='h-4 w-4 mr-2 text-iconStatusOnline dark:text-iconStatusOnlineDark'
+                                  aria-hidden='true'
+                                />
                                 <span>{t('Settings.Enabled')}</span>
                               </div>
-                            }
+                            )}
                           </td>
                           <td className={`${STYLES.tableCell} w-0 whitespace-nowrap text-right`}>
                             <div className='flex items-center justify-end opacity-0'>
@@ -320,28 +368,39 @@ export const Voicemail = () => {
                           </td>
                         </tr>
                         {table.message && (
-                          <tr className='border-t border-gray-300 dark:border-gray-700'>
+                          <tr className={STYLES.tableRow}>
                             <td className={STYLES.tableCell}>
                               <div className='flex items-center'>
                                 <span>{t('Settings.Custom')}</span>
                               </div>
                             </td>
-                            <td className={STYLES.tableCell}></td>
                             <td className={STYLES.tableCell}>
                               <div className='flex items-center'>
-                                <FontAwesomeIcon icon={faCircleCheck} className='h-4 w-4 mr-2 text-iconStatusOnline dark:text-iconStatusOnlineDark' />
+                                <FontAwesomeIcon
+                                  icon={faCircleCheck}
+                                  className='h-4 w-4 mr-2 text-iconStatusOnline dark:text-iconStatusOnlineDark'
+                                />
                                 <span>{t('Settings.Enabled')}</span>
                               </div>
                             </td>
                             <td className={`${STYLES.tableCell} w-0 whitespace-nowrap text-right`}>
                               <div className='flex items-center justify-end'>
-                                <Button variant='ghost' onClick={() => playFileAudioBase64(table.message)}>
+                                <Button
+                                  variant='ghost'
+                                  onClick={() => playFileAudioBase64(table.message)}
+                                >
                                   <FontAwesomeIcon icon={faPlay} className='h-4 w-4 mr-2' />
                                   {t('Settings.Play')}
                                 </Button>
-                                <Dropdown items={getVoiceMailOptionsTemplate(table.type)} position='topVoicemail'>
+                                <Dropdown
+                                  items={getVoiceMailOptionsTemplate(table.type)}
+                                  position='topVoicemail'
+                                >
                                   <Button variant='ghost'>
-                                    <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
+                                    <FontAwesomeIcon
+                                      icon={faEllipsisVertical}
+                                      className='h-4 w-4'
+                                    />
                                   </Button>
                                 </Dropdown>
                               </div>
@@ -363,7 +422,9 @@ export const Voicemail = () => {
         show={deleteModal.isOpen}
         onClose={closeDeleteModal}
         title={t('Settings.Delete message')}
-        description={t('Settings.Are you sure to delete selected message?')}
+        description={t('Settings.Delete custom message description', {
+          type: getTypeTitle(deleteModal.typeToDelete).toLowerCase(),
+        })}
         confirmLabel={t('Common.Delete')}
         onConfirm={() => handleDeleteMessage(deleteModal.typeToDelete)}
       />
