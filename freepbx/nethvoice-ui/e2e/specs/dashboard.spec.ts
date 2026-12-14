@@ -1172,6 +1172,8 @@ test.describe('dashboard', () => {
     const custom = page.getByRole('option', { name: 'Custom' })
     await expect(custom).toHaveAttribute('aria-selected', 'true')
     await expect(custom).toHaveAttribute('aria-disabled', 'true')
+    // The list takes the focus on the next frame: an Escape pressed before it is lost.
+    await expect(page.getByRole('listbox')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(custom).toBeHidden()
 
