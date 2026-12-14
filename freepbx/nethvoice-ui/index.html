@@ -36,165 +36,50 @@
         }
       })()
     </script>
-    <style>
-      body {
-        margin: 0;
-      }
-
-      .boot {
-        --s: 0.25rem;
-        --page: oklch(98.5% 0.002 247.839);
-        --panel: #fff;
-        --line: oklch(92.8% 0.006 264.531);
-        --bar: oklch(87.2% 0.01 258.338);
-        min-height: 100vh;
-        background: var(--page);
-      }
-
-      .compact .boot {
-        --s: 0.2rem;
-      }
-
-      .dark .boot {
-        --page: oklch(21% 0.034 264.665);
-        --panel: oklch(13% 0.028 261.692);
-        --line: oklch(37.3% 0.034 259.733);
-        --bar: oklch(37.3% 0.034 259.733);
-      }
-
-      .boot * {
-        box-sizing: border-box;
-      }
-
-      html:not([data-boot='shell']) .boot > * {
-        display: none;
-      }
-
-      .boot-side {
-        display: none;
-      }
-
-      .boot-panel {
-        background: var(--panel);
-        border: 0 solid var(--line);
-      }
-
-      .boot-logo {
-        display: flex;
-        height: calc(var(--s) * 16);
-        align-items: center;
-        padding: 0 calc(var(--s) * 3);
-      }
-
-      .boot-logo > div {
-        width: calc(var(--s) * 28);
-        height: calc(var(--s) * 7);
-      }
-
-      .boot-top {
-        height: calc(var(--s) * 16);
-        border-bottom-width: 1px;
-      }
-
-      .boot-content {
-        display: flex;
-        flex-direction: column;
-        gap: calc(var(--s) * 8);
-        padding: calc(var(--s) * 10) calc(var(--s) * 4);
-      }
-
-      .boot-bar {
-        height: calc(var(--s) * 5);
-        border-radius: 0.25rem;
-        background: var(--bar);
-        animation: boot-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-      }
-
-      .boot-bar + .boot-bar {
-        margin-top: calc(var(--s) * 3);
-      }
-
-      .boot-title {
-        max-width: 20rem;
-        height: calc(var(--s) * 6);
-      }
-
-      @keyframes boot-pulse {
-        50% {
-          opacity: 0.5;
-        }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .boot-bar {
-          animation: none;
-        }
-      }
-
-      @media (min-width: 40rem) {
-        .boot-content {
-          padding-right: calc(var(--s) * 6);
-          padding-left: calc(var(--s) * 6);
-        }
-      }
-
-      @media (min-width: 64rem) {
-        .boot-side {
-          position: fixed;
-          top: 0;
-          left: 0;
-          display: flex;
-          flex-direction: column;
-          gap: calc(var(--s) * 5);
-          width: calc(var(--s) * 72);
-          height: 100vh;
-          padding: 0 calc(var(--s) * 2) calc(var(--s) * 4);
-          border-right-width: 1px;
-        }
-
-        .boot-side > .boot-lines {
-          padding: 0 calc(var(--s) * 4);
-        }
-
-        .boot-main {
-          padding-left: calc(var(--s) * 72);
-        }
-
-        .boot-content {
-          padding-right: calc(var(--s) * 8);
-          padding-left: calc(var(--s) * 8);
-        }
-      }
-    </style>
   </head>
   <body>
     <div id="app">
-      <div class="boot" role="status" aria-busy="true">
-        <div class="boot-side boot-panel">
-          <div class="boot-logo"><div class="boot-bar"></div></div>
-          <div class="boot-lines">
-            <div class="boot-bar" style="width: 88%"></div>
-            <div class="boot-bar" style="width: 72%"></div>
-            <div class="boot-bar" style="width: 94%"></div>
-            <div class="boot-bar" style="width: 79%"></div>
-            <div class="boot-bar" style="width: 68%"></div>
-            <div class="boot-bar" style="width: 91%"></div>
-            <div class="boot-bar" style="width: 76%"></div>
+      <!-- the loading state of src/App.vue, with its CSS inlined: see vite.config.ts -->
+      <div class="min-h-screen bg-gray-50 dark:bg-gray-900" role="status" aria-busy="true">
+        <div class="hidden in-data-[boot=shell]:block">
+          <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-72 lg:flex-col">
+            <div
+              class="flex grow flex-col gap-y-5 border-r border-gray-200 bg-white px-2 pb-4 dark:border-gray-700 dark:bg-gray-950"
+            >
+              <div class="flex h-16 shrink-0 items-center">
+                <div
+                  class="mx-3 h-7 w-28 rounded bg-gray-300 motion-safe:animate-pulse dark:bg-gray-700"
+                ></div>
+              </div>
+              <div class="flex flex-col gap-3 px-4 motion-safe:animate-pulse">
+                <div class="h-5 w-7/8 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-11/12 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-4/5 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-9/10 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="boot-main">
-          <div class="boot-top boot-panel"></div>
-          <div class="boot-content">
-            <div class="boot-bar boot-title"></div>
-            <div class="boot-lines">
-              <div class="boot-bar" style="width: 92%"></div>
-              <div class="boot-bar" style="width: 70%"></div>
-              <div class="boot-bar" style="width: 85%"></div>
-              <div class="boot-bar" style="width: 97%"></div>
-              <div class="boot-bar" style="width: 74%"></div>
-              <div class="boot-bar" style="width: 88%"></div>
-              <div class="boot-bar" style="width: 66%"></div>
-              <div class="boot-bar" style="width: 81%"></div>
+          <div class="lg:pl-72">
+            <div
+              class="h-16 border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-950"
+            ></div>
+            <div class="flex flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
+              <div
+                class="h-6 max-w-xs rounded bg-gray-300 motion-safe:animate-pulse dark:bg-gray-700"
+              ></div>
+              <div class="flex flex-col gap-3 motion-safe:animate-pulse">
+                <div class="h-5 w-11/12 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-5/6 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-full rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-7/8 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+                <div class="h-5 w-4/5 rounded bg-gray-300 dark:bg-gray-700"></div>
+              </div>
             </div>
           </div>
         </div>

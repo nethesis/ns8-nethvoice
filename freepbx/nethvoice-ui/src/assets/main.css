@@ -15,10 +15,11 @@
 
 /* import theme from @nethesis/vue-components */
 @import '@nethesis/vue-components/theme.css';
-@source '../../node_modules/@nethesis/vue-components';
 
-/* dark theme */
-@custom-variant dark (&:where(.dark, .dark *));
+/* dark theme and compact density, shared with the page skeleton of index.html */
+@import './modes.css';
+
+@source '../../node_modules/@nethesis/vue-components';
 
 @theme {
   /* primary palette */
@@ -93,15 +94,6 @@
 
   html {
     @apply h-full;
-  }
-
-  /*
-    Compact density, toggled by the user from the top bar (e.g. for small screens with OS scaling).
-    Spacing utilities all derive from --spacing, so this tightens the whole UI while font sizes
-    stay the same
-  */
-  html.compact {
-    --spacing: 0.2rem;
   }
 
   body {

@@ -9,7 +9,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useTitle } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { PiniaColadaDevtools } from '@pinia/colada-devtools'
-import { NeSkeleton } from '@nethesis/vue-components'
 import BrandLogo from '@/components/shell/BrandLogo.vue'
 import AppShell from '@/components/shell/AppShell.vue'
 import ToastNotificationsArea from '@/components/shell/ToastNotificationsArea.vue'
@@ -142,14 +141,27 @@ onMounted(() => {
       :aria-label="t('common.loading')"
       data-testid="app-loading"
     >
+      <!-- the static skeleton in index.html is a copy of this markup, which takes its place -->
       <div class="hidden lg:fixed lg:flex lg:h-screen lg:w-72 lg:flex-col">
         <div
           class="flex grow flex-col gap-y-5 border-r border-gray-200 bg-white px-2 pb-4 dark:border-gray-700 dark:bg-gray-950"
         >
           <div class="flex h-16 shrink-0 items-center">
-            <BrandLogo class="h-7 w-auto px-3" />
+            <BrandLogo v-if="runtimeConfigStore.loaded" class="h-7 w-auto px-3" />
+            <div
+              v-else
+              class="mx-3 h-7 w-28 rounded bg-gray-300 motion-safe:animate-pulse dark:bg-gray-700"
+            ></div>
           </div>
-          <NeSkeleton :lines="7" class="px-4" />
+          <div class="flex flex-col gap-3 px-4 motion-safe:animate-pulse">
+            <div class="h-5 w-7/8 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-11/12 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-4/5 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-9/10 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+          </div>
         </div>
       </div>
       <div class="lg:pl-72">
@@ -157,8 +169,19 @@ onMounted(() => {
           class="h-16 border-b border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-950"
         ></div>
         <div class="flex flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
-          <NeSkeleton size="lg" class="max-w-xs" />
-          <NeSkeleton :lines="8" />
+          <div
+            class="h-6 max-w-xs rounded bg-gray-300 motion-safe:animate-pulse dark:bg-gray-700"
+          ></div>
+          <div class="flex flex-col gap-3 motion-safe:animate-pulse">
+            <div class="h-5 w-11/12 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-5/6 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-full rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-3/4 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-7/8 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-2/3 rounded bg-gray-300 dark:bg-gray-700"></div>
+            <div class="h-5 w-4/5 rounded bg-gray-300 dark:bg-gray-700"></div>
+          </div>
         </div>
       </div>
     </div>

@@ -46,6 +46,7 @@
     "@nethesis/phone-island": "1.1.15",
     "@nethesis/vue-components": "^3.19.0",
     "@pinia/colada": "^1.4.7",
+    "@tailwindcss/node": "^4.3.5",
     "@tailwindcss/vite": "^4.1.10",
     "@unovis/ts": "^1.8.1",
     "@unovis/vue": "^1.8.1",

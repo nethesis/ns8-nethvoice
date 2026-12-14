@@ -1,8 +1,11 @@
+import { readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
+import { compile, optimize } from '@tailwindcss/node'
 
 const BASE = '/pbx/'
 const PROXIED_PATHS = [
@@ -120,6 +123,32 @@ const phoneIslandAssets = (): Plugin => ({
   },
 })
 
+// The skeleton of the page in index.html is written with the Tailwind classes of the app. Its CSS
+// is compiled here from src/assets/skeleton.css for the classes of index.html alone, and inlined in
+// the head so that the skeleton paints before any other file arrives. The dev server compiles it
+// on every request of the page, so it shows the same skeleton as the build.
+const SKELETON_CSS = fileURLToPath(new URL('./src/assets/skeleton.css', import.meta.url))
+const CLASS_ATTRIBUTE = /\sclass="([^"]*)"/g
+
+const skeletonCss = (): Plugin => ({
+  name: 'nethvoice-ui-skeleton-css',
+  transformIndexHtml: {
+    order: 'pre',
+    async handler(html) {
+      const candidates = [...html.matchAll(CLASS_ATTRIBUTE)].flatMap(
+        (match) => match[1]?.split(/\s+/) ?? [],
+      )
+      const compiler = await compile(await readFile(SKELETON_CSS, 'utf8'), {
+        base: dirname(SKELETON_CSS),
+        onDependency: () => undefined,
+      })
+      const css = optimize(compiler.build(candidates), { minify: true }).code
+
+      return [{ tag: 'style', children: css, injectTo: 'head' }]
+    },
+  },
+})
+
 // index.html paints a skeleton of the page while the entry chunk downloads. Vite links the
 // stylesheets of the entry in the head, where they hold back that first paint until they have
 // downloaded: at the end of the body they hold back only what follows them, and the entry chunk
@@ -163,6 +192,7 @@ export default defineConfig(({ mode }) => {
       vue(),
       tailwindcss(),
       devRuntimeConfig(),
+      skeletonCss(),
       localePreload(),
       phoneIslandAssets(),
       lateStylesheets(),
