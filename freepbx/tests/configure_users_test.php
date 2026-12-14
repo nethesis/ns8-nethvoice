@@ -64,6 +64,30 @@ $tests['every destination to the extension or to its voicemail box is rewritten'
     check($rows === [['app-blackhole,hangup,1', 'ext-local,vmb2010,1'], ['app-blackhole,hangup,1', 'from-did-direct,202,1']], 'only the deleted extension: ' . json_encode($rows));
 };
 
+$tests['a retried domain change still cleans the extensions whose records were already deleted'] = function () {
+    @unlink(USER_DOMAIN_CLEANUP_FILE);
+    $db = new PDO('sqlite::memory:');
+    $db->exec('CREATE TABLE users (extension TEXT)');
+    $db->exec('CREATE TABLE devices (id TEXT, tech TEXT)');
+    $db->exec("INSERT INTO users VALUES ('202')");
+    $db->exec("INSERT INTO devices VALUES ('202', 'pjsip'), ('91203', 'pjsip'), ('tr-1', 'sip')");
+    check(user_domain_cleanup_extensions($db) === ['202', '91203'], 'first run: ' . json_encode(user_domain_cleanup_extensions($db)));
+    user_domain_cleanup_add(['201', '202', '91203']);
+    $db->exec('DELETE FROM users');
+    $db->exec('DELETE FROM devices');
+    $extensions = user_domain_cleanup_extensions($db);
+    sort($extensions);
+    check($extensions === ['201', '202', '91203'], 'the retry keeps the pending extensions: ' . json_encode($extensions));
+    @unlink(USER_DOMAIN_CLEANUP_FILE);
+};
+
+$tests['the extensions kept for removed users are forgotten when the domain changes'] = function () {
+    $source = file_get_contents(__DIR__ . '/../configure_users.php');
+    $block = substr($source, strpos($source, '} elseif (!empty($old_domain) && !empty($new_domain) && $old_domain !== $new_domain) {'));
+    $forget = strpos($block, 'DELETE FROM `rest_orphan_extensions`');
+    check($forget !== false && $forget < strpos($block, 'SET `value` = ? WHERE `keyword` = "USER_DOMAIN"'), 'the domain change keeps the extensions of the removed users of the previous domain');
+};
+
 $tests['the persistent queue members of the deleted extensions are removed'] = function () {
     $value = 'Local/201@from-queue/n;0;0;Alice;hint:201@ext-local;;0|Local/2010@from-queue/n;0;0;Bob;hint:2010@ext-local;;0|SIP/trunk;0;0;x;;;0';
     check(user_domain_queue_members_without($value, ['201']) === 'Local/2010@from-queue/n;0;0;Bob;hint:2010@ext-local;;0|SIP/trunk;0;0;x;;;0', 'only the members of 201');
