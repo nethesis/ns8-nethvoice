@@ -145,7 +145,6 @@
     "alerts_ai_credit": "the AI provider account has no credit left",
     "alerts_where": "Active alerts are shown in the Nodes page and, if the cluster has a subscription, on my.nethesis.it.",
     "admin_user": "Administrator",
-    "admin_user_optional": "NethVoice administrator (optional)",
     "admin_user_placeholder": "Choose a user",
     "admin_user_loading": "Loading users",
     "admin_user_not_set_title": "The new interface is not available",
@@ -290,10 +289,13 @@
       "address_cannot_be_same_as_iface": "Enter the public IP address only if it differs from the network interface IP address"
     },
     "nethvoice_administrator": "NethVoice administrator",
-    "admin_user_step_description": "The NethVoice administrator is a user of the account provider who signs in to the new administration interface at /pbx with their own password. The administrator has full access and gives access to other users. Two-factor authentication is mandatory: it is set up at the first sign-in. You can choose or change the administrator later in Settings.",
-    "admin_user_skip_description": "You can continue without choosing one: the new interface stays unavailable until you choose an administrator in Settings. The previous interface keeps working.",
+    "new_interface": "New interface",
+    "new_interface_title": "The new administration interface is available",
+    "new_interface_description": "Do you want to try it? Choose a NethVoice administrator: a user of the account provider who signs in at /pbx with their own password. Two-factor authentication is mandatory and is set up at the first sign-in. The administrator has full access and can give access to other users. The previous interface keeps working either way, and you can choose or change the administrator later in Settings.",
+    "set_admin_user": "Set administrator",
+    "not_now": "Not now",
     "no_admin_user_candidates": "No user can be the administrator",
-    "no_admin_user_candidates_description": "{domain} has no user who can be the NethVoice administrator. Continue the setup, then create users in {domainsAndUsers} and choose the administrator in Settings. Until then the new interface is not available. The previous interface keeps working.",
+    "no_admin_user_candidates_description": "{domain} has no user who can be the NethVoice administrator. Create users in {domainsAndUsers}, then choose the administrator in Settings. The previous interface keeps working.",
     "every_provider_in_use": "Every account provider is already used by another NethVoice instance"
   },
   "task": {

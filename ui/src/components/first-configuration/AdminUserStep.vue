@@ -4,8 +4,14 @@
 -->
 <template>
   <div>
+    <!-- last step, shown after configure-module succeeded: choosing the
+         NethVoice administrator is optional, "Not now" and the close button
+         end the wizard without it -->
+    <h4 class="mg-bottom-md">
+      {{ $t("welcome.new_interface_title") }}
+    </h4>
     <div class="mg-bottom-lg">
-      {{ $t("welcome.admin_user_step_description") }}
+      {{ $t("welcome.new_interface_description") }}
     </div>
     <NsInlineNotification
       v-if="error.domainUsers"
@@ -37,10 +43,10 @@
         </i18n>
       </template>
     </NsInlineNotification>
-    <template v-else>
+    <cv-form v-else @submit.prevent="next">
       <NsComboBox
         v-model="selected"
-        :title="$t('settings.admin_user_optional')"
+        :title="$t('welcome.nethvoice_administrator')"
         :label="
           loading.domainUsers
             ? $t('settings.admin_user_loading')
@@ -50,19 +56,17 @@
         :autoFilter="true"
         :autoHighlight="true"
         :acceptUserInput="false"
-        :disabled="loading.domainUsers"
-        :invalid-message="adminUserError"
+        :disabled="loading.domainUsers || loading.setAdminUser"
+        :invalid-message="error.admin_user"
         light
         ref="admin_user"
       />
-    </template>
-    <!-- continuing without an administrator is allowed, also when the users
-         cannot be listed -->
+    </cv-form>
     <NsInlineNotification
-      v-if="(isLoaded && options.length && !selected) || error.domainUsers"
-      kind="info"
-      :title="$t('settings.admin_user_not_set_title')"
-      :description="$t('welcome.admin_user_skip_description')"
+      v-if="error.setAdminUser"
+      kind="error"
+      :title="$t('action.set-admin-user')"
+      :description="error.setAdminUser"
       :showCloseButton="false"
     />
   </div>
@@ -73,79 +77,71 @@ import { UtilService, TaskService, IconService } from "@nethserver/ns8-ui-lib";
 import { mapState } from "vuex";
 import to from "await-to-js";
 import DomainUsersService from "@/mixins/domainUsers";
-import { NETHVOICE_STEP } from "./FirstConfigurationModal.vue";
 
 export default {
   name: "AdminUserStep",
   mixins: [UtilService, TaskService, IconService, DomainUsersService],
   props: {
+    // the account provider just bound by configure-module
     accountProvider: {
       type: Object,
       default: null,
     },
-    // the administrator chosen so far, kept by the wizard across steps
-    adminUser: {
-      type: String,
-      default: "",
-    },
-    // configure-module refused adminUser
-    adminUserError: {
-      type: String,
-      default: "",
-    },
   },
   data() {
     return {
-      selected: this.adminUser,
+      selected: "",
       options: [],
       isLoaded: false,
+      // listeners of the running set-admin-user task, removed when the
+      // wizard closes before its end
+      taskListeners: [],
       loading: {
         domainUsers: false,
+        setAdminUser: false,
       },
       error: {
         domainUsers: "",
+        admin_user: "",
+        setAdminUser: "",
       },
     };
   },
   computed: {
-    ...mapState(["core", "configuration"]),
+    ...mapState(["core", "instanceName"]),
     domain() {
       return (this.accountProvider && this.accountProvider.domain) || "";
     },
+    canSetAdminUser() {
+      return (
+        !!this.selected &&
+        !this.loading.domainUsers &&
+        !this.loading.setAdminUser
+      );
+    },
   },
   watch: {
-    "loading.domainUsers": {
+    canSetAdminUser: {
       immediate: true,
-      handler(newVal) {
-        this.$emit("set-next-enabled", !newVal);
-        this.$emit("set-previous-enabled", !newVal);
+      handler(value) {
+        this.$emit("set-next-enabled", value);
       },
     },
-    selected(value) {
-      if (value !== this.adminUser) {
-        this.$emit("set-admin-user", value || "");
-      }
+    "loading.setAdminUser"(value) {
+      this.$emit("set-next-loading", value);
     },
-    adminUserError(message) {
-      if (message) {
-        this.focusElement("admin_user");
-      }
+    selected() {
+      this.error.admin_user = "";
+      this.error.setAdminUser = "";
     },
   },
   created() {
     this.$emit("set-next-loading", false);
-    this.$emit("set-next-label", this.$t("common.next"));
-
-    // resumed wizard: an administrator may already be set for this domain
-    if (
-      !this.selected &&
-      this.configuration &&
-      this.configuration.admin_user &&
-      this.configuration.user_domain === this.domain
-    ) {
-      this.selected = this.configuration.admin_user;
-    }
+    this.$emit("set-next-label", this.$t("welcome.set_admin_user"));
     this.loadUsers();
+  },
+  beforeDestroy() {
+    this.removeTaskListeners();
   },
   methods: {
     async loadUsers() {
@@ -159,7 +155,6 @@ export default {
       this.loading.domainUsers = false;
 
       if (err) {
-        // the administrator can be chosen later in Settings
         this.error.domainUsers = err.message;
         this.selected = "";
         return;
@@ -169,28 +164,102 @@ export default {
 
       if (
         this.selected &&
-        !this.adminUserError &&
         !options.find((option) => option.value === this.selected)
       ) {
-        // not a user of this domain (anymore); a refused value stays, next
-        // to its error
         this.selected = "";
       }
       this.showAdminUserLabel("admin_user", this.selected);
-
-      if (this.adminUserError) {
-        this.focusElement("admin_user");
-      }
+      this.focusElement("admin_user");
     },
     goToDomainUsers() {
       this.core.$router.push(`/domains/${this.domain}`);
     },
     next() {
-      if (this.loading.domainUsers) {
+      if (!this.canSetAdminUser) {
         return;
       }
-      this.$emit("set-admin-user", this.selected || "");
-      this.$emit("set-step", NETHVOICE_STEP);
+      this.setAdminUser();
+    },
+    listenTask(event, handler) {
+      this.core.$root.$once(event, handler);
+      this.taskListeners.push([event, handler]);
+    },
+    removeTaskListeners() {
+      for (const [event, handler] of this.taskListeners) {
+        this.core.$root.$off(event, handler);
+      }
+      this.taskListeners = [];
+    },
+    async setAdminUser() {
+      this.error.admin_user = "";
+      this.error.setAdminUser = "";
+      this.loading.setAdminUser = true;
+      const taskAction = "set-admin-user";
+      const eventId = this.getUuid();
+
+      this.listenTask(
+        `${taskAction}-aborted-${eventId}`,
+        this.setAdminUserAborted
+      );
+      this.listenTask(
+        `${taskAction}-validation-failed-${eventId}`,
+        this.setAdminUserValidationFailed
+      );
+      // the first step stores the administrator; the task then waits for
+      // the restart of FreePBX, as soon as there are no active calls. The
+      // wizard ends here: the Settings page shows the restart while it is
+      // pending, the task notification any later failure
+      this.listenTask(
+        `${taskAction}-validation-ok-${eventId}`,
+        this.setAdminUserValidationOk
+      );
+      this.listenTask(
+        `${taskAction}-completed-${eventId}`,
+        this.setAdminUserValidationOk
+      );
+
+      const res = await to(
+        this.createModuleTaskForApp(this.instanceName, {
+          action: taskAction,
+          data: { admin_user: this.selected },
+          extra: {
+            title: this.$t("action." + taskAction),
+            description: this.$t("common.processing"),
+            eventId,
+          },
+        })
+      );
+      const err = res[0];
+
+      if (err) {
+        console.error(`error creating task ${taskAction}`, err);
+        this.removeTaskListeners();
+        this.error.setAdminUser = this.getErrorMessage(err);
+        this.loading.setAdminUser = false;
+      }
+    },
+    setAdminUserValidationFailed(validationErrors) {
+      this.removeTaskListeners();
+      this.loading.setAdminUser = false;
+      for (const validationError of validationErrors) {
+        if (validationError.parameter === "admin_user") {
+          this.error.admin_user = this.$t("settings." + validationError.error);
+        }
+      }
+      this.focusElement("admin_user");
+    },
+    setAdminUserAborted(taskResult, taskContext) {
+      console.error(`${taskContext.action} aborted`, taskResult);
+      this.removeTaskListeners();
+      this.error.setAdminUser = this.adminErrorMessage(taskResult);
+      this.loading.setAdminUser = false;
+    },
+    setAdminUserValidationOk() {
+      this.removeTaskListeners();
+      this.loading.setAdminUser = false;
+      // reload config in Settings view
+      this.$root.$emit("reloadConfig");
+      this.$emit("finish");
     },
   },
 };

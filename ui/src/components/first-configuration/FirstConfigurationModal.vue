@@ -7,14 +7,18 @@
     size="default"
     class="first-configuration-wizard"
     :visible="isShown"
-    :cancelLabel="core.$t('common.cancel')"
+    :cancelLabel="
+      step == ADMIN_USER_STEP ? $t('welcome.not_now') : core.$t('common.cancel')
+    "
     :previousLabel="$t('common.previous')"
     :nextLabel="nextButtonLabel || $t('common.next')"
     :isPreviousDisabled="!isPreviousEnabled"
+    :isPreviousShown="step != ADMIN_USER_STEP"
+    :isLastStep="step == ADMIN_USER_STEP"
     :isNextDisabled="isNextButtonDisabled"
     :isNextLoading="isNextLoading"
-    :isCancelDisabled="isConfiguringNethvoice"
-    :autoHideOff="isConfiguringNethvoice"
+    :isCancelDisabled="isTaskRunning"
+    :autoHideOff="isTaskRunning"
     @modal-hidden="$emit('hide')"
     @cancel="$emit('hide')"
     @previousStep="previousStep"
@@ -83,37 +87,32 @@
           @set-next-label="nextButtonLabel = $event"
           ref="proxyStep"
         />
-        <AdminUserStep
-          v-if="step == ADMIN_USER_STEP"
-          :accountProvider="accountProvider"
-          :adminUser="adminUser"
-          :adminUserError="adminUserError"
-          @set-admin-user="adminUser = $event"
-          @set-step="step = $event"
-          @set-previous-enabled="isPreviousEnabled = $event"
-          @set-next-enabled="isNextEnabled = $event"
-          @set-next-loading="isNextLoading = $event"
-          @set-next-label="nextButtonLabel = $event"
-          ref="adminUserStep"
-        />
         <!-- kept alive: what was typed survives a trip back to the
-             administrator step, e.g. when configure-module refuses it;
-             a new key at every opening discards it -->
+             previous steps; a new key at every opening discards it -->
         <keep-alive :key="wizardRun">
           <NethvoiceStep
             v-if="step == NETHVOICE_STEP"
             :accountProvider="accountProvider"
-            :adminUser="adminUser"
             :isProxyAlreadyConfigured="isProxyAlreadyConfigured"
             ref="nethvoiceStep"
-            @admin-user-invalid="onAdminUserInvalid"
             @set-previous-enabled="isPreviousEnabled = $event"
             @set-next-enabled="isNextEnabled = $event"
             @set-next-loading="isNextLoading = $event"
             @set-next-label="nextButtonLabel = $event"
-            @finish="$emit('configured')"
+            @finish="onNethvoiceConfigured"
           />
         </keep-alive>
+        <!-- after the configuration: the instance is configured, closing
+             the wizard here is the same as "Not now" -->
+        <AdminUserStep
+          v-if="step == ADMIN_USER_STEP"
+          :accountProvider="accountProvider"
+          @set-next-enabled="isNextEnabled = $event"
+          @set-next-loading="isNextLoading = $event"
+          @set-next-label="nextButtonLabel = $event"
+          @finish="$emit('hide')"
+          ref="adminUserStep"
+        />
       </div>
     </template>
   </NsWizard>
@@ -156,10 +155,6 @@ export default {
     return {
       step: "",
       accountProvider: null,
-      // optional NethVoice administrator, sent by the NethVoice step
-      adminUser: "",
-      // configure-module refused adminUser
-      adminUserError: "",
       // incremented at every opening of the wizard
       wizardRun: 0,
       proxyModuleId: "",
@@ -196,9 +191,13 @@ export default {
     },
     // configure-module is running: closing the wizard would let "Resume
     // configuration" open a new one, start the task again and lose the end of
-    // this one. Cancel is disabled, close and Esc do nothing (autoHideOff)
-    isConfiguringNethvoice() {
-      return this.step == NETHVOICE_STEP && this.isNextLoading;
+    // this one. set-admin-user is running: its errors are shown in the step.
+    // Cancel is disabled, close and Esc do nothing (autoHideOff)
+    isTaskRunning() {
+      return (
+        (this.step == NETHVOICE_STEP || this.step == ADMIN_USER_STEP) &&
+        this.isNextLoading
+      );
     },
     // also checked by next(): Enter submits the wizard with Next disabled
     isNextButtonDisabled() {
@@ -229,9 +228,10 @@ export default {
         label: "NethVoice Proxy",
       };
 
+      // offered after the configuration
       const adminUserProgressStep = {
         id: ADMIN_USER_STEP,
-        label: this.$t("welcome.nethvoice_administrator"),
+        label: this.$t("welcome.new_interface"),
       };
 
       const nethvoiceProgressStep = {
@@ -248,25 +248,17 @@ export default {
       if (!this.isProxyAlreadyConfigured) {
         steps.push(proxyProgressStep);
       }
-      steps.push(adminUserProgressStep);
       steps.push(nethvoiceProgressStep);
+      steps.push(adminUserProgressStep);
       return steps;
     },
   },
   watch: {
     step: "skipProxyStepIfConfigured",
     isProxyAlreadyConfigured: "skipProxyStepIfConfigured",
-    // the administrator is a user of the chosen domain
-    "accountProvider.domain"() {
-      this.adminUser = "";
-    },
-    adminUser() {
-      this.adminUserError = "";
-    },
     isShown: function () {
       if (this.isShown) {
         this.isProxyAlreadyConfigured = false;
-        this.adminUserError = "";
         this.wizardRun++;
         this.getDefaults();
 
@@ -284,15 +276,14 @@ export default {
     ...mapActions(["setInstanceStatusInStore", "setDefaultsInStore"]),
     skipProxyStepIfConfigured() {
       if (this.step == PROXY_STEP && this.isProxyAlreadyConfigured) {
-        this.step = ADMIN_USER_STEP;
+        this.step = NETHVOICE_STEP;
       }
     },
-    onAdminUserInvalid(message) {
-      // show the error on the field of the administrator step
+    // the instance is configured: the parent marks it as such, the wizard
+    // stays open to offer the new administration interface
+    onNethvoiceConfigured() {
+      this.$emit("configured");
       this.step = ADMIN_USER_STEP;
-      this.$nextTick(() => {
-        this.adminUserError = message;
-      });
     },
     previousStep() {
       switch (this.step) {
@@ -300,14 +291,12 @@ export default {
         case PROXY_STEP:
           this.step = ACCOUNT_PROVIDER_STEP;
           break;
-        case ADMIN_USER_STEP:
+        case NETHVOICE_STEP:
           this.step = this.isProxyAlreadyConfigured
             ? ACCOUNT_PROVIDER_STEP
             : PROXY_STEP;
           break;
-        case NETHVOICE_STEP:
-          this.step = ADMIN_USER_STEP;
-          break;
+        // ADMIN_USER_STEP: the configuration is done, no way back
       }
     },
     next() {
