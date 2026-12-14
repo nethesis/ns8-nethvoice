@@ -121,6 +121,10 @@ function validateOtp(): boolean {
   return true
 }
 
+function openPreviousInterface() {
+  window.location.assign(LEGACY_WIZARD_URL)
+}
+
 function backToPassword() {
   otpStep.value = false
   otp.value = ''
@@ -247,38 +251,25 @@ async function signIn() {
           v-else-if="loginStore.previousInterfaceUser && !loginError"
           kind="info"
           :title="$t('login.previous_interface_session')"
+          :description="
+            $t('login.previous_interface_session_description', {
+              user: loginStore.previousInterfaceUser,
+            })
+          "
+          :primary-button-label="$t('shell.open_legacy_wizard')"
           data-testid="previous-interface-session"
-        >
-          <template #description>
-            <span class="flex flex-col gap-2">
-              <span>
-                {{
-                  $t('login.previous_interface_session_description', {
-                    user: loginStore.previousInterfaceUser,
-                  })
-                }}
-              </span>
-              <NeLink :href="LEGACY_WIZARD_URL" class="self-start">
-                {{ $t('shell.open_legacy_wizard') }}
-              </NeLink>
-            </span>
-          </template>
-        </NeInlineNotification>
+          @primary-click="openPreviousInterface"
+        />
         <NeInlineNotification
           v-if="loginError"
           kind="error"
           :title="$t(`login.${loginError}`)"
           :description="loginErrorDescription"
-        >
-          <template v-if="loginError === 'previous_interface_account'" #description>
-            <span class="flex flex-col gap-2">
-              <span>{{ loginErrorDescription }}</span>
-              <NeLink :href="LEGACY_WIZARD_URL" class="self-start">
-                {{ $t('shell.open_legacy_wizard') }}
-              </NeLink>
-            </span>
-          </template>
-        </NeInlineNotification>
+          :primary-button-label="
+            loginError === 'previous_interface_account' ? $t('shell.open_legacy_wizard') : ''
+          "
+          @primary-click="openPreviousInterface"
+        />
         <div v-if="otpStep" class="flex flex-col gap-6">
           <p class="text-secondary-neutral">{{ $t('login.otp_description') }}</p>
           <NeTextInput

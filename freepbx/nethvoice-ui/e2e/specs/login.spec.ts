@@ -282,8 +282,8 @@ test.describe('login', () => {
       ),
     ).toBeVisible()
     await expect(
-      page.locator('form').getByRole('link', { name: 'Go to the previous interface' }),
-    ).toHaveAttribute('href', '/')
+      page.locator('form').getByRole('button', { name: 'Go to the previous interface' }),
+    ).toBeVisible()
     await expect(page.locator('form')).not.toContainText('local')
     await expect(page).toHaveURL(/\/pbx\/login$/)
     expect(mockApi.callsTo('POST', '/freepbx/rest/testauth')).toHaveLength(0)

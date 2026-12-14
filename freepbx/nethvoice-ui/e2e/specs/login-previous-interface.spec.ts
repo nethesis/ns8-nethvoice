@@ -66,9 +66,8 @@ test.describe('login next to the previous interface', () => {
     await expect(notice).toContainText(
       "You are signed in to the previous interface as admin, which can't use this interface. Sign in with an account of the user domain, or go back to the previous interface. Signing in here replaces the session of the previous interface.",
     )
-    await expect(
-      notice.getByRole('link', { name: 'Go to the previous interface' }),
-    ).toHaveAttribute('href', '/')
+    await expect(notice.getByRole('link')).toHaveCount(0)
+    await expect(notice.getByRole('button', { name: 'Go to the previous interface' })).toBeVisible()
     await expect(page.getByText('Session expired')).toHaveCount(0)
     expect(await storedCredentials(page)).toEqual(LOCAL_ADMIN)
     expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
@@ -78,6 +77,15 @@ test.describe('login next to the previous interface', () => {
     await expect(page.getByTestId('previous-interface-session')).toBeVisible()
     expect(await storedCredentials(page)).toEqual(LOCAL_ADMIN)
     expect(mockApi.callsTo('DELETE', LOGOUT_PATH)).toHaveLength(0)
+
+    await page.route(/\/$/, (route) =>
+      route.fulfill({ contentType: 'text/html', body: 'previous' }),
+    )
+    await page
+      .getByTestId('previous-interface-session')
+      .getByRole('button', { name: 'Go to the previous interface' })
+      .click()
+    await expect(page).toHaveURL(/:\d+\/$/)
   })
 
   test('replaces the session of the previous interface when a domain account signs in', async ({
