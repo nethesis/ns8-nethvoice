@@ -50,6 +50,17 @@ export class UserSettingsStepError extends Error {
 
 const MOBILE_NUMBER_REGEX = /^\+?[0-9 ().-]*$/
 
+export const MOBILE_MAX_LENGTH = 20
+
+export const normalizeMobile = (mobile: string): string =>
+  mobile
+    .trim()
+    .replace(/^\+/, '00')
+    .replace(/[^0-9]/g, '')
+
+export const isMobileTooLong = (mobile: string): boolean =>
+  normalizeMobile(mobile).length > MOBILE_MAX_LENGTH
+
 export const UserSettingsSchema = v.pipe(
   v.object({
     extension: v.pipe(
@@ -57,7 +68,12 @@ export const UserSettingsSchema = v.pipe(
       v.trim(),
       v.check((value) => value === '' || isExtensionNumber(value), 'users.extension_invalid'),
     ),
-    mobile: v.pipe(v.string(), v.trim(), v.regex(MOBILE_NUMBER_REGEX, 'users.mobile_invalid')),
+    mobile: v.pipe(
+      v.string(),
+      v.trim(),
+      v.regex(MOBILE_NUMBER_REGEX, 'users.mobile_invalid'),
+      v.check((value) => !isMobileTooLong(value), 'users.mobile_too_long'),
+    ),
     voicemail: v.boolean(),
     profileId: v.nullable(v.number()),
     groupIds: v.array(v.number()),
@@ -72,12 +88,6 @@ export const UserSettingsSchema = v.pipe(
     ['profileId'],
   ),
 )
-
-export const normalizeMobile = (mobile: string): string =>
-  mobile
-    .trim()
-    .replace(/^\+/, '00')
-    .replace(/[^0-9]/g, '')
 
 export const getUserSettings = (row: UserRow): UserSettings => ({
   extension: row.mainExtension,

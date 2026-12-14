@@ -463,6 +463,18 @@ describe('toLegacyCsvRow', () => {
     ])
   })
 
+  it('reports a mobile number longer than the PBX keeps', () => {
+    const rows = parseImportFile(
+      `username,name,extension,mobile\nk.lee,Kevin,305,+${'1'.repeat(19)}\nj.doe,John,306,+${'1'.repeat(18)}`,
+    )
+    const analysis = analyzeImport(rows, USERS, DIRECTORY, 'skip')
+
+    expect(analysis.errors.map((error) => [error.row.username, error.issues])).toEqual([
+      ['k.lee', [{ issue: 'mobile_too_long' }]],
+    ])
+    expect(analysis.valid.map((row) => row.username)).toEqual(['j.doe'])
+  })
+
   it('reports a new user that takes the extension of another user', () => {
     const rows = parseImportFile('username,name,extension\nk.lee,Kevin,300')
 
@@ -646,6 +658,20 @@ describe('postCsvImport', () => {
       body: { file: encodeBase64(csv), rfc4180: true },
     })
     expect(csv).toBe('"k.lee","Kevin Lee\\","305","Secret,123\\"\r\n')
+    post.mockRestore()
+  })
+
+  it('asks the server to create new users only when requested', async () => {
+    const post = vi
+      .spyOn(apiV2, 'POST')
+      .mockResolvedValue(envelope({ id: '0123456789abcdef' }, 202) as never)
+    const csv = serializeCsv([['k.lee', 'Kevin Lee', '305', 'Secret,123']])
+
+    await postCsvImport(csv, true)
+
+    expect(post).toHaveBeenCalledWith('/users/imports', {
+      body: { file: encodeBase64(csv), rfc4180: true, create_only: true },
+    })
     post.mockRestore()
   })
 })

@@ -55,7 +55,7 @@ import {
   type UsersDirectory,
 } from '@/lib/users/directory'
 import { describeImportProblems } from '@/lib/users/importErrors'
-import { UserSettingsStepError } from '@/lib/users/userSettings'
+import { MOBILE_MAX_LENGTH, UserSettingsStepError } from '@/lib/users/userSettings'
 import { findUserByUsername, MAX_DEVICES_PER_USER, type User } from '@/lib/users/users'
 import { useInvalidateUsers } from '@/queries/users/users'
 import { useUsersDirectory } from '@/queries/users/usersDirectory'
@@ -316,6 +316,7 @@ const issueLabel = (issue: ImportRowIssue) =>
     max: MAX_DEVICES_PER_USER,
     usernameMax: USERNAME_MAX_LENGTH,
     nameMax: DISPLAY_NAME_MAX_LENGTH,
+    mobileMax: MOBILE_MAX_LENGTH,
     column: issue.column ? t(FLAG_COLUMN_LABELS[issue.column]) : '',
     value: issue.value ?? '',
   })

@@ -52,6 +52,8 @@ import {
   CreatedUserNotFoundError,
   getFullName,
   getNewUserConflicts,
+  isUserExistsFailure,
+  needsExtensionForAccount,
   NewUserSchema,
   PASSWORD_MIN_LENGTH,
   type NewUserField,
@@ -80,6 +82,7 @@ import { describeImportProblems } from '@/lib/users/importErrors'
 import {
   applyUserSettingsSteps,
   getUserSettings,
+  MOBILE_MAX_LENGTH,
   planUserSettingsUpdate,
   UserSettingsSchema,
   UserSettingsStepError,
@@ -92,6 +95,7 @@ import {
   type SoftwareDeviceType,
   type User,
 } from '@/lib/users/users'
+import { usePermissions } from '@/queries/permissions/me'
 import { useInvalidateAccounts } from '@/queries/users/accounts'
 import { useUserLimits } from '@/queries/users/userLimits'
 import { useInvalidateUsers } from '@/queries/users/users'
@@ -153,6 +157,7 @@ const invalidateUsers = useInvalidateUsers()
 const invalidateAccounts = useInvalidateAccounts()
 const queryCache = useQueryCache()
 const { state: limitsState } = useUserLimits()
+const { isSuperadmin } = usePermissions()
 
 const isEdit = computed(() => user !== undefined)
 const isSetup = computed(() => variant === 'setup')
@@ -191,7 +196,9 @@ const showPasswordErrors = ref(false)
 const initialIdentitySnapshot = ref('')
 const initialSnapshot = ref('')
 const isShownDiscardModal = ref(false)
-const focusAfterSave = ref<'error' | 'extension' | 'email' | 'name' | 'surname' | null>(null)
+const focusAfterSave = ref<
+  'error' | 'username' | 'extension' | 'email' | 'name' | 'surname' | null
+>(null)
 const createdAccountError = ref<unknown>(null)
 const createdPhonesError = ref<unknown>(null)
 const errorRef = useTemplateRef<HTMLElement>('errorRef')
@@ -222,6 +229,7 @@ const fieldRefs: Record<Field, typeof usernameRef> = {
 const ISSUE_PARAMS: Record<string, Record<string, number>> = {
   'users.username_too_long': { max: USERNAME_MAX_LENGTH },
   'users.full_name_too_long': { max: DISPLAY_NAME_MAX_LENGTH },
+  'users.mobile_too_long': { max: MOBILE_MAX_LENGTH },
 }
 
 const { requirements: passwordRequirements } = usePasswordRequirements(password, {
@@ -586,7 +594,10 @@ const {
       return
     }
 
-    if (
+    if (isUserExistsFailure(error)) {
+      validationIssues.value = { username: 'users.username_already_exists' }
+      focusAfterSave.value = 'username'
+    } else if (
       error instanceof UserSettingsStepError &&
       error.step.kind === 'extension' &&
       getExtensionErrorKind(cause) === 'in_use'
@@ -770,6 +781,19 @@ function validate(): boolean {
       if (!(field in issues)) {
         issues[field as Field] = message
       }
+    }
+
+    if (
+      !isSetup.value &&
+      accountEditable.value &&
+      needsExtensionForAccount({
+        superadmin: isSuperadmin.value,
+        extension: extension.value,
+        mail: email.value,
+        enabled: accountEnabled.value,
+      })
+    ) {
+      issues.extension ??= 'users.extension_required_for_account'
     }
   } else if (!isSetup.value) {
     const changedDisplayName = accountEditable.value ? accountChanges().display_name : undefined
