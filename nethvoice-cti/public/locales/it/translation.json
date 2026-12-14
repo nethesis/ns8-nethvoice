@@ -109,7 +109,13 @@
     "Session expired": "Sessione scaduta",
     "SessionExpired": "Sessione scaduta",
     "User login duplicated": "Login utente duplicato",
-    "You have made login in another tab": "Hai effettuato il login in un'altra scheda"
+    "You have made login in another tab": "Hai effettuato il login in un'altra scheda",
+    "Create": "Crea",
+    "Upload": "Carica",
+    "Play preview": "Riproduci anteprima",
+    "Pause preview": "Metti in pausa anteprima",
+    "Seek": "Posizione",
+    "Time of duration": "{{time}} di {{duration}}"
   },
   "Login": {
     "User": "Nome utente",
@@ -599,7 +605,23 @@
     "No file selected": "Nessun file selezionato",
     "Could not load recorded file": "Impossibile caricare il file registrato",
     "Announcement details": "Dettagli annuncio",
-    "Customer card show type": "Modalità di visualizzazione della scheda cliente"
+    "Customer card show type": "Modalità di visualizzazione della scheda cliente",
+    "Busy message": "Messaggio di occupato",
+    "Unavailable message": "Messaggio di non disponibilità",
+    "Message type": "Tipo di messaggio",
+    "Save message": "Salva messaggio",
+    "Create message": "Crea messaggio",
+    "Voicemail description": "Messaggi che i chiamanti ascoltano quando raggiungono la tua casella vocale.",
+    "Custom type already exists": "Il {{type}} personalizzato esiste già",
+    "This message will replace it": "Questo messaggio lo sostituirà.",
+    "Message created": "Messaggio creato",
+    "Message replaced": "Messaggio sostituito",
+    "Message deleted": "Messaggio eliminato",
+    "Custom message has been created": "Il {{type}} personalizzato è stato creato",
+    "Custom message has been replaced": "Il {{type}} personalizzato è stato sostituito",
+    "Custom message has been deleted": "Il {{type}} personalizzato è stato eliminato",
+    "Delete custom message description": "Il {{type}} personalizzato sarà eliminato definitivamente. I chiamanti ascolteranno il messaggio predefinito.",
+    "AI generated": "Generato con AI"
   },
   "TopBar": {
     "Switch to light theme": "Passa al tema chiaro",
@@ -760,7 +782,15 @@
     "Insert number": "Inserisci numero",
     "Open announcement menu": "Apri menu annuncio",
     "Activate announcement + voicemail": "Attiva annuncio + casella vocale",
-    "Cannot save announcement": "Impossibile salvare l'annuncio"
+    "Cannot save announcement": "Impossibile salvare l'annuncio",
+    "Edit announcement": "Modifica annuncio",
+    "Enter a name": "Inserisci un nome",
+    "Announcement created": "Annuncio creato",
+    "Announcement has been created": "L'annuncio {{name}} è stato creato",
+    "Announcement deleted": "Annuncio eliminato",
+    "Announcement has been deleted": "L'annuncio {{name}} è stato eliminato",
+    "Delete announcement description": "L'annuncio {{name}} sarà eliminato definitivamente.",
+    "AI generated": "Generato con AI"
   },
   "SpeedDial": {
     "Create": "Crea",
@@ -1493,10 +1523,7 @@
   "TextToSpeech": {
     "Generate from text": "Genera da testo",
     "Requires the Deepgram integration": "Richiede l'integrazione con Deepgram",
-    "Create announcement from text": "Crea annuncio da testo",
-    "Create message from text": "Crea messaggio da testo",
     "Text": "Testo",
-    "Type the text to read aloud": "Scrivi il testo da leggere ad alta voce",
     "{{count}} of {{max}} characters": "{{count}} di {{max}} caratteri",
     "Text must contain at most {{max}} characters": "Il testo deve contenere al massimo {{max}} caratteri",
     "Language": "Lingua",
@@ -1507,13 +1534,25 @@
     "Cannot generate audio": "Impossibile generare l'audio",
     "Text to speech is not available": "La sintesi vocale non è disponibile. Contatta l'amministratore.",
     "Something went wrong": "Si è verificato un errore.",
-    "Generation may take up to a minute": "La generazione può richiedere fino a un minuto.",
     "{{count}} characters left this month_one": "Ti resta {{formatted}} carattere questo mese.",
     "{{count}} characters left this month_other": "Ti restano {{formatted}} caratteri questo mese.",
     "Every generation uses the characters of its text": "Ogni generazione consuma i caratteri del suo testo.",
     "The text exceeds the characters left this month": "Il testo supera i caratteri che ti restano questo mese.",
     "Monthly limit reached": "Limite mensile raggiunto",
     "You have used all your characters of this month": "Hai usato tutti i caratteri di questo mese. Contatta l'amministratore.",
-    "The PBX has used all the characters of this month": "Il centralino ha usato tutti i caratteri di questo mese. Contatta l'amministratore."
+    "The PBX has used all the characters of this month": "Il centralino ha usato tutti i caratteri di questo mese. Contatta l'amministratore.",
+    "Generate message from text": "Genera messaggio da testo",
+    "Generate announcement from text": "Genera annuncio da testo",
+    "Enter the text to read aloud": "Inserisci il testo da leggere",
+    "Announcement example": "es. I nostri uffici oggi sono chiusi. Richiama domani dalle 9.",
+    "Message example": "es. Ciao, hai raggiunto {{name}}. Lascia un messaggio dopo il segnale acustico.",
+    "Example name": "Mario Rossi",
+    "Generate again": "Genera di nuovo",
+    "This can take up to a minute": "Può richiedere fino a un minuto.",
+    "Generate the audio again to match the text": "Genera di nuovo l'audio per allinearlo al testo",
+    "Generate the audio to create the message": "Genera l'audio per creare il messaggio",
+    "Generate the audio to create the announcement": "Genera l'audio per creare l'annuncio",
+    "Preview out of date": "Anteprima non aggiornata",
+    "Generate the audio again to update the preview": "Testo, lingua o voce sono cambiati. Genera di nuovo l'audio per aggiornare l'anteprima."
   }
 }

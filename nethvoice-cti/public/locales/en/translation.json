@@ -114,7 +114,13 @@
     "Options": "Options",
     "Page of": "Page {{current}} of {{total}}",
     "Optional": "Optional",
-    "Chat": "Chat"
+    "Chat": "Chat",
+    "Create": "Create",
+    "Upload": "Upload",
+    "Play preview": "Play preview",
+    "Pause preview": "Pause preview",
+    "Seek": "Seek",
+    "Time of duration": "{{time}} of {{duration}}"
   },
   "Login": {
     "User": "Username",
@@ -605,7 +611,23 @@
     "Invalid password, please try again": "Invalid password, please try again",
     "No file selected": "No file selected",
     "Could not load recorded file": "Could not load recorded file",
-    "Announcement details": "Announcement details"
+    "Announcement details": "Announcement details",
+    "Busy message": "Busy message",
+    "Unavailable message": "Unavailable message",
+    "Message type": "Message type",
+    "Save message": "Save message",
+    "Create message": "Create message",
+    "Voicemail description": "Messages that callers hear when they reach your voicemail.",
+    "Custom type already exists": "Custom {{type}} already exists",
+    "This message will replace it": "This message will replace it.",
+    "Message created": "Message created",
+    "Message replaced": "Message replaced",
+    "Message deleted": "Message deleted",
+    "Custom message has been created": "Custom {{type}} has been created",
+    "Custom message has been replaced": "Custom {{type}} has been replaced",
+    "Custom message has been deleted": "Custom {{type}} has been deleted",
+    "Delete custom message description": "The custom {{type}} will be permanently deleted. Callers will hear the default message.",
+    "AI generated": "AI generated"
   },
   "TopBar": {
     "Switch to light theme": "Switch to light theme",
@@ -880,7 +902,15 @@
     "Activate announcement + voicemail": "Activate announcement + voicemail",
     "Activate announcement": "Activate announcement",
     "Activate forward": "Activate forward",
-    "Cannot save announcement": "Cannot save announcement"
+    "Cannot save announcement": "Cannot save announcement",
+    "Edit announcement": "Edit announcement",
+    "Enter a name": "Enter a name",
+    "Announcement created": "Announcement created",
+    "Announcement has been created": "Announcement {{name}} has been created",
+    "Announcement deleted": "Announcement deleted",
+    "Announcement has been deleted": "Announcement {{name}} has been deleted",
+    "Delete announcement description": "Announcement {{name}} will be permanently deleted.",
+    "AI generated": "AI generated"
   },
   "SpeedDial": {
     "Create": "Create",
@@ -1498,10 +1528,7 @@
   "TextToSpeech": {
     "Generate from text": "Generate from text",
     "Requires the Deepgram integration": "Requires the Deepgram integration",
-    "Create announcement from text": "Create announcement from text",
-    "Create message from text": "Create message from text",
     "Text": "Text",
-    "Type the text to read aloud": "Type the text to read aloud",
     "{{count}} of {{max}} characters": "{{count}} of {{max}} characters",
     "Text must contain at most {{max}} characters": "Text must contain at most {{max}} characters",
     "Language": "Language",
@@ -1512,13 +1539,25 @@
     "Cannot generate audio": "Cannot generate audio",
     "Text to speech is not available": "Text to speech is not available. Contact your administrator.",
     "Something went wrong": "Something went wrong.",
-    "Generation may take up to a minute": "Generation may take up to a minute.",
     "{{count}} characters left this month_one": "{{formatted}} character left this month.",
     "{{count}} characters left this month_other": "{{formatted}} characters left this month.",
     "Every generation uses the characters of its text": "Every generation uses the characters of its text.",
     "The text exceeds the characters left this month": "The text exceeds the characters left this month.",
     "Monthly limit reached": "Monthly limit reached",
     "You have used all your characters of this month": "You have used all your characters of this month. Contact your administrator.",
-    "The PBX has used all the characters of this month": "The PBX has used all the characters of this month. Contact your administrator."
+    "The PBX has used all the characters of this month": "The PBX has used all the characters of this month. Contact your administrator.",
+    "Generate message from text": "Generate message from text",
+    "Generate announcement from text": "Generate announcement from text",
+    "Enter the text to read aloud": "Enter the text to read aloud",
+    "Announcement example": "e.g. Our offices are closed today. Call back tomorrow from 9 AM.",
+    "Message example": "e.g. Hi, you've reached {{name}}. Leave a message after the tone.",
+    "Example name": "Alice Fox",
+    "Generate again": "Generate again",
+    "This can take up to a minute": "This can take up to a minute.",
+    "Generate the audio again to match the text": "Generate the audio again to match the text",
+    "Generate the audio to create the message": "Generate the audio to create the message",
+    "Generate the audio to create the announcement": "Generate the audio to create the announcement",
+    "Preview out of date": "Preview out of date",
+    "Generate the audio again to update the preview": "Text, language or voice have changed. Generate the audio again to update the preview."
   }
 }

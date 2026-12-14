@@ -1,7 +1,7 @@
 // Copyright (C) 2024 Nethesis S.r.l.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { ComponentPropsWithRef, forwardRef, useEffect, useState, useRef } from 'react'
+import { ComponentPropsWithRef, forwardRef, useEffect, useMemo, useState, useRef } from 'react'
 import classNames from 'classnames'
 import { InlineNotification } from '../common'
 import { DrawerHeader } from '../common/DrawerHeader'
@@ -10,17 +10,19 @@ import { DrawerFooter } from '../common/DrawerFooter'
 import { useTranslation } from 'react-i18next'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faXmark, faCircleXmark, faFileArrowUp } from '@fortawesome/free-solid-svg-icons'
-import { closeSideDrawer, formatFileSize } from '../../lib/utils'
+import { closeSideDrawer, formatFileSize, openToast } from '../../lib/utils'
 import { TextInput, Button } from '../common'
 import {
   uploadAudioMsg,
   reloadAnnouncement,
   recordingAnnouncement,
   modifyMsg,
+  listenMsg,
 } from '../../lib/lines'
 import { RootState } from '../../store'
 import { useSelector } from 'react-redux'
-import { TextToSpeechGenerator } from '../tts/TextToSpeechGenerator'
+import { TextToSpeechGenerator, TextToSpeechGeneratorHandle } from '../tts/TextToSpeechGenerator'
+import { AudioPreview } from '../common/AudioPreview'
 import { useTextToSpeech } from '../../hooks/useTextToSpeech'
 
 export interface EditAnnouncementContentProps extends ComponentPropsWithRef<'div'> {
@@ -41,6 +43,43 @@ export const EditAnnouncementDrawerContent = forwardRef<
   const [selectedFileBase64, setSelectedFileBase64] = useState<any>(null)
 
   const [uploadAudioMessageError, setUploadAudioMessageError] = useState('')
+  const [isNameMissing, setIsNameMissing] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const ttsRef = useRef<TextToSpeechGeneratorHandle>(null)
+  // audio of the announcement being edited
+  const [editAudioUrl, setEditAudioUrl] = useState('')
+
+  useEffect(() => {
+    if (!config.isEdit || !config.announcement_id) {
+      return
+    }
+    let active = true
+    listenMsg(config.announcement_id)
+      .then((base64: string) => {
+        if (active && base64) {
+          setEditAudioUrl(`data:audio/wav;base64,${base64}`)
+        }
+      })
+      .catch(() => {
+        // the preview is optional
+      })
+    return () => {
+      active = false
+    }
+  }, [config.isEdit, config.announcement_id])
+
+  // Preview of the uploaded file
+  const selectedFileUrl = useMemo(
+    () => (selectedFile && !config.isTts ? URL.createObjectURL(selectedFile) : ''),
+    [selectedFile, config.isTts],
+  )
+  useEffect(() => {
+    return () => {
+      if (selectedFileUrl) {
+        URL.revokeObjectURL(selectedFileUrl)
+      }
+    }
+  }, [selectedFileUrl])
 
   const [firstRender, setFirstRender] = useState(true)
   const user = useSelector((state: RootState) => state.user)
@@ -139,6 +178,14 @@ export const EditAnnouncementDrawerContent = forwardRef<
   }
 
   async function saveCreatePhoneLines() {
+    if (config.isTts) {
+      const isNameValid = !!textFilter.trim()
+      setIsNameMissing(!isNameValid)
+      const isAudioValid = !!ttsRef.current?.validate()
+      if (!isNameValid || !isAudioValid) {
+        return
+      }
+    }
     let createAnnouncementObj = {}
     if (textFilter && selectedType && selectedFileBase64) {
       createAnnouncementObj = {
@@ -147,12 +194,20 @@ export const EditAnnouncementDrawerContent = forwardRef<
         privacy: selectedType,
       }
       if (createAnnouncementObj) {
+        setIsSaving(true)
         try {
           await uploadAudioMsg(createAnnouncementObj)
         } catch (error) {
           setUploadAudioMessageError(t('Lines.Cannot save announcement') || '')
+          setIsSaving(false)
           return
         }
+        setIsSaving(false)
+        openToast(
+          'success',
+          t('Lines.Announcement has been created', { name: textFilter }),
+          t('Lines.Announcement created'),
+        )
       }
     }
     reloadAnnouncement()
@@ -184,6 +239,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
   function changeTextFilter(event: any) {
     const newTextFilter = event.target.value
     setTextFilter(newTextFilter)
+    setIsNameMissing(false)
   }
 
   //Start recording announcement function
@@ -196,10 +252,10 @@ export const EditAnnouncementDrawerContent = forwardRef<
       <DrawerHeader
         title={
           config.isEdit
-            ? t('Lines.Announcement details')
+            ? t('Lines.Edit announcement')
             : config.isTts
-            ? t('TextToSpeech.Create announcement from text')
-            : t('Lines.Add announcement')
+            ? t('TextToSpeech.Generate announcement from text')
+            : t('Lines.Upload announcement')
         }
       />
       <div className={classNames(className, 'px-5')} {...props}>
@@ -211,6 +267,8 @@ export const EditAnnouncementDrawerContent = forwardRef<
             {t('Lines.Announcement name')}
           </h4>
           <TextInput
+            error={isNameMissing}
+            helper={isNameMissing ? t('Lines.Enter a name') || '' : undefined}
             placeholder={t('Lines.Insert announcement name') || ''}
             value={textFilter}
             onChange={changeTextFilter}
@@ -259,6 +317,8 @@ export const EditAnnouncementDrawerContent = forwardRef<
         {!config.isEdit && config.isTts && (
           <div className='mt-8'>
             <TextToSpeechGenerator
+              ref={ttsRef}
+              kind='announcement'
               voices={tts.voices}
               maxTextLength={tts.maxTextLength}
               disabled={!tts.available}
@@ -344,9 +404,20 @@ export const EditAnnouncementDrawerContent = forwardRef<
                     </div>
                   </div>
                 </div>
+                {selectedFileUrl && (
+                  <AudioPreview src={selectedFileUrl} label={t('TextToSpeech.Preview') || ''} />
+                )}
               </>
             )}
           </>
+        )}
+
+        {config.isEdit && editAudioUrl && (
+          <AudioPreview
+            src={editAudioUrl}
+            label={t('TextToSpeech.Preview') || ''}
+            className='mt-8'
+          />
         )}
 
         {uploadAudioMessageError && (
@@ -366,10 +437,15 @@ export const EditAnnouncementDrawerContent = forwardRef<
         ) : (
           <DrawerFooter
             cancelLabel={t('Common.Cancel') || ''}
-            confirmLabel={t('Common.Save')}
+            confirmLabel={config.isTts ? t('Common.Create') : t('Common.Upload')}
             onConfirm={saveCreatePhoneLines}
             className='pb-8'
-            confirmDisabled={!selectedFile || !selectedFileBase64 || !textFilter ? true : false}
+            confirmDisabled={
+              isSaving ||
+              (config.isTts
+                ? !!selectedFile && !selectedFileBase64
+                : !selectedFile || !selectedFileBase64 || !textFilter)
+            }
           />
         )}
       </div>
