@@ -458,6 +458,12 @@ test.describe('mandatory two-factor authentication at sign-in', () => {
 
     await page.goto('./trunks/voip')
     await expect(page.getByRole('heading', { name: 'Trunks', exact: true })).toBeVisible()
+    // The heading shows before the requests of the page: wait for them, or the first refused
+    // request would be one of them instead of the one made by the click.
+    await expect(page.getByText('No VoIP trunks configured')).toBeVisible()
+    await expect
+      .poll(() => mockApi.callsTo('POST', `${REST_V2}/admin-phone/sessions`).length)
+      .toBe(1)
     // The administrator requires two-factor authentication: from now on the server refuses every
     // other route with the real envelope, and the permissions say so only when read again.
     enrollment.requireSetup()
