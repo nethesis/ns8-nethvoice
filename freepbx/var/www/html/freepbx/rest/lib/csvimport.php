@@ -113,7 +113,7 @@ try {
     $progress = -$step; //start with negative progress because
     $token = getToken();
     $usersLimit = empty($_ENV['SUBSCRIPTION_SYSTEMID']) || empty($_ENV['SUBSCRIPTION_SECRET']) ? communityUsersLimit() : null;
-    $configured = $usersLimit === null ? array() : array_map('strval', array_column(getAllUsers('false', true), 'username'));
+    $configured = $usersLimit === null ? array() : array_map('strtolower', array_map('strval', array_column(getAllUsers('false', true), 'username')));
 
     foreach ($csv as $k => $row) {
         $progress += $step;

@@ -998,7 +998,7 @@ foreach ([true, false] as $restricted) {
 }
 [$exitCode, $problems, $events] = $importWith([base64_encode(serializeRows([['qa_race', 'Race Example', '231', 'Strong-Pass-1']])), 'rfc4180', 'create-only'], ['QA_ADD_CONFLICT' => 'qa_race']);
 check($exitCode === 1 && $problems['problems'] === [['code' => 'user_exists', 'line' => 1, 'username' => 'qa_race']] && !in_array(['removeCreated', 'qa_race'], $events, true) && !in_array(['getUserID', 'qa_race'], $events, true), 'a creation that met an account created meanwhile was not reported as existing: ' . json_encode([$problems, $events]));
-$eight = 'u1,u2,u3,u4,u5,u6,u7,u8';
+$eight = 'U1,u2,u3,u4,u5,u6,u7,u8';
 [$exitCode, $problems, $events] = $problemsOf([['qa_ninth', 'Ninth Example', '240'], ['u1', 'User One', '241'], ['qa_plain', 'Plain Example']], ['QA_CONFIGURED' => $eight, 'QA_EXISTING' => 'u1', 'QA_MAIN' => 'u1=201']);
 check($problems === [['code' => 'users_limit', 'line' => 1, 'username' => 'qa_ninth', 'extension' => '240']] && array_column($addedUsersOf($events), 'user') === ['qa_plain'] && in_array(['createMainExtensionForUser', 'u1', '241'], $events, true) && !in_array(['getUserID', 'qa_ninth'], $events, true), 'the users limit was not applied to new extensions only: ' . json_encode([$problems, $events]));
 [$exitCode, $problems, $events] = $problemsOf([['qa_eighth', 'Eighth Example', '242'], ['qa_ninth', 'Ninth Example', '243']], ['QA_CONFIGURED' => 'u1,u2,u3,u4,u5,u6,u7']);
