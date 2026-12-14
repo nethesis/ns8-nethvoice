@@ -643,7 +643,17 @@ $app->post('/templates', function(Request $request, Response $response) use ($ap
         return $response->withHeader('Content-Language', 'en');
     }
     $container->get('logger')->info('Saving custom template {name}', ['name' => $name]);
-    $response = withJson($response, $templates->save($name, $content), 201, JSON_FLAGS);
+    $saved = $templates->save($name, $content, ($post_data['replace'] ?? false) === true);
+    if ($saved === null) {
+        $problem = array(
+            'type' => 'https://nethesis.github.io/tancredi/problems/#template-exists',
+            'title' => 'A custom template has the same name'
+        );
+        $response = withJson($response, $problem, 409, JSON_FLAGS);
+        $response = $response->withHeader('Content-Type', 'application/problem+json');
+        return $response->withHeader('Content-Language', 'en');
+    }
+    $response = withJson($response, $saved, 201, JSON_FLAGS);
     return $response->withHeader('Location', '/tancredi/api/v1/templates/' . $name);
 });
 
@@ -669,6 +679,17 @@ $app->delete('/templates/{name}', function(Request $request, Response $response,
             'type' => 'https://nethesis.github.io/tancredi/problems/#resource-in-use',
             'title' => 'The resource is in use by other resources and cannot be deleted',
             'used_by' => $used_by
+        );
+        $response = withJson($response, $results, 409, JSON_FLAGS);
+        $response = $response->withHeader('Content-Type', 'application/problem+json');
+        return $response->withHeader('Content-Language', 'en');
+    }
+    $included_by = $templates->includedBy($name);
+    if ($included_by) {
+        $results = array(
+            'type' => 'https://nethesis.github.io/tancredi/problems/#resource-in-use',
+            'title' => 'The resource is in use by other resources and cannot be deleted',
+            'used_by_templates' => $included_by
         );
         $response = withJson($response, $results, 409, JSON_FLAGS);
         $response = $response->withHeader('Content-Type', 'application/problem+json');

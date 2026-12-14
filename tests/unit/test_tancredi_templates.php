@@ -86,6 +86,20 @@ check($templates->usedBy('custom.tmpl') === ['yealink-T46-reception'], 'a model 
 check($templates->usedBy('alpha.tmpl') === ['00-15-65-00-00-01'], 'a phone using the template must be found');
 check($templates->usedBy('nobody.tmpl') === [], 'an unused template must not be in use');
 
+check($templates->save('custom.tmpl', "first\n", false) === null && file_get_contents($rw_dir . 'templates-custom/custom.tmpl') === $valid, 'a creation must never overwrite a template saved meanwhile');
+check(count(glob($rw_dir . 'templates-custom/.upload-*')) === 0, 'a refused creation must not leave temporary files');
+check($templates->save('fresh.tmpl', "fresh\n", false)['name'] === 'fresh.tmpl' && file_get_contents($rw_dir . 'templates-custom/fresh.tmpl') === "fresh\n", 'a new template must be created');
+check($templates->save('fresh.tmpl', "again\n", true)['size'] === 6 && file_get_contents($rw_dir . 'templates-custom/fresh.tmpl') === "again\n", 'a template must be replaced on request');
+check(count(glob($rw_dir . 'templates-custom/.upload-*')) === 0, 'save must not leave temporary files');
+
+check(CustomTemplates::references("{% extends 'base.tmpl' %}{% include \"part.tmpl\" with {'x': 1} %}{%- import 'yealink.macros' as m -%}{% from 'lib.tmpl' import a %}{{ include('inc.tmpl') }}{{ source( \"raw.tmpl\" ) }}{% embed ['missing.tmpl', 'alt.tmpl'] %}{% endembed %}{{ 'text.tmpl' }}") === ['base.tmpl', 'part.tmpl', 'x', 'yealink.macros', 'lib.tmpl', 'inc.tmpl', 'raw.tmpl', 'missing.tmpl', 'alt.tmpl'], 'the static references must be found: ' . json_encode(CustomTemplates::references("{% extends 'base.tmpl' %}")));
+$templates->save('base.tmpl', "base\n");
+$templates->save('child.tmpl', "{% extends 'base.tmpl' %}\n");
+$templates->save('other.tmpl', "{{ include(\"base.tmpl\") }}\n");
+$templates->save('loose.tmpl', "base.tmpl\n{{ 'base.tmpl' }}\n");
+check($templates->includedBy('base.tmpl') === ['child.tmpl', 'other.tmpl'], 'the templates that include or extend a template must be found: ' . json_encode($templates->includedBy('base.tmpl')));
+check($templates->includedBy('child.tmpl') === [] && $templates->includedBy('custom.tmpl') === [], 'a template nobody includes must be free');
+
 check($templates->delete('alpha.tmpl') && !is_file($rw_dir . 'templates-custom/alpha.tmpl'), 'delete must remove the template');
 check(!$templates->delete('../scopes/yealink-T46-reception.ini') && is_file($rw_dir . 'scopes/yealink-T46-reception.ini'), 'delete must not leave the custom templates directory');
 check(!$templates->delete('dir.tmpl') && is_dir($rw_dir . 'templates-custom/dir.tmpl'), 'delete must only remove files');

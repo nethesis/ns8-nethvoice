@@ -102,15 +102,29 @@ class CustomTemplates
         return null;
     }
 
-    public function save($name, $content): array
+    public function save($name, $content, $replace = true): ?array
     {
         $temporary = tempnam($this->directory(), '.upload-');
         if ($temporary === false) {
             throw new \RuntimeException('Cannot create the template file');
         }
-        if (file_put_contents($temporary, $content) !== strlen($content)
-            || !chmod($temporary, 0644)
-            || !rename($temporary, $this->directory() . $name)) {
+        if (file_put_contents($temporary, $content) !== strlen($content) || !chmod($temporary, 0644)) {
+            @unlink($temporary);
+            throw new \RuntimeException('Cannot write the template file');
+        }
+        if (!$replace) {
+            $created = @link($temporary, $this->directory() . $name);
+            @unlink($temporary);
+            clearstatcache(true, $this->directory() . $name);
+            if (!$created) {
+                if (file_exists($this->directory() . $name)) {
+                    return null;
+                }
+                throw new \RuntimeException('Cannot write the template file');
+            }
+            return $this->describe($name);
+        }
+        if (!rename($temporary, $this->directory() . $name)) {
             @unlink($temporary);
             throw new \RuntimeException('Cannot write the template file');
         }
@@ -132,6 +146,29 @@ class CustomTemplates
         }
         sort($scopes);
         return $scopes;
+    }
+
+    public function includedBy($name): array
+    {
+        $templates = array();
+        foreach ($this->list() as $template) {
+            $content = @file_get_contents($this->directory() . $template['name']);
+            if ($template['name'] !== $name && is_string($content) && in_array($name, self::references($content), true)) {
+                $templates[] = $template['name'];
+            }
+        }
+        return $templates;
+    }
+
+    public static function references(string $content): array
+    {
+        $names = array();
+        preg_match_all('/\{%-?\s*(?:include|extends|embed|import|from|use)\b(.*?)-?%\}|\b(?:include|source)\s*\((.*?)\)/s', $content, $matches, PREG_SET_ORDER);
+        foreach ($matches as $match) {
+            preg_match_all('/([\'"])([^\'"]*)\1/', $match[1] . ' ' . ($match[2] ?? ''), $literals);
+            $names = array_merge($names, $literals[2]);
+        }
+        return array_values(array_unique($names));
     }
 
     public function delete($name): bool
