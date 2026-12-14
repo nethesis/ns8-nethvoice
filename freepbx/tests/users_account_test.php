@@ -599,7 +599,7 @@ $tests['reuses the provider token for a short time'] = function () {
 };
 
 $tests['logs in again once when the provider refuses the reused token'] = function () {
-    foreach ([401, 403] as $status) {
+    foreach ([401] as $status) {
         $directory = tempDirectory();
         $file = "$directory/users-admin-token.json";
         $provider = new FakeProvider();
@@ -895,7 +895,7 @@ $tests['logs in again once when the provider refuses the reused token of a paral
 
     $provider->calls = [];
     $provider->batches = [];
-    $provider->responses['list-groups'] = [reply(403, ['code' => 403]), groups([])];
+    $provider->responses['list-groups'] = [reply(401, ['code' => 401]), groups([])];
     check(usersAdminListAccounts($provider->client('https://users-admin.example.org/api', $cache(), true))[0] === 200, 'the list must succeed');
     check($provider->batches === [['list-users', 'list-groups'], ['list-groups']] && $provider->logins === 3, 'only the refused request must be sent again: ' . json_encode($provider->batches));
 
@@ -903,6 +903,25 @@ $tests['logs in again once when the provider refuses the reused token of a paral
     $provider->responses['list-groups'] = reply(401, ['code' => 401]);
     usersAdminListAccounts($provider->client('https://users-admin.example.org/api', null, true));
     check($provider->batches === [['list-users', 'list-groups']] && $provider->logins === 4, 'a token that is not cached must not be renewed');
+    removeDirectory($directory);
+};
+
+$tests['keeps the reused token when the provider refuses a permission'] = function () {
+    $directory = tempDirectory();
+    $file = "$directory/users-admin-token.json";
+    $provider = new FakeProvider();
+    $cache = fn() => new UsersAdminTokenCache($file, 'key-a');
+    usersAdminListAccounts($provider->client('https://users-admin.example.org/api', $cache()));
+    $provider->calls = [];
+    $provider->responses['alter-user'] = reply(403, ['code' => 403]);
+    usersAdminUpdateAccount($provider->client('https://users-admin.example.org/api', $cache()), 'alice', ['locked' => true], SUPERADMIN, fn() => true);
+    check($provider->logins === 1 && array_column($provider->calls, 0) === ['list-users', 'list-groups', 'alter-user'], 'a refused change must not log in again: ' . json_encode($provider->calls));
+
+    $provider->batches = [];
+    $provider->responses['list-groups'] = reply(403, ['code' => 403]);
+    usersAdminListAccounts($provider->client('https://users-admin.example.org/api', $cache(), true));
+    check($provider->batches === [['list-users', 'list-groups']] && $provider->logins === 1, 'a refused list must not log in again: ' . json_encode($provider->batches));
+    check(str_contains((string) file_get_contents($file), 'invented-token'), 'the token must be kept');
     removeDirectory($directory);
 };
 

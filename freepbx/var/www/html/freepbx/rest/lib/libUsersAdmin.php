@@ -19,6 +19,8 @@ const USERS_ADMIN_TOKEN_CACHE = '/var/run/nethvoice/users-admin-token.json';
 const USERS_ADMIN_TOKEN_CACHE_SECONDS = 300;
 const USERS_ADMIN_LIST_CACHE = '/var/run/nethvoice/users-admin-lists.json';
 const USERS_ADMIN_LIST_CACHE_SECONDS = 10;
+const USERS_ADMIN_LIST_STALE_SECONDS = 600;
+const USERS_ADMIN_LISTS_REFRESH_SCRIPT = '/var/www/html/freepbx/rest/lib/usersAdminListsRefresh.php';
 const USERS_ADMIN_LIST_HANDLERS = ['list-users', 'list-groups'];
 const USERS_ADMIN_READ_HANDLERS = ['list-users', 'list-groups', 'get-password-policy'];
 const USERS_ADMIN_SYNC_LOCK = '/var/run/nethvoice/users-sync.lock';
@@ -125,13 +127,13 @@ class UsersAdminListCache
         }
     }
 
-    public function get(string $handler): ?array
+    public function get(string $handler, int $lifetime = USERS_ADMIN_LIST_CACHE_SECONDS): ?array
     {
         $entry = $this->read()['entries'][$handler] ?? null;
         $now = $this->now();
         if (!is_array($entry) || !is_numeric($entry['stored_at'] ?? null) || !is_array($entry['result'] ?? null)
             || !is_int($entry['result']['status'] ?? null) || !is_array($entry['result']['data'] ?? null)
-            || $now < (float) $entry['stored_at'] || $now - (float) $entry['stored_at'] >= USERS_ADMIN_LIST_CACHE_SECONDS) {
+            || $now < (float) $entry['stored_at'] || $now - (float) $entry['stored_at'] >= $lifetime) {
             return null;
         }
         return $entry['result'];
@@ -181,8 +183,32 @@ class UsersAdminClient
     private bool $tokenFromCache = false;
     private array $remembered = [];
 
-    public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null, private $multiTransport = null, private ?UsersAdminListCache $listCache = null)
+    private bool $refreshStarted = false;
+
+    public function __construct(private string $url, private $tokenProvider, private $transport, private ?UsersAdminTokenCache $tokenCache = null, private $multiTransport = null, private ?UsersAdminListCache $listCache = null, private $listsRefresher = null)
     {
+    }
+
+    public function recentLists(array $handlers): ?array
+    {
+        if ($this->listCache === null || $this->listsRefresher === null || array_diff($handlers, USERS_ADMIN_LIST_HANDLERS)) {
+            return null;
+        }
+        $results = [];
+        $stale = false;
+        foreach ($handlers as $handler) {
+            $result = $this->listCache->get($handler, USERS_ADMIN_LIST_STALE_SECONDS);
+            if ($result === null) {
+                return null;
+            }
+            $stale = $stale || $this->listCache->get($handler) === null;
+            $results[$handler] = $result;
+        }
+        if ($stale && !$this->refreshStarted) {
+            $this->refreshStarted = true;
+            ($this->listsRefresher)();
+        }
+        return $results;
     }
 
     private function cached(string $handler): ?array
@@ -251,7 +277,7 @@ class UsersAdminClient
         }
         $startedAt = $this->listCache?->now() ?? 0.0;
         $result = $this->send($handler, $payload);
-        if ($this->tokenFromCache && in_array($result['status'], [401, 403], true)) {
+        if ($this->tokenFromCache && $result['status'] === 401) {
             $this->tokenCache->drop();
             $this->tokenFromCache = false;
             $this->token = $this->login();
@@ -305,7 +331,7 @@ class UsersAdminClient
         }
         $startedAt = $this->listCache?->now() ?? 0.0;
         $sent = $this->sendAll($missing);
-        $rejected = array_keys(array_filter($sent, fn($result) => in_array($result['status'], [401, 403], true)));
+        $rejected = array_keys(array_filter($sent, fn($result) => $result['status'] === 401));
         if ($this->tokenFromCache && $rejected) {
             $this->tokenCache->drop();
             $this->tokenFromCache = false;
@@ -409,11 +435,16 @@ function usersAdminCurlMultiTransport(array $urls, string $token): array
     return $results;
 }
 
-function usersAdminDefaultClient(): UsersAdminClient
+function usersAdminDefaultClient(bool $refreshInBackground = true): UsersAdminClient
 {
     $url = getUserPortalUrl();
     $key = hash_hmac('sha256', $url . "\n" . (string) ($_ENV['REDIS_USER'] ?? ''), (string) ($_ENV['REDIS_PASSWORD'] ?? ''));
-    return new UsersAdminClient($url, 'getToken', 'usersAdminCurlTransport', new UsersAdminTokenCache(USERS_ADMIN_TOKEN_CACHE, $key), 'usersAdminCurlMultiTransport', new UsersAdminListCache(USERS_ADMIN_LIST_CACHE, $key));
+    return new UsersAdminClient($url, 'getToken', 'usersAdminCurlTransport', new UsersAdminTokenCache(USERS_ADMIN_TOKEN_CACHE, $key), 'usersAdminCurlMultiTransport', new UsersAdminListCache(USERS_ADMIN_LIST_CACHE, $key), $refreshInBackground ? 'usersAdminStartListsRefresh' : null);
+}
+
+function usersAdminStartListsRefresh(?callable $system = null): void
+{
+    ($system ?? 'system')('/usr/bin/flock -n ' . escapeshellarg(USERS_ADMIN_LIST_CACHE . '.refresh') . ' /usr/bin/php ' . escapeshellarg(USERS_ADMIN_LISTS_REFRESH_SCRIPT) . ' > /dev/null 2>&1 &');
 }
 
 function usersAdminRunSynchronization(): array
@@ -491,6 +522,7 @@ function usersAdminStartSynchronization(?callable $system = null, string $lockFi
     if (usersAdminSynchronizationRunning($lockFile)) {
         return false;
     }
+    usersAdminDropListCache();
     ($system ?? 'system')('/usr/bin/flock -n ' . escapeshellarg($lockFile) . ' /bin/sh -c ' . escapeshellarg('/usr/bin/fwconsole userman --syncall --force; /usr/bin/php ' . USERS_ADMIN_DOMAIN_GROUPS_SCRIPT . ' 2>&3 3>&-') . ' 3>&2 > /dev/null 2>&1 &');
     return true;
 }
@@ -628,11 +660,14 @@ function usersAdminAccessOf(?array $access): ?string
 
 function usersAdminListAccounts(UsersAdminClient $client): array
 {
-    $unavailable = usersAdminAvailabilityError($client);
-    if ($unavailable !== null) {
-        return $unavailable;
+    $results = $client->isConfigured() ? $client->recentLists(['list-users', 'list-groups']) : null;
+    if ($results === null) {
+        $unavailable = usersAdminAvailabilityError($client);
+        if ($unavailable !== null) {
+            return $unavailable;
+        }
+        $results = $client->callAll(['list-users', 'list-groups']);
     }
-    $results = $client->callAll(['list-users', 'list-groups']);
     $result = $results['list-users'];
     if (!usersAdminSucceeded($result) || !is_array($result['data']['users'] ?? null)) {
         return usersAdminError(502, 'provider_error');

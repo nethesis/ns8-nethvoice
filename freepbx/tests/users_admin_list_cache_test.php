@@ -110,6 +110,38 @@ $held = null;
 $locked->call('alter-group', ['group' => 'g', 'users' => []]);
 check($held === false, 'a change must not hold the lock of the lists');
 
+$sent = [];
+$refreshes = 0;
+$staleFile = "$directory/stale.json";
+$listing = fn(?callable $refresher) => new UsersAdminClient('https://users-admin.example.org/api', fn() => 'invented-token', $send, null, $sendAll, new UsersAdminListCache($staleFile, 'key', $clock), $refresher);
+$refresher = function () use (&$refreshes) { $refreshes++; };
+check($listing($refresher)->recentLists(['list-users', 'list-groups']) === null, 'without lists there is nothing recent to show');
+$fresh = $listing($refresher)->callAll(['list-users', 'list-groups']);
+$sent = [];
+$now += USERS_ADMIN_LIST_CACHE_SECONDS + 1;
+$client = $listing($refresher);
+check($client->recentLists(['list-users', 'list-groups']) === $fresh && $sent === [] && $refreshes === 1, 'recent lists must be shown and refreshed in the background: ' . json_encode([$sent, $refreshes]));
+$client->recentLists(['list-users']);
+check($refreshes === 1, 'one request must start one refresh only');
+check($listing(null)->recentLists(['list-users', 'list-groups']) === null, 'without a refresher the lists must not be shown once expired');
+check($client->call('list-users')['status'] === 200 && $sent === ['list-users'], 'a single call must still ask the provider once the lists expired');
+check($listing($refresher)->recentLists(['list-users', 'get-password-policy']) === null, 'only lists can be shown');
+$sent = [];
+$refreshes = 0;
+$listing($refresher)->callAll(['list-users', 'list-groups']);
+$sent = [];
+$now += 1;
+check($listing($refresher)->recentLists(['list-users', 'list-groups']) !== null && $refreshes === 0, 'fresh lists need no refresh');
+$listing($refresher)->call('alter-user', ['user' => 'alice']);
+check($listing($refresher)->recentLists(['list-users', 'list-groups']) === null, 'a change must forget the recent lists');
+$listing($refresher)->callAll(['list-users', 'list-groups']);
+$now += USERS_ADMIN_LIST_STALE_SECONDS;
+check($listing($refresher)->recentLists(['list-users', 'list-groups']) === null, 'lists older than the stale lifetime must not be shown');
+
+$commands = [];
+usersAdminStartListsRefresh(function (string $command) use (&$commands) { $commands[] = $command; });
+check(count($commands) === 1 && str_starts_with($commands[0], '/usr/bin/flock -n ') && str_contains($commands[0], USERS_ADMIN_LISTS_REFRESH_SCRIPT) && str_ends_with($commands[0], ' &'), 'the refresh must run once at a time in the background: ' . json_encode($commands));
+
 function usersAdminDropListCacheAt(string $file, float $at): void
 {
     (new UsersAdminListCache($file, '', fn() => $at))->drop();
