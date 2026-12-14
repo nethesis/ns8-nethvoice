@@ -700,7 +700,10 @@ export const needsFollowUps = (rows: ImportRow[], users: User[]): boolean =>
     (row) =>
       row.mobileApp === true ||
       (keepsCurrentExtension(row, findUserByUsername(users, row.username)) &&
-        (row.voicemail !== null || row.webrtc !== null || row.nethlink !== null)),
+        (row.voicemail !== null ||
+          row.webrtc !== null ||
+          row.nethlink !== null ||
+          row.mobileApp !== null)),
   )
 
 export const planImportFollowUps = (
