@@ -361,9 +361,9 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                           leaveTo='transform opacity-0 scale-95'
                         >
                           <PopoverPanel className='absolute left-0 z-10 mt-2 origin-top-left rounded-md p-4 shadow-2xl ring-1 ring-opacity-5 focus:outline-none bg-white ring-black dark:bg-gray-900 dark:ring-gray-600'>
-                            <fieldset className='space-y-4 whitespace-nowrap'>
+                            <fieldset className='whitespace-nowrap'>
                               <legend className='sr-only'>{privacyFilter.name}</legend>
-                              {privacyCheckboxes('desktop')}
+                              <div className='space-y-4'>{privacyCheckboxes('desktop')}</div>
                             </fieldset>
                           </PopoverPanel>
                         </Transition>
