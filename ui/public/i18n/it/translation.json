@@ -185,7 +185,8 @@
     "recordings_storage": "Storage delle registrazioni",
     "default_volume": "Volume predefinito",
     "recordings_storage_usage": "{available} liberi di {total} ({percentage}% in uso)",
-    "recordings_storage_disk_not_found": "Il disco che contiene le registrazioni non è disponibile. Verifica che sia montato."
+    "recordings_storage_disk_not_found": "Il disco che contiene le registrazioni non è disponibile. Verifica che sia montato.",
+    "recordings_storage_restart_required": "Il disco che contiene le registrazioni è stato montato dopo l'avvio di NethVoice. Riavvia l'applicazione."
   },
   "task": {
     "cannot_create_task": "Impossibile eseguire task {action}"

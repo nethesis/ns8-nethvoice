@@ -17,8 +17,9 @@ import sys
 import agent.volumes
 
 VOLUME = "spool"
-# Exit code read by the UI to show a specific error
+# Exit codes read by the UI to show a specific error
 EXIT_DATA_PATH_NOT_FOUND = 2
+EXIT_STALE_MOUNT = 3
 
 
 def is_base_path_mounted(device):
@@ -30,6 +31,20 @@ def is_base_path_mounted(device):
     if not device.endswith(suffix):
         return True # not created by the core: nothing to check
     return os.path.ismount(device[:-len(suffix)])
+
+
+def get_active_device(mountpoint):
+    """Return the device number of the filesystem that Podman mounted on
+    the volume mountpoint, in the rootless user namespace. Return None if
+    it is not mounted, for example when no container uses the volume."""
+    proc = subprocess.run(["podman", "unshare", "findmnt", "--noheadings",
+        "--output", "MAJ:MIN", "--mountpoint", mountpoint],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    lines = proc.stdout.split()
+    if proc.returncode != 0 or not lines:
+        return None
+    major, minor = lines[-1].split(":") # the last mount is the visible one
+    return os.makedev(int(major), int(minor))
 
 
 def get_data_path():
@@ -49,6 +64,13 @@ def get_data_path():
             # the root disk when the additional disk is not mounted
             print(f"Data path {device} of volume {VOLUME} not found: is its disk mounted?", file=sys.stderr)
             sys.exit(EXIT_DATA_PATH_NOT_FOUND)
+        if device:
+            # If NethVoice started while the disk was not mounted, the
+            # containers still use the directory of the underlying disk
+            active_device = get_active_device(ovolume["Mountpoint"])
+            if active_device is not None and active_device != os.stat(device).st_dev:
+                print(f"Volume {VOLUME} does not use the disk of {device}: restart the module", file=sys.stderr)
+                sys.exit(EXIT_STALE_MOUNT)
         return device or ovolume["Mountpoint"]
     elif proc.returncode != 1:
         sys.exit(f"Cannot check if volume {VOLUME} exists")
@@ -70,10 +92,14 @@ def get_filesystem(path):
 
 def main():
     ofs = get_filesystem(get_data_path())
+    # The module environment has no HOME_BASEDIR: get it from the module
+    # home, HOME_BASEDIR/MODULE_ID, as get_base_paths() needs it
+    home = os.path.expanduser("~")
+    os.environ.setdefault("HOME_BASEDIR", os.path.dirname(home))
     base_paths = {bp["path"]: bp for bp in agent.volumes.get_base_paths()}
     # The disk of the module home is the default disk, also when it is not
     # the root disk (HOME_BASEDIR on its own disk)
-    base_paths.pop(get_filesystem(os.path.expanduser("~"))["target"], None)
+    base_paths.pop(get_filesystem(home)["target"], None)
     base_path = base_paths.get(ofs["target"])
     json.dump({
         "additional_disk": base_path is not None,

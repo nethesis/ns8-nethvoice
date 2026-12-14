@@ -1174,11 +1174,15 @@ export default {
     },
     getRecordingsStorageAborted(taskResult, taskContext) {
       console.error(`${taskContext.action} aborted`, taskResult);
-      // exit code 2: the disk of the volume is not mounted
-      this.error.getRecordingsStorage =
-        taskResult.exit_code === 2
-          ? this.$t("status.recordings_storage_disk_not_found")
-          : this.$t("error.generic_error");
+      // exit codes of the action: 2 the disk of the volume is not mounted,
+      // 3 the disk was mounted after the module started
+      const errorMessages = {
+        2: "status.recordings_storage_disk_not_found",
+        3: "status.recordings_storage_restart_required",
+      };
+      this.error.getRecordingsStorage = this.$t(
+        errorMessages[taskResult.exit_code] || "error.generic_error"
+      );
       this.loading.getRecordingsStorage = false;
     },
     getRecordingsStorageCompleted(taskContext, taskResult) {
