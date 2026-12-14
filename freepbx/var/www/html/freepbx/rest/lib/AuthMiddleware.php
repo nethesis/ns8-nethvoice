@@ -83,7 +83,7 @@ class AuthMiddleware implements MiddlewareInterface
         $given_user = $request->getHeaderLine('User');
         $given_secret = $request->getHeaderLine('Secretkey');
 
-        $stmt = $dbh->prepare("SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.two_factor_verified_at AS nethvoice_two_factor_verified_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?");
+        $stmt = $dbh->prepare("SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.key_used_at AS nethvoice_key_used_at, d.two_factor_verified_at AS nethvoice_two_factor_verified_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?");
         $stmt->execute(array($given_user));
         $user = $stmt->fetch(\PDO::FETCH_ASSOC) ?: array();
         $password_sha1 = $user['password_sha1'] ?? '';
@@ -108,7 +108,8 @@ class AuthMiddleware implements MiddlewareInterface
                     ->withAttribute('nethvoice_admin', $username)
             );
         }
-        if (nethvoiceAdminKeyExpired($user['nethvoice_key_issued_at'] ?? null, time())) {
+        $now = time();
+        if (nethvoiceAdminKeyExpired($user['nethvoice_key_issued_at'] ?? null, $now, $user['nethvoice_key_used_at'] ?? null)) {
             return $this->jsonResponse(['error' => 'Unauthorized: session expired', 'code' => 'session_expired'], 401);
         }
         // Permissions come from NETHVOICE_ADMIN_USER and the administrators file at every request;
@@ -126,6 +127,7 @@ class AuthMiddleware implements MiddlewareInterface
         if ($setup && !nethvoiceTwoFactorSetupAllows($request->getMethod(), $path)) {
             return $this->jsonResponse(NETHVOICE_TWO_FACTOR_SETUP_REQUIRED, 403);
         }
+        nethvoiceAdminKeyTouch($dbh, (string) $user['nethvoice_managed'], (string) $user['nethvoice_key_issued_at'], $user['nethvoice_key_used_at'] ?? null, $now);
 
         return $handler->handle(
             $request

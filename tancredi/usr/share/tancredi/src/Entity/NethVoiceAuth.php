@@ -36,7 +36,10 @@ class NethVoiceAuth implements MiddlewareInterface
     private const USERS_READABLE_PATHS = ['/phones', '/models', '/defaults', '/macvendors'];
     private const SUPERADMIN_WRITE_PATHS = '#^/templates(/|$)#';
     private const UPLOAD_PATHS = '#^/(backgrounds|firmware|ringtones|screensavers)$#D';
-    private const ADMIN_KEY_LIFETIME = 43200;
+    // Same rule as the REST API (libSections.php): the session ends after ADMIN_KEY_IDLE seconds without
+    // requests and, in any case, ADMIN_KEY_LIFETIME seconds after the sign-in.
+    private const ADMIN_KEY_LIFETIME = 1209600;
+    private const ADMIN_KEY_IDLE = 604800;
 
     private $config;
 
@@ -113,7 +116,7 @@ class NethVoiceAuth implements MiddlewareInterface
             ($this->config['auth_nethvoice_dbuser'] ?? 'tancredi'),
             $this->config['auth_nethvoice_dbpass']
         );
-        $stmt = $dbh->prepare("SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?");
+        $stmt = $dbh->prepare("SELECT a.*, d.username AS nethvoice_managed, d.key_issued_at AS nethvoice_key_issued_at, d.key_used_at AS nethvoice_key_used_at FROM ampusers a LEFT JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?");
         $stmt->execute(array($username));
 
         return $stmt->fetchAll();
@@ -124,10 +127,18 @@ class NethVoiceAuth implements MiddlewareInterface
         if (($user['nethvoice_managed'] ?? null) === null) {
             return false;
         }
-        $issuedAt = $user['nethvoice_key_issued_at'] ?? null;
-        $issued = is_string($issuedAt) && $issuedAt !== '' ? strtotime($issuedAt . ' UTC') : false;
+        $issued = self::adminKeyTime($user['nethvoice_key_issued_at'] ?? null);
+        if ($issued === false || $now - $issued >= self::ADMIN_KEY_LIFETIME) {
+            return true;
+        }
+        $used = self::adminKeyTime($user['nethvoice_key_used_at'] ?? null);
 
-        return $issued === false || $now - $issued >= self::ADMIN_KEY_LIFETIME;
+        return $now - ($used === false ? $issued : max($issued, $used)) >= self::ADMIN_KEY_IDLE;
+    }
+
+    private static function adminKeyTime($value)
+    {
+        return is_string($value) && $value !== '' ? strtotime($value . ' UTC') : false;
     }
 
     public static function isAllowedAccount(array $user): bool

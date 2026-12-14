@@ -55,7 +55,7 @@ function freepbxEndSession(): void
  * Whether the session data may still be used. Without a binding: a session of the previous wizard, kept.
  * With one: the bound user must still be the NethVoice administrator with the same, unexpired session
  * key, a verified second factor and live sections. $lookup(username) returns the ampusers row joined with
- * rest_domain_admins (password_sha1, sections, key_issued_at, two_factor_verified_at) or null; when it
+ * rest_domain_admins (password_sha1, sections, key_issued_at, key_used_at, two_factor_verified_at) or null; when it
  * fails the session ends.
  */
 function freepbxSessionAllowed(array $session, callable $lookup, string $administrator, int $now): bool
@@ -81,14 +81,14 @@ function freepbxSessionAllowed(array $session, callable $lookup, string $adminis
     $sections = (string) ($row['sections'] ?? '');
     return hash_equals(hash('sha256', (string) ($row['password_sha1'] ?? '')), $binding['key'])
         && (string) ($row['key_issued_at'] ?? '') === $binding['issued_at']
-        && !nethvoiceAdminKeyExpired($row['key_issued_at'] ?? null, $now)
+        && !nethvoiceAdminKeyExpired($row['key_issued_at'] ?? null, $now, $row['key_used_at'] ?? null)
         && $sections !== '' && $sections !== NETHVOICE_TWO_FACTOR_SETUP_SECTIONS
         && !in_array($row['two_factor_verified_at'] ?? null, [null, ''], true);
 }
 
 function freepbxSessionLookup($dbh, string $username): ?array
 {
-    $stmt = $dbh->prepare('SELECT a.password_sha1, a.sections, d.key_issued_at, d.two_factor_verified_at FROM ampusers a JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?');
+    $stmt = $dbh->prepare('SELECT a.password_sha1, a.sections, d.key_issued_at, d.key_used_at, d.two_factor_verified_at FROM ampusers a JOIN rest_domain_admins d ON d.username = a.username WHERE a.username = ?');
     $stmt->execute([$username]);
     $row = $stmt->fetch(\PDO::FETCH_ASSOC);
     return is_array($row) ? $row : null;
