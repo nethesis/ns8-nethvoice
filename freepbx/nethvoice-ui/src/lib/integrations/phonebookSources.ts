@@ -193,7 +193,7 @@ const V2TestResponseSchema = v.object({
 const SyncStatusResponseSchema = v.array(
   v.object({
     id: v.string(),
-    status: v.picklist(['running', 'ok', 'failed']),
+    status: v.picklist(['running', 'ok', 'partial', 'failed']),
     started_at: v.string(),
     finished_at: v.nullish(v.string(), null),
     imported: v.nullish(v.number(), null),
@@ -251,7 +251,7 @@ export type PhonebookPreview = {
 export type PhonebookTestResult =
   ({ ok: true } & PhonebookPreview) | { ok: false; kind: PhonebookReadErrorKind; details: string }
 
-export type PhonebookSyncState = 'running' | 'ok' | 'failed'
+export type PhonebookSyncState = 'running' | 'ok' | 'partial' | 'failed'
 
 export type PhonebookSyncStatus = {
   id: string
@@ -265,7 +265,7 @@ export type PhonebookSyncStatus = {
 export type LastSyncDisplay =
   | { state: 'syncing' }
   | { state: 'never' }
-  | { state: 'ok' | 'failed'; day: 'today' | 'yesterday' | 'date'; at: Date }
+  | { state: 'ok' | 'partial' | 'failed'; day: 'today' | 'yesterday' | 'date'; at: Date }
 
 export type FieldOption = { id: string; label: string; description?: string }
 
@@ -451,6 +451,13 @@ const SERVER_MESSAGES: [RegExp, (match: RegExpMatchArray) => PhonebookText][] = 
   [
     /^the source did not answer within (the time limit|\d+ seconds)$/i,
     () => ({ key: 'integrations.phonebook.server_time_limit' }),
+  ],
+  [
+    /^(\d+) contacts? could not be imported$/i,
+    (match) => ({
+      key: 'integrations.phonebook.server_contacts_rejected',
+      params: { count: Number(match[1]) },
+    }),
   ],
   [
     /^the file exceeds the maximum size of (\d+) mb$/i,

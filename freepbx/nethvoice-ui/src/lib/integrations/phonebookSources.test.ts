@@ -1086,6 +1086,33 @@ describe('sync status', () => {
     expect(() => parsePhonebookSyncStatuses([{ id: 'x', status: 'done' }])).toThrow()
   })
 
+  it('should keep a sync that imported only some contacts apart from a successful one', () => {
+    const [partial] = parsePhonebookSyncStatuses([
+      {
+        id: 'custom_1',
+        status: 'partial',
+        started_at: '2026-11-23T02:00:00Z',
+        finished_at: '2026-11-23T02:00:05Z',
+        imported: 8,
+        message: '2 contacts could not be imported',
+      },
+    ])
+
+    expect(partial.status).toBe('partial')
+    expect(getLastSyncDisplay(status({ status: 'partial' }), false, now)).toMatchObject({
+      state: 'partial',
+      day: 'today',
+    })
+    expect(getPhonebookServerText('2 contacts could not be imported')).toEqual({
+      key: 'integrations.phonebook.server_contacts_rejected',
+      params: { count: 2 },
+    })
+    expect(getPhonebookServerText('1 contact could not be imported')).toEqual({
+      key: 'integrations.phonebook.server_contacts_rejected',
+      params: { count: 1 },
+    })
+  })
+
   it('should show a source being synced', () => {
     expect(getLastSyncDisplay(status({ status: 'running' }), false, now)).toEqual({
       state: 'syncing',

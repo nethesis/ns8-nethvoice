@@ -1538,7 +1538,11 @@
       "sync_failed_description": "The sync of {name} failed. Try again later.",
       "server_url_not_allowed": "This URL cannot be used. Enter a public address starting with http:// or https://.",
       "sync_error_generic": "The source could not be read. Check the source and try again.",
-      "no_group": "No group (deleted)"
+      "no_group": "No group (deleted)",
+      "sync_partial_today": "Partly synced today at {time}",
+      "sync_partial_yesterday": "Partly synced yesterday at {time}",
+      "sync_partial_on": "Partly synced on {date}",
+      "server_contacts_rejected": "Some contacts could not be imported ({count}). Check their values in the source."
     },
     "video": {
       "description": "Show IP camera and intercom streams to users in {cti}.",

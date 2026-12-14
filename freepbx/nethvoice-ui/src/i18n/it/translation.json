@@ -1538,7 +1538,11 @@
       "sync_failed_description": "La sincronizzazione di {name} non è riuscita. Riprova più tardi.",
       "server_url_not_allowed": "Questo URL non può essere usato. Inserisci un indirizzo pubblico che inizi con http:// o https://.",
       "sync_error_generic": "Impossibile leggere la sorgente. Controlla la sorgente e riprova.",
-      "no_group": "Nessun gruppo (eliminato)"
+      "no_group": "Nessun gruppo (eliminato)",
+      "sync_partial_today": "Sincronizzata in parte oggi alle {time}",
+      "sync_partial_yesterday": "Sincronizzata in parte ieri alle {time}",
+      "sync_partial_on": "Sincronizzata in parte il {date}",
+      "server_contacts_rejected": "Alcuni contatti non sono stati importati ({count}). Controlla i loro valori nella sorgente."
     },
     "video": {
       "description": "Mostra agli utenti in {cti} i flussi di telecamere IP e citofoni.",
