@@ -2116,6 +2116,38 @@ test.describe('dashboard in Italian on a phone', () => {
     mockDashboard(mockApi)
   })
 
+  test('shows every period on one line', async ({ page }) => {
+    await page.goto('./dashboard')
+
+    const card = page.getByTestId('hourly-calls-card')
+    const periodButton = card.getByRole('button', { name: /^Periodo/ })
+    await periodButton.scrollIntoViewIfNeeded()
+    await expect(periodButton).toContainText('Ultimi 15 giorni')
+
+    for (const [width, compact] of [
+      [1440, false],
+      [1440, true],
+      [390, false],
+      [390, true],
+    ] as const) {
+      await page.evaluate((on) => document.documentElement.classList.toggle('compact', on), compact)
+      await page.setViewportSize({ width, height: 844 })
+      await periodButton.scrollIntoViewIfNeeded()
+      await expect(periodButton).toContainText('Ultimi 15 giorni')
+      const longest = (await periodButton.boundingBox())!
+      const cardBox = (await card.boundingBox())!
+      expect(longest.x + longest.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+
+      await periodButton.click()
+      await page.getByRole('option', { name: 'Ultime 24 ore' }).click()
+      await expect(periodButton).toContainText('Ultime 24 ore')
+      expect((await periodButton.boundingBox())!.height).toBe(longest.height)
+
+      await periodButton.click()
+      await page.getByRole('option', { name: 'Ultimi 15 giorni' }).click()
+    }
+  })
+
   test('keeps the zoom reset on the left of the period on one line, then wraps them on a narrower phone', async ({
     page,
   }) => {
