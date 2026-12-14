@@ -2,8 +2,11 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest'
+import { USER_ACCOUNTS_KEY } from '@/lib/users/accounts'
+import { USERS_KEY } from '@/lib/users/users'
 import {
   USERS_SYNC_MAX_POLLS,
+  USERS_SYNC_REFRESHED_KEYS,
   USERS_SYNC_POLL_INTERVAL,
   USERS_SYNC_START_GRACE,
   waitForUsersSync,
@@ -54,5 +57,13 @@ describe('waitForUsersSync', () => {
 
   it('gives up after the maximum number of polls', async () => {
     expect(await run([true])).toMatchObject({ completed: false, polls: USERS_SYNC_MAX_POLLS })
+  })
+})
+
+describe('USERS_SYNC_REFRESHED_KEYS', () => {
+  it('refreshes the users and their accounts after a synchronization', () => {
+    expect(USERS_SYNC_REFRESHED_KEYS).toEqual(
+      expect.arrayContaining([USERS_KEY, USER_ACCOUNTS_KEY]),
+    )
   })
 })
