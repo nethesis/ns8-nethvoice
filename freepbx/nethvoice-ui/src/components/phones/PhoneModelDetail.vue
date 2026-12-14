@@ -323,7 +323,7 @@ function onReset() {
       </div>
     </template>
     <template v-if="!isModelNotFound && !loading && isContentShown && model">
-      <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div class="mb-7 flex flex-wrap items-center justify-between gap-4">
         <PageTitle>{{ model.displayName }}</PageTitle>
         <NeButton
           v-if="!model.custom && !readOnly"

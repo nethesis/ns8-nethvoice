@@ -315,8 +315,8 @@ const CARD_SPANS: Record<DashboardCardId, string> = {
   devices: '',
   phoneStatus: '',
   callsSummary: '',
-  calls: 'md:col-span-2',
-  hourlyCalls: 'md:col-span-2',
+  calls: 'sm:col-span-2',
+  hourlyCalls: 'sm:col-span-2',
   trunks: '2xl:col-span-2',
   inboundRoutes: '2xl:col-span-2',
 }
@@ -511,7 +511,7 @@ usePolling(() => {
 
 <template>
   <div>
-    <div class="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+    <div class="mb-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <PageTitle>{{ $t('dashboard.title') }}</PageTitle>
       <p v-if="updatedAt" class="text-tertiary-neutral" data-testid="updated-at">
         {{ $t('dashboard.updated_at', { time: updatedAt }) }}
@@ -527,9 +527,9 @@ usePolling(() => {
         :primary-button-label="$t('common.retry')"
         @primary-click="retryFailedSources"
       />
-      <div class="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 2xl:grid-cols-4">
         <DashboardSystemCard
-          class="md:row-span-3"
+          class="sm:row-span-3"
           :subscription="subscriptionState.data"
           :loading="subscriptionState.status === 'pending'"
           :system="systemState.data"
@@ -571,7 +571,7 @@ usePolling(() => {
         ref="cardGrid"
         tag="ul"
         move-class="transition-transform duration-200 ease-out motion-reduce:transition-none"
-        class="relative grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-4"
+        class="relative grid grid-cols-1 gap-6 sm:grid-cols-2 2xl:grid-cols-4"
         data-testid="dashboard-cards"
       >
         <li

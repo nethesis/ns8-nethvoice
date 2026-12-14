@@ -40,7 +40,7 @@ function selectTab(tabName: string) {
 
 <template>
   <div>
-    <PageTitle class="mb-8">{{ t('agents.title') }}</PageTitle>
+    <PageTitle class="mb-7">{{ t('agents.title') }}</PageTitle>
     <ReadOnlyNotice v-if="readOnly" class="mb-8" />
     <div class="mb-8 overflow-x-auto">
       <NeTabs
