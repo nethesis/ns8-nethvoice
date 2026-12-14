@@ -402,7 +402,7 @@ const describePoint = (row: QueueRow) => {
           {{ $t('dashboard.hourly_calls.reset_zoom') }}
         </NeButton>
         <div
-          class="w-44 shrink-0 [&_button]:text-sm [&_label]:sr-only"
+          class="w-max min-w-44 shrink-0 [&_button]:text-sm [&_button]:whitespace-nowrap [&_label]:sr-only"
           data-testid="hourly-calls-range"
           @keydown.capture="openRangesWithClick"
         >
