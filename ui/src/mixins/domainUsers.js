@@ -4,8 +4,8 @@
 //
 
 // The users of a user domain who can be the NethVoice administrator, shared
-// by the Settings page and the first configuration wizard. The component
-// must also use the UtilService and TaskService mixins of ns8-ui-lib.
+// by the Settings page and the first configuration wizard, with the messages
+// of the failures of the administrator actions. The component must also use the UtilService and TaskService mixins of ns8-ui-lib.
 
 import to from "await-to-js";
 
@@ -85,6 +85,28 @@ export default {
           }
         });
       });
+    },
+    // {"error": code} written by the administrator actions on failure
+    taskErrorCode(taskResult) {
+      let output = taskResult && taskResult.output;
+      if (typeof output === "string") {
+        try {
+          output = JSON.parse(output);
+        } catch (e) {
+          output = null;
+        }
+      }
+      return output && typeof output === "object" && !Array.isArray(output)
+        ? output.error || ""
+        : "";
+    },
+    // translated message of a known failure, a generic one otherwise: the
+    // task stderr is for the log, not for the page
+    adminErrorMessage(taskResult) {
+      const key = "settings.admin_error_" + this.taskErrorCode(taskResult);
+      return this.taskErrorCode(taskResult) && this.$te(key)
+        ? this.$t(key)
+        : this.$t("error.generic_error");
     },
     // NsComboBox does not resolve the label of a value set before its
     // options arrive

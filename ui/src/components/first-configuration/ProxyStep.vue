@@ -276,7 +276,7 @@ import {
 } from "@nethserver/ns8-ui-lib";
 import { mapState } from "vuex";
 import to from "await-to-js";
-import { ADMIN_USER_STEP } from "./FirstConfigurationModal.vue";
+import { NETHVOICE_STEP } from "./FirstConfigurationModal.vue";
 
 export default {
   name: "ProxyStep",
@@ -415,8 +415,8 @@ export default {
       } else if (!this.isProxyConfigured) {
         this.configureModule();
       } else {
-        // go to the NethVoice administrator step
-        this.$emit("set-step", ADMIN_USER_STEP);
+        // go to the NethVoice application step
+        this.$emit("set-step", NETHVOICE_STEP);
       }
     },
     onFqdnChange() {
@@ -704,8 +704,8 @@ export default {
         `${taskContext.action}-progress-${taskContext.extra.eventId}`
       );
 
-      // go to the NethVoice administrator step
-      this.$emit("set-step", ADMIN_USER_STEP);
+      // go to the NethVoice application step
+      this.$emit("set-step", NETHVOICE_STEP);
     },
     async installProxy() {
       this.error.installProxy = "";

@@ -1968,28 +1968,6 @@ export default {
         this.isResetTwoFactorModalShown = false;
       }
     },
-    // {"error": code} written by the administrator actions on failure
-    taskErrorCode(taskResult) {
-      let output = taskResult && taskResult.output;
-      if (typeof output === "string") {
-        try {
-          output = JSON.parse(output);
-        } catch (e) {
-          output = null;
-        }
-      }
-      return output && typeof output === "object" && !Array.isArray(output)
-        ? output.error || ""
-        : "";
-    },
-    // translated message of a known failure, a generic one otherwise: the
-    // task stderr is for the log, not for the page
-    adminErrorMessage(taskResult) {
-      const key = "settings.admin_error_" + this.taskErrorCode(taskResult);
-      return this.taskErrorCode(taskResult) && this.$te(key)
-        ? this.$t(key)
-        : this.$t("error.generic_error");
-    },
     // light re-read of the configuration while the restart is pending
     async checkAdminUserApplied() {
       if (this.loading.checkAdminUserApplied || this.loading.getConfiguration) {

@@ -196,11 +196,6 @@ export default {
       type: Boolean,
       default: false,
     },
-    // optional NethVoice administrator, chosen in the previous step
-    adminUser: {
-      type: String,
-      default: "",
-    },
   },
   data() {
     return {
@@ -242,8 +237,8 @@ export default {
       },
     },
   },
-  // kept alive by the wizard: coming back from the administrator step keeps
-  // what was typed here
+  // kept alive by the wizard: coming back from the previous steps keeps what
+  // was typed here
   activated() {
     if (!this.loading.configureModule) {
       this.isConfigureModuleValidationCompleted = false;
@@ -379,12 +374,6 @@ export default {
           this.validationErrorDetails = validationError.details
             .split("\n")
             .filter((detail) => detail.trim() !== "");
-        } else if (validationError.parameter === "admin_user") {
-          // shown on the field of the administrator step
-          this.$emit(
-            "admin-user-invalid",
-            this.validationErrorMessage(validationError)
-          );
         } else {
           const param = validationError.parameter;
 
@@ -516,12 +505,9 @@ export default {
         reports_international_prefix: "+39",
         timezone: this.timezone,
       };
-      // optional: sent only when chosen. Without it configure-module keeps
-      // the current administrator (none on a new instance) and the new
-      // interface stays unavailable until one is chosen in Settings
-      if (this.adminUser) {
-        data.admin_user = this.adminUser;
-      }
+      // admin_user is not sent: configure-module keeps the current
+      // administrator (none on a new instance). The last step of the wizard
+      // offers to choose one with set-admin-user
 
       const res = await to(
         this.createModuleTaskForApp(this.instanceName, {

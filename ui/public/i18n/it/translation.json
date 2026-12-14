@@ -146,7 +146,6 @@
     "alerts_ai_credit": "l'account del provider AI ha esaurito il credito",
     "alerts_where": "Gli avvisi attivi sono visibili nella pagina Nodi e, se il cluster ha una sottoscrizione, su my.nethesis.it.",
     "admin_user": "Amministratore",
-    "admin_user_optional": "Amministratore NethVoice (opzionale)",
     "admin_user_placeholder": "Scegli un utente",
     "admin_user_loading": "Caricamento utenti",
     "admin_user_not_set_title": "La nuova interfaccia non è disponibile",
@@ -436,10 +435,13 @@
       "address_cannot_be_same_as_iface": "Inserisci l'indirizzo IP pubblico solo se differisce dall'indirizzo IP dell'interfaccia di rete"
     },
     "nethvoice_administrator": "Amministratore NethVoice",
-    "admin_user_step_description": "L'amministratore NethVoice è un utente dell'account provider che accede alla nuova interfaccia di amministrazione su /pbx con la propria password. L'amministratore ha accesso completo e dà accesso agli altri utenti. L'autenticazione a due fattori è obbligatoria: si configura al primo accesso. Puoi scegliere o cambiare l'amministratore anche dopo nelle Impostazioni.",
-    "admin_user_skip_description": "Puoi continuare senza sceglierlo: la nuova interfaccia resta non disponibile finché non scegli un amministratore nelle Impostazioni. L'interfaccia precedente continua a funzionare.",
+    "new_interface": "Nuova interfaccia",
+    "new_interface_title": "La nuova interfaccia di amministrazione è disponibile",
+    "new_interface_description": "Vuoi provarla? Scegli un amministratore NethVoice: un utente dell'account provider che accede su /pbx con la propria password. L'autenticazione a due fattori è obbligatoria e si configura al primo accesso. L'amministratore ha accesso completo e può dare accesso agli altri utenti. L'interfaccia precedente continua a funzionare in ogni caso, e puoi scegliere o cambiare l'amministratore anche dopo nelle Impostazioni.",
+    "set_admin_user": "Imposta amministratore",
+    "not_now": "Non ora",
     "no_admin_user_candidates": "Nessun utente può essere l'amministratore",
-    "no_admin_user_candidates_description": "{domain} non ha utenti che possono essere l'amministratore NethVoice. Continua la configurazione, poi crea gli utenti in {domainsAndUsers} e scegli l'amministratore nelle Impostazioni. Fino ad allora la nuova interfaccia non è disponibile. L'interfaccia precedente continua a funzionare.",
+    "no_admin_user_candidates_description": "{domain} non ha utenti che possono essere l'amministratore NethVoice. Crea gli utenti in {domainsAndUsers}, poi scegli l'amministratore nelle Impostazioni. L'interfaccia precedente continua a funzionare.",
     "every_provider_in_use": "Ogni account provider è già usato da un'altra istanza di NethVoice"
   }
 }
