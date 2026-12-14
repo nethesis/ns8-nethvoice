@@ -91,14 +91,28 @@ describe('planUserSettingsUpdate', () => {
     ])
   })
 
-  it('recreates groups, voicemail and devices after an extension change', () => {
+  it('recreates voicemail and devices after an extension change', () => {
     expect(planUserSettingsUpdate(CURRENT, { ...CURRENT, extension: '310' })).toEqual([
       { kind: 'extension', extension: '310' },
-      { kind: 'groups', groupIds: [1, 2] },
       { kind: 'voicemail', enabled: true },
       { kind: 'enable_device', device: 'webrtc' },
       { kind: 'enable_device', device: 'mobile' },
     ])
+  })
+
+  it('changes the groups kept by the server when the extension changes', () => {
+    expect(planUserSettingsUpdate(CURRENT, { ...CURRENT, extension: '310', groupIds: [] })).toEqual(
+      [
+        { kind: 'extension', extension: '310' },
+        { kind: 'groups', groupIds: [] },
+        { kind: 'voicemail', enabled: true },
+        { kind: 'enable_device', device: 'webrtc' },
+        { kind: 'enable_device', device: 'mobile' },
+      ],
+    )
+    expect(
+      planUserSettingsUpdate(CURRENT, { ...CURRENT, extension: '310', groupIds: [2] }),
+    ).toContainEqual({ kind: 'groups', groupIds: [2] })
   })
 
   it('skips the settings that need an extension when it is removed', () => {
