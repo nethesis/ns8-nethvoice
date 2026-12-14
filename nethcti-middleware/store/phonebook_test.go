@@ -557,6 +557,73 @@ func TestSearchLegacyPhonebook_TermIsOrderIndependent(t *testing.T) {
 	assert.Len(t, labelsFor("Acme", "company"), 1)
 }
 
+func TestSearchLegacyPhonebook_WholePhraseMatchesComeFirst(t *testing.T) {
+	clearPhonebookTable(t)
+	clearCentralizedPhonebookTable(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	for _, company := range []string{"Comune di Alfa", "Comune di Mu", "Comune di Beta"} {
+		require.NoError(t, store.CreatePhonebookEntry(ctx, &store.PhonebookEntry{
+			OwnerID: "alice",
+			Type:    "public",
+			Name:    "-",
+			Company: company,
+		}))
+	}
+	insertCentralizedPhonebookRow(t, store.PhonebookEntry{
+		OwnerID: "central",
+		Type:    "custom",
+		Company: "Comune di Gamma",
+	})
+
+	search := func(term, view, sort string, offset, limit int) *store.LegacyPhonebookResult {
+		result, err := store.SearchLegacyPhonebook(ctx, store.LegacyPhonebookQuery{
+			Username:        "alice",
+			Term:            term,
+			View:            view,
+			Sort:            sort,
+			Offset:          offset,
+			Limit:           limit,
+			ApplyPagination: limit > 0,
+		})
+		require.NoError(t, err)
+		return result
+	}
+	companies := func(result *store.LegacyPhonebookResult) []string {
+		names := make([]string, 0, len(result.Rows))
+		for _, row := range result.Rows {
+			names = append(names, row.Company)
+		}
+		return names
+	}
+
+	for _, sort := range []string{"", "displayname", "firstname", "lastname", "company"} {
+		result := search("Comune di Mu", "", sort, 0, 0)
+		assert.Equal(t, 4, result.Count, "sort %q", sort)
+		assert.Equal(t, []string{"Comune di Mu", "Comune di Alfa", "Comune di Beta", "Comune di Gamma"}, companies(result), "sort %q", sort)
+	}
+
+	assert.Equal(t, "Comune di Mu", companies(search("comune   DI mu", "", "displayname", 0, 0))[0])
+
+	firstPage := search("Comune di Mu", "", "displayname", 0, 2)
+	secondPage := search("Comune di Mu", "", "displayname", 2, 2)
+	assert.Equal(t, 4, firstPage.Count)
+	assert.Equal(t, []string{"Comune di Mu", "Comune di Alfa"}, companies(firstPage))
+	assert.Equal(t, []string{"Comune di Beta", "Comune di Gamma"}, companies(secondPage))
+
+	assert.Equal(t, []string{"Comune di Alfa", "Comune di Beta", "Comune di Gamma", "Comune di Mu"}, companies(search("Comune", "", "displayname", 0, 0)))
+	assert.Equal(t, []string{"Comune di Alfa", "Comune di Beta", "Comune di Gamma", "Comune di Mu"}, companies(search("Comune di", "", "displayname", 0, 0)))
+
+	companyView := search("Comune di Mu", "company", "", 0, 0)
+	assert.Equal(t, 4, companyView.Count)
+	assert.Equal(t, []string{"Comune di Mu", "Comune di Alfa", "Comune di Beta", "Comune di Gamma"}, companies(companyView))
+
+	companyFirstPage := search("Comune di Mu", "company", "", 0, 1)
+	assert.Equal(t, []string{"Comune di Mu"}, companies(companyFirstPage))
+}
+
 // TestSearchLegacyPhonebook_CentralizedExtendedFields verifies the extended contact
 // fields stored on a centralized (imported) contact are returned by the search, not
 // blanked out.

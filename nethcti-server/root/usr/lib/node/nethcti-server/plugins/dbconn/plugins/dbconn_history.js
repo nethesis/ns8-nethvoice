@@ -303,28 +303,53 @@ function findClosestVoicemailMatch(rowValues, matches, thresholdSeconds) {
   return closestMatch;
 }
 
-function hasVoicemailMessage(rowValues) {
+/**
+ * Runs a lookup of the voicemail enrichment. Without a deadline it is the
+ * findAll it has always been. With one (a last legs request, see
+ * getLastLegsPage) the same SELECT runs with the time left before the deadline
+ * as its max_statement_time, and fails at once when there is none left (see
+ * queryBeforeDeadline): it gives plain rows instead of instances.
+ *
+ * @param {object} model The model of the table.
+ * @param {string} connKey The key of the connection of the table.
+ * @param {object} options The options of findAll.
+ * @param {object} [budget] The time budget of the request (see newTimeBudget).
+ * @return {Promise} Resolved with the rows.
+ * @private
+ */
+function findAllBeforeDeadline(model, connKey, options, budget) {
+  if (budget === undefined) {
+    compDbconnMain.incNumExecQueries();
+    return model.findAll(options);
+  }
+  // the columns findAll reads when it is given none
+  var sql = model.QueryInterface.QueryGenerator.selectQuery(model.getTableName(),
+    Object.assign({ attributes: Object.keys(model.tableAttributes) }, options), model);
+  return queryBeforeDeadline(compDbconnMain.dbConn[connKey], sql, {
+    type: compDbconnMain.Sequelize.QueryTypes.SELECT
+  }, budget);
+}
+
+function hasVoicemailMessage(rowValues, budget) {
   var voicemailModel = compDbconnMain.models[compDbconnMain.JSON_KEYS.VOICEMAIL];
   var mailbox = extractVoicemailMailbox(rowValues.lastdata, rowValues.dst);
   var timeBounds = getVoicemailTimeBounds(rowValues);
   var callerCandidates = buildCallerCandidates(rowValues);
 
   if (!voicemailModel || mailbox === '' || timeBounds === null) {
-    return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates);
+    return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, budget);
   }
 
-  compDbconnMain.incNumExecQueries();
-
-  return voicemailModel.findAll({
+  return findAllBeforeDeadline(voicemailModel, compDbconnMain.JSON_KEYS.VOICEMAIL, {
     where: [
       'mailboxuser = ? AND origtime >= ? AND origtime <= ?',
       mailbox, String(timeBounds.from), String(timeBounds.to)
     ],
     attributes: ['callerid', 'origtime', 'id'],
     limit: 25
-  }).then(function(matches) {
+  }, budget).then(function(matches) {
     if (!matches || matches.length === 0) {
-      return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates);
+      return hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, budget);
     }
 
     var callerMatchedMatches = matches.filter(function(match) {
@@ -350,21 +375,19 @@ function hasVoicemailMessage(rowValues) {
   });
 }
 
-function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates) {
+function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCandidates, budget) {
   if (!voicemailModel || timeBounds === null || callerCandidates.length === 0) {
     return Promise.resolve(buildVoicemailMatchResult(false, ''));
   }
 
-  compDbconnMain.incNumExecQueries();
-
-  return voicemailModel.findAll({
+  return findAllBeforeDeadline(voicemailModel, compDbconnMain.JSON_KEYS.VOICEMAIL, {
     where: [
       'origtime >= ? AND origtime <= ?',
       String(timeBounds.from), String(timeBounds.to)
     ],
     attributes: ['callerid', 'origtime', 'id', 'mailboxuser'],
     limit: 50
-  }).then(function(matches) {
+  }, budget).then(function(matches) {
     if (!matches || matches.length === 0) {
       return buildVoicemailMatchResult(false, '');
     }
@@ -388,6 +411,16 @@ function hasVoicemailMessageByCallerAndTime(voicemailModel, timeBounds, callerCa
 // Linkedids per query when looking up the VoiceMail legs of a page of rows.
 var VOICEMAIL_LOOKUP_CHUNK = 500;
 
+// The columns of a VoiceMail leg that the enrichment reads: linkedid and
+// uniqueid for the key of the leg, the others to check the mailbox and look up
+// the message (see isVoicemailMailboxAllowed and hasVoicemailMessage). They
+// are listed because linkedid and cnum are not columns of the cdr model: a
+// findAll without them reads only the columns of the model, so the key of every
+// leg had no linkedid and matched no row.
+var VOICEMAIL_LEG_ATTRIBUTES = [
+  'linkedid', 'uniqueid', 'lastapp', 'lastdata', 'dst', 'duration', 'src', 'cnum', 'clid'
+];
+
 function getLinkedVoicemailKey(linkedid, uniqueid) {
   return linkedid + '|' + uniqueid;
 }
@@ -399,10 +432,11 @@ function getLinkedVoicemailKey(linkedid, uniqueid) {
  *
  * @method findLinkedVoicemailRows
  * @param {array} rowsValues The plain history rows
+ * @param {object} [budget] The time budget of the request (see newTimeBudget).
  * @return {Promise} Resolved with the VoiceMail legs keyed by linkedid and uniqueid
  * @private
  */
-function findLinkedVoicemailRows(rowsValues) {
+function findLinkedVoicemailRows(rowsValues, budget) {
   var historyModel = compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL];
   var linkedids = {};
 
@@ -423,11 +457,11 @@ function findLinkedVoicemailRows(rowsValues) {
   }
 
   return Promise.all(chunks.map(function(chunk) {
-    compDbconnMain.incNumExecQueries();
-    return historyModel.findAll({
+    return findAllBeforeDeadline(historyModel, compDbconnMain.JSON_KEYS.HISTORY_CALL, {
       where: ['linkedid IN (?) AND lastapp = "VoiceMail"', chunk],
+      attributes: VOICEMAIL_LEG_ATTRIBUTES,
       order: 'calldate DESC'
-    });
+    }, budget);
   })).then(function(chunkResults) {
     var voicemailRows = {};
     chunkResults.forEach(function(results) {
@@ -444,7 +478,7 @@ function findLinkedVoicemailRows(rowsValues) {
   });
 }
 
-function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows) {
+function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, budget) {
   var rowValues = getHistoryRowValues(row);
   var enrichOptions = options || {};
 
@@ -472,7 +506,7 @@ function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows) {
     return Promise.resolve(row);
   }
 
-  return hasVoicemailMessage(voicemailCandidate).then(function(voicemailMatch) {
+  return hasVoicemailMessage(voicemailCandidate, budget).then(function(voicemailMatch) {
     rowValues.has_voicemail_message = voicemailMatch.hasMessage === true;
     rowValues.voicemail_message_id = voicemailMatch.messageId || '';
     return row;
@@ -482,19 +516,34 @@ function enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows) {
   });
 }
 
-function enrichHistoryResultsWithVoicemail(results, options) {
+/**
+ * Adds to each history row whether the call reached a mailbox and left a
+ * message there. A lookup that fails leaves the row without the flags it would
+ * have set (a warning is logged): the rows are answered anyway.
+ *
+ * With a deadline every lookup runs with the time left as its limit and none
+ * starts after it: when the time runs out the rows go without the flags of the
+ * lookups that did not complete, by the deadline.
+ *
+ * @param {array} results The history rows.
+ * @param {object} [options] {allowedMailboxes}: the mailboxes whose messages are looked up.
+ * @param {object} [budget] The time budget of the request (see newTimeBudget).
+ * @return {Promise} Resolved with the same rows, once every lookup has settled.
+ * @private
+ */
+function enrichHistoryResultsWithVoicemail(results, options, budget) {
   if (!(results instanceof Array) || results.length === 0) {
     return Promise.resolve(results);
   }
 
-  return findLinkedVoicemailRows(results.map(getHistoryRowValues)).then(function(linkedVoicemailRows) {
+  return findLinkedVoicemailRows(results.map(getHistoryRowValues), budget).then(function(linkedVoicemailRows) {
     return linkedVoicemailRows;
   }, function(err) {
     logger.log.warn(IDLOG, 'searching linked voicemail CDR for history rows: ' + err.toString());
     return {};
   }).then(function(linkedVoicemailRows) {
     return Promise.all(results.map(function(row) {
-      return enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows);
+      return enrichHistoryRowWithVoicemail(row, options, linkedVoicemailRows, budget);
     }));
   }).then(function() {
     return results;
@@ -694,8 +743,8 @@ function getQueueNumber(rowAlias) {
  * group dials all its members from the SAME channel, so their legs share one
  * uniqueid, and the ones that ended the same way collapse into a single row
  * before the caller ever sees them — the ringing members are lost, and the
- * non-aggregated columns of the survivor (dst, dstchannel, ...) come from an
- * arbitrary leg of the group. Adding the destination channel, which is the
+ * columns of the survivor (dst, dstchannel, ...) are those of the first leg
+ * of the group (see firstLeg). Adding the destination channel, which is the
  * member that was rung, keeps one row per leg for a caller that asked to
  * expand them.
  *
@@ -709,6 +758,88 @@ function historyGroupBy(data) {
     group.push('dstchannel');
   }
   return group;
+}
+
+/**
+ * The legs of a group, the first one first: by calldate, then by the order in
+ * which Asterisk wrote them (sequence), then by destination channel,
+ * descending: for legs written at the same time without a sequence, the same
+ * choice as MAX(dstchannel) for the unanswered legs of a ring group.
+ *
+ * @property FIRST_LEG_ORDER
+ * @type string
+ * @private
+ */
+var FIRST_LEG_ORDER = 'cdr.calldate ASC, cdr.sequence ASC, cdr.dstchannel DESC';
+
+/**
+ * Returns the value that an expression on the columns of a leg takes on the
+ * first leg of the group.
+ *
+ * A group (see historyGroupBy) can hold several legs: the channel of a call
+ * that was transferred has a leg for the answer and one for the transfer, with
+ * different calldate and dstchannel. A column that is neither grouped nor
+ * aggregated would take its value from whichever leg MariaDB reads first,
+ * which changes with the access path: the same group could show the answer
+ * leg in a query and the transfer leg in another. The row of a group is its
+ * first leg instead, the start of the call, for every column that can differ
+ * between its legs, so that they all come from the same leg: the time is the
+ * one of the first calldate, the dstchannel, dst, lastapp... those of that leg.
+ *
+ * GROUP_CONCAT with LIMIT 1 returns one value, not a list: no separator to
+ * escape and group_concat_max_len is far above the length of a column. It
+ * skips NULL values: an expression that can be NULL goes through
+ * firstLegOrNull.
+ *
+ * @param {string} expression An expression on the columns of the cdr table.
+ * @return {string}
+ * @private
+ */
+function firstLeg(expression) {
+  return 'GROUP_CONCAT(' + expression + ' ORDER BY ' + FIRST_LEG_ORDER + ' LIMIT 1)';
+}
+
+/**
+ * As firstLeg, for an expression that can be NULL (a subquery that finds
+ * nothing): the NULL of the first leg stays NULL instead of letting the value
+ * of a later leg through. An empty string is returned as NULL as well.
+ *
+ * @param {string} expression An expression on the columns of the cdr table.
+ * @return {string}
+ * @private
+ */
+function firstLegOrNull(expression) {
+  return 'NULLIF(' + firstLeg('IFNULL(' + expression + ', "")') + ', "")';
+}
+
+/**
+ * The time of a group: the calldate of its first leg (see firstLeg).
+ *
+ * @property GROUP_TIME
+ * @type string
+ * @private
+ */
+var GROUP_TIME = 'UNIX_TIMESTAMP(MIN(cdr.calldate))';
+
+/**
+ * Returns the ORDER BY of the history queries: the requested sort, then the
+ * columns of the group, so that rows with the same time (or the same value of
+ * the requested sort) come in the same order in every query, whatever the
+ * access path.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @return {string}
+ * @private
+ */
+function historyOrder(data) {
+  var direction = getCallPageOrder(data) === 'ASC' ? ' ASC' : ' DESC';
+  var keys = ['cdr.uniqueid', 'cdr.linkedid', 'cdr.disposition'];
+  if (data.expandLegs) {
+    keys.push('cdr.dstchannel');
+  }
+  return (data.sort ? data.sort : 'time desc') + ', ' + keys.map(function(key) {
+    return key + direction;
+  }).join(', ');
 }
 
 /**
@@ -900,7 +1031,9 @@ function getHistoryCallPage(data, whereClause, wholeCalls, attributes, voicemail
     return compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL].findAll({
       where: legsWhere,
       attributes: attributes,
-      group: historyGroupBy(data)
+      group: historyGroupBy(data),
+      // the order of the legs with the same time, kept by the sort below
+      order: historyOrder(data)
     }).then(function(legs) {
       // The calls in page order, the legs of a call by time in the same direction.
       legs.sort(function(a, b) {
@@ -941,6 +1074,480 @@ function countHistoryRows(data, rows, countOptions) {
   return compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL].count(countOptions).then(function(count) {
     return count.length;
   });
+}
+
+/**
+ * Time, in milliseconds, that the statements of a last legs request may take
+ * all together: the count, the windows, which can be read one after the
+ * other, and the voicemail lookups of the page. It is below the 30 seconds after which the middleware gives up on the
+ * request, so the database stops working for a client that is gone instead of
+ * piling up the statements of the next requests.
+ *
+ * @property LAST_LEGS_TIME_BUDGET
+ * @type number
+ * @private
+ */
+var LAST_LEGS_TIME_BUDGET = 25000;
+
+// The error of a statement stopped by max_statement_time.
+var STATEMENT_TIMEOUT_MESSAGE = 'Query execution was interrupted (max_statement_time exceeded)';
+
+/**
+ * The time budget of a last legs request: its deadline, and the work of its
+ * statements (see queryBeforeDeadline), which settles once each statement has
+ * given its connection back to the pool.
+ *
+ * @param {number} ms The time, in milliseconds, the request may take.
+ * @return {object} {deadline, work}
+ * @private
+ */
+function newTimeBudget(ms) {
+  return { deadline: Date.now() + ms, work: [] };
+}
+
+/**
+ * Resolves once the work of every statement of the budget has settled, also
+ * the work of the statements started meanwhile.
+ *
+ * @param {object} budget The time budget of the request (see newTimeBudget).
+ * @return {Promise}
+ * @private
+ */
+function settleTimeBudget(budget) {
+  var count = budget.work.length;
+  return Promise.all(budget.work).then(function() {
+    return budget.work.length > count ? settleTimeBudget(budget) : undefined;
+  });
+}
+
+function statementTimeout(reason) {
+  return new Error(STATEMENT_TIMEOUT_MESSAGE + ': ' + reason);
+}
+
+/**
+ * Runs a statement of a last legs request with the time left before the
+ * deadline of the request as max_statement_time.
+ *
+ * The time a statement waits for a connection of the pool counts: the
+ * connection is taken from the pool first (connectionManager.getConnection,
+ * as a Sequelize transaction does) and the time left is computed once it is
+ * there, right before the statement is sent on it (the "transaction" option
+ * with only the connection, as Sequelize does to read the database version).
+ * When the deadline comes while the statement still waits for its connection,
+ * the caller gets the error of a statement stopped by the limit at once, and
+ * the connection, when it comes, goes back to the pool without running the
+ * statement. With no time left the statement fails at once. The connection is
+ * given back once the statement has ended, whatever its result.
+ *
+ * @param {object} conn The Sequelize instance of the database.
+ * @param {string} sql The statement.
+ * @param {object} options The options of the query.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
+ * @return {Promise} The query.
+ * @private
+ */
+function queryBeforeDeadline(conn, sql, options, budget) {
+  if (!(budget.deadline - Date.now() >= 1)) {
+    // max_statement_time=0 would mean no limit at all
+    return Promise.reject(statementTimeout('the request ran out of its time'));
+  }
+  var answered = false;
+  var timer = null;
+  return new Promise(function(resolve, reject) {
+    var finish = function(fn, value) {
+      if (!answered) {
+        answered = true;
+        clearTimeout(timer);
+        fn(value);
+      }
+    };
+    timer = setTimeout(function() {
+      finish(reject, statementTimeout('the request ran out of its time waiting for a database connection'));
+    }, budget.deadline - Date.now());
+
+    var manager = conn.connectionManager;
+    var work = Promise.resolve().then(function() {
+      return manager.getConnection(options);
+    }).then(function(connection) {
+      var left = budget.deadline - Date.now();
+      if (answered || !(left >= 1)) {
+        finish(reject, statementTimeout('the request ran out of its time waiting for a database connection'));
+        return manager.releaseConnection(connection);
+      }
+      clearTimeout(timer);
+      compDbconnMain.incNumExecQueries();
+      var query;
+      try {
+        query = conn.query('SET STATEMENT max_statement_time=' + (Math.floor(left) / 1000).toFixed(3) + ' FOR ' +
+          sql.replace(/;\s*$/, ''), Object.assign({}, options, { transaction: { connection: connection } }));
+      } catch (err) {
+        query = Promise.reject(err);
+      }
+      return Promise.resolve(query).then(function(rows) {
+        finish(resolve, rows);
+      }, function(err) {
+        finish(reject, err);
+      }).then(function() {
+        return manager.releaseConnection(connection);
+      });
+    }, function(err) {
+      finish(reject, err);
+    });
+    budget.work.push(work.then(function() {}, function(err) {
+      logger.log.error(IDLOG, 'giving a database connection back to the pool: ' + String(err));
+    }));
+  });
+}
+
+/**
+ * Whether the caller asked for the last legs of the user in time order, with a
+ * limit and without groupByCall: the request of the "Last calls" panel of the
+ * CTI and of NethLink. Other sorts and unpaginated requests keep the plain query.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @return {boolean}
+ * @private
+ */
+function isLastLegsRequest(data) {
+  return !isCallPageRequest(data) &&
+    parseInt(data.limit, 10) > 0 &&
+    getCallPageOrder(data) !== null &&
+    data.endpoints.length > 0;
+}
+
+/**
+ * Whether the caller does not need the total (skipCount): counting reads every
+ * leg of the interval, the page only the last ones.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @return {boolean}
+ * @private
+ */
+function isCountSkipped(data) {
+  return data.skipCount === true || data.skipCount === 'true';
+}
+
+/**
+ * Reads, in calldate order, the first legs matched by the window clause and
+ * returns their linkedids with the time of the last one read (the boundary).
+ * It stops after "batch" legs: complete is true when there are no more.
+ *
+ * Every leg of the window has one of the extensions as cnum or as dst. Each of
+ * them is read on its own along the (cnum, calldate) or (dst, calldate) index,
+ * which gives the legs already in calldate order and stops after "batch" of
+ * them: an OR of the two columns would read and sort every leg of the interval.
+ * A leg found from both columns takes two places, which only shortens the window.
+ *
+ * @param {object} conn The CDR connection.
+ * @param {array} windowClause The conditions on the leg itself, with their replacements.
+ * @param {array} endpoints The extensions of the user.
+ * @param {string} order "ASC" or "DESC".
+ * @param {number} batch The legs to read.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
+ * @return {Promise} Resolved with {linkedids, boundary, complete}.
+ * @private
+ */
+function readLegWindow(conn, windowClause, endpoints, order, batch, budget) {
+  var parts = [];
+  var replacements = [];
+  ['cnum', 'dst'].forEach(function(column) {
+    endpoints.forEach(function(endpoint) {
+      parts.push('(SELECT linkedid, calldate FROM cdr WHERE ' + column + ' = ? AND ' + windowClause[0] +
+        ' ORDER BY calldate ' + order + ' LIMIT ' + batch + ')');
+      replacements = replacements.concat([endpoint], windowClause.slice(1));
+    });
+  });
+  return queryBeforeDeadline(conn,
+    'SELECT linkedid, UNIX_TIMESTAMP(calldate) AS time FROM (' + parts.join(' UNION ALL ') +
+      ') AS legs ORDER BY calldate ' + order + ' LIMIT ' + batch,
+    { replacements: replacements, type: compDbconnMain.Sequelize.QueryTypes.SELECT },
+    budget
+  ).then(function(legs) {
+    var seen = {};
+    var linkedids = [];
+    legs.forEach(function(leg) {
+      if (!seen[leg.linkedid]) {
+        seen[leg.linkedid] = true;
+        linkedids.push(leg.linkedid);
+      }
+    });
+    return {
+      linkedids: linkedids,
+      boundary: legs.length > 0 ? Number(legs[legs.length - 1].time) : null,
+      complete: legs.length < batch
+    };
+  });
+}
+
+/**
+ * Runs the history query (same columns, conditions, grouping and order as the
+ * plain one) on the legs of the given calls only. The SQL is the one findAll
+ * would run, with a time limit.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @param {array} whereClause The where clause of the history query.
+ * @param {array} attributes The columns of a leg.
+ * @param {array} linkedids The calls to read.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
+ * @return {Promise} Resolved with the rows, as plain objects.
+ * @private
+ */
+function readLegGroups(data, whereClause, attributes, linkedids, budget) {
+  var model = compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL];
+  var sql = model.QueryInterface.QueryGenerator.selectQuery(model.getTableName(), {
+    where: ['(' + whereClause[0] + ') AND linkedid IN (?)'].concat(whereClause.slice(1), [linkedids]),
+    attributes: attributes,
+    group: historyGroupBy(data),
+    order: historyOrder(data)
+  }, model);
+  return queryBeforeDeadline(compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL], sql, {
+    type: compDbconnMain.Sequelize.QueryTypes.SELECT
+  }, budget);
+}
+
+/**
+ * Counts the rows of the history query, as countHistoryRows does, without
+ * reading them back.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @param {array} whereClause The where clause of the history query.
+ * @param {object} budget The time budget of the request (see newTimeBudget).
+ * @return {Promise} Resolved with the number of rows.
+ * @private
+ */
+function countHistoryLegs(data, whereClause, budget) {
+  return queryBeforeDeadline(compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL],
+    'SELECT COUNT(*) AS count FROM (SELECT 1 FROM cdr WHERE ' + whereClause[0] +
+      ' GROUP BY ' + historyGroupBy(data).join(', ') + ') AS history_rows',
+    { replacements: whereClause.slice(1), type: compDbconnMain.Sequelize.QueryTypes.SELECT },
+    budget
+  ).then(function(results) {
+    return results && results[0] ? parseInt(results[0].count, 10) : 0;
+  });
+}
+
+// Legs read in the first attempt to fill a page of last legs, per row wanted.
+var LAST_LEGS_PER_ROW = 4;
+
+/**
+ * Last legs requests still running, by search. Each entry holds the callbacks
+ * waiting for that search and, once it has failed, the error. An entry is kept
+ * until its statements have settled, also after a failure, so that the same
+ * search does not run a second copy beside the statements still in flight.
+ *
+ * @property pendingLastLegs
+ * @type object
+ * @private
+ */
+var pendingLastLegs = {};
+
+/**
+ * Calls a caller waiting for a last legs search. One that throws is logged and
+ * does not keep the others from getting their answer.
+ *
+ * @param {function} cb The callback of the caller.
+ * @param {string} [err] The error.
+ * @param {object} [res] The result, already copied for this caller.
+ * @private
+ */
+function answerLastLegsCaller(cb, err, res) {
+  try {
+    if (err) {
+      cb(err);
+    } else {
+      cb(null, res);
+    }
+  } catch (cbErr) {
+    logger.log.error(IDLOG, 'a caller of the last legs search failed on its answer: ' +
+      (cbErr && cbErr.stack ? cbErr.stack : String(cbErr)));
+  }
+}
+
+function copyHistoryResult(res) {
+  return {
+    count: res.count,
+    rows: res.rows.map(function(row) {
+      return Object.assign({}, getHistoryRowValues(row));
+    })
+  };
+}
+
+/**
+ * Reads a page of the last legs of the user: the same rows, in the same order,
+ * as the plain history query with its limit and offset, without running that
+ * query on the whole interval.
+ *
+ * The legs of the user are read in calldate order along the indexes, with only
+ * the conditions on the leg itself (windowClause), until the boundary: the
+ * history query then runs on the calls of those legs only. Every row it returns
+ * after the boundary (before it, in ascending order) is final, and every final
+ * row is among them. When they are not enough to fill the page, a longer
+ * window is read.
+ *
+ * Why, in descending order. The time of a row is the calldate of the first
+ * leg of its group (see firstLeg), and that leg passes the where clause, so
+ * the window clause too. Let b be the boundary, the calldate of the last leg
+ * of the window:
+ * - a row of the plain query with time t > b has its first leg F after b, and
+ *   so every other leg of the group. Every read of the window that could find
+ *   F (its cnum or dst column, one of the extensions) stops after F or after
+ *   "batch" legs not earlier than F, and in the second case the boundary would
+ *   not be earlier than F. So F, and the linkedid of F, is in the window, and
+ *   the history query on the calls of the window reads every leg of that
+ *   group: the row is there, with its values;
+ * - a row of the history query on the calls of the window is the row of the
+ *   plain query for its group, since a group never spans two calls and every
+ *   leg of the call is read; with t > b it is one of the rows above. A group
+ *   with a leg in the window and its first leg before the window has t <= b:
+ *   it is left out and waits for a longer window, it never shows a later time.
+ * In ascending order, with the inequalities reversed: t < b means that the
+ * first leg is before b, so in the window (the same argument), and a group
+ * whose first leg is in the window but whose time is not before b is left out.
+ * The ORDER BY is the same as in the plain query and total (see historyOrder),
+ * so the rows after the boundary come in the same order as there. Rows with
+ * t = b can miss a leg read after the window, and wait for a longer one.
+ *
+ * The count is read only if the caller wants it (see isCountSkipped). Identical
+ * requests that arrive while one is running wait for it instead of running the
+ * same statements again.
+ *
+ * All the statements of the request share one deadline (LAST_LEGS_TIME_BUDGET):
+ * each runs with the time left as its max_statement_time, and a longer window
+ * that would start after the deadline fails as a statement stopped by the limit.
+ * The voicemail lookups of the page get the time left too, but when they run
+ * out of it the page is answered without the voicemail flags they would have
+ * set, as after any other failed lookup (see enrichHistoryResultsWithVoicemail):
+ * the rows are already read, the flags are a detail of a few of them.
+ * Widening the window is not capped otherwise, nor does it fall back to the
+ * plain query: that would read the whole interval, with no limit at all.
+ *
+ * The time a statement waits for a connection of the pool counts too (see
+ * queryBeforeDeadline): the callers are answered by the deadline also when the
+ * pool is busy.
+ *
+ * When a statement fails (the page read or the count), the callers are answered
+ * at once and no further window is read, but the search stays registered until
+ * the statement still in flight settles, or the one still waiting for its
+ * connection gets it and gives it back: an identical request that comes in
+ * meanwhile gets the same error instead of running the statements once more.
+ * After a success the search goes at once, as every page and count statement
+ * has ended: only a voicemail lookup can still wait for a connection then, and
+ * it gives it back without running.
+ *
+ * @param {object} data The query parameters, as received by the caller.
+ * @param {array} whereClause The where clause of the history query.
+ * @param {array} windowClause The conditions on the leg itself, a superset of whereClause.
+ * @param {array} attributes The columns of a leg.
+ * @param {object} [voicemailOptions] The options of the voicemail enrichment.
+ * @param {function} cb Called with {count, rows}; count is null when skipped.
+ * @private
+ */
+function getLastLegsPage(data, whereClause, windowClause, attributes, voicemailOptions, cb) {
+  var order = getCallPageOrder(data);
+  var limit = parseInt(data.limit, 10);
+  var offset = parseInt(data.offset, 10) > 0 ? parseInt(data.offset, 10) : 0;
+  var wanted = offset + limit;
+  var skipCount = isCountSkipped(data);
+  var key = JSON.stringify([whereClause, windowClause, attributes, historyGroupBy(data), data.sort,
+    offset, limit, skipCount, voicemailOptions]);
+
+  var running = pendingLastLegs[key];
+  if (running) {
+    if (running.error !== null) {
+      // The search has already failed and its last statement is still running:
+      // the same error, without starting a copy of the search.
+      logger.log.info(IDLOG, 'same last legs search failed and still settling: same error');
+      Promise.resolve().then(function() {
+        answerLastLegsCaller(cb, running.error);
+      });
+    } else {
+      running.callbacks.push(cb);
+      logger.log.info(IDLOG, 'same last legs search already running: waiting for it');
+    }
+    return;
+  }
+  var entry = { callbacks: [cb], error: null };
+  pendingLastLegs[key] = entry;
+  var budget = newTimeBudget(LAST_LEGS_TIME_BUDGET);
+
+  var release = function() {
+    if (pendingLastLegs[key] === entry) {
+      delete pendingLastLegs[key];
+    }
+  };
+
+  // Answers the callers waiting so far. After a success every statement has
+  // ended and the entry goes; after a failure it stays with the error.
+  var answer = function(err, res) {
+    var waiting = entry.callbacks;
+    entry.callbacks = [];
+    if (err) {
+      entry.error = err;
+    } else {
+      release();
+    }
+    waiting.forEach(function(fn) {
+      answerLastLegsCaller(fn, err, err ? undefined : copyHistoryResult(res));
+    });
+  };
+
+  // Each step checks that the search has not failed (the count, most likely)
+  // before it starts the next statement.
+  var readPage = function(batch) {
+    if (entry.error !== null) {
+      return Promise.resolve([]);
+    }
+    var conn = compDbconnMain.dbConn[compDbconnMain.JSON_KEYS.HISTORY_CALL];
+    return readLegWindow(conn, windowClause, data.endpoints, order, batch, budget).then(function(win) {
+      if (win.linkedids.length === 0 || entry.error !== null) {
+        return [];
+      }
+      return readLegGroups(data, whereClause, attributes, win.linkedids, budget).then(function(rows) {
+        var final = win.complete ? rows : rows.filter(function(row) {
+          var time = Number(getHistoryRowValues(row).time);
+          return order === 'DESC' ? time > win.boundary : time < win.boundary;
+        });
+        if (win.complete || final.length >= wanted) {
+          return final.slice(offset, wanted);
+        }
+        return readPage(batch * LAST_LEGS_PER_ROW);
+      });
+    });
+  };
+
+  var settled = function(promise) {
+    return promise.then(function() {}, function() {});
+  };
+
+  try {
+    var countQuery = skipCount ? Promise.resolve(null) : countHistoryLegs(data, whereClause, budget);
+    var pageQuery = readPage(Math.max(wanted * LAST_LEGS_PER_ROW, 100));
+    // Promise.all rejects as soon as one of the two fails: the callers get the
+    // error then, while the other statement may still be running.
+    Promise.all([pageQuery, countQuery]).then(function(results) {
+      // The voicemail lookups share the deadline: when it comes first, the rows
+      // are answered without the voicemail flags they could not get.
+      return enrichHistoryResultsWithVoicemail(results[0], voicemailOptions, budget).then(function(rows) {
+        logger.log.info(IDLOG, rows.length + ' last legs' + (skipCount ? '' : ' of ' + results[1]) +
+          ' searching history call interval between ' + data.from + ' to ' + data.to + ' and filter ' + data.filter);
+        answer(null, { count: results[1], rows: rows });
+      });
+    }).catch(function(err) {
+      logger.log.error(IDLOG, 'searching last legs between ' + data.from + ' to ' + data.to +
+        ' with filter ' + data.filter + ': ' + err.toString());
+      answer(err.toString());
+    }).then(function() {
+      // The page read and the count have settled, and every statement has
+      // given its connection back, also one that was still waiting for it.
+      return Promise.all([settled(pageQuery), settled(countQuery)]);
+    }).then(function() {
+      return settleTimeBudget(budget);
+    }).then(release);
+  } catch (err) {
+    logger.log.error(IDLOG, err.stack);
+    answer(err.toString());
+    release();
+  }
 }
 
 /**
@@ -1007,22 +1614,27 @@ function getHistoryCallInterval(data, cb) {
     // define the mysql field to be returned. The "recordingfile" field
     // is returned only if the "data.recording" argument is true
     var effectiveDisposition = getEffectiveDisposition('cdr', data.answeredElsewhereQueues);
+    // Every column that can differ between the legs of a group is the one of
+    // its first leg (see firstLeg); uniqueid and linkedid are grouped, the
+    // durations aggregated.
     var attributes = [
-      ['UNIX_TIMESTAMP(calldate)', 'time'],
-      'channel', 'dstchannel', 'uniqueid', 'linkedid', 'userfield',
+      [GROUP_TIME, 'time'],
+      [firstLeg('cdr.channel'), 'channel'], [firstLeg('cdr.dstchannel'), 'dstchannel'],
+      'uniqueid', 'linkedid', [firstLeg('cdr.userfield'), 'userfield'],
       ['MAX(duration)','duration'], ['IF (MIN(disposition) = "ANSWERED", MAX(billsec), MIN(billsec))','billsec'],
-      [compDbconnMain.Sequelize.literal(effectiveDisposition), 'disposition'], 'dcontext', 'lastapp', 'lastdata'
+      [compDbconnMain.Sequelize.literal(firstLeg(effectiveDisposition)), 'disposition'],
+      [firstLeg('cdr.dcontext'), 'dcontext'], [firstLeg('cdr.lastapp'), 'lastapp'], [firstLeg('cdr.lastdata'), 'lastdata']
     ];
     if (data.recording === true) {
-      attributes.push('recordingfile');
+      attributes.push([firstLeg('cdr.recordingfile'), 'recordingfile']);
     }
 
     // if the privacy string is present, than hide the numbers
     if (data.privacyStr) {
       // the numbers are hidden
-      attributes.push(['CONCAT( SUBSTRING(cnum, 1, LENGTH(cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'cnum']);
-      attributes.push(['CONCAT( SUBSTRING(src, 1, LENGTH(src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'src']);
-      attributes.push(['CONCAT( SUBSTRING(dst, 1, LENGTH(dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'dst']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.cnum, 1, LENGTH(cdr.cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'cnum']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.src, 1, LENGTH(cdr.src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'src']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.dst, 1, LENGTH(cdr.dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'dst']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'cnam']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'clid']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'ccompany']);
@@ -1031,32 +1643,28 @@ function getHistoryCallInterval(data, cb) {
 
     } else {
       // the numbers are clear
-      attributes.push('cnum');
-      attributes.push('cnam');
-      attributes.push('ccompany');
-      attributes.push('src');
-      attributes.push('dst');
-      attributes.push('dst_cnam');
-      attributes.push('dst_ccompany');
-      attributes.push('clid');
+      ['cnum', 'cnam', 'ccompany', 'src', 'dst', 'dst_cnam', 'dst_ccompany', 'clid'].forEach(function(column) {
+        attributes.push([firstLeg('cdr.' + column), column]);
+      });
     }
 
     // add "direction" ("in" | "out" | "lost" | "") based on data.endpoints presence on "src" and "dst"
     var extens = data.endpoints.map(function(el) {
       return '"' + el + '"';
     });
-    attributes.push([compDbconnMain.Sequelize.literal(
-        'IF ( (cnum IN (' + extens + ') AND dst NOT IN (' + extens + ')), "out", ' +
-        '(IF ( (cnum NOT IN (' + extens + ') AND dst IN (' + extens + ')), "in", ""))' +
-        ')'),
+    attributes.push([compDbconnMain.Sequelize.literal(firstLeg(
+        'IF ( (cdr.cnum IN (' + extens + ') AND cdr.dst NOT IN (' + extens + ')), "out", ' +
+        '(IF ( (cdr.cnum NOT IN (' + extens + ') AND cdr.dst IN (' + extens + ')), "in", ""))' +
+        ')')),
       'direction'
     ]);
 
     // add queue value if the call is through queue
     attributes.push([
-      compDbconnMain.Sequelize.literal(getQueueNumber('cdr')),
+      compDbconnMain.Sequelize.literal(firstLegOrNull(getQueueNumber('cdr'))),
       'queue'
     ]);
+    // the same for every leg of the group: it looks at its linkedid and uniqueid only
     attributes.push([
       compDbconnMain.Sequelize.literal(getAnsweredByNumber('cdr')),
       'answered_by_num'
@@ -1070,16 +1678,25 @@ function getHistoryCallInterval(data, cb) {
     var interval = toCallDateInterval(data.from, data.to);
     data.from = interval.from;
     data.to = interval.to;
-    var whereClause;
+    // The where clause is made of the conditions on the leg itself (legsMatch:
+    // the user extensions, the interval, the filter) and of the conditions that
+    // look at the other legs of the call (legsConditions: correlated subqueries).
+    // The first part alone selects a superset of the legs, cheap to read in
+    // calldate order: see getLastLegsPage.
+    var legsMatch;
+    var legsConditions = '';
+    var legsReplacements;
+    var notSatellite = ' AND NOT (lastapp = "Stasis" AND lastdata = "satellite")';
 
     if (data.direction && data.direction === 'in') {
 
-      whereClause = [
+      legsMatch =
         '(cnum NOT IN (?) AND dst IN (?)) AND ' +
         '(calldate>=? AND calldate<=?) AND ' +
-        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR cnam LIKE ? OR ccompany LIKE ?)' +
-        (data.removeLostCalls ? ' AND ' + effectiveDisposition + ' NOT IN ("NO ANSWER","BUSY","FAILED")' : '') +
-        ' AND NOT (lastapp = "Stasis" AND lastdata = "satellite")',
+        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR cnam LIKE ? OR ccompany LIKE ?)';
+      legsConditions =
+        (data.removeLostCalls ? ' AND ' + effectiveDisposition + ' NOT IN ("NO ANSWER","BUSY","FAILED")' : '');
+      legsReplacements = [
         data.endpoints, data.endpoints,
         data.from, data.to,
         "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%"
@@ -1087,19 +1704,20 @@ function getHistoryCallInterval(data, cb) {
 
     } else if (data.direction && data.direction === 'out') {
 
-      whereClause = [
+      legsMatch =
         '(cnum IN (?) AND dst NOT IN (?)) AND ' +
         '(calldate>=? AND calldate<=?) AND ' +
-        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR dst_cnam LIKE ? OR dst_ccompany LIKE ?)' +
-        // Same opt-in as the "all directions" branch: this clause hides the
-        // unanswered legs of a call that someone did answer, which for a queue or
-        // ring group are the very legs the caller asked to expand. It stays on for
-        // every other caller.
+        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR dst_cnam LIKE ? OR dst_ccompany LIKE ?)';
+      // Same opt-in as the "all directions" branch: this clause hides the
+      // unanswered legs of a call that someone did answer, which for a queue or
+      // ring group are the very legs the caller asked to expand. It stays on for
+      // every other caller.
+      legsConditions =
         (data.expandLegs ? '' :
           'AND (' + effectiveDisposition + ' NOT IN ("NO ANSWER","BUSY","FAILED")' +
           'OR (' + effectiveDisposition + ' IN ("NO ANSWER","BUSY","FAILED")' +
-          'AND linkedid NOT IN (SELECT uniqueid FROM cdr AS b WHERE b.disposition IN ("ANSWERED","ANSWERED_ELSEWHERE") AND b.uniqueid = cdr.linkedid)))') +
-        ' AND NOT (lastapp = "Stasis" AND lastdata = "satellite")',
+          'AND linkedid NOT IN (SELECT uniqueid FROM cdr AS b WHERE b.disposition IN ("ANSWERED","ANSWERED_ELSEWHERE") AND b.uniqueid = cdr.linkedid)))');
+      legsReplacements = [
         data.endpoints, data.endpoints,
         data.from, data.to,
         "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%"
@@ -1107,13 +1725,14 @@ function getHistoryCallInterval(data, cb) {
 
     } else if (data.direction && data.direction === 'lost') {
 
-      whereClause = [
+      legsMatch =
         '(cnum NOT IN (?) AND dst IN (?)) AND ' +
         '(calldate>=? AND calldate<=?) AND ' +
-        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR cnam LIKE ? OR ccompany LIKE ?) AND ' +
-        effectiveDisposition + ' IN ("NO ANSWER","BUSY","FAILED")' +
-        'AND linkedid NOT IN (SELECT uniqueid FROM cdr AS b WHERE b.disposition IN ("ANSWERED","ANSWERED_ELSEWHERE") AND b.uniqueid = cdr.linkedid)' +
-        ' AND NOT (lastapp = "Stasis" AND lastdata = "satellite")',
+        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR cnam LIKE ? OR ccompany LIKE ?)';
+      legsConditions =
+        ' AND ' + effectiveDisposition + ' IN ("NO ANSWER","BUSY","FAILED")' +
+        'AND linkedid NOT IN (SELECT uniqueid FROM cdr AS b WHERE b.disposition IN ("ANSWERED","ANSWERED_ELSEWHERE") AND b.uniqueid = cdr.linkedid)';
+      legsReplacements = [
         data.endpoints, data.endpoints,
         data.from, data.to,
         "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%"
@@ -1121,26 +1740,30 @@ function getHistoryCallInterval(data, cb) {
 
     } else {
 
-      whereClause = [
+      legsMatch =
         '(cnum IN (?) OR dst IN (?)) AND ' +
         '(calldate>=? AND calldate<=?) AND ' +
-        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR cnam LIKE ? OR dst_cnam LIKE ? OR ccompany LIKE ? OR dst_ccompany LIKE ?)' +
-        // Unanswered legs are kept out unless the caller asks for them. They are
-        // duplicates for anyone who lists calls as they come: a queue writes one
-        // row per member it rang, and a ring group dials all its members from the
-        // SAME channel, so all those legs share one uniqueid. Only a caller that
-        // groups them back into one call per linkedid wants them, and it says so
-        // with expandLegs.
+        '(cnum LIKE ? OR clid LIKE ? OR dst LIKE ? OR cnam LIKE ? OR dst_cnam LIKE ? OR ccompany LIKE ? OR dst_ccompany LIKE ?)';
+      // Unanswered legs are kept out unless the caller asks for them. They are
+      // duplicates for anyone who lists calls as they come: a queue writes one
+      // row per member it rang, and a ring group dials all its members from the
+      // SAME channel, so all those legs share one uniqueid. Only a caller that
+      // groups them back into one call per linkedid wants them, and it says so
+      // with expandLegs.
+      legsConditions =
         (data.expandLegs ? '' :
           ' AND (uniqueid,linkedid,disposition) NOT IN (SELECT uniqueid,linkedid,"NO ANSWER" disposition FROM cdr AS b WHERE b.disposition IN ("ANSWERED","ANSWERED_ELSEWHERE") AND b.uniqueid = cdr.uniqueid)' +
-          ' AND ((uniqueid,linkedid,channel,dstchannel) IN (SELECT uniqueid,linkedid,MAX(channel),MAX(dstchannel) FROM cdr AS b WHERE b.uniqueid = cdr.uniqueid AND b.linkedid = cdr.linkedid AND disposition = "NO ANSWER" ) OR ' + effectiveDisposition + ' != "NO ANSWER")') +
-        ' AND NOT (lastapp = "Stasis" AND lastdata = "satellite")',
+          ' AND ((uniqueid,linkedid,channel,dstchannel) IN (SELECT uniqueid,linkedid,MAX(channel),MAX(dstchannel) FROM cdr AS b WHERE b.uniqueid = cdr.uniqueid AND b.linkedid = cdr.linkedid AND disposition = "NO ANSWER" ) OR ' + effectiveDisposition + ' != "NO ANSWER")');
+      legsReplacements = [
         data.endpoints, data.endpoints,
         data.from, data.to,
         "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%", "%" + data.filter + "%",
         "%" + data.filter + "%", "%" + data.filter + "%"
       ];
     }
+
+    var whereClause = [legsMatch + legsConditions + notSatellite].concat(legsReplacements);
+    var windowClause = [legsMatch + notSatellite].concat(legsReplacements);
 
     // Without expandLegs the legs are listed as they come, not grouped into calls,
     // so the ring a member missed before answering a later one would read as a
@@ -1158,6 +1781,7 @@ function getHistoryCallInterval(data, cb) {
     }
 
     excludeAudioTestLegs(whereClause, data.audioTest);
+    excludeAudioTestLegs(windowClause, data.audioTest);
 
     // NOTE: the personal history is deliberately NOT widened to whole calls the way
     // the switchboard one is (see getHistorySwitchCallInterval). Its clauses match
@@ -1171,6 +1795,12 @@ function getHistoryCallInterval(data, cb) {
       return;
     }
 
+    // The last legs of the user (the "Last calls" panel of the CTI, NethLink).
+    if (isLastLegsRequest(data)) {
+      getLastLegsPage(data, whereClause, windowClause, attributes, { allowedMailboxes: data.endpoints }, cb);
+      return;
+    }
+
     // search
     compDbconnMain.models[compDbconnMain.JSON_KEYS.HISTORY_CALL].findAll({
       where: whereClause,
@@ -1178,7 +1808,7 @@ function getHistoryCallInterval(data, cb) {
       offset: (data.offset ? parseInt(data.offset) : 0),
       limit: (data.limit ? parseInt(data.limit) : null),
       group: historyGroupBy(data),
-      order: (data.sort ? data.sort : 'time desc')
+      order: historyOrder(data)
 
     }).then(function(results) {
       enrichHistoryResultsWithVoicemail(results, {
@@ -1264,13 +1894,16 @@ function getHistorySwitchCallInterval(data, cb) {
 
     // define the mysql field to be returned. The "recordingfile" field
     // is returned only if the "data.recording" argument is true
+    // As in getHistoryCallInterval, the row of a group is its first leg.
     var attributes = [
-      ['UNIX_TIMESTAMP(calldate)', 'time'],
-      'channel', 'dstchannel', 'uniqueid', 'linkedid', 'userfield',
-      ['MAX(duration)','duration'], ['IF (MIN(disposition) = "ANSWERED", MAX(billsec), MIN(billsec))','billsec'], 'disposition', 'dcontext', 'lastapp', 'lastdata'
+      [GROUP_TIME, 'time'],
+      [firstLeg('cdr.channel'), 'channel'], [firstLeg('cdr.dstchannel'), 'dstchannel'],
+      'uniqueid', 'linkedid', [firstLeg('cdr.userfield'), 'userfield'],
+      ['MAX(duration)','duration'], ['IF (MIN(disposition) = "ANSWERED", MAX(billsec), MIN(billsec))','billsec'], 'disposition',
+      [firstLeg('cdr.dcontext'), 'dcontext'], [firstLeg('cdr.lastapp'), 'lastapp'], [firstLeg('cdr.lastdata'), 'lastdata']
     ];
     if (data.recording === true) {
-      attributes.push('recordingfile');
+      attributes.push([firstLeg('cdr.recordingfile'), 'recordingfile']);
     }
 
     attributes.push([compDbconnMain.Sequelize.literal('"cti"'), 'source']);
@@ -1280,19 +1913,19 @@ function getHistorySwitchCallInterval(data, cb) {
     if (data.trunks.length === 0) {
       data.trunks = '%';
     }
-    attributes.push([compDbconnMain.Sequelize.literal(
-        'IF (dstchannel REGEXP "' + data.trunks + '", "out", ' +
-        '(IF (channel REGEXP "' + data.trunks + '", "in", "internal"))' +
-        ')'),
+    attributes.push([compDbconnMain.Sequelize.literal(firstLeg(
+        'IF (cdr.dstchannel REGEXP "' + data.trunks + '", "out", ' +
+        '(IF (cdr.channel REGEXP "' + data.trunks + '", "in", "internal"))' +
+        ')')),
       'type'
     ]);
 
     // if the privacy string is present, than hide the numbers
     if (data.privacyStr) {
       // the numbers are hidden
-      attributes.push(['CONCAT( SUBSTRING(cnum, 1, LENGTH(cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'cnum']);
-      attributes.push(['CONCAT( SUBSTRING(src, 1, LENGTH(src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'src']);
-      attributes.push(['CONCAT( SUBSTRING(dst, 1, LENGTH(dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")', 'dst']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.cnum, 1, LENGTH(cdr.cnum) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'cnum']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.src, 1, LENGTH(cdr.src) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'src']);
+      attributes.push([firstLeg('CONCAT( SUBSTRING(cdr.dst, 1, LENGTH(cdr.dst) - ' + data.privacyStr.length + '), "' + data.privacyStr + '")'), 'dst']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'clid']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'cnam']);
       attributes.push(['CONCAT( "", "\\"' + data.privacyStr + '\\"")', 'ccompany']);
@@ -1301,18 +1934,13 @@ function getHistorySwitchCallInterval(data, cb) {
 
     } else {
       // the numbers are clear
-      attributes.push('cnum');
-      attributes.push('cnam');
-      attributes.push('ccompany');
-      attributes.push('dst_cnam');
-      attributes.push('dst_ccompany');
-      attributes.push('src');
-      attributes.push('dst');
-      attributes.push('clid');
+      ['cnum', 'cnam', 'ccompany', 'dst_cnam', 'dst_ccompany', 'src', 'dst', 'clid'].forEach(function(column) {
+        attributes.push([firstLeg('cdr.' + column), column]);
+      });
     }
 
     attributes.push([
-      compDbconnMain.Sequelize.literal(getQueueNumber('cdr')),
+      compDbconnMain.Sequelize.literal(firstLegOrNull(getQueueNumber('cdr'))),
       'queue'
     ]);
 
@@ -1463,7 +2091,7 @@ function getHistorySwitchCallInterval(data, cb) {
       offset: (data.offset ? parseInt(data.offset) : 0),
       limit: (data.limit ? parseInt(data.limit) : null),
       group: historyGroupBy(data),
-      order: (data.sort ? data.sort : 'time desc')
+      order: historyOrder(data)
 
     }).then(function(results) {
       enrichHistoryResultsWithVoicemail(results).then(function(enrichedResults) {

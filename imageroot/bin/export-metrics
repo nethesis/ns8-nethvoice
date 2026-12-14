@@ -16,15 +16,16 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pypkg"))
 
-from nvmetrics import aikeys, asterisk, dnscheck, runner, satellite, systemd, trunks  # noqa: E402
+from nvmetrics import aikeys, asterisk, dnscheck, runner, satellite, systemd, taskprocessors, trunks  # noqa: E402
 
 # Read once per run, shared by more collectors
 passwords = runner.once(aikeys.read_passwords)
 units = runner.once(systemd.read_units)
+freepbx_active = functools.partial(asterisk.freepbx_active, units)
 asterisk_page = runner.once(functools.partial(
     asterisk.read_page,
     password=functools.partial(asterisk.read_password, passwords),
-    active=functools.partial(asterisk.freepbx_active, units),
+    active=freepbx_active,
 ))
 ai_keys = functools.partial(aikeys.read_keys, passwords)
 satellite_token = functools.partial(satellite.read_token, passwords)
@@ -32,6 +33,7 @@ satellite_token = functools.partial(satellite.read_token, passwords)
 sys.stdout.write(runner.run([
     ("systemd", functools.partial(systemd.collect, units)),
     ("asterisk", functools.partial(asterisk.collect, asterisk_page)),
+    ("taskprocessors", functools.partial(taskprocessors.collect, freepbx_active)),
     ("trunks", functools.partial(trunks.collect, asterisk_page)),
     ("dns", dnscheck.collect if dnscheck.enabled() else None),
     ("ai_keys", functools.partial(aikeys.collect, ai_keys) if aikeys.enabled(keys=ai_keys) else None),

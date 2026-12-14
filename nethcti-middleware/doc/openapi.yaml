@@ -1700,6 +1700,12 @@ paths:
         Ordering (issue #7124): with no `sort` (the current default for
         nethvoice-cti and phone-island) the legacy order "company ASC, name ASC"
         is preserved so existing callers are not affected.
+
+        When `term` has more than one word, contacts whose display name,
+        first name, last name or company (only the columns of the selected
+        `view`) contain the whole phrase come first; the requested `sort`
+        applies within each group. The set of matched contacts and `count`
+        are unchanged.
       security:
         - bearerAuth: []
       parameters:
