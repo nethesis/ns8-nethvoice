@@ -3420,8 +3420,11 @@ export interface components {
     }
     V2IntegrationsPhonebookSyncStatus: {
       id: string
-      /** @enum {string} */
-      status: 'running' | 'ok' | 'failed'
+      /**
+       * @description `partial` when some contacts could not be imported and `failed` when none could: `message` says how many.
+       * @enum {string}
+       */
+      status: 'running' | 'ok' | 'partial' | 'failed'
       started_at: string
       finished_at: string | null
       imported: number | null

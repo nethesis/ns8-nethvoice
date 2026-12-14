@@ -10694,9 +10694,11 @@ components:
           type: string
         status:
           type: string
+          description: "`partial` when some contacts could not be imported and `failed` when none could: `message` says how many."
           enum:
             - running
             - ok
+            - partial
             - failed
         started_at:
           type: string

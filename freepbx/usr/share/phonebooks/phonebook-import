@@ -22,6 +22,7 @@ DOWNLOAD_MAX_BYTES = 100 * 1024 * 1024
 NODE_ADDRESS_FILES = ('/proc/net/fib_trie', '/proc/net/if_inet6')
 lastError = None
 previewTotal = False
+rejectedRows = 0
 guardAddresses = False
 
 
@@ -235,6 +236,12 @@ def writeSyncStatus(sid, status, imported=None, message=None):
         connection.close()
       except Exception:
         pass
+
+def finishedStatus(imported):
+  if rejectedRows == 0:
+    return 'ok', None
+  message = str(rejectedRows) + (' contact' if rejectedRows == 1 else ' contacts') + ' could not be imported'
+  return ('partial' if imported else 'failed'), message
 
 def reportFailure(sid, errorJson):
   error = lastError or {'kind': 'unknown', 'details': ''}
@@ -466,6 +473,8 @@ def syncSourceDB(path, output, deleteonly):
   end = datetime.datetime.now().replace(microsecond=0)
   percent = str(importedCount*100/toTransfer) if toTransfer > 0 else '0'
   logger.info('source "' + sid + '" imported ' + percent + '%: ' + str(importedCount) + ' imported - ' + str(errCount) + ' errors - ' + str(toTransfer) + ' tot - duration ' + str(end-start))
+  global rejectedRows
+  rejectedRows = errCount
   curDest.close()
   dbSource.close()
   dbDest.close()
@@ -615,6 +624,8 @@ def syncSourceCsv(path, output, deleteonly):
   end = datetime.datetime.now().replace(microsecond=0)
   percent = str(importedCount*100/toTransfer) if toTransfer > 0 else '0'
   logger.info('source "' + sid + '" imported ' + percent + '%: ' + str(importedCount) + ' imported - ' + str(errCount) + ' errors - ' + str(toTransfer) + ' tot - duration ' + str(end-start))
+  global rejectedRows
+  rejectedRows = errCount
   curDest.close()
   dbDest.close()
   logger.info('end source import of ' + path + ' into phonebook.phonebook')
@@ -782,6 +793,8 @@ def syncSourceInfinity(path, output, deleteonly):
     dbDest.close()
     end = datetime.datetime.now().replace(microsecond=0)
     logger.info('source "' + sid + '" imported: ' + str(importedCount) + ' imported - ' + str(errCount) + ' errors - ' + str(len(pb_contacts)) + ' tot - duration ' + str(end-start))
+    global rejectedRows
+    rejectedRows = errCount
     logger.info('end source import of ' + path + ' into phonebook.phonebook')
     return importedCount
   except Exception as err:
@@ -848,7 +861,8 @@ if __name__ == '__main__':
       elif sConfig[sid]['dbtype'] == 'infinity':
           imported = syncSourceInfinity(args.source_path, args.check, args.deleteonly)
       if tracked is not None:
-        writeSyncStatus(sid, 'ok', imported)
+        status, message = finishedStatus(imported)
+        writeSyncStatus(sid, status, imported, message)
     except SystemExit as err:
       if err.code not in (None, 0):
         reportFailure(tracked, args.error_json)

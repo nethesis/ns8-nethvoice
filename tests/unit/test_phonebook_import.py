@@ -91,6 +91,9 @@ STUBS = {
                 for fragment, error in fixture.get('sql_errors', {}).items():
                     if fragment in sql:
                         fail(error)
+                for value, error in fixture.get('param_errors', {}).items():
+                    if sql.startswith('INSERT INTO phonebook') and value in [str(param) for param in params or ()]:
+                        fail(error)
                 result = fixture.get('queries', {}).get(sql, {'columns': [], 'rows': []})
                 self.description = [(column,) for column in result['columns']]
                 self.rows = [tuple(row) for row in result['rows']]
@@ -602,6 +605,18 @@ class PhonebookImportTest(ImporterCase):
         result = self.run_import(self.mysql(), '--skip-sync-metadata-update', connect_errors={
             'crm.example.org': {'msg': "Access denied for user 'qa_reader'@'192.0.2.10' (using password: YES)", 'errno': 1045, 'sqlstate': '28000'}})
         self.assertEqual(self.statuses()[-1], ['custom_7', 'failed', None, "1045 (28000): Access denied for user 'qa_reader'@'192.0.2.10' (using password: YES)"])
+
+    def test_rejected_contacts_are_reported_in_the_sync_status(self):
+        rejected = {'msg': "Data too long for column 'workphone' at row 1", 'errno': 1406, 'sqlstate': '22001'}
+        result = self.run_import(self.mysql(), '--skip-sync-metadata-update', queries=self.rows(3), param_errors={'QA Contact 1': rejected})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.statuses()[-1], ['custom_7', 'partial', 2, '1 contact could not be imported'])
+        result = self.run_import(self.mysql(), '--skip-sync-metadata-update', queries=self.rows(2), param_errors={'QA Contact 0': rejected, 'QA Contact 1': rejected})
+        self.assertEqual(self.statuses()[-1], ['custom_7', 'failed', 0, '2 contacts could not be imported'])
+        csv = self.root / 'qa.csv'
+        csv.write_text('name,workphone\nQA One,01\nQA Two,02\n')
+        self.run_import(self.source(dbtype='csv', url='file://' + str(csv)), '--skip-sync-metadata-update', param_errors={'QA Two': rejected})
+        self.assertEqual(self.statuses()[-1], ['custom_7', 'partial', 1, '1 contact could not be imported'])
 
     def test_missing_status_table_never_fails_a_sync(self):
         csv = self.root / 'qa.csv'

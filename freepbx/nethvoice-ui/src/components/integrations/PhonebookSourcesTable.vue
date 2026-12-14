@@ -34,6 +34,7 @@ import {
   faCircleInfo,
   faCirclePlus,
   faCircleXmark,
+  faTriangleExclamation,
   faEye,
   faPenToSquare,
   faTrash,
@@ -253,7 +254,7 @@ function getSyncError(source: PhonebookSource): { message: string; details: stri
 }
 
 function describeLastSync(display: LastSyncDisplay): string {
-  if (display.state !== 'ok' && display.state !== 'failed') {
+  if (display.state !== 'ok' && display.state !== 'partial' && display.state !== 'failed') {
     return ''
   }
   const time = new Intl.DateTimeFormat(locale.value, { hour: 'numeric', minute: '2-digit' }).format(
@@ -267,6 +268,13 @@ function describeLastSync(display: LastSyncDisplay): string {
       : display.day === 'yesterday'
         ? t('integrations.phonebook.last_sync_yesterday', { time })
         : date
+  }
+  if (display.state === 'partial') {
+    return display.day === 'today'
+      ? t('integrations.phonebook.sync_partial_today', { time })
+      : display.day === 'yesterday'
+        ? t('integrations.phonebook.sync_partial_yesterday', { time })
+        : t('integrations.phonebook.sync_partial_on', { date })
   }
   return display.day === 'today'
     ? t('integrations.phonebook.sync_failed_today', { time })
@@ -451,10 +459,20 @@ function deleteCurrentSource() {
                   {{ describeLastSync(getLastSync(source)) }}
                 </span>
                 <span
-                  v-else-if="getLastSync(source).state === 'failed'"
+                  v-else-if="
+                    getLastSync(source).state === 'failed' ||
+                    getLastSync(source).state === 'partial'
+                  "
                   class="flex items-center gap-2"
                 >
                   <FontAwesomeIcon
+                    v-if="getLastSync(source).state === 'partial'"
+                    :icon="faTriangleExclamation"
+                    class="text-icon-warning size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <FontAwesomeIcon
+                    v-else
                     :icon="faCircleXmark"
                     class="text-danger size-4 shrink-0"
                     aria-hidden="true"
