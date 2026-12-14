@@ -128,7 +128,7 @@ test.describe('login next to the previous interface', () => {
     mockApi.allowUnmockedCalls()
 
     await page.goto('./account/general')
-    await expect(page).toHaveURL(/\/pbx\/account/)
+    await expect(page.getByRole('heading', { name: 'Account settings', level: 1 })).toBeVisible()
 
     revoked = true
     await page.reload()
