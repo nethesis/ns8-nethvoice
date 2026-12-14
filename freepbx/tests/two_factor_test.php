@@ -186,6 +186,9 @@ $tests['the file is private, written atomically and bound to the user domain'] =
     $log = quietly(fn() => check($third->adoptDomain(), 'adoptDomain succeeds again'));
     clearstatcache();
     check($log === '' && fileinode($box->file()) === $inode, 'and then leaves it alone');
+    $box->enroll($third, '0');
+    $log = quietly(fn() => check($third->status('0') === true, 'the user 0 is enrolled'));
+    check($log === '' && array_map('strval', array_keys($box->data()['users'])) === ['0'], 'the file with the user 0 cannot be read back: ' . $log);
     $box->cleanup();
 };
 

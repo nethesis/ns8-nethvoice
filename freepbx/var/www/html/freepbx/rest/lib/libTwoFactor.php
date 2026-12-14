@@ -458,7 +458,7 @@ final class LocalTwoFactor implements AdminTwoFactor
         }
         $data = json_decode($raw, true, 8);
         if (!is_array($data) || array_diff(array_keys($data), ['version', 'domain', 'users']) || ($data['version'] ?? null) !== TWO_FACTOR_VERSION
-            || !is_string($data['domain'] ?? null) || !is_array($data['users'] ?? null) || ($data['users'] !== [] && array_is_list($data['users']))) {
+            || !is_string($data['domain'] ?? null) || !is_array($data['users'] ?? null) || !adminStoreJsonMap($raw, 'users')) {
             twoFactorLog('ERROR', 'unknown format or version: nobody with a second factor can sign in until the file is fixed or removed');
             return null;
         }
