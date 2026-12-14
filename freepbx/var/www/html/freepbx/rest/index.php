@@ -23,8 +23,11 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 use \Psr\Http\Server\RequestHandlerInterface;
+use \Slim\CallableResolver;
 use \Slim\Factory\AppFactory;
+use \Slim\Routing\RouteCollector;
 use \Slim\Routing\RouteContext;
+use \Slim\Routing\RouteResolver;
 
 function nethvoice_handler($exception) {
   header('Content-type: application/json');
@@ -51,8 +54,12 @@ interface_exists('Psr\\Http\\Server\\RequestHandlerInterface');
 
 # Initialize FreePBX environment
 $bootstrap_settings['freepbx_error_handler'] = false;
+// The manager connection is opened on first use (lib/LazyAsteriskManager.php).
+$bootstrap_settings['skip_astman'] = true;
 define('FREEPBX_IS_AUTH',1);
 require_once '/etc/freepbx.conf';
+require_once 'lib/LazyAsteriskManager.php';
+nethvoiceUseLazyAsteriskManager();
 
 // FreePBX registers its own Composer loader while bootstrapping. Re-prepend the
 // REST loader so the REST app's Slim 4 stack resolves from this vendor tree
@@ -70,7 +77,19 @@ require('lib/AuditLog.php');
 # Load configuration
 require_once('config.inc.php');
 
-$app = AppFactory::create();
+require_once 'lib/RestBootstrap.php';
+
+// Same objects as AppFactory::create(), with a dispatcher that caches the route tables.
+$responseFactory = AppFactory::determineResponseFactory();
+$callableResolver = new CallableResolver();
+$routeCollector = new RouteCollector($responseFactory, $callableResolver);
+$app = AppFactory::create(
+  $responseFactory,
+  null,
+  $callableResolver,
+  $routeCollector,
+  new RouteResolver($routeCollector, new NethvoiceCachedRouteDispatcher($routeCollector))
+);
 $auditLog = new AuditLogMiddleware();
 $app->setBasePath('/freepbx/rest');
 $app->addBodyParsingMiddleware();
@@ -122,9 +141,12 @@ $errorMiddleware->setDefaultErrorHandler(
   }
 );
 
-foreach (glob("modules/*.php") as $filename)
-{
-    require($filename);
+// v2 requests do not need the v1 route handlers (see nethvoiceRestIsV2Path).
+if (!nethvoiceRestIsV2Path($_SERVER['REQUEST_URI'] ?? '')) {
+  foreach (glob("modules/*.php") as $filename)
+  {
+      require($filename);
+  }
 }
 
 require('api-v2/bootstrap.php');
