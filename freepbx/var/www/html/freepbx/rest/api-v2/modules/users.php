@@ -226,12 +226,14 @@ function nethvoiceV2UsersExport(Request $request, Response $response, array $arg
 
 function nethvoiceV2UsersImportStart(Request $request, Response $response, array $args): Response
 {
-    $body = nethvoiceV2Body($request, ['file', 'rfc4180']);
+    $body = nethvoiceV2Body($request, ['file', 'rfc4180', 'create_only']);
     if (!is_string($body['file'] ?? null) || $body['file'] === '') {
         nethvoiceV2Invalid([nethvoiceV2FieldError('file', isset($body['file']) ? 'invalid_format' : 'required')]);
     }
-    if (array_key_exists('rfc4180', $body) && !is_bool($body['rfc4180'])) {
-        nethvoiceV2Invalid([nethvoiceV2FieldError('rfc4180', 'invalid_format')]);
+    foreach (['rfc4180', 'create_only'] as $flag) {
+        if (array_key_exists($flag, $body) && !is_bool($body[$flag])) {
+            nethvoiceV2Invalid([nethvoiceV2FieldError($flag, 'invalid_format')]);
+        }
     }
     // With an external user domain the users are created in the account provider: the import would create none.
     if (!usersAdminDefaultClient()->isConfigured()) {
@@ -244,6 +246,9 @@ function nethvoiceV2UsersImportStart(Request $request, Response $response, array
     }
     if (($body['rfc4180'] ?? false) === true) {
         $options[] = 'rfc4180';
+    }
+    if (($body['create_only'] ?? false) === true) {
+        $options[] = 'create-only';
     }
     $base64 = preg_replace('/^data:[a-z\.\-\/]*;base64,/', '', $body['file']);
     [$status, $payload] = csvImportStart($base64, $options, function ($arguments) {
@@ -300,7 +305,7 @@ function nethvoiceV2UsersSetMobile(Request $request, Response $response, array $
     if (!is_string($mobile)) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('mobile', $mobile === null ? 'required' : 'invalid_format')]);
     }
-    if (strlen($mobile) > 32 || nethvoiceV2UsersHasControlCharacters($mobile)) {
+    if (strlen($mobile) > 32 || nethvoiceV2UsersHasControlCharacters($mobile) || strlen((string) usersNormalizeMobile($mobile)) > USERS_MOBILE_MAX_LENGTH) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('mobile', 'invalid_format')]);
     }
     $username = (string) $args['username'];

@@ -730,7 +730,7 @@ $importer = "$sandbox/rest/lib/csvimport.php";
 $importLog = "$sandbox/csvimport.log";
 $importStatus = "$sandbox/csvimport.code";
 $patch($importer, "include_once('/var/www/html/freepbx/rest/lib/libUsers.php');", 'require ' . var_export("$sandbox/csvimport_fakes.php", true) . ';', 1);
-foreach (['libExtensions.php', 'libCTI.php', 'libMiddleware.php', 'libUsersAdmin.php'] as $lib) {
+foreach (['libExtensions.php', 'libCTI.php', 'libMiddleware.php', 'libUsersAdmin.php', 'libUserLimits.php'] as $lib) {
     $patch($importer, "include_once('/var/www/html/freepbx/rest/lib/$lib');", '', 1);
 }
 $patch($importer, "include_once('/var/www/html/freepbx/rest/lib/libCTIGroups.php');", "require_once(__DIR__ . '/libCTIGroups.php');", 1);
@@ -747,7 +747,9 @@ function getUserPortalUrl() { return "https://users-admin.example.org/api"; }
 function setUserPortalCurlDefaults($ch, $headers) {}
 function generateRandomPassword() { return "Generated-42!"; }
 function triggerMiddlewareProfilesReload() {}
-function userExists($username, $token) { $GLOBALS["events"][] = ["userExists", $username]; return in_array($username, explode(",", (string) getenv("QA_EXISTING")), true); }
+function userExistence($username, $token) { $GLOBALS["events"][] = ["userExists", $username]; return in_array($username, explode(",", (string) getenv("QA_LIST_FAILS")), true) ? null : in_array($username, explode(",", (string) getenv("QA_EXISTING")), true); }
+function getAllUsers($all, $batched) { return array_map(fn($username) => ["username" => $username, "default_extension" => "200"], array_filter(explode(",", (string) getenv("QA_CONFIGURED")))); }
+function communityUsersLimit() { return 8; }
 function usersAdminSynchronize() { $GLOBALS["events"][] = ["sync"]; if (getenv("QA_SYNC_FAILS") === "kill") { exit(9); } return getenv("QA_SYNC_FAILS") !== "1"; }
 function usersAdminDefaultClient() { return "client"; }
 function usersAdminDropListCache() { $GLOBALS["events"][] = ["dropLists"]; }
@@ -959,6 +961,7 @@ check(!isset($status['exitcode']) && $status['created'] === [['line' => 1, 'user
 check(csvImportStopped($status)['problems'] === [['code' => 'stopped'], ['code' => 'account_created', 'line' => 1, 'username' => 'alice']], 'a stopped CSV import did not report the accounts it created: ' . json_encode(csvImportStopped($status)));
 check(csvImportStopped(['id' => '0123456789abcdef', 'created' => [['line' => '1', 'username' => 'alice'], ['username' => ['x']], 'bad']])['problems'] === [['code' => 'stopped']], 'malformed created accounts were reported');
 
+$addedUsersOf = fn($events) => array_values(array_map(fn($event) => $event[2], array_filter($events, fn($event) => $event[0] === 'post')));
 $problemsOf = function (array $rows, array $environment, bool $restricted = true) use ($importWith) {
     [$exitCode, $status, $events] = $importWith(array_merge([base64_encode(serializeRows($rows))], $restricted ? ['--caller=qa_helper', 'restricted'] : []), $environment);
     return [$exitCode, $status['problems'] ?? [], $events];
@@ -987,6 +990,33 @@ foreach ([true, false] as $restricted) {
 check($problems === [['code' => 'account_created', 'line' => 1, 'username' => 'qa_gen'], ['code' => 'create_failed', 'line' => 1, 'username' => 'qa_gen']], 'an account left by a failed creation that could not be removed was not reported: ' . json_encode([$problems, $events]));
 [$exitCode, $problems, $events] = $problemsOf([['qa_race', 'Race Example', '219']], ['QA_ADD_CONFLICT' => 'qa_race'], false);
 check($problems === [['code' => 'create_failed', 'line' => 1, 'username' => 'qa_race']] && !in_array(['removeCreated', 'qa_race'], $events, true), 'an account created by someone else meanwhile was removed: ' . json_encode([$problems, $events]));
+[$exitCode, $problems, $events] = $problemsOf([['qa_down', 'Down Example', '215', 'Strong-Pass-1'], ['qa_ok', 'Ok Example', '216', 'Strong-Pass-1']], ['QA_LIST_FAILS' => 'qa_down', 'QA_ADD_FAILS' => 'qa_down'], false);
+check($exitCode === 1 && $problems === [['code' => 'provider_unavailable', 'line' => 1, 'username' => 'qa_down']] && !in_array(['removeCreated', 'qa_down'], $events, true) && array_column($addedUsersOf($events), 'user') === ['qa_ok'] && !in_array(['getUserID', 'qa_down'], $events, true), 'a row whose account could not be looked up was created or rolled back: ' . json_encode([$problems, $events]));
+foreach ([true, false] as $restricted) {
+    [$exitCode, $problems, $events] = $importWith(array_merge([base64_encode(serializeRows([['alice', 'Alice Example', '230', 'Strong-Pass-1', '3330000000', 'TRUE']])), 'rfc4180', 'create-only'], $restricted ? ['--caller=qa_helper', 'restricted'] : []), ['QA_EXISTING' => 'alice']);
+    check($exitCode === 1 && $problems['problems'] === [['code' => 'user_exists', 'line' => 1, 'username' => 'alice']] && array_filter($events, fn($event) => !in_array($event[0], ['userExists', 'sync', 'protected'], true)) === [], 'a creation changed an existing account: ' . json_encode([$problems, $events]));
+}
+[$exitCode, $problems, $events] = $importWith([base64_encode(serializeRows([['qa_race', 'Race Example', '231', 'Strong-Pass-1']])), 'rfc4180', 'create-only'], ['QA_ADD_CONFLICT' => 'qa_race']);
+check($exitCode === 1 && $problems['problems'] === [['code' => 'user_exists', 'line' => 1, 'username' => 'qa_race']] && !in_array(['removeCreated', 'qa_race'], $events, true) && !in_array(['getUserID', 'qa_race'], $events, true), 'a creation that met an account created meanwhile was not reported as existing: ' . json_encode([$problems, $events]));
+$eight = 'u1,u2,u3,u4,u5,u6,u7,u8';
+[$exitCode, $problems, $events] = $problemsOf([['qa_ninth', 'Ninth Example', '240'], ['u1', 'User One', '241'], ['qa_plain', 'Plain Example']], ['QA_CONFIGURED' => $eight, 'QA_EXISTING' => 'u1', 'QA_MAIN' => 'u1=201']);
+check($problems === [['code' => 'users_limit', 'line' => 1, 'username' => 'qa_ninth', 'extension' => '240']] && array_column($addedUsersOf($events), 'user') === ['qa_plain'] && in_array(['createMainExtensionForUser', 'u1', '241'], $events, true) && !in_array(['getUserID', 'qa_ninth'], $events, true), 'the users limit was not applied to new extensions only: ' . json_encode([$problems, $events]));
+[$exitCode, $problems, $events] = $problemsOf([['qa_eighth', 'Eighth Example', '242'], ['qa_ninth', 'Ninth Example', '243']], ['QA_CONFIGURED' => 'u1,u2,u3,u4,u5,u6,u7']);
+check($problems === [['code' => 'users_limit', 'line' => 2, 'username' => 'qa_ninth', 'extension' => '243']] && in_array(['createMainExtensionForUser', 'qa_eighth', '242'], $events, true) && !in_array(['createMainExtensionForUser', 'qa_ninth', '243'], $events, true), 'the users limit did not count the rows configured earlier in the import: ' . json_encode([$problems, $events]));
+[$exitCode, $problems, $events] = $problemsOf([['qa_ninth', 'Ninth Example', '240']], ['QA_CONFIGURED' => $eight, 'SUBSCRIPTION_SYSTEMID' => 'invented-id', 'SUBSCRIPTION_SECRET' => 'invented-secret']);
+check($exitCode === 0 && in_array(['createMainExtensionForUser', 'qa_ninth', '240'], $events, true), 'the users limit was applied with a subscription: ' . json_encode([$problems, $events]));
+foreach (["'=Secret-1a", "'+Secret-1a", "'@Secret-1a", "'-Secret-1a"] as $password) {
+    [$exitCode, , $events] = $importWith([base64_encode(serializeRows([['qa_quote', "'=Quote", '', $password]])), 'rfc4180']);
+    check($exitCode === 0 && $addedUsersOf($events)[0]['password'] === $password && $addedUsersOf($events)[0]['display_name'] === '=Quote', 'a password with a leading apostrophe was changed: ' . json_encode($events));
+    [$exitCode, , $events] = $importWith([base64_encode(serializeRows([['qa_quote', 'Quote', '', $password]]))]);
+    check($addedUsersOf($events)[0]['password'] === substr($password, 1), 'the CSV import of the old wizard no longer reads exported passwords: ' . json_encode($events));
+}
+foreach (['+' . str_repeat('1', 19), str_repeat('3', 21)] as $mobile) {
+    [$exitCode, $problems, $events] = $problemsOf([['qa_long', 'Long Example', '', '', $mobile]], []);
+    check($problems === [['code' => 'mobile_failed', 'line' => 1, 'username' => 'qa_long']] && array_filter($events, fn($event) => $event[0] === 'sql') === [], 'a mobile number longer than the column was saved: ' . json_encode([$problems, $events]));
+}
+[$exitCode, $problems, $events] = $problemsOf([['qa_fit', 'Fit Example', '', '', '+' . str_repeat('1', 18)]], []);
+check($exitCode === 0 && in_array(['sql', ['00' . str_repeat('1', 18), 'qa_fit', '00' . str_repeat('1', 18)]], $events, true), 'a mobile number of 20 digits was refused: ' . json_encode([$problems, $events]));
 check(csvImportWeakPassword('Abcdef1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === false && csvImportWeakPassword('abcdefg1', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => true]]) === true && csvImportWeakPassword('Abc1!', ['strength' => ['enforced' => true, 'password_min_length' => 8, 'complexity_check' => false]]) === true && csvImportWeakPassword('abc', ['strength' => ['enforced' => false, 'password_min_length' => 8]]) === false && csvImportWeakPassword('abc', ['strength' => ['enforced' => false]]) === false, 'the password policy is not applied as the user domain does');
 check(csvImportWeakPassword('abc12345', null) && csvImportWeakPassword('Abcdefg1', null) && csvImportWeakPassword('ABCDEFG1!', null) && csvImportWeakPassword('abcdefg1!', null) && csvImportWeakPassword('Abcdefgh!', null) && csvImportWeakPassword('Ab1!', null) && csvImportWeakPassword('Abcdef1 ', null) && !csvImportWeakPassword('Abcdef1!', null) && !csvImportWeakPassword('Zoë-Müller-1', null), 'without a readable policy the rules of the create form are not applied');
 check(csvImportAddUserConflict('{"status":"failure","error":[{"field":"user","error":"user_already_exists"}]}') && !csvImportAddUserConflict('{"status":"failure","error":[{"error":"unexpected"}]}') && !csvImportAddUserConflict(false) && !csvImportAddUserConflict('<html>'), 'an existing account is not recognized in the add-user failure');
