@@ -17,13 +17,16 @@ function mainExtensionsLimitReached($username, $mainextension): bool {
         !empty($mainextension);
 }
 
-function mainExtensionsUserLimits(): array {
+// $light counts once from the user list alone (v2 API), with the same result.
+function mainExtensionsUserLimits(bool $light = false): array {
+    $configured = $light ? configuredUsersCountLight() : null;
+    $count = fn() => $light ? $configured : configuredUsersCount();
     $limits = array(
-        'configured' => configuredUsersCount(),
+        'configured' => $count(),
     );
     if (empty($_ENV['SUBSCRIPTION_SYSTEMID']) || empty($_ENV['SUBSCRIPTION_SECRET'])) {
         $limits['limit'] = communityUsersLimit();
-        $limits['configurable'] = communityUsersLimit()-configuredUsersCount();
+        $limits['configurable'] = communityUsersLimit()-$count();
     } else {
         $limits['limit'] = false;
         $limits['configurable'] = false;

@@ -11,6 +11,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 require_once __DIR__ . '/../../lib/libUsers.php';
 require_once __DIR__ . '/../../lib/libDashboard.php';
 require_once __DIR__ . '/../../lib/libCTIIntegrations.php';
+require_once __DIR__ . '/../../lib/libCTIGroups.php';
 
 const NETHVOICE_V2_DASHBOARD_COMPONENT = 'DASHBOARD';
 
@@ -39,7 +40,7 @@ function nethvoiceV2DashboardLiveFields($value, $rule)
     return $fields;
 }
 
-function nethvoiceV2DashboardLive(Response $response, string $source): Response
+function nethvoiceV2DashboardLiveData(string $source)
 {
     [$status, $body] = dashboardLiveResponse($source, 'dashboardCtiGet');
     if ($status === 503) {
@@ -49,7 +50,12 @@ function nethvoiceV2DashboardLive(Response $response, string $source): Response
         nethvoiceV2Fail(502, 'the CTI server answered with an error');
     }
 
-    return nethvoiceV2Ok($response, "live $source", [$source => nethvoiceV2DashboardLiveFields($body, DASHBOARD_LIVE_RULES[$source])]);
+    return nethvoiceV2DashboardLiveFields($body, DASHBOARD_LIVE_RULES[$source]);
+}
+
+function nethvoiceV2DashboardLive(Response $response, string $source): Response
+{
+    return nethvoiceV2Ok($response, "live $source", [$source => nethvoiceV2DashboardLiveData($source)]);
 }
 
 function nethvoiceV2DashboardCounters(Request $request, Response $response, array $args): Response
@@ -59,27 +65,37 @@ function nethvoiceV2DashboardCounters(Request $request, Response $response, arra
     return nethvoiceV2Ok($response, 'dashboard counters', ['counters' => dashboardCounters('countUsers')]);
 }
 
-function nethvoiceV2DashboardCalls(Request $request, Response $response, array $args): Response
+function nethvoiceV2DashboardTodayCalls(): array
 {
-    $query = nethvoiceV2Query($request, ['range']);
-    if (array_key_exists('range', $query) && !array_key_exists($query['range'], DASHBOARD_CALLS_RANGES)) {
-        nethvoiceV2Invalid([nethvoiceV2FieldError('range', 'out_of_range', $query['range'])]);
-    }
     $report = dashboardCallsReport(null);
-    $calls = [
+
+    return [
         'total' => (int) $report['total'],
         'answered' => (int) $report['answered'],
         'missed' => (int) $report['missed'],
         'invalid' => (int) $report['invalid'],
         'calls_by_hour' => array_values($report['calls_by_hour']),
     ];
+}
+
+function nethvoiceV2DashboardCalls(Request $request, Response $response, array $args): Response
+{
+    $query = nethvoiceV2Query($request, ['range']);
+    if (array_key_exists('range', $query) && !array_key_exists($query['range'], DASHBOARD_CALLS_RANGES)) {
+        nethvoiceV2Invalid([nethvoiceV2FieldError('range', 'out_of_range', $query['range'])]);
+    }
+    $calls = nethvoiceV2DashboardTodayCalls();
     if (array_key_exists('range', $query)) {
         $history = dashboardQueueCallsReport($query['range']);
         $calls += [
             'range' => $query['range'],
             'history_start' => $history['history_start'],
             'queue_count' => $history['queue_count'],
-            'queues' => $history['queues'],
+            'series_start' => $history['queues'][0]['series'][0]['time'] ?? null,
+            'queues' => array_map(fn($queue) => array_replace($queue, ['series' => array_values(array_filter(
+                $queue['series'],
+                fn($point) => ($point['calls'] ?? 0) > 0
+            ))]), $history['queues']),
         ];
     }
 
@@ -119,4 +135,44 @@ function nethvoiceV2LiveUsers(Request $request, Response $response, array $args)
     nethvoiceV2Query($request, []);
 
     return nethvoiceV2DashboardLive($response, 'users');
+}
+
+/**
+ * Everything the dashboard shows at its first load, in one request: the same
+ * data as /dashboard/counters, /dashboard/calls, /dashboard/system,
+ * /dashboard/phones, the number of /groups and /live/{extensions,trunks,users}.
+ * A part that cannot be read is null and the dashboard reads it from its own
+ * route; when the CTI server is not reachable the other live parts are not tried.
+ */
+function nethvoiceV2DashboardOverview(Request $request, Response $response, array $args): Response
+{
+    nethvoiceV2Query($request, []);
+    $parts = [
+        'counters' => fn() => dashboardCounters('countUsers'),
+        'groups' => fn() => count(ctiGroupsList(FreePBX::Database())),
+        'calls' => 'nethvoiceV2DashboardTodayCalls',
+        'system' => 'dashboardSystemReport',
+        'phones' => 'dashboardPhonesReport',
+        'live_extensions' => fn() => nethvoiceV2DashboardLiveData('extensions'),
+        'live_trunks' => fn() => nethvoiceV2DashboardLiveData('trunks'),
+        'live_users' => fn() => nethvoiceV2DashboardLiveData('users'),
+    ];
+    $overview = [];
+    $ctiUnreachable = false;
+    foreach ($parts as $name => $read) {
+        $overview[$name] = null;
+        if ($ctiUnreachable && str_starts_with($name, 'live_')) {
+            continue;
+        }
+        try {
+            $overview[$name] = $read();
+        } catch (NethvoiceV2Error $e) {
+            $ctiUnreachable = $ctiUnreachable || $e->status() === 503;
+            nethvoiceV2Log('WARNING', NETHVOICE_V2_DASHBOARD_COMPONENT, "overview: $name not available");
+        } catch (Throwable $e) {
+            nethvoiceV2Log('ERROR', NETHVOICE_V2_DASHBOARD_COMPONENT, "overview: $name failed: " . $e->getMessage());
+        }
+    }
+
+    return nethvoiceV2Ok($response, 'dashboard overview', ['overview' => $overview]);
 }

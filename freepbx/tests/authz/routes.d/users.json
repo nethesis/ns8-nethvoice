@@ -280,6 +280,14 @@
       "reason": "Deletes a group.",
       "domain_only": true
     },
+    "GET /v2/groups/members": {
+      "intent": "users",
+      "callers": [
+        "ui:users"
+      ],
+      "reason": "Members of every group, read once by the users screen instead of one request per group.",
+      "domain_only": true
+    },
     "GET /v2/groups/{id}/members": {
       "intent": "users",
       "callers": [

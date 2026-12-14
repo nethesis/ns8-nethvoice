@@ -1586,6 +1586,56 @@ paths:
         required: true
         schema:
           type: integer
+  /groups/members:
+    get:
+      summary: Users of every group
+      operationId: listAllGroupMembers
+      tags:
+      - Users
+      description: The members of every group in one request, as `/groups/{id}/members` answers them one group at a time. A group without members is not listed.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      members:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            group_id:
+                              type: integer
+                            user_ids:
+                              type: array
+                              items:
+                                type: integer
+                          required:
+                          - group_id
+                          - user_ids
+                    required:
+                    - members
+        '400':
+          $ref: '#/components/responses/V2UsersQueryInvalid'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
   /groups/{id}/members:
     get:
       summary: Users of a group
@@ -2288,6 +2338,23 @@ components:
           items:
             $ref: '#/components/schemas/V2CtiOutboundRoutePermission'
   responses:
+    V2UsersQueryInvalid:
+      description: 'The route takes no query parameters: any parameter is `unknown_field`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            UnknownParameter:
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                  - key: id
+                    message: unknown_field
     V2UsersListInvalid:
       description: 'Invalid filter. `data.type` `validation_error` with `data.errors[]` codes: `configured`: `invalid_format` (not `true` or `false`); any other parameter: `unknown_field`.'
       content:

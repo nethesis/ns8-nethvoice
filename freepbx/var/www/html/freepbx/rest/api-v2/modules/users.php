@@ -187,7 +187,7 @@ function nethvoiceV2UsersList(Request $request, Response $response, array $args)
     if ($configured !== null && !in_array($configured, ['true', 'false'], true)) {
         nethvoiceV2Invalid([nethvoiceV2FieldError('configured', 'invalid_format', $configured)]);
     }
-    $users = array_map('nethvoiceV2UsersUser', array_values(array_filter(getAllUsers(), fn($user) => is_array($user) && isset($user['id'], $user['username']))));
+    $users = array_map('nethvoiceV2UsersUser', array_values(array_filter(getAllUsers('true', true), fn($user) => is_array($user) && isset($user['id'], $user['username']))));
     if ($configured !== null) {
         $users = array_values(array_filter($users, fn($user) => ($user['main_extension'] !== null) === ($configured === 'true')));
     }
@@ -476,7 +476,7 @@ function nethvoiceV2UserDomainAccounts(Request $request, Response $response, arr
 
 function nethvoiceV2UserLimits(Request $request, Response $response, array $args): Response
 {
-    $limits = mainExtensionsUserLimits();
+    $limits = mainExtensionsUserLimits(true);
 
     return nethvoiceV2Ok($response, 'user limits', [
         'configured' => (int) $limits['configured'],
@@ -828,6 +828,17 @@ function nethvoiceV2GroupMembers(Request $request, Response $response, array $ar
     $members = array_values(array_unique(array_map(fn($member) => (int) $member->user_id, ctiGroupMembers($db, $id))));
 
     return nethvoiceV2Ok($response, 'group members listed', ['user_ids' => $members]);
+}
+
+function nethvoiceV2AllGroupMembers(Request $request, Response $response, array $args): Response
+{
+    nethvoiceV2Query($request, []);
+    $members = [];
+    foreach (ctiAllGroupMemberIds(FreePBX::Database()) as $groupId => $userIds) {
+        $members[] = ['group_id' => $groupId, 'user_ids' => $userIds];
+    }
+
+    return nethvoiceV2Ok($response, 'group members listed', ['members' => $members]);
 }
 
 function nethvoiceV2SetGroupMembers(Request $request, Response $response, array $args): Response

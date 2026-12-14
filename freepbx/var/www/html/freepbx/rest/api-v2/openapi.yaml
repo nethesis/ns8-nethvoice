@@ -2490,6 +2490,44 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+  /dashboard/overview:
+    get:
+      summary: Everything the dashboard shows at its first load
+      operationId: getDashboardOverview
+      tags:
+        - Dashboard
+      description: "One request for the first load of the dashboard: the same data as `/dashboard/counters`, `/dashboard/calls` (today), `/dashboard/system`, `/dashboard/phones`, the number of `/groups` and `/live/extensions`, `/live/trunks` and `/live/users`. A part that cannot be read is `null`: the client reads it from its own route. When the CTI server is not reachable the live parts are `null`."
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      overview:
+                        $ref: "#/components/schemas/V2DashboardOverview"
+                    required:
+                      - overview
+        "400":
+          $ref: "#/components/responses/V2DashboardQueryInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /dashboard/phones:
     get:
       summary: Provisioning state of the phones of the inventory
@@ -3498,6 +3536,56 @@ paths:
                     type: integer
               required:
                 - user_ids
+  /groups/members:
+    get:
+      summary: Users of every group
+      operationId: listAllGroupMembers
+      tags:
+        - Users
+      description: The members of every group in one request, as `/groups/{id}/members` answers them one group at a time. A group without members is not listed.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - data
+                properties:
+                  code:
+                    type: integer
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      members:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            group_id:
+                              type: integer
+                            user_ids:
+                              type: array
+                              items:
+                                type: integer
+                          required:
+                            - group_id
+                            - user_ids
+                    required:
+                      - members
+        "400":
+          $ref: "#/components/responses/V2UsersQueryInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /host-networks:
     get:
       summary: List the networks of the host
@@ -9553,6 +9641,10 @@ components:
           type: integer
           minimum: 0
           description: Number of configured queues.
+        series_start:
+          type: integer
+          nullable: true
+          description: Unix time of the first hour of the period, null without queues.
         queues:
           type: array
           description: Queues with at least one call in the period, by calls in the period and then by number. A call is counted in each queue it enters, in the hour it enters it, from the queue log.
@@ -9584,6 +9676,57 @@ components:
         - trunks
         - inbound_routes
         - outbound_routes
+    V2DashboardOverview:
+      type: object
+      properties:
+        counters:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/V2DashboardCounters"
+          nullable: true
+        groups:
+          type: integer
+          minimum: 0
+          nullable: true
+        calls:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/V2DashboardCalls"
+          nullable: true
+        system:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/V2DashboardSystem"
+          nullable: true
+        phones:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/V2DashboardPhones"
+          nullable: true
+        live_extensions:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: "#/components/schemas/V2LiveExtension"
+        live_trunks:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: "#/components/schemas/V2LiveTrunk"
+        live_users:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: "#/components/schemas/V2LiveUser"
+      required:
+        - counters
+        - groups
+        - calls
+        - system
+        - phones
+        - live_extensions
+        - live_trunks
+        - live_users
     V2DashboardPhones:
       type: object
       properties:
@@ -9628,7 +9771,7 @@ components:
           description: Calls of the period.
         series:
           type: array
-          description: One point per hour of the period, oldest first.
+          description: The hours of the period with calls, oldest first. Every other hour from series_start has no calls, or none known when it ended before history_start.
           items:
             type: object
             properties:
@@ -9637,9 +9780,7 @@ components:
                 description: Unix time of the hour.
               calls:
                 type: integer
-                minimum: 0
-                nullable: true
-                description: Null before history_start.
+                minimum: 1
             required:
               - time
               - calls
@@ -15858,6 +15999,23 @@ components:
                       message: already_exists
                   details:
                     message: A profile with this name already exists
+    V2UsersQueryInvalid:
+      description: "The route takes no query parameters: any parameter is `unknown_field`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            UnknownParameter:
+              summary: a query parameter the route does not accept
+              value:
+                code: 400
+                message: validation failed
+                data:
+                  type: validation_error
+                  errors:
+                    - key: id
+                      message: unknown_field
     V2UsersReassignInvalid:
       description: "The extension is not reassigned. `data.type` `validation_error` with `data.errors[]` codes: `username`: `required`, `invalid` (the user cannot take the extension; the sentence of the PBX is in `data.details.message`); any other field: `unknown_field`. An invalid extension in the path or a body that is not a JSON object answers `bad_request`."
       content:

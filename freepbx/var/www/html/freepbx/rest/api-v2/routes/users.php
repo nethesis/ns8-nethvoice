@@ -39,6 +39,7 @@ return [
     ['POST', '/groups', 'nethvoiceV2CreateGroup', ['access' => 'users']],
     ['PUT', '/groups/{id}', 'nethvoiceV2RenameGroup', ['access' => 'users']],
     ['DELETE', '/groups/{id}', 'nethvoiceV2DeleteGroup', ['access' => 'users']],
+    ['GET', '/groups/members', 'nethvoiceV2AllGroupMembers', ['access' => 'users']],
     ['GET', '/groups/{id}/members', 'nethvoiceV2GroupMembers', ['access' => 'users']],
     ['PUT', '/groups/{id}/members', 'nethvoiceV2SetGroupMembers', ['access' => 'users']],
     ['GET', '/profiles', 'nethvoiceV2Profiles', ['access' => 'lookup']],

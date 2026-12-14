@@ -4,6 +4,14 @@
     "Every v2 route is domain_only: the REST API v2 serves only the new UI, which never accepts local accounts."
   ],
   "routes": {
+    "GET /v2/dashboard/overview": {
+      "intent": "dashboard",
+      "callers": [
+        "ui:dashboard"
+      ],
+      "reason": "First load of the dashboard: counters, calls of today, system, phones, number of groups and live state in one request.",
+      "domain_only": true
+    },
     "GET /v2/dashboard/counters": {
       "intent": "dashboard",
       "callers": [

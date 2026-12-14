@@ -101,6 +101,9 @@ $directory = [
 $usersCase = [
     'returns' => ['Userman' => ['getAllUsers' => $directory], 'astman' => ['getDBCache' => ['/registrar/contact/92201;@abc' => '1']]],
     'rows' => [
+        // Batched reads of the v2 list (getAllUsers with $batched), same data as the per-user queries below.
+        ['/SELECT userman_users.username, rest_users.password, rest_users.profile_id/', [['username' => 'alice', 'password' => 'Initial-Secret', 'profile_id' => '3'], ['username' => 'bob', 'password' => 'Initial-Secret', 'profile_id' => null]]],
+        ['/nethvoice_owner_extension/', [['nethvoice_owner_extension' => '201', 'id' => '1', 'type' => 'webrtc', 'extension' => '92201', 'secret' => 'sip-secret', 'web_user' => 'admin', 'web_password' => 'web-secret', 'mac' => null, 'line' => null, 'srtp' => '1'], ['nethvoice_owner_extension' => '201', 'id' => '2', 'type' => 'physical', 'extension' => '201', 'mac' => '00:11:22:33:44:55', 'vendor' => 'Acme', 'model' => 'X1', 'line' => '1', 'srtp' => null]]],
         ['/rest_devices_phones/', fn($sql, $params) => $params[0] === '201' ? [['id' => '1', 'type' => 'webrtc', 'extension' => '92201', 'secret' => 'sip-secret', 'web_user' => 'admin', 'web_password' => 'web-secret', 'mac' => null, 'line' => null, 'srtp' => '1'], ['id' => '2', 'type' => 'physical', 'extension' => '201', 'mac' => '00:11:22:33:44:55', 'vendor' => 'Acme', 'model' => 'X1', 'line' => '1', 'srtp' => null]] : []],
         ['/SELECT rest_users.profile_id/', fn($sql, $params) => $params[0] === 'alice' ? [['profile_id' => '3']] : []],
         ['/SELECT rest_users.password/', [['password' => 'Initial-Secret']]],
@@ -277,6 +280,13 @@ $tests['groups and their members'] = function () use ($groups) {
     expectError(call('GET', '/groups/x/members', null, $listed), 400, 'bad_request', null, 'invalid group id');
     [$status, $json] = call('GET', '/groups/3/members', null, ['rows' => [['/SELECT id, name FROM `rest_cti_groups`/', $groups], ['/WHERE rest_cti_users_groups.group_id = \?/', [['user_id' => '5', 'name' => 'Sales'], ['user_id' => '6', 'name' => 'Sales']]]]]);
     check($status === 200 && $json['data'] === ['user_ids' => [5, 6]], 'unexpected members: ' . json_encode($json));
+    [$status, $json, $effects] = call('GET', '/groups/members', null, ['rows' => [['/FROM rest_cti_users_groups JOIN rest_cti_groups/', [['group_id' => '1', 'user_id' => '6'], ['group_id' => '3', 'user_id' => '5'], ['group_id' => '3', 'user_id' => '6'], ['group_id' => '3', 'user_id' => '5']]]]]);
+    check($status === 200 && $json['data'] === ['members' => [['group_id' => 1, 'user_ids' => [6]], ['group_id' => 3, 'user_ids' => [5, 6]]]], 'unexpected members of all groups: ' . json_encode($json));
+    check(count(array_filter($effects, fn($effect) => in_array($effect[0], ['sql', 'prepare'], true))) === 1, 'the members of all groups in one query');
+    [, $json] = call('GET', '/groups/members', null, $listed);
+    check($json['data'] === ['members' => []], 'no members is an empty list');
+    expectError(call('GET', '/groups/members', null, $listed, PHONER), 403, 'forbidden', null, 'members of all groups need the users section');
+    expectError(call('GET', '/groups/members?id=3', null, $listed), 400, 'validation_error', ['id:unknown_field'], 'members of all groups take no filter');
     expectError(call('PUT', '/groups/3/members', ['user_ids' => [5, 'x']], $listed), 400, 'validation_error', ['user_ids:invalid_format'], 'invalid member');
     [$status, $json, $effects] = call('PUT', '/groups/3/members', ['user_ids' => [5, 6, 5]], $listed);
     check($status === 200 && $json['data'] === ['user_ids' => [5, 6]] && wrote($effects, '/DELETE FROM rest_cti_users_groups WHERE group_id = \?/') && applied($effects), 'the members must be replaced: ' . json_encode($json));

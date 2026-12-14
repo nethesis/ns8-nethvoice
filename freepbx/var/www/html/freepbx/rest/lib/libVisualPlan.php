@@ -20,6 +20,8 @@
 # along with NethServer.  If not, see COPYING.
 #
 
+require_once __DIR__ . '/libDestinations.php';
+
 const VISUALPLAN_LISTS = [
     'inboundRoutes' => 'visualplan_read_inbound_routes',
     'extensions' => 'visualplan_read_extensions',
@@ -717,7 +719,7 @@ function visualplan_read_music_on_hold(): array
 function visualplan_read_destinations(): array
 {
     $list = [];
-    foreach (visualplan_rows(FreePBX::Modules()->getDestinations()) as $key => $row) {
+    foreach (visualplan_rows(nethvoiceDestinationsWithoutLinks()) as $key => $row) {
         $list[] = [
             'destination' => visualplan_string($row['destination'] ?? $key),
             'category' => visualplan_decode($row['category'] ?? ($row['name'] ?? ($row['module'] ?? ''))),

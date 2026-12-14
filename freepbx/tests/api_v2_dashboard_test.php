@@ -128,9 +128,14 @@ $tests['the calls of today and the history of a range are typed and validated'] 
     [$status, $json, $effects] = call('GET', '/dashboard/calls?range=7d', ['rows' => [$calls, ...$queues]], READ_DASH);
     $history = $json['data']['calls'];
     check($status === 200 && $history['range'] === '7d' && $history['history_start'] === null && $history['queue_count'] === 2, 'unexpected history: ' . json_encode(array_diff_key($history, ['queues' => 1])));
-    check(array_keys($history) === ['total', 'answered', 'missed', 'invalid', 'calls_by_hour', 'range', 'history_start', 'queue_count', 'queues'], 'the range adds the queues, not the total series');
+    check(array_keys($history) === ['total', 'answered', 'missed', 'invalid', 'calls_by_hour', 'range', 'history_start', 'queue_count', 'series_start', 'queues'], 'the range adds the queues, not the total series');
     check(array_column($history['queues'], 'id') === ['402', '409'] && array_column($history['queues'], 'name') === ['Support', null] && array_column($history['queues'], 'total') === [3, 1], 'the queues with calls, by calls, with their names');
-    check(count($history['queues'][0]['series']) === 168 && array_keys($history['queues'][0]['series'][0]) === ['time', 'calls'] && end($history['queues'][0]['series'])['calls'] === 3, 'each queue has one point per hour of the range');
+    $hour = (int) (floor(time() / 3600) * 3600);
+    check(is_int($history['series_start']) && ($hour - $history['series_start']) % 3600 === 0 && intdiv($hour - $history['series_start'], 3600) === 167, 'the period starts 167 hours before the current one');
+    check($history['queues'][0]['series'] === [['time' => end($history['queues'][1]['series'])['time'], 'calls' => 3]] && count($history['queues'][1]['series']) === 1, 'a queue lists only its hours with calls');
+    check(array_keys($history['queues'][0]) === ['id', 'name', 'total', 'series'] && $history['queues'][0]['series'][0]['time'] >= $history['series_start'], 'the hours with calls are in the period');
+    [, $empty] = call('GET', '/dashboard/calls?range=24h', ['rows' => [$calls, $queues[0]]], READ_DASH);
+    check($empty['data']['calls']['queues'] === [] && $empty['data']['calls']['series_start'] === null, 'without calls there is no queue and no start');
     $reads = array_filter($effects, fn($effect) => $effect[0] === 'execute' && str_contains($effect[1], 'queue_log'));
     check(count($reads) === 8 && !array_filter($reads, fn($effect) => count($effect[2]) !== 4), 'the queue log is read one day per query, both tables in the same query');
     check(!array_filter($effects, fn($effect) => $effect[0] === 'execute' && str_contains($effect[1], 'GROUP BY local_hour') && !str_contains($effect[1], 'queue')), 'the total calls per hour are not read any more');
@@ -194,6 +199,43 @@ $tests['the live trunks and users are reduced to the allowed fields'] = function
     check(!str_contains($raw, 'secret') && !str_contains($raw, 'endpoint-user'), 'endpoint credentials must never be returned');
     expectError(call('GET', '/live/users', ['cti' => $cti], PHONER), 403, 'forbidden', null, 'phones section');
     expectError(call('GET', '/live/trunks', ['cti' => $cti], USERER), 403, 'forbidden', null, 'users section');
+};
+
+$tests['the overview of the first load answers like the single routes and degrades by part'] = function () use ($calls) {
+    $case = [
+        'returns' => [
+            'Userman' => ['getAllUsers' => [['username' => 'alice'], ['username' => 'admin'], ['username' => 'bob']]],
+            'Core' => ['listTrunks' => [['trunkid' => 1], ['trunkid' => 2]], 'getAllDIDs' => [['extension' => '0123']], 'getAllRoutes' => []],
+        ],
+        'rows' => [$calls, ['/FROM .rest_cti_groups.$/', [['id' => '1', 'name' => 'Support'], ['id' => '3', 'name' => 'Sales']]]],
+        'cti' => [
+            '/astproxy/extensions' => answer(['201' => ['exten' => '201', 'name' => 'Alice Example', 'status' => 'online', 'secret' => 'sip-secret', 'conversations' => []]]),
+            '/astproxy/trunks' => answer('{}'),
+            '/user/endpoints/all' => answer(['alice' => ['name' => 'Alice Example', 'username' => 'alice', 'mainPresence' => 'online', 'endpoints' => []]]),
+        ],
+    ];
+    [$status, $json, $effects, $raw] = call('GET', '/dashboard/overview', $case, READ_DASH);
+    $overview = $json['data']['overview'] ?? [];
+    check($status === 200 && array_keys($overview) === ['counters', 'groups', 'calls', 'system', 'phones', 'live_extensions', 'live_trunks', 'live_users'], 'unexpected overview: ' . $raw);
+    foreach (['/dashboard/counters' => 'counters', '/dashboard/calls' => 'calls', '/dashboard/phones' => 'phones'] as $path => $part) {
+        check($overview[$part] === call('GET', $path, $case, DASH)[1]['data'][$part], "$part must be the answer of $path");
+    }
+    check(array_keys($overview['system']) === ['release', 'uptime_seconds', 'load_average', 'memory_used_percent'], 'system like /dashboard/system');
+    check($overview['groups'] === 2, 'the number of groups');
+    check($overview['live_extensions'] === call('GET', '/live/extensions', $case, DASH)[1]['data']['extensions'] && $overview['live_users'] === call('GET', '/live/users', $case, DASH)[1]['data']['users'], 'live parts like the live routes');
+    check(str_contains($raw, '"live_trunks":{}') && !str_contains($raw, 'secret'), 'no trunks is an empty object, never credentials: ' . $raw);
+
+    // The CTI server down: the live parts are null and asked once, the rest is answered.
+    [$status, $json, $effects] = call('GET', '/dashboard/overview', ['returns' => $case['returns'], 'rows' => $case['rows']], DASH);
+    check($status === 200 && $json['data']['overview']['live_extensions'] === null && $json['data']['overview']['live_trunks'] === null && $json['data']['overview']['live_users'] === null, 'live parts null without the CTI server');
+    check(count(array_filter($effects, fn($effect) => $effect[0] === 'cti')) === 1, 'the CTI server is not asked again once unreachable');
+    check($json['data']['overview']['counters']['trunks'] === 2, 'the other parts are answered');
+    // An error of the CTI server leaves the other live parts to try.
+    [, $json] = call('GET', '/dashboard/overview', ['returns' => $case['returns'], 'rows' => $case['rows'], 'cti' => ['/astproxy/extensions' => answer(['a' => 1], 500)] + $case['cti']], DASH);
+    check($json['data']['overview']['live_extensions'] === null && $json['data']['overview']['live_users'] !== null, 'a CTI error nulls only its part');
+
+    expectError(call('GET', '/dashboard/overview', $case, PHONER), 403, 'forbidden', null, 'another section');
+    expectError(call('GET', '/dashboard/overview?live=1', $case), 400, 'validation_error', ['live:unknown_field'], 'unknown filter');
 };
 
 $failures = [];
