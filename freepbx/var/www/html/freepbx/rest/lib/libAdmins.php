@@ -242,7 +242,7 @@ function adminsPortalCall(string $url, string $handler, array $payload, string $
     } catch (\Throwable $e) {
         $result = ['status' => 0, 'body' => ''];
     }
-    if (!in_array($handler, USERS_ADMIN_READ_HANDLERS, true)) {
+    if (!in_array($handler, [...USERS_ADMIN_READ_HANDLERS, 'login', 'get-password-expiration'], true)) {
         usersAdminDropListCache();
     }
     $data = json_decode($result['body'], true);
