@@ -249,14 +249,23 @@ test.describe('shell', () => {
     await expect(menu).toBeHidden()
   })
 
-  test('lays out the top bar as My Nethesis and the page top as the mockups', async ({ page }) => {
+  test('lays out the side menu, the top bar and the page as the Nebula app shell', async ({
+    page,
+  }) => {
     await page.goto('./dashboard')
 
+    const sideMenu = page.locator('div.lg\\:fixed.lg\\:z-50')
+    expect(await sideMenu.boundingBox()).toMatchObject({ width: 288 })
+    const menuLinks = page.getByRole('navigation').getByRole('link')
+    const firstItem = await menuLinks.nth(0).boundingBox()
+    const secondItem = await menuLinks.nth(1).boundingBox()
+    expect(firstItem).toMatchObject({ height: 40 })
+    expect(secondItem!.y - firstItem!.y - firstItem!.height).toBe(4)
     const separator = page.locator('div.lg\\:h-6.lg\\:w-px')
     expect(await separator.boundingBox()).toMatchObject({ width: 1, height: 24 })
     expect(
       await page.getByRole('main').evaluate((element) => getComputedStyle(element).paddingTop),
-    ).toBe('24px')
+    ).toBe('40px')
     const heading = page.getByRole('heading', { level: 1 })
     expect(await heading.evaluate((element) => getComputedStyle(element).fontSize)).toBe('24px')
   })

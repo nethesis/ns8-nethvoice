@@ -62,8 +62,8 @@ function showResetTwoFactorModal(admin: AdminAccount) {
 
 <template>
   <div>
-    <PageTitle class="mb-8">{{ t('admin_control.title') }}</PageTitle>
-    <div class="mb-4 flex flex-col items-start justify-between gap-6 xl:flex-row">
+    <PageTitle class="mb-7">{{ t('admin_control.title') }}</PageTitle>
+    <div class="mb-8 flex flex-col items-start justify-between gap-6 xl:flex-row">
       <p class="text-tertiary-neutral max-w-2xl">
         {{ t('admin_control.description', { brand: runtimeConfigStore.config.brandName }) }}
       </p>

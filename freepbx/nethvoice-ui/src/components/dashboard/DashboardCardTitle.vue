@@ -13,7 +13,9 @@ const { title, icon } = defineProps<{ title: string; icon: IconDefinition }>()
 
 <template>
   <span class="text-secondary-neutral flex min-w-0 items-start gap-3">
-    <FontAwesomeIcon :icon="icon" class="size-5 shrink-0" aria-hidden="true" />
+    <span class="flex h-lh shrink-0 items-center text-base">
+      <FontAwesomeIcon :icon="icon" class="size-5" aria-hidden="true" />
+    </span>
     <NeHeading tag="h6" class="text-inherit">{{ title }}</NeHeading>
   </span>
 </template>

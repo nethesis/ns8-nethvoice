@@ -41,7 +41,7 @@ function selectTab(tabName: string) {
 
 <template>
   <div>
-    <PageTitle class="mb-8">{{ $t('users.title') }}</PageTitle>
+    <PageTitle class="mb-7">{{ $t('users.title') }}</PageTitle>
     <ReadOnlyNotice v-if="readOnly" class="mb-8" />
     <NeTabs
       v-keyboard-tabs

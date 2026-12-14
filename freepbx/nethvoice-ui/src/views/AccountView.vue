@@ -34,7 +34,7 @@ function selectTab(tabName: string) {
 
 <template>
   <div>
-    <PageTitle class="mb-8">{{ t('account.title') }}</PageTitle>
+    <PageTitle class="mb-7">{{ t('account.title') }}</PageTitle>
     <NeTabs
       v-keyboard-tabs
       :tabs="tabs"

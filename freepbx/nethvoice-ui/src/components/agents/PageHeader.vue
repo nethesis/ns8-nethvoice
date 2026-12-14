@@ -14,7 +14,7 @@ const { title = '', description = '' } = defineProps<{
 
 <template>
   <div>
-    <div v-if="title || $slots.badges" class="mb-2 flex flex-wrap items-center gap-3">
+    <div v-if="title || $slots.badges" class="mb-7 flex flex-wrap items-center gap-3">
       <PageTitle>{{ title }}</PageTitle>
       <slot name="badges" />
     </div>
@@ -22,7 +22,7 @@ const { title = '', description = '' } = defineProps<{
       v-if="description || $slots.default"
       :class="[
         $slots.notice || !title ? 'mb-4' : 'mb-8',
-        'flex flex-col items-start justify-between gap-4 sm:flex-row',
+        'flex flex-col items-start justify-between gap-6 sm:flex-row',
       ]"
     >
       <p v-if="description" class="text-tertiary-neutral max-w-2xl">{{ description }}</p>

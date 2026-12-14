@@ -52,11 +52,9 @@ const titleLinkAttrs = computed(() => (to ? { to, tabindex: -1, 'aria-hidden': '
   <NeCard :data-testid="`counter-${counterId}`" class="flex flex-col">
     <template #title>
       <div class="flex items-start gap-3">
-        <FontAwesomeIcon
-          :icon="icon"
-          class="text-secondary-neutral size-5 shrink-0"
-          aria-hidden="true"
-        />
+        <span class="flex h-lh shrink-0 items-center text-base">
+          <FontAwesomeIcon :icon="icon" class="text-secondary-neutral size-5" aria-hidden="true" />
+        </span>
         <component
           :is="titleTag"
           v-bind="titleLinkAttrs"
