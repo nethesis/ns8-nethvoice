@@ -3794,6 +3794,8 @@ export interface components {
         | 'stopped'
         | 'weak_password'
         | 'account_created'
+        | 'user_exists'
+        | 'users_limit'
       /** @description Row of the imported CSV, starting from 1. */
       line?: number
       username?: string
@@ -5026,7 +5028,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description The import does not start. `data.type` `validation_error` with `data.errors[]` codes: `file`: `required`, `invalid_format` (not a base64 CSV file); `rfc4180`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    /** @description The import does not start. `data.type` `validation_error` with `data.errors[]` codes: `file`: `required`, `invalid_format` (not a base64 CSV file); `rfc4180`, `create_only`: `invalid_format`; any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2UsersImportInvalid: {
       headers: {
         [name: string]: unknown
@@ -5062,7 +5064,7 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope']
       }
     }
-    /** @description Invalid number. `data.type` `validation_error` with `data.errors[]` codes: `mobile`: `required`, `invalid_format` (longer than 32 characters or control characters); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
+    /** @description Invalid number. `data.type` `validation_error` with `data.errors[]` codes: `mobile`: `required`, `invalid_format` (longer than 32 characters, more than 20 digits once normalized, or control characters); any other field: `unknown_field`. A body that is not a JSON object answers `bad_request`. */
     V2UsersMobileInvalid: {
       headers: {
         [name: string]: unknown
@@ -10733,6 +10735,8 @@ export interface operations {
           /** @description Base64 of the CSV file, optionally as a data URL. */
           file: string
           rfc4180?: boolean
+          /** @description Create new users only. A row whose account already exists in the user domain is not changed and is reported with the problem `user_exists`. */
+          create_only?: boolean
         }
       }
     }

@@ -35,6 +35,7 @@ include_once('/var/www/html/freepbx/rest/lib/libCTI.php');
 include_once('/var/www/html/freepbx/rest/lib/libMiddleware.php');
 include_once('/var/www/html/freepbx/rest/lib/libUsersAdmin.php');
 include_once('/var/www/html/freepbx/rest/lib/libCTIGroups.php');
+include_once('/var/www/html/freepbx/rest/lib/libUserLimits.php');
 if (file_exists('/var/www/html/freepbx/rest/lib/libMigration.php')) {
     include_once('/var/www/html/freepbx/rest/lib/libMigration.php');
 }
@@ -52,8 +53,9 @@ function csvImportAddUserFailed($k, $username, $message, $response) {
     $GLOBALS['result'] += 1;
     $GLOBALS['err'] .= "Error creating user ".$username.": ".$message."\n";
     $GLOBALS['usersAdmin'] = $GLOBALS['usersAdmin'] ?? usersAdminDefaultClient();
-    $code = csvImportAddUserProblem($response);
-    $left = !csvImportAddUserConflict($response) && usersAdminRemoveCreatedAccount($GLOBALS['usersAdmin'], $username) !== true;
+    $conflict = csvImportAddUserConflict($response);
+    $code = $conflict && $GLOBALS['createOnly'] ? 'user_exists' : csvImportAddUserProblem($response);
+    $left = !$conflict && usersAdminRemoveCreatedAccount($GLOBALS['usersAdmin'], $username) !== true;
     if ($left) {
         csvImportProblem('account_created', array('line' => $k + 1, 'username' => $username));
     }
@@ -83,6 +85,7 @@ try {
     $base64csv = (string) ($arguments['payload'] ?? '');
     $restricted = $arguments['restricted'];
     $rfc4180 = $arguments['rfc4180'];
+    $createOnly = $arguments['createOnly'];
     $caller = array('username' => $arguments['caller'], 'superadmin' => false);
     $usersAdmin = null;
     $str = base64_decode($base64csv, true);
@@ -94,7 +97,7 @@ try {
 
     foreach ($rowarr as $r) {
         if (trim($r) !== '') {
-            $csv[] = array_map('csvImportCell', $rfc4180 ? str_getcsv($r, ',', '"', '') : str_getcsv($r));
+            $csv[] = csvImportRow($rfc4180 ? str_getcsv($r, ',', '"', '') : str_getcsv($r), $rfc4180);
         }
     }
 
@@ -109,6 +112,8 @@ try {
     $step = 100/$numusers/2; //use /2 because we use 2 for cicle
     $progress = -$step; //start with negative progress because
     $token = getToken();
+    $usersLimit = empty($_ENV['SUBSCRIPTION_SYSTEMID']) || empty($_ENV['SUBSCRIPTION_SECRET']) ? communityUsersLimit() : null;
+    $configured = $usersLimit === null ? array() : array_map('strval', array_column(getAllUsers('false', true), 'username'));
 
     foreach ($csv as $k => $row) {
         $progress += $step;
@@ -152,7 +157,21 @@ try {
             continue;
         }
 
-        $exists = userExists($row[0], $token);
+        $exists = userExistence($row[0], $token);
+        if ($exists === null) {
+            $result += 1;
+            $err .= "Error importing user ".$row[0].": users-admin is unavailable\n";
+            csvImportProblem('provider_unavailable', array('line' => $k + 1, 'username' => $row[0]));
+            unset($csv[$k]);
+            continue;
+        }
+        if ($createOnly && $exists) {
+            $result += 1;
+            $err .= "Error creating user ".$row[0].": the user already exists\n";
+            csvImportProblem('user_exists', array('line' => $k + 1, 'username' => $row[0]));
+            unset($csv[$k]);
+            continue;
+        }
         if ($restricted) {
             // A missing account named after an administrator would get that grant at its first sign-in:
             // refuse those names whether the account exists or not (fail closed without the administrators file).
@@ -170,6 +189,17 @@ try {
                 unset($csv[$k]);
                 continue;
             }
+        }
+
+        if ($usersLimit !== null && isset($row[2]) && preg_match('/^[0-9]+$/', $row[2]) && !in_array($row[0], $configured, true)) {
+            if (count($configured) >= $usersLimit) {
+                $result += 1;
+                $err .= "Error importing user ".$row[0].": community version is limited to ".$usersLimit." users\n";
+                csvImportProblem('users_limit', array('line' => $k + 1, 'username' => $row[0], 'extension' => $row[2]));
+                unset($csv[$k]);
+                continue;
+            }
+            $configured[] = $row[0];
         }
 
         # create user
@@ -302,6 +332,9 @@ try {
                 $mobile = preg_replace('/[^0-9]/', '', $mobile);
                 if ($mobile == "") {
                     $mobile = NULL;
+                }
+                if ($mobile !== NULL && strlen($mobile) > USERS_MOBILE_MAX_LENGTH) {
+                    throw new Exception('The mobile number is longer than '.USERS_MOBILE_MAX_LENGTH.' digits');
                 }
                 $stmt->execute(array($mobile, $username, $mobile));
             }

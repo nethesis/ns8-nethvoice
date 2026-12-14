@@ -89,12 +89,16 @@ function getUser($username) {
 }
 
 function userExists($username, $token = null) {
+    return userExistence($username, $token) === true;
+}
+
+function userExistence($username, $token = null): ?bool {
     $providerUrl = getUserPortalUrl();
     if ($token === null) {
         $token = getToken();
     }
     if (empty($providerUrl) || empty($token)) {
-        return false;
+        return null;
     }
 
     $header = array();
@@ -117,7 +121,7 @@ function userExists($username, $token = null) {
 
     if (!is_object($resJson) || !isset($resJson->users)) {
         error_log(__FILE__.':'.__LINE__.' users-admin list failed');
-        return false;
+        return null;
     }
 
     foreach ($resJson->users as $user => $props) {

@@ -167,12 +167,14 @@ $tests['CSV imports start once and report their state'] = function () {
     $managed = ['env' => ['NETHVOICE_USER_PORTAL_URL' => 'https://users-admin.example.org']];
     expectError(call('POST', '/users/imports', [], $managed), 400, 'validation_error', ['file:required'], 'missing file');
     expectError(call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => 'yes'], $managed), 400, 'validation_error', ['rfc4180:invalid_format'], 'invalid flag');
+    expectError(call('POST', '/users/imports', ['file' => 'eA==', 'create_only' => 'yes'], $managed), 400, 'validation_error', ['create_only:invalid_format'], 'invalid creation flag');
     expectError(call('POST', '/users/imports', ['file' => 'eA==', 'other' => 1], $managed), 400, 'validation_error', ['other:unknown_field'], 'unknown field');
     expectError(call('POST', '/users/imports', ['file' => str_repeat('A', CSV_IMPORT_MAX_BASE64_LENGTH + 4)], $managed), 413, 'payload_too_large', null, 'file too large');
     [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'data:text/csv;base64,eA==', 'rfc4180' => true], $managed, USERER);
     check($status === 202 && preg_match('/^[a-f0-9]{16}$/D', $json['data']['id'] ?? '') === 1, 'the import must start: ' . json_encode($json));
     $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
     check(count($spawn) === 1 && str_contains($spawn[0][1], "'restricted'") && str_contains($spawn[0][1], "'--caller=boss'") && str_contains($spawn[0][1], "'rfc4180'"), 'the importer must run restricted for limited administrators: ' . json_encode($spawn));
+    check(!str_contains($spawn[0][1], 'create-only'), 'an import must update the existing users');
     $id = $json['data']['id'];
     expectError(call('POST', '/users/imports', ['file' => 'eA=='], $managed), 409, 'import_running', null, 'second import');
     [$status, $json] = call('GET', "/users/imports/$id");
@@ -182,6 +184,17 @@ $tests['CSV imports start once and report their state'] = function () {
     check($status === 200 && $json['data'] === ['id' => $id, 'state' => 'failed', 'progress' => 100, 'error' => 'Bad file', 'problems' => [['code' => 'weak_password', 'line' => 2]]], 'a failed import is a result, not an error: ' . json_encode($json));
     expectError(call('GET', "/users/imports/$id"), 404, 'not_found', null, 'consumed import');
     expectError(call('GET', '/users/imports/zzz'), 404, 'not_found', null, 'invalid import id');
+};
+
+$tests['a creation runs the importer in create-only mode'] = function () {
+    $managed = ['env' => ['NETHVOICE_USER_PORTAL_URL' => 'https://users-admin.example.org']];
+    foreach ([SUPERADMIN, USERER] as $caller) {
+        @unlink($GLOBALS['run'] . '/csvimport.code');
+        [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => true, 'create_only' => true], $managed, $caller);
+        $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
+        check($status === 202 && count($spawn) === 1 && str_contains($spawn[0][1], "'create-only'"), 'the creation must not update an existing account: ' . json_encode([$json, $spawn]));
+    }
+    @unlink($GLOBALS['run'] . '/csvimport.code');
 };
 
 $tests['a CSV import is refused when the user domain is external'] = function () {
@@ -205,6 +218,12 @@ $tests['mobile numbers are normalized and need an existing user'] = function () 
     expectError(call('PUT', '/users/nobody/mobile', ['mobile' => '1']), 404, 'user_not_found', null, 'unknown user');
     expectError(call('PUT', '/users/alice/mobile', ['mobile' => 5]), 400, 'validation_error', ['mobile:invalid_format'], 'number type');
     expectError(call('PUT', '/users/alice/mobile', []), 400, 'validation_error', ['mobile:required'], 'missing number');
+    foreach (['+' . str_repeat('1', 19), str_repeat('3', 21)] as $long) {
+        [$status, $json, $effects] = call('PUT', '/users/alice/mobile', ['mobile' => $long], ['rows' => [['/SELECT `id` FROM `userman_users`/', [['id' => 5]]]]]);
+        check($status === 400 && array_column($json['data']['errors'] ?? [], 'key') === ['mobile'] && !wrote($effects, '/INSERT INTO rest_users/'), 'a number longer than the column must be refused: ' . json_encode($json));
+    }
+    [$status, $json] = call('PUT', '/users/alice/mobile', ['mobile' => '+' . str_repeat('1', 18)], ['rows' => [['/SELECT `id` FROM `userman_users`/', [['id' => 5]]]]]);
+    check($status === 200 && $json['data'] === ['mobile' => '00' . str_repeat('1', 18)], 'a number of 20 digits must be saved: ' . json_encode($json));
     [$status, $json] = call('GET', '/users/mobiles', null, ['rows' => [['/SELECT rest_users.mobile/', [['mobile' => '00390001112223', 'username' => 'alice'], ['mobile' => '', 'username' => 'bob']]]]]);
     check($json['data']['mobiles'] === [['username' => 'alice', 'mobile' => '00390001112223'], ['username' => 'bob', 'mobile' => null]], 'unexpected mobiles: ' . json_encode($json));
 };

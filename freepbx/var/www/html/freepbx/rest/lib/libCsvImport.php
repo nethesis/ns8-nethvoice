@@ -12,6 +12,8 @@ const CSV_IMPORT_KEEP_SECONDS = 86400;
 const CSV_IMPORT_ID_PATTERN = '/^[a-f0-9]{16}$/D';
 const CSV_IMPORT_STOPPED = 'CSV import stopped unexpectedly';
 const CSV_IMPORT_NOT_ACTIVE = 'No csv import active';
+const CSV_IMPORT_PASSWORD_COLUMN = 3;
+const USERS_MOBILE_MAX_LENGTH = 20;
 
 function csvExportCell($value): string
 {
@@ -26,6 +28,14 @@ function csvImportCell($value): string
 {
     $value = (string) $value;
     return preg_match('/^\'[=+\-@\t\r]/', $value) === 1 ? substr($value, 1) : $value;
+}
+
+function csvImportRow(array $cells, bool $keepPassword): array
+{
+    foreach ($cells as $index => $cell) {
+        $cells[$index] = $keepPassword && $index === CSV_IMPORT_PASSWORD_COLUMN ? (string) $cell : csvImportCell($cell);
+    }
+    return $cells;
 }
 
 function csvImportWeakPassword(string $password, $policy): bool
@@ -253,7 +263,7 @@ function csvImportStatus($id, string $statusFile = CSV_IMPORT_STATUS, ?callable 
 
 function csvImportArguments(array $arguments): array
 {
-    $parsed = ['payload' => null, 'id' => null, 'caller' => '', 'restricted' => false, 'rfc4180' => false, 'file' => null];
+    $parsed = ['payload' => null, 'id' => null, 'caller' => '', 'restricted' => false, 'rfc4180' => false, 'createOnly' => false, 'file' => null];
     foreach ($arguments as $index => $argument) {
         $argument = (string) $argument;
         if (str_starts_with($argument, '--file=')) {
@@ -267,6 +277,8 @@ function csvImportArguments(array $arguments): array
             $parsed['restricted'] = true;
         } elseif ($argument === 'rfc4180') {
             $parsed['rfc4180'] = true;
+        } elseif ($argument === 'create-only') {
+            $parsed['createOnly'] = true;
         } elseif ($index === 0) {
             $parsed['payload'] = $argument;
         }
