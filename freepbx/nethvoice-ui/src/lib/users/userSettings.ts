@@ -108,8 +108,14 @@ export const planUserSettingsUpdate = (
   const steps: UserSettingsStep[] = []
   const extensionChanged = current.extension !== next.extension
   const hasExtension = next.extension !== ''
+  const renumbered = extensionChanged && current.extension !== '' && hasExtension
   const baseline: UserSettings = extensionChanged
-    ? { ...current, voicemail: false, groupIds: [], devices: [] }
+    ? {
+        ...current,
+        voicemail: false,
+        groupIds: renumbered ? current.groupIds : [],
+        devices: [],
+      }
     : current
 
   if (extensionChanged) {
