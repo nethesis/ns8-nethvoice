@@ -292,7 +292,10 @@ test.describe('integrations: video sources', () => {
     await openRowMenu(page, 'Warehouse')
     await expect(page.getByRole('menuitem', { name: 'Preview' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Test connection' })).toHaveCount(0)
+    // The menu takes the focus on the next frame: an Escape pressed before it is lost.
+    await expect(page.getByRole('menu')).toBeFocused()
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toBeHidden()
     await expect(
       row(page, 'Warehouse').getByRole('button', { name: 'Edit Warehouse' }),
     ).toBeEnabled()
