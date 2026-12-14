@@ -3,6 +3,7 @@
 
 import { onScopeDispose } from 'vue'
 import { useMutation, useQueryCache } from '@pinia/colada'
+import { USER_ACCOUNTS_KEY } from '@/lib/users/accounts'
 import { USER_LIMITS_KEY } from '@/lib/users/extensions'
 import { ORPHAN_EXTENSIONS_KEY } from '@/lib/users/orphans'
 import { getUsersSyncRunning, postUsersSync, USERS_KEY } from '@/lib/users/users'
@@ -12,6 +13,13 @@ export const USERS_SYNC_POLL_INTERVAL = 2000
 export const USERS_SYNC_MAX_POLLS = 60
 
 export const USERS_SYNC_START_GRACE = 3000
+
+export const USERS_SYNC_REFRESHED_KEYS = [
+  USERS_KEY,
+  USER_ACCOUNTS_KEY,
+  USER_LIMITS_KEY,
+  ORPHAN_EXTENSIONS_KEY,
+]
 
 export const waitForUsersSync = async ({
   isRunning,
@@ -74,7 +82,7 @@ export function useUsersProviderSync() {
       if (disposed) {
         return
       }
-      for (const key of [USERS_KEY, USER_LIMITS_KEY, ORPHAN_EXTENSIONS_KEY]) {
+      for (const key of USERS_SYNC_REFRESHED_KEYS) {
         queryCache.invalidateQueries({ key: [key] }).catch(() => undefined)
       }
     },
