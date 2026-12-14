@@ -33,7 +33,7 @@ ROOT_FS = {"target": "/", "size": 1000, "used": 400, "avail": 600}
 
 # Device number of the disks in the tests: the one of the volume device
 # and the one mounted by Podman on the volume mountpoint
-DISK_DEV = "7:0"
+DISK_DEV = os.makedev(7, 0)
 
 
 def load_script(base_paths):
@@ -68,9 +68,14 @@ def fake_run(volume, filesystems, volume_path="/home/nethvoice1/.local/share/con
         if cmd[:3] == ["podman", "volume", "inspect"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps([volume]))
         if cmd[:3] == ["podman", "unshare", "findmnt"]:
+            # active_dev None: not mounted; a string: exit code of a failure
             if active_dev is None:
-                return subprocess.CompletedProcess(cmd, 1, stdout="")
-            return subprocess.CompletedProcess(cmd, 0, stdout=active_dev + "\n")
+                return subprocess.CompletedProcess(cmd, 1)
+            if isinstance(active_dev, str):
+                return subprocess.CompletedProcess(cmd, int(active_dev))
+            return subprocess.CompletedProcess(cmd, 0)
+        if cmd[:3] == ["podman", "unshare", "stat"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=f"{active_dev}\n")
         if cmd[:2] == ["podman", "info"]:
             return subprocess.CompletedProcess(cmd, 0, stdout=volume_path + "\n")
         if cmd[0] == "findmnt":
@@ -91,8 +96,7 @@ class GetRecordingsStorageTest(unittest.TestCase):
         # The base paths are mounted, unless a test overrides them
         if mounted_paths is None:
             mounted_paths = {bp["path"] for bp in base_paths}
-        major, minor = DISK_DEV.split(":")
-        stat = types.SimpleNamespace(st_dev=os.makedev(int(major), int(minor)))
+        stat = types.SimpleNamespace(st_dev=DISK_DEV)
         environ = {k: v for k, v in os.environ.items() if k != "HOME_BASEDIR"}
         environ["MODULE_ID"] = "nethvoice1"
         out = io.StringIO()
@@ -216,7 +220,7 @@ class GetRecordingsStorageTest(unittest.TestCase):
             "Options": {"device": "/mnt/disk00/nethvoice1/spool/_data", "type": "bind"},
         }
         with self.assertRaises(SystemExit) as ctx, redirect_stderr(io.StringIO()):
-            self.run_script([DISK00], volume, {}, active_dev="253:0")
+            self.run_script([DISK00], volume, {}, active_dev=os.makedev(253, 0))
         self.assertEqual(ctx.exception.code, 3)
 
     def test_volume_not_mounted_by_podman(self):
@@ -231,6 +235,17 @@ class GetRecordingsStorageTest(unittest.TestCase):
         }
         output, _ = self.run_script([DISK00], volume, filesystems, active_dev=None)
         self.assertTrue(output["additional_disk"])
+
+    def test_volume_mount_check_failed(self):
+        # A failed check is not like a volume not mounted
+        volume = {
+            "Name": "spool",
+            "Mountpoint": "/home/nethvoice1/.local/share/containers/storage/volumes/spool/_data",
+            "Options": {"device": "/mnt/disk00/nethvoice1/spool/_data", "type": "bind"},
+        }
+        with self.assertRaises(SystemExit) as ctx:
+            self.run_script([DISK00], volume, {}, active_dev="125")
+        self.assertNotIn(ctx.exception.code, (0, 2, 3))
 
     def test_custom_home_basedir(self):
         # HOME_BASEDIR=/home1: a disk mounted on /home is an additional disk

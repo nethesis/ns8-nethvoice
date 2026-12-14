@@ -562,6 +562,7 @@
       :visible="isShownRestartModuleModal"
       :node="status.node"
       @hide="isShownRestartModuleModal = false"
+      @restart-completed="getRecordingsStorage"
     />
     <NsModal
       size="default"

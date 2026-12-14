@@ -34,17 +34,21 @@ def is_base_path_mounted(device):
 
 
 def get_active_device(mountpoint):
-    """Return the device number of the filesystem that Podman mounted on
+    """Return the device number of the directory that Podman mounted on
     the volume mountpoint, in the rootless user namespace. Return None if
     it is not mounted, for example when no container uses the volume."""
-    proc = subprocess.run(["podman", "unshare", "findmnt", "--noheadings",
-        "--output", "MAJ:MIN", "--mountpoint", mountpoint],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    lines = proc.stdout.split()
-    if proc.returncode != 0 or not lines:
+    # "findmnt" returns 1 if nothing is mounted on mountpoint
+    proc = subprocess.run(["podman", "unshare", "findmnt", "--noheadings", "--mountpoint", mountpoint],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if proc.returncode == 1:
         return None
-    major, minor = lines[-1].split(":") # the last mount is the visible one
-    return os.makedev(int(major), int(minor))
+    elif proc.returncode != 0:
+        sys.exit(f"Cannot check the mount of volume {VOLUME}")
+    # Use stat, like os.stat() for the device: findmnt can return a
+    # different number for the same directory, for example on Btrfs
+    proc = subprocess.run(["podman", "unshare", "stat", "--format", "%d", mountpoint],
+        stdout=subprocess.PIPE, text=True, check=True)
+    return int(proc.stdout)
 
 
 def get_data_path():

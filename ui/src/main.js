@@ -49,7 +49,9 @@ async function loadI18n() {
   i18n.setLocaleMessage(navigatorLang, messages.default);
   if (navigatorLang !== "en") {
     const enMessages = await loadLanguage("en");
-    i18n.setLocaleMessage("en", enMessages.default);
+    if (enMessages) {
+      i18n.setLocaleMessage("en", enMessages.default);
+    }
   }
   i18n.locale = navigatorLang;
 
