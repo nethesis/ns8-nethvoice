@@ -33,6 +33,14 @@ function user_domain_cleanup_add(array $extensions): void
 	@chgrp(USER_DOMAIN_CLEANUP_FILE, 'asterisk');
 }
 
+function user_domain_cleanup_extensions($db): array
+{
+	$extensions = $db->query('SELECT `extension` FROM `users`')->fetchAll(\PDO::FETCH_COLUMN);
+	$devices = $db->query('SELECT `id` FROM `devices` WHERE `tech` IN ("sip", "pjsip")')->fetchAll(\PDO::FETCH_COLUMN);
+	$orphan_devices = array_filter(array_map('strval', $devices), fn($id) => preg_match('/^[0-9]+$/D', $id) === 1 && !in_array($id, array_map('strval', $extensions), true));
+	return array_values(array_unique(array_map('strval', array_merge($extensions, $orphan_devices, user_domain_cleanup_pending()))));
+}
+
 // The destinations (`context,exten,priority`) that reach an extension or its
 // voicemail box, as FreePBX core 17 lists them (core_destinations() and
 // core_getdest() in core/functions.inc.php): the extension, and the busy (vmb),
@@ -410,10 +418,7 @@ if (empty($old_domain) && !empty($new_domain)) {
 	// plus the SIP/PJSIP devices with a numeric id and no user, left by an
 	// earlier partial deletion. Trunks are not devices (their settings are
 	// in `pjsip`, or `sip` rows with tr-* ids), so they are never touched.
-	$extensions = $db->query('SELECT `extension` FROM `users`')->fetchAll(\PDO::FETCH_COLUMN);
-	$devices = $db->query('SELECT `id` FROM `devices` WHERE `tech` IN ("sip", "pjsip")')->fetchAll(\PDO::FETCH_COLUMN);
-	$orphan_devices = array_filter(array_map('strval', $devices), fn($id) => preg_match('/^[0-9]+$/D', $id) === 1 && !in_array($id, array_map('strval', $extensions), true));
-	$extensions = array_values(array_unique(array_map('strval', array_merge($extensions, $orphan_devices))));
+	$extensions = user_domain_cleanup_extensions($db);
 	user_domain_cleanup_add(array_values(array_filter($extensions, fn($e) => preg_match('/^[0-9]+$/D', $e) === 1)));
 	foreach ($extensions as $extension) {
 		$db->prepare('DELETE IGNORE FROM `users` WHERE `extension` = ?')->execute([$extension]);
@@ -469,6 +474,9 @@ if (empty($old_domain) && !empty($new_domain)) {
 	// users kept by the new domain must not point to a deleted extension
 	if ($has_table('userman_users')) {
 		$db->prepare('UPDATE `userman_users` SET `default_extension` = "none" WHERE `default_extension` <> "none"')->execute();
+	}
+	if ($has_table('rest_orphan_extensions')) {
+		$db->prepare('DELETE FROM `rest_orphan_extensions`')->execute();
 	}
 	// Record the new domain last: if the cleanup fails it runs again at the next start
 	$db->prepare('UPDATE `freepbx_settings` SET `value` = ? WHERE `keyword` = "USER_DOMAIN"')->execute([$new_domain]);
