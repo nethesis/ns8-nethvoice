@@ -7,31 +7,38 @@ import {
   getLiveExtensions,
   getLiveTrunks,
   getLiveUsers,
-  type LiveSnapshot,
 } from '@/lib/dashboard/live'
+import type { DashboardOverview } from '@/lib/dashboard/overview'
 import { usePermissions } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
+import { useDashboardFirstLoad } from './overview'
 
-const useDashboardLiveSource = <TData>(
+type LivePart = 'liveExtensions' | 'liveTrunks' | 'liveUsers'
+
+const useDashboardLiveSource = <TPart extends LivePart>(
   source: string,
-  load: (signal: AbortSignal) => Promise<LiveSnapshot<TData>>,
+  part: TPart,
+  load: (signal: AbortSignal) => Promise<NonNullable<DashboardOverview[TPart]>>,
 ) => {
   const loginStore = useLoginStore()
   const { can } = usePermissions()
+  const firstLoad = useDashboardFirstLoad()
 
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [DASHBOARD_LIVE_KEY, source],
     enabled: () => loginStore.isAuthenticated && can('dashboard'),
     refetchOnWindowFocus: false,
-    query: ({ signal }) => load(signal),
+    query: ({ signal }) => firstLoad([DASHBOARD_LIVE_KEY, source], part, () => load(signal)),
   })
 
   return { state, asyncStatus, ...rest }
 }
 
 export const useDashboardLiveExtensions = () =>
-  useDashboardLiveSource('extensions', getLiveExtensions)
+  useDashboardLiveSource('extensions', 'liveExtensions', getLiveExtensions)
 
-export const useDashboardLiveTrunks = () => useDashboardLiveSource('trunks', getLiveTrunks)
+export const useDashboardLiveTrunks = () =>
+  useDashboardLiveSource('trunks', 'liveTrunks', getLiveTrunks)
 
-export const useDashboardLiveUsers = () => useDashboardLiveSource('users', getLiveUsers)
+export const useDashboardLiveUsers = () =>
+  useDashboardLiveSource('users', 'liveUsers', getLiveUsers)

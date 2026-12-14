@@ -15,6 +15,8 @@ import {
   getGroupUsernames,
   groupPermissionName,
   isUserDomainGroup,
+  getGroups,
+  parseAllGroupMembers,
   parseGroups,
   parseGroupUserIds,
   updateGroup,
@@ -146,6 +148,54 @@ describe('filterGroups', () => {
 
   it('should return all groups without a filter', () => {
     expect(filterGroups([sales, support], users, '')).toHaveLength(2)
+  })
+})
+
+describe('getGroups', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('reads the members of every group in one request, alongside the list', async () => {
+    const get = vi.spyOn(apiV2, 'GET').mockImplementation(((path: string) =>
+      Promise.resolve({
+        data:
+          path === '/groups'
+            ? {
+                code: 200,
+                message: 'groups listed',
+                data: {
+                  groups: [
+                    { id: 2, name: 'Support' },
+                    { id: 1, name: 'Sales', source: 'user_domain' },
+                    { id: 3, name: 'Empty' },
+                  ],
+                },
+              }
+            : {
+                code: 200,
+                message: 'group members listed',
+                data: {
+                  members: [
+                    { group_id: 1, user_ids: [4] },
+                    { group_id: 2, user_ids: [2, 3] },
+                  ],
+                },
+              },
+        response: new Response(),
+      })) as never)
+
+    await expect(getGroups()).resolves.toEqual([
+      { id: 3, name: 'Empty', source: 'nethvoice', userIds: [] },
+      { id: 1, name: 'Sales', source: 'user_domain', userIds: [4] },
+      { id: 2, name: 'Support', source: 'nethvoice', userIds: [2, 3] },
+    ])
+    expect(get.mock.calls.map((call: unknown[]) => call[0])).toEqual(['/groups', '/groups/members'])
+  })
+
+  it('rejects members that are not numeric ids', () => {
+    expect(() => parseAllGroupMembers([{ group_id: 1, user_ids: ['x'] }])).toThrow()
+    expect(parseAllGroupMembers([{ group_id: '4', user_ids: ['5'] }])).toEqual(new Map([[4, [5]]]))
   })
 })
 

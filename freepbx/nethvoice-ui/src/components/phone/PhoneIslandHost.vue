@@ -10,10 +10,13 @@ import { isPhoneIslandTeardownError, PHONE_ISLAND_EVENT_NAMES } from '@/lib/admi
 import type { PhoneIslandInstance } from '@/lib/adminPhone/phoneIslandRuntime'
 import { useAdminPhoneStore } from '@/stores/adminPhone'
 import { useThemeStore } from '@/stores/theme'
+import { useAfterFirstView } from '@/composables/useAfterFirstView'
 
 const adminPhoneStore = useAdminPhoneStore()
 const container = useTemplateRef<HTMLDivElement>('container')
 const themeStore = useThemeStore()
+const afterFirstView = useAfterFirstView()
+let firstViewShown: Promise<void> | null = null
 
 const PHONE_ISLAND_THEME_KEY = 'phone-island-theme-selected'
 
@@ -46,10 +49,33 @@ const unmountIsland = () => {
   instance = null
 }
 
+const waitForFirstViewOrCall = async () => {
+  firstViewShown ??= afterFirstView()
+  let stop = () => {}
+  const callRequested = new Promise<void>((resolve) => {
+    stop = watch(
+      () => adminPhoneStore.pendingNumber !== '',
+      (requested) => {
+        if (requested) {
+          resolve()
+        }
+      },
+      { immediate: true },
+    )
+  })
+
+  try {
+    await Promise.race([firstViewShown, callRequested])
+  } finally {
+    stop()
+  }
+}
+
 const mountIsland = async (dataConfig: string, displayName: string) => {
   const request = mountRequest
 
   try {
+    await waitForFirstViewOrCall()
     const { mountPhoneIsland } = await import('@/lib/adminPhone/phoneIslandRuntime')
 
     if (request !== mountRequest || !container.value) {

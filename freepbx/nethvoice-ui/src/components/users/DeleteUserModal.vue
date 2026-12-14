@@ -91,7 +91,7 @@ const { mutate, isLoading, error, reset } = useMutation({
   },
   onSettled() {
     queryCache.invalidateQueries({ key: [PHONES_KEY] }).catch(() => undefined)
-    return Promise.all([invalidateUsers(), invalidateAccounts()])
+    Promise.all([invalidateUsers(), invalidateAccounts()]).catch(() => undefined)
   },
 })
 

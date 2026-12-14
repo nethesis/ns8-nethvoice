@@ -189,8 +189,20 @@ const mapPoints = (
   queues: history.queues.map((queue) => ({ ...queue, series: queue.series.map(map) })),
 })
 
+const toWire = (history: ReturnType<typeof callsHistory>) => ({
+  ...history,
+  series_start: history.queues[0]?.series[0]?.time ?? null,
+  queues: history.queues.map((queue) => ({
+    ...queue,
+    series: queue.series.filter((point) => (point.calls ?? 0) > 0),
+  })),
+})
+
 const callsResponse =
-  (history: (range: string) => object = callsHistory, ranges: string[] = []) =>
+  (
+    history: (range: string) => ReturnType<typeof callsHistory> = callsHistory,
+    ranges: string[] = [],
+  ) =>
   (request: MockRequest) => {
     const range = request.query.get('range')
 
@@ -198,7 +210,7 @@ const callsResponse =
       return { json: CALLS_TODAY }
     }
     ranges.push(range)
-    return { json: { ...CALLS_TODAY, ...history(range) } }
+    return { json: { ...CALLS_TODAY, ...toWire(history(range)) } }
   }
 
 const PHONE_STATUS = {
@@ -474,6 +486,47 @@ test.describe('dashboard', () => {
 
     await expect(chart.locator('svg circle')).toHaveCount(2)
     expect(warnings).toEqual([])
+  })
+
+  test('loads the first view in one request and reads the missing parts from their routes', async ({
+    page,
+    mockApi,
+  }) => {
+    const overview = `${REST_V2}/dashboard/overview`
+    mockApi.on(
+      'GET',
+      overview,
+      v2({
+        overview: {
+          counters: { users: 9, trunks: 1, inbound_routes: 6, outbound_routes: 7 },
+          groups: 4,
+          calls: null,
+          system: SYSTEM,
+          phones: null,
+          live_extensions: EXTENSIONS,
+          live_trunks: TRUNKS,
+          live_users: null,
+        },
+      }),
+    )
+    await page.goto('./dashboard')
+
+    await expect(counterValue(page, 'users')).toHaveText('9')
+    await expect(counterValue(page, 'groups')).toHaveText('4')
+    await expect(counterValue(page, 'callsInProgress')).toHaveText('2')
+    await expect(page.getByTestId('calls-summary-card').getByTestId('breakdown-total')).toHaveText(
+      '12',
+    )
+    await expect(
+      page.getByTestId('phone-status-card').getByTestId('breakdown-provisioned'),
+    ).toHaveText('116')
+    await expect(page.getByTestId('presence-card').getByTestId('breakdown-busy')).toHaveText('2')
+    expect(mockApi.callsTo('GET', overview)).toHaveLength(1)
+    for (const path of [DASHBOARD_COUNTERS, GROUPS, DASHBOARD_SYSTEM, LIVE_EXTENSIONS]) {
+      expect(mockApi.callsTo('GET', path), path).toHaveLength(0)
+    }
+    expect(mockApi.callsTo('GET', LIVE_USERS)).toHaveLength(1)
+    expect(mockApi.callsTo('GET', DASHBOARD_PHONES)).toHaveLength(1)
   })
 
   test('shows the do not disturb status on the dark card', async ({ page }) => {

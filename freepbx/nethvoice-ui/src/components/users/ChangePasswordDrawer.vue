@@ -118,7 +118,7 @@ const {
     }
   },
   onSettled() {
-    return invalidateAccounts()
+    invalidateAccounts().catch(() => undefined)
   },
 })
 

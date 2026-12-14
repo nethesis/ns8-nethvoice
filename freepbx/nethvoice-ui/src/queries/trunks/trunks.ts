@@ -10,7 +10,11 @@ import {
   TRUNK_CODECS_KEY,
   TRUNK_PROVIDERS_KEY,
 } from '@/lib/trunks/providers'
-import { getTrunksLiveState, TRUNKS_LIVE_STATE_KEY } from '@/lib/trunks/liveState'
+import {
+  getTrunksLiveState,
+  TRUNKS_LIVE_STATE_KEY,
+  TRUNKS_LIVE_STATE_REFRESH_INTERVAL,
+} from '@/lib/trunks/liveState'
 import { isSetupRoute } from '@/lib/setup/guard'
 import { usePermissions } from '@/queries/permissions/me'
 import { useLoginStore } from '@/stores/login'
@@ -59,6 +63,7 @@ export const useTrunksLiveState = defineQuery(() => {
   const { state, asyncStatus, ...rest } = useQuery({
     key: () => [TRUNKS_LIVE_STATE_KEY],
     enabled: () => loginStore.isAuthenticated && can('trunks') && !isSetupRoute(route.name),
+    staleTime: TRUNKS_LIVE_STATE_REFRESH_INTERVAL,
     refetchOnWindowFocus: false,
     query: ({ signal }) => getTrunksLiveState(signal),
   })

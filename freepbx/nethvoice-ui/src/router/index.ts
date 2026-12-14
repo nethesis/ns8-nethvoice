@@ -5,6 +5,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import i18n from '@/i18n'
 import { APP_BASE_PATH } from '@/lib/config'
 import { useLoginStore } from '@/stores/login'
+import { useNavigationStore } from '@/stores/navigation'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { SETUP_STEPS, type SetupStepId } from '@/lib/setup/steps'
@@ -24,7 +25,7 @@ import {
   type Permission,
   type Section,
 } from '@/lib/permissions/permissions'
-import { loadMe } from '@/queries/permissions/me'
+import { loadMe, useMe } from '@/queries/permissions/me'
 import { loadAgentsAvailability } from '@/queries/agents/agents'
 import { forgetScrollPositions, rememberScrollPosition, scrollBehavior } from '@/lib/scrollRestore'
 
@@ -77,6 +78,54 @@ const getUnavailableSections = async (permissions: Permission[] | undefined): Pr
   !(await loadAgentsAvailability())
     ? [AGENTS_SECTION]
     : []
+
+let meSession: unknown = null
+
+const cachedMe = () => {
+  const loginStore = useLoginStore()
+  const { state, asyncStatus } = useMe()
+  const me = state.value.data
+
+  return me &&
+    state.value.status === 'success' &&
+    asyncStatus.value !== 'loading' &&
+    !me.twoFactorSetupRequired &&
+    !loginStore.leavingForTwoFactorSetup &&
+    meSession === loginStore.credentials
+    ? me
+    : undefined
+}
+
+const refreshMe = async () => {
+  const refreshed = await loadMe()
+  const loginStore = useLoginStore()
+  const current = router.currentRoute.value
+
+  if (
+    refreshed?.twoFactorSetupRequired &&
+    loginStore.isAuthenticated &&
+    current.name !== TWO_FACTOR_SETUP_ROUTE &&
+    !current.meta.public
+  ) {
+    await router.replace(getTwoFactorSetupRoute(current))
+  }
+}
+
+const resolveMe = async () => {
+  const cached = cachedMe()
+
+  if (cached) {
+    refreshMe().catch(() => undefined)
+    return cached
+  }
+  const session = useLoginStore().credentials
+  const loaded = await loadMe()
+
+  if (loaded) {
+    meSession = session
+  }
+  return loaded
+}
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: { name: 'dashboard' } },
@@ -210,6 +259,10 @@ const router = createRouter({
   scrollBehavior,
 })
 
+router.beforeEach((to) => {
+  useNavigationStore().start(to.path)
+})
+
 router.beforeEach((to, from) => {
   if (to.name === 'login') {
     forgetScrollPositions()
@@ -232,7 +285,7 @@ router.beforeEach(async (to) => {
   if (to.meta.public) {
     return true
   }
-  const me = await loadMe()
+  const me = await resolveMe()
 
   if (me?.twoFactorSetupRequired && loginStore.isAuthenticated) {
     if (to.name === TWO_FACTOR_SETUP_ROUTE) {
@@ -246,15 +299,16 @@ router.beforeEach(async (to) => {
   if (to.name === TWO_FACTOR_SETUP_ROUTE && loginStore.isAuthenticated) {
     return getInternalRedirect(to.query.redirect) ?? { name: 'dashboard' }
   }
-  const wizardState = await loadWizardState()
   const permissions = me?.permissions
+  const [wizardState, unavailable] = loginStore.isAuthenticated
+    ? await Promise.all([loadWizardState(), getUnavailableSections(permissions)])
+    : [undefined, []]
 
   if (!loginStore.isAuthenticated) {
     const requested = to.fullPath === '/' ? null : getInternalRedirect(to.fullPath)
     return { name: 'login', query: requested ? { redirect: requested } : {} }
   }
 
-  const unavailable = await getUnavailableSections(permissions)
   const redirect = getAccessRedirect(
     to.name,
     to.meta.section,
@@ -270,6 +324,8 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to, _from, failure) => {
+  useNavigationStore().finish(to.path)
+
   if (to.name === TWO_FACTOR_SETUP_ROUTE && !failure) {
     useLoginStore().leavingForTwoFactorSetup = false
   }
@@ -296,6 +352,10 @@ router.afterEach((to, _from, failure) => {
       brand: useRuntimeConfigStore().config.brandName,
     }),
   })
+})
+
+router.onError(() => {
+  useNavigationStore().fail()
 })
 
 export default router

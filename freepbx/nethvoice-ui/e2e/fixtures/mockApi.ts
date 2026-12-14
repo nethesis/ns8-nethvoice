@@ -91,6 +91,13 @@ export const toV2User = (user: LegacyUser) => ({
 
 export const v2Users = (users: LegacyUser[]): MockResponse => v2({ users: users.map(toV2User) })
 
+export const v2GroupMembers = (members: Record<string, number[]>): MockResponse =>
+  v2({
+    members: Object.entries(members)
+      .filter(([, userIds]) => userIds.length > 0)
+      .map(([groupId, userIds]) => ({ group_id: Number(groupId), user_ids: userIds })),
+  })
+
 export const E2E_CREDENTIALS = { user: 'admin', hash: 'e2e-secret-key' }
 
 export const SIGN_IN_PATH = '/freepbx/rest/signin'
@@ -348,7 +355,14 @@ export const test = base.extend<Fixtures>({
 
         return v2({
           calls: range
-            ? { ...today, range, history_start: null, queue_count: 0, queues: [] }
+            ? {
+                ...today,
+                range,
+                history_start: null,
+                queue_count: 0,
+                series_start: null,
+                queues: [],
+              }
             : today,
         })
       })
@@ -366,6 +380,7 @@ export const test = base.extend<Fixtures>({
           phones: { provisioned: 0, pending: 0, unassigned: 0, failed: 0, unknown: 0, total: 0 },
         }),
       )
+      .on('GET', `${REST_V2}/dashboard/overview`, v2Error(404, 'not_found'))
       .on('GET', `${REST_V2}/live/trunks`, v2({ trunks: {} }))
       .on('GET', `${REST_V2}/me/avatar`, v2({ avatar: null }))
       .on('GET', `${REST_V2}/agents/access`, v2Error(404, 'not_found'))

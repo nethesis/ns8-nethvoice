@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faArrowRightToBracket } from '@fortawesome/free-solid-svg-icons'
 import { useI18n } from 'vue-i18n'
@@ -26,6 +26,11 @@ import { LoginSchema, SignInError, type SignInFailure } from '@/lib/auth'
 import type { Focusable } from '@/lib/common'
 import { getInternalRedirect } from '@/lib/setup/guard'
 import { LEGACY_WIZARD_URL } from '@/lib/config'
+import { preloadRoute } from '@/lib/routePreload'
+import {
+  prefetchPhoneIslandRuntimeWhenIdle,
+  stopPhoneIslandRuntimePrefetch,
+} from '@/lib/adminPhone/runtimePreload'
 import BrandLogo from '@/components/shell/BrandLogo.vue'
 import LoginBackgroundLight from '@/assets/login/nethvoice-login-bg-light.svg?no-inline'
 import LoginBackgroundDark from '@/assets/login/nethvoice-login-bg-dark.svg?no-inline'
@@ -125,6 +130,14 @@ function backToPassword() {
   focusElement(passwordRef)
 }
 
+// The test phone opens once signed in: its runtime downloads while the user types, never
+// along with the sign-in.
+onMounted(() => {
+  void prefetchPhoneIslandRuntimeWhenIdle()
+})
+
+onBeforeUnmount(stopPhoneIslandRuntimePrefetch)
+
 async function signIn() {
   if (loading.value) {
     return
@@ -135,6 +148,9 @@ async function signIn() {
     return
   }
   loading.value = true
+  const landing = getInternalRedirect(route.query.redirect) ?? { name: 'dashboard' }
+  stopPhoneIslandRuntimePrefetch()
+  preloadRoute(router, landing)
 
   try {
     await loginStore.login(
@@ -146,6 +162,7 @@ async function signIn() {
   } catch (error) {
     const failure = error instanceof SignInError ? error.failure : 'generic'
     loading.value = false
+    void prefetchPhoneIslandRuntimeWhenIdle()
 
     if (failure === 'otp_required') {
       otpStep.value = true
@@ -169,9 +186,7 @@ async function signIn() {
   }
 
   try {
-    await splashStore.navigateAfterSignIn(() =>
-      router.push(getInternalRedirect(route.query.redirect) ?? { name: 'dashboard' }),
-    )
+    await splashStore.navigateAfterSignIn(() => router.push(landing))
   } finally {
     loading.value = false
   }

@@ -7,7 +7,7 @@
 import { RouterView, useRoute } from 'vue-router'
 import { nextTick, ref, useTemplateRef, watch } from 'vue'
 import { Dialog, DialogPanel, TransitionChild, TransitionRoot } from '@headlessui/vue'
-import { NeTooltip } from '@nethesis/vue-components'
+import { NeProgressBar, NeTooltip } from '@nethesis/vue-components'
 import SideMenu from './SideMenu.vue'
 import BrandLogo from './BrandLogo.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -15,8 +15,17 @@ import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import TopBar from './TopBar.vue'
 import NotificationDrawer from './NotificationDrawer.vue'
 import PhoneIslandHost from '@/components/phone/PhoneIslandHost.vue'
+import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
+import { useNavigationStore } from '@/stores/navigation'
+
+const NAVIGATION_INDICATOR_DELAY = 100
 
 const route = useRoute()
+const navigationStore = useNavigationStore()
+const isNavigating = useUpdatingIndicator(
+  () => navigationStore.pendingPath !== null,
+  NAVIGATION_INDICATOR_DELAY,
+)
 const sidebarOpen = ref(false)
 const topBarRef = useTemplateRef<InstanceType<typeof TopBar>>('topBarRef')
 let focusMenuButtonAfterClose = false
@@ -44,6 +53,15 @@ watch(
 
 <template>
   <div :class="{ 'h-full': route.meta.fullBleed }">
+    <div
+      v-if="isNavigating"
+      class="fixed inset-x-0 top-0 z-60"
+      role="status"
+      data-testid="navigation-progress"
+    >
+      <NeProgressBar :progress="0" indeterminate size="sm" color="primary" />
+      <span class="sr-only">{{ $t('common.loading') }}</span>
+    </div>
     <TransitionRoot as="template" :show="sidebarOpen" @after-leave="returnFocusAfterClose">
       <Dialog as="div" class="relative z-50 lg:hidden" @close="closeSidebar">
         <TransitionChild

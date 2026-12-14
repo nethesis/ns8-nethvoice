@@ -80,7 +80,7 @@ const UnixTimeSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
 const CallsPointSchema = v.object({
   time: UnixTimeSchema,
-  calls: v.nullable(v.pipe(v.number(), v.minValue(0))),
+  calls: v.pipe(v.number(), v.minValue(1)),
 })
 
 const QueueCallsSchema = v.object({
@@ -94,6 +94,7 @@ const CallsHistorySchema = v.object({
   range: v.picklist(CALLS_RANGES),
   history_start: v.nullable(UnixTimeSchema),
   queue_count: CountSchema,
+  series_start: v.nullable(UnixTimeSchema),
   queues: v.array(QueueCallsSchema),
 })
 
@@ -108,8 +109,29 @@ export type CallsHistory = {
   queues: QueueCalls[]
 }
 
+const HOUR_SECONDS = 3600
+
+const fillSeries = (
+  points: { time: number; calls: number }[],
+  start: number,
+  hours: number,
+  historyStart: number | null,
+): CallsPoint[] => {
+  const calls = new Map(points.map((point) => [point.time, point.calls]))
+
+  return Array.from({ length: hours }, (_, index) => {
+    const time = start + index * HOUR_SECONDS
+    const unknown = historyStart !== null && time + HOUR_SECONDS <= historyStart
+
+    return { time: time * 1000, calls: unknown ? null : (calls.get(time) ?? 0) }
+  })
+}
+
 export const parseCallsHistory = (raw: unknown): CallsHistory => {
-  const { range, history_start, queue_count, queues } = v.parse(CallsHistorySchema, raw)
+  const { range, history_start, queue_count, series_start, queues } = v.parse(
+    CallsHistorySchema,
+    raw,
+  )
 
   return {
     range,
@@ -119,7 +141,10 @@ export const parseCallsHistory = (raw: unknown): CallsHistory => {
       id,
       name: name?.trim() ? name : null,
       total,
-      series: series.map(({ time, calls }) => ({ time: time * 1000, calls })),
+      series:
+        series_start === null
+          ? []
+          : fillSeries(series, series_start, CALLS_RANGE_HOURS[range], history_start),
     })),
   }
 }
