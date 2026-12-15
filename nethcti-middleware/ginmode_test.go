@@ -25,15 +25,33 @@ import (
 	"github.com/nethesis/nethcti-middleware/logs"
 )
 
+// saveRouterConfig restores, at the end of the test, the settings that the
+// router tests change. Only these fields are written back: the rest of the
+// configuration is read by background goroutines of the suite server (e.g.
+// the phonebook sync), and rewriting the whole of it races with them.
+func saveRouterConfig(t *testing.T) {
+	t.Helper()
+	c := &configuration.Config
+	trusted, peers, origins := c.TrustedProxies, c.TrustProxyPeers, c.CorsAllowedOrigins
+	ga, gb := c.GlobalRateLimitAverage, c.GlobalRateLimitBurst
+	ua, ub := c.UserRateLimitAverage, c.UserRateLimitBurst
+	wa, wb := c.WsRateLimitAverage, c.WsRateLimitBurst
+	t.Cleanup(func() {
+		c.TrustedProxies, c.TrustProxyPeers, c.CorsAllowedOrigins = trusted, peers, origins
+		c.GlobalRateLimitAverage, c.GlobalRateLimitBurst = ga, gb
+		c.UserRateLimitAverage, c.UserRateLimitBurst = ua, ub
+		c.WsRateLimitAverage, c.WsRateLimitBurst = wa, wb
+	})
+}
+
 // routerInMode builds the real router in a Gin mode, with the given proxy and
 // CORS settings, plus a route that returns the client IP Gin finds
 func routerInMode(t *testing.T, mode string, trusted []string, trustPeers bool, origins []string) *gin.Engine {
 	t.Helper()
-	savedConfig := configuration.Config
+	saveRouterConfig(t)
 	savedMode := gin.Mode()
 	savedWriter := gin.DefaultWriter
 	t.Cleanup(func() {
-		configuration.Config = savedConfig
 		gin.SetMode(savedMode)
 		gin.DefaultWriter = savedWriter
 	})
@@ -221,8 +239,7 @@ func TestInvalidTrustedProxyFallsBackToLocalhost(t *testing.T) {
 // the public routes
 func TestRateLimitPerClientBehindTwoProxies(t *testing.T) {
 	resetTestState()
-	saved := configuration.Config
-	t.Cleanup(func() { configuration.Config = saved })
+	saveRouterConfig(t)
 	configuration.Config.TrustedProxies = []string{"127.0.0.1"}
 	configuration.Config.TrustProxyPeers = true
 	r := rateLimitedRouter(t, 1, 100, 100)

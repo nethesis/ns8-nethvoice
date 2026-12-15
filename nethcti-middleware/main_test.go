@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -114,19 +113,23 @@ func setupTestEnvironment() {
 	}
 }
 
+// waitForServer waits for a full HTTP answer of the server, not only for its
+// port: the answer is written by a goroutine started after main() built the
+// router, so reading it orders that setup before the tests that change the
+// configuration and the Gin globals (go test -race)
 func waitForServer(url string, timeout time.Duration) error {
-	address := strings.TrimPrefix(url, "http://")
-	address = strings.TrimPrefix(address, "https://")
+	client := &http.Client{Timeout: 300 * time.Millisecond}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		conn, err := net.DialTimeout("tcp", address, 300*time.Millisecond)
+		resp, err := client.Get(url + "/")
 		if err == nil {
-			_ = conn.Close()
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
 			return nil
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	return fmt.Errorf("timeout waiting for %s", address)
+	return fmt.Errorf("timeout waiting for %s", url)
 }
 
 // Mock NetCTI server for testing

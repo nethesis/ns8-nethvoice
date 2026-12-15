@@ -27,8 +27,7 @@ import (
 // server started by TestMain runs with the limiters disabled
 func rateLimitedRouter(t *testing.T, ipBurst, userBurst, wsBurst int) *gin.Engine {
 	t.Helper()
-	saved := configuration.Config
-	t.Cleanup(func() { configuration.Config = saved })
+	saveRouterConfig(t)
 
 	// one token per minute: no refill while the test runs
 	configuration.Config.GlobalRateLimitAverage = 1
