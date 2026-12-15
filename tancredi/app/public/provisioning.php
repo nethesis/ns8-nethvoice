@@ -25,6 +25,8 @@ require_once __DIR__ . '/../src/init.php';
 
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\ResponseInterface as Response;
+use Slim\Exception\HttpMethodNotAllowedException;
+use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
 use DI\ContainerBuilder;
 use Slim\Psr7\Stream;
@@ -53,8 +55,8 @@ $app->addRoutingMiddleware();
 $upstreamProxies = array_map('trim', explode(',', isset($config['upstream_proxies']) ? $config['upstream_proxies'] : ''));
 $app->add(new \RKA\Middleware\IpAddress( ! empty($upstreamProxies), $upstreamProxies));
 
-// Add request/response logging middleware
-$app->add(new \Tancredi\LoggingMiddleware($container->get('logger')));
+// Provisioning URLs and bodies can both contain credentials.
+$app->add(new \Tancredi\LoggingMiddleware($container->get('logger'), logDetails: false));
 // Determine whether to display error details based on configuration or environment
 $displayErrorDetails = false;
 if (isset($config['debug'])) {
@@ -62,7 +64,15 @@ if (isset($config['debug'])) {
 } elseif (getenv('APP_DEBUG') !== false) {
     $displayErrorDetails = filter_var(getenv('APP_DEBUG'), FILTER_VALIDATE_BOOLEAN);
 }
-$app->addErrorMiddleware($displayErrorDetails, true, true);
+$errorMiddleware = $app->addErrorMiddleware($displayErrorDetails, true, false);
+// Slim routes ordinary misses through its exception handler. Keep its HTTP
+// response (including Allow on 405) without logging or exposing a trace.
+$errorHandler = $errorMiddleware->getDefaultErrorHandler();
+$errorHandler->setLogErrorRenderer(fn (Throwable $error) => formatProvisioningError($error));
+$errorMiddleware->setErrorHandler(
+    [HttpNotFoundException::class, HttpMethodNotAllowedException::class],
+    fn (Request $request, Throwable $error) => $errorHandler($request, $error, false, false, false)
+);
 
 $app->get('/check/ping', function(Request $request, Response $response, array $args) use ($app) {
     $cfgFile = getenv('tancredi_conf') ?: '/etc/tancredi.conf';
@@ -73,16 +83,11 @@ $app->get('/check/ping', function(Request $request, Response $response, array $a
 $app->get('/{token}/{filetype:backgrounds|firmware|ringtones|screensavers}/{filename}', function(Request $request, Response $response, array $args) use ($app) {
     global $config;
     $container = $app->getContainer();
-    $logger = $container->get('logger');
 
     $filename = $args['filename'];
     $token = $args['token'];
-    $id = \Tancredi\Entity\TokenManager::getIdFromToken($token);
-    if ($id === FALSE) {
-        // Token doesn't exists
-        $logger->info('Invalid token request from {address} {ua}: {uri}', ['uri' => (string) $request->getUri(), 'ua' => $_SERVER['HTTP_USER_AGENT'], 'address' => $request->getAttribute('ip_address')]);
-        $response = $response->withStatus(404);
-        return $response;
+    if (getPhoneIdFromToken($token, $container, $request) === false) {
+        return $response->withStatus(404);
     }
 
     $realfile = resolveStaticAssetPath($args['filetype'], $filename);
@@ -110,12 +115,9 @@ $app->get('/{token}/{filename}', function(Request $request, Response $response, 
 
     $filename = $args['filename'];
     $token = $args['token'];
-    $id = \Tancredi\Entity\TokenManager::getIdFromToken($token);
-    if ($id === FALSE) {
-        // Token doesn't exists
-        $logger->info('Invalid token request from {address} {ua}: {uri}', ['uri' => (string) $request->getUri(), 'ua' => $_SERVER['HTTP_USER_AGENT'], 'address' => $request->getAttribute('ip_address')]);
-        $response = $response->withStatus(404);
-        return $response;
+    $id = getPhoneIdFromToken($token, $container, $request);
+    if ($id === false || $storage->getScopeMeta($id, 'scopeType') !== 'phone') {
+        return $response->withStatus(404);
     }
 
     $scope = \Tancredi\Entity\Scope::getPhoneScope($id, $storage, $logger, TRUE);
@@ -148,25 +150,7 @@ $app->get('/{token}/{filename}', function(Request $request, Response $response, 
         $scope_data['provisioning_complete'] = '';
     }
 
-    // Add user agent
-    $scope_data['provisioning_user_agent'] = $_SERVER['HTTP_USER_AGENT'];
-
-    try {
-        $response = $response->withHeader('Cache-Control', 'private');
-        $response = $response->withHeader('Content-Type', $data['content_type']);
-        $response->getBody()->write(renderTwigTemplate($scope_data[$data['template']], $scope_data));
-        $logger->debug('Rendered template "{template}" with data: {data}', ['data' => json_encode($scope_data), 'template' => $scope_data[$data['template']]]);
-        $logger->info('Serving request from {address} {ua}: {uri} ({mac})', ['mac' => $scope_data['mac'], 'uri' => (string) $request->getUri(), 'ua' => $_SERVER['HTTP_USER_AGENT'], 'address' => $request->getAttribute('ip_address')]);
-        return $response;
-    } catch (Exception $e) {
-        $logger->error($e);
-        $response = $response
-            ->withHeader('Content-type', 'text/plain')
-            ->withStatus(500)
-        ;
-        $response->getBody()->write("Internal server error\n\nSee the application log for details.\n");
-        return $response;
-    }
+    return renderProvisioningResponse($request, $response, $data, $scope_data, $logger);
 });
 
 $app->get('/{filename}', function(Request $request, Response $response, array $args) use ($app) {
@@ -190,9 +174,9 @@ $app->get('/{filename}', function(Request $request, Response $response, array $a
         $id = strtoupper($id);
     }
 
-    // Unknown phone: the same answer as a file that matches no pattern
-    if (!$storage->scopeExists($id)) {
-        $logger->debug(sprintf('Scope "%s" not found for "%s"', $id, $filename));
+    // Firmware patterns can name a model. Only phones have provisioning tokens.
+    if ($storage->getScopeMeta($id, 'scopeType') !== 'phone') {
+        $logger->debug(sprintf('Phone "%s" not found for "%s"', $id, $filename));
         return $response->withStatus(404);
     }
 
@@ -248,26 +232,58 @@ $app->get('/{filename}', function(Request $request, Response $response, array $a
     // Add provisioning_complete variable
     $scope_data['provisioning_complete'] = '';
 
-    // Add user agent
-    $scope_data['provisioning_user_agent'] = $_SERVER['HTTP_USER_AGENT'];
-
-    try {
-        $response = $response->withHeader('Cache-Control', 'private');
-        $response = $response->withHeader('Content-Type', $data['content_type']);
-        $response->getBody()->write(renderTwigTemplate($scope_data[$data['template']], $scope_data));
-        $logger->debug('Rendered template "{template}" with data: {data}', ['data' => json_encode($scope_data), 'template' => $scope_data[$data['template']]]);
-        $logger->info('Serving request from {address} {ua}: {uri} ({mac})', ['mac' => $scope_data['mac'], 'uri' => (string) $request->getUri(), 'ua' => $_SERVER['HTTP_USER_AGENT'], 'address' => $request->getAttribute('ip_address')]);
-        return $response;
-    } catch (Exception $e) {
-        $logger->error($e);
-        $response = $response
-            ->withHeader('Content-type', 'text/plain')
-            ->withStatus(500)
-        ;
-        $response->getBody()->write("Internal server error\n\nSee the application log for details.\n");
-        return $response;
-    }
+    return renderProvisioningResponse($request, $response, $data, $scope_data, $logger);
 });
+
+function renderProvisioningResponse(Request $request, Response $response, $data, $scope_data, $logger): Response {
+    $scope_data['provisioning_user_agent'] = $request->getHeaderLine('User-Agent');
+    $template = $scope_data[$data['template']];
+
+    $response = $response->withHeader('Cache-Control', 'private');
+    try {
+        $response = $response->withHeader('Content-Type', $data['content_type']);
+        $payload = renderTwigTemplate($template, $scope_data);
+    } catch (Throwable $e) {
+        $logger->error(formatProvisioningError($e, $template));
+        $response->getBody()->write("Internal server error\n\nSee the application log for details.\n");
+        return $response->withHeader('Content-Type', 'text/plain')->withStatus(500);
+    }
+
+    $logger->info('Serving request from {address} {ua} ({mac})', [
+        'address' => $request->getAttribute('ip_address'),
+        'ua' => $scope_data['provisioning_user_agent'],
+        'mac' => $scope_data['mac'],
+    ]);
+    $response->getBody()->write($payload);
+    return $response;
+}
+
+function formatProvisioningError(Throwable $error, $template = null): string {
+    // Exception messages and traces can contain tokens or configuration data.
+    $message = sprintf('Provisioning failed: %s in %s:%d', $error::class, basename($error->getFile()), $error->getLine());
+    if ($error instanceof \Twig\Error\Error) {
+        $name = $error->getSourceContext()?->getName() ?? $template;
+        if (is_string($name) && preg_match('/\A[\w.-]+\.(?:tmpl|macros)\z/', basename($name))) {
+            $message .= ' rendering ' . basename($name);
+            if ($error->getTemplateLine() > 0) {
+                $message .= ':' . $error->getTemplateLine();
+            }
+        }
+    }
+    return $message;
+}
+
+function getPhoneIdFromToken($token, $container, Request $request) {
+    $id = \Tancredi\Entity\TokenManager::getIdFromToken($token);
+    if ($id === false || !$container->get('storage')->scopeExists($id)) {
+        $container->get('logger')->info('Invalid token request from {address} {ua}', [
+            'address' => $request->getAttribute('ip_address'),
+            'ua' => $request->getHeaderLine('User-Agent'),
+        ]);
+        return false;
+    }
+    return $id;
+}
 
 function renderTwigTemplate($template, $scope_data) {
     global $config;
