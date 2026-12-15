@@ -498,7 +498,7 @@ module.exports = function(options, imports, register) {
                 reject(`logging-in to nethvoice-report - resp code: ${res.statusCode} - invalid response: ${err.message}`);
                 return;
               }
-              if (data.code === 200) {
+              if (data && data.code === 200) {
                 resolve(data.token);
               } else {
                 reject(`logging-in to nethvoice-report - resp code: ${res.statusCode} - req: ${JSON.stringify(options)}`);
