@@ -290,5 +290,46 @@ function noLostCalls() {
   setImmediate(() => {
     deq(got, [{ err: null, res: {} }]);
     console.log('PASS: no lost calls, no recall query');
+
+    objectKeyCallers();
+  });
+}
+
+// Caller numbers and destinations come from the trunks: names of the object
+// prototype ("constructor", "__proto__", "toString") are matched as any other
+// number and never break the agents stats.
+function objectKeyCallers() {
+  const t = createDb();
+  const got = [];
+  t.db.getAgentsStatsByList({ 'LT 1': {} }, (err, res) => got.push({ err, res }), ['6000', '6001', '6002', '6003']);
+  t.answer('`calls_taken`', null, [
+    { last_call_time: '2026-12-02 10:00:00', calls_taken: 1, duration_incoming: 5, max_duration_incoming: '5', min_duration_incoming: '5', avg_duration_incoming: 5, queuename: '6009', agent: 'LT 1' }
+  ]);
+  ['"PAUSE","UNPAUSE"', '"REMOVEMEMBER","ADDMEMBER"', 'RINGNOANSWER', 'b.event = "UNPAUSE"', 'b.event = "REMOVEMEMBER"']
+    .forEach(m => t.answer(m, null, []));
+  t.findAll[0].resolve([]);
+  t.answer('AS caller', null, [
+    { callid: 'a', caller: 'constructor', time1: '2026-12-02 10:00:00', queue: '6000' },
+    { callid: 'b', caller: '__proto__', time1: '2026-12-02 10:00:00', queue: '6001' },
+    { callid: 'c', caller: 'toString', time1: '2026-12-02 10:00:00', queue: '6002' },
+    // same length as "constructor", matched against a dst that contains it
+    { callid: 'd', caller: '39012345678', time1: '2026-12-02 10:00:00', queue: '6003' }
+  ]);
+  t.answer('FROM daily_cdr', null, [
+    { dst: 'constructor', cnam: 'LT 1', calldate: '2026-12-02 10:01:00' },
+    { dst: 'x__proto__x', cnam: 'LT 1', calldate: '2026-12-02 10:02:00' },
+    { dst: 'tostring', cnam: 'LT 1', calldate: '2026-12-02 10:03:00' },
+    { dst: '039012345678', cnam: 'LT 1', calldate: '2026-12-02 10:04:00' }
+  ]);
+  setImmediate(() => {
+    assert.strictEqual(got.length, 1);
+    assert.strictEqual(got[0].err, null);
+    const r = got[0].res['LT 1'];
+    deq(r['6000'], { min_recall_time: 60, max_recall_time: 60, avg_recall_time: 60 });
+    deq(r['6001'], { min_recall_time: 120, max_recall_time: 120, avg_recall_time: 120 });
+    deq(r['6002'], { min_recall_time: 180, max_recall_time: 180, avg_recall_time: 180 });
+    deq(r['6003'], { min_recall_time: 240, max_recall_time: 240, avg_recall_time: 240 });
+    deq(t.errors, []);
+    console.log('PASS: callers named like object keys are matched');
   });
 }

@@ -1059,10 +1059,12 @@ ORDER BY calldate`;
 function matchRecalls(lost, cdrs) {
   var i, j, k, p, l;
   var asciiNoWildcards = /^[\x20-\x7e]*$/;
-  // matching cdr rows (indexes in calldate order) of each caller
-  var plain = {};
-  var plainLengths = {};
-  var complex = {};
+  // matching cdr rows (indexes in calldate order) of each caller; callers
+  // and dst come from the trunks: no prototype, so that names such as
+  // "constructor" or "__proto__" are plain keys
+  var plain = Object.create(null);
+  var plainLengths = Object.create(null);
+  var complex = Object.create(null);
   for (i = 0; i < lost.length; i++) {
     var caller = lost[i].caller;
     if (typeof caller !== 'string' || lost[i].time1 === null) {
@@ -1138,7 +1140,7 @@ function matchRecalls(lost, cdrs) {
     return lo < idx.length ? idx[lo] : -1;
   }
   // one recall for each lost call and queue: the first lost row with a match
-  var seen = {};
+  var seen = Object.create(null);
   var found = [];
   for (i = 0; i < lost.length; i++) {
     var key = lost[i].callid + '\u0000' + lost[i].queue;
@@ -1236,11 +1238,11 @@ function agentsRecallTime(stats) {
     }
     if (stats.length > 0) {
       // calculate min, max, avg recall_time for allCalls
-      const agentsStats = {}
+      const agentsStats = Object.create(null)
       // find agents
       const agents = [...new Set(stats.map(el => el.agent))]
       agents.forEach(agent => {
-        agentsStats[agent] = {}
+        agentsStats[agent] = Object.create(null)
         const agentStats = stats.filter(el => el.agent == agent)
 
         // find recall_time for all queues
