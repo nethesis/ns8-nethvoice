@@ -611,6 +611,20 @@ var CHANNELS_REFRESH_MAX_DELAY = 300;
 var CHANNELS_REFRESH_STALE = 5000;
 
 /**
+ * The longest wait for a response before the request is sent again, in
+ * milliseconds. The wait grows from CHANNELS_REFRESH_STALE to twice the
+ * time asterisk takes to answer, so that a slow asterisk is not sent the
+ * same request again before it can answer.
+ *
+ * @property CHANNELS_REFRESH_STALE_MAX
+ * @type number
+ * @private
+ * @final
+ * @default 60000
+ */
+var CHANNELS_REFRESH_STALE_MAX = 60000;
+
+/**
  * The conversations waiting to be updated with the next channel list.
  * Many events of the same calls arrive together: they share one
  * channel list request instead of sending one request each.
@@ -628,7 +642,10 @@ var channelsRefresh = {
   since: 0, // time of the oldest pending update
   inFlight: 0, // time the pending channel list request has been sent
   inFlightBatch: undefined, // the updates waiting for the pending channel list
-  seq: 0
+  seq: 0, // the number of the last request sent
+  stale: CHANNELS_REFRESH_STALE, // the wait for a response before the request is sent again
+  appliedSeq: 0, // the number of the newest request whose channel list has been applied
+  paused: false // true from a new asterisk connection to its login
 };
 
 /**
@@ -647,7 +664,10 @@ var queuesWaitingRefresh = {
   since: 0, // time of the oldest pending update
   inFlight: 0, // time the pending requests have been sent
   waiting: 0, // the number of responses still to be received
-  seq: 0
+  seq: 0, // the number of the last requests sent
+  stale: CHANNELS_REFRESH_STALE, // the wait for the responses before the requests are sent again
+  appliedSeq: {}, // queue -> number of the newest requests applied to it
+  paused: false // true from a new asterisk connection to its login
 };
 
 /**
@@ -3655,7 +3675,7 @@ function scheduleAllTrunksConversationsUpdate() {
  * collect the other events of the same calls, but never more than
  * CHANNELS_REFRESH_MAX_DELAY since the oldest pending update. While a request
  * is waiting for its response, the next one waits for that response, or for
- * CHANNELS_REFRESH_STALE if the response is lost.
+ * the _stale_ time of the state if the response is lost.
  *
  * @method getRefreshDelay
  * @param {object} state The refresh state, with the _since_ and _inFlight_ times
@@ -3667,9 +3687,23 @@ function getRefreshDelay(state, now) {
   var delay = Math.min(CHANNELS_REFRESH_DELAY, state.since + CHANNELS_REFRESH_MAX_DELAY - now);
   if (state.inFlight) {
     // the response of the pending request starts the next one
-    delay = Math.max(delay, state.inFlight + CHANNELS_REFRESH_STALE - now);
+    delay = Math.max(delay, state.inFlight + state.stale - now);
   }
   return Math.max(delay, 0);
+}
+
+/**
+ * Sets the wait for a response before a refresh request is sent again from
+ * the time asterisk took to answer: twice that time, between
+ * CHANNELS_REFRESH_STALE and CHANNELS_REFRESH_STALE_MAX.
+ *
+ * @method setRefreshStale
+ * @param {object} state The refresh state
+ * @param {number} latency The time asterisk took to answer, in milliseconds
+ * @private
+ */
+function setRefreshStale(state, latency) {
+  state.stale = Math.min(Math.max(CHANNELS_REFRESH_STALE, 2 * latency), CHANNELS_REFRESH_STALE_MAX);
 }
 
 /**
@@ -3684,10 +3718,28 @@ function scheduleChannelsRefresh() {
   if (!channelsRefresh.since) {
     channelsRefresh.since = now;
   }
-  if (channelsRefresh.timer) {
-    clearTimeout(channelsRefresh.timer);
+  armChannelsRefresh(now);
+}
+
+/**
+ * Sets the timer of the channels refresh: for the pending updates, or to
+ * send the pending request again if its response does not arrive within
+ * the stale time. No timer is set while asterisk is not logged in.
+ *
+ * @method armChannelsRefresh
+ * @param {number} now The current time
+ * @private
+ */
+function armChannelsRefresh(now) {
+  var state = channelsRefresh;
+  if (state.timer) {
+    clearTimeout(state.timer);
+    state.timer = undefined;
   }
-  channelsRefresh.timer = setTimeout(runChannelsRefresh, getRefreshDelay(channelsRefresh, now));
+  if (state.paused || (!state.since && !state.inFlight)) {
+    return;
+  }
+  state.timer = setTimeout(runChannelsRefresh, getRefreshDelay(state, now));
 }
 
 /**
@@ -3720,10 +3772,13 @@ function runChannelsRefresh() {
   try {
     var state = channelsRefresh;
     state.timer = undefined;
+    if (state.paused) {
+      return;
+    }
     var now = Date.now();
     if (state.inFlight) {
-      if (now - state.inFlight < CHANNELS_REFRESH_STALE) {
-        scheduleChannelsRefresh();
+      if (now - state.inFlight < state.stale) {
+        armChannelsRefresh(now);
         return;
       }
       // the updates of the lost request are sent again with the new one
@@ -3731,6 +3786,8 @@ function runChannelsRefresh() {
       if (state.inFlightBatch) {
         mergeChannelsRefreshBatch(state.inFlightBatch);
       }
+    } else if (!state.since) {
+      return;
     }
     var batch = {
       extens: state.extens,
@@ -3750,23 +3807,38 @@ function runChannelsRefresh() {
     astProxy.doCmd({
       command: 'listChannels'
     }, function (err, resp) {
-      if (seq !== state.seq) {
-        // a late response of a request sent again: its updates are done by the newer one,
-        // which can already have applied a more recent channel list
+      if (seq <= state.appliedSeq) {
+        // asterisk answers in order: a newer channel list has already been applied
         logger.warn(IDLOG, 'discarded a late channel list response');
         return;
       }
-      state.inFlight = 0;
-      state.inFlightBatch = undefined;
+      if (err) {
+        // handled as a lost response: the updates are sent again after the stale time
+        if (seq === state.seq) {
+          logger.warn(IDLOG, 'channel list request failed: ' + (err.message || err) + ': request it again in ' +
+            Math.max(state.inFlight + state.stale - Date.now(), 0) + ' msec');
+        }
+        return;
+      }
+      setRefreshStale(state, Date.now() - now);
+      state.appliedSeq = seq;
+      if (seq === state.seq) {
+        state.inFlight = 0;
+        state.inFlightBatch = undefined;
+      } else {
+        // a late response of a request sent again: it is applied, since nothing newer has
+        // been applied yet, and the newer request stays pending with all the updates
+        logger.warn(IDLOG, 'applied a late channel list response, a newer request is pending');
+      }
       try {
-        applyChannelsRefresh(err, resp, batch);
+        applyChannelsRefresh(null, resp, batch);
       } catch (err1) {
         logger.error(IDLOG, err1.stack);
       }
-      if (state.since) {
-        scheduleChannelsRefresh();
-      }
+      // a late response also sets the wait of the newer pending request
+      armChannelsRefresh(Date.now());
     });
+    armChannelsRefresh(now);
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -3786,13 +3858,32 @@ function scheduleQueuesWaitingCallersUpdate() {
     if (!state.since) {
       state.since = now;
     }
-    if (state.timer) {
-      clearTimeout(state.timer);
-    }
-    state.timer = setTimeout(runQueuesWaitingCallersUpdate, getRefreshDelay(state, now));
+    armQueuesWaitingCallersUpdate(now);
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
+}
+
+/**
+ * Sets the timer of the queues waiting callers update: for the pending
+ * update, or to send the pending requests again if their responses do not
+ * arrive within the stale time. No timer is set while asterisk is
+ * not logged in.
+ *
+ * @method armQueuesWaitingCallersUpdate
+ * @param {number} now The current time
+ * @private
+ */
+function armQueuesWaitingCallersUpdate(now) {
+  var state = queuesWaitingRefresh;
+  if (state.timer) {
+    clearTimeout(state.timer);
+    state.timer = undefined;
+  }
+  if (state.paused || (!state.pending && !state.inFlight)) {
+    return;
+  }
+  state.timer = setTimeout(runQueuesWaitingCallersUpdate, getRefreshDelay(state, now));
 }
 
 /**
@@ -3807,13 +3898,18 @@ function runQueuesWaitingCallersUpdate() {
   try {
     var state = queuesWaitingRefresh;
     state.timer = undefined;
+    if (state.paused) {
+      return;
+    }
     var now = Date.now();
     if (state.inFlight) {
-      if (now - state.inFlight < CHANNELS_REFRESH_STALE) {
-        scheduleQueuesWaitingCallersUpdate();
+      if (now - state.inFlight < state.stale) {
+        armQueuesWaitingCallersUpdate(now);
         return;
       }
       logger.warn(IDLOG, 'no details of ' + state.waiting + ' queues received after ' + (now - state.inFlight) + ' msec: request them again');
+    } else if (!state.pending) {
+      return;
     }
     state.pending = false;
     state.since = 0;
@@ -3832,21 +3928,32 @@ function runQueuesWaitingCallersUpdate() {
         command: 'queueDetails',
         queue: q
       }, function (err, resp) {
-        if (seq !== state.seq) {
-          // a late response of requests sent again: the newer ones update all the queues
+        if (!err) {
+          setRefreshStale(state, Date.now() - now);
+        }
+        if (seq < state.seq) {
+          // a late response of requests sent again: applied if nothing newer has been
+          // applied to its queue yet, the newer requests stay pending
+          if (!err && (state.appliedSeq[q] || 0) < seq) {
+            state.appliedSeq[q] = seq;
+            updateQueueWaitingCallers(err, resp);
+            armQueuesWaitingCallersUpdate(Date.now());
+          }
           return;
+        }
+        if (!err) {
+          state.appliedSeq[q] = seq;
         }
         updateQueueWaitingCallers(err, resp);
         state.waiting--;
         if (state.waiting <= 0) {
           state.inFlight = 0;
           state.waiting = 0;
-          if (state.pending) {
-            scheduleQueuesWaitingCallersUpdate();
-          }
+          armQueuesWaitingCallersUpdate(Date.now());
         }
       });
     });
+    armQueuesWaitingCallersUpdate(now);
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -3856,7 +3963,8 @@ function runQueuesWaitingCallersUpdate() {
  * Forgets the channel list and queue details requests waiting for a response.
  * It is called on a new asterisk connection, since the responses of the
  * requests sent on the previous connection can no longer be received: the
- * updates of those requests are sent again, without waiting for
+ * updates of those requests are held with the pending ones and sent again by
+ * resumeRefreshRequests after the login, without waiting for
  * CHANNELS_REFRESH_STALE.
  *
  * @method resetRefreshRequests
@@ -3864,23 +3972,53 @@ function runQueuesWaitingCallersUpdate() {
  */
 function resetRefreshRequests() {
   try {
+    var now = Date.now();
     var state = channelsRefresh;
+    state.paused = true;
     if (state.inFlight) {
       state.seq++;
       state.inFlight = 0;
       if (state.inFlightBatch) {
         mergeChannelsRefreshBatch(state.inFlightBatch);
         state.inFlightBatch = undefined;
-        scheduleChannelsRefresh();
+        if (!state.since) {
+          state.since = now;
+        }
       }
     }
+    armChannelsRefresh(now);
     var qstate = queuesWaitingRefresh;
+    qstate.paused = true;
     if (qstate.inFlight) {
       qstate.seq++;
       qstate.inFlight = 0;
       qstate.waiting = 0;
-      scheduleQueuesWaitingCallersUpdate();
+      qstate.pending = true;
+      if (!qstate.since) {
+        qstate.since = now;
+      }
     }
+    armQueuesWaitingCallersUpdate(now);
+  } catch (err) {
+    logger.error(IDLOG, err.stack);
+  }
+}
+
+/**
+ * Sends the channel list and queue details requests held since the new
+ * asterisk connection. It is called after the login, since the commands
+ * sent before it are refused by asterisk.
+ *
+ * @method resumeRefreshRequests
+ * @static
+ */
+function resumeRefreshRequests() {
+  try {
+    var now = Date.now();
+    channelsRefresh.paused = false;
+    armChannelsRefresh(now);
+    queuesWaitingRefresh.paused = false;
+    armQueuesWaitingCallersUpdate(now);
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }
@@ -11073,6 +11211,7 @@ exports.getPrefix = getPrefix;
 exports.addPrefix = addPrefix;
 exports.evtRename = evtRename;
 exports.resetRefreshRequests = resetRefreshRequests;
+exports.resumeRefreshRequests = resumeRefreshRequests;
 exports.evtNewCdr = evtNewCdr;
 exports.isExtenCf = isExtenCf;
 exports.getAlarms = getAlarms;

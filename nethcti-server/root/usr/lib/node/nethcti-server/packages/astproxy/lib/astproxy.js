@@ -424,7 +424,8 @@ function resetPendingCommands() {
     if (discarded > 0) {
       logger.warn(IDLOG, 'discarded ' + discarded + ' pending commands of the previous asterisk connection');
     }
-    // the conversations and queues updates waiting for a discarded response are sent again
+    // the conversations and queues updates waiting for a discarded response are
+    // held and sent again after the login (resumeRefreshRequests)
     if (proxyLogic && typeof proxyLogic.resetRefreshRequests === 'function') {
       proxyLogic.resetRefreshRequests();
     }
@@ -507,6 +508,7 @@ function onLogin(err, resp) {
     }
     logger.info(IDLOG, 'logged-in into asterisk');
     proxyLogic.resumeDndUpdates();
+    proxyLogic.resumeRefreshRequests();
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }

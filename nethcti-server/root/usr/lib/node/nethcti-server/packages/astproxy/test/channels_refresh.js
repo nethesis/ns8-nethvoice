@@ -322,6 +322,7 @@ function answerInit(proxy, status, channels, stopAt) {
   // new asterisk connection, the call hangs up while the connection is down: its events are lost
   const before201 = proxy.context.extensions['201'];
   proxy.logic.resetRefreshRequests();
+  proxy.logic.resumeRefreshRequests();
   proxy.logic.start();
   // the status of the list and the conversations are notified before the details of the extensions
   answerInit(proxy, { '201': 'online', '202': 'online', '203': 'online' }, {}, 'dndGet');
@@ -457,25 +458,134 @@ console.log('PASS: asterisk reconnections initialize queues once each');
 }
 console.log('PASS: lost updates are sent again and late responses discarded');
 
-// A new asterisk connection sends the lost updates again without waiting.
+// A new asterisk connection sends the lost updates again after the login, without waiting.
+{
+  const proxy = createProxy();
+  proxy.addExten('201');
+  proxy.addExten('202');
+  proxy.logic.evtDeviceStatusChanged('201');
+  proxy.advance(100);
+  proxy.pending.length = 0; // discarded by the new connection
+  proxy.logic.resetRefreshRequests();
+  // nothing is sent before the login, also for the new events
+  proxy.logic.evtDeviceStatusChanged('202');
+  proxy.advance(10000);
+  assert.strictEqual(proxy.count('listChannels'), 1);
+  proxy.logic.resumeRefreshRequests();
+  proxy.advance(0);
+  assert.strictEqual(proxy.count('listChannels'), 2);
+  proxy.answerChannels({});
+  assert.deepStrictEqual(proxy.changed().sort(), ['201', '202']);
+  // nothing to do without pending requests
+  proxy.logic.resetRefreshRequests();
+  proxy.logic.resumeRefreshRequests();
+  proxy.advance(10000);
+  assert.strictEqual(proxy.count('listChannels'), 2);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: asterisk reconnection sends the lost updates again after the login');
+
+// The last update of a quiet PBX: a lost response is sent again without other events.
 {
   const proxy = createProxy();
   proxy.addExten('201');
   proxy.logic.evtDeviceStatusChanged('201');
   proxy.advance(100);
-  proxy.pending.length = 0; // discarded by the new connection
-  proxy.logic.resetRefreshRequests();
-  proxy.advance(100);
+  proxy.pending.length = 0;
+  proxy.advance(4999);
+  assert.strictEqual(proxy.count('listChannels'), 1);
+  proxy.advance(1);
   assert.strictEqual(proxy.count('listChannels'), 2);
   proxy.answerChannels({});
   assert.deepStrictEqual(proxy.changed(), ['201']);
-  // nothing to do without pending requests
-  proxy.logic.resetRefreshRequests();
-  proxy.advance(10000);
+  // no timer is left once the response is applied
+  proxy.advance(60000);
   assert.strictEqual(proxy.count('listChannels'), 2);
   assert.deepStrictEqual(proxy.errors, []);
 }
-console.log('PASS: asterisk reconnection sends the lost updates again');
+console.log('PASS: a lost response is sent again without other events');
+
+// An error response is handled as a lost one: the updates are sent again later.
+{
+  const proxy = createProxy();
+  proxy.addExten('201');
+  proxy.logic.evtConversationConnected('201', '202', 'call1', 'call1');
+  proxy.advance(100);
+  proxy.answerChannels(callChannels);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 1);
+  proxy.events.length = 0;
+  proxy.logic.evtHangupConversation({ channel: 'PJSIP/201-00000001', channelExten: '201', cause: '16' });
+  proxy.advance(100);
+  assert.strictEqual(proxy.count('listChannels'), 2);
+  proxy.pending.shift().callback(new Error('Permission denied'));
+  assert.deepStrictEqual(proxy.changed(), []);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 1);
+  assert.strictEqual(proxy.warnings.filter(w => w.includes('channel list request failed: Permission denied')).length, 1);
+  proxy.advance(5000);
+  assert.strictEqual(proxy.count('listChannels'), 3);
+  proxy.answerChannels({});
+  assert.deepStrictEqual(proxy.changed(), ['201']);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  proxy.advance(60000);
+  assert.strictEqual(proxy.count('listChannels'), 3);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: error responses are sent again');
+
+// A slow asterisk: every response arrives after the request has been sent again. The late
+// responses are applied while nothing newer has been, so the conversations keep updating.
+{
+  const proxy = createProxy();
+  proxy.addExten('201');
+  proxy.addExten('202');
+  const LATENCY = 6000;
+  const sent = [];
+  const answerSentBefore = (time, channels) => {
+    for (let i = 0; i < proxy.pending.length;) {
+      const p = proxy.pending[i];
+      if (p.args.command === 'listChannels' && sent[p.n] <= time) {
+        proxy.pending.splice(i, 1);
+        p.callback(null, JSON.parse(JSON.stringify(channels)));
+      } else {
+        i++;
+      }
+    }
+  };
+  let now = 0;
+  const step = (ms, channels) => {
+    for (let t = 0; t < ms; t += 100) {
+      proxy.advance(100);
+      now += 100;
+      proxy.pending.forEach(p => {
+        if (p.n === undefined) {
+          p.n = sent.length;
+          sent.push(now);
+        }
+      });
+      answerSentBefore(now - LATENCY, channels);
+    }
+  };
+  proxy.logic.evtConversationConnected('201', '202', 'call1', 'call1');
+  step(7000, callChannels);
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 1);
+  assert.deepStrictEqual(proxy.changed().sort(), ['201', '202']);
+  proxy.events.length = 0;
+  proxy.logic.evtHangupConversation({ channel: 'PJSIP/201-00000001', channelExten: '201', cause: '16' });
+  step(7000, {});
+  assert.strictEqual(proxy.context.extensions['201'].conversationCount(), 0);
+  assert.ok(proxy.changed().includes('201'));
+  assert.ok(proxy.warnings.some(w => w.includes('applied a late channel list response')));
+  // the wait grows with the latency: the request is sent again only once
+  assert.strictEqual(proxy.warnings.filter(w => w.includes('no channel list received')).length, 1);
+  // the responses of the requests sent again are applied too, then everything stops
+  step(20000, {});
+  const n = proxy.count('listChannels');
+  step(20000, {});
+  assert.strictEqual(proxy.count('listChannels'), n);
+  assert.strictEqual(proxy.pending.length, 0);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: conversations keep updating when every response is late');
 
 // The renames of a transfer share one queue details request for each queue.
 {
@@ -527,7 +637,39 @@ console.log('PASS: asterisk reconnection sends the lost updates again');
   assert.strictEqual(proxy.count('queueDetails'), 6);
   proxy.advance(100);
   assert.strictEqual(proxy.count('queueDetails'), 8);
-  assert.deepStrictEqual(proxy.errors, []);
+  // the late responses are applied while nothing newer has been, the newer requests stay pending
+  proxy.pending.length = 0;
+  proxy.advance(5000);
+  assert.strictEqual(proxy.count('queueDetails'), 10);
+  const late = proxy.pending.splice(0, proxy.pending.length).filter(p => p.args.command === 'queueDetails');
+  proxy.advance(5000);
+  assert.strictEqual(proxy.count('queueDetails'), 12);
+  proxy.events.length = 0;
+  late.forEach(p => p.callback(null, { queue: p.args.queue, waitingCallers: {} }));
+  assert.strictEqual(proxy.events.filter(e => e.name === 'queueChanged').length, 2);
+  assert.strictEqual(Object.keys(proxy.context.queues['401'].getAllWaitingCallers()).length, 0);
+  assert.strictEqual(answerQueues(), 2);
+  assert.strictEqual(proxy.events.filter(e => e.name === 'queueChanged').length, 4);
+  // an older response arriving after a newer one changes nothing
+  proxy.logic.evtRename();
+  proxy.advance(100);
+  const older = proxy.pending.splice(0, proxy.pending.length).filter(p => p.args.command === 'queueDetails');
+  proxy.advance(5000);
+  assert.strictEqual(answerQueues(), 2);
+  proxy.events.length = 0;
+  older.forEach(p => p.callback(null, { queue: p.args.queue, waitingCallers: {} }));
+  assert.strictEqual(proxy.events.filter(e => e.name === 'queueChanged').length, 0);
+  assert.strictEqual(Object.keys(proxy.context.queues['401'].getAllWaitingCallers()).length, 1);
+  // error responses count as received
+  proxy.pending.length = 0;
+  proxy.logic.evtRename();
+  proxy.advance(100);
+  const before = proxy.count('queueDetails');
+  proxy.pending.splice(0, proxy.pending.length).filter(p => p.args.command === 'queueDetails')
+    .forEach(p => p.callback(new Error('No such queue')));
+  proxy.advance(60000);
+  assert.strictEqual(proxy.count('queueDetails'), before);
+  assert.strictEqual(proxy.errors.length, 2);
 }
 console.log('PASS: renames share the queue waiting callers update');
 
