@@ -294,11 +294,11 @@ func createRouter() *gin.Engine {
 				return
 			}
 			c.Request.Header.Set("Authorization-User", "admin")
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		} else if isFreePBXAdmin && isFreePBXAPI {
 			// Handle FreePBX API call - add authorization_user header and forward directly
 			c.Request.Header.Set("Authorization-User", "admin")
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		} else {
 			// Apply JWT middleware for regular APIs
 			middleware.InstanceJWT().MiddlewareFunc()(c)
@@ -306,7 +306,7 @@ func createRouter() *gin.Engine {
 				return
 			}
 			// Fallback to proxy logic for legacy V1 API
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		}
 	})
 
