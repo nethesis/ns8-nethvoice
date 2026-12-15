@@ -55,6 +55,7 @@ export const SaveRecordedAnnouncementDrawerContent = forwardRef<
     }
     try {
       setIsSaving(true)
+      setAnnouncementSaveError(false)
       await enableMsg(objectEnableAnnouncement)
       setAnnouncementSaveSuccess(true)
       setTimeout(() => {
@@ -169,7 +170,6 @@ export const SaveRecordedAnnouncementDrawerContent = forwardRef<
             )
           }
         />
-
       </div>
     </>
   )

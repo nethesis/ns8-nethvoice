@@ -345,7 +345,6 @@ export const VoicemailInbox: FC<VoicemailInboxProps> = ({ className }): JSX.Elem
     }
   }
 
-
   const columns = [
     {
       header: t('History.Caller'),
