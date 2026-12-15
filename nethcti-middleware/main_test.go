@@ -28,6 +28,7 @@ import (
 
 	"github.com/nethesis/nethcti-middleware/configuration"
 	"github.com/nethesis/nethcti-middleware/db"
+	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/middleware"
 	"github.com/nethesis/nethcti-middleware/models"
 	"github.com/nethesis/nethcti-middleware/store"
@@ -74,7 +75,6 @@ func setupTestEnvironment() {
 	os.Setenv("NETHVOICE_MIDDLEWARE_V1_WS_PATH", "/socket.io")
 	os.Setenv("NETHVOICE_MIDDLEWARE_SECRETS_DIR", "/tmp/test-secrets/nethcti")
 	os.Setenv("NETHVOICE_MIDDLEWARE_ISSUER_2FA", "NetCTI-Test")
-	os.Setenv("NETHVOICE_MIDDLEWARE_SENSITIVE_LIST", "password,secret")
 	// Disable the global rate limiter for tests: the suite reuses this
 	// singleton server and fires many requests from one client IP, which
 	// would otherwise trip the limiter and cause cross-test flakiness
@@ -187,7 +187,6 @@ func cleanupTestEnvironment() {
 	os.Unsetenv("NETHVOICE_MIDDLEWARE_V1_WS_PATH")
 	os.Unsetenv("NETHVOICE_MIDDLEWARE_SECRETS_DIR")
 	os.Unsetenv("NETHVOICE_MIDDLEWARE_ISSUER_2FA")
-	os.Unsetenv("NETHVOICE_MIDDLEWARE_SENSITIVE_LIST")
 }
 
 // Helper function to reset test state between tests
@@ -1314,3 +1313,83 @@ func TestOTPRequiredForVerifiedRoutes(t *testing.T) {
 }
 
 // ** End of 2FA enforcement Tests **
+
+// TestRouterLogsKeepPathParametersOut checks, through the real router, that
+// neither the access log nor the application log prints path parameters.
+func TestRouterLogsKeepPathParametersOut(t *testing.T) {
+	resetTestState()
+
+	profFile := writeTempFileForTest(t, "profiles.json", `{"pb": {"id": "pb", "name": "Phonebook", "macro_permissions": {"phonebook": {"value": true, "permissions": []}}}}`)
+	usersFile := writeTempFileForTest(t, "users.json", `{"logtest": {"profile_id": "pb"}}`)
+	if err := store.InitProfiles(profFile, usersFile); err != nil {
+		t.Fatalf("InitProfiles failed: %v", err)
+	}
+	store.UserSessions["logtest"] = &models.UserSession{Username: "logtest", NethCTIToken: "logtest:token"}
+	token, err := generateTestJWTWithCapabilities("logtest")
+	assert.NoError(t, err)
+	store.UserSessions["logtest"].JWTTokens = []string{token}
+
+	// the access logger takes its writer when the router is built
+	var accessLog, appLog bytes.Buffer
+	previousWriter := gin.DefaultWriter
+	gin.DefaultWriter = &accessLog
+	previousOutput := logs.Logs.Writer()
+	logs.Logs.SetOutput(&appLog)
+	previousAverage := configuration.Config.GlobalRateLimitAverage
+	previousBurst := configuration.Config.GlobalRateLimitBurst
+	configuration.Config.GlobalRateLimitAverage = 1
+	configuration.Config.GlobalRateLimitBurst = 1
+	previousEndpoint := configuration.Config.V1ApiEndpoint
+	t.Cleanup(func() {
+		gin.DefaultWriter = previousWriter
+		logs.Logs.SetOutput(previousOutput)
+		configuration.Config.GlobalRateLimitAverage = previousAverage
+		configuration.Config.GlobalRateLimitBurst = previousBurst
+		configuration.Config.V1ApiEndpoint = previousEndpoint
+	})
+	router := createRouter()
+
+	// every case uses its own client IP: the rate limiter counts per IP
+	send := func(path, clientIP string, authenticated bool) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = clientIP + ":12345"
+		if authenticated {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	// authorized search, handled by the middleware (the result depends on the
+	// phonebook database, which the test database may not have)
+	code := send("/phonebook/search/mario%20rossi", "192.0.2.1", true)
+	assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, code)
+
+	// rate limited request
+	limited := false
+	for i := 0; i < 5 && !limited; i++ {
+		limited = send("/phonebook/search/luigi%20verdi", "192.0.2.2", false) == http.StatusTooManyRequests
+	}
+	assert.True(t, limited, "expected a 429 response")
+
+	// V1 proxy failure: nothing listens on port 1
+	configuration.Config.V1ApiEndpoint = "127.0.0.1:1"
+	assert.Equal(t, http.StatusBadGateway, send("/phonebook/searchemail/zelinda.quarto@example.com", "192.0.2.3", true))
+
+	// history request that cannot be built: the date ends with a literal "%"
+	assert.Equal(t, http.StatusBadGateway, send("/history/calls?callType=user&username=logtest&from=20260101%25&to=20261201&textSearch=giulia%20neri", "192.0.2.4", true))
+	assert.Contains(t, appLog.String(), "[ERROR][HISTORY] Failed to fetch legacy history")
+
+	access, app := accessLog.String(), appLog.String()
+	assert.Contains(t, access, `"/phonebook/search/:term"`)
+	assert.Contains(t, access, `"/phonebook/searchemail/..."`)
+	assert.Contains(t, app, "authorization success for user logtest. GET /phonebook/search/:term")
+	assert.Contains(t, app, "rate limit exceeded for 192.0.2.2 on /phonebook/search/:term")
+	assert.Contains(t, app, "request failed method=GET path=/phonebook/searchemail/...")
+	for _, out := range []string{access, app} {
+		for _, term := range []string{"mario", "rossi", "luigi", "verdi", "zelinda", "quarto", "example.com", "giulia", "neri", "20261201"} {
+			assert.NotContains(t, out, term)
+		}
+	}
+}

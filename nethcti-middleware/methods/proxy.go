@@ -22,6 +22,7 @@ import (
 	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/models"
 	"github.com/nethesis/nethcti-middleware/store"
+	"github.com/nethesis/nethcti-middleware/utils"
 )
 
 // ProxyV1Request forwards requests to the legacy V1 API
@@ -135,12 +136,13 @@ func ProxyV1Request(c *gin.Context, path string) {
 	// Forward the request
 	resp, err := client.Do(req)
 	if err != nil {
-		// path only, and the error without the URL: the query may carry tokens
+		// route label of the incoming path, and the error without the URL:
+		// path parameters and the query may carry personal data or tokens
 		var urlErr *neturl.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		logs.Log(fmt.Sprintf("[ERROR][PROXY][V1] request failed method=%s path=%s requester=%s auth=%s err=%v", c.Request.Method, req.URL.Path, requester, authType, err))
+		logs.Log(fmt.Sprintf("[ERROR][PROXY][V1] request failed method=%s path=%s requester=%s auth=%s err=%v", c.Request.Method, utils.RouteLabel(c.FullPath(), path), requester, authType, err))
 		c.JSON(http.StatusBadGateway, gin.H{
 			"code":    502,
 			"message": "Failed to reach V1 API",
