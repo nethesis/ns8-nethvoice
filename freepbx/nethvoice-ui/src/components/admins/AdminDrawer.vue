@@ -405,7 +405,7 @@ for (const field of NEW_FIELDS) {
 }
 
 function initialLevel(): GrantedAccessLevel {
-  const current = currentAdmin ? getAccessLevel(currentAdmin) : 'limited'
+  const current = currentAdmin ? getAccessLevel(currentAdmin) : 'administrator'
   return current === 'superadmin' ? 'administrator' : current
 }
 

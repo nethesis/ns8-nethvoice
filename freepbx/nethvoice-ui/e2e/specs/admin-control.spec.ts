@@ -243,7 +243,7 @@ test.describe('admin control', () => {
     await expect(drawer.getByRole('radio', { name: /^Existing user/ })).toBeChecked()
 
     await pickUser(page, 'dav', /Christopher Davis/)
-    await expect(drawer.getByRole('radio', { name: /^Limited access/ })).toBeChecked()
+    await expect(drawer.getByRole('radio', { name: /^Administrator/ })).toBeChecked()
     await expect(drawer.getByTestId('admin-two-factor-required')).toContainText('Enabled')
     await drawer.getByText('Read-only access', { exact: true }).click()
     await drawer.getByRole('checkbox', { name: 'Dialplan' }).check()
@@ -310,6 +310,8 @@ test.describe('admin control', () => {
 
   test('asks to choose a user and a section', async ({ page, mockApi }) => {
     const drawer = await openGrant(page)
+    await expect(drawer.getByRole('radio', { name: /^Administrator/ })).toBeChecked()
+    await drawer.getByText('Limited access', { exact: true }).click()
 
     await drawer.getByRole('button', { name: 'Grant' }).click()
 
