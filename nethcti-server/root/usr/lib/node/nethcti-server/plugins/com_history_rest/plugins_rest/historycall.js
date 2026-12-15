@@ -236,6 +236,7 @@ function setCompAuthorization(ca) {
         * * `from: the start date in YYYYMMDD[HHmm[ss]] format`
         * * `to: the end date in YYYYMMDD[HHmm[ss]] format`
         * * `[direction]: ("in" | "out" | "lost") the direction of the calls`
+        * * `[skipCount]: ("true") the total is not computed and "count" is null`
         *
         * The results will be the history calls of the single extension or the history calls of all the extensions of the user.
         * If an error occurs an HTTP 500 response is returned. Supports the pagination with the limit and offset parameters and sorting.
@@ -849,6 +850,11 @@ function setCompAuthorization(ca) {
           }
           if (req.params.audioTest) {
             obj.audioTest = req.params.audioTest;
+          }
+          // The caller does not read the total: counting every leg of the
+          // interval costs more than reading the page.
+          if (req.params.skipCount) {
+            obj.skipCount = req.params.skipCount;
           }
 
           // use the history component

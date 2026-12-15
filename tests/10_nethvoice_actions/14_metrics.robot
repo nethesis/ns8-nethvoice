@@ -115,6 +115,9 @@ Disabling alerts removes the rules
     ${output}    ${rc} =    Execute Command    runagent -m ${module_id} export-metrics    return_rc=True
     Should Be Equal As Integers    ${rc}    0
     Should Contain    ${output}    nethvoice_exporter_collector_up{collector="systemd"} 1
+    Should Contain    ${output}    nethvoice_exporter_collector_up{collector="taskprocessors"} 1
+    Should Contain    ${output}    nethvoice_asterisk_taskprocessor_queued_tasks{family="pjsip"}
+    Should Contain    ${output}    nethvoice_asterisk_taskprocessor_queued_tasks{family="stasis"}
 
 *** Keywords ***
 Dashboard should be published

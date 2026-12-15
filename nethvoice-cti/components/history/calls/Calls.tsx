@@ -61,6 +61,7 @@ import { Table } from '../../common/Table'
 import { checkSummaryList } from '../../../services/user'
 import { Skeleton, TableSkeleton } from '../../common/Skeleton'
 import { useRouter } from 'next/router'
+import { createHistoryRefreshScheduler, HistoryRefreshScheduler } from '../../../lib/historyRefresh'
 
 export interface CallsProps extends ComponentProps<'div'> {}
 
@@ -109,7 +110,17 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
   const [isLoadingSummaryStatus, setIsLoadingSummaryStatus] = useState(false)
   const [handledSummaryLinkedId, setHandledSummaryLinkedId] = useState<string | null>(null)
   const [historyRefreshToken, setHistoryRefreshToken] = useState(0)
-  const historyRefreshTimeoutsRef = useRef<number[]>([])
+  // The refreshes after the end of a call (see lib/historyRefresh)
+  const historyRefreshRef = useRef<HistoryRefreshScheduler | null>(null)
+  if (historyRefreshRef.current === null) {
+    historyRefreshRef.current = createHistoryRefreshScheduler(
+      () => setHistoryRefreshToken((current) => current + 1),
+      {
+        setTimeout: (fn, delayMs) => window.setTimeout(fn, delayMs),
+        clearTimeout: (id) => window.clearTimeout(id as number),
+      },
+    )
+  }
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
 
   const toggleExpanded = (linkedid: string) => {
@@ -296,21 +307,10 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
   }, [router, handledSummaryLinkedId, openSummaryDrawerByCall, clearSummaryLinkedIdQuery])
 
   useEffect(() => {
+    const scheduler = historyRefreshRef.current
     return () => {
-      historyRefreshTimeoutsRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId))
-      historyRefreshTimeoutsRef.current = []
+      scheduler?.dispose()
     }
-  }, [])
-
-  const scheduleHistoryRefresh = useCallback((delayMs: number) => {
-    const timeoutId = window.setTimeout(() => {
-      setHistoryRefreshToken((current) => current + 1)
-      historyRefreshTimeoutsRef.current = historyRefreshTimeoutsRef.current.filter(
-        (storedTimeoutId) => storedTimeoutId !== timeoutId,
-      )
-    }, delayMs)
-
-    historyRefreshTimeoutsRef.current.push(timeoutId)
   }, [])
 
   useEffect(() => {
@@ -318,10 +318,12 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
       return
     }
 
-    setHistoryLoaded(false)
-    scheduleHistoryRefresh(1500)
-    scheduleHistoryRefresh(5000)
-  }, [lastCallsUpdate.isReload, scheduleHistoryRefresh])
+    // The rows stay on screen until the refresh starts: a queue agent is
+    // reloaded at every ring, and hiding them here would keep the table blank
+    // between the rings and the refresh that covers them. The request itself
+    // shows the loading state, as any other fetch of this page does.
+    historyRefreshRef.current?.reload()
+  }, [lastCallsUpdate.isReload])
 
   useEffect(() => {
     if (!dateBegin) {
@@ -357,6 +359,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
         !checkDateType.test(dateEnd) &&
         !(callType === 'user' && callDirection === 'internal')
       ) {
+        historyRefreshRef.current?.fetchStarted()
         try {
           setHistoryError('')
           setIsLoadingPagination(true)
@@ -383,6 +386,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
           setHistoryLoaded(true)
         } finally {
           if (!ignore) setIsLoadingPagination(false)
+          historyRefreshRef.current?.fetchEnded()
         }
       }
     }
