@@ -7,7 +7,8 @@ After=mariadb.service reports-redis.service
 Environment=PODMAN_SYSTEMD_UNIT=%n
 EnvironmentFile=%E/state/environment
 WorkingDirectory=%E/state
-Restart=on-failure
+Restart=always
+SuccessExitStatus=143
 TimeoutStopSec=70
 ExecStartPre=/bin/rm -f %t/%n.ctr-id
 ExecStart=/usr/bin/podman run \
