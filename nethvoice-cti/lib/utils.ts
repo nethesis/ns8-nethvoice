@@ -23,6 +23,28 @@ export const cleanClassName = (props: PropsWithChildren<object>): object => {
   })
 }
 
+/**
+ * Downloads a temporary file prepared by the server (voice message, call
+ * recording, announcement). The file needs the auth token, so it is fetched
+ * with axios and saved from a blob instead of opening its url.
+ */
+export async function downloadStaticFile(filename: string) {
+  const response = await axios.get(`/static/${encodeURIComponent(filename)}`, {
+    responseType: 'blob',
+  })
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  // save it without the random part of the server name, which is the last
+  // 32 hex characters before "tmpaudio.wav" or ".wav"
+  link.download = filename.replace(/_?[0-9a-f]{32}(?=(tmpaudio)?\.wav$)/, '')
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export function handleNetworkError(error: any) {
   if (axios.isAxiosError(error)) {
     console.error('error: ', error.message)

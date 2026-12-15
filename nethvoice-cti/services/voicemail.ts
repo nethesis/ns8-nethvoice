@@ -5,7 +5,7 @@ import axios from 'axios';
 
 const PATH = '/voicemail';
 
-import { getApiEndpoint, getApiScheme, handleNetworkError } from '../lib/utils'
+import { downloadStaticFile, handleNetworkError } from '../lib/utils'
 import { eventDispatch } from '../lib/hooks/eventDispatch';
 
 export const getAllVoicemails = async () => {
@@ -37,12 +37,7 @@ export const downloadVoicemail = async (id: any) => {
             console.error("Error: the server did not return the file name.");
             return;
         }
-        const fileUrl = `${getApiScheme()}${getApiEndpoint()}/api/static/${filename}`;
-
-        const link = document.createElement("a");
-        link.href = fileUrl
-        link.download = filename
-        link.click()        
+        await downloadStaticFile(filename);
     } catch (error) {
         handleNetworkError(error);
         throw error;

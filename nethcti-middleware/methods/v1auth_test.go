@@ -231,7 +231,8 @@ func TestProxyDoesNotForwardTheMiddlewareToken(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/static/x?"+query, nil)
-		ProxyV1Request(c, "/static/x", true)
+		c.Request.Header.Set("Authorization-User", "admin")
+		ProxyV1Request(c, "/static/x")
 		require.Equal(t, http.StatusOK, w.Code, query)
 		require.Equal(t, forwarded, gotQuery, query)
 	}

@@ -25,7 +25,7 @@ import (
 )
 
 // ProxyV1Request forwards requests to the legacy V1 API
-func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
+func ProxyV1Request(c *gin.Context, path string) {
 	// Check if V1 endpoint is configured
 	if configuration.Config.V1ApiEndpoint == "" {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -83,9 +83,6 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 	nethCTIToken := ""
 
 	switch {
-	case allowAnonymous:
-		requester = "anonymous-static"
-		authType = "static-bypass"
 	case isFreePBXCall:
 		requester = authorizationUser
 		authType = "freepbx"
@@ -161,17 +158,11 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 		}
 	}
 
-	// Determine message based on allowAnonymous
-	message := "API not found"
-	if allowAnonymous {
-		message = "File not found"
-	}
-
 	// Check if V1 API returned 404 and provide a more complete response
 	if resp.StatusCode == http.StatusNotFound {
 		c.JSON(http.StatusNotFound, structs.Map(models.StatusNotFound{
 			Code:    404,
-			Message: message,
+			Message: "API not found",
 			Data:    nil,
 		}))
 		return

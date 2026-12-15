@@ -97,7 +97,7 @@ export const RulesView: FC<RulesViewProps> = ({ className }): JSX.Element => {
       <div className='flex-col flex-wrap xl:flex-row justify-between gap-x-4 xl:items-end'>
         <RulesFilter resetTrigger={resetFiltersTrigger} updateTextFilter={debouncedUpdateTextFilter} />
       </div>
-      {linesError && <InlineNotification type='error' title={linesError}></InlineNotification>}
+      {linesError && <InlineNotification type='error' title={linesError} className='mb-6'></InlineNotification>}
       {/* {!linesError && ( */}
       <div className='mx-auto'>
         <div className='flex flex-col overflow-hidden'>

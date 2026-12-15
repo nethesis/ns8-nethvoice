@@ -27,8 +27,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { Dispatch, RootState } from '../../store'
 import { capitalize } from 'lodash'
 import {
-  getApiEndpoint,
-  getApiScheme,
+  downloadStaticFile,
   sortByProperty,
   playFileAudio,
   sortByDateAsc,
@@ -55,10 +54,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
   const [resetFiltersTrigger, setResetFiltersTrigger] = useState(0)
   const [donwloadAudioMessageError, setDownloadAudioMessageError] = useState('')
   const reloadValue = useSelector((state: RootState) => state.announcement.reloadValue)
-
-  const apiEnpoint = getApiEndpoint()
-  const apiScheme = getApiScheme()
-  const downloadUrl = apiScheme + apiEnpoint + '/api/static/'
 
   //Get operators information from store
   const operators: any = useSelector((state: RootState) => state.operators)
@@ -177,12 +172,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
     if (announcementId) {
       try {
         const res = await downloadMsg(announcementId)
-        var link = document.createElement('a')
-        link.download = res
-        link.href = downloadUrl + res
-        link.setAttribute('type', 'hidden')
-        document.body.appendChild(link)
-        link.click()
+        await downloadStaticFile(res)
       } catch (error) {
         setDownloadAudioMessageError('Cannot download announcement')
         return
@@ -390,7 +380,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           ) : (
             <div className='w-[88px]'></div>
           )}
-          <Dropdown items={announcementMenuItems(announcement)} position='left'>
+          <Dropdown items={announcementMenuItems(announcement)} anchor='bottom end'>
             <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
               <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
               <span className='sr-only'>{t('Lines.Open announcement menu')}</span>
