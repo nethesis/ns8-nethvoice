@@ -12,6 +12,7 @@ import sys
 import agent
 import nethvoice_admin_facts
 import nethvoice_usage_facts
+import nethvoice_registration_facts
 from agent.ldapproxy import Ldapproxy
 
 MARIADB_ROOT_PASSWORD = agent.read_envfile("passwords.env")['MARIADB_ROOT_PASSWORD']
@@ -254,6 +255,15 @@ def collect_mobile_app(facts):
     facts.update(nethvoice_usage_facts.mobile_app(
         sql_rows(AMPDBNAME, nethvoice_usage_facts.mobile_app_query(AMPDBNAME, CDRDBNAME), timeout=SQL_TIMEOUT)))
 
+def collect_trunks_registration(facts):
+    facts.update(nethvoice_registration_facts.trunks_registration(
+        nethvoice_registration_facts.asterisk('pjsip show registrations')))
+
+def collect_physical_phones(facts):
+    rows = sql_rows(AMPDBNAME, nethvoice_registration_facts.PHYSICAL_PHONES_QUERY, timeout=SQL_TIMEOUT)
+    facts.update(nethvoice_registration_facts.physical_phones(
+        rows, nethvoice_registration_facts.asterisk('pjsip show contacts') if rows else ''))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -287,4 +297,6 @@ safe("setup", collect_setup, facts)
 safe("users-by-origin", collect_users_by_origin, facts)
 safe("rebranding", collect_rebranding, facts)
 safe("mobile-app", collect_mobile_app, facts)
+safe("trunks-registration", collect_trunks_registration, facts)
+safe("physical-phones", collect_physical_phones, facts)
 json.dump(facts, fp=sys.stdout)

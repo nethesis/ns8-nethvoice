@@ -99,6 +99,10 @@ Check if the facts are returned as expected
     Dictionary Should Contain Key   ${response}    nethvoice_rebranding_surfaces
     Should Be Equal As Integers    ${response['nethvoice_mobile_app_users_count']}    0
     Should Be Equal As Integers    ${response['nethvoice_mobile_app_users_with_calls_last_14d']}    0
+    Should Be Equal As Integers    ${response['nethvoice_trunks_registration']['registered']}    0
+    Should Be Equal As Integers    ${response['nethvoice_trunks_registration']['rejected']}    0
+    Should Be Equal As Integers    ${response['nethvoice_physical_phones_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_physical_phones_registered']}    0
 
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled
