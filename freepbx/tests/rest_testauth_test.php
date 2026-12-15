@@ -37,8 +37,22 @@ class FakeStatement {
     public function fetchColumn() { return $this->value; }
 }
 
+class UsageStatement {
+    public function __construct(private string $sql) {}
+    public function execute($params) {
+        if (getenv('QA_USAGE_FAILS') === '1') {
+            throw new PDOException('Table rest_legacy_wizard_usage does not exist');
+        }
+        $GLOBALS['usageWrites'][] = [$this->sql, $params];
+        return true;
+    }
+}
+
 class FakeDatabase {
     public function prepare($sql) {
+        if (str_contains($sql, 'rest_legacy_wizard_usage')) {
+            return new UsageStatement($sql);
+        }
         check($sql === 'SELECT username FROM ampusers WHERE username = ?', "unexpected query: $sql");
         return new FakeStatement();
     }
@@ -82,12 +96,12 @@ mkdir("$sandbox/rest/modules", 0700, true);
 mkdir("$sandbox/admin/libraries", 0700, true);
 define('FAILURES_FILE', "$sandbox/signin-failures.json");
 $source = str_replace(
-    ["__DIR__ . '/../lib/libAdmins.php'", "__DIR__ . '/../lib/libFreepbxSession.php'", 'adminsSignInThrottle()', 'twoFactorDefault()'],
-    [var_export($rest . '/lib/libAdmins.php', true), var_export($rest . '/lib/libFreepbxSession.php', true), 'adminsSignInThrottle(FAILURES_FILE)', 'testTwoFactor()'],
+    ["__DIR__ . '/../lib/libAdmins.php'", "__DIR__ . '/../lib/libFreepbxSession.php'", "__DIR__ . '/../lib/libUsageFacts.php'", 'adminsSignInThrottle()', 'twoFactorDefault()'],
+    [var_export($rest . '/lib/libAdmins.php', true), var_export($rest . '/lib/libFreepbxSession.php', true), var_export($rest . '/lib/libUsageFacts.php', true), 'adminsSignInThrottle(FAILURES_FILE)', 'testTwoFactor()'],
     file_get_contents("$rest/modules/authentication.php"),
     $count
 );
-check($count === 4, "authentication.php: unexpected number of replacements ($count)");
+check($count === 5, "authentication.php: unexpected number of replacements ($count)");
 file_put_contents("$sandbox/rest/modules/authentication.php", $source);
 file_put_contents("$sandbox/rest/config.inc.php", '<?php $config = ["settings" => ["secretkey" => ' . var_export(SECRET, true) . ']];');
 file_put_contents("$sandbox/admin/libraries/ampuser.class.php", '<?php
@@ -202,4 +216,36 @@ check($spread->getStatusCode() === 429 && (int) $spread->getHeaderLine('Retry-Af
 check(testauth($app, 'qa_star', 'Star-Password-1', '203.0.113.200')->getStatusCode() === 200, 'a known address of the account is not refused by the account-wide limit');
 check(testauth($app, 'admin', 'Admin-Password-1', '203.0.113.151')->getStatusCode() === 200, 'other accounts are not affected');
 
+function legacyLogin($app, string $kind): Response {
+    $GLOBALS['usageWrites'] = [];
+    $request = (new ServerRequestFactory())->createServerRequest('GET', '/freepbx/rest/login')
+        ->withAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE, $kind)
+        ->withAttribute(NETHVOICE_USERNAME_ATTRIBUTE, 'admin');
+    $level = error_reporting(E_ALL & ~E_WARNING);
+    try {
+        return $app->routes['GET /login']($request, new Response(), []);
+    } finally {
+        error_reporting($level);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+    }
+}
+
+$before = time();
+$login = legacyLogin($app, 'session');
+check($login->getStatusCode() === 200 && count($GLOBALS['usageWrites']) === 1, 'the sign-in of the previous wizard was not recorded: ' . json_encode($GLOBALS['usageWrites']));
+[$sql, $params] = $GLOBALS['usageWrites'][0];
+check(str_starts_with($sql, 'INSERT INTO rest_legacy_wizard_usage (username, used_at) VALUES (?, ?) ON DUPLICATE KEY UPDATE used_at = IF(used_at <= ?, VALUES(used_at), used_at)') && $params[0] === 'admin', 'unexpected write of the use of the previous wizard: ' . json_encode($GLOBALS['usageWrites']));
+$used = strtotime($params[1] . ' UTC');
+check($used >= $before && $used <= time() && strtotime($params[2] . ' UTC') === $used - 300, 'the use must be saved in UTC and at most every 5 minutes: ' . json_encode($params));
+foreach (['domain_admin', 'api_key'] as $kind) {
+    check(legacyLogin($app, $kind)->getStatusCode() === 200 && $GLOBALS['usageWrites'] === [], "a $kind session was counted as a use of the previous wizard");
+}
+putenv('QA_USAGE_FAILS=1');
+$failed = legacyLogin($app, 'session');
+putenv('QA_USAGE_FAILS');
+check($failed->getStatusCode() === 200 && json_decode((string) $failed->getBody(), true) === ['success' => true], 'a failed write of the use broke the sign-in of the previous wizard');
+
+echo "PASS: GET /login records the use of the previous wizard by local accounts only, without failing when it cannot\n";
 echo "PASS: POST /testauth throttles failures per address and account and per address, keeps successful sign-ins, gives the secret only to FreePBX superadmins without two-factor authentication\n";

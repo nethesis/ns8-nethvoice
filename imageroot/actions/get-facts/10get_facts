@@ -11,18 +11,20 @@ import os
 import sys
 import agent
 import nethvoice_admin_facts
+import nethvoice_usage_facts
 from agent.ldapproxy import Ldapproxy
 
 MARIADB_ROOT_PASSWORD = agent.read_envfile("passwords.env")['MARIADB_ROOT_PASSWORD']
 AMPDBNAME = os.environ['AMPDBNAME']
 CDRDBNAME = os.environ['CDRDBNAME']
+SQL_TIMEOUT = 20
 
-def sql_rows(db, query):
+def sql_rows(db, query, timeout=None):
     """Run a -BN SQL query inside the mariadb container and return a list of row strings."""
     result = subprocess.run(
         ["podman", "exec", "mariadb", "mariadb", db,
          "-uroot", f"-p{MARIADB_ROOT_PASSWORD}", "-BN", "-e", query],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, check=True, timeout=timeout,
     )
     return [line for line in result.stdout.splitlines() if line != '']
 
@@ -228,6 +230,10 @@ def collect_admins_activity(facts):
     facts['nethvoice_api_keys_by_mode'] = {'read': int(rows[1]) - int(rows[2]), 'write': int(rows[2])}
     facts['nethvoice_api_keys_used_last_30d'] = int(rows[3])
 
+def collect_legacy_wizard(facts):
+    facts.update(nethvoice_usage_facts.legacy_wizard(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.LEGACY_WIZARD_QUERY, timeout=SQL_TIMEOUT)))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -256,4 +262,5 @@ safe("user-domain", collect_user_domain, facts)
 safe("trunks-by-provider", collect_trunks_by_provider, facts)
 safe("admins", collect_admins, facts)
 safe("admins-activity", collect_admins_activity, facts)
+safe("legacy-wizard", collect_legacy_wizard, facts)
 json.dump(facts, fp=sys.stdout)
