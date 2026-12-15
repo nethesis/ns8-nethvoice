@@ -158,6 +158,29 @@ const getSuperadminRedirect = (routeName: unknown, wizardState?: WizardState) =>
   return getWizardRedirect(routeName, wizardState)
 }
 
+export const getRestrictedFallback = (
+  routeName: unknown,
+  permission: Permission | undefined,
+  permissions: readonly Permission[] | undefined,
+  wizardState?: WizardState,
+  unavailable: readonly Section[] = [],
+): NamedRoute | null => {
+  if (
+    routeName === DASHBOARD_ROUTE.name ||
+    isSetupRoute(routeName) ||
+    permission === undefined ||
+    permissions === undefined ||
+    isSuperadmin(permissions) ||
+    wizardState === undefined ||
+    wizardState.inProgress ||
+    canAccess(permissions, permission)
+  ) {
+    return null
+  }
+  const fallback = getFirstAllowedRoute(permissions, unavailable)
+  return fallback.name === NO_ACCESS_ROUTE ? null : fallback
+}
+
 export const getAccessRedirect = (
   routeName: unknown,
   permission: Permission | undefined,
@@ -185,20 +208,11 @@ export const getAccessRedirect = (
   if (routeName === NO_ACCESS_ROUTE) {
     return firstAllowedRoute.name === NO_ACCESS_ROUTE ? null : firstAllowedRoute
   }
-  return permission && !canAccess(permissions, permission) ? firstAllowedRoute : null
-}
 
-export const isDeniedSectionRedirect = (
-  routeName: unknown,
-  permission: Permission | undefined,
-  permissions: readonly Permission[] | undefined,
-  wizardState?: WizardState,
-): boolean =>
-  routeName !== DASHBOARD_ROUTE.name &&
-  permission !== undefined &&
-  permissions !== undefined &&
-  !isSuperadmin(permissions) &&
-  wizardState !== undefined &&
-  !wizardState.inProgress &&
-  !canAccess(permissions, permission) &&
-  getAllowedSections(permissions).length > 0
+  if (!permission || canAccess(permissions, permission)) {
+    return null
+  }
+  return getRestrictedFallback(routeName, permission, permissions, wizardState, unavailable)
+    ? null
+    : firstAllowedRoute
+}

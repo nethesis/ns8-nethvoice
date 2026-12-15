@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { RouterView, useRoute } from 'vue-router'
-import { nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { Dialog, DialogPanel, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { NeProgressBar, NeTooltip } from '@nethesis/vue-components'
 import SideMenu from './SideMenu.vue'
@@ -17,6 +17,8 @@ import NotificationDrawer from './NotificationDrawer.vue'
 import PhoneIslandHost from '@/components/phone/PhoneIslandHost.vue'
 import { useUpdatingIndicator } from '@/composables/useUpdatingIndicator'
 import { useNavigationStore } from '@/stores/navigation'
+import RestrictedPage from '@/components/common/RestrictedPage.vue'
+import { useRestrictedFallback } from '@/composables/useRestrictedFallback'
 
 const NAVIGATION_INDICATOR_DELAY = 100
 
@@ -26,6 +28,8 @@ const isNavigating = useUpdatingIndicator(
   () => navigationStore.pendingPath !== null,
   NAVIGATION_INDICATOR_DELAY,
 )
+const restrictedFallback = useRestrictedFallback()
+const fullBleed = computed(() => route.meta.fullBleed && !restrictedFallback.value)
 const sidebarOpen = ref(false)
 const topBarRef = useTemplateRef<InstanceType<typeof TopBar>>('topBarRef')
 let focusMenuButtonAfterClose = false
@@ -52,7 +56,7 @@ watch(
 </script>
 
 <template>
-  <div :class="{ 'h-full': route.meta.fullBleed }">
+  <div :class="{ 'h-full': fullBleed }">
     <div
       v-if="isNavigating"
       class="fixed inset-x-0 top-0 z-60"
@@ -153,14 +157,15 @@ watch(
       </div>
     </div>
 
-    <div :class="['lg:pl-72', { 'flex h-full flex-col': route.meta.fullBleed }]">
+    <div :class="['lg:pl-72', { 'flex h-full flex-col': fullBleed }]">
       <TopBar ref="topBarRef" @open-sidebar="sidebarOpen = true" />
-      <main v-if="route.meta.fullBleed" class="min-h-0 flex-1">
+      <main v-if="fullBleed" class="min-h-0 flex-1">
         <RouterView />
       </main>
       <main v-else class="py-10">
         <div class="px-4 sm:px-6 lg:px-8">
-          <RouterView />
+          <RestrictedPage v-if="restrictedFallback" :fallback="restrictedFallback" />
+          <RouterView v-else />
         </div>
       </main>
     </div>

@@ -134,8 +134,10 @@ test.describe('voice agents: menu and access', () => {
 
     await page.goto('./agents')
 
-    await expect(page).toHaveURL(/\/dashboard$/)
-    await expect(page.getByText('Section not available')).toBeVisible()
+    await expect(page).toHaveURL(/\/agents$/)
+    await expect(page.getByRole('heading', { name: 'Voice agents', level: 1 })).toBeVisible()
+    await expect(page.getByText('Restricted page')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to Dashboard' })).toBeVisible()
     expect(mockApi.callsTo('GET', `${AGENTS_PATH}/access`)).toEqual([])
   })
 

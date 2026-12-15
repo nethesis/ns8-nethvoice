@@ -249,8 +249,9 @@ test.describe('voice agents for an administrator without the section', () => {
     await expect(row.getByRole('button', { name: /Go to Voice agents/ })).toHaveCount(0)
 
     await page.goto('./agents/agents/front_desk')
-    await expect(page).toHaveURL(/\/trunks/)
-    await expect(page.getByText('Section not available')).toBeVisible()
+    await expect(page).toHaveURL(/\/agents\/agents\/front_desk$/)
+    await expect(page.getByText('Restricted page')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to Trunks' })).toBeVisible()
     expect(mockApi.callsTo('GET', `${AGENTS_PATH}/access`)).toEqual([])
   })
 })

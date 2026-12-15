@@ -157,7 +157,7 @@ test.describe('shell', () => {
       await expect(page).toHaveURL(/\/pbx\/dashboard$/)
       await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
     }
-    await expect(page.getByText('Section not available')).toHaveCount(0)
+    await expect(page.getByText('Restricted page')).toHaveCount(0)
   })
 
   test('shows the instance name in the top bar on Enterprise', async ({ page, mockApi }) => {

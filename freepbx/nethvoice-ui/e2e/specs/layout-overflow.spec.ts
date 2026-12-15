@@ -2,7 +2,15 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Page } from '@playwright/test'
-import { expect, REST_V2, test, v2, v2Users, type MockApi } from '../fixtures/mockApi'
+import {
+  expect,
+  mockPermissions,
+  REST_V2,
+  test,
+  v2,
+  v2Users,
+  type MockApi,
+} from '../fixtures/mockApi'
 import { mockActivity } from './agents-activity-data'
 import { mockAgents, OPENAI_TRUNK, profile } from './agents-data'
 import {
@@ -568,6 +576,12 @@ const SECTIONS: Section[] = [
           }),
         ),
     ready: visibleText(`${LONG_NAME} 0`),
+  },
+  {
+    name: 'restricted',
+    path: './trunks',
+    setup: (mockApi) => mockPermissions(mockApi, ['users', 'phones'], 'operator'),
+    ready: (page) => expect(page.getByTestId('restricted-page')).toBeVisible(),
   },
 ]
 

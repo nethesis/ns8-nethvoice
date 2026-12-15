@@ -90,13 +90,63 @@ test.describe('section permissions', () => {
       }
     })
 
-    test('redirects a forbidden section to the dashboard and says why', async ({ page }) => {
-      for (const path of ['./trunks', './integrations', './users/groups', './setup']) {
+    test('shows the restricted page of a forbidden section without loading it', async ({
+      page,
+      mockApi,
+    }) => {
+      for (const [path, title] of [
+        ['trunks', 'Trunks'],
+        ['integrations', 'Integrations'],
+        ['users/groups', 'Users and groups'],
+        ['routes/visual-plan', 'Visual Plan'],
+      ]) {
+        await page.goto(`./${path}`)
+        await expect(page).toHaveURL(new RegExp(`/pbx/${path}$`))
+        await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
+        await expect(page.getByText('Restricted page')).toBeVisible()
+        await expect(
+          page.getByText(
+            "It seems that you don't have the necessary permissions to view this page.",
+          ),
+        ).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Go to Dashboard' })).toBeVisible()
+      }
+      await expect(page.getByRole('navigation').getByRole('link')).toHaveText(['Dashboard'])
+      expect(
+        mockApi.calls
+          .map((call) => call.path)
+          .filter((path) => /\/(trunks|users|groups|phonebook|inbound-routes)\b/.test(path)),
+      ).toEqual([])
+    })
+
+    test('leads from the restricted page to the first allowed section with the keyboard', async ({
+      page,
+    }) => {
+      await page.goto('./trunks/physical')
+      const button = page.getByRole('button', { name: 'Go to Dashboard' })
+      await expect(button).toBeVisible()
+
+      for (let step = 0; step < 20; step++) {
+        await page.keyboard.press('Tab')
+        if (await button.evaluate((element) => element === document.activeElement)) {
+          break
+        }
+      }
+      await expect(button).toBeFocused()
+      expect(await button.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
+      await page.keyboard.press('Enter')
+
+      await expect(page).toHaveURL(/\/pbx\/dashboard$/)
+      await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+      await expect(page.getByText('Restricted page')).toHaveCount(0)
+    })
+
+    test('leads the first setup to the dashboard', async ({ page }) => {
+      for (const path of ['./setup', './setup/users']) {
         await page.goto(path)
         await expect(page).toHaveURL(/\/pbx\/dashboard$/)
-        await expect(
-          page.getByTestId('toast-notifications').getByText('Section not available'),
-        ).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+        await expect(page.getByText('Restricted page')).toHaveCount(0)
       }
     })
 
@@ -104,9 +154,7 @@ test.describe('section permissions', () => {
       await page.goto('./dashboard')
 
       await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible()
-      await expect(
-        page.getByTestId('toast-notifications').getByText('Section not available'),
-      ).toHaveCount(0)
+      await expect(page.getByText('Restricted page')).toHaveCount(0)
     })
 
     test('shows the live data cards', async ({ page, mockApi }) => {
@@ -233,7 +281,7 @@ test.describe('section permissions', () => {
       )
     })
 
-    test('leaves a section that the server refuses and updates the menu', async ({
+    test('restricts a section that the server refuses and updates the menu', async ({
       page,
       mockApi,
     }) => {
@@ -248,12 +296,14 @@ test.describe('section permissions', () => {
       await page.getByRole('button', { name: 'Actions', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Synchronize users' }).click()
 
-      await expect(page).toHaveURL(/\/pbx\/dashboard$/)
+      await expect(page.getByText('Restricted page')).toBeVisible()
+      await expect(page).toHaveURL(/\/pbx\/users\/users$/)
+      await expect(page.getByTestId('user-a.miller')).toHaveCount(0)
       await expect(page.getByRole('link', { name: 'Users and groups', exact: true })).toHaveCount(0)
       await expect(page.getByRole('link', { name: 'Trunks', exact: true })).toBeVisible()
-      await expect(
-        page.getByTestId('toast-notifications').getByText('Section not available'),
-      ).toBeVisible()
+
+      await page.getByRole('button', { name: 'Go to Dashboard' }).click()
+      await expect(page).toHaveURL(/\/pbx\/dashboard$/)
     })
 
     test('reads the permissions again when the window is shown again', async ({ page }) => {
@@ -285,10 +335,14 @@ test.describe('section permissions', () => {
     await expect(menu.getByRole('link', { name: 'Dialplan', exact: true })).toBeVisible()
     await expect(menu.getByRole('link', { name: 'Access control' })).toHaveCount(0)
 
-    for (const path of ['./setup', './setup/users', './admin-control']) {
+    for (const path of ['./setup', './setup/users']) {
       await page.goto(path)
       await expect(page).toHaveURL(/\/pbx\/trunks/)
     }
+    await page.goto('./admin-control')
+    await expect(page).toHaveURL(/\/pbx\/admin-control$/)
+    await expect(page.getByRole('heading', { name: 'Access control', level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to Trunks' })).toBeVisible()
   })
 
   test('opens the first allowed section after sign in', async ({ page, mockApi }) => {
@@ -299,9 +353,7 @@ test.describe('section permissions', () => {
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Dialplan' })).toHaveCount(
       1,
     )
-    await expect(
-      page.getByTestId('toast-notifications').getByText('Section not available'),
-    ).toHaveCount(0)
+    await expect(page.getByText('Restricted page')).toHaveCount(0)
   })
 
   test('offers the Visual Plan but not FreePBX to a routes administrator', async ({
@@ -405,19 +457,28 @@ test.describe('side menu of a limited administrator', () => {
     await expect(menu.getByRole('link', { name: 'Access control', exact: true })).toHaveCount(0)
   })
 
-  test('says why a section opened by its address leads to another one', async ({
+  test('keeps the menu of its sections on the restricted page of another one', async ({
     page,
     mockApi,
   }) => {
     mockPermissions(mockApi, ['routes', 'trunks'], 'operator')
-    for (const path of ['./phones', './admin-control']) {
-      await page.goto(path)
+    for (const [path, title] of [
+      ['phones', 'Physical phones'],
+      ['admin-control', 'Access control'],
+    ]) {
+      await page.goto(`./${path}`)
 
+      await expect(page).toHaveURL(new RegExp(`/pbx/${path}$`))
+      await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
+      await expect(page.getByRole('navigation').first().getByRole('link')).toHaveText([
+        'Trunks',
+        'Dialplan',
+      ])
+      await page.getByRole('button', { name: 'Go to Trunks' }).click()
       await expect(page).toHaveURL(/\/pbx\/trunks/)
-      await expect(
-        page.getByTestId('toast-notifications').getByText('Section not available'),
-      ).toHaveCount(1)
+      await expect(page.getByRole('heading', { name: 'Trunks', level: 1 })).toBeVisible()
     }
+    expect(mockApi.callsTo('GET', `${REST_V2}/admins`)).toHaveLength(0)
   })
 
   test('shows only the dashboard to an administrator of the dashboard only', async ({
