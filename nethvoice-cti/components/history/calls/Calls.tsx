@@ -45,8 +45,8 @@ import { CustomThemedTooltip } from '../../common/CustomThemedTooltip'
 import {
   getApiVoiceEndpoint,
   getApiScheme,
-  getApiEndpoint,
   playFileAudio,
+  downloadStaticFile,
 } from '../../../lib/utils'
 import { debounce } from 'lodash'
 import { formatDateLoc } from '../../../lib/dateTime'
@@ -153,12 +153,9 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
 
   const apiVoiceEnpoint = getApiVoiceEndpoint()
   const apiScheme = getApiScheme()
-  const apiEndpoint = getApiEndpoint()
 
   //report page link
   const pbxReportUrl = apiScheme + apiVoiceEnpoint + '/pbx-report/'
-  // URL for the recording file
-  const recordingUrlPath = apiScheme + apiEndpoint + '/api/static/'
 
   const DateFromNotConverted = startOfDay(subDays(new Date(), 7))
   const dateFrom: any = formatDateLoc(DateFromNotConverted, 'yyyy-MM-dd')
@@ -548,14 +545,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
     if (callIdInformation !== '') {
       try {
         let fileName = await downloadCallRec(callIdInformation)
-
-        // Get the file URL
-        const fileUrl = `${recordingUrlPath + fileName}`
-
-        const link = document.createElement('a')
-        link.href = fileUrl
-        link.download = fileName
-        link.click()
+        await downloadStaticFile(fileName)
       } catch {
       }
     }
