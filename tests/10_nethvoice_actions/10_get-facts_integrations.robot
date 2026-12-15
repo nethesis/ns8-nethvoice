@@ -8,6 +8,7 @@ Check if the facts are returned as expected
     ${response} =  Run task    module/${module_id}/get-facts    {}
 
     Should Be Equal As Integers    ${response['nethvoice_users_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_mobile_users_count']}    0
 
     Should Be Equal As Integers    ${response['nethvoice_trunks_count']}    0
     Dictionary Should Contain Key    ${response}    nethvoice_trunks_by_tech

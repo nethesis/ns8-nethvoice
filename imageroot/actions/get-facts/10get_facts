@@ -37,8 +37,10 @@ def safe(label, fn, facts):
 
 def collect_users(facts):
     rows = sql_rows(AMPDBNAME,
-        "SELECT COUNT(*) FROM userman_users WHERE default_extension != 'none';")
+        "SELECT COUNT(*) FROM userman_users WHERE default_extension != 'none' "
+        "UNION ALL SELECT COUNT(*) FROM rest_devices_phones WHERE type = 'mobile';")
     facts['nethvoice_users_count'] = int(rows[0])
+    facts['nethvoice_mobile_users_count'] = int(rows[1])
 
 def collect_telephony(facts):
     rows = sql_rows(AMPDBNAME,
