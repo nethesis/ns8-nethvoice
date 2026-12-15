@@ -204,10 +204,11 @@ func wsProxy(c *gin.Context, silenceTimeout time.Duration) {
 				}
 			}
 
-			// Intercept socket.io login message type: 42["login", {...}]
-			if msgType == websocket.TextMessage && strings.HasPrefix(string(msg), "42[\"login\"") {
+			// Intercept socket.io login message type: 42["login", {...}],
+			// or 42<ack id>["login", {...}] with an ack
+			if loginStart, isLogin := loginEventStart(msgType, msg); isLogin {
 				var payload []interface{}
-				if err := json.Unmarshal(msg[2:], &payload); err == nil && len(payload) > 1 {
+				if err := json.Unmarshal(msg[loginStart:], &payload); err == nil && len(payload) > 1 {
 					// payload[0] should be "login", payload[1] the JSON
 					if loginData, ok := payload[1].(map[string]interface{}); ok {
 						// Check if accessKeyId exists and is valid
@@ -266,9 +267,9 @@ func wsProxy(c *gin.Context, silenceTimeout time.Duration) {
 								cm.AddConnection(clientConn, user)
 								loggedIn.Store(true)
 
-								// Re-encode the message
+								// Re-encode the message, keeping the ack id
 								newPayload, _ := json.Marshal([]interface{}{payload[0], loginData})
-								msg = append([]byte("42"), newPayload...)
+								msg = append(append([]byte{}, msg[:loginStart]...), newPayload...)
 							}
 						}
 					}
@@ -333,6 +334,59 @@ func CloseRevokedConnections(username string) int {
 	return closed
 }
 
+// eventStart splits a socket.io event packet of the default namespace,
+// 42["name",...] or 42<ack id>["name",...]: it returns the index of its JSON
+// array and the ack id, with hasAck false when the packet has none.
+func eventStart(msg []byte) (start int, ackID uint64, hasAck bool, ok bool) {
+	if len(msg) < 3 || msg[0] != '4' || msg[1] != '2' {
+		return 0, 0, false, false
+	}
+	i := 2
+	for i < len(msg) && msg[i] >= '0' && msg[i] <= '9' {
+		i++
+	}
+	if i > 2 {
+		id, err := strconv.ParseUint(string(msg[2:i]), 10, 64)
+		if err != nil {
+			return 0, 0, false, false
+		}
+		ackID, hasAck = id, true
+	}
+	if i >= len(msg) || msg[i] != '[' {
+		return 0, 0, false, false
+	}
+	return i, ackID, hasAck, true
+}
+
+// eventArgs returns what follows the event name in the JSON array of an
+// event packet that starts at start, when the event is name
+func eventArgs(msg []byte, start int, name string) ([]byte, bool) {
+	rest := bytes.TrimLeft(msg[start+1:], " \t\r\n")
+	quoted := `"` + name + `"`
+	if !bytes.HasPrefix(rest, []byte(quoted)) {
+		return nil, false
+	}
+	return bytes.TrimSpace(rest[len(quoted):]), true
+}
+
+// loginEventStart reports whether msg is the socket.io "login" event of the
+// default namespace, with or without an ack id, and returns the index of its
+// JSON array
+func loginEventStart(msgType int, msg []byte) (int, bool) {
+	if msgType != websocket.TextMessage || !bytes.HasPrefix(msg, []byte("42")) {
+		return 0, false
+	}
+	start, _, _, ok := eventStart(msg)
+	if !ok {
+		return 0, false
+	}
+	rest, ok := eventArgs(msg, start, "login")
+	if !ok || len(rest) == 0 || (rest[0] != ',' && rest[0] != ']') {
+		return 0, false
+	}
+	return start, true
+}
+
 // parsePingWithAck reports whether msg is the socket.io application event
 // "ping" of the default namespace with an ack id, e.g. 4215["ping"], and
 // returns the ack id. Pings without an ack id are not matched.
@@ -342,24 +396,14 @@ func parsePingWithAck(msg []byte) (uint64, bool) {
 		return 0, false
 	}
 
-	i := 2
-	for i < len(msg) && msg[i] >= '0' && msg[i] <= '9' {
-		i++
-	}
-	ackID, err := strconv.ParseUint(string(msg[2:i]), 10, 64)
-	if err != nil {
+	i, ackID, _, ok := eventStart(msg)
+	if !ok {
 		return 0, false
 	}
-
-	rest := msg[i:]
-	if len(rest) == 0 || rest[0] != '[' {
+	rest, ok := eventArgs(msg, i, "ping")
+	if !ok {
 		return 0, false
 	}
-	rest = bytes.TrimLeft(rest[1:], " \t\r\n")
-	if !bytes.HasPrefix(rest, []byte(`"ping"`)) {
-		return 0, false
-	}
-	rest = bytes.TrimSpace(rest[len(`"ping"`):])
 	if len(rest) == 1 && rest[0] == ']' {
 		return ackID, true
 	}
@@ -395,7 +439,7 @@ func allowedBeforeLogin(msgType int, msg []byte) bool {
 	case '1': // disconnect from the default namespace
 		return len(msg) == 2
 	case '2': // event
-		if bytes.HasPrefix(msg, []byte(`42["login"`)) || bytes.Equal(msg, []byte(`42["ping"]`)) {
+		if _, isLogin := loginEventStart(msgType, msg); isLogin || bytes.Equal(msg, []byte(`42["ping"]`)) {
 			return true
 		}
 		_, isPing := parsePingWithAck(msg)

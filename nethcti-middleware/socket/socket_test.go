@@ -311,6 +311,8 @@ func TestAllowedBeforeLogin(t *testing.T) {
 		{websocket.TextMessage, `41`, true},
 		// login and application ping
 		{websocket.TextMessage, `42["login",{"accessKeyId":"alice","token":"x"}]`, true},
+		{websocket.TextMessage, `421["login",{"accessKeyId":"alice","token":"x"}]`, true},
+		{websocket.TextMessage, `42[ "login",{"accessKeyId":"alice","token":"x"}]`, true},
 		{websocket.TextMessage, `42["ping"]`, true},
 		{websocket.TextMessage, `427["ping"]`, true},
 		// everything else
@@ -323,9 +325,12 @@ func TestAllowedBeforeLogin(t *testing.T) {
 		{websocket.TextMessage, `42["start_transcription",{"linkedid":"1"}]`, false},
 		{websocket.TextMessage, `42["pingx"]`, false},
 		{websocket.TextMessage, `42["ping",{"a":1}`, false},
-		{websocket.TextMessage, `421["login",{"accessKeyId":"alice","token":"x"}]`, false},
-		{websocket.TextMessage, `42[ "login",{"accessKeyId":"alice","token":"x"}]`, false},
+		{websocket.TextMessage, `42["loginx",{"accessKeyId":"alice","token":"x"}]`, false},
+		{websocket.TextMessage, `421["loginx"]`, false},
+		{websocket.TextMessage, `42["login"`, false},
+		{websocket.TextMessage, `42x["login",{}]`, false},
 		{websocket.TextMessage, `42/admin,["login",{}]`, false},
+		{websocket.TextMessage, `42/admin,1["login",{}]`, false},
 		{websocket.TextMessage, `43[]`, false},
 		{websocket.TextMessage, `451-["message",{"_placeholder":true,"num":0}]`, false},
 		{websocket.TextMessage, `4x`, false},
@@ -370,7 +375,7 @@ func TestProxyDropsEventsBeforeLogin(t *testing.T) {
 		{websocket.TextMessage, `42["takeOverAck"]`},
 		{websocket.TextMessage, `421["other"]`},
 		{websocket.TextMessage, `42/admin,1["ping"]`},
-		{websocket.TextMessage, `421["login",{"accessKeyId":"alice","token":"x"}]`},
+		{websocket.TextMessage, `42["loginx",{"accessKeyId":"alice","token":"x"}]`},
 		{websocket.TextMessage, `43[]`},
 		{websocket.TextMessage, `451-["message",{"_placeholder":true,"num":0}]`},
 		{websocket.BinaryMessage, "\x00\x01ping"},
@@ -439,6 +444,43 @@ func TestProxyForwardsEventsAfterLogin(t *testing.T) {
 		if _, msg := readFrame(t, backend); msg != f {
 			t.Fatalf("expected %q on the backend, got %q", f, msg)
 		}
+	}
+}
+
+// a socket.io login with an ack id is handled as the one without: the token
+// is rewritten, the ack id kept, and the socket unlocked
+func TestProxyForwardsEventsAfterLoginWithAck(t *testing.T) {
+	client, backend := newProxyTestSetup(t, backendSilenceTimeout)
+
+	originalSecret := configuration.Config.Secret_jwt
+	configuration.Config.Secret_jwt = "socket-test-secret"
+	t.Cleanup(func() { configuration.Config.Secret_jwt = originalSecret })
+	token, err := jwtv5.NewWithClaims(jwtv5.SigningMethodHS256, jwtv5.MapClaims{
+		"id":  "alice",
+		"exp": time.Now().Add(time.Hour).Unix(),
+		"iat": time.Now().Unix(),
+	}).SignedString([]byte(configuration.Config.Secret_jwt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalSessions := store.UserSessions
+	store.UserSessions = map[string]*models.UserSession{
+		"alice": {Username: "alice", NethCTIToken: "alice:v1token", JWTTokens: []string{token}},
+	}
+	t.Cleanup(func() { store.UserSessions = originalSessions })
+
+	writeFrame(t, client, websocket.TextMessage, `42["message",{"message":"videoCallStart","destUser":"bob"}]`)
+	expectNextBackendFrame(t, client, backend, `3`)
+
+	writeFrame(t, client, websocket.TextMessage, `4217["login",{"accessKeyId":"alice","token":"`+token+`","uaType":"desktop"}]`)
+	_, msg := readFrame(t, backend)
+	if !strings.HasPrefix(msg, `4217["login",`) || !strings.Contains(msg, `"token":"v1token"`) || strings.Contains(msg, token) {
+		t.Fatalf("expected the rewritten login with its ack id on the backend, got %q", msg)
+	}
+
+	writeFrame(t, client, websocket.TextMessage, `42["takeOverAck"]`)
+	if _, msg := readFrame(t, backend); msg != `42["takeOverAck"]` {
+		t.Fatalf("expected the event on the backend after the login, got %q", msg)
 	}
 }
 
