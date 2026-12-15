@@ -331,6 +331,18 @@ function nethcti3_configure_transfer_profile($ext) {
     $ext->add($sub, 's', 'return', new ext_return());
 }
 
+function nethcti3_configure_local_names($ext, $users) {
+    foreach ($users as [$extension]) {
+        // Only splice priorities that Core generated during this reload.
+        if (!isset($ext->_exts['ext-local'][" $extension "][0])) {
+            continue;
+        }
+        $ext->splice('ext-local', $extension, '', new ext_set('CDR(cnam)','${IF($["${CDR(cnam)}" = ""]?${DB(AMPUSER/${AMPUSER}/cidname)}:${CDR(cnam)})}'));
+        $ext->splice('ext-local', $extension, '', new ext_set('AMPUSER','${IF($["${AMPUSER}" = ""]?${CALLERID(number)}:${AMPUSER})}'));
+        $ext->splice('ext-local', $extension, '', new ext_set('CDR(dst_cnam)','${DB(AMPUSER/'.$extension.'/cidname)}'));
+    }
+}
+
 function nethcti3_get_config_late($engine) {
     global $ext;
     global $amp_conf;
@@ -453,16 +465,7 @@ function nethcti3_get_config_late($engine) {
                 }
             }
         }
-        /*Add name resolution between extensions*/
-        $userlist = core_users_list();
-        if (is_array($userlist)) {
-            foreach($userlist as $item) {
-                $exten = \FreePBX::Core()->getUser($item[0]);
-                $ext->splice('ext-local', $exten['extension'], '', new ext_set('CDR(cnam)','${IF($["${CDR(cnam)}" = ""]?${DB(AMPUSER/${AMPUSER}/cidname)}:${CDR(cnam)})}'));
-                $ext->splice('ext-local', $exten['extension'], '', new ext_set('AMPUSER','${IF($["${AMPUSER}" = ""]?${CALLERID(number)}:${AMPUSER})}'));
-                $ext->splice('ext-local', $exten['extension'], '', new ext_set('CDR(dst_cnam)','${DB(AMPUSER/'.$exten['extension'].'/cidname)}'));
-            }
-        }
+        nethcti3_configure_local_names($ext, core_users_list());
         /* ADD lookup for queue agent calls */
         if (function_exists('queues_list') and count(queues_list(true)) > 0 ) {
             $sql = "SELECT LENGTH(extension) as len FROM users GROUP BY len";

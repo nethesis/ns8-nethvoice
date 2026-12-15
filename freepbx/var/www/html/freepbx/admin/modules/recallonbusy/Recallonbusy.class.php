@@ -122,11 +122,11 @@ class Recallonbusy extends \FreePBX_Helpers implements \BMO
 
 	public function doDialplanHook(&$ext, $engine, $priority)
 	{
-		include_once dirname(__DIR__, 3) . '/rest/lib/libExtensions.php';
 		foreach (\FreePBX::Core()->getAllUsers() as $extension => $data) {
-		#	if (!isMainExtension($extension)) {
-		#		continue;
-		#	}
+			// A user added during reload may not be in Core's dialplan yet.
+			if (!isset($ext->_exts['ext-local'][" $extension "][0])) {
+				continue;
+			}
 			$ext->splice('ext-local', $extension, 'dest', new \ext_gosubif('$["${DIALSTATUS}"="BUSY" && "${DB(AMPUSER/${AMPUSER}/cidnum)}" != "" && "${DB(DND/${EXTEN})}" != "YES"]','recall-on-busy,s,1'),'',1);
 		}
 		if ($this->getConfig('default') == 'enabled') {
