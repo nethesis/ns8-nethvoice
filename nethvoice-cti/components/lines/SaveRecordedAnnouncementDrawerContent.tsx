@@ -138,6 +138,20 @@ export const SaveRecordedAnnouncementDrawerContent = forwardRef<
           </div>
         </fieldset>
 
+        {announcementSaveSuccess && (
+          <InlineNotification
+            type='success'
+            title={`${t('Lines.Announcement successfully saved')}!`}
+            className='mt-6'
+          ></InlineNotification>
+        )}
+        {announcementSaveError && (
+          <InlineNotification
+            type='error'
+            title={`${t('Lines.Error saving the announcement')}!`}
+            className='mt-6'
+          ></InlineNotification>
+        )}
         {/* Divider */}
         <Divider paddingY='pb-10 pt-6' />
 
@@ -156,18 +170,6 @@ export const SaveRecordedAnnouncementDrawerContent = forwardRef<
           }
         />
 
-        {announcementSaveSuccess && (
-          <InlineNotification
-            type='success'
-            title={`${t('Lines.Announcement successfully saved')}!`}
-          ></InlineNotification>
-        )}
-        {announcementSaveError && (
-          <InlineNotification
-            type='error'
-            title={`${t('Lines.Error saving the announcement')}!`}
-          ></InlineNotification>
-        )}
       </div>
     </>
   )
