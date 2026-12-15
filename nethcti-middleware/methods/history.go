@@ -86,7 +86,7 @@ func GetFilteredHistory(c *gin.Context) {
 	filteredRows, err := filterHistoryRowsByArtifact(c, req.Artifact, req.CallType == "switchboard", enrichedRows)
 	if err != nil {
 		if isSatelliteSchemaMissingError(err) {
-			logs.Log("[WARNING][HISTORY] Satellite schema is not initialized while filtering history rows: " + err.Error())
+			logSatelliteSchemaMissingOnce("[WARNING][HISTORY] Satellite schema is not initialized while filtering history rows: " + err.Error())
 			writeSatelliteSchemaMissingResponse(c)
 			return
 		}

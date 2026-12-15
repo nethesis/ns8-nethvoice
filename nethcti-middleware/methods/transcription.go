@@ -135,7 +135,7 @@ func GetTranscriptionByUniqueID(c *gin.Context) {
 		if isSatelliteSchemaMissingError(err) {
 			// No schema yet means nothing has ever been persisted; treat it
 			// the same as a normal not-found lookup instead of an outage.
-			logs.Log("[WARNING][TRANSCRIPTS] Satellite schema is not initialized while fetching transcription for uniqueid " + uniqueID + ": " + err.Error())
+			logSatelliteSchemaMissingOnce("[WARNING][TRANSCRIPTS] Satellite schema is not initialized while fetching transcription for uniqueid " + uniqueID + ": " + err.Error())
 			found = false
 			err = nil
 		} else if isSatelliteDBUnavailableError(err) {
