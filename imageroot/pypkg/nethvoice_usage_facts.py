@@ -114,3 +114,25 @@ def rebranding(env):
         'nethvoice_rebranding_active': any(surfaces.values()),
         'nethvoice_rebranding_surfaces': surfaces,
     }
+
+
+MOBILE_APP_DAYS = 14
+
+
+def mobile_app_query(ampdb, cdrdb):
+    recent = f"FROM `{cdrdb}`.cdr c WHERE c.calldate >= NOW() - INTERVAL {MOBILE_APP_DAYS} DAY"
+    return (
+        f"SELECT COUNT(DISTINCT user_id) FROM `{ampdb}`.rest_devices_phones "
+        "WHERE type = 'mobile' AND user_id IS NOT NULL AND extension IS NOT NULL AND extension != '' "
+        f"UNION ALL SELECT COUNT(DISTINCT d.user_id) FROM `{ampdb}`.rest_devices_phones d JOIN ("
+        f"SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(c.channel, '/', -1), '-', 1) AS extension {recent} AND c.channel LIKE 'PJSIP/%' "
+        f"UNION SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(c.dstchannel, '/', -1), '-', 1) {recent} AND c.dstchannel LIKE 'PJSIP/%'"
+        ") a ON a.extension = d.extension WHERE d.type = 'mobile' AND d.user_id IS NOT NULL;"
+    )
+
+
+def mobile_app(rows):
+    return {
+        'nethvoice_mobile_app_users_count': int(rows[0]),
+        'nethvoice_mobile_app_users_with_calls_last_14d': int(rows[1]),
+    }

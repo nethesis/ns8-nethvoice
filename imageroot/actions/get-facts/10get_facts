@@ -250,6 +250,10 @@ def collect_users_by_origin(facts):
 def collect_rebranding(facts):
     facts.update(nethvoice_usage_facts.rebranding(os.environ))
 
+def collect_mobile_app(facts):
+    facts.update(nethvoice_usage_facts.mobile_app(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.mobile_app_query(AMPDBNAME, CDRDBNAME), timeout=SQL_TIMEOUT)))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -282,4 +286,5 @@ safe("legacy-wizard", collect_legacy_wizard, facts)
 safe("setup", collect_setup, facts)
 safe("users-by-origin", collect_users_by_origin, facts)
 safe("rebranding", collect_rebranding, facts)
+safe("mobile-app", collect_mobile_app, facts)
 json.dump(facts, fp=sys.stdout)
