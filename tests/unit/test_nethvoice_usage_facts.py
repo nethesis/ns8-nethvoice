@@ -100,5 +100,48 @@ class UsersByOriginTest(unittest.TestCase):
         self.assertIn("NOT IN ('', 'none')", usage.USERS_ORIGIN_QUERY)
 
 
+NO_SURFACE = {"cti": False, "admin_ui": False, "reports": False, "nethlink": False, "mobile_app": False}
+
+
+class RebrandingTest(unittest.TestCase):
+    def test_stock_values_are_not_a_rebranding(self):
+        env = {
+            "BRAND_NAME": "NethVoice", "NETHCTI_UI_PRODUCT_NAME": "NethVoice CTI", "WIZARD_BRAND_NAME": "NethVoice",
+            "REPORTS_UI_APP_NAME": "NethVoice Reports", "REPORTS_UI_BRAND_NAME": "NethVoice", "LOGIN_LOGO_URL": "",
+            "NETHCTI_UI_COMPANY_NAME": "Nethesis", "NETHCTI_UI_COMPANY_URL": "https://www.nethesis.it/",
+            "NETHCTI_UI_MOBILE_APP_REBRANDING": "false",
+        }
+        self.assertEqual(usage.rebranding(env), {"nethvoice_rebranding_active": False, "nethvoice_rebranding_surfaces": NO_SURFACE})
+        self.assertEqual(usage.rebranding({})["nethvoice_rebranding_surfaces"], NO_SURFACE)
+
+    def test_each_surface_on_its_own(self):
+        cases = {
+            "cti": {"NAVBAR_LOGO_DARK_URL": "https://brand.example.org/dark.svg"},
+            "admin_ui": {"WIZARD_LOGO_LIGHT_URL": "https://brand.example.org/light.svg"},
+            "reports": {"REPORTS_UI_APP_NAME": "Example Reports"},
+            "nethlink": {"NETHCTI_UI_COMPANY_URL": "https://www.example.org/"},
+            "mobile_app": {"NETHCTI_UI_MOBILE_APP_REBRANDING": "true"},
+        }
+        for surface, env in cases.items():
+            result = usage.rebranding(env)
+            self.assertTrue(result["nethvoice_rebranding_active"], surface)
+            self.assertEqual(result["nethvoice_rebranding_surfaces"], dict(NO_SURFACE, **{surface: True}))
+
+    def test_the_admin_interfaces_show_the_values_of_the_cti_when_they_have_none(self):
+        surfaces = usage.rebranding({"LOGIN_LOGO_URL": "https://brand.example.org/logo.svg"})["nethvoice_rebranding_surfaces"]
+        self.assertEqual(surfaces, dict(NO_SURFACE, cti=True, admin_ui=True))
+        surfaces = usage.rebranding({"LOGIN_LOGO_URL": "https://brand.example.org/logo.svg", "WIZARD_LOGIN_LOGO_URL": "",
+                                     "FREEPBX_ADMIN_LOGO_URL": ""})["nethvoice_rebranding_surfaces"]
+        self.assertEqual(surfaces, dict(NO_SURFACE, cti=True))
+        self.assertEqual(usage.rebranding({"BRAND_NAME": "Example Voice"})["nethvoice_rebranding_surfaces"],
+                         dict(NO_SURFACE, cti=True, admin_ui=True))
+
+    def test_never_reports_brand_names_or_addresses(self):
+        output = json.dumps(usage.rebranding({"BRAND_NAME": "Example Voice", "LOGIN_LOGO_URL": "https://brand.example.org/logo.svg",
+                                              "NETHCTI_UI_COMPANY_NAME": "Example Ltd"}))
+        self.assertNotIn("Example", output)
+        self.assertNotIn("example.org", output)
+
+
 if __name__ == "__main__":
     unittest.main()

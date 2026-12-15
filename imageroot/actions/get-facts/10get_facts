@@ -245,6 +245,9 @@ def collect_users_by_origin(facts):
         os.getenv('NETHVOICE_ADMIN_USER', ''),
     ))
 
+def collect_rebranding(facts):
+    facts.update(nethvoice_usage_facts.rebranding(os.environ))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -276,4 +279,5 @@ safe("admins-activity", collect_admins_activity, facts)
 safe("legacy-wizard", collect_legacy_wizard, facts)
 safe("setup", collect_setup, facts)
 safe("users-by-origin", collect_users_by_origin, facts)
+safe("rebranding", collect_rebranding, facts)
 json.dump(facts, fp=sys.stdout)
