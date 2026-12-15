@@ -149,6 +149,17 @@ function chooseVoice(value: string) {
   if (availableVoices.value.some((item) => item.id === value))
     emit("update:modelValue", { ...props.modelValue, voice: value });
 }
+watch(
+  () =>
+    props.binding?.provider === "openai" &&
+    props.modelValue.language.toLowerCase().split("-")[0] === "it" &&
+    !props.modelValue.voice &&
+    availableVoices.value.some((item) => item.id === "marin"),
+  (useDefaultVoice) => {
+    if (useDefaultVoice) chooseVoice("marin");
+  },
+  { immediate: true },
+);
 const schema = computed(() => selected.value?.options_schema.properties || {});
 function setOption(key: string, value: string | number) {
   if (value === props.modelValue.options?.[key]) return;
