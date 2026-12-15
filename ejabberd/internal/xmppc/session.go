@@ -592,25 +592,25 @@ func (ses *Session) RoomAvatar(ctx context.Context, room string) string {
 	return "data:" + mime + ";base64," + data
 }
 
-// FindSent returns the archive id of a message this account just sent, by the
-// id it was sent with: the app matches its pending copy against it.
-func (ses *Session) FindSent(ctx context.Context, msgID string) string {
+// FindSent finds the archived copy of a message this account just sent.
+// The app uses its archive ID to match its pending copy.
+func (ses *Session) FindSent(ctx context.Context, msgID string) Message {
 	for attempt := 0; attempt < 3; attempt++ {
 		msgs, _, err := ses.History(ctx, "", 20)
 		if err == nil {
 			for _, m := range msgs {
 				if m.MsgID == msgID {
-					return m.ID
+					return m
 				}
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return ""
+			return Message{}
 		case <-time.After(150 * time.Millisecond):
 		}
 	}
-	return ""
+	return Message{}
 }
 
 // Slot asks the server's upload service (XEP-0363) where to PUT a file and where it will be served.

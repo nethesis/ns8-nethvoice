@@ -321,6 +321,11 @@ func (s *Store) PutAppMsgs(username string, msgs []AppMsg) {
 			// after the phone has consumed the first deletion notification.
 			if n, _ := res.RowsAffected(); n == 1 {
 				_, _ = tx.Exec(`UPDATE app_room_removals SET at=max(at+1,?) WHERE peer=?`, time.Now().UnixMicro(), m.Peer)
+			} else if m.Ref != "" {
+				// An archive fetch can supply the room stanza ID missing from
+				// a delivery receipt, or replace a legacy sender origin ID.
+				_, _ = tx.Exec(`UPDATE app_msgs SET ref=? WHERE username=? AND sms_id=? AND peer=? AND author=? AND ref<>?`,
+					m.Ref, username, m.SmsID, m.Peer, m.Author, m.Ref)
 			}
 		}
 	}

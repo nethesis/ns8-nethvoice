@@ -70,7 +70,8 @@ function createProxy(pjsipResponses, queuesUnsupported) {
   }
 
   return {
-    logic, commands, events, timers, flush,
+    logic, commands, events, timers, flush, pending,
+    addExtension: (id, extension) => { context.extensions[id] = extension; },
     count: command => commands.filter(value => value === command).length,
     retry: () => {
       const callbacks = Array.from(timers.values());
@@ -154,3 +155,31 @@ console.log('PASS: trunk retries continue after extension initialization');
   assert.strictEqual(proxy.timers.size, 0);
 }
 console.log('PASS: extension retries preserve initialized trunks');
+
+for (const interrupted of ['setState', 'dndSet', 'dndGet']) {
+  const { logic, pending, addExtension } = createProxy(() => []);
+  let dnd = false;
+  addExtension('203', { getDnd: () => dnd, setDnd: value => { dnd = value; } });
+  const completed = [];
+  logic.setDnd('203', true, err => completed.push(['in flight', err]));
+  logic.setDnd('203', false, err => completed.push(['queued', err]));
+  while (pending[0].args.command !== interrupted) pending.shift().callback(null);
+
+  // AMI reconnect discards the old command callback before resetting the queue.
+  pending.shift();
+  logic.resetDndUpdates();
+  assert.deepStrictEqual(completed.map(([request]) => request), ['in flight', 'queued']);
+  completed.forEach(([, err]) => assert.match(err, /reconnected/));
+  assert.strictEqual(pending.length, 0);
+
+  logic.setDnd('203', true, err => completed.push(['after reconnect', err]));
+  assert.strictEqual(pending[0].args.command, 'setState');
+  pending.shift().callback(null);
+  assert.strictEqual(pending[0].args.command, 'dndSet');
+  pending.shift().callback(null);
+  assert.strictEqual(pending[0].args.command, 'dndGet');
+  pending.shift().callback(null, { exten: '203', dnd: 'on' });
+  assert.deepStrictEqual(completed[2], ['after reconnect', null]);
+  assert.strictEqual(dnd, true);
+}
+console.log('PASS: DND updates recover after reconnect at every command stage');

@@ -207,7 +207,8 @@ async def test_decline_is_terminal_and_does_not_fall_back_to_chat():
 async def test_phone_acceptance_requires_same_native_bridge_and_both_releases_without_redial():
     runtime,storage,controller,call,client=await prepared()
     runtime.consultations.phone_factory=Phone;Phone.decision='accept';Phone.rings=0
-    async def handoff(c,channel):
+    async def handoff(c,channel, *, before_release):
+        await before_release()
         assert channel=='answered-colleague'
         c.released={call.caller_id,channel}
         controller.list_bridges.return_value=[{'bridge_class':'basic','channels':[call.caller_id,channel]}]
@@ -346,24 +347,48 @@ async def test_dnd_interval_between_two_chat_polls_invalidates_acceptance():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('when', ['ring', 'detach', 'unchanged'])
+@pytest.mark.parametrize('when', ['ring', 'detach', 'preparation', 'colleague_release', 'unchanged'])
 async def test_chat_acceptance_rechecks_permission_before_handoff(when):
+    from voice_agent.ari import AriController
+
     runtime, _, controller, call, client = await prepared(phone=False, chat=True)
     coordinator = runtime.consultations
     controller.observing_devices = True
-    async def handoff(c, channel):
-        c.released = {call.caller_id, channel}
-        controller.list_bridges.return_value = [{'bridge_class':'basic', 'channels':list(c.released)}]
-    controller.native_handoff.side_effect = handoff
+    ari = AriController('http://127.0.0.1:8088', 'test', 'synthetic')
+    ari.request = AsyncMock(return_value={'state': 'Up', 'name': 'Local/203@voice-agent-consult-00000001;1'})
+    ari.subscribe_channel = AsyncMock()
+    ari.continue_channel = AsyncMock()
+    ari.set_variable = AsyncMock()
+    controller.native_handoff.side_effect = ari.native_handoff
+    controller.handoff_state.return_value = 'caller_owned'
     try:
         await coordinator.start(call, 'extension:203', 'reason')
         c = call.consultation
-        c.state, c.chat_opened, c.chat_started = 'chat', True, True
+        c.state, c.chat_opened, c.chat_started, c.watching_dnd = 'chat', True, True, True
         phone = Phone(runtime, coordinator, c)
         coordinator.phone_factory = lambda *args: phone
         async def revoke(*args):
             client.recipient.return_value['chat_allowed'] = False
             return True
+
+        async def change_dnd():
+            for state in ('BUSY', 'UNAVAILABLE'):
+                await runtime.event({'type': 'DeviceStateChanged',
+                                     'device_state': {'name': 'Custom:DND203', 'state': state}})
+
+        async def set_variable(channel, name, value):
+            if when == 'preparation' and channel == phone.channel and name == 'VOICE_AGENT_HANDOFF_PEER_ID':
+                await change_dnd()
+
+        async def continue_channel(channel, target):
+            c.released.add(channel)
+            if when == 'colleague_release':
+                await change_dnd()
+            if channel == call.caller_id:
+                controller.list_bridges.return_value = [{'bridge_class': 'basic', 'channels': list(c.released)}]
+
+        ari.set_variable.side_effect = set_variable
+        ari.continue_channel.side_effect = continue_channel
         if when == 'ring':
             phone.ring = AsyncMock(side_effect=revoke)
         elif when == 'detach':
@@ -373,9 +398,61 @@ async def test_chat_acceptance_rechecks_permission_before_handoff(when):
             controller.native_handoff.assert_awaited_once()
             assert c.transferred
         else:
-            controller.native_handoff.assert_not_awaited()
+            released = [args.args[0] for args in ari.continue_channel.await_args_list]
+            assert released == ([phone.channel] if when == 'colleague_release' else [])
             assert c.state == 'unavailable' and not call.terminal
             phone.close.assert_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('decision', 'outcome'), [('decline', 'declined'), ('reply', 'replied')])
+async def test_chat_reconfirmation_keeps_pending_non_acceptance(monkeypatch, decision, outcome):
+    from voice_agent.consultation_transport import ChatConversation
+
+    runtime, _, _, call, client = await prepared(phone=False, chat=True)
+    coordinator = runtime.consultations
+    coordinator.phone = AsyncMock()
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Vuoi accettare?'))
+    complete = AsyncMock(side_effect=[
+        {'decision': 'accept', 'text': ''},
+        None,
+        {'decision': 'accept', 'text': ''},
+        {'decision': decision, 'text': 'A message for the caller'},
+    ])
+    client.replies.side_effect = [
+        [{'id': '1', 'text': 'Accetto'}],
+        [{'id': '2', 'text': 'Ambiguous reply'}],
+        [{'id': '3', 'text': 'Accetto', 'before_prompt': True}],
+        [{'id': '4', 'text': 'A message', 'before_prompt': True}],
+    ]
+
+    async def send(c, body, *, preserve_replies=False):
+        if c.waiting_available:
+            assert preserve_replies
+
+    async def interpret(*args, **kwargs):
+        response = await complete(*args, **kwargs)
+        if response is None:
+            client.recipient.return_value['effective_presence'] = 'online'
+        return response
+
+    monkeypatch.setattr(ChatConversation, '_complete', interpret)
+
+    client.send.side_effect = send
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        client.recipient.return_value['effective_presence'] = 'dnd'
+        c = call.consultation
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 5)
+        assert c.state == outcome
+        assert client.send.await_count == 3
+        assert complete.await_args_list[1].kwargs == {'reply_or_decline': True}
+        assert complete.await_args_list[2].kwargs == {'reply_or_decline': True}
+        coordinator.phone.assert_not_awaited()
     finally:
         await runtime.finish(call, 'completed')
 
@@ -510,7 +587,7 @@ async def test_uncertain_native_release_never_resumes_or_hangs_up_human_legs():
     try:
         await coordinator.start(call,'extension:203','reason')
         c=call.consultation;c.deadline=time.monotonic()+5;c.state='phone';c.phone=Phone(runtime,coordinator,c)
-        async def uncertain(c,channel):
+        async def uncertain(c,channel, *, before_release):
             c.native_started=True
             raise RuntimeError('connection lost after release')
         controller.native_handoff.side_effect=uncertain
@@ -593,7 +670,7 @@ async def test_correlated_native_failure_rejoins_receptionist_media():
     try:
         await coordinator.start(call,'extension:203','reason')
         c=call.consultation;c.deadline=time.monotonic()+5;c.state='phone';c.phone=Phone(runtime,coordinator,c)
-        async def failed(c,channel):
+        async def failed(c,channel, *, before_release):
             c.native_started=True;c.native_failure.set()
         controller.native_handoff.side_effect=failed
         await coordinator.connect(c)
@@ -617,7 +694,8 @@ async def test_partial_native_preparation_unsubscribes_only_owned_channels():
     try:
         await coordinator.start(call,'extension:203','reason')
         c=call.consultation
-        with pytest.raises(RuntimeError):await ari.native_handoff(c,'answered-colleague')
+        with pytest.raises(RuntimeError):
+            await ari.native_handoff(c, 'answered-colleague', before_release=AsyncMock())
         assert c.subscriptions=={call.caller_id} and not c.native_started
         await coordinator.cleanup(c)
         controller.unsubscribe_channel.assert_awaited_once_with(call.caller_id)
@@ -632,7 +710,7 @@ async def test_failed_peer_release_recovers_only_when_caller_release_was_never_r
     try:
         await coordinator.start(call,'extension:203','reason')
         c=call.consultation;c.deadline=time.monotonic()+5;c.state='phone';c.phone=Phone(runtime,coordinator,c)
-        async def failed(c,channel):
+        async def failed(c,channel, *, before_release):
             c.native_started=True
             raise RuntimeError('peer release acknowledgement lost')
         controller.native_handoff.side_effect=failed
@@ -803,7 +881,7 @@ async def test_italian_chat_uses_one_room_and_original_deadline_without_technica
     )
     text = 'È in attesa Marco. Vuoi accettare, rifiutare o lasciare un messaggio?'
     await client.send(c, text)
-    await client.send(c, 'Confermi?')
+    await client.send(c, 'Confermi?', preserve_replies=True)
     client.request.return_value = {'version': 1, 'replies': [{'id': '1', 'text': 'Accetto'}]}
     assert (await client.replies(c.id))[0]['text'] == 'Accetto'
     await client.close_attempt(c)
@@ -812,6 +890,7 @@ async def test_italian_chat_uses_one_room_and_original_deadline_without_technica
     assert first.args[:3] == second.args[:3] == ('CHAT', 'POST', room+'/messages')
     assert first.args[3]['body'] == text and first.args[3]['language'] == 'it'
     assert first.args[3]['opening'] and not second.args[3]['opening']
+    assert 'preserve_replies' not in first.args[3] and second.args[3]['preserve_replies'] is True
     assert first.args[3]['message_id'] != second.args[3]['message_id']
     assert first.args[3]['expires_at'] == second.args[3]['expires_at']
     assert poll.args == ('CHAT', 'GET', room+'/replies')
@@ -878,7 +957,7 @@ async def test_shutdown_during_native_release_never_starts_competing_fallback():
     coordinator=runtime.consultations
     coordinator.phone_factory=Phone;Phone.decision='accept'
     entered=asyncio.Event()
-    async def handoff(c,channel):
+    async def handoff(c,channel, *, before_release):
         c.native_started=True;c.caller_release_requested=True;entered.set()
         await asyncio.Event().wait()
     controller.native_handoff.side_effect=handoff
@@ -907,6 +986,35 @@ async def test_pending_consultation_blocks_competing_agent_hangup():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('outcome', ['declined', 'replied', 'timed_out'])
+async def test_caller_can_hang_up_during_outcome_reporting(outcome):
+    from voice_agent.runtime import Transfer
+
+    runtime, _, controller, call, _ = await prepared()
+    call.snapshot['tool_bindings'][3]['enabled'] = True
+    coordinator = runtime.consultations
+    reporting = asyncio.Event()
+
+    async def speak(*args, **kwargs):
+        reporting.set()
+        await asyncio.Event().wait()
+
+    call.adapter.consultation_say.side_effect = speak
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        c.held = True
+        c.task = runtime.spawn(coordinator.resolve(c, outcome), call)
+        await asyncio.wait_for(reporting.wait(), 1)
+        controller.add_to_bridge.assert_awaited_once_with(call.bridge_id, [call.caller_id])
+        assert await Transfer(runtime, call).hangup('conversation_complete') == {'error': 'hangup_unavailable'}
+        assert await Transfer(runtime, call).hangup('caller_request') == {'outcome': 'ending'}
+        assert call.consultation is None
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("stage", ['pending', 'announcement', 'clarification', 'held', 'native'])
 async def test_caller_requested_goodbye_cancels_only_owned_consultation(stage):
     from voice_agent.runtime import Transfer
@@ -928,6 +1036,7 @@ async def test_caller_requested_goodbye_cancels_only_owned_consultation(stage):
         c.held = stage == 'held'
         if stage == 'clarification':
             c.state = 'clarification'
+            await coordinator.notice(c, 'Clarification question')
         result = await Transfer(runtime, call).hangup('caller_request')
         if stage != 'clarification':
             assert result == {'error': 'hangup_unavailable'}
@@ -1030,7 +1139,7 @@ async def test_confirmed_transfer_survives_caller_audio_and_cannot_be_replaced(c
         assert order == ['mute', 'announcement', 'hold', 'unmute', 'resume', 'report']
         assert Decline.rings == (channel == 'phone')
         if channel == 'chat':
-            client.send.assert_awaited_once_with(c, 'opening')
+            client.send.assert_awaited_once_with(c, 'opening', preserve_replies=False)
         else:
             client.send.assert_not_awaited()
         assert call.consultation is None and not coordinator.recipients

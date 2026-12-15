@@ -66,19 +66,21 @@ func Reader(base, token string) (func(context.Context, string) (Recipient, error
 }
 
 type Message struct {
-	ID        string    `json:"message_id"`
-	Opening   bool      `json:"opening"`
-	Recipient string    `json:"recipient"`
-	Extension string    `json:"mainextension"`
-	Language  string    `json:"language"`
-	Body      string    `json:"body"`
-	Expires   time.Time `json:"expires_at"`
+	PreserveReplies bool      `json:"preserve_replies,omitempty"`
+	ID              string    `json:"message_id"`
+	Opening         bool      `json:"opening"`
+	Recipient       string    `json:"recipient"`
+	Extension       string    `json:"mainextension"`
+	Language        string    `json:"language"`
+	Body            string    `json:"body"`
+	Expires         time.Time `json:"expires_at"`
 }
 
 type Reply struct {
-	ID   string    `json:"id"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
+	ID           string    `json:"id"`
+	Text         string    `json:"text"`
+	At           time.Time `json:"at"`
+	BeforePrompt bool      `json:"before_prompt,omitempty"`
 }
 
 // Rooms binds XMPP and archive operations to a server-generated local room name.
@@ -93,9 +95,11 @@ type Rooms interface {
 type room struct {
 	recipient, extension string
 	expires, after       time.Time
+	replyAfter           time.Time
 	sent                 map[string][32]byte
 	seen                 map[string]bool
 	busy, closed         bool
+	preserveReplies      bool
 }
 
 type Service struct {
@@ -224,7 +228,12 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.sent[m.ID] = sha256.Sum256([]byte(m.Body))
-	// Each new question (including renewed consent after DND) needs fresh text.
+	// Once reconfirmation starts, keep unread messages across follow-up
+	// prompts too. Every prompt still moves the consent boundary.
+	c.preserveReplies = c.preserveReplies || m.PreserveReplies
+	if !c.preserveReplies || m.Opening {
+		c.replyAfter = at
+	}
 	c.after = at
 	w.WriteHeader(204)
 }
@@ -248,7 +257,7 @@ func (s *Service) replies(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(410)
 		return
 	}
-	after := c.after
+	after, replyAfter := c.after, c.replyAfter
 	s.mu.Unlock()
 	if !s.authorized(r.Context(), c.extension, c.recipient) {
 		s.mu.Lock()
@@ -258,7 +267,7 @@ func (s *Service) replies(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	rows, err := s.Rooms.ConsultationReplies(r.Context(), address.ConsultationPrefix+id, c.recipient, after, c.expires)
+	rows, err := s.Rooms.ConsultationReplies(r.Context(), address.ConsultationPrefix+id, c.recipient, replyAfter, c.expires)
 	if err != nil {
 		w.WriteHeader(503)
 		return
@@ -274,7 +283,7 @@ func (s *Service) replies(w http.ResponseWriter, r *http.Request) {
 	replies := []Reply{}
 	if !c.busy && after.Equal(c.after) {
 		for _, reply := range rows {
-			if !reply.At.After(after) || !reply.At.Before(c.expires) || c.seen[reply.ID] {
+			if !reply.At.After(replyAfter) || !reply.At.Before(c.expires) || c.seen[reply.ID] {
 				continue
 			}
 			if len(c.seen) >= 128 {
@@ -282,6 +291,7 @@ func (s *Service) replies(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			c.seen[reply.ID] = true
+			reply.BeforePrompt = !reply.At.After(after)
 			replies = append(replies, reply)
 			break
 		}

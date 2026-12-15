@@ -177,6 +177,8 @@ class Transfer:
         return value['recipient_id'] == recipient_id and value.get('voicemail_enabled') is True
 
     async def hangup(self, reason):
+        from .consultation import TERMINAL
+
         call = self.call
         binding = next((b for b in call.snapshot.get('tool_bindings', [])
                         if b['tool_id'] == 'telephony.hangup'), None)
@@ -188,8 +190,9 @@ class Transfer:
         async with call.lock:
             c = call.consultation
             if (call.terminal or call.transfer_target or call.ending_by_agent or not call.media_connected
-                    or (c and (reason != 'caller_request' or c.state != 'clarification'
-                               or c.held or c.releasing or c.transferred or c.uncertain))
+                    or (c and (reason != 'caller_request'
+                               or (c.state != 'clarification' and c.state not in TERMINAL)
+                               or c.held or c.provider_muted or c.releasing or c.transferred or c.uncertain))
                     or self.runtime.calls.get(call.session_id) is not call):
                 return {'error': 'hangup_unavailable'}
             call.ending_by_agent = True

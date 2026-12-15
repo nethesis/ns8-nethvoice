@@ -79,7 +79,7 @@ class ConsultationClient:
             raise ValueError('stale_recipient')
         return value
 
-    async def send(self, c, body):
+    async def send(self, c, body, *, preserve_replies=False):
         expiry = getattr(c, 'chat_expiry', None)
         if expiry is None:
             expiry = datetime.now(timezone.utc)+timedelta(seconds=max(0,c.deadline-time.monotonic()))
@@ -89,6 +89,8 @@ class ConsultationClient:
                    'recipient': c.recipient['recipient_id'], 'mainextension': c.recipient['mainextension'],
                    'language': language, 'body': body.encode('utf-8')[:2000].decode('utf-8', errors='ignore'),
                    'expires_at': expiry.isoformat()}
+        if preserve_replies:
+            payload['preserve_replies'] = True
         await self.request('CHAT', 'POST', f'/v1/consultations/{c.id}/messages', payload)
         c.chat_opened = True
 
@@ -145,7 +147,13 @@ class ChatConversation:
     async def reply(self, text):
         return await self._complete(text)
 
-    async def _complete(self, text, *, opening=False):
+    async def reply_or_decline(self, text):
+        response = await self._complete(text, reply_or_decline=True)
+        if response and response['decision'] in ('decline', 'reply'):
+            return response
+        return None
+
+    async def _complete(self, text, *, opening=False, reply_or_decline=False):
         if not isinstance(text,str) or len(text)>2000 or len(self.messages)>=16:
             raise ValueError('chat_capacity')
         from .tools import CONSULTATION_TOOLS
@@ -171,12 +179,18 @@ class ChatConversation:
             'caller': c.caller.caller_name, 'caller_language': c.caller.snapshot['conversation']['language'],
             'colleague': c.recipient_name, 'reason': c.reason, 'clarified': c.clarified,
             'greeting': self.snapshot['conversation']['greeting']}, ensure_ascii=False)
-        self.messages.append({'role':'user','content':text})
+        message = {'role':'user','content':text}
+        if reply_or_decline:
+            instructions += 'This message cannot supply fresh consent. Only honor an explicit refusal or a message to relay. '
+            history = [message]
+        else:
+            self.messages.append(message)
+            history = self.messages
         tool = CONSULTATION_TOOLS[0]
         # Both vendors provide the documented chat-completions text interface;
         # this adapter never opens a paid voice/media session for chat.
         base = 'https://api.openai.com/v1/chat/completions' if self.binding['provider']=='openai' else 'https://api.x.ai/v1/chat/completions'
-        payload = {'model':model,'messages':[{'role':'system','content':instructions}]+self.messages,
+        payload = {'model':model,'messages':[{'role':'system','content':instructions}]+history,
                    'tools':[{'type':'function','function':{'name':tool['name'],'description':tool['description'],'parameters':tool['parameters']}}],
                    'parallel_tool_calls':False,'store':False}
         if opening:
@@ -213,10 +227,11 @@ class ChatConversation:
                 raise ValueError('invalid_chat_decision')
             # Do not carry function-call protocol state into the next bounded
             # message: only the colleague's text and submitted decision are kept.
-            self.messages.append({'role':'assistant','content':json.dumps(decision)})
+            if not reply_or_decline:
+                self.messages.append({'role':'assistant','content':json.dumps(decision)})
             return decision
         content = value.get('content')
-        if isinstance(content,str) and 0<len(content)<=1000:
+        if not reply_or_decline and isinstance(content,str) and 0<len(content)<=1000:
             self.messages.append({'role':'assistant','content':content})
             await ConsultationClient().send(c,content)
         return None

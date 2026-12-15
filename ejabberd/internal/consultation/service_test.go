@@ -105,7 +105,12 @@ func TestPrivateRoom(t *testing.T) {
 	if !s.MobileAllowed(roomJID, "alice") || s.MobileAllowed(roomJID, "bob") || s.MobileAllowed("Chiamata in attesa", "alice") {
 		t.Fatal("mobile ownership")
 	}
-	f.replies = []Reply{{"old", "no", f.at}, {"ok", "Accetto", f.at.Add(time.Microsecond)}, {"ok", "Accetto", f.at.Add(time.Microsecond)}, {"late", "no", m.Expires}}
+	f.replies = []Reply{
+		{ID: "old", Text: "no", At: f.at},
+		{ID: "ok", Text: "Accetto", At: f.at.Add(time.Microsecond)},
+		{ID: "ok", Text: "Accetto", At: f.at.Add(time.Microsecond)},
+		{ID: "late", Text: "no", At: m.Expires},
+	}
 	if !strings.Contains(request(t, s, "GET", "/replies", m, 200), "Accetto") {
 		t.Fatal("plain reply lost")
 	}
@@ -130,6 +135,30 @@ func TestPrivateRoom(t *testing.T) {
 		t.Fatal("missing removal")
 	}
 	request(t, s, "POST", "/messages", m, 410)
+}
+
+func TestAvailabilityPromptsPreserveUnreadReplies(t *testing.T) {
+	s, f, m := fixture(t)
+	request(t, s, "POST", "/messages", m, 204)
+	m.Opening, m.PreserveReplies = false, true
+	m.ID, m.Body = strings.Repeat("c", 32), "Please become available"
+	request(t, s, "POST", "/messages", m, 204)
+	pending := Reply{ID: "pending", Text: "Rifiuto", At: f.at}
+	m.ID, m.Body = strings.Repeat("d", 32), "Do you still want to accept?"
+	request(t, s, "POST", "/messages", m, 204)
+	m.PreserveReplies = false
+	m.ID, m.Body = strings.Repeat("e", 32), "Could you clarify your reply?"
+	request(t, s, "POST", "/messages", m, 204)
+	fresh := Reply{ID: "fresh", Text: "Accetto", At: f.at.Add(time.Microsecond)}
+	f.replies = []Reply{pending, fresh}
+	for _, want := range []Reply{pending, fresh} {
+		var got struct{ Replies []Reply }
+		body := request(t, s, "GET", "/replies", m, 200)
+		want.BeforePrompt = want.ID == pending.ID
+		if err := json.Unmarshal([]byte(body), &got); err != nil || len(got.Replies) != 1 || got.Replies[0] != want {
+			t.Fatalf("unexpected reply envelope: %s", body)
+		}
+	}
 }
 
 func TestRecoveryNeverRestoresDecisions(t *testing.T) {

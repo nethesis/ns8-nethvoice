@@ -236,6 +236,20 @@ func TestMobileRemovalOnlyTargetsDeliveredIDs(t *testing.T) {
 	}
 }
 
+func TestMobileConsultationReceiptGetsRoomRetractionID(t *testing.T) {
+	s, _ := archiveFixture(t)
+	receipt := store.AppMsg{SmsID: "123", Peer: testJID, Author: "alice"}
+	legacy := store.AppMsg{SmsID: "124", Ref: "origin-id", Peer: testJID, Author: "alice"}
+	s.Store.PutAppMsgs("alice", []store.AppMsg{receipt, legacy})
+	for _, msg := range []store.AppMsg{receipt, legacy} {
+		msg.Ref = "room-" + msg.SmsID
+		s.Store.PutAppMsgs("alice", []store.AppMsg{msg, {SmsID: msg.SmsID, Peer: testJID, Author: "alice"}})
+		if got, ok := s.Store.AppMsg("alice", msg.SmsID); !ok || got != msg {
+			t.Fatalf("room reference missing from receipt: %+v", got)
+		}
+	}
+}
+
 func TestIncompleteRoomPurge(t *testing.T) {
 	s, db := archiveFixture(t)
 	if _, err := db.Exec(`INSERT INTO archive(username,kind) VALUES (?,'groupchat')`, testJID); err != nil {

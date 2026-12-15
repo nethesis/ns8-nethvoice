@@ -341,6 +341,7 @@ function amiSocketTimeout() {
 function amiSocketConnected() {
   logger.warn(IDLOG, 'asterisk connected');
   resetPendingCommands();
+  proxyLogic.resetDndUpdates();
 }
 
 /**

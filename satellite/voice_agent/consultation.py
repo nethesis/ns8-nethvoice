@@ -410,7 +410,8 @@ class Consultations:
                     return False
                 await self.send_chat(c, self.localized(c,
                     'Per poterti chiamare, disattiva Non disturbare o torna disponibile. Quando sarai disponibile ti chiederò conferma.',
-                    'Please turn off DND or become available. I will then ask you to confirm.'))
+                    'Please turn off DND or become available. I will then ask you to confirm.'),
+                    preserve_replies=True)
                 return False
         elif decision == 'reply':
             c.failure_reason = None
@@ -469,9 +470,9 @@ class Consultations:
             return
         prompt = self.localized(c, 'Ora sei disponibile. Confermi di voler accettare la chiamata?',
                                'You are now available. Do you still want to accept the call?')
-        # The gateway sets the lower timestamp bound to this archived prompt.
+        # Older unread replies can still decline or leave a message.
         c.chat_reconfirm = False
-        await self.send_chat(c, prompt)
+        await self.send_chat(c, prompt, preserve_replies=True)
         conversation.messages[:] = [{'role': 'assistant', 'content': prompt}]
         c.waiting_available = False
 
@@ -486,7 +487,7 @@ class Consultations:
             # Retry from cleanup. The gateway also enforces the original expiry.
             LOG.warning('Voice agent consultation room close failed')
 
-    async def send_chat(self, c, body):
+    async def send_chat(self, c, body, *, preserve_replies=False):
         async with consultation_step('chat_recipient'):
             recipient = await self.current(c)
             if not c.owns_request():
@@ -497,7 +498,7 @@ class Consultations:
         async with consultation_step('chat_send'):
             # Even a timed-out first POST may have created a room.
             c.chat_started = True
-            await self.client.send(c, body)
+            await self.client.send(c, body, preserve_replies=preserve_replies)
 
     async def chat(self, c):
         from .consultation_transport import ChatConversation
@@ -554,7 +555,10 @@ class Consultations:
                             raise ValueError('chat_denied')
                         available = self.can_ring(recipient)
                         async with consultation_step('chat_decision'):
-                            response = await conversation.reply(message['text'])
+                            if c.waiting_available or message.get('before_prompt'):
+                                response = await conversation.reply_or_decline(message['text'])
+                            else:
+                                response = await conversation.reply(message['text'])
                         if response:
                             if response['decision'] == 'accept':
                                 if c.waiting_available:
@@ -609,16 +613,19 @@ class Consultations:
                     await self.runtime.controller.remove_from_bridge(c.caller.bridge_id,[c.caller.caller_id])
                     c.held = True
                 await self.runtime.controller.moh(c.caller.caller_id, False)
-            # Ringing and detaching can outlive the permission behind a chat
-            # decision. Recheck the same recipient immediately before release.
-            if chat_accepted:
-                recipient = await self.current(c)
-                if (not self.chat_consent_valid(c, recipient) or recipient['device_state'] == 'dnd'
-                        or recipient['effective_presence'] not in ('online', 'busy', 'ringing')):
-                    raise ValueError('chat_denied')
-            elif not await self.allowed(c):
-                raise ValueError('destination_denied')
-            await self.runtime.controller.native_handoff(c, c.phone.channel)
+
+            async def before_release():
+                if chat_accepted:
+                    recipient = await self.current(c)
+                    if (not self.chat_consent_valid(c, recipient) or recipient['device_state'] == 'dnd'
+                            or recipient['effective_presence'] not in ('online', 'busy', 'ringing')):
+                        raise ValueError('chat_denied')
+                elif not await self.allowed(c):
+                    raise ValueError('destination_denied')
+                if not c.owns_request():
+                    raise ValueError('destination_denied')
+
+            await self.runtime.controller.native_handoff(c, c.phone.channel, before_release=before_release)
             async with asyncio.timeout_at(c.deadline):
                 while True:
                     if c.native_failure.is_set():

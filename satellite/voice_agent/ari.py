@@ -270,7 +270,7 @@ class AriController:
         return await self.request("POST", "/channels", params=params, json_body={"variables": {"__AGENT_ROLE": "consult",
                 "__AGENT_SESSION_ID": session_id, "__AGENT_CONSULT_ATTEMPT": attempt_id}})
 
-    async def native_handoff(self, consultation, colleague):
+    async def native_handoff(self, consultation, colleague, *, before_release):
         c = consultation
         caller = c.caller.caller_id
         if not re.fullmatch(r'[a-f0-9]{32}', c.id):
@@ -287,8 +287,10 @@ class AriController:
         await self.set_variable(caller,'AGENT_SESSION_ID',c.caller.session_id)
         await self.set_variable(caller,'VOICE_AGENT_HANDOFF_PEER_ID',colleague)
         await self.set_variable(colleague,'VOICE_AGENT_HANDOFF_PEER_ID',caller)
+        await before_release()
         c.native_started = True
         await self.continue_channel(colleague,{'context':'voice-agent-handoff-wait','extension':'s','priority':1})
+        await before_release()
         c.caller_release_requested = True
         await self.continue_channel(caller,{'context':'voice-agent-handoff','extension':'s','priority':1})
 

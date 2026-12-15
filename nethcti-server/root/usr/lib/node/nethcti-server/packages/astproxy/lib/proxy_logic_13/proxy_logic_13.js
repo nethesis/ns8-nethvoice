@@ -5386,25 +5386,44 @@ const dndUpdates = new Map();
  * @param {function} cb The callback function
  */
 function setDnd(exten, activate, cb) {
+  const update = {activate, cb};
   const pending = dndUpdates.get(exten);
   if (pending) {
-    pending.push(apply);
+    pending.push(update);
     return;
   }
-  const queue = [];
+  const queue = [update];
   dndUpdates.set(exten, queue);
-  apply();
+  runDndUpdate(exten, queue);
+}
 
-  function apply() {
-    applyDnd(exten, activate, function (err) {
-      const updates = dndUpdates.get(exten);
-      try {
-        cb(err);
-      } finally {
-        if (updates.length) updates.shift()();
-        else dndUpdates.delete(exten);
-      }
-    });
+function runDndUpdate(exten, queue) {
+  const update = queue[0];
+  applyDnd(exten, update.activate, function (err) {
+    if (dndUpdates.get(exten) !== queue || queue[0] !== update) return;
+    notifyDndUpdate(update, err);
+    if (dndUpdates.get(exten) !== queue) return;
+    queue.shift();
+    if (queue.length) runDndUpdate(exten, queue);
+    else dndUpdates.delete(exten);
+  });
+}
+
+function notifyDndUpdate(update, err) {
+  try {
+    update.cb(err);
+  } catch (callbackError) {
+    logger.error(IDLOG, callbackError.stack);
+  }
+}
+
+function resetDndUpdates() {
+  const queues = Array.from(dndUpdates.values());
+  dndUpdates.clear();
+  for (const queue of queues) {
+    for (const update of queue) {
+      notifyDndUpdate(update, 'Asterisk reconnected before the DND update completed');
+    }
   }
 }
 
@@ -10311,6 +10330,7 @@ exports.reset = reset;
 exports.setCfb = setCfb;
 exports.setCfu = setCfu;
 exports.setDnd = setDnd;
+exports.resetDndUpdates = resetDndUpdates;
 exports.isTrunk = isTrunk;
 exports.isExten = isExten;
 exports.setCfbVm = setCfbVm;

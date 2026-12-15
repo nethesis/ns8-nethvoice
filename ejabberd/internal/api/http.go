@@ -964,12 +964,15 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	// The app keeps a pending copy: give it the id the archive will use, or it shows the message twice.
 	origin := id
-	if archived := ses.FindSent(ctx, id); archived != "" {
-		id = archived
+	archived := ses.FindSent(ctx, origin)
+	if archived.ID != "" {
+		id = archived.ID
 	}
 	// A consultation can close before FindSent sees the outgoing MAM copy.
 	// Record exactly the ID returned to the phone in either case.
-	if address.IsConsultation(dest) || !group && id != origin {
+	if address.IsConsultation(dest) {
+		s.Store.PutAppMsgs(in.Username, []store.AppMsg{{SmsID: id, Ref: archived.RoomSID, Peer: dest, Author: in.Username}})
+	} else if !group && id != origin {
 		s.Store.PutAppMsgs(in.Username, []store.AppMsg{{SmsID: id, Ref: origin, Peer: dest, Author: in.Username}})
 	}
 	writeJSON(w, 200, map[string]string{"sms_id": id})
@@ -992,7 +995,7 @@ func (s *Server) deleteMessages(ctx context.Context, w http.ResponseWriter, ses 
 		}
 		s.Store.Hide(user, d.SmsID)
 		m, ok := s.Store.AppMsg(user, d.SmsID)
-		if !ok || d.Scope != "everywhere" || m.Author != user {
+		if !ok || d.Scope != "everywhere" || m.Author != user || m.Ref == "" {
 			continue
 		}
 		if err := ses.Retract(ctx, m.Peer, m.Ref, address.IsRoom(m.Peer)); err != nil {
