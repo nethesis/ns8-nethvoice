@@ -3,10 +3,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
+import subprocess
+
+TIMEOUT = 10
 VOICE_AGENT_TABLES = ('voice_agent_agents', 'voice_agent_versions', 'voice_agent_bindings', 'voice_agent_runs')
 RUN_OUTCOMES = ('running', 'completed', 'fallback', 'failed', 'interrupted', 'transferred', 'ended_by_agent')
 PROVIDERS = ('openai', 'grok')
 RUNS_DAYS = 30
+PHONEBOOK_SOURCE_TYPES = ('mysql', 'mssql', 'csv', 'infinity')
+PHONEBOOK_SYNC_STATUSES = ('ok', 'partial', 'failed', 'running')
+DB_CONNECTION_TYPES = ('mysql', 'postgres', 'mssql:7_4', 'mssql:7_3_A', 'mssql:7_3_B', 'mssql:7_2', 'mssql:7_1')
+CARD_TEMPLATES_DIRECTORY = '/var/lib/nethserver/nethcti/templates/customer_card'
+STOCK_CARD_TEMPLATES = ('table.ejs', 'statistics.ejs')
+PHONEBOOK_SOURCES_DIRECTORY = '/etc/phonebook/sources.d'
+VIDEO_GATEWAY_PORTS = ('MEDIAMTX_WHEP_PORT', 'MEDIAMTX_API_PORT', 'MEDIAMTX_RTSP_PORT', 'MEDIAMTX_ICE_UDP_PORT',
+                       'MEDIAMTX_ICE_TCP_PORT')
 
 
 def tables_query(names):
@@ -83,3 +94,58 @@ def voice_agents(enabled, existing, query, ampdb, cdrdb):
         facts['nethvoice_voice_agents_minutes_last_30d'] = round(milliseconds / 60000, 1)
     return facts
 
+def freepbx_output(script, run=None, timeout=TIMEOUT):
+    run = run or subprocess.run
+    result = run(['podman', 'exec', 'freepbx', 'sh', '-c', script], stdin=subprocess.DEVNULL,
+                 capture_output=True, text=True, timeout=timeout, check=True)
+    return result.stdout
+
+
+PHONEBOOK_SOURCE_TYPES_SCRIPT = (
+    "php -r 'foreach (glob(\"" + PHONEBOOK_SOURCES_DIRECTORY + "/*.json\") ?: [] as $f) { "
+    "foreach ((array) json_decode((string) file_get_contents($f), true) as $s) { "
+    "echo is_array($s) && is_string($s[\"dbtype\"] ?? null) ? $s[\"dbtype\"] : \"\", \"\\n\"; } }'"
+)
+CUSTOM_CARD_TEMPLATES_SCRIPT = (
+    f"find {CARD_TEMPLATES_DIRECTORY} -maxdepth 1 -type f -name '*.ejs' "
+    + ' '.join(f"! -name '{name}'" for name in STOCK_CARD_TEMPLATES) + " 2>/dev/null | wc -l"
+)
+
+
+def phonebook_sources(text):
+    result = dict.fromkeys(PHONEBOOK_SOURCE_TYPES + ('other',), 0)
+    for line in text.splitlines():
+        result[line if line in PHONEBOOK_SOURCE_TYPES else 'other'] += 1
+    return {'nethvoice_phonebook_sources_by_type': result}
+
+
+def video_gateway(env, active):
+    return {'nethvoice_video_gateway_enabled': active and all(str(env.get(name, '')).isdigit() for name in VIDEO_GATEWAY_PORTS)}
+
+
+def service_active(name, run=None, timeout=TIMEOUT):
+    run = run or subprocess.run
+    result = run(['systemctl', '--user', 'is-active', '--quiet', name], stdin=subprocess.DEVNULL,
+                 capture_output=True, text=True, timeout=timeout)
+    return result.returncode == 0
+
+
+def phonebook_sync(existing, query, phonebookdb):
+    statuses = dict.fromkeys(PHONEBOOK_SYNC_STATUSES, 0)
+    if f'{phonebookdb}.sync_status' in existing:
+        statuses = counts(query(phonebookdb, "SELECT status, COUNT(*) FROM sync_status GROUP BY status;"), PHONEBOOK_SYNC_STATUSES)
+    return {'nethvoice_phonebook_sync_by_status': statuses}
+
+
+def db_connections(query):
+    return {'nethvoice_db_connections_by_type': counts(query('nethcti3',
+        "SELECT type, COUNT(*) FROM user_dbconn GROUP BY type;"), DB_CONNECTION_TYPES, 'other')}
+
+
+def card_templates(text):
+    return {'nethvoice_customer_card_templates_custom_count': int(text.strip() or 0)}
+
+
+def door_phones(query, ampdb):
+    return {'nethvoice_door_phones_count': int(query(ampdb,
+        "SELECT COUNT(*) FROM rest_cti_streaming WHERE door_phone IS NOT NULL AND door_phone != '';")[0])}
