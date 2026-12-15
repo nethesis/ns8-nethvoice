@@ -175,6 +175,7 @@ $tests['CSV imports start once and report their state'] = function () {
     $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
     check(count($spawn) === 1 && str_contains($spawn[0][1], "'restricted'") && str_contains($spawn[0][1], "'--caller=boss'") && str_contains($spawn[0][1], "'rfc4180'"), 'the importer must run restricted for limited administrators: ' . json_encode($spawn));
     check(!str_contains($spawn[0][1], 'create-only'), 'an import must update the existing users');
+    check(str_contains($spawn[0][1], "'--origin=csv'"), 'the users of an import must be recorded as imported: ' . json_encode($spawn));
     $id = $json['data']['id'];
     expectError(call('POST', '/users/imports', ['file' => 'eA=='], $managed), 409, 'import_running', null, 'second import');
     [$status, $json] = call('GET', "/users/imports/$id");
@@ -193,6 +194,7 @@ $tests['a creation runs the importer in create-only mode'] = function () {
         [$status, $json, $effects] = call('POST', '/users/imports', ['file' => 'eA==', 'rfc4180' => true, 'create_only' => true], $managed, $caller);
         $spawn = array_values(array_filter($effects, fn($effect) => $effect[0] === 'system' && str_contains($effect[1], 'csvimport.php')));
         check($status === 202 && count($spawn) === 1 && str_contains($spawn[0][1], "'create-only'"), 'the creation must not update an existing account: ' . json_encode([$json, $spawn]));
+        check(str_contains($spawn[0][1], "'--origin=ui'"), 'a user created in the interface must be recorded as such: ' . json_encode($spawn));
     }
     @unlink($GLOBALS['run'] . '/csvimport.code');
 };

@@ -238,6 +238,13 @@ def collect_setup(facts):
     facts.update(nethvoice_usage_facts.setup(
         sql_rows(AMPDBNAME, nethvoice_usage_facts.SETUP_QUERY, timeout=SQL_TIMEOUT)[0]))
 
+def collect_users_by_origin(facts):
+    facts.update(nethvoice_usage_facts.users_by_origin(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.USERS_ORIGIN_QUERY, timeout=SQL_TIMEOUT),
+        nethvoice_admin_facts.read_file(nethvoice_admin_facts.ADMINS_FILE),
+        os.getenv('NETHVOICE_ADMIN_USER', ''),
+    ))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -268,4 +275,5 @@ safe("admins", collect_admins, facts)
 safe("admins-activity", collect_admins_activity, facts)
 safe("legacy-wizard", collect_legacy_wizard, facts)
 safe("setup", collect_setup, facts)
+safe("users-by-origin", collect_users_by_origin, facts)
 json.dump(facts, fp=sys.stdout)

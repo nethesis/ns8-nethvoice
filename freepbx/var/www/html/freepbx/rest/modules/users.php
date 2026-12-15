@@ -255,6 +255,7 @@ $app->post('/csv/csvimport', function (Request $request, Response $response, $ar
         if (is_array($params) && ($params['rfc4180'] ?? false) === true) {
             $options[] = 'rfc4180';
         }
+        $options[] = '--origin=csv_legacy';
         [$status, $payload] = csvImportStart($base64csv, $options, function ($arguments) {
             system("/usr/local/bin/php /var/www/html/freepbx/rest/lib/csvimport.php ".$arguments." > /dev/null 2>&1 &");
         }, '/var/run/nethvoice/csvimport.code');

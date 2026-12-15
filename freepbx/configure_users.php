@@ -478,6 +478,9 @@ if (empty($old_domain) && !empty($new_domain)) {
 	if ($has_table('rest_orphan_extensions')) {
 		$db->prepare('DELETE FROM `rest_orphan_extensions`')->execute();
 	}
+	if ($has_table('rest_users_origin')) {
+		$db->prepare('DELETE FROM `rest_users_origin`')->execute();
+	}
 	// Record the new domain last: if the cleanup fails it runs again at the next start
 	$db->prepare('UPDATE `freepbx_settings` SET `value` = ? WHERE `keyword` = "USER_DOMAIN"')->execute([$new_domain]);
 }

@@ -86,6 +86,7 @@ try {
     $restricted = $arguments['restricted'];
     $rfc4180 = $arguments['rfc4180'];
     $createOnly = $arguments['createOnly'];
+    $origin = $arguments['origin'];
     $caller = array('username' => $arguments['caller'], 'superadmin' => false);
     $usersAdmin = null;
     $str = base64_decode($base64csv, true);
@@ -264,6 +265,9 @@ try {
                 continue;
             }
             $created[$row[0]] = $k + 1;
+            if ($origin !== null) {
+                usageFactsUserOrigin($row[0], $origin);
+            }
         }
         $csv[$k] = $row;
     }
@@ -297,7 +301,7 @@ try {
 
         # create extension
         if ($hasExtension && !$keepExtension) {
-            $create = createMainExtensionForUser($username,$mainextension);
+            $create = createMainExtensionForUser($username,$mainextension,'',$origin);
             if ($create !== true) {
                 $result += 1;
                 $message = is_array($create) ? ($create['message'] ?? 'unknown error') : 'unknown error';

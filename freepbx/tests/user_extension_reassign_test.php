@@ -31,6 +31,7 @@ namespace {
         public static array $astdb = [];
         public static array $calls = [];
         public static array $outboundcids = [];
+        public static array $origins = [];
 
         public static function reset() {
             self::$users = [
@@ -53,6 +54,7 @@ namespace {
             self::$astdb = ['AMPUSER/201/device' => '201&91201&92201&93201'];
             self::$calls = [];
             self::$outboundcids = [];
+            self::$origins = [];
             \FreePBX\modules\Userman\Auth\Fake::$failFor = [];
         }
 
@@ -141,6 +143,9 @@ namespace {
                 case 'SHOW TABLES LIKE ?':
                 case 'SELECT * FROM queues_details WHERE id = ?':
                 case 'SELECT * FROM trunks WHERE channelid = ?':
+                    break;
+                case 'INSERT IGNORE INTO rest_users_origin (username, origin, created_at) VALUES (?, ?, ?)':
+                    Pbx::$origins[$args[0]] = Pbx::$origins[$args[0]] ?? $args[1];
                     break;
                 default:
                     throw new RuntimeException('Unexpected query: '.$sql);
@@ -316,6 +321,14 @@ namespace {
     check(createMainExtensionForUser('bob', '201')[1] === 422, 'an extension kept for a removed user was assigned');
     releaseUserExtensions(1, '201');
     check(createMainExtensionForUser('bob', '201') === true && Pbx::$users[2]['default_extension'] === '201' && $userGroups(2) === [20], 'a released extension could not be assigned again');
+    check(Pbx::$origins === [], 'an extension assigned without an origin recorded one');
+
+    Pbx::reset();
+    check(createMainExtensionForUser('bob', '205', '', 'existing') === true && Pbx::$origins === ['bob' => 'existing'], 'the origin of a user who got an extension was not recorded: ' . json_encode(Pbx::$origins));
+    Pbx::$origins['bob'] = 'ui';
+    check(createMainExtensionForUser('bob', '206', '', 'existing') === true && Pbx::$origins === ['bob' => 'ui'], 'the first origin of a user was replaced');
+    check(createMainExtensionForUser('alice', '207', '', 'legacy_wizard') === true && createMainExtensionForUser('dave', '202', '', 'legacy_wizard') === true && !isset(Pbx::$origins['alice']) && !isset(Pbx::$origins['dave']), 'a user who already had an extension got an origin: ' . json_encode(Pbx::$origins));
+    check(createMainExtensionForUser('carol', '202', '', 'existing')[1] === 422 && !isset(Pbx::$origins['carol']), 'a failed assignment recorded an origin');
 
     Pbx::reset();
     releaseUserExtensions(3, 'none');

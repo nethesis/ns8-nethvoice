@@ -88,6 +88,13 @@ $tests['the extensions kept for removed users are forgotten when the domain chan
     check($forget !== false && $forget < strpos($block, 'SET `value` = ? WHERE `keyword` = "USER_DOMAIN"'), 'the domain change keeps the extensions of the removed users of the previous domain');
 };
 
+$tests['the origins of the users are forgotten when the domain changes'] = function () {
+    $source = file_get_contents(__DIR__ . '/../configure_users.php');
+    $block = substr($source, strpos($source, '} elseif (!empty($old_domain) && !empty($new_domain) && $old_domain !== $new_domain) {'));
+    $forget = strpos($block, "if (\$has_table('rest_users_origin')) {\n\t\t\$db->prepare('DELETE FROM `rest_users_origin`')->execute();");
+    check($forget !== false && $forget < strpos($block, 'SET `value` = ? WHERE `keyword` = "USER_DOMAIN"'), 'the domain change keeps the origins of the users of the previous domain');
+};
+
 $tests['the persistent queue members of the deleted extensions are removed'] = function () {
     $value = 'Local/201@from-queue/n;0;0;Alice;hint:201@ext-local;;0|Local/2010@from-queue/n;0;0;Bob;hint:2010@ext-local;;0|SIP/trunk;0;0;x;;;0';
     check(user_domain_queue_members_without($value, ['201']) === 'Local/2010@from-queue/n;0;0;Bob;hint:2010@ext-local;;0|SIP/trunk;0;0;x;;;0', 'only the members of 201');

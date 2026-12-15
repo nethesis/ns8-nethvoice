@@ -30,6 +30,7 @@ namespace {
         public static array $secrets = [];
         public static array $mailboxes = [];
         public static array $orphans = [];
+        public static array $origins = [];
         public static array $astdb = [];
         public static array $calls = [];
         public static int $nextOrphanId = 1;
@@ -53,6 +54,7 @@ namespace {
             self::$secrets = ['201' => 'm201', '91201' => 's2', '92201' => 's1', '93201' => 's3', '202' => 'm202', '91202' => 's4'];
             self::$mailboxes = ['201' => ['name' => 'Alice Rossi', 'email' => 'alice@example.org', 'pwd' => '1234']];
             self::$orphans = [];
+            self::$origins = ['alice' => 'ui', 'dave' => 'csv'];
             self::$astdb = ['AMPUSER/201/device' => '201&91201&92201&93201'];
             self::$calls = [];
             self::$nextOrphanId = 1;
@@ -211,6 +213,14 @@ namespace {
                 case 'DELETE FROM rest_orphan_extensions WHERE extension = ?':
                     Pbx::$orphans = array_values(array_filter(Pbx::$orphans, fn($o) => $o['extension'] !== $args[0]));
                     break;
+                case 'DELETE FROM rest_users_origin WHERE username = ?':
+                    unset(Pbx::$origins[$args[0]]);
+                    break;
+                case 'DELETE FROM rest_users_origin WHERE username IN (SELECT username FROM rest_orphan_extensions WHERE extension = ?) AND username NOT IN (SELECT username FROM userman_users WHERE username IS NOT NULL)':
+                    foreach (Pbx::$orphans as $o) {
+                        if ($o['extension'] === $args[0] && !Pbx::userBy('username', $o['username'])) unset(Pbx::$origins[$o['username']]);
+                    }
+                    break;
                 default:
                     throw new RuntimeException('Unexpected query: '.$sql);
             }
@@ -356,7 +366,9 @@ namespace {
     orphanUserExtensions(1, Pbx::removeUser(1));
     check(releaseOrphanExtensions(['201', '999'])[1] === 404, 'unknown orphan accepted');
     check(count(Pbx::$orphans) === 1 && count(Pbx::$extensions) === 6, 'rejected release changed data');
+    check(Pbx::$origins === ['alice' => 'ui', 'dave' => 'csv'], 'a removed user lost its origin while its extension is kept');
     check(releaseOrphanExtensions(['201']) === true, 'release failed');
+    check(Pbx::$origins === ['dave' => 'csv'], 'the origin of a released user was kept: ' . json_encode(Pbx::$origins));
     check(Pbx::$extensions === ['202', '91202'], 'extensions of the removed user were kept');
     check(!isset(Pbx::$mailboxes['201']) && Pbx::$orphans === [], 'voicemail or orphan kept after release');
     $freed = array_values(array_filter(Pbx::$devices, fn($d) => $d['mac'] === 'AA:BB:CC:00:00:01'));
@@ -422,9 +434,11 @@ namespace {
 
     Pbx::reset();
     check(deleteRemovedUserExtensions('alice') === false, 'a user still in the PBX must not be deleted');
+    check(Pbx::$origins === ['alice' => 'ui', 'dave' => 'csv'], 'the origin of a user still in the PBX was deleted');
     check(count(Pbx::$extensions) === 6 && $userDevices(1) === ['92201', '91201', '93201'] && Pbx::$orphans === [], 'a user still in the PBX was changed');
     orphanUserExtensions(1, $removeWithCascade(1));
     check(deleteRemovedUserExtensions('alice') === true, 'the extensions of a removed user were not deleted');
+    check(Pbx::$origins === ['dave' => 'csv'], 'the origin of a deleted user was kept: ' . json_encode(Pbx::$origins));
     check(Pbx::$extensions === ['202', '91202'] && !isset(Pbx::$mailboxes['201']) && Pbx::$orphans === [], 'extensions, voicemail or orphan kept');
     $freed = array_values(array_filter(Pbx::$devices, fn($d) => $d['mac'] === 'AA:BB:CC:00:00:01'));
     check(count($freed) === 1 && $freed[0]['user_id'] === null && $freed[0]['extension'] === null, 'physical phone not kept unassigned');

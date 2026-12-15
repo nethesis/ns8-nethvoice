@@ -250,6 +250,7 @@ function nethvoiceV2UsersImportStart(Request $request, Response $response, array
     if (($body['create_only'] ?? false) === true) {
         $options[] = 'create-only';
     }
+    $options[] = '--origin=' . (($body['create_only'] ?? false) === true ? 'ui' : 'csv');
     $base64 = preg_replace('/^data:[a-z\.\-\/]*;base64,/', '', $body['file']);
     [$status, $payload] = csvImportStart($base64, $options, function ($arguments) {
         system("/usr/local/bin/php /var/www/html/freepbx/rest/lib/csvimport.php ".$arguments." > /dev/null 2>&1 &");
@@ -396,7 +397,7 @@ function nethvoiceV2UsersSetMainExtension(Request $request, Response $response, 
     if (mainExtensionsLimitReached($username, $extension)) {
         nethvoiceV2Fail(409, 'community version is limited to ' . communityUsersLimit() . ' users', 'users_limit');
     }
-    $result = createMainExtensionForUser($username, $extension, $outboundcid);
+    $result = createMainExtensionForUser($username, $extension, $outboundcid, 'existing');
     nethvoiceV2UsersApply();
     if ($result !== true) {
         nethvoiceV2UsersMainExtensionFailure($result);
@@ -534,6 +535,7 @@ function nethvoiceV2ReassignMainExtension(Request $request, Response $response, 
         }
         nethvoiceV2Fail($status, $text);
     }
+    usageFactsUserOrigin($username, 'existing');
     triggerMiddlewareProfilesReloadAfterUserSync();
     nethvoiceV2UsersApply();
     nethvoiceV2Log('INFO', NETHVOICE_V2_USERS_COMPONENT, "main extension $extension moved to $username");
