@@ -4214,8 +4214,10 @@ function addConversationToExten(exten, resp, chid, spyConnected) {
         }
       }
       // add the created conversation to the extension
-      extensions[exten].addConversation(conv);
-      if (reloading) {
+      if (extensions[exten]) {
+        extensions[exten].addConversation(conv);
+      }
+      if (reloading && tempExtensions[exten]) {
         tempExtensions[exten].addConversation(conv);
       }
       logger.info(IDLOG, 'the conversation ' + convid + ' has been added to exten ' + exten);
