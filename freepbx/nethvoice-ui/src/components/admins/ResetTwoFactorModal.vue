@@ -72,7 +72,7 @@ function confirmReset() {
     kind="warning"
     :primary-label="t('admin_control.reset')"
     :cancel-label="t('common.cancel')"
-    primary-button-kind="danger"
+    primary-button-kind="primary"
     :primary-button-disabled="isLoading"
     :primary-button-loading="isLoading"
     :close-aria-label="t('common.close')"
@@ -83,8 +83,8 @@ function confirmReset() {
       {{
         t(
           admin?.twoFactorRequired
-            ? 'admin_control.reset_two_factor_confirmation_required'
-            : 'admin_control.reset_two_factor_confirmation',
+            ? 'admin_control.reset_two_factor_description_required'
+            : 'admin_control.reset_two_factor_description',
           {
             name: admin?.displayName || admin?.username || '',
             cti: runtimeConfigStore.config.ctiProductName,

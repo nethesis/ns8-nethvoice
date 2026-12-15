@@ -190,27 +190,34 @@ test.describe('admin control', () => {
     await expect(table(page).getByRole('columnheader')).toHaveText([
       'Name',
       'Access',
-      'Two-factor authentication',
+      'Sections',
+      '2FA status',
       'Actions',
     ])
 
-    await expect(row(page, 'admin').locator('[data-label="Access"]')).toContainText(
-      'NethVoice administrator',
-    )
-    await expect(page.getByTestId('admin-two-factor-admin')).toContainText('Enabled')
+    await expect(page.getByTestId('admin-access-admin')).toContainText('NethVoice administrator')
+    await expect(page.getByTestId('admin-me-admin')).toHaveText('(me)')
+    await expect(page.getByTestId('admin-sections-admin')).toHaveText('All sections')
+    await expect(page.getByTestId('admin-two-factor-admin')).toContainText('Configured')
     await expect(page.getByTestId('admin-two-factor-admin')).toContainText('Mandatory')
     await expect(row(page, 'a.miller')).toContainText('Anna Miller')
-    await expect(row(page, 'a.miller')).toContainText('Users and groups')
-    await expect(row(page, 'a.miller')).toContainText('Physical phones')
-    await expect(page.getByTestId('admin-two-factor-a.miller')).toHaveText('Enabled')
-    await expect(row(page, 'b.smith')).toContainText('Administrator')
-    await expect(page.getByTestId('admin-read-only-badge-b.smith')).toHaveText('Read-only access')
+    await expect(page.getByTestId('admin-me-a.miller')).toHaveCount(0)
+    await expect(page.getByTestId('admin-access-a.miller')).toContainText('Limited access')
+    await expect(page.getByTestId('admin-sections-a.miller')).toHaveText(
+      'Users and groups, Physical phones',
+    )
+    await expect(page.getByTestId('admin-two-factor-a.miller')).toHaveText('Configured')
+    await expect(page.getByTestId('admin-access-b.smith')).toContainText('Read-only access')
+    await expect(page.getByTestId('admin-sections-b.smith')).toHaveText(
+      'All sections except Access control',
+    )
     await expect(page.getByTestId('admin-disabled-b.smith')).toHaveText('Disabled')
-    await expect(page.getByTestId('admin-two-factor-b.smith')).toContainText('Not enabled yet')
-    await expect(page.getByTestId('admin-two-factor-b.smith')).toContainText('Mandatory')
+    await expect(page.getByTestId('admin-two-factor-b.smith')).toHaveText('Not configured')
     await expect(page.getByTestId('admin-missing-g.white')).toHaveText(
       'Not in the account provider',
     )
+    await expect(page.getByTestId('admin-access-g.white')).toContainText('Limited access')
+    await expect(page.getByTestId('admin-sections-g.white')).toHaveText('Dialplan')
     await expect(page.getByTestId('admin-two-factor-g.white')).toHaveText('Unknown')
     await expect(
       page.getByRole('navigation').getByRole('link', { name: 'Access control' }),
@@ -236,10 +243,10 @@ test.describe('admin control', () => {
     await expect(drawer.getByRole('radio', { name: /^Existing user/ })).toBeChecked()
 
     await pickUser(page, 'dav', /Christopher Davis/)
-    await drawer.getByText('Limited access', { exact: true }).click()
+    await expect(drawer.getByRole('radio', { name: /^Limited access/ })).toBeChecked()
+    await expect(drawer.getByTestId('admin-two-factor-required')).toContainText('Enabled')
+    await drawer.getByText('Read-only access', { exact: true }).click()
     await drawer.getByRole('checkbox', { name: 'Dialplan' }).check()
-    await drawer.getByTestId('admin-read-only').getByText('Disabled').click()
-    await drawer.getByTestId('admin-two-factor-required').getByText('Disabled').click()
     await drawer.getByRole('button', { name: 'Grant' }).click()
 
     await expect(drawer).toBeHidden()
@@ -251,8 +258,9 @@ test.describe('admin control', () => {
       two_factor_required: true,
     })
     await expect(toasts(page).getByText('Access granted')).toBeVisible()
-    await expect(row(page, 'c.davis')).toContainText('Dialplan')
-    await expect(page.getByTestId('admin-two-factor-required-c.davis')).toBeVisible()
+    await expect(page.getByTestId('admin-access-c.davis')).toContainText('Read-only access')
+    await expect(page.getByTestId('admin-sections-c.davis')).toHaveText('Dialplan')
+    await expect(page.getByTestId('admin-two-factor-c.davis')).toHaveText('Not configured')
   })
 
   test('shows a change at once while the list reloads slowly', async ({ page, mockApi }) => {
@@ -289,7 +297,7 @@ test.describe('admin control', () => {
     await expect(row(page, 'c.davis')).toBeVisible()
 
     await page.getByRole('button', { name: 'Actions for g.white' }).click()
-    await page.getByRole('menuitem', { name: 'Revoke' }).click()
+    await page.getByRole('menuitem', { name: 'Revoke access' }).click()
     await page
       .getByRole('dialog', { name: 'Revoke access' })
       .getByRole('button', { name: 'Revoke' })
@@ -305,8 +313,8 @@ test.describe('admin control', () => {
 
     await drawer.getByRole('button', { name: 'Grant' }).click()
 
-    await expect(drawer.getByText('Choose a user')).toBeVisible()
-    await expect(drawer.getByText('Choose at least one section')).toBeVisible()
+    await expect(drawer.getByText('Select a user')).toBeVisible()
+    await expect(drawer.getByText('Select at least one section')).toBeVisible()
     expect(mockApi.callsTo('POST', `${REST_V2}/admins`)).toHaveLength(0)
   })
 
@@ -343,7 +351,7 @@ test.describe('admin control', () => {
       username: 'z.hart',
       permissions: ['full_access'],
       read_only: false,
-      two_factor_required: false,
+      two_factor_required: true,
       account: { display_name: 'Zoe Hart', password: NEW_PASSWORD },
     })
   })
@@ -395,7 +403,10 @@ test.describe('admin control', () => {
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
 
-    await expect(drawer.getByTestId('admin-user-name')).toContainText('Anna Miller')
+    await expect(drawer.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
+      'Anna Miller',
+    )
+    await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveValue('a.miller')
     await expect(drawer.getByRole('radio', { name: /^Limited access/ })).toBeChecked()
     await drawer.getByText('Administrator', { exact: true }).click()
     await drawer.getByTestId('admin-two-factor-required').getByText('Disabled').click()
@@ -416,7 +427,7 @@ test.describe('admin control', () => {
     await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Edit a.miller' }).click()
     const drawer = page.getByRole('dialog', { name: 'Edit access' })
-    await drawer.getByTestId('admin-read-only').getByText('Disabled').click()
+    await drawer.getByText('Read-only access', { exact: true }).click()
     await drawer.getByRole('button', { name: 'Save' }).click()
 
     await expect(drawer.getByText('Cannot save access')).toBeVisible()
@@ -431,11 +442,11 @@ test.describe('admin control', () => {
   }) => {
     await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Actions for g.white' }).click()
-    await page.getByRole('menuitem', { name: 'Revoke' }).click()
+    await page.getByRole('menuitem', { name: 'Revoke access' }).click()
     const modal = page.getByRole('dialog', { name: 'Revoke access' })
 
     await expect(modal).toContainText(
-      'The user stays in the account provider: only the access to the administration is revoked.',
+      'g.white will no longer be able to sign in to the administration of NethVoice and will be signed out at once. The user g.white stays in the account provider',
     )
     await modal.getByRole('button', { name: 'Revoke' }).click()
 
@@ -449,15 +460,15 @@ test.describe('admin control', () => {
     await page.goto('./admin-control')
     await expect(page.getByRole('button', { name: 'Actions for b.smith' })).toBeVisible()
     await page.getByRole('button', { name: 'Actions for a.miller' }).click()
-    await page.getByRole('menuitem', { name: 'Reset two-factor authentication' }).click()
-    const modal = page.getByRole('dialog', { name: 'Reset two-factor authentication' })
-    await expect(modal).toContainText('They can enable it again from Account settings.')
-    await expect(modal).not.toContainText('mandatory')
+    await page.getByRole('menuitem', { name: 'Reset 2FA' }).click()
+    const modal = page.getByRole('dialog', { name: 'Reset 2FA' })
+    await expect(modal).toContainText('The user can enable it again from Account settings.')
+    await expect(modal).not.toContainText('must set it up again')
     await modal.getByRole('button', { name: 'Reset' }).click()
 
     await expect(modal).toBeHidden()
     expect(mockApi.callsTo('DELETE', `${REST_V2}/admins/a.miller/two-factor`)).toHaveLength(1)
-    await expect(page.getByTestId('admin-two-factor-a.miller')).toHaveText('Not enabled yet')
+    await expect(page.getByTestId('admin-two-factor-a.miller')).toHaveText('Disabled')
   })
 
   test('says that a mandatory two-factor authentication is set up again after a reset', async ({
@@ -475,13 +486,71 @@ test.describe('admin control', () => {
     })
     await page.goto('./admin-control')
     await page.getByRole('button', { name: 'Actions for b.smith' }).click()
-    await page.getByRole('menuitem', { name: 'Reset two-factor authentication' }).click()
-    const modal = page.getByRole('dialog', { name: 'Reset two-factor authentication' })
+    await page.getByRole('menuitem', { name: 'Reset 2FA' }).click()
+    const modal = page.getByRole('dialog', { name: 'Reset 2FA' })
 
-    await expect(modal).toContainText(
-      'It is mandatory for this user: they will set it up again at the next sign-in.',
-    )
+    await expect(modal).toContainText('The user must set it up again at the next sign-in.')
     await expect(modal).not.toContainText('enable it again')
+  })
+
+  test('opens a read-only full access as read-only access to every section', async ({
+    page,
+    mockApi,
+  }) => {
+    await page.goto('./admin-control')
+    await page.getByRole('button', { name: 'Edit b.smith' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Edit access' })
+
+    await expect(drawer.getByRole('textbox', { name: 'Username' })).toHaveValue('b.smith')
+    await expect(drawer.getByRole('radio', { name: /^Read-only access/ })).toBeChecked()
+    for (const section of ['Dashboard', 'Trunks', 'Integrations']) {
+      await expect(drawer.getByRole('checkbox', { name: section })).toBeChecked()
+    }
+    await expect(drawer.getByTestId('admin-two-factor-required')).toContainText('Enabled')
+    await drawer.getByTestId('admin-two-factor-info').hover()
+    await expect(
+      page
+        .locator('[data-tippy-root]')
+        .getByText("The user must set it up at the next sign-in and can't turn it off."),
+    ).toBeVisible()
+    await drawer.getByRole('button', { name: 'Cancel' }).click()
+    await expect(drawer.getByRole('button', { name: 'Cancel' })).toBeHidden()
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/b.smith`)).toHaveLength(0)
+  })
+
+  test('filters and sorts the users with access', async ({ page }) => {
+    await page.goto('./admin-control')
+    await expect(row(page, 'a.miller')).toBeVisible()
+
+    await page.getByRole('textbox', { name: 'Filter users' }).fill('smi')
+    await expect(table(page).getByRole('row')).toHaveCount(2)
+    await expect(row(page, 'b.smith')).toBeVisible()
+
+    await page.getByRole('textbox', { name: 'Filter users' }).fill('')
+    await page.getByRole('button', { name: 'Open filter Access' }).click()
+    await page.getByRole('checkbox', { name: 'Limited access', exact: true }).check()
+    await page.keyboard.press('Escape')
+    await expect(table(page).getByRole('row')).toHaveCount(3)
+    await expect(row(page, 'a.miller')).toBeVisible()
+    await expect(row(page, 'g.white')).toBeVisible()
+
+    await page.getByRole('textbox', { name: 'Filter users' }).fill('nobody')
+    const empty = page.getByTestId('admin-control-no-match')
+    await expect(empty).toContainText('No users found')
+    await expect(empty).toContainText('Try changing your search filters.')
+    await empty.getByRole('button', { name: 'Reset filters' }).click()
+    await expect(table(page).getByRole('row')).toHaveCount(ADMINS.length + 1)
+
+    await table(page).getByRole('button', { name: 'Access', exact: true }).click()
+    await expect(table(page).getByRole('row').nth(1)).toHaveAttribute('data-testid', 'admin-admin')
+    await expect(table(page).getByRole('row').nth(2)).toHaveAttribute(
+      'data-testid',
+      'admin-a.miller',
+    )
+    await expect(table(page).getByRole('row').nth(4)).toHaveAttribute(
+      'data-testid',
+      'admin-b.smith',
+    )
   })
 
   test('opens the drawer and the modal with the keyboard and returns the focus', async ({
@@ -501,8 +570,8 @@ test.describe('admin control', () => {
     const menuButton = page.getByRole('button', { name: 'Actions for a.miller' })
     await menuButton.focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('menuitem', { name: 'Revoke' })).toBeVisible()
-    await page.getByRole('menuitem', { name: 'Revoke' }).focus()
+    await expect(page.getByRole('menuitem', { name: 'Revoke access' })).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Revoke access' }).focus()
     await page.keyboard.press('Enter')
     const modal = page.getByRole('dialog', { name: 'Revoke access' })
     await expect(modal.getByRole('button', { name: 'Cancel' })).toBeVisible()

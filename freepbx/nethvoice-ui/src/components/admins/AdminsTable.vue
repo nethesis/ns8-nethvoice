@@ -4,23 +4,23 @@
 -->
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowRotateLeft,
+  faBan,
   faCircleCheck,
-  faCircleMinus,
-  faCirclePlus,
   faCircleXmark,
   faLock,
   faPenToSquare,
-  faShieldHalved,
+  faTriangleExclamation,
+  type IconDefinition,
 } from '@fortawesome/free-solid-svg-icons'
 import {
   NeBadgeV2,
   NeButton,
   NeDropdown,
-  NeEmptyState,
   NeTable,
   NeTableBody,
   NeTableCell,
@@ -28,34 +28,113 @@ import {
   NeTableHeadCell,
   NeTableRow,
   NeTooltip,
+  type NeBadgeV2Kind,
   type NeDropdownItem,
+  type SortEvent,
 } from '@nethesis/vue-components'
 import {
+  ACCESS_LEVEL_LABELS,
   canResetTwoFactor,
+  getAccessLevel,
   getAdminSections,
+  getTwoFactorStatus,
   isFullAccess,
+  type AccessLevel,
   type AdminAccount,
+  type TwoFactorStatus,
 } from '@/lib/admins/admins'
 import EnabledStatus from '@/components/common/EnabledStatus.vue'
 import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
-const { admins, loading = false } = defineProps<{
+const {
+  admins,
+  loading = false,
+  currentUsername = '',
+  sortKey = undefined,
+  sortDescending = false,
+} = defineProps<{
   admins: AdminAccount[]
   loading?: boolean
+  currentUsername?: string
+  sortKey?: string
+  sortDescending?: boolean
 }>()
 
 const emit = defineEmits<{
-  add: []
   edit: [admin: AdminAccount]
   remove: [admin: AdminAccount]
   resetTwoFactor: [admin: AdminAccount]
+  sort: [event: SortEvent]
 }>()
 
 const { t } = useI18n()
 const runtimeConfigStore = useRuntimeConfigStore()
 
-const administratorReason = () =>
-  t('admin_control.administrator_not_editable', { brand: runtimeConfigStore.config.brandName })
+const LEVEL_BADGES: Record<AccessLevel, NeBadgeV2Kind> = {
+  superadmin: 'rose',
+  administrator: 'amber',
+  limited: 'blue',
+  read_only: 'gray',
+}
+
+const TWO_FACTOR_ICONS: Record<TwoFactorStatus, { icon: IconDefinition; color: string } | null> = {
+  configured: { icon: faCircleCheck, color: 'text-icon-enabled' },
+  not_configured: { icon: faTriangleExclamation, color: 'text-icon-warning' },
+  disabled: { icon: faCircleXmark, color: 'text-icon-neutral' },
+  unknown: null,
+}
+
+const brand = () => runtimeConfigStore.config.brandName
+
+const administratorReason = () => t('admin_control.administrator_not_editable', { brand: brand() })
+
+const levelLabel = (level: AccessLevel) => t(ACCESS_LEVEL_LABELS[level], { brand: brand() })
+
+const levelDescription = (level: AccessLevel) => t(`admin_control.level_${level}_description`)
+
+const describeSections = (admin: AdminAccount) => {
+  if (admin.administrator) {
+    return t('admin_control.all_sections')
+  }
+  if (isFullAccess(admin.permissions)) {
+    return t('admin_control.all_sections_except_access_control')
+  }
+  return getAdminSections(admin.permissions)
+    .map((section) => t(`${section}.title`))
+    .join(', ')
+}
+
+const twoFactorLabel = (status: TwoFactorStatus) => {
+  switch (status) {
+    case 'configured':
+      return t('admin_control.two_factor_configured')
+    case 'not_configured':
+      return t('admin_control.two_factor_not_configured')
+    case 'disabled':
+      return t('common.disabled')
+    case 'unknown':
+      return t('admin_control.two_factor_unknown')
+  }
+}
+
+const isCurrentUser = (admin: AdminAccount) =>
+  currentUsername !== '' && admin.username.toLowerCase() === currentUsername.toLowerCase()
+
+const rows = computed(() =>
+  admins.map((admin) => {
+    const level = getAccessLevel(admin)
+    const twoFactor = getTwoFactorStatus(admin)
+
+    return {
+      admin,
+      level,
+      twoFactor,
+      twoFactorIcon: TWO_FACTOR_ICONS[twoFactor],
+      sections: describeSections(admin),
+      me: isCurrentUser(admin),
+    }
+  }),
+)
 
 const openFromMenu = (open: () => void) => {
   const buttonId = document.activeElement?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
@@ -83,8 +162,8 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
     ? [
         {
           id: 'remove',
-          label: t('admin_control.revoke'),
-          icon: faCircleMinus,
+          label: t('admin_control.remove_admin'),
+          icon: faBan,
           danger: true,
           action: () => openFromMenu(() => emit('remove', admin)),
         },
@@ -94,127 +173,116 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
 </script>
 
 <template>
-  <NeEmptyState
-    v-if="!loading && admins.length === 0"
-    :title="t('admin_control.no_admins')"
-    :icon="faShieldHalved"
-    class="bg-elevation-2"
-  >
-    <NeButton kind="primary" size="lg" @click="emit('add')">
-      <template #prefix>
-        <FontAwesomeIcon :icon="faCirclePlus" class="size-4" aria-hidden="true" />
-      </template>
-      {{ t('admin_control.add_admin') }}
-    </NeButton>
-  </NeEmptyState>
   <NeTable
-    v-else
     :aria-label="t('admin_control.administrators')"
     card-breakpoint="xl"
     :loading="loading"
-    :skeleton-columns="4"
+    :skeleton-columns="5"
     :skeleton-rows="4"
+    :sort-key="sortKey"
+    :sort-descending="sortDescending"
   >
     <NeTableHead>
-      <NeTableHeadCell>{{ t('common.name') }}</NeTableHeadCell>
-      <NeTableHeadCell>{{ t('admin_control.access') }}</NeTableHeadCell>
-      <NeTableHeadCell>{{ t('admin_control.two_factor') }}</NeTableHeadCell>
+      <NeTableHeadCell sortable column-key="name" @sort="emit('sort', $event)">
+        {{ t('common.name') }}
+      </NeTableHeadCell>
+      <NeTableHeadCell sortable column-key="access" @sort="emit('sort', $event)">
+        {{ t('admin_control.access') }}
+      </NeTableHeadCell>
+      <NeTableHeadCell>{{ t('admin_control.sections') }}</NeTableHeadCell>
+      <NeTableHeadCell>{{ t('admin_control.two_factor_status') }}</NeTableHeadCell>
       <NeTableHeadCell>
         <span class="sr-only">{{ t('common.actions') }}</span>
       </NeTableHeadCell>
     </NeTableHead>
     <NeTableBody>
       <NeTableRow
-        v-for="admin in admins"
+        v-for="{ admin, level, twoFactor, twoFactorIcon, sections, me } in rows"
         :key="admin.username"
         :data-testid="`admin-${admin.username}`"
       >
         <NeTableCell :data-label="t('common.name')">
-          <div class="flex max-w-xs min-w-0 flex-col">
-            <span class="flex min-w-0 flex-wrap items-center gap-2">
+          <div class="flex max-w-xs min-w-0 flex-col items-start">
+            <span
+              :class="[
+                'wrap-break-word',
+                admin.locked === true || admin.exists === false
+                  ? 'text-tertiary-neutral'
+                  : 'text-primary-neutral',
+              ]"
+            >
+              {{ admin.displayName || admin.username }}
               <span
-                :class="[
-                  'wrap-break-word',
-                  admin.locked === true || admin.exists === false
-                    ? 'text-tertiary-neutral'
-                    : 'text-primary-neutral',
-                ]"
+                v-if="me"
+                class="text-tertiary-neutral whitespace-nowrap"
+                :data-testid="`admin-me-${admin.username}`"
               >
-                {{ admin.displayName || admin.username }}
+                {{ t('admin_control.me') }}
               </span>
-              <NeBadgeV2
-                v-if="admin.exists === false"
-                kind="rose"
-                size="xs"
-                class="shrink-0"
-                :data-testid="`admin-missing-${admin.username}`"
-              >
-                {{ t('admin_control.user_missing') }}
-              </NeBadgeV2>
-              <EnabledStatus
-                v-else-if="admin.locked === true"
-                :enabled="false"
-                class="shrink-0"
-                :data-testid="`admin-disabled-${admin.username}`"
-              />
             </span>
             <span v-if="admin.displayName" class="text-secondary-neutral text-sm wrap-break-word">
               {{ admin.username }}
             </span>
+            <NeBadgeV2
+              v-if="admin.exists === false"
+              kind="rose"
+              size="xs"
+              class="mt-1"
+              :data-testid="`admin-missing-${admin.username}`"
+            >
+              {{ t('admin_control.user_missing') }}
+            </NeBadgeV2>
+            <EnabledStatus
+              v-else-if="admin.locked === true"
+              :enabled="false"
+              class="mt-1"
+              :data-testid="`admin-disabled-${admin.username}`"
+            />
           </div>
         </NeTableCell>
         <NeTableCell :data-label="t('admin_control.access')">
-          <div class="flex flex-wrap gap-1">
-            <NeBadgeV2 v-if="admin.administrator" kind="indigo" size="xs">
-              {{ t('admin_control.superadmin', { brand: runtimeConfigStore.config.brandName }) }}
-            </NeBadgeV2>
-            <NeBadgeV2 v-else-if="isFullAccess(admin.permissions)" kind="indigo" size="xs">
-              {{ t('admin_control.full_access') }}
-            </NeBadgeV2>
-            <NeBadgeV2
-              v-for="section in getAdminSections(admin.permissions)"
-              v-else
-              :key="section"
-              kind="blue"
-              size="xs"
-            >
-              {{ t(`${section}.title`) }}
-            </NeBadgeV2>
-            <NeBadgeV2
-              v-if="admin.readOnly"
-              kind="amber"
-              size="xs"
-              :data-testid="`admin-read-only-badge-${admin.username}`"
-            >
-              {{ t('admin_control.read_only_badge') }}
-            </NeBadgeV2>
-          </div>
+          <NeTooltip trigger-event="mouseenter focus" placement="top">
+            <template #trigger>
+              <span
+                tabindex="0"
+                class="focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 inline-flex rounded-md focus-visible:ring-2 focus-visible:outline-hidden"
+                :data-testid="`admin-access-${admin.username}`"
+              >
+                <NeBadgeV2 :kind="LEVEL_BADGES[level]" size="xs">
+                  {{ levelLabel(level) }}
+                </NeBadgeV2>
+                <span class="sr-only">{{ levelDescription(level) }}</span>
+              </span>
+            </template>
+            <template #content>{{ levelDescription(level) }}</template>
+          </NeTooltip>
         </NeTableCell>
-        <NeTableCell :data-label="t('admin_control.two_factor')">
-          <div class="flex flex-col gap-1" :data-testid="`admin-two-factor-${admin.username}`">
-            <span v-if="admin.twoFactorEnabled !== null" class="flex items-center gap-2">
+        <NeTableCell :data-label="t('admin_control.sections')">
+          <span
+            class="text-primary-neutral block max-w-40"
+            :data-testid="`admin-sections-${admin.username}`"
+          >
+            {{ sections }}
+          </span>
+        </NeTableCell>
+        <NeTableCell :data-label="t('admin_control.two_factor_status')">
+          <div
+            class="flex flex-col items-start gap-1"
+            :data-testid="`admin-two-factor-${admin.username}`"
+          >
+            <span v-if="twoFactorIcon" class="flex items-center gap-2">
               <FontAwesomeIcon
-                :icon="admin.twoFactorEnabled ? faCircleCheck : faCircleXmark"
-                :class="[
-                  'size-4 shrink-0',
-                  admin.twoFactorEnabled ? 'text-icon-enabled' : 'text-icon-neutral',
-                ]"
+                :icon="twoFactorIcon.icon"
+                :class="['size-4 shrink-0', twoFactorIcon.color]"
                 aria-hidden="true"
               />
-              {{
-                admin.twoFactorEnabled
-                  ? t('common.enabled')
-                  : t('admin_control.two_factor_not_enabled')
-              }}
+              <span class="text-primary-neutral">{{ twoFactorLabel(twoFactor) }}</span>
             </span>
-            <span v-else class="text-tertiary-neutral">
-              {{ t('admin_control.two_factor_unknown') }}
-            </span>
+            <span v-else class="text-tertiary-neutral">{{ twoFactorLabel(twoFactor) }}</span>
             <NeBadgeV2
-              v-if="admin.twoFactorRequired"
+              v-if="admin.twoFactorRequired && twoFactor === 'configured'"
               kind="gray"
               size="xs"
-              class="self-start"
               :data-testid="`admin-two-factor-required-${admin.username}`"
             >
               {{ t('admin_control.two_factor_mandatory') }}
@@ -234,7 +302,7 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
               <template #trigger>
                 <span
                   tabindex="0"
-                  class="text-secondary-neutral focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 ml-2.5 flex items-center gap-2 rounded-xs focus-visible:ring-2 focus-visible:outline-hidden xl:ml-0"
+                  class="text-secondary-neutral focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 ml-2.5 flex items-center gap-2 rounded-xs whitespace-nowrap focus-visible:ring-2 focus-visible:outline-hidden xl:ml-0"
                   :data-testid="`admin-read-only-${admin.username}`"
                 >
                   <FontAwesomeIcon :icon="faLock" class="size-4" aria-hidden="true" />
