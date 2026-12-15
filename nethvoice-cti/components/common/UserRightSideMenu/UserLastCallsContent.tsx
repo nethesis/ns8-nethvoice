@@ -562,7 +562,7 @@ export const UserLastCallsContent = () => {
                     </Dropdown.Item>
                   </>
                 }
-                position='left'
+                anchor='bottom end'
               >
                 <Button className='flex gap-2 h-9 w-9' variant='white'>
                   <FontAwesomeIcon icon={faFilter} className='h-4 w-4' />
@@ -589,7 +589,7 @@ export const UserLastCallsContent = () => {
                     </Dropdown.Item>
                   </>
                 }
-                position='left'
+                anchor='bottom end'
               >
                 <Button className='flex gap-2 h-9 w-9' variant='white'>
                   <FontAwesomeIcon icon={faSortAmountAsc} className='h-4 w-4' />
@@ -608,7 +608,7 @@ export const UserLastCallsContent = () => {
                     </Link>
                   </>
                 }
-                position='left'
+                anchor='bottom end'
               >
                 <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
                   <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />

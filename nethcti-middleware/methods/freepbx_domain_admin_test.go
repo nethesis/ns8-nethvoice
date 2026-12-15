@@ -284,7 +284,7 @@ func TestDomainAdminEndpointsWithoutSecrets(t *testing.T) {
 		c.Request.Header.Set("Secretkey", domainAdminKey(user))
 		c.Request.Header.Set("Accept-Encoding", "br")
 		require.Equal(t, http.StatusOK, AuthorizeDomainAdminFreePBXRequest(c, "/user/endpoints/all"))
-		ProxyV1Request(c, "/user/endpoints/all", false)
+		ProxyV1Request(c, "/user/endpoints/all")
 		return w
 	}
 

@@ -37,7 +37,9 @@ else:
     body = (("--" + boundary + '\\r\\nContent-Disposition: form-data; name="file"; filename="turn.wav"\\r\\nContent-Type: audio/wav\\r\\n\\r\\n').encode()
             + payload + ("\\r\\n--" + boundary + "--\\r\\n").encode())
     content_type = "multipart/form-data; boundary=" + boundary
-    query = "?" + urlencode({"language": lang, "persist": "false"})
+    # Short replies after hold music are easy to misclassify. The fixture
+    # already supplies the scenario language, so override Satellite's auto-detect.
+    query = "?" + urlencode({"language": lang, "detect_language": "false", "persist": "false"})
 url = "http://127.0.0.1:" + os.environ["HTTP_PORT"] + "/api/" + op + query
 headers = {"Content-Type": content_type}
 if os.environ.get("API_TOKEN"):

@@ -318,7 +318,6 @@ function start() {
         //
         // bypass the token verification
         if (req.url.indexOf('/authentication/login') === 0 ||
-          req.url.indexOf('/static') === 0 ||
           req.url.indexOf('/profiling') === 0 ||
           (req.url.indexOf('/astproxy/unauthe_call') === 0 &&
            compAuthentication.isUnautheCallEnabled() === true &&

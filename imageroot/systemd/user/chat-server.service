@@ -13,6 +13,12 @@ Restart=always
 SuccessExitStatus=143
 RestartSec=10s
 ExecStartPre=/bin/rm -f %t/chat-server.pid %t/chat-server.ctr-id
+# Enable concurrent archive readers before ejabberd opens SQLite. The running
+# gateway keeps its read-only volume and never gets write access to this DB.
+ExecStartPre=/usr/bin/podman run --rm --network=none --image-volume=ignore \
+    --volume=chat-data:/opt/ejabberd/database:z \
+    --entrypoint=/opt/ejabberd/bin/chat-gateway \
+    ${NETHVOICE_EJABBERD_IMAGE} --prepare-archive
 # Erlang: schedulers sleep instead of spinning (idle CPU), no epmd or distribution port (ejabberdctl uses the ctl socket).
 ExecStart=/usr/bin/podman run \
     --detach \

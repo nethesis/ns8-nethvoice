@@ -23,7 +23,6 @@ All configuration comes from environment variables.
 |---|---|---|
 | `NETHVOICE_MIDDLEWARE_LISTEN_ADDRESS` | Address and port to listen on | `127.0.0.1:8080` |
 | `NETHVOICE_MIDDLEWARE_SECRETS_DIR` | Directory holding the JWT secret and sessions | `/var/lib/whale/secrets` |
-| `NETHVOICE_MIDDLEWARE_SENSITIVE_LIST` | Field names masked in request logs | `password,secret,token,passphrase,private,key` |
 | `NETHVOICE_MIDDLEWARE_TRUSTED_PROXY` | IP or CIDR of the proxy in front, for Gin's [trusted proxies](https://gin-gonic.com/en/docs/deployment/#dont-trust-all-proxies) | `127.0.0.1` |
 | `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE` | Sustained requests/sec per client IP; `0` disables it | `25` |
 | `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `100` |

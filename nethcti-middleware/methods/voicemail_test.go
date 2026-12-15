@@ -39,7 +39,7 @@ func TestListVoicemailByID_ReturnsSingleRow(t *testing.T) {
 			},
 		}, nil
 	}
-	proxyV1RequestFunc = func(c *gin.Context, path string, allowAnonymous bool) {
+	proxyV1RequestFunc = func(c *gin.Context, path string) {
 		t.Fatalf("did not expect proxy fallback for numeric voicemail id")
 	}
 
@@ -88,10 +88,8 @@ func TestListVoicemailByID_FallsBackToLegacyTypes(t *testing.T) {
 	}
 
 	var gotPath string
-	var gotAllowAnonymous bool
-	proxyV1RequestFunc = func(c *gin.Context, path string, allowAnonymous bool) {
+	proxyV1RequestFunc = func(c *gin.Context, path string) {
 		gotPath = path
-		gotAllowAnonymous = allowAnonymous
 		c.JSON(http.StatusOK, gin.H{"count": 0, "rows": []interface{}{}})
 	}
 
@@ -108,9 +106,5 @@ func TestListVoicemailByID_FallsBackToLegacyTypes(t *testing.T) {
 
 	if gotPath != "/voicemail/list/all" {
 		t.Fatalf("expected fallback path /voicemail/list/all, got %q", gotPath)
-	}
-
-	if gotAllowAnonymous {
-		t.Fatalf("expected authenticated proxy fallback")
 	}
 }

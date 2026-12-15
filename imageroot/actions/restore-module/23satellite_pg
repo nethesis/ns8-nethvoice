@@ -38,8 +38,10 @@ gzip -cd /tmp/satellite_postgresql.pg_dump.gz |
     awk '!skipped && $0 == ENVIRON["bootstrap_role"] { skipped = 1; next } { print }' |
     docker_process_sql
 RESTORE_SQL
-# PostgreSQL sources non-executable hooks as the container's postgres user.
-chmod 0644 "$restore_hook"
+# PostgreSQL sources non-executable hooks as the container's postgres user,
+# and the hook reads the dump as that user too. Backups keep the dump's
+# original mode, which can be owner-only.
+chmod 0644 "$restore_hook" "$dump"
 
 # The image's init-only command refuses an existing database and stops after import.
 podman run \

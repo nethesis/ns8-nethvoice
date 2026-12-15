@@ -332,7 +332,7 @@ export const ExpansionModuleSection: FC<ExpansionModuleSectionProps> = ({
                     positionStrategy='fixed'
                   />
                   <Dropdown
-                    position='left'
+                    anchor='bottom end'
                     items={
                       <Dropdown.Item
                         icon={faCircleMinus}

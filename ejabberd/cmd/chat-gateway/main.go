@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -37,8 +39,33 @@ func env(k, def string) string {
 	return def
 }
 
+// Run only in the chat server's pre-start container, as the archive owner.
+// In rollback journal mode even a short read can make ejabberd lose a MAM
+// insert while still delivering the stanza to the connected client.
+func prepareArchive(path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var mode string
+	if err := db.QueryRow("PRAGMA journal_mode=WAL").Scan(&mode); err != nil {
+		return err
+	}
+	if mode != "wal" {
+		return fmt.Errorf("unexpected archive journal mode %q", mode)
+	}
+	return nil
+}
+
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) == 2 && os.Args[1] == "--prepare-archive" {
+		if err := prepareArchive("/opt/ejabberd/database/chat.db"); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	// Addresses and ports come from the module unit: no defaults, a missing one stops here.
 	host := required("CHAT_HOST")               // the XMPP domain, chat.internal
 	publicHost := required("CHAT_PUBLIC_HOST")  // the CTI host clients reach
@@ -79,7 +106,7 @@ func main() {
 	router.Address = mw.Extension
 	router.Guest = srv.WakeGuest
 	router.DND = func(ctx context.Context, username string) bool { return mw.Presence(ctx, username) == "dnd" }
-	privateHTTP := startConsultation(ctx, st, router, mw, c2s, host, service)
+	privateHTTP := startConsultation(ctx, srv, router)
 	router.ArchiveID = func(ctx context.Context, user, peer string) string {
 		ses, err := xmppc.Dial(ctx, c2s, host, user, svcauth.Password(service, user, host, time.Now()))
 		if err != nil {
@@ -152,7 +179,9 @@ func main() {
 	}
 }
 
-func startConsultation(ctx context.Context, st *store.Store, router *push.Router, mw *api.Middleware, c2s, host, service string) *http.Server {
+func startConsultation(ctx context.Context, srv *api.Server, router *push.Router) *http.Server {
+	private := consultation.New(srv.Store, srv.Host, srv)
+	go private.Sweep(ctx)
 	listen := os.Getenv("CHAT_CONSULTATION_LISTEN")
 	if listen == "" {
 		return nil
@@ -168,37 +197,13 @@ func startConsultation(ctx context.Context, st *store.Store, router *push.Router
 		log.Print("consultation disabled: loopback port unavailable")
 		return nil
 	}
-	open := func(ctx context.Context) (*xmppc.Session, error) {
-		return xmppc.Dial(ctx, c2s, host, consultation.Identity, svcauth.Password(service, consultation.Identity, host, time.Now()))
-	}
-	private := &consultation.Service{Store: st, Host: host, Token: token, Read: read}
-	private.Send = func(ctx context.Context, id, to, body string) error {
-		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		ses, err := open(ctx)
-		if err != nil {
-			return err
-		}
-		defer ses.Close()
-		return ses.SendID(ctx, id, to, body)
-	}
-	private.History = func(ctx context.Context) ([]xmppc.Message, error) {
-		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		ses, err := open(ctx)
-		if err != nil {
-			return nil, err
-		}
-		defer ses.Close()
-		messages, _, err := ses.History(ctx, "", 100)
-		return messages, err
-	}
+	private.Token, private.Read = token, read
+	srv.MobileConsultation = private.MobileAllowed
 	privateHTTP := &http.Server{Addr: listen, Handler: private.Handler(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 8192}
-	st.SeenUser(consultation.Identity, "Call consultation assistant")
+	srv.Store.SeenUser(consultation.Identity, "Call consultation assistant")
 	router.DND = func(ctx context.Context, user string) bool {
-		return private.DND(ctx, user) || mw.Presence(ctx, user) == "dnd"
+		return private.DND(ctx, user) || srv.MW.Presence(ctx, user) == "dnd"
 	}
-	go private.Sweep(ctx)
 	go func() {
 		if err := privateHTTP.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Print("private consultation listener failed")

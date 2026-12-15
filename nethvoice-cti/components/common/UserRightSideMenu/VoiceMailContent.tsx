@@ -284,13 +284,13 @@ export const VoiceMailContent = () => {
               {t('VoiceMail.Voicemail inbox')}
             </h2>
             <div className='flex gap-2 items-center'>
-              <Dropdown items={getVoiceMailSortTemplate()} position='left'>
+              <Dropdown items={getVoiceMailSortTemplate()} anchor='bottom end'>
                 <Button variant='white' className='py-2 px-2 gap-3 h-9 w-9'>
                   <FontAwesomeIcon icon={faSortAmountAsc} className='h-4 w-4' />
                   <span className='sr-only'>{t('VoiceMail.Open voicemail menu')}</span>
                 </Button>
               </Dropdown>
-              <Dropdown items={getVoiceMailMenuTemplate()} position='left'>
+              <Dropdown items={getVoiceMailMenuTemplate()} anchor='bottom end'>
                 <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
                   <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
                   <span className='sr-only'>{t('VoiceMail.Open voicemail menu')}</span>
@@ -408,7 +408,7 @@ export const VoiceMailContent = () => {
                       </Button>
                       <Dropdown
                         items={getVoiceMailOptionsTemplate(voicemail)}
-                        position={index === 0 ? 'bottomVoicemail' : 'topVoicemail'}
+                        anchor='bottom end'
                       >
                         <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
                           <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />

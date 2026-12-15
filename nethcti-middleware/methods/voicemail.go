@@ -47,7 +47,7 @@ func ListVoicemailByID(c *gin.Context) {
 	}
 
 	if !isNumericVoicemailID(voicemailID) {
-		proxyV1RequestFunc(c, c.Request.URL.Path, false)
+		proxyV1RequestFunc(c, c.Request.URL.Path)
 		return
 	}
 

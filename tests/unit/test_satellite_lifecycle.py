@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sqlite3
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -333,6 +334,76 @@ esac
                                   '--user stop satellite-pgsql.service']
     else:
         assert commands == ['--user --quiet is-active satellite-pgsql.service']
+
+
+@pytest.mark.parametrize('fixture', ['paired', 'missing journal', 'legacy archive'])
+def test_backup_keeps_room_cleanup_journal_when_cleanup_finishes_during_copy(tmp_path, fixture):
+    (tmp_path / 'passwords.env').write_text('MARIADB_ROOT_PASSWORD=synthetic\n')
+    room = 'consultation-' + 'a' * 32 if fixture != 'legacy archive' else 'ordinary-room'
+    for volume, name, table in (
+        ('chat-data', 'chat.db', "CREATE TABLE muc_room (name TEXT, host TEXT);"
+         f"INSERT INTO muc_room VALUES ('{room}', 'conference.example');"),
+        ('chat-gw', 'chat-gw.db', "CREATE TABLE consultation_rooms (recipient TEXT); INSERT INTO consultation_rooms VALUES ('alice');"),
+    ):
+        if volume == 'chat-gw' and fixture != 'paired':
+            continue
+        (tmp_path / volume).mkdir()
+        with sqlite3.connect(tmp_path / volume / name) as db:
+            db.executescript('PRAGMA journal_mode=WAL;' + table)
+
+    podman = tmp_path / 'podman'
+    podman.write_text('''#!/bin/sh
+case "$*" in
+    "volume inspect chat-data "*) printf '%s/chat-data\n' "$PWD" ;;
+    "volume inspect chat-gw "*) printf '%s/chat-gw\n' "$PWD" ;;
+    "volume "*) exit 1 ;;
+    "unshare "*) shift; exec "$@" ;;
+esac
+''')
+    systemctl = tmp_path / 'systemctl'
+    systemctl.write_text('#!/bin/sh\nexit 1\n')
+    for path in (podman, systemctl):
+        path.chmod(0o755)
+    # Inject cleanup just after the archive has been copied. The gateway
+    # snapshot must retain the recipient even though the live row is retired.
+    (tmp_path / 'sitecustomize.py').write_text('''
+import sqlite3
+from pathlib import Path
+
+connect = sqlite3.connect
+
+class SnapshotConnection(sqlite3.Connection):
+    def backup(self, target, *args, **kwargs):
+        super().backup(target, *args, **kwargs)
+        if Path('chat-gw/chat-gw.db').exists() and target.execute(
+                "SELECT 1 FROM sqlite_schema WHERE name='muc_room'").fetchone():
+            with connect('chat-data/chat.db', timeout=1) as archive:
+                archive.execute('DELETE FROM muc_room')
+            with connect('chat-gw/chat-gw.db', timeout=1) as journal:
+                journal.execute("UPDATE consultation_rooms SET recipient=''")
+
+def snapshot_connect(*args, **kwargs):
+    return connect(*args, factory=SnapshotConnection, **kwargs)
+
+sqlite3.connect = snapshot_connect
+''')
+    result = subprocess.run(['/bin/sh', str(ROOT / 'bin/module-dump-state')], cwd=tmp_path,
+                            capture_output=True, text=True, env=dict(
+        os.environ, PATH=str(tmp_path)+os.pathsep+os.environ['PATH'], PYTHONPATH=str(tmp_path)))
+    if fixture == 'missing journal':
+        assert result.returncode != 0 and 'without chat-gw.db' in result.stderr
+        assert not (tmp_path / 'chat.db').exists()
+        return
+    assert result.returncode == 0, result.stderr
+    with sqlite3.connect(tmp_path / 'chat.db') as archive:
+        assert archive.execute('SELECT name FROM muc_room').fetchall() == [(room,)]
+    if fixture == 'legacy archive':
+        assert not (tmp_path / 'chat-gw.db').exists()
+        return
+    with sqlite3.connect(tmp_path / 'chat-gw.db') as journal:
+        assert journal.execute('SELECT recipient FROM consultation_rooms').fetchall() == [('alice',)]
+    with sqlite3.connect(tmp_path / 'chat-gw/chat-gw.db') as journal:
+        assert journal.execute('SELECT recipient FROM consultation_rooms').fetchall() == [('',)]
 
 
 def test_inherited_key_rotation_only_restarts_satellite(installation):

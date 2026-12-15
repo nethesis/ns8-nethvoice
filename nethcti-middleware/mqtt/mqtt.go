@@ -87,12 +87,19 @@ func Init() chan WebSocketMessage {
 
 // SubscribeToTopic subscribes to a topic with a custom handler
 func SubscribeToTopic(topic string, handler MessageHandler) error {
-	if client == nil || !client.IsConnected() {
+	if client == nil {
 		return fmt.Errorf("MQTT client not connected")
 	}
 
-	// Store handler for reconnection scenarios
+	// Store handler first: the OnConnect handler subscribes every stored
+	// topic, so the subscription is never lost (a double one is harmless)
 	handlers[topic] = handler
+
+	// IsConnected is true also while connecting, when Subscribe would fail
+	if !client.IsConnectionOpen() {
+		logs.Log(fmt.Sprintf("[INFO][MQTT] Subscription to %s deferred until connected", topic))
+		return nil
+	}
 
 	return subscribeToTopic(topic)
 }

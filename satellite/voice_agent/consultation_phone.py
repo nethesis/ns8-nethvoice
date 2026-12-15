@@ -32,6 +32,9 @@ class PrivateTools:
                 + json.dumps(self.context(),ensure_ascii=False)
                 + '\nOpen with a short greeting to the colleague, caller name and reason, then ask whether to connect, decline, return a message or ask one question. '
                 'A greeting is enough; omit a separate assistant introduction or capability speech. '
+                'If the colleague explicitly asks the caller a question, submit decision question once, with '
+                'the exact question for the caller in text. Never send your own consent question to the caller. '
+                'Wait for the backend to return the answer before asking the colleague for a final decision. '
                 'For a final refusal or message, immediately use nv_consultation_decide_v1 and include the message in text even when declining. '
                 'This ends your private phone call automatically; do not wait for the colleague to hang up. '
                 'Use nv_consultation_decide_v1 only for the colleague’s explicit decision. A phone answer, voicemail greeting '
@@ -105,7 +108,6 @@ class PhoneConsultation:
         c = self.consultation
         self.coordinator.channels[self.channel] = c
         c.answered.clear()
-        c.contact_started = True
         await self.runtime.owned_resource(c.caller,
             self.runtime.controller.originate_consult(c.caller.session_id,c.id,self.channel,c.recipient['mainextension'],max(1,int(seconds)),originator=c.caller.caller_id,caller_id=c.caller.caller_number),
             lambda:self.runtime.controller.hangup(self.channel))

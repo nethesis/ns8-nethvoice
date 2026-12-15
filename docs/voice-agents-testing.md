@@ -20,6 +20,14 @@ python -m pip check
 M0_PYTHON=/path/to/venv/bin/python freepbx/tests/agents/run-foundation.sh
 php freepbx/var/www/html/freepbx/admin/modules/satellite/tests/run_transcription_tests.php
 
+# Consultation rooms, DND event delivery and call runner
+(cd ejabberd && go test -race ./... && go vet ./...)
+(cd nethcti-server/root/usr/lib/node/nethcti-server && \
+  npm ci --legacy-peer-deps --prefix packages/astproxy && \
+  node plugins/com_astproxy_rest/test/dnd.js && \
+  node packages/astproxy/test/initialization.js)
+python3 -m unittest discover -s tests/voice-agents-e2e -p 'test_*.py'
+
 cd freepbx/agents-ui
 npm ci
 npm run type-check
@@ -83,6 +91,26 @@ Select `--transport live` on a preview instance. The SIP comparison requires
 an isolated instance with `VOICE_AGENT_SIP_LAB_ENABLED=true`, a configured
 OpenAI signing secret, and a reachable webhook.
 
+To exercise the temporary consultation rooms, enable chat on the isolated
+instance and use the public CTI and XMPP routes. Run the eight scenarios with
+the disposable colleague account created by the runner.
+
+```bash
+python3 tests/voice-agents-e2e/run.py functional --transport live \
+  --case chat-busy --case chat-no-answer --case chat-dnd --case chat-decline \
+  --case chat-relay --case chat-email --case chat-expired --case chat-hangup
+```
+
+On a SIP-enabled lab, also run `functional --transport realtime --case chat-dnd`.
+Each case checks the invitation, delivery through automatic subscription,
+removal event and empty colleague archive. The `chat-email` case checks for a
+single hold announcement and a request for the caller to email the colleague.
+The `chat-relay` case checks the colleague's callback promise and the mobile
+gateway's contact, thread, plain reply and deletion of both messages. Separately
+verify that installed clients show the room without a manual join, accept
+plain text and drop the room at closure. Use two rooms with the same title to
+confirm that replies stay in the selected conversation.
+
 Run `python3 tests/voice-agents-e2e/run.py private-greeting --transport live`
 to isolate the private GPT-Live opening. The probe originates the normal private
 consultation leg to its temporary extension and starts the published consultation
@@ -111,11 +139,9 @@ The `reason-farewell` and `reason-split` cases synthesize the disposable
 colleague's exact extension for each run. The farewell case needs NumPy on the
 controller and Satellite's content-free playback observations at INFO. Enable
 `SATELLITE_LOG_LEVEL=INFO` only for the test window and restore the previous
-setting afterward. The report compares caller audio against the packaged
-question, scores speech in separate windows, and checks both Asterisk playback
-acknowledgements. If only one question is identified, it checks the expected
-repeat interval for ordered fragments from across the same packaged prompt.
-The report distinguishes full-waveform, speech and fragment matches. A
+setting afterward. The runner rejects the old recorded question on the
+caller leg, scores the configured voice's questions in separate windows,
+and checks both Asterisk playback acknowledgements. A
 successful prompt pair and a successful hangup are separate assertions.
 The debug log records the first caller audio signal after a reason
 request. On failure the runner preserves the pre-hangup SIP and tool state,

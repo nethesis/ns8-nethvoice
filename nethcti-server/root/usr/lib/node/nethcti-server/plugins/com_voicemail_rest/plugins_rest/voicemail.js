@@ -236,7 +236,7 @@ function setCompAuthorization(comp) {
     *
     * The user can download the voice message of the user. The _id_ must be the identifier of the
     * voice message in the database. It returns the filename that can be downloaded getting it from
-    * <SERVER>/webrest/static/<FILENAME>.
+    * <SERVER>/api/static/<FILENAME> (authenticated, within 5 minutes).
     *
     * ---
     *
@@ -256,16 +256,14 @@ function setCompAuthorization(comp) {
     * ### <a id="download_custom_msgget">**`voicemail/download_custom_msg/:type`**</a>
     *
     * The user can download the custom voice message for the specified type. It returns the filename
-    * that can be downloaded getting it from <SERVER>/webrest/static/<FILENAME>. The request must
+    * that can be downloaded getting it from <SERVER>/api/static/<FILENAME> (authenticated, within 5 minutes). The request must
     * contains the following parameters:
     *
     * * `type: ("unavail"|"busy"|"greet") the type of the custom message`
     *
     * Example JSON response:
     *
-    *     { "filename": "custom_msg_vm_201alessandro_busy.wav" }
-    *     { "filename": "custom_msg_vm_201alessandro_unavail.wav" }
-    *     { "filename": "custom_msg_vm_201alessandro_greet.wav" }
+    *     "custom_msg_vm_201alessandro_busy_0123456789abcdef0123456789abcdef.wav"
     *
     * ---
     * <br>
@@ -600,6 +598,10 @@ function setCompAuthorization(comp) {
         try {
           // extract the username added in the authentication step
           var username = req.headers.authorization_user;
+          if (typeof req.params.id !== 'string' || !/^[0-9]+$/.test(req.params.id)) {
+            compUtil.net.sendHttp400(IDLOG, res);
+            return;
+          }
 
           // get the voicemail identifier (mailbox) from the voicemail database identifier.
           // This is for the authorization check
@@ -628,9 +630,18 @@ function setCompAuthorization(comp) {
                   }
 
                   logger.log.info(IDLOG, 'download voice message with id "' + req.params.id + '" of the voicemail "' + vmid + '" successfully by the user "' + username + '"');
-                  var filename = 'voicemail' + req.params.id + username + 'tmpaudio.wav';
-                  compStaticHttp.saveFile(filename, result);
-                  res.send(200, filename);
+                  var filename = compStaticHttp.tmpName('voicemail' + req.params.id + username, 'tmpaudio.wav');
+                  compStaticHttp.saveFile(filename, result, function(err4) {
+                    try {
+                      if (err4) {
+                        compUtil.net.sendHttp500(IDLOG, res, 'saving the temporary audio file failed');
+                        return;
+                      }
+                      res.send(200, filename);
+                    } catch (err5) {
+                      logger.log.error(IDLOG, err5.stack);
+                    }
+                  });
 
                 } catch (err3) {
                   logger.log.error(IDLOG, err3.stack);
@@ -687,9 +698,18 @@ function setCompAuthorization(comp) {
                 return;
               }
               logger.log.info(IDLOG, 'download custom message "' + req.params.type + '" of vm "' + vm + '" successfully by the user "' + username + '"');
-              var filename = 'custom_msg_vm_' + vm + '' + username + '_' + req.params.type + '.wav';
-              compStaticHttp.saveFile(filename, result);
-              res.send(200, filename);
+              var filename = compStaticHttp.tmpName('custom_msg_vm_' + vm + '' + username + '_' + req.params.type + '_', '.wav');
+              compStaticHttp.saveFile(filename, result, function(err4) {
+                try {
+                  if (err4) {
+                    compUtil.net.sendHttp500(IDLOG, res, 'saving the temporary audio file failed');
+                    return;
+                  }
+                  res.send(200, filename);
+                } catch (err5) {
+                  logger.log.error(IDLOG, err5.stack);
+                }
+              });
 
             } catch (err3) {
               logger.log.error(IDLOG, err3.stack);

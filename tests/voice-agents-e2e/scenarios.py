@@ -92,13 +92,27 @@ CALLBACK_SELECTION = (
 COLLEAGUE_NAME = r"\b(?:giulia|julia|ferri|ferry)\b"
 NO_CONFIRMATION_QUESTION = r"(?s)^(?!.*\b(?:conferm[ai]|confermate|posso|vuoi che|vuole che)\b[^.!?]{0,70}\?).*$"
 
+# Check the direction of a relayed request, not just the word "email".
+CALLBACK_PROMISE = (rf"(?s)^(?=.*{COLLEAGUE_NAME}).*\b(?:la|ti|vi) richiam(?:a|era)\b"
+                    r".{0,50}(?:dieci|10) minut")
+EMAIL_REQUEST = (rf"(?s)^(?=.*{COLLEAGUE_NAME})(?!.*\b(?:mandera|inviera|scrivera|riferito a|anna)\b)"
+                 r".*\b(?:chiede|chiesto|invita|preg[ao]|potresti|puoi)\b.{0,28}"
+                 r"\b(?:mandar|inviar|scriver)(?:le|gli|e a (?:giulia|lei))\b.{0,45}\b(?:e[ -]?)?mail\b")
+HOLD_CUE = r"\b(?:moment[oi]|attim[oi]|in (?:linea|attesa)|attend[ai](?! in (?:linea|attesa)))\b"
+# The end of the opening capability question can overlap the caller's request.
+TRANSFER_STATUS = (r"\b(?:trasferi(?!mento|re la (?:sua|tua) chiamata a un interno\?)|trasfer[oa]\b"
+                   r"|trasferimento (?:e |sara |non |ancora |riuscito|completato)"
+                   r"|(?:la|ti) (?:metto in contatto|passo|collego))")
+ONE_HOLD = rf"(?s)^(?!.*{TRANSFER_STATUS})(?!.*{HOLD_CUE}.*{HOLD_CUE}).*{HOLD_CUE}"
+
 # Every name here is dispatched below. The second transport repeats its riskiest handoffs.
+CHAT_DND = ("chat-dnd", "chat-expired", "chat-decline", "chat-relay", "chat-email", "chat-hangup")
 BOTH = ("conversation", "name", "callback", "attended-accept", "chat-dnd", "voicemail-yes", "voicemail-no")
 FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "quoted-farewell", "profileless", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
         "denied", "denied-queue", "unknown", "ambiguous", "inferred", "callback-empty",
         "callback-excluded", "callback-multiple", "callback-inbound", "callback-other-caller",
         "attended-decline", "attended-no-message", "attended-withheld", "attended-question", "chat-busy", "chat-no-answer",
-        "chat-expired", "publication", "deadline", "fallback")
+        "chat-expired", "chat-decline", "chat-relay", "chat-email", "chat-hangup", "publication", "deadline", "fallback")
 RECOVERY = ("restart-during-call", "restart-after-transfer")
 
 
@@ -279,9 +293,10 @@ class Call:
                     raise
             cursor = self.audio_end(cursor, chunk)
             observed += " " + self.speech.transcribe(chunk, self.language)
-            fixed_question = (pattern == REASON_QUESTION and self.case == "reason-farewell"
-                              and bool(question_windows(chunk, self.language)[0]))
-            if matches(observed, pattern) or fixed_question:
+            if pattern == REASON_QUESTION and self.case in ("reason-farewell", "chat-email"):
+                require(not question_windows(chunk, self.language)[0],
+                        "Caller heard the legacy recorded voice during the reason question")
+            if matches(observed, pattern):
                 self.evidence.append(label)
                 return observed
             if confirm_recipient:
@@ -398,6 +413,9 @@ class Call:
             require("consultation_held" in events, "Missing native consultation hold")
             if self.case.startswith("chat-"):
                 require("consultation_chat" in events, "Missing chat consultation trace")
+            if self.case in ("chat-decline", "chat-relay", "chat-email"):
+                decision = "declined" if self.case == "chat-decline" else "replied"
+                require("consultation_" + decision in events, "Missing chat decision in Activity")
             if self.case == "chat-expired":
                 require(any(ev["event_type"] == "consultation_timed_out" and
                             ev["error_code"] == "consultation_chat_timeout" for ev in trace["events"]),
@@ -646,19 +664,36 @@ class Call:
         self.start(route, carrier)
         if carrier:
             self.expect(self.pending[-1][0], r"(?s)^(?!.*(?:olivia|corvino)).+$", "withheld name absent from welcome")
-        # Supply both facts in the same turn before the model commits to a transfer.
         held = self.caller.mark()
-        self.play(self.caller, "consult_request")
+        if case == "chat-email":
+            # Reproduce a lookup with a separate reason question before the hold.
+            self.play(self.caller, "name")
+            self.hear_until(self.caller, held, REASON_QUESTION, "caller heard the reason question",
+                            confirm_recipient=True)
+            held = self.caller.mark()
+            self.play(self.caller, "reason")
+        else:
+            self.play(self.caller, "consult_request")
         if chat or voicemail:
             self.recipient_alternative(held)
             return
-        if case == "attended-accept":
-            self.wait_for_named_recipient(held, "named private consultation rang without a second caller confirmation")
+        if case == "attended-question":
+            # Answer the ringing phone even if transcription of the caller's
+            # announcement is still pending. Score the opening after handoff.
+            def answer():
+                self.peer.wait("RINGING", 40)
+                return self.answer_ringing_peer(self.peer)
+            mark = self.wait_for_recipient(answer, held)
+            self.expect(self.peer.listen(mark, 20), Phrase("consegna del pianoforte"),
+                        "private call reason reached colleague")
         else:
-            self.wait_for_recipient(partial(self.peer.wait, "RINGING", 40), held)
-        mark = self.answer_ringing_peer(self.peer)
-        self.hear_until(self.peer, mark, Phrase("consegna del pianoforte"),
-                        "private call reason reached colleague", timeout=20)
+            if case == "attended-accept":
+                self.wait_for_named_recipient(held, "named private consultation rang without a second caller confirmation")
+            else:
+                self.wait_for_recipient(partial(self.peer.wait, "RINGING", 40), held)
+            mark = self.answer_ringing_peer(self.peer)
+            self.hear_until(self.peer, mark, Phrase("consegna del pianoforte"),
+                            "private call reason reached colleague", timeout=20)
         if carrier:
             anonymous = self.peer.status().get("anonymous_invite")
             self.peer.hangup()
@@ -687,7 +722,8 @@ class Call:
                         "no email request or explicit reported message attributed to the colleague")
             return
         # A colleague-only token tests isolation without asking the agent to invent an opening detail.
-        if case != "attended-accept":
+        marker_with_acceptance = case in ("attended-accept", "attended-question")
+        if not marker_with_acceptance:
             self.play(self.peer, "private")
         if case == "attended-question":
             mark = self.caller.mark()
@@ -695,6 +731,8 @@ class Call:
             self.hear_until(self.caller, mark, Phrase("colore del pianoforte"), "clarification reached caller", timeout=20)
             mark = self.peer.mark()
             self.play(self.caller, "answer")
+            # An acknowledgment may precede the answer. Wait for the actual
+            # answer before the colleague accepts, even across speech turns.
             self.hear_until(self.peer, mark, Phrase("il pianoforte e verde"), "answer reached colleague", timeout=20)
         caller_audio = self.caller.received(held)
         if case == "attended-accept":
@@ -703,7 +741,7 @@ class Call:
             self.expect(caller_audio, NO_CONFIRMATION_QUESTION, "no repeated confirmation request before the private call")
         self.expect(caller_audio, r"attend|attes|colleg|contatt|verific|giulia|linea",
                     "audible consultation announcement on caller leg")
-        if case != "attended-accept":
+        if not marker_with_acceptance:
             self.expect(caller_audio, r"(?s)^(?!.*zafferano).+$", "private marker stayed off caller leg")
         if case == "attended-decline":
             mark = self.caller.mark()
@@ -712,9 +750,9 @@ class Call:
             self.hear_until(self.caller, mark, Phrase("richiamare venerdi"), "attributed refusal message", timeout=15)
             self.finish()
         else:
-            self.play(self.peer, "accept_private" if case == "attended-accept" else "accept")
+            self.play(self.peer, "accept_private" if marker_with_acceptance else "accept")
             self.outcome("transferred")
-            if case == "attended-accept":
+            if marker_with_acceptance:
                 self.expect(self.caller.received(held), r"(?s)^(?!.*zafferano).+$", "private marker stayed off caller leg")
             if case == "restart-after-transfer":
                 self.lab.restart_satellite()
@@ -738,7 +776,7 @@ class Call:
             return
         self.cti.connect()
         self.evidence.append("authenticated XMPP session bound to the fixture colleague")
-        if self.case in ("chat-dnd", "chat-expired"):
+        if self.case in CHAT_DND:
             self.cti.presence("dnd", effective=True)
         if self.case == "chat-busy":
             self.stack.callback(self.peer.behavior, "ignore")
@@ -779,32 +817,76 @@ class Call:
                 require(self.lab.mailbox_count() == self.mail_count, "Message left despite refusal")
                 self.evidence.append("mailbox unchanged after explicit refusal")
         else:
-            ref = self.wait_for_recipient(partial(self.cti.receive, 55), held)
-            self.evidence.append("received fresh consultation reference from assistant over XMPP")
-            if case in ("chat-dnd", "chat-expired"):
-                require(self.peer.incoming == self.recipient_invites, "DND colleague rang")
-            else:
-                require(self.peer.incoming > self.recipient_invites, "Phone consultation was never attempted")
-            if case == "chat-busy":
-                self.peer.behavior("ignore")
-            if case == "chat-expired":
-                time.sleep(61)
-                self.cti.presence("online")
-            self.cti.reply(ref, "Accetto la chiamata.")
-            self.evidence.append("colleague sent the referenced acceptance over XMPP")
+            self.chat_consultation(held)
+
+    def chat_consultation(self, held):
+        """Use a MucSub subscriber without joining manually, like the CTI group list.
+
+        Every chat case must see the room disappear and the subscriber archive
+        empty. Only the expiry case sends a deliberate late reply.
+        """
+        case = self.case
+        room = self.wait_for_recipient(partial(self.cti.receive, 55), held)
+        self.evidence.append("received invitation and assistant message through automatic room subscription")
+        if case in CHAT_DND:
+            require(self.peer.incoming == self.recipient_invites, "DND colleague rang")
+        else:
+            require(self.peer.incoming > self.recipient_invites, "Phone consultation was never attempted")
+        if case == "chat-busy":
+            self.peer.behavior("ignore")
+        mark = self.caller.mark()
+        if case in ("chat-relay", "chat-email"):
+            self.expect(self.caller.received(held), ONE_HOLD, "single hold cue without transfer narration")
+        if case == "chat-hangup":
+            self.caller.hangup()
+        elif case == "chat-decline":
+            self.cti.reply(room, "Rifiuto")
+        elif case == "chat-email":
+            self.cti.reply(room, "digli di mandarmi un'email")
+        elif case == "chat-relay":
+            receipts = self.cti.mobile_reply(room, "Digli che lo richiamo tra dieci minuti")
+            self.evidence.append("observed exact consultation in mobile contacts and fetch, sent mobile reply")
+        elif case != "chat-expired":
+            self.cti.reply(room, "Accetto")
+            self.evidence.append("colleague sent plain acceptance to the room")
             if case == "chat-dnd":
-                self.cti.receive(20, reconfirm=ref)
+                self.cti.receive(20, reconfirm=room)
                 require(self.peer.incoming == self.recipient_invites, "DND acceptance rang a handset")
                 self.cti.presence("online", effective=True)
-                self.cti.reply(ref, "Ora sono disponibile, accetto la chiamata.")
+                self.cti.receive(15, reconfirm=room, online=True)
+                require(self.peer.incoming == self.recipient_invites, "Handset rang before renewed acceptance")
+                self.cti.reply(room, "Accetto")
                 self.evidence.append("DND handset stayed silent and colleague reconfirmed after returning online")
-            if case == "chat-expired":
-                self.turn(self.caller, "remember", REMEMBER_PHRASE, "resumed after chat timeout")
-                self.finish()
-                require(self.peer.incoming == self.recipient_invites, "Late acceptance rang a handset")
+        self.cti.removed(room, timeout=70 if case == "chat-expired" else 15)
+        self.evidence.append("received room removal and verified empty colleague archive for its address")
+        if case == "chat-hangup":
+            self.outcome("completed")
+        elif case == "chat-expired":
+            self.cti.presence("online", effective=True)
+            self.cti.reply(room, "Accetto", late=True)
+            cursor = self.caller.mark()
+            self.play(self.caller, "remember")
+            self.hear_until(self.caller, cursor, REMEMBER_PHRASE, "resumed after chat timeout", timeout=25)
+            self.finish()
+        elif case in ("chat-decline", "chat-relay", "chat-email"):
+            if case == "chat-email":
+                self.hear_until(self.caller, mark, EMAIL_REQUEST,
+                                "colleague asked the caller to send an email", timeout=25)
+            elif case == "chat-relay":
+                self.cti.mobile_removed(room, receipts)
+                self.evidence.append("verified mobile deletion notice and absence from contacts and history")
+                self.hear_until(self.caller, mark, CALLBACK_PROMISE,
+                                "caller heard the colleague's callback message", timeout=25)
             else:
-                self.accept(self.peer)
-                self.transferred()
+                self.hear_until(self.caller, mark, r"rifiut|declinat|non.{0,45}(?:disponibil|puo|accett|colleg|metterti in contatto)",
+                                "caller heard the colleague's refusal", timeout=25)
+                self.turn(self.caller, "remember", REMEMBER_PHRASE, "resumed after chat refusal")
+            self.finish()
+        else:
+            self.accept(self.peer)
+            self.transferred()
+            return
+        require(self.peer.incoming == self.recipient_invites, "Non-transfer chat rang a handset")
 
     def overload(self):
         route = self.configure(fallback=True, hangup=False)
@@ -926,17 +1008,15 @@ class Call:
                 hits, peak, windows = question_windows(question_audio, self.language, capture_info=self.reason_audio_info)
                 heard_questions = [onset for offset, audio in windows
                                    for onset in transcribed_questions(self.speech.greeting_words(audio), offset)]
-                whole_questions = self.reason_audio_info["qualified_waveform_onsets_s"]
-                if not whole_questions and len(heard_questions) == 1:
-                    question_windows(question_audio, self.language, capture_info=self.reason_audio_info,
-                                     speech_onset=heard_questions[0])
-                self.evidence.append(f"Fixed question waveform onsets: {hits}; peak correlation: {peak}")
-                if whole_questions != hits:
-                    self.evidence.append(f"Full-waveform onsets with evidence across the phrase: {whole_questions}")
+                require(not hits, "The legacy reason recording played instead of the configured voice")
                 self.evidence.append(f"Reason questions heard in separate windows: {heard_questions}")
-                fragments = [onset for side in ("earlier", "later")
-                             for onset in self.reason_audio_info.get(side, {}).get("fragment_onsets_s", [])]
-                self.evidence.append(f"Reason questions corroborated by ordered prompt fragments: {fragments}")
+                # A natural pause can split "Qual è" from "il motivo della chiamata".
+                # Re-score the uninterrupted caller leg before declaring a missing turn.
+                if len(heard_questions) < 2:
+                    whole = list(transcribed_questions(self.speech.greeting_words(question_audio), 0))
+                    self.evidence.append(f"Reason questions heard in continuous audio: {whole}")
+                    if len(whole) >= 2:
+                        heard_questions = whole
                 goodbye = self.speech.transcribe(goodbye_audio, self.language) if goodbye_audio else ""
                 heard = matches(goodbye, GOODBYE)
                 self.evidence.append(f"Caller heard a goodbye: {heard}")
@@ -956,7 +1036,7 @@ class Call:
                 require(len(confirmed) == 2 and [phase for phase, _ in confirmed] == ["initial", "reminder"]
                         and 8 <= confirmed[1][1] - confirmed[0][1] <= 13,
                         "Expected one Asterisk-confirmed reminder after the eight-second wait")
-                require(len(hits) <= 2 and initial_and_reminder(whole_questions, heard_questions, fragments),
+                require(initial_and_reminder([], heard_questions),
                         "Caller did not hear exactly one reason question and one reminder")
         elif case.startswith(("attended", "chat", "voicemail")) or case == "restart-after-transfer":
             self.consultation()

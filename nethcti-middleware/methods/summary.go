@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fatih/structs"
@@ -273,7 +274,7 @@ func CheckSummaryByUniqueID(c *gin.Context) {
 			// The satellite schema is not created until the first successful
 			// persisted call; on a fresh/idle instance this simply means no
 			// summary exists yet, same as a normal not-found lookup.
-			logs.Log("[WARNING][SUMMARY] Satellite schema is not initialized while checking summary for uniqueid " + uniqueID + ": " + err.Error())
+			logSatelliteSchemaMissingOnce("[WARNING][SUMMARY] Satellite schema is not initialized while checking summary for uniqueid " + uniqueID + ": " + err.Error())
 			exists = false
 			hasSummary = false
 			state = ""
@@ -395,7 +396,7 @@ func GetSummaryByUniqueID(c *gin.Context) {
 		if isSatelliteSchemaMissingError(err) {
 			// No schema yet means nothing has ever been persisted; treat it
 			// the same as a normal not-found lookup instead of an outage.
-			logs.Log("[WARNING][SUMMARY] Satellite schema is not initialized while fetching summary for uniqueid " + uniqueID + ": " + err.Error())
+			logSatelliteSchemaMissingOnce("[WARNING][SUMMARY] Satellite schema is not initialized while fetching summary for uniqueid " + uniqueID + ": " + err.Error())
 			found = false
 			err = nil
 		} else if isSatelliteDBUnavailableError(err) {
@@ -520,7 +521,7 @@ func UpdateSummaryByUniqueID(c *gin.Context) {
 		if isSatelliteSchemaMissingError(err) {
 			// No schema yet means there is nothing to update; same outcome
 			// as a normal not-found update instead of an outage.
-			logs.Log("[WARNING][SUMMARY] Satellite schema is not initialized while updating summary for uniqueid " + uniqueID + ": " + err.Error())
+			logSatelliteSchemaMissingOnce("[WARNING][SUMMARY] Satellite schema is not initialized while updating summary for uniqueid " + uniqueID + ": " + err.Error())
 			updated = false
 			err = nil
 		} else if isSatelliteDBUnavailableError(err) {
@@ -632,7 +633,7 @@ func ListSummaryStatus(c *gin.Context) {
 		if isSatelliteSchemaMissingError(err) {
 			// No schema yet means none of the requested calls have a summary;
 			// fall through with an empty result instead of reporting an outage.
-			logs.Log("[WARNING][SUMMARY] Satellite schema is not initialized while listing summary statuses: " + err.Error())
+			logSatelliteSchemaMissingOnce("[WARNING][SUMMARY] Satellite schema is not initialized while listing summary statuses: " + err.Error())
 			items = nil
 		} else if isSatelliteDBUnavailableError(err) {
 			logs.Log("[WARNING][SUMMARY] Satellite database is unavailable while listing summary statuses: " + err.Error())
@@ -808,6 +809,16 @@ func writeSatelliteDBUnavailableResponse(c *gin.Context) {
 			"reason": "connection_unavailable",
 		},
 	}))
+}
+
+var satelliteSchemaMissingOnce sync.Once
+
+// logSatelliteSchemaMissingOnce logs the missing satellite schema only once
+// per process: instances where satellite never ran hit it on every request.
+func logSatelliteSchemaMissingOnce(message string) {
+	satelliteSchemaMissingOnce.Do(func() {
+		logs.Log(message + " (logged once)")
+	})
 }
 
 func isSatelliteSchemaMissingError(err error) bool {

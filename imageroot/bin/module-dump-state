@@ -55,15 +55,60 @@ if podman exec freepbx ls -alh /var/lib/asterisk/sounds/nethcti >/dev/null 2>&1;
     podman cp freepbx:/var/lib/asterisk/sounds/nethcti/. asterisk_backup/var/lib/asterisk/sounds/nethcti
 fi
 
-# chat: consistent SQLite snapshots (the volumes belong to the container users)
+# Find the SQLite sources that exist (the volumes belong to the container users).
+set --
 for pair in chat-data:chat.db chat-gw:chat-gw.db; do
     vol=${pair%%:*}
     file=${pair#*:}
     dir=$(podman volume inspect "$vol" --format '{{.Mountpoint}}' 2>/dev/null) || continue
     [ -f "$dir/$file" ] || continue
-    podman unshare python3 -c 'import sqlite3, sys; src = sqlite3.connect(sys.argv[1]); dst = sqlite3.connect(sys.argv[2]); src.backup(dst); dst.close(); src.close()' "$dir/$file" "$file.tmp"
-    mv -f "$file.tmp" "$file"
+    set -- "$@" "$dir/$file"
 done
+if [ "$#" -gt 0 ]; then
+    podman unshare python3 - "$@" <<'PY'
+from contextlib import ExitStack, closing
+from pathlib import Path
+import sqlite3
+import sys
+
+paths = [Path(arg) for arg in sys.argv[1:]]
+with ExitStack() as snapshots:
+    sources = {}
+    with ExitStack() as lock:
+        if len(paths) == 2:
+            # The journal is written before room creation and after cleanup.
+            # Block those journal writes until both read snapshots are pinned.
+            journal = lock.enter_context(closing(sqlite3.connect(paths[1])))
+            journal.execute("BEGIN IMMEDIATE")
+        for path in paths:
+            source = snapshots.enter_context(closing(sqlite3.connect(path)))
+            source.execute("BEGIN")
+            source.execute("SELECT COUNT(*) FROM sqlite_schema").fetchone()
+            sources[path.name] = source
+
+    if "chat.db" in sources and "chat-gw.db" not in sources:
+        # A standalone archive can predate consultations. If it contains
+        # consultation data, restoring it also requires the cleanup journal.
+        archive = sources["chat.db"]
+        room = "consultation-" + "[0-9a-f]" * 32 + "@conference.?*"
+        for table, predicate, args in (
+            ("muc_room", "name || '@' || host GLOB ?", (room,)),
+            ("muc_room_subscribers", "room || '@' || host GLOB ?", (room,)),
+            ("archive", "username GLOB ? OR bare_peer GLOB ?", (room, room)),
+        ):
+            if archive.execute("SELECT 1 FROM sqlite_schema WHERE name=?", (table,)).fetchone():
+                if archive.execute(f"SELECT 1 FROM {table} WHERE {predicate} LIMIT 1", args).fetchone():
+                    sys.exit("Cannot back up private consultation data without chat-gw.db")
+
+    # Writers may resume while SQLite copies from the pinned snapshots.
+    for name, source in sources.items():
+        with closing(sqlite3.connect(name + ".tmp")) as dest:
+            source.backup(dest)
+
+for name in sources:
+    Path(name + ".tmp").replace(name)
+PY
+fi
 
 # Back up existing transcription data even when the optional database is off.
 (

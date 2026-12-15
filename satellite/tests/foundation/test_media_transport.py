@@ -192,8 +192,7 @@ async def test_backpressure_does_not_block_caller_input_or_control_messages():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("language", ["en", "it"])
-async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monkeypatch, language):
-    from pathlib import Path
+async def test_reason_question_uses_same_live_voice_and_requires_pbx_mark(monkeypatch, language):
     from voice_agent.providers.live_primary import OpenAILiveWebSocketSession
     monkeypatch.setattr(media_module, 'FRAME_SECONDS', .001)
     connection = '00000000-0000-4000-8000-000000000003'
@@ -226,24 +225,30 @@ async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monk
         provider = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
         bridge = AudioBridge(media, provider, lambda reason: pytest.fail(reason))
         await media.connect(session, str(server.make_url('')).replace('http:', 'ws:').rstrip('/'))
-        # Asterisk reports a full queue until the next status update. The
-        # complete asset must still arrive unchanged before its matching mark.
-        original_write = media.write
-        stalled = False
-        async def congested_write(frame):
-            nonlocal stalled
-            if len(received) >= 160 and not stalled:
-                stalled = True
-                return False
-            return await original_write(frame)
-        monkeypatch.setattr(media, 'write', congested_write)
+        spoken = b'\x80' * 1600 + PCMU_SILENCE * 50
+        async def speak(kind, text):
+            assert kind == 'commentary'
+            assert ('Qual è il motivo della chiamata?' if language == 'it'
+                    else 'What is the reason for your call?') in text
+            await provider._handle({'type': 'session.output_transcript.delta', 'delta': 'Un momento.'})
+            for _ in range(10):
+                provider.audio_played(b'\x80' * 160)
+            provider.audio_played(PCMU_SILENCE * 60)
+        provider._append = AsyncMock(side_effect=speak)
+        output = asyncio.create_task(bridge._pump_output())
         task = asyncio.create_task(bridge.play_reason_question(language))
         try:
+            await asyncio.sleep(.1)
+            assert not marked.is_set()
+            question = 'Qual è il motivo della chiamata?' if language == 'it' else 'What is the reason for your call?'
+            for delta in (question[:15], question[15:]):
+                await provider._handle({'type': 'session.output_transcript.delta', 'delta': delta})
+            await asyncio.sleep(.1)
+            assert not marked.is_set()
+            provider.audio.append(spoken)
             await asyncio.wait_for(marked.wait(), 2)
-            asset = Path(media_module.__file__).with_name('prompts') / (language + '-reason.ulaw')
-            assert stalled
-            assert received == asset.read_bytes() and len(received) % 160 == 0
-            assert 8000 <= len(received) <= 32000
+            provider._append.assert_awaited_once()
+            assert received == spoken
             # Even a verbatim transcript, unrelated PBX speech and quiet, or
             # an acknowledgment from an earlier playback cannot arm a reminder.
             await provider._handle({'type': 'session.output_transcript.delta', 'delta': 'Qual è il motivo della chiamata?'})
@@ -257,6 +262,8 @@ async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monk
             ack.set()
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+            output.cancel()
+            await asyncio.gather(output, return_exceptions=True)
             await media.close()
             await provider.close()
 
@@ -264,14 +271,14 @@ async def test_reason_question_requires_pbx_mark_after_every_packaged_frame(monk
 @pytest.mark.asyncio
 @pytest.mark.parametrize('cancel', [True, False])
 async def test_congested_question_stops_without_a_playback_mark(monkeypatch, cancel):
-    monkeypatch.setattr(media_module, 'FRAME_SECONDS', .001)
-    monkeypatch.setattr(media_module, 'OUTPUT_BACKPRESSURE_TIMEOUT', .025)
     congested = asyncio.Event()
-    async def write(frame):
+    release = asyncio.Event()
+    async def question(instructions):
+        bridge.output_skipped_frames += 1
         congested.set()
-        return False
-    media = SimpleNamespace(write=AsyncMock(side_effect=write), wait_for_playback=AsyncMock())
-    bridge = AudioBridge(media, None, None)
+        await release.wait()
+    media = SimpleNamespace(wait_for_playback=AsyncMock())
+    bridge = AudioBridge(media, SimpleNamespace(ask_reason=question), None)
     task = asyncio.create_task(bridge.play_reason_question('it'))
     await asyncio.wait_for(congested.wait(), 1)
     if cancel:
@@ -279,8 +286,8 @@ async def test_congested_question_stops_without_a_playback_mark(monkeypatch, can
         with pytest.raises(asyncio.CancelledError):
             await task
     else:
+        release.set()
         assert not await asyncio.wait_for(task, .5)
-        assert media.write.await_count > 1
     media.wait_for_playback.assert_not_awaited()
     assert not bridge.playing_prompt
 

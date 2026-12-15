@@ -667,3 +667,66 @@ func generateTestJWTWithClaims(username string, extraClaims map[string]any) (str
 	token := jwtv5.NewWithClaims(jwtv5.SigningMethodHS256, claims)
 	return token.SignedString([]byte(configuration.Config.Secret_jwt))
 }
+
+// TestAuthorizatorLogsRouteTemplateWithoutBody checks that the authorization
+// log line names the route template, never the real path or the request body.
+func TestAuthorizatorLogsRouteTemplateWithoutBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	configuration.Config.Secret_jwt = "test-secret"
+	jwtMiddleware = nil
+
+	var handlerBody string
+	router := gin.New()
+	router.GET("/phonebook/search/:term", InstanceJWT().MiddlewareFunc(), func(c *gin.Context) {
+		c.Status(200)
+	})
+	router.POST("/offhour/upload_announcement", InstanceJWT().MiddlewareFunc(), func(c *gin.Context) {
+		body, _ := io.ReadAll(c.Request.Body)
+		handlerBody = string(body)
+		c.Status(200)
+	})
+	router.NoRoute(func(c *gin.Context) {
+		InstanceJWT().MiddlewareFunc()(c)
+		if !c.IsAborted() {
+			c.Status(200)
+		}
+	})
+
+	store.UserSessionInit()
+	store.UserSessions["logu"] = &models.UserSession{Username: "logu"}
+	token, err := generateTestJWT("logu")
+	if err != nil {
+		t.Fatalf("failed to generate test token: %v", err)
+	}
+	store.UserSessions["logu"].JWTTokens = append(store.UserSessions["logu"].JWTTokens, token)
+
+	var buf strings.Builder
+	previous := logs.Logs.Writer()
+	logs.Logs.SetOutput(&buf)
+	t.Cleanup(func() { logs.Logs.SetOutput(previous) })
+
+	send := func(method, path, body string) {
+		req, _ := http.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		assert.Equal(t, 200, w.Code)
+	}
+
+	send("GET", "/phonebook/search/mario%20rossi", "")
+	payload := `{"audio_content":"UklGRiQAAABXQVZF","description":"private note"}`
+	send("POST", "/offhour/upload_announcement", payload)
+	send("GET", "/historycall/interval/user/20260101/20260131/secretfilter", "")
+
+	out := buf.String()
+	assert.Contains(t, out, "GET /phonebook/search/:term")
+	assert.Contains(t, out, "POST /offhour/upload_announcement\n")
+	assert.Contains(t, out, "GET /historycall/interval/...\n")
+	assert.NotContains(t, out, "mario")
+	assert.NotContains(t, out, "UklGRiQAAABXQVZF")
+	assert.NotContains(t, out, "private note")
+	assert.NotContains(t, out, "secretfilter")
+
+	// the body is still readable downstream
+	assert.Equal(t, payload, handlerBody)
+}

@@ -6,12 +6,9 @@
 package middleware
 
 import (
-	"bytes"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -20,7 +17,6 @@ import (
 
 	"github.com/fatih/structs"
 	"github.com/gin-gonic/gin"
-	"github.com/nqd/flat"
 	"golang.org/x/time/rate"
 
 	jwt "github.com/appleboy/gin-jwt/v3"
@@ -32,6 +28,7 @@ import (
 	"github.com/nethesis/nethcti-middleware/methods"
 	"github.com/nethesis/nethcti-middleware/models"
 	"github.com/nethesis/nethcti-middleware/store"
+	"github.com/nethesis/nethcti-middleware/utils"
 )
 
 type login struct {
@@ -171,8 +168,7 @@ func InitJWT() *jwt.GinJWTMiddleware {
 			username := claims[identityKey].(string)
 
 			reqMethod := c.Request.Method
-			// path only: the query string may carry the token (?jwt=)
-			reqURI := c.Request.URL.Path
+			reqURI := utils.RouteLabel(c.FullPath(), c.Request.URL.Path)
 			JWTToken := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
 
 			// Check if session exists and token is valid
@@ -194,39 +190,7 @@ func InitJWT() *jwt.GinJWTMiddleware {
 				}
 			}
 
-			reqBody := ""
-			if reqMethod == "POST" || reqMethod == "PUT" {
-				// extract body
-				var buf bytes.Buffer
-				tee := io.TeeReader(c.Request.Body, &buf)
-				body, _ := io.ReadAll(tee)
-				c.Request.Body = io.NopCloser(&buf)
-
-				// convert to map and flat it
-				var jsonDyn map[string]interface{}
-				json.Unmarshal(body, &jsonDyn)
-				in, _ := flat.Flatten(jsonDyn, nil)
-
-				// search for sensitve data, in sensitive list
-				for k := range in {
-					for _, s := range configuration.Config.SensitiveList {
-						if strings.Contains(strings.ToLower(k), strings.ToLower(s)) {
-							in[k] = "XXX"
-						}
-					}
-				}
-
-				// unflat the map
-				out, _ := flat.Unflatten(in, nil)
-
-				// convert to json string
-				jsonOut, _ := json.Marshal(out)
-
-				// compose string
-				reqBody = string(jsonOut)
-			}
-
-			logs.Log("[INFO][AUTH] authorization success for user " + claims["id"].(string) + ". " + reqMethod + " " + reqURI + " " + reqBody)
+			logs.Log("[INFO][AUTH] authorization success for user " + claims["id"].(string) + ". " + reqMethod + " " + reqURI)
 
 			return true
 		},
@@ -380,7 +344,7 @@ func RequireSuperAdmin() gin.HandlerFunc {
 			return
 		}
 
-		logs.Log(fmt.Sprintf("[INFO][INTERNAL] super admin request authorized from %s. %s %s", clientIP, c.Request.Method, c.Request.URL.Path))
+		logs.Log(fmt.Sprintf("[INFO][INTERNAL] super admin request authorized from %s. %s %s", clientIP, c.Request.Method, utils.RouteLabel(c.FullPath(), c.Request.URL.Path)))
 		c.Next()
 	}
 }
@@ -474,7 +438,7 @@ func RateLimiter(rps rate.Limit, burst int) gin.HandlerFunc {
 		mu.Unlock()
 
 		if !limiter.Allow() {
-			logs.Log("[INFO][AUTH] rate limit exceeded for " + ip + " on " + c.Request.URL.Path)
+			logs.Log("[INFO][AUTH] rate limit exceeded for " + ip + " on " + utils.RouteLabel(c.FullPath(), c.Request.URL.Path))
 			c.JSON(http.StatusTooManyRequests, gin.H{"code": http.StatusTooManyRequests, "message": "too many requests", "data": nil})
 			c.Abort()
 			return

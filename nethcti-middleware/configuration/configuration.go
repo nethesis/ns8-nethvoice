@@ -23,7 +23,6 @@ type Configuration struct {
 	V1WsEndpoint  string   `json:"v1_ws_endpoint"`
 	V1ApiPath     string   `json:"v1_api_path"`
 	V1WsPath      string   `json:"v1_ws_path"`
-	SensitiveList []string `json:"sensitive_list"`
 	FreePBXAPIs   []string `json:"freepbx_apis"`
 
 	SecretsDir string `json:"secrets_dir"`
@@ -169,13 +168,6 @@ func Init() {
 		Config.V1WsPath = os.Getenv("NETHVOICE_MIDDLEWARE_V1_WS_PATH")
 	} else {
 		Config.V1WsPath = "/socket.io"
-	}
-
-	// set sensitive list
-	if os.Getenv("NETHVOICE_MIDDLEWARE_SENSITIVE_LIST") != "" {
-		Config.SensitiveList = strings.Split(os.Getenv("NETHVOICE_MIDDLEWARE_SENSITIVE_LIST"), ",")
-	} else {
-		Config.SensitiveList = []string{"password", "secret", "token", "passphrase", "private", "key"}
 	}
 
 	// set secrets dir

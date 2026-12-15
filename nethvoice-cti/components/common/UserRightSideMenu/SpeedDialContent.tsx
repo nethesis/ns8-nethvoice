@@ -426,7 +426,7 @@ export const SpeedDialContent = () => {
                         </Dropdown.Item>
                       </>
                     }
-                    position='left'
+                    anchor='bottom end'
                   >
                     <Button
                       className='h-9 w-9'
@@ -440,7 +440,7 @@ export const SpeedDialContent = () => {
                   </Dropdown>
                 </>
               )}
-              <Dropdown items={speedDialMenuTemplate} position='left'>
+              <Dropdown items={speedDialMenuTemplate} anchor='bottom end'>
                 <Button variant='ghost' className='!py-2 !px-2 h-9 w-9'>
                   <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
                   <span className='sr-only'>{t('SpeedDial.Open speed dial menu')}</span>
@@ -541,7 +541,7 @@ export const SpeedDialContent = () => {
                       {canWriteSpeedDials && (
                         <div className='flex shrink-0 gap-2'>
                           {/* Actions */}
-                          <Dropdown items={getItemsMenu(speedDial)} position='left'>
+                          <Dropdown items={getItemsMenu(speedDial)} anchor='bottom end'>
                             <Button variant='ghost' className='dark:hover:bg-gray-700 h-9 w-9'>
                               <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
                               <span className='sr-only'>{t('SpeedDial.Open speed dial menu')}</span>

@@ -27,7 +27,11 @@ import (
 	"github.com/nethesis/nethcti-middleware/socket"
 	"github.com/nethesis/nethcti-middleware/store"
 	"github.com/nethesis/nethcti-middleware/summary"
+	"github.com/nethesis/nethcti-middleware/utils"
 )
+
+// Context key of the route label printed by the access log
+const routeLabelKey = "route_label"
 
 func main() {
 	// Init logger first
@@ -94,6 +98,9 @@ func main() {
 	router.Run(configuration.Config.ListenAddress)
 }
 
+// staticPathRe matches the only /static/ paths proxied to V1
+var staticPathRe = regexp.MustCompile(`^/static/[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+
 func createRouter() *gin.Engine {
 	// Disable log to stdout when running in release mode
 	if gin.Mode() == gin.ReleaseMode {
@@ -109,10 +116,11 @@ func createRouter() *gin.Engine {
 			if _, proxied := params.Keys["proxied"]; proxied {
 				proxyFlag = " [proxied]"
 			}
-			// path only: the query string may carry the token (?jwt=)
-			path := params.Path
-			if params.Request != nil {
-				path = params.Request.URL.Path
+			// route label only: path parameters may hold personal data and
+			// the query string may carry the token (?jwt=)
+			path, _ := params.Keys[routeLabelKey].(string)
+			if path == "" && params.Request != nil {
+				path = utils.RouteLabel("", params.Request.URL.Path)
 			}
 			return fmt.Sprintf("[GIN] %v | %3d | %13v | %15s | %-7s %#v%s\n",
 				params.TimeStamp.Format("2006/01/02 - 15:04:05"),
@@ -124,6 +132,12 @@ func createRouter() *gin.Engine {
 				proxyFlag,
 			)
 		}),
+		// the formatter has no FullPath: store the label for it before any
+		// handler can abort the request
+		func(c *gin.Context) {
+			c.Set(routeLabelKey, utils.RouteLabel(c.FullPath(), c.Request.URL.Path))
+			c.Next()
+		},
 		gin.Recovery(),
 	)
 
@@ -249,9 +263,10 @@ func createRouter() *gin.Engine {
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
 
-		// Serve static assets through legacy V1 without enforcing JWT auth
-		if strings.HasPrefix(path, "/static/") {
-			methods.ProxyV1Request(c, path, true)
+		// Static files are only the temporary audio copies of the downloads:
+		// accept only a flat name made of safe characters
+		if strings.HasPrefix(path, "/static/") && !staticPathRe.MatchString(path) {
+			c.JSON(404, gin.H{"code": 404, "message": "not found"})
 			return
 		}
 
@@ -291,17 +306,17 @@ func createRouter() *gin.Engine {
 				return
 			}
 			c.Request.Header.Set("Authorization-User", "admin")
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		} else if isFreePBXAdmin && isFreePBXAPI {
 			// Handle FreePBX API call - add authorization_user header and forward directly
 			c.Request.Header.Set("Authorization-User", "admin")
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		} else if isFreePBXAPI && methods.IsDomainAdminFreePBXRequest(c) {
 			if status := methods.AuthorizeDomainAdminFreePBXRequest(c, path); status != http.StatusOK {
 				c.JSON(status, gin.H{"code": status, "message": http.StatusText(status)})
 				return
 			}
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		} else {
 			// Apply JWT middleware for regular APIs
 			middleware.InstanceJWT().MiddlewareFunc()(c)
@@ -309,7 +324,7 @@ func createRouter() *gin.Engine {
 				return
 			}
 			// Fallback to proxy logic for legacy V1 API
-			methods.ProxyV1Request(c, path, false)
+			methods.ProxyV1Request(c, path)
 		}
 	})
 

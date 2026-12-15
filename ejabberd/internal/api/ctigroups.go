@@ -185,7 +185,19 @@ func (s *Server) syncRoom(ctx context.Context, slug, name string, members map[st
 }
 
 func (s *Server) createRoom(ctx context.Context, slug, name string, members map[string]bool) bool {
-	room, muc := CTIRoomPrefix+slug, address.MUC(s.Host)
+	room := CTIRoomPrefix + slug
+	if err := s.createMemberRoom(ctx, room, name, members, nil); err != nil {
+		log.Printf("groups: create %s: %v", slug, err)
+		return false
+	}
+	s.Store.PutCTIRoom(slug, name)
+	s.invite(ctx, room, keys(members))
+	logx.Debugf("groups: room for %q with %d members", name, len(members))
+	return true
+}
+
+// Affiliations and MucSub subscriptions are installed together at creation.
+func (s *Server) createMemberRoom(ctx context.Context, room, name string, members map[string]bool, extra []map[string]string) error {
 	var affs, subs []string
 	for _, u := range keys(members) {
 		jid := u + "@" + s.Host
@@ -205,14 +217,7 @@ func (s *Server) createRoom(ctx context.Context, slug, name string, members map[
 		opts = append(opts, map[string]string{"name": "affiliations", "value": strings.Join(affs, ";")},
 			map[string]string{"name": "subscribers", "value": strings.Join(subs, ";")})
 	}
-	if err := s.ejabberd(ctx, "create_room_with_opts", map[string]any{"room": room, "service": muc, "host": s.Host, "options": opts}, nil); err != nil {
-		log.Printf("groups: create %s: %v", slug, err)
-		return false
-	}
-	s.Store.PutCTIRoom(slug, name)
-	s.invite(ctx, room, keys(members))
-	logx.Debugf("groups: room for %q with %d members", name, len(members))
-	return true
+	return s.ejabberd(ctx, "create_room_with_opts", map[string]any{"room": room, "service": address.MUC(s.Host), "host": s.Host, "options": append(opts, extra...)}, nil)
 }
 
 func (s *Server) subscribe(ctx context.Context, user, room string) {
@@ -223,23 +228,23 @@ func (s *Server) subscribe(ctx context.Context, user, room string) {
 	}
 }
 
-func (s *Server) invite(ctx context.Context, room string, users []string) {
+func (s *Server) invite(ctx context.Context, room string, users []string) error {
 	if len(users) == 0 {
-		return
+		return nil
 	}
 	jids := make([]string, len(users))
 	for i, u := range users {
 		jids[i] = u + "@" + s.Host
 	}
-	_ = s.ejabberd(ctx, "send_direct_invitation", map[string]any{"room": room, "service": address.MUC(s.Host), "password": "none", "reason": "none", "users": jids}, nil)
+	return s.ejabberd(ctx, "send_direct_invitation", map[string]any{"room": room, "service": address.MUC(s.Host), "password": "none", "reason": "none", "users": jids}, nil)
 }
 
 // tellRemoved: a client drops a room it was taken out of, as when a room is destroyed.
-func (s *Server) tellRemoved(ctx context.Context, user, room string) {
+func (s *Server) tellRemoved(ctx context.Context, user, room string) error {
 	jid := xmlEscape(room + "@" + address.MUC(s.Host))
 	stanza := fmt.Sprintf(`<message from='%s' to='%s'><event xmlns='http://jabber.org/protocol/pubsub#event'><items node='urn:xmpp:mucsub:nodes:config'><item><presence xmlns='jabber:client' from='%s' type='unavailable'><x xmlns='http://jabber.org/protocol/muc#user'><destroy/></x></presence></item></items></event></message>`,
 		jid, xmlEscape(user+"@"+s.Host), jid)
-	_ = s.ejabberd(ctx, "send_stanza", map[string]string{"from": room + "@" + address.MUC(s.Host), "to": user + "@" + s.Host, "stanza": stanza}, nil)
+	return s.ejabberd(ctx, "send_stanza", map[string]string{"from": room + "@" + address.MUC(s.Host), "to": user + "@" + s.Host, "stanza": stanza}, nil)
 }
 
 func roomMissing(err error) bool {

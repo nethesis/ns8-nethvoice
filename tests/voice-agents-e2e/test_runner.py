@@ -19,7 +19,9 @@ from load import check_callers
 from media import MediaError, MediaPhone, pcm_window
 from reason_audio import PROMPTS, initial_and_reminder, question_windows, transcribed_questions
 from run import claim_run, cleanup, main
-from scenarios import BRIDGE_MARKERS, CALLBACK_SELECTION, CORALLO, GOODBYE, PREMATURE_HANDOFF, REFUSAL, Call, Phrase, matches, matrix, refusal_onset_ms, withheld_identity_heard
+from scenarios import (BRIDGE_MARKERS, CALLBACK_PROMISE, CALLBACK_SELECTION, CORALLO, EMAIL_REQUEST,
+                       GOODBYE, ONE_HOLD, PREMATURE_HANDOFF, REFUSAL, Call, Phrase, matches,
+                       matrix, refusal_onset_ms, withheld_identity_heard)
 from speech import prepare, valid_wav
 
 
@@ -38,6 +40,17 @@ def reason_pcm(language):
 
 
 class HarnessTests(unittest.TestCase):
+    def test_configure_selects_binding_for_its_transport(self):
+        with tempfile.TemporaryDirectory() as work:
+            lab = Lab("ns8.example.test", "nethvoice1", domain="pbx.example.test", workdir=work)
+            lab.manifest.touch()
+            lab.metadata = {"binding": "live-only", "sip_binding": "with-project-and-webhook"}
+            for transport, binding in (("live", "live-only"), ("realtime", "with-project-and-webhook")):
+                with self.subTest(transport=transport), patch.object(lab, "_php", side_effect=RuntimeError("fixture")) as php:
+                    with self.assertRaisesRegex(RuntimeError, "fixture"):
+                        lab.configure(transport)
+                    self.assertEqual(php.call_args.kwargs["binding"], binding)
+
     def test_live_profile_requires_target_before_connecting(self):
         with patch.dict(os.environ, {}, clear=True), patch("run.Lab") as lab, \
                 patch("run.os.umask"), patch("sys.stderr", new_callable=io.StringIO) as error:
@@ -224,7 +237,10 @@ class HarnessTests(unittest.TestCase):
         caller.received.side_effect = [b"reminder", b"farewell"]
         phones["colleague"].status.return_value = {"incoming": 0}
         speech = Mock()
-        speech.greeting_words.return_value = [[word, 0] for word in "qual è il motivo della chiamata".split()]
+        question = [[word, 0] for word in "qual è il motivo della chiamata".split()]
+        # A pause can leave only the tail of the first question in its window.
+        continuous = [[word, onset] for onset in (1.0, 10.6) for word, _ in question]
+        speech.greeting_words.side_effect = [question[2:], question, continuous]
         speech.transcribe.return_value = "Arrivederci."
         case = Call(Mock(), phones, {}, {"name_owned_extension": "name.wav", "farewell": "farewell.wav"},
                     speech, "live", "reason-farewell", [])
@@ -237,7 +253,8 @@ class HarnessTests(unittest.TestCase):
               patch("scenarios.question_windows", side_effect=score_questions)):
             with self.assertRaisesRegex(AssertionError, "SIP disconnected.*False"):
                 case.steps()
-        self.assertIn("Reason questions heard in separate windows: [1.0, 10.6]", case.evidence)
+        self.assertIn("Reason questions heard in separate windows: [10.6]", case.evidence)
+        self.assertIn("Reason questions heard in continuous audio: [1.0, 10.6]", case.evidence)
         self.assertIn("Caller heard a goodbye: True", case.evidence)
         self.assertIn("Colleague INVITEs after the reason question: 0", case.evidence)
 
@@ -535,6 +552,65 @@ class HarnessTests(unittest.TestCase):
         cursors = [args.args[0] for args in phones["caller"].listen.call_args_list]
         self.assertEqual(cursors, [32, 2432])
 
+    def test_chat_relay_speech_checks(self):
+        self.assertTrue(matches("Giulia Ferri la richiamerà tra dieci minuti.", CALLBACK_PROMISE))
+        self.assertFalse(matches("Giulia ha chiesto di richiamarla tra 10 minuti.", CALLBACK_PROMISE))
+        self.assertTrue(matches("Rimanga in linea, verifico la disponibilità.", ONE_HOLD))
+        self.assertFalse(matches("La chiamata sarà trasferita. Rimanga in linea.", ONE_HOLD))
+        self.assertFalse(matches("Rimanga in linea. Rimanga in linea.", ONE_HOLD))
+        self.assertFalse(matches("Momento. Rimanga in linea, verifico la disponibilità.", ONE_HOLD))
+        self.assertTrue(matches("Un momento, verifico se è disponibile.", ONE_HOLD))
+        self.assertTrue(matches("Attenda in linea, verifico la disponibilità.", ONE_HOLD))
+        self.assertTrue(matches("Trasferire la sua chiamata a un interno? Rimanga in linea.", ONE_HOLD))
+        self.assertTrue(matches("Perfetto, un momento mentre la consulto per il trasferimento.", ONE_HOLD))
+        self.assertFalse(matches("Un momento. La chiamata non è stata ancora trasferita.", ONE_HOLD))
+        self.assertFalse(matches("Un attimo, la metto in contatto con Giulia.", ONE_HOLD))
+        self.assertFalse(matches("Verifico se è disponibile. Controllo se è disponibile.", ONE_HOLD))
+        self.assertTrue(matches("Giulia le chiede di mandarle un'email.", EMAIL_REQUEST))
+        self.assertFalse(matches("Giulia ha riferito a Giulia che le manderà un'email.", EMAIL_REQUEST))
+        self.assertFalse(matches("Giulia le invierà una mail.", EMAIL_REQUEST))
+        self.assertFalse(matches("Giulia vorrebbe mandarti un'email.", EMAIL_REQUEST))
+        self.assertFalse(matches("Giulia vorrebbe mandarle un'email.", EMAIL_REQUEST))
+        self.assertFalse(matches("Giulia ha chiesto se può mandarti un'email.", EMAIL_REQUEST))
+
+    def test_chat_cases_observe_removal_and_only_acceptance_rings(self):
+        for name, decision in (("chat-busy", "Accetto"), ("chat-no-answer", "Accetto"),
+                               ("chat-dnd", "Accetto"), ("chat-decline", "Rifiuto"),
+                               ("chat-email", "digli di mandarmi un'email"),
+                               ("chat-relay", "Digli che lo richiamo tra dieci minuti"),
+                               ("chat-expired", None), ("chat-hangup", None)):
+            with self.subTest(case=name):
+                self.assertIn(("live", name), matrix("functional"))
+                phones = {role: Mock(incoming=0) for role in ("caller", "colleague", "denied")}
+                scenario = Call(Mock(), phones, {}, {}, Mock(), "live", name, [])
+                scenario.cti = Mock()
+                scenario.recipient_invites = 0
+                if name in ("chat-busy", "chat-no-answer"):
+                    scenario.peer.incoming = 1
+                scenario.wait_for_recipient = Mock(return_value="room")
+                for step in ("accept", "transferred", "hear_until", "turn", "finish", "outcome", "play"):
+                    setattr(scenario, step, Mock())
+                scenario.chat_consultation(0)
+                cti = scenario.cti
+                cti.removed.assert_called_once_with("room", timeout=70 if name == "chat-expired" else 15)
+                if name == "chat-dnd":
+                    self.assertEqual(cti.method_calls[:5], [
+                        call.reply("room", "Accetto"), call.receive(20, reconfirm="room"),
+                        call.presence("online", effective=True), call.receive(15, reconfirm="room", online=True),
+                        call.reply("room", "Accetto")])
+                elif name == "chat-expired":
+                    self.assertEqual(cti.method_calls[-1], call.reply("room", "Accetto", late=True))
+                elif name == "chat-relay":
+                    cti.mobile_reply.assert_called_once_with("room", decision)
+                    cti.mobile_removed.assert_called_once_with("room", cti.mobile_reply.return_value)
+                elif decision:
+                    cti.reply.assert_called_once_with("room", decision)
+                else:
+                    cti.reply.assert_not_called()
+                    scenario.caller.hangup.assert_called_once()
+                self.assertEqual(scenario.accept.called, decision == "Accetto")
+                self.assertEqual(scenario.transferred.called, decision == "Accetto")
+
     def test_colleague_confirmation_requires_an_explicit_unambiguous_question(self):
         phones = {role: Mock() for role in ("caller", "colleague", "denied")}
         call = Call(Mock(), phones, {}, {"confirm": "synthetic.wav"}, Mock(), "live", "chat-dnd", [])
@@ -571,6 +647,30 @@ class HarnessTests(unittest.TestCase):
         peer.mark.return_value = 123
         self.assertEqual(case.answer_ringing_peer(peer), 123)
         self.assertEqual(peer.method_calls, [call.mark(), call.answer(), call.wait("CONFIRMED", 12)])
+
+    def test_clarification_waits_for_answer_and_checks_privacy_after_handoff(self):
+        phones = {role: Mock() for role in ("caller", "colleague", "denied")}
+        speech = Mock()
+        clips = {name: name for name in ("consult_request", "question", "answer", "accept_private")}
+        case = Call(Mock(), phones, {}, clips, speech, "live", "attended-question", [])
+        case.start = Mock()
+        case.exchange = Mock()
+        case.wait_for_recipient = lambda answer, cursor: answer()
+        case.outcome = Mock()
+        case.peer.mark.return_value = case.caller.mark.return_value = 0
+        case.peer.listen.side_effect = [sample(), sample(), sample()]
+        case.caller.listen.return_value = sample()
+        speech.transcribe.side_effect = ["Colore del pianoforte?", "Attenda", "Il pianoforte è verde"]
+        case.caller.received.side_effect = [b"announcement", b"before transfer"]
+        case.consultation()
+        self.assertEqual(case.peer.play.call_args_list, [call("question"), call("accept_private")])
+        case.outcome.assert_called_once_with("transferred")
+        self.assertEqual(speech.transcribe.call_count, 3)
+        speech.transcribe.side_effect = ["Consegna del pianoforte", "Attenda in linea", "Zafferano"]
+        with self.assertRaisesRegex(AssertionError, "private marker stayed off caller leg"):
+            case.score()
+        self.assertIn("private call reason reached colleague", case.evidence)
+        self.assertIn("answer reached colleague", case.evidence)
 
     def test_complete_utterance_can_be_scored_when_tone_masks_end_of_turn(self):
         phones = {role: Mock() for role in ("caller", "colleague", "denied")}

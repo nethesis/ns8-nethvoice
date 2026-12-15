@@ -22,10 +22,11 @@ import (
 	"github.com/nethesis/nethcti-middleware/logs"
 	"github.com/nethesis/nethcti-middleware/models"
 	"github.com/nethesis/nethcti-middleware/store"
+	"github.com/nethesis/nethcti-middleware/utils"
 )
 
 // ProxyV1Request forwards requests to the legacy V1 API
-func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
+func ProxyV1Request(c *gin.Context, path string) {
 	// Check if V1 endpoint is configured
 	if configuration.Config.V1ApiEndpoint == "" {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -87,9 +88,6 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 	nethCTIToken := ""
 
 	switch {
-	case allowAnonymous:
-		requester = "anonymous-static"
-		authType = "static-bypass"
 	case isFreePBXCall:
 		requester = authorizationUser
 		authType = "freepbx"
@@ -142,12 +140,13 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 	// Forward the request
 	resp, err := client.Do(req)
 	if err != nil {
-		// path only, and the error without the URL: the query may carry tokens
+		// route label of the incoming path, and the error without the URL:
+		// path parameters and the query may carry personal data or tokens
 		var urlErr *neturl.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		logs.Log(fmt.Sprintf("[ERROR][PROXY][V1] request failed method=%s path=%s requester=%s auth=%s err=%v", c.Request.Method, req.URL.Path, requester, authType, err))
+		logs.Log(fmt.Sprintf("[ERROR][PROXY][V1] request failed method=%s path=%s requester=%s auth=%s err=%v", c.Request.Method, utils.RouteLabel(c.FullPath(), path), requester, authType, err))
 		c.JSON(http.StatusBadGateway, gin.H{
 			"code":    502,
 			"message": "Failed to reach V1 API",
@@ -165,17 +164,11 @@ func ProxyV1Request(c *gin.Context, path string, allowAnonymous bool) {
 		}
 	}
 
-	// Determine message based on allowAnonymous
-	message := "API not found"
-	if allowAnonymous {
-		message = "File not found"
-	}
-
 	// Check if V1 API returned 404 and provide a more complete response
 	if resp.StatusCode == http.StatusNotFound {
 		c.JSON(http.StatusNotFound, structs.Map(models.StatusNotFound{
 			Code:    404,
-			Message: message,
+			Message: "API not found",
 			Data:    nil,
 		}))
 		return

@@ -51,14 +51,14 @@ export const CallRecording: FC<CallRecordingProps> = ({
         </>
       )}
       {getCallActions ? (
-        <Dropdown items={getCallActions(call)} position='leftUpTwoItems'>
+        <Dropdown items={getCallActions(call)} anchor='bottom end'>
           <Button variant='ghost' iconOnly>
             <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
             <span className='sr-only'>{t('History.Open recording action modal')}</span>
           </Button>
         </Dropdown>
       ) : (
-        <Dropdown items={getRecordingActions(call?.uniqueid)} position='leftUpTwoItems'>
+        <Dropdown items={getRecordingActions(call?.uniqueid)} anchor='bottom end'>
           <Button variant='ghost' iconOnly>
             <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
             <span className='sr-only'>{t('History.Open recording action modal')}</span>
