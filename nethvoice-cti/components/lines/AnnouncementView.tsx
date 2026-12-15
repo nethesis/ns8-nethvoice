@@ -390,7 +390,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           ) : (
             <div className='w-[88px]'></div>
           )}
-          <Dropdown items={announcementMenuItems(announcement)} position='left'>
+          <Dropdown items={announcementMenuItems(announcement)} anchor='bottom end'>
             <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
               <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
               <span className='sr-only'>{t('Lines.Open announcement menu')}</span>

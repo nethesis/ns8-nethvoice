@@ -20,11 +20,7 @@ export interface DropdownProps extends ComponentProps<'div'> {
     | 'leftSingleItem'
     | 'topMultipleItem'
     | 'leftUpTwoItems'
-    | 'leftUpVoicemail'
-    | 'leftDownVoicemail'
     | 'topVoicemail'
-    | 'bottomVoicemail'
-    | 'oneVoicemail'
     | 'fullWidth'
   size?: 'full'
   // Anchored to the button and drawn outside any scrolling parent; it flips up when there is no room below.

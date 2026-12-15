@@ -345,18 +345,6 @@ export const VoicemailInbox: FC<VoicemailInboxProps> = ({ className }): JSX.Elem
     }
   }
 
-  const getDropdownPosition = (index: number) => {
-    // Get total count of items on current page
-    const totalItemsOnPage = currentPageVoicemails?.length
-
-    if (totalItemsOnPage === 1) {
-      return 'oneVoicemail'
-    } else if (totalItemsOnPage > 1 && totalItemsOnPage - index <= 1) {
-      return 'leftUpVoicemail'
-    } else {
-      return 'leftDownVoicemail'
-    }
-  }
 
   const columns = [
     {
@@ -424,7 +412,7 @@ export const VoicemailInbox: FC<VoicemailInboxProps> = ({ className }): JSX.Elem
     },
     {
       header: '',
-      cell: (voicemail: any, index: number) => (
+      cell: (voicemail: any) => (
         <div className='flex justify-end space-x-2'>
           <Button
             variant='white'
@@ -436,7 +424,7 @@ export const VoicemailInbox: FC<VoicemailInboxProps> = ({ className }): JSX.Elem
           </Button>
           <Dropdown
             items={getVoiceMailOptionsTemplate(voicemail)}
-            position={getDropdownPosition(index)}
+            anchor='bottom end'
           >
             <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
               <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />

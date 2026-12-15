@@ -408,7 +408,7 @@ export const VoiceMailContent = () => {
                       </Button>
                       <Dropdown
                         items={getVoiceMailOptionsTemplate(voicemail)}
-                        position={index === 0 ? 'bottomVoicemail' : 'topVoicemail'}
+                        anchor='bottom end'
                       >
                         <Button variant='ghost' className='py-2 px-2 h-9 w-9'>
                           <FontAwesomeIcon icon={faEllipsisVertical} className='h-4 w-4' />
