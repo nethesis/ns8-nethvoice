@@ -143,5 +143,19 @@ class RebrandingTest(unittest.TestCase):
         self.assertNotIn("example.org", output)
 
 
+class MobileAppTest(unittest.TestCase):
+    def test_counts_users_with_the_app_and_with_calls(self):
+        self.assertEqual(usage.mobile_app(["5", "2"]), {
+            "nethvoice_mobile_app_users_count": 5,
+            "nethvoice_mobile_app_users_with_calls_last_14d": 2,
+        })
+
+    def test_reads_the_calls_of_the_last_14_days_only_through_the_date_index(self):
+        query = usage.mobile_app_query("asterisk", "asteriskcdrdb")
+        self.assertEqual(query.count("c.calldate >= NOW() - INTERVAL 14 DAY"), 2)
+        self.assertEqual(query.count("FROM `asteriskcdrdb`.cdr c WHERE c.calldate"), 2)
+        self.assertIn("type = 'mobile'", query)
+
+
 if __name__ == "__main__":
     unittest.main()
