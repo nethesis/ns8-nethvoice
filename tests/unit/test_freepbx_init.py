@@ -123,6 +123,13 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
         self.assertIn('Removing obsolete module nethhotel', result.stdout)
         self.assertTrue(self.ready.exists())
 
+    def test_uninstalls_broken_endpointman_before_reload(self):
+        result, calls = self.run_init(TEST_MODULE_LIST='| endpointman | 13.0 | Broken |')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(calls.index('fwconsole moduleadmin uninstall endpointman'),
+                        calls.index('su asterisk'))
+        self.assertNotIn('installing module endpointman', result.stdout.lower())
+
     def test_installs_hotel_module_once_when_enabled(self):
         result, calls = self.run_init(NETHVOICE_HOTEL='True',
                                       TEST_MODULE_LIST='| nethhotel | | Not Installed (Locally available) |')
