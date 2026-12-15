@@ -346,6 +346,41 @@ async def test_dnd_interval_between_two_chat_polls_invalidates_acceptance():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('when', ['ring', 'detach', 'unchanged'])
+async def test_chat_acceptance_rechecks_permission_before_handoff(when):
+    runtime, _, controller, call, client = await prepared(phone=False, chat=True)
+    coordinator = runtime.consultations
+    controller.observing_devices = True
+    async def handoff(c, channel):
+        c.released = {call.caller_id, channel}
+        controller.list_bridges.return_value = [{'bridge_class':'basic', 'channels':list(c.released)}]
+    controller.native_handoff.side_effect = handoff
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        c.state, c.chat_opened, c.chat_started = 'chat', True, True
+        phone = Phone(runtime, coordinator, c)
+        coordinator.phone_factory = lambda *args: phone
+        async def revoke(*args):
+            client.recipient.return_value['chat_allowed'] = False
+            return True
+        if when == 'ring':
+            phone.ring = AsyncMock(side_effect=revoke)
+        elif when == 'detach':
+            phone.detach.side_effect = revoke
+        await asyncio.wait_for(coordinator.decision(c, {'decision': 'accept'}), 2)
+        if when == 'unchanged':
+            controller.native_handoff.assert_awaited_once()
+            assert c.transferred
+        else:
+            controller.native_handoff.assert_not_awaited()
+            assert c.state == 'unavailable' and not call.terminal
+            phone.close.assert_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('decision', ['accept', 'decline', 'reply'])
 async def test_chat_revocation_during_model_inference(monkeypatch, decision):
     from voice_agent.consultation_transport import ChatConversation
@@ -693,22 +728,38 @@ async def test_retry_only_after_pre_contact_timeout_and_new_caller_turn(monkeypa
         await runtime.consultations.begin(call)
         await first.task
         assert first.state == 'timed_out'
+        retry_args = {'offer_ref': first.id, 'confirmed': True}
+        async def respond(key, **overrides):
+            return await call.tools.invoke(key, 'nv_consultation_retry_v1', {**retry_args, **overrides})
         assert await request('automatic') == 'unavailable'
+        assert (await respond('same_turn'))['outcome'] == 'unavailable'
         runtime.observe(call, {'type':'input_speech'})
         if stage != 'opening':
             assert await request('after_contact') == 'unavailable'
+            assert (await respond('after_contact_retry'))['outcome'] == 'unavailable'
             return
+        assert first.id == call.adapter.consultation_say.await_args.args[1]['offer_ref']
+        assert await request('ordinary_transfer') == 'unavailable'
+        assert (await respond('other_offer', offer_ref='0'*32))['outcome'] == 'unavailable'
+        assert (await respond('not_confirmed', confirmed=False))['error'] == 'invalid_arguments'
+        assert (await respond('changed_reason', reason='another matter'))['error'] == 'invalid_arguments'
+        assert call.consultation is None
+        storage.routing_targets.side_effect = TimeoutError
+        assert (await respond('lookup_timeout'))['error'] == 'tool_unavailable'
+        assert not call.terminal and call.consultation is None
+        storage.routing_targets.side_effect = None
         client.recipient.return_value['recipient_id'] = 'changed'
-        assert await request('other_person') == 'unavailable'
+        assert (await respond('other_person'))['outcome'] == 'unavailable'
         client.recipient.return_value['recipient_id'] = 'alice'
-        assert await request('caller_retry') == 'consulting'
+        assert (await respond('caller_retry'))['outcome'] == 'consulting'
         retry = call.consultation
-        assert retry.id != first.id and retry.retry
+        assert retry.id != first.id and retry.retry and retry.reason == first.reason
         await runtime.consultations.begin(call)
         await retry.task
         assert retry.state == 'timed_out'
         runtime.observe(call, {'type':'input_speech'})
         assert await request('repeat') == 'unavailable'
+        assert (await respond('replayed'))['outcome'] == 'unavailable'
     finally:
         await runtime.finish(call, 'completed')
 
@@ -733,7 +784,7 @@ async def test_caller_can_retry_during_opening_timeout_report(monkeypatch):
         await coordinator.begin(call)
         await asyncio.wait_for(reporting.wait(), 1)
         runtime.observe(call, {'type': 'input_speech'})
-        result = await asyncio.wait_for(coordinator.start(call, 'extension:203', 'test'), 1)
+        result = await asyncio.wait_for(coordinator.retry(call, first.id), 1)
         assert result['outcome'] == 'consulting'
         assert first.task.done() and first.cleanup_task.done()
         assert call.consultation.retry and call.consultation is not first

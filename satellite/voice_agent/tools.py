@@ -51,6 +51,11 @@ VOICEMAIL_TOOL = {'type': 'function', 'name': 'nv_consultation_voicemail_v1',
                        'confirmed': {'type': 'boolean', 'const': True}}}}
 
 
+RETRY_TOOL = {'type': 'function', 'name': 'nv_consultation_retry_v1',
+    'description': 'Retry the original invitation only after the caller explicitly accepts the retry offer. Use its exact private offer_ref. Never retry after a refusal, silence or an unrelated answer.',
+    'parameters': copy.deepcopy(VOICEMAIL_TOOL['parameters'])}
+
+
 def bounded_caller_name(value):
     """PBX display data only; exclude controls and bound provider context."""
     if not isinstance(value, str):
@@ -126,6 +131,7 @@ class ToolRegistry:
             tools.append(copy.deepcopy(CONSULTATION_TOOLS[1]))
             if self.bindings['pbx.transfer']['enabled']:
                 tools.append(copy.deepcopy(VOICEMAIL_TOOL))
+                tools.append(copy.deepcopy(RETRY_TOOL))
         if self._reason_tool_enabled():
             tools.append(copy.deepcopy(REASON_TOOL))
         return tools
@@ -256,7 +262,8 @@ class ToolRegistry:
                 'If the backend supplies a voicemail offer, ask whether the caller wants to leave a voicemail; only after explicit agreement '
                 'use nv_consultation_voicemail_v1 with its offer_ref and confirmed=true. Never offer voicemail without backend evidence. '
                 'Never retry the same person automatically or replace consultation with direct transfer. '
-                'After a retry offer, only a new explicit request to try again confirms the same person and reason.\n')
+                'After a retry offer, use nv_consultation_retry_v1 with its private offer_ref and confirmed=true '
+                'only if the caller explicitly agrees to retry the same person and reason.\n')
         search = self.bindings['pbx.find_destinations']['enabled']
         if search:
             guidance += ('Use nv_pbx_find_destinations_v1 for name, number or purpose lookup; an empty query lists '
@@ -376,11 +383,19 @@ class ToolRegistry:
             if arguments != {}:
                 return {'error': 'invalid_arguments'}
             return self.controller.request_consultation_reason()
-        if name == VOICEMAIL_TOOL['name'] and self.snapshot.get('consultation', {}).get('mode') == 'attended' and self.bindings['pbx.transfer']['enabled']:
+        if (name in (VOICEMAIL_TOOL['name'], RETRY_TOOL['name'])
+                and self.snapshot.get('consultation', {}).get('mode') == 'attended'
+                and self.bindings['pbx.transfer']['enabled']):
             if (not isinstance(arguments, dict) or set(arguments) != {'offer_ref', 'confirmed'}
                     or arguments['confirmed'] is not True or not isinstance(arguments['offer_ref'], str)
                     or len(arguments['offer_ref']) != 32):
                 return {'error': 'invalid_arguments'}
+            if name == RETRY_TOOL['name']:
+                try:
+                    return await asyncio.wait_for(self.controller.retry_consultation(arguments['offer_ref']), timeout=65)
+                except Exception:
+                    # Match the ordinary attended transfer's recoverable lookup failure.
+                    return {'error': 'tool_unavailable'}
             return await self.controller.voicemail(arguments['offer_ref'])
         if name == 'nv_consultation_answer_v1' and self.snapshot.get('consultation', {}).get('mode') == 'attended':
             if not isinstance(arguments, dict) or set(arguments) != {'answer'}:

@@ -319,11 +319,12 @@ async def test_consultation_rejected_append_fails_without_waiting_for_speech():
 
 
 @pytest.mark.asyncio
-async def test_caller_continues_during_missing_reason_decision():
+@pytest.mark.parametrize('tool', ['nv_consultation_request_reason_v1', 'nv_consultation_retry_v1'])
+async def test_caller_continues_during_consultation_decision(tool):
     from unittest.mock import AsyncMock
     session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
     session._send = AsyncMock()
-    session._wire_tools['wire'] = 'nv_consultation_request_reason_v1'
+    session._wire_tools['wire'] = tool
     try:
         await session._response_event({'type': 'response.created', 'response_id': 'r1'}, 'd1')
         await session.send_audio(b'\x80' * 160)

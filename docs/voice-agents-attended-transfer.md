@@ -74,7 +74,8 @@ becomes blind transfer. Failed consultations resume the working Receptionist.
 The same person cannot be retried automatically within the caller session.
 If preparing an invitation times out before a phone or chat delivery attempt,
 the caller can explicitly request one more attempt on a new turn. Satellite
-verifies the colleague and permissions again. A timeout after sending began
+uses the original reason and verifies the colleague and permissions again.
+Only the pending retry offer can authorize this attempt. A timeout after sending began
 does not qualify because the colleague may have received the invitation.
 
 ## Private services and chat
@@ -114,7 +115,8 @@ The gateway checks the authenticated sender, room, current permission and
 server timestamp. It ignores quoted text,
 attachments, duplicates and direct messages. Satellite watches the main
 extension's DND device through ARI for changes between polls and rechecks the
-colleague's permission before acting on a decision. If the colleague accepts in DND,
+colleague's permission before acting on a decision and again before connecting
+a call accepted in chat. If the colleague accepts in DND,
 the assistant waits for availability, asks again and requires a new answer.
 The original deadline still applies. Push suppression uses native presence
 without a human login.

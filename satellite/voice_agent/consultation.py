@@ -106,7 +106,16 @@ class Consultations:
         return (not c.caller.terminal and self.runtime.calls.get(c.caller.session_id) is c.caller
                 and await Transfer(self.runtime, c.caller).authorized(c.destination, c.candidate))
 
-    async def start(self, call, destination, reason, candidate=None):
+    async def retry(self, call, reference):
+        from .runtime import TOOL_CALLER_TURN
+        offer = call.consultation_retry
+        requested_turn = TOOL_CALLER_TURN.get(call.caller_turn)
+        if (not offer or offer.reference != reference
+                or requested_turn != call.caller_turn or requested_turn <= offer.after_turn):
+            return {'outcome': 'unavailable'}
+        return await self.start(call, offer.destination, offer.reason, offer.candidate, offer=offer)
+
+    async def start(self, call, destination, reason, candidate=None, *, offer=None):
         from .runtime import TOOL_CALLER_TURN, Transfer
         from .consultation_transport import RecipientNotFound
         requested_turn = TOOL_CALLER_TURN.get(call.caller_turn)
@@ -117,9 +126,8 @@ class Consultations:
         if config.get('mode') != 'attended' or not call.assistant_snapshot or not call.assistant_binding:
             return {'outcome': 'unavailable'}
         previous = call.consultation
-        if (previous and call.consultation_retry and previous.task and previous.state == 'timed_out'
-                and previous.destination == destination and candidate == previous.candidate
-                and call.caller_turn == requested_turn > call.consultation_retry.after_turn):
+        if (previous and offer and previous.task and previous.state == 'timed_out'
+                and previous.id == offer.reference):
             # A caller may interrupt the failure report to request another attempt.
             # Finish the old reservation's cleanup before checking permission again.
             if not previous.held and not previous.cleanup_task:
@@ -147,10 +155,8 @@ class Consultations:
             if call.caller_turn != requested_turn:
                 return {'outcome': 'caller_continued',
                         'message': "Use the caller's latest request and reason before starting a consultation."}
-            offer = call.consultation_retry
-            retry = offer is not None and destination == offer.destination
-            if ((retry and (recipient['recipient_id'] != offer.recipient_id or candidate != offer.candidate
-                            or requested_turn <= offer.after_turn))
+            retry = offer is not None
+            if ((retry and (call.consultation_retry is not offer or recipient['recipient_id'] != offer.recipient_id))
                     or (not retry and recipient['recipient_id'] in call.consulted_recipients)):
                 return {'outcome': 'unavailable', 'message': 'No new attempt was made. Explain briefly that you cannot retry this colleague. Do not promise a connection.'}
             if (call.terminal or call.caller_left or call.consultation or call.transfer_target or call.ending_by_agent
@@ -296,11 +302,14 @@ class Consultations:
         c.recipient = value
         return value
 
+    def chat_consent_valid(self, c, recipient):
+        return (recipient['chat_allowed'] and not c.chat_reconfirm
+                and self.runtime.controller.observing_devices)
+
     async def phone(self, c, connect_only=False):
         c.stage = 'presence'
         recipient = await self.current(c)
-        if connect_only and (not recipient['chat_allowed'] or c.chat_reconfirm
-                             or not self.runtime.controller.observing_devices):
+        if connect_only and not self.chat_consent_valid(c, recipient):
             return
         if not c.owns_request():
             await self.resolve(c, 'cancelled', speak=False)
@@ -320,7 +329,7 @@ class Consultations:
                 return
             c.stage = 'provider'
             if connect_only:
-                await self.connect(c)
+                await self.connect(c, chat_accepted=True)
                 return
             while c.state not in TERMINAL:
                 response = await c.responses.get()
@@ -584,9 +593,10 @@ class Consultations:
                 await asyncio.gather(poller,return_exceptions=True)
             await self.runtime.finish(call,'completed' if c.state in TERMINAL else 'interrupted')
 
-    async def connect(self, c):
+    async def connect(self, c, *, chat_accepted=False):
         current = await self.current(c)
-        if not c.phone or current['effective_presence'] not in ('online','busy','ringing') or current['device_state']=='dnd' or not c.phone.answered:
+        if (not c.phone or not c.phone.answered or current['effective_presence'] not in ('online','busy','ringing')
+                or current['device_state']=='dnd' or (chat_accepted and not self.chat_consent_valid(c, current))):
             await self.resolve(c, 'unavailable')
             return
         c.state = 'connecting'
@@ -599,7 +609,14 @@ class Consultations:
                     await self.runtime.controller.remove_from_bridge(c.caller.bridge_id,[c.caller.caller_id])
                     c.held = True
                 await self.runtime.controller.moh(c.caller.caller_id, False)
-            if not await self.allowed(c):
+            # Ringing and detaching can outlive the permission behind a chat
+            # decision. Recheck the same recipient immediately before release.
+            if chat_accepted:
+                recipient = await self.current(c)
+                if (not self.chat_consent_valid(c, recipient) or recipient['device_state'] == 'dnd'
+                        or recipient['effective_presence'] not in ('online', 'busy', 'ringing')):
+                    raise ValueError('chat_denied')
+            elif not await self.allowed(c):
                 raise ValueError('destination_denied')
             await self.runtime.controller.native_handoff(c, c.phone.channel)
             async with asyncio.timeout_at(c.deadline):
@@ -671,7 +688,7 @@ class Consultations:
                 if retryable:
                     from .runtime import ConsultationRetry
                     c.caller.consultation_retry = ConsultationRetry(
-                        c.destination, c.candidate, c.recipient['recipient_id'], c.caller.caller_turn)
+                        c.destination, c.candidate, c.recipient['recipient_id'], c.caller.caller_turn, c.id, c.reason)
                 await self.hold(c, False)
                 offer = None
                 if outcome == 'unavailable' and await self.allowed(c):
@@ -689,9 +706,10 @@ class Consultations:
                 if retryable:
                     instructions = (
                         'Briefly explain that the invitation could not be sent and ask whether to try again. '
-                        'Wait for a new explicit yes before requesting the same consultation again.'
+                        'Only after a new explicit yes use nv_consultation_retry_v1 with the supplied '
+                        'offer_ref and confirmed=true. Keep the reference private.'
                     )
-                    data = {'colleague': c.recipient_name}
+                    data = {'colleague': c.recipient_name, 'offer_ref': c.id}
                 elif offer:
                     instructions = (
                         'In the caller language, briefly say the colleague is unavailable and ask whether '

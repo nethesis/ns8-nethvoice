@@ -27,7 +27,7 @@ from .contract import validate_snapshot
 from .recent_callers import RecentCallerResolver, normalize_number
 from .providers.webhook import InvalidPayload, InvalidSignature, decode_payload, sip_correlation, verify_webhook
 from .storage import ClaimRejected, trusted_target
-from .tools import REASON_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
+from .tools import REASON_TOOL, RETRY_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
 
 
 LOG=logging.getLogger(__name__)
@@ -48,6 +48,8 @@ class ConsultationRetry:
     candidate: str | None
     recipient_id: str
     after_turn: int
+    reference: str
+    reason: str = field(repr=False)
 
 
 @dataclass
@@ -142,6 +144,9 @@ class Transfer:
         if closing:
             message += ' On the next caller turn, resolve an explicit farewell first. ' + closing
         return {'outcome': 'reason_prompt_requested', 'message': message}
+
+    async def retry_consultation(self, reference):
+        return await self.runtime.consultations.retry(self.call, reference)
 
     async def voicemail(self, reference):
         call = self.call
@@ -1103,7 +1108,7 @@ class Runtime:
         try:
             name = event.get('name')
             # Consultation tools continue an attended transfer.
-            consultation_tools = ('nv_consultation_voicemail_v1', REASON_TOOL['name'])
+            consultation_tools = ('nv_consultation_voicemail_v1', REASON_TOOL['name'], RETRY_TOOL['name'])
             tool_id = 'pbx.transfer' if name in consultation_tools else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
             arguments = event.get('arguments')
             destination = arguments.get('destination_id') if isinstance(arguments, dict) and tool_id == 'pbx.transfer' else None
