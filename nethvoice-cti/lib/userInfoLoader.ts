@@ -45,16 +45,21 @@ export interface UserInfoLoaderOptions<T> {
 }
 
 /**
- * load() starts an attempt now, unless one is in progress: then it returns
- * that one. A pending retry is replaced by the new attempt, so retries never
- * pile up. stop() cancels the pending retry and ignores the attempt in
- * progress; after a rejected session the loader stops by itself.
+ * load() starts an attempt now, unless one is in progress: then one more
+ * attempt follows it, since its data may predate the request (e.g. a profile
+ * changed by the administrator), and load() returns that one. Any number of
+ * calls in the meantime share it. A pending retry is replaced by the new
+ * attempt, so retries never pile up. stop() cancels the pending retry and
+ * ignores the attempt in progress; after a rejected session the loader stops
+ * by itself.
  */
 export const createUserInfoLoader = <T>(options: UserInfoLoaderOptions<T>) => {
   const random = options.random || Math.random
   const setTimer = options.setTimer || ((fn: () => void, ms: number) => setTimeout(fn, ms))
   const clearTimer = options.clearTimer || ((timer: any) => clearTimeout(timer))
   let inFlight: Promise<void> | null = null
+  // the attempt that follows the one in progress, requested during it
+  let next: Promise<void> | null = null
   let retryTimer: any = null
   let failures = 0
   let stopped = false
@@ -105,7 +110,13 @@ export const createUserInfoLoader = <T>(options: UserInfoLoaderOptions<T>) => {
       return Promise.resolve()
     }
     if (inFlight) {
-      return inFlight
+      if (!next) {
+        next = inFlight.then(() => {
+          next = null
+          return load()
+        })
+      }
+      return next
     }
     clearRetry()
     inFlight = attempt().finally(() => {
