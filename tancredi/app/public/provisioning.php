@@ -116,7 +116,7 @@ $app->get('/{token}/{filename}', function(Request $request, Response $response, 
     $filename = $args['filename'];
     $token = $args['token'];
     $id = getPhoneIdFromToken($token, $container, $request);
-    if ($id === false || $storage->getScopeMeta($id, 'scopeType') !== 'phone') {
+    if ($id === false) {
         return $response->withStatus(404);
     }
 
@@ -275,7 +275,7 @@ function formatProvisioningError(Throwable $error, $template = null): string {
 
 function getPhoneIdFromToken($token, $container, Request $request) {
     $id = \Tancredi\Entity\TokenManager::getIdFromToken($token);
-    if ($id === false || !$container->get('storage')->scopeExists($id)) {
+    if ($id === false || $container->get('storage')->getScopeMeta($id, 'scopeType') !== 'phone') {
         $container->get('logger')->info('Invalid token request from {address} {ua}', [
             'address' => $request->getAttribute('ip_address'),
             'ua' => $request->getHeaderLine('User-Agent'),

@@ -8,8 +8,8 @@ setup () {
 }
 
 teardown () {
-    if [[ -n "${stale_token:-}" ]]; then
-        rm -f "${tancredi_rw_dir}first_access_tokens/$stale_token"
+    if [[ -n "${invalid_scope_token:-}" ]]; then
+        rm -f "${tancredi_rw_dir}first_access_tokens/$invalid_scope_token"
     fi
     if [[ -n "${phone_scope:-}" ]]; then
         rm -f "$phone_scope"
@@ -23,7 +23,7 @@ teardown () {
         run tail -c "+$((log_start + 1))" "$TANCREDI_SERVER_LOG"
         [[ $status == 0 && "$output" != *"LoggingMiddleware.php("* &&
             "$output" != *"provisioning.php("* && "$output" != *"PHP Warning:"* &&
-            "$output" != *"stale-provisioning-test"* && "$output" != *"missing-template-token"* ]]
+            "$output" != *"invalid-scope-provisioning-test"* && "$output" != *"missing-template-token"* ]]
     fi
 }
 
@@ -35,14 +35,16 @@ teardown () {
     done
 }
 
-@test "A token for a missing phone cannot retrieve configuration or assets" {
-    stale_token="stale-provisioning-test"
-    printf '%s' 'E0-E6-56-00-00-01' > "${tancredi_rw_dir}first_access_tokens/$stale_token"
+@test "Tokens for missing or non-phone scopes cannot retrieve configuration or assets" {
+    invalid_scope_token="invalid-scope-provisioning-test"
+    for scope_id in E0-E6-56-00-00-01 nethesis-NPX5 defaults; do
+        printf '%s' "$scope_id" > "${tancredi_rw_dir}first_access_tokens/$invalid_scope_token"
 
-    for filename in e0e656000001.cfg firmware/packaged-test.txt; do
-        run GET "/provisioning/$stale_token/$filename"
-        assert_http_code 404
-        assert_http_body_empty
+        for filename in e0e656000001.cfg firmware/packaged-test.txt; do
+            run GET "/provisioning/$invalid_scope_token/$filename"
+            assert_http_code 404
+            assert_http_body_empty
+        done
     done
 }
 
