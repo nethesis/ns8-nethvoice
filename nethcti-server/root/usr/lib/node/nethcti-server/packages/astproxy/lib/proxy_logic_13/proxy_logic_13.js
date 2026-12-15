@@ -9523,6 +9523,29 @@ function startRecordConversation(extension, convid, cb) {
 
           function (callback) {
 
+            logger.info(IDLOG, 'set "CDR(recordingfile)" asterisk variable with filename "' + filename + '"');
+            astProxy.doCmd({
+              command: 'setVariable',
+              name: 'CDR(recordingfile)',
+              value: filename,
+              channel: chid
+            }, function (err) {
+              try {
+                if (err) {
+                  callback(err);
+                } else {
+                  callback();
+                }
+
+              } catch (e) {
+                logger.error(IDLOG, e.stack);
+                callback(e);
+              }
+            });
+          },
+
+          function (callback) {
+
             logger.info(IDLOG, 'set "MASTER_CHANNEL(CDR(recordingfile))" asterisk variable');
             astProxy.doCmd({
               command: 'setVariable',
