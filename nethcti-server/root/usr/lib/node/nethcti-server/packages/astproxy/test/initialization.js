@@ -2,6 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const dndGet = require('../lib/plugins_command_13/dndGet');
 
 const logicPath = path.resolve(__dirname, '../lib/proxy_logic_13/proxy_logic_13.js');
 const source = fs.readFileSync(logicPath, 'utf8');
@@ -158,6 +159,7 @@ console.log('PASS: extension retries preserve initialized trunks');
 
 for (const interrupted of ['setState', 'dndSet', 'dndGet']) {
   const { logic, pending, addExtension } = createProxy(() => []);
+  logic.resumeDndUpdates();
   let dnd = false;
   addExtension('203', { getDnd: () => dnd, setDnd: value => { dnd = value; } });
   const completed = [];
@@ -173,6 +175,16 @@ for (const interrupted of ['setState', 'dndSet', 'dndGet']) {
   assert.strictEqual(pending.length, 0);
 
   logic.setDnd('203', true, err => completed.push(['after reconnect', err]));
+  assert.strictEqual(pending.length, 0);
+  logic.resumeDndUpdates();
+  assert.strictEqual(pending[0].args.command, 'dndGet');
+  const committed = interrupted === 'dndGet';
+  pending.shift().callback(null, { exten: '203', dnd: committed ? 'on' : 'off' });
+  assert.strictEqual(pending.length, 1);
+  assert.strictEqual(pending[0].args.command, 'setState');
+  assert.strictEqual(pending[0].args.state, committed ? 'BUSY' : 'UNAVAILABLE');
+  pending.shift().callback(null);
+  assert.strictEqual(dnd, committed);
   assert.strictEqual(pending[0].args.command, 'setState');
   pending.shift().callback(null);
   assert.strictEqual(pending[0].args.command, 'dndSet');
@@ -183,3 +195,33 @@ for (const interrupted of ['setState', 'dndSet', 'dndGet']) {
   assert.strictEqual(dnd, true);
 }
 console.log('PASS: DND updates recover after reconnect at every command stage');
+
+{
+  const { logic, pending, timers, addExtension } = createProxy(() => []);
+  addExtension('203', { getDnd: () => false, setDnd: () => {} });
+  logic.resumeDndUpdates();
+  logic.setDnd('203', true, err => assert.match(err, /reconnected/));
+  // Model an update whose AMI callback was lost, and then a lost repair.
+  // A second reconnect must still repair the hint without a new DND request.
+  pending.shift();
+  logic.resetDndUpdates();
+  logic.resumeDndUpdates();
+  function dbError(message) {
+    const { args, callback } = pending.shift();
+    assert.strictEqual(args.command, 'dndGet');
+    dndGet.execute({send(action) {
+      dndGet.data({actionid: action.ActionID, response: 'Error', message});
+    }}, args, callback);
+  }
+  dbError('Permission denied');
+  assert.strictEqual(timers.size, 1);
+  assert.strictEqual(pending.length, 0);
+  logic.resetDndUpdates();
+  logic.resumeDndUpdates();
+  dbError('Database entry not found');
+  assert.strictEqual(pending[0].args.state, 'UNAVAILABLE');
+  pending.shift().callback(null);
+  for (const callback of timers.values()) callback();
+  assert.strictEqual(pending.length, 0);
+}
+console.log('PASS: DND repair survives repeated reconnects without a new update');

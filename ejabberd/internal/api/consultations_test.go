@@ -111,6 +111,19 @@ func TestConsultationStanza(t *testing.T) {
 	}
 }
 
+func TestConsultationArchiveOverflowIsReported(t *testing.T) {
+	s, db := archiveFixture(t)
+	_, err := db.Exec(`WITH RECURSIVE stamps(n) AS (SELECT 2 UNION ALL SELECT n+1 FROM stamps WHERE n<130)
+        INSERT INTO archive SELECT ?, 'alice@chat.internal', n, 'groupchat', 'quoted text',
+        '<message><body>&gt; quoted text</body></message>' FROM stamps`, testJID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConsultationReplies(t.Context(), testRoom, "alice", time.UnixMicro(1), time.UnixMicro(200)); err == nil {
+		t.Fatal("truncated archive reported as an empty poll")
+	}
+}
+
 func TestConsultationAdministration(t *testing.T) {
 	s, db := archiveFixture(t)
 	calls := make(chan string, 10)

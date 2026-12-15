@@ -39,6 +39,7 @@ class Consultation:
     state: str = 'pending'
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     media_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    chat_transport_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     responses: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=8))
     answered: asyncio.Event = field(default_factory=asyncio.Event)
     closed: asyncio.Event = field(default_factory=asyncio.Event)
@@ -55,6 +56,7 @@ class Consultation:
     chat_opened: bool = False
     chat_closing: bool = False
     chat_reconfirm: bool = False
+    chat_prompt: int = 0
     watching_dnd: bool = False
     waiting_available: bool = False
     seen: set = field(default_factory=set)
@@ -396,7 +398,7 @@ class Consultations:
         if decision == 'accept':
             if c.phone:
                 await self.connect(c)
-            elif c.waiting_available:
+            elif c.waiting_available or response.get('chat_prompt', c.chat_prompt) != c.chat_prompt:
                 return False
             elif self.can_ring(recipient) and not c.chat_reconfirm:
                 await self.close_chat(c)
@@ -404,6 +406,10 @@ class Consultations:
                 if c.state not in TERMINAL:
                     await self.resolve(c, 'unavailable')
             else:
+                # Acceptance can supersede an unanswered clarification.
+                if c.state == 'clarification':
+                    await self.hold(c, True)
+                    c.state = 'chat'
                 c.chat_reconfirm = False
                 c.waiting_available = True
                 if self.can_ring(recipient):
@@ -433,7 +439,7 @@ class Consultations:
             c.clarification.set_result(answer.strip())
         return {'outcome': 'answer_submitted'}
 
-    async def submit(self, c, decision, text, role):
+    async def submit(self, c, decision, text, role, *, chat_prompt=None):
         if (decision not in ('accept', 'decline', 'reply', 'question') or not isinstance(text, str)
                 or len(text)>1000 or any(ord(char)<32 and char not in '\n\t' for char in text)
                 or (decision in ('reply', 'question') and not text.strip())):
@@ -448,7 +454,10 @@ class Consultations:
                 return {'error': 'recipient_not_heard'}
             if decision == 'question':
                 c.colleague_spoke = False
-            c.responses.put_nowait({'decision': decision, 'text': text.strip()})
+            response = {'decision': decision, 'text': text.strip()}
+            if chat_prompt is not None:
+                response['chat_prompt'] = chat_prompt
+            c.responses.put_nowait(response)
         return {'outcome': 'decision_submitted'}
 
     @staticmethod
@@ -496,9 +505,12 @@ class Consultations:
             if not recipient['chat_allowed']:
                 raise ValueError('chat_denied')
         async with consultation_step('chat_send'):
-            # Even a timed-out first POST may have created a room.
-            c.chat_started = True
-            await self.client.send(c, body, preserve_replies=preserve_replies)
+            # Keep reply polls and their prompt generations in sync.
+            async with c.chat_transport_lock:
+                # Even a timed-out first POST may have created a room.
+                c.chat_started = True
+                c.chat_prompt += 1
+                await self.client.send(c, body, preserve_replies=preserve_replies)
 
     async def chat(self, c):
         from .consultation_transport import ChatConversation
@@ -541,7 +553,9 @@ class Consultations:
                 while c.state not in TERMINAL and not c.chat_closing:
                     async with consultation_step('chat_poll'):
                         await self.check_available(c, conversation)
-                        replies = await self.client.replies(c.id)
+                        async with c.chat_transport_lock:
+                            chat_prompt = c.chat_prompt
+                            replies = await self.client.replies(c.id)
                     for message in replies:
                         if message['id'] in c.seen:
                             continue
@@ -555,18 +569,19 @@ class Consultations:
                             raise ValueError('chat_denied')
                         available = self.can_ring(recipient)
                         async with consultation_step('chat_decision'):
-                            if c.waiting_available or message.get('before_prompt'):
+                            if c.waiting_available or message.get('before_prompt') or chat_prompt != c.chat_prompt:
                                 response = await conversation.reply_or_decline(message['text'])
                             else:
                                 response = await conversation.reply(message['text'])
                         if response:
                             if response['decision'] == 'accept':
-                                if c.waiting_available:
+                                if c.waiting_available or chat_prompt != c.chat_prompt:
                                     continue
                                 if not available:
                                     c.chat_reconfirm = True
                             decision_done.clear()
-                            submitted = await self.submit(c,response['decision'],response['text'],'chat')
+                            submitted = await self.submit(c, response['decision'], response['text'], 'chat',
+                                                          chat_prompt=chat_prompt)
                             if submitted.get('outcome') and response['decision'] in ('accept', 'decline', 'reply'):
                                 # Do not consume a second answer while processing a
                                 # final decision or requesting renewed acceptance.

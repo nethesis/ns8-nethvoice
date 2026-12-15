@@ -428,6 +428,7 @@ function onLogin(err, resp) {
       return;
     }
     logger.info(IDLOG, 'logged-in into asterisk');
+    proxyLogic.resumeDndUpdates();
   } catch (err) {
     logger.error(IDLOG, err.stack);
   }

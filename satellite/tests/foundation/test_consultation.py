@@ -249,6 +249,39 @@ async def test_one_clarification_answer_keeps_original_deadline_and_private_role
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('available', [False, True])
+async def test_chat_acceptance_during_clarification_restores_hold_for_reconfirmation(available):
+    runtime, _, controller, call, client = await prepared(phone=False, chat=True)
+    coordinator = runtime.consultations
+    coordinator.phone = AsyncMock()
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        c.state = 'chat'
+        await coordinator.hold(c, True)
+        task = asyncio.create_task(coordinator.decision(c, {'decision': 'question', 'text': 'Which document?'}))
+        try:
+            async with asyncio.timeout(1):
+                while c.state != 'clarification' or c.held:
+                    await asyncio.sleep(.001)
+            c.chat_reconfirm = True
+            if not available:
+                client.recipient.return_value['effective_presence'] = 'dnd'
+            assert await coordinator.submit(c, 'accept', '', 'chat') == {'outcome': 'decision_submitted'}
+            assert not await asyncio.wait_for(task, 1)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        assert c.state == 'chat' and c.held and c.waiting_available
+        assert c.clarification.cancelled()
+        controller.remove_from_bridge.assert_awaited_with(call.bridge_id, [call.caller_id])
+        controller.moh.assert_awaited_with(call.caller_id, True)
+        coordinator.phone.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 async def test_shared_deadline_and_component_failure_preserve_caller():
     runtime,storage,controller,call,client=await prepared()
     call.deadline=time.monotonic()+.02
@@ -453,6 +486,102 @@ async def test_chat_reconfirmation_keeps_pending_non_acceptance(monkeypatch, dec
         assert complete.await_args_list[1].kwargs == {'reply_or_decline': True}
         assert complete.await_args_list[2].kwargs == {'reply_or_decline': True}
         coordinator.phone.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_chat_acceptance_in_inference_expires_when_clarification_answer_posts(monkeypatch):
+    from voice_agent.consultation_transport import ChatConversation
+
+    runtime, _, _, call, client = await prepared(phone=False, chat=True)
+    coordinator = runtime.consultations
+    coordinator.phone = AsyncMock()
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Would you like to accept?'))
+    accept_inference = asyncio.Event()
+    answer_posted = asyncio.Event()
+
+    async def interpret(self, text):
+        if text == 'Which document?':
+            return {'decision': 'question', 'text': text}
+        if text == 'Accept':
+            accept_inference.set()
+            await answer_posted.wait()
+            return {'decision': 'accept', 'text': ''}
+        return {'decision': 'decline', 'text': ''}
+
+    async def send(c, body, **kwargs):
+        if body.endswith('The signed copy.'):
+            answer_posted.set()
+
+    monkeypatch.setattr(ChatConversation, 'reply', interpret)
+    client.send.side_effect = send
+    client.replies.side_effect = [
+        [{'id': '1', 'text': 'Which document?'}],
+        [{'id': '2', 'text': 'Accept'}],
+        [{'id': '3', 'text': 'Decline'}],
+    ]
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        await coordinator.begin(call)
+        await asyncio.wait_for(accept_inference.wait(), 4)
+        assert await coordinator.answer(call, 'The signed copy.') == {'outcome': 'answer_submitted'}
+        await asyncio.wait_for(c.task, 4)
+        assert c.state == 'declined'
+        coordinator.phone.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_chat_reply_poll_waits_for_clarification_post(monkeypatch):
+    from voice_agent.consultation_transport import ChatConversation
+
+    runtime, _, _, call, client = await prepared(phone=False, chat=True)
+    coordinator = runtime.consultations
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Would you like to accept?'))
+    monkeypatch.setattr(ChatConversation, 'reply', AsyncMock(side_effect=[
+        {'decision': 'question', 'text': 'Which document?'},
+        {'decision': 'decline', 'text': ''},
+    ]))
+    question_asked = asyncio.Event()
+    allow_post = asyncio.Event()
+    next_poll = asyncio.Event()
+
+    async def say(instruction, data=None, **kwargs):
+        if data and 'question' in data:
+            question_asked.set()
+
+    async def send(c, body, **kwargs):
+        if body.endswith('The signed copy.'):
+            await allow_post.wait()
+
+    async def check_available(c, conversation):
+        if client.replies.await_count:
+            next_poll.set()
+
+    call.adapter.consultation_say.side_effect = say
+    client.send.side_effect = send
+    coordinator.check_available = check_available
+    client.replies.side_effect = [
+        [{'id': '1', 'text': 'Which document?'}],
+        [{'id': '2', 'text': 'Decline'}],
+    ]
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        await coordinator.begin(call)
+        await asyncio.wait_for(question_asked.wait(), 4)
+        assert await coordinator.answer(call, 'The signed copy.') == {'outcome': 'answer_submitted'}
+        await asyncio.wait_for(next_poll.wait(), 4)
+        assert client.send.await_count == 2
+        assert client.replies.await_count == 1
+        allow_post.set()
+        await asyncio.wait_for(c.task, 4)
+        assert c.state == 'declined'
     finally:
         await runtime.finish(call, 'completed')
 

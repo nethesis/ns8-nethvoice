@@ -92,7 +92,12 @@ func (s *Server) ConsultationReplies(ctx context.Context, room, user string, aft
 	}
 	defer rows.Close()
 	var replies []consultation.Reply
-	for rows.Next() {
+	for count := 0; rows.Next(); count++ {
+		if count == 128 {
+			// The fixed opening boundary would otherwise return the same
+			// truncated prefix on every poll, even if it held no usable replies.
+			return nil, errors.New("consultation reply archive capacity exceeded")
+		}
 		var stamp int64
 		var raw string
 		if err := rows.Scan(&stamp, &raw); err != nil {

@@ -66,6 +66,7 @@ func Reader(base, token string) (func(context.Context, string) (Recipient, error
 }
 
 type Message struct {
+	// Accepted for compatibility with Satellite versions that send this flag.
 	PreserveReplies bool      `json:"preserve_replies,omitempty"`
 	ID              string    `json:"message_id"`
 	Opening         bool      `json:"opening"`
@@ -99,7 +100,6 @@ type room struct {
 	sent                 map[string][32]byte
 	seen                 map[string]bool
 	busy, closed         bool
-	preserveReplies      bool
 }
 
 type Service struct {
@@ -228,10 +228,9 @@ func (s *Service) send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.sent[m.ID] = sha256.Sum256([]byte(m.Body))
-	// Once reconfirmation starts, keep unread messages across follow-up
-	// prompts too. Every prompt still moves the consent boundary.
-	c.preserveReplies = c.preserveReplies || m.PreserveReplies
-	if !c.preserveReplies || m.Opening {
+	// Keep unread replies after the opening. Each follow-up advances only
+	// the boundary for fresh consent.
+	if m.Opening {
 		c.replyAfter = at
 	}
 	c.after = at

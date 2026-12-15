@@ -52,6 +52,7 @@ logic.visit({
   },
   emit() {}
 });
+logic.resumeDndUpdates();
 api.setCompAstProxy(logic);
 
 function request(status, endpoint = '203', user = 'alice') {

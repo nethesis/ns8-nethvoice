@@ -161,6 +161,28 @@ func TestAvailabilityPromptsPreserveUnreadReplies(t *testing.T) {
 	}
 }
 
+func TestClarificationPreservesUnreadRefusal(t *testing.T) {
+	s, f, m := fixture(t)
+	request(t, s, "POST", "/messages", m, 204)
+	f.replies = []Reply{{ID: "refusal", Text: "Rifiuto", At: f.at.Add(time.Microsecond)}}
+	m.Opening = false
+	m.ID, m.Body = strings.Repeat("c", 32), "Caller clarification answer"
+	request(t, s, "POST", "/messages", m, 204)
+	f.replies = append(f.replies, Reply{ID: "fresh", Text: "Accetto", At: f.at.Add(time.Microsecond)})
+	var got struct{ Replies []Reply }
+	body := request(t, s, "GET", "/replies", m, 200)
+	if err := json.Unmarshal([]byte(body), &got); err != nil || len(got.Replies) != 1 ||
+		got.Replies[0].ID != "refusal" || !got.Replies[0].BeforePrompt {
+		t.Fatalf("unread refusal missing or misclassified: %s", body)
+	}
+	body = request(t, s, "GET", "/replies", m, 200)
+	got.Replies = nil
+	if err := json.Unmarshal([]byte(body), &got); err != nil || len(got.Replies) != 1 ||
+		got.Replies[0].ID != "fresh" || got.Replies[0].BeforePrompt {
+		t.Fatalf("fresh reply missing or misclassified: %s", body)
+	}
+}
+
 func TestRecoveryNeverRestoresDecisions(t *testing.T) {
 	for _, failure := range []string{"invite", "send", "restart", "expired", "revoke", "cancel"} {
 		t.Run(failure, func(t *testing.T) {
