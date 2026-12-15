@@ -524,6 +524,10 @@ function saveFile(dstpath, data, cb) {
     // count it for the cap while it is written
     scheduleTmpFileDelete(destPath);
     fs.writeFile(destPath, data, function(err) {
+      if (!err && !liveTmpFiles.has(destPath)) {
+        // deleted while it was written, to make room for newer files
+        err = 'removed while it was written';
+      }
       if (err) {
         logger.log.error(IDLOG, 'saving static file ' + destPath + ': ' + err);
         deleteTmpFile(destPath);
@@ -536,6 +540,9 @@ function saveFile(dstpath, data, cb) {
     });
   } catch (err) {
     logger.log.error(IDLOG, 'saving static file ' + destPath + ': ' + err.stack);
+    if (destPath) {
+      deleteTmpFile(destPath);
+    }
     if (typeof cb === 'function') {
       cb(err.toString());
     }
@@ -562,6 +569,11 @@ function copyFile(srcpath, dstpath, cb) {
       return;
     }
     done = true;
+    if (!err && !liveTmpFiles.has(destPath)) {
+      // deleted while it was copied, to make room for newer files
+      err = 'copying "' + srcpath + '" into "' + destPath + '": removed while it was copied';
+      logger.log.error(IDLOG, err);
+    }
     if (err && destPath) {
       deleteTmpFile(destPath);
     } else if (!err) {
