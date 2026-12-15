@@ -28,12 +28,18 @@ All configuration comes from environment variables.
 | `NETHVOICE_MIDDLEWARE_CORS_ALLOWED_ORIGINS` | Origins allowed by CORS, in every Gin mode: `*` for any origin (Phone Island in third-party pages, NethLink pages loaded from `file://`), a comma-separated list of origins, or `none` | `*` |
 | `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE` | Sustained requests/sec per client IP on the public routes (login, password change, super admin, FreePBX API) and for the requests that fail the authentication; `0` disables it | `25` |
 | `NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `100` |
-| `NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE` | Sustained requests/sec per authenticated user, all clients and tokens of the user together; `0` disables it | `20` |
+| `NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE` | Sustained requests/sec per authenticated user, all clients, addresses and tokens of the user together; `0` disables it | `50` |
 | `NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `400` |
 | `NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_AVERAGE` | Sustained websocket upgrades/sec per client IP; `0` disables it | `25` |
 | `NETHVOICE_MIDDLEWARE_WS_RATE_LIMIT_BURST` | Burst above the average before HTTP 429 | `300` |
 | `GIN_MODE` | `release` hides Gin's per-request access log, `debug` prints it; the service log on stderr, warnings, errors and rate limit lines included, is written in both modes | `debug` (Gin's default; `release` in NethServer) |
 | `NETHVOICE_USER_PORTAL_URL` | Base URL of the account provider users-admin API, for password expiration and change; empty disables them | empty |
+
+In NethServer 8 the rate limit variables are passed from the module
+environment (the `module/<module_id>/environment` key in Redis, written to
+`~/.config/state/environment`): an unset or empty variable keeps the default.
+Restart the `nethcti-middleware` service to apply a change. A restore of the
+module keeps them.
 
 ### Legacy backend
 

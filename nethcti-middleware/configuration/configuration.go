@@ -410,8 +410,9 @@ func Init() {
 	Config.GlobalRateLimitAverage = intEnv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_AVERAGE", 25)
 	Config.GlobalRateLimitBurst = intEnv("NETHVOICE_MIDDLEWARE_GLOBAL_RATE_LIMIT_BURST", 100)
 
-	// Per-user rate limit of the authenticated routes (0 disables it)
-	Config.UserRateLimitAverage = intEnv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE", 20)
+	// Per-user rate limit of the authenticated routes (0 disables it): all the
+	// clients of a user share it, so it is above the per-IP one
+	Config.UserRateLimitAverage = intEnv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_AVERAGE", 50)
 	Config.UserRateLimitBurst = intEnv("NETHVOICE_MIDDLEWARE_USER_RATE_LIMIT_BURST", 400)
 
 	// Per-IP rate limit of the websocket upgrade (0 disables it)

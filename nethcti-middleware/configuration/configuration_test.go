@@ -56,7 +56,7 @@ func TestInitUserAndWebsocketRateLimitDefaults(t *testing.T) {
 
 	Init()
 
-	assert.Equal(t, 20, Config.UserRateLimitAverage)
+	assert.Equal(t, 50, Config.UserRateLimitAverage)
 	assert.Equal(t, 400, Config.UserRateLimitBurst)
 	assert.Equal(t, 25, Config.WsRateLimitAverage)
 	assert.Equal(t, 300, Config.WsRateLimitBurst)
