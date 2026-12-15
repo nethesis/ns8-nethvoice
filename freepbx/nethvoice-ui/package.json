@@ -44,7 +44,7 @@
     "@nethesis/nethesis-light-svg-icons": "github:nethesis/Font-Awesome#ns-light",
     "@nethesis/nethesis-solid-svg-icons": "github:nethesis/Font-Awesome#ns-solid",
     "@nethesis/phone-island": "1.1.15",
-    "@nethesis/vue-components": "^3.19.0",
+    "@nethesis/vue-components": "^3.19.1",
     "@pinia/colada": "^1.4.7",
     "@tailwindcss/node": "^4.3.5",
     "@tailwindcss/vite": "^4.1.10",
