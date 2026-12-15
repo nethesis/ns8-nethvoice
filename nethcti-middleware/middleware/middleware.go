@@ -233,10 +233,8 @@ func InitJWT() *jwt.GinJWTMiddleware {
 		},
 		Unauthorized: func(c *gin.Context, code int, message string) {
 			// on the authenticated routes a failure counts against the
-			// per-IP bucket: when it is empty the answer is HTTP 429
-			if throttleAuthFailure(c) {
-				return
-			}
+			// per-IP bucket of the public routes; the answer stays 401/403
+			countAuthFailure(c)
 			var data interface{}
 			if policy, ok := c.Get(passwordPolicyKey); ok {
 				// policy of the new password, for the expired password form

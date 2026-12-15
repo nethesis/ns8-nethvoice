@@ -89,7 +89,7 @@ func TestRouterRateLimitsPublicRoutesPerIP(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, rlServe(r, rlRequest("GET", "/admin/2fa/someone", "198.51.100.1", "")))
 
 	// FreePBX API calls with User/Secretkey headers too
-	req := rlRequest("GET", "/freepbx/rest/extensions", "198.51.100.1", "")
+	req := rlRequest("GET", "/astproxy/extensions", "198.51.100.1", "")
 	req.Header.Set("User", "admin")
 	req.Header.Set("Secretkey", "x")
 	assert.Equal(t, http.StatusTooManyRequests, rlServe(r, req))
@@ -123,11 +123,14 @@ func TestRouterRateLimitsAuthenticatedRoutesPerUser(t *testing.T) {
 	// the others are not
 	assert.NotEqual(t, http.StatusTooManyRequests, rlServe(r, rlRequest("GET", "/user/me", "203.0.113.5", tokens["rluser1"])))
 
-	// failed authentications are throttled per IP, on named and proxied routes
+	// failed authentications drain the per-IP bucket, on named and proxied
+	// routes, and keep their 401 answer when it is empty
 	assert.Equal(t, http.StatusUnauthorized, rlServe(r, rlRequest("GET", "/user/me", "203.0.113.5", "garbage")))
 	assert.Equal(t, http.StatusUnauthorized, rlServe(r, rlRequest("GET", "/tokens/persistent/nethlink", "203.0.113.5", "")))
-	assert.Equal(t, http.StatusTooManyRequests, rlServe(r, rlRequest("GET", "/user/me", "203.0.113.5", "garbage")))
-	assert.Equal(t, http.StatusTooManyRequests, rlServe(r, rlRequest("GET", "/history/calls", "203.0.113.5", "")))
+	assert.Equal(t, http.StatusUnauthorized, rlServe(r, rlRequest("GET", "/user/me", "203.0.113.5", "garbage")))
+	assert.Equal(t, http.StatusUnauthorized, rlServe(r, rlRequest("GET", "/history/calls", "203.0.113.5", "")))
+	// the logins from that address are throttled
+	assert.Equal(t, http.StatusTooManyRequests, rlServe(r, rlRequest("POST", "/login", "203.0.113.5", "")))
 	// without affecting the authenticated users of that address
 	assert.NotEqual(t, http.StatusTooManyRequests, rlServe(r, rlRequest("GET", "/user/me", "203.0.113.5", tokens["rluser2"])))
 }

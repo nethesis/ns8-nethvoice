@@ -153,15 +153,20 @@ func TestRateLimitFailedAuthenticationPerIP(t *testing.T) {
 	r := rateLimitedAPI(t, ipLimiter, userLimiter)
 	alice := loginTestUser(t, "alice")
 
-	// missing and malformed tokens get the usual 401 until the IP bucket is empty
-	assert.Equal(t, http.StatusUnauthorized, serve(r, newIPRequest("/private", "10.0.0.9", "")).Code)
+	// missing and malformed tokens get the usual 401 and drain the IP bucket
+	w := serve(r, newIPRequest("/private", "10.0.0.9", ""))
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.Empty(t, w.Header().Get("Retry-After"))
 	assert.Equal(t, http.StatusUnauthorized, serve(r, newIPRequest("/user/me", "10.0.0.9", "garbage")).Code)
-	w := serve(r, newIPRequest("/private", "10.0.0.9", "garbage"))
-	assert.Equal(t, http.StatusTooManyRequests, w.Code)
-	assert.NotEmpty(t, w.Header().Get("Retry-After"))
-	assert.Equal(t, http.StatusTooManyRequests, serve(r, newIPRequest("/user/me", "10.0.0.9", "")).Code)
 
-	// the bucket is the one of the public routes
+	// once it is empty they still get the 401, with Retry-After, so that the
+	// clients with an expired session learn they must log in again
+	w = serve(r, newIPRequest("/private", "10.0.0.9", "garbage"))
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+	assert.NotEmpty(t, w.Header().Get("Retry-After"))
+	assert.Equal(t, http.StatusUnauthorized, serve(r, newIPRequest("/user/me", "10.0.0.9", "")).Code)
+
+	// the bucket is the one of the public routes: the logins are throttled
 	assert.Equal(t, http.StatusTooManyRequests, serve(r, newIPRequest("/public", "10.0.0.9", "")).Code)
 
 	// another address still gets the 401
@@ -188,8 +193,12 @@ func TestRateLimitRevokedAndExpiredTokensPerIP(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusUnauthorized, serve(r, newIPRequest("/user/me", "10.0.0.20", expired)).Code)
 
-	// the IP bucket is empty now
-	assert.Equal(t, http.StatusTooManyRequests, serve(r, newIPRequest("/private", "10.0.0.20", revoked)).Code)
+	// the IP bucket is empty now: the answers do not change
+	w := serve(r, newIPRequest("/private", "10.0.0.20", revoked))
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.NotEmpty(t, w.Header().Get("Retry-After"))
+	assert.Equal(t, http.StatusUnauthorized, serve(r, newIPRequest("/user/me", "10.0.0.20", expired)).Code)
+	assert.Equal(t, http.StatusTooManyRequests, serve(r, newIPRequest("/public", "10.0.0.20", "")).Code)
 
 	// the failures did not create nor consume alice's bucket
 	assert.Equal(t, 0, userLimiter.size())
@@ -222,7 +231,8 @@ func TestRateLimitForgedTokenGetsNoUserBucket(t *testing.T) {
 	})
 	signed, err := forged.SignedString([]byte("not-the-secret"))
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusTooManyRequests, serve(r, newIPRequest("/user/me", "10.0.0.30", signed)).Code)
+	assert.Equal(t, http.StatusUnauthorized, serve(r, newIPRequest("/user/me", "10.0.0.30", signed)).Code)
+	assert.Equal(t, http.StatusTooManyRequests, serve(r, newIPRequest("/public", "10.0.0.30", "")).Code)
 
 	assert.Equal(t, 1, userLimiter.size(), "only alice has a bucket")
 }

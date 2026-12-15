@@ -1371,12 +1371,18 @@ func TestRouterLogsKeepPathParametersOut(t *testing.T) {
 	code := send("/phonebook/search/mario%20rossi", "192.0.2.1", true)
 	assert.NotContains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, code)
 
-	// rate limited request
+	// rate limited request: a failed authentication keeps its 401 and gets a
+	// Retry-After header once the budget of the address is spent
 	limited := false
 	for i := 0; i < 5 && !limited; i++ {
-		limited = send("/phonebook/search/luigi%20verdi", "192.0.2.2", false) == http.StatusTooManyRequests
+		req := httptest.NewRequest(http.MethodGet, "/phonebook/search/luigi%20verdi", nil)
+		req.RemoteAddr = "192.0.2.2:12345"
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusUnauthorized, w.Code)
+		limited = w.Header().Get("Retry-After") != ""
 	}
-	assert.True(t, limited, "expected a 429 response")
+	assert.True(t, limited, "expected a throttled response")
 
 	// V1 proxy failure: nothing listens on port 1
 	configuration.Config.V1ApiEndpoint = "127.0.0.1:1"

@@ -26,7 +26,8 @@ import (
 //   - authenticated routes, per user, once the token has been validated and
 //     authorized: the users of an office behind one NAT address do not share
 //     a bucket. A request that fails the authentication is counted against the
-//     per-IP bucket of the public routes instead;
+//     per-IP bucket of the public routes instead, so that it slows down the
+//     logins from that address, and keeps its 401 or 403 answer;
 //   - the websocket upgrade, per client IP in a bucket of its own: the token
 //     is checked later, in the socket.io login message.
 
@@ -132,14 +133,19 @@ func (l *KeyedRateLimiter) size() int {
 	return len(l.visitors)
 }
 
-// tooManyRequests aborts the request with HTTP 429 and a Retry-After header
-func tooManyRequests(c *gin.Context, who string, retryAfter time.Duration) {
+// setRetryAfter logs the exceeded rate limit and sets the Retry-After header
+func setRetryAfter(c *gin.Context, who string, retryAfter time.Duration) {
 	logs.Log("[INFO][AUTH] rate limit exceeded for " + who + " on " + utils.RouteLabel(c.FullPath(), c.Request.URL.Path))
 	seconds := int(math.Ceil(retryAfter.Seconds()))
 	if seconds < 1 {
 		seconds = 1
 	}
 	c.Header("Retry-After", strconv.Itoa(seconds))
+}
+
+// tooManyRequests aborts the request with HTTP 429 and a Retry-After header
+func tooManyRequests(c *gin.Context, who string, retryAfter time.Duration) {
+	setRetryAfter(c, who, retryAfter)
 	c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"code": http.StatusTooManyRequests, "message": "too many requests", "data": nil})
 }
 
@@ -178,23 +184,33 @@ func AllowByUser(c *gin.Context, l *KeyedRateLimiter) bool {
 
 // ThrottleAuthFailures makes the JWT middleware count a failed authentication
 // (missing, invalid, expired or revoked token, OTP not verified) against the
-// per-IP bucket l, answering HTTP 429 instead of 401/403 when it is empty. A
-// valid token does not consume it. Call it before the JWT middleware.
+// per-IP bucket l, the one of the public routes. A valid token does not
+// consume it. The failure keeps its 401/403 answer also when the bucket is
+// empty, with a Retry-After header: the client must learn that its session
+// has ended, while the logins from the address are still slowed down by the
+// bucket. Call it before the JWT middleware.
 func ThrottleAuthFailures(c *gin.Context, l *KeyedRateLimiter) {
 	if l != nil {
 		c.Set(authFailureLimiterKey, l)
 	}
 }
 
-// throttleAuthFailure is called by the JWT Unauthorized handler: it reports
-// whether the failure has been answered with HTTP 429
-func throttleAuthFailure(c *gin.Context) bool {
+// countAuthFailure is called by the JWT Unauthorized handler: it takes a
+// token from the bucket set by ThrottleAuthFailures and, when the bucket is
+// empty, sets the Retry-After header of the answer
+func countAuthFailure(c *gin.Context) {
 	v, exists := c.Get(authFailureLimiterKey)
 	if !exists {
-		return false
+		return
 	}
 	l, _ := v.(*KeyedRateLimiter)
-	return l != nil && !AllowByIP(c, l)
+	if l == nil {
+		return
+	}
+	ip := c.ClientIP()
+	if ok, retryAfter := l.allow(ip, time.Now()); !ok {
+		setRetryAfter(c, ip, retryAfter)
+	}
 }
 
 // RateLimitByIP throttles the requests of a route per client IP
