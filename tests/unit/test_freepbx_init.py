@@ -282,6 +282,35 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
         self.assertEqual(calls.count('su asterisk'), 2)
         self.assertLess(calls.rindex('su asterisk'), calls.index('/admin/reload/profiles'))
 
+    def test_wizard_refresh_waits_once_and_reloads_after_sync(self):
+        helper = ROOT / 'freepbx/var/www/html/freepbx/rest/lib/middlewareProfilesReloadHelper.sh'
+        script = self.root / helper.name
+        script.write_text(helper.read_text().replace('/var/run/nethvoice/', str(self.root) + '/'))
+        gate = self.root / 'sync-gate'
+        env = dict(os.environ, PATH=str(self.root) + ':' + os.environ['PATH'],
+                   TEST_CALLS=str(self.calls), TEST_SYNC_GATE=str(gate), **self.middleware_env)
+        command = ['bash', str(script), '--sync-users']
+
+        with subprocess.Popen(command, env=env) as refresh:
+            try:
+                deadline = time.monotonic() + 5
+                while not gate.with_suffix('.entered').exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(gate.with_suffix('.entered').exists())
+
+                subprocess.run(command, env=env, timeout=3)
+                calls = self.calls.read_text()
+                self.assertEqual(calls.count('fwconsole userman --syncall'), 1)
+                self.assertIn('fwconsole userman --syncall --force --lock-timeout=60', calls)
+                self.assertNotIn('/admin/reload/profiles', calls)
+            finally:
+                gate.touch()
+            self.assertEqual(refresh.wait(timeout=5), 0)
+
+        self.assertEqual(self.calls.read_text().count('/admin/reload/profiles'), 1)
+        subprocess.run(command, env=env, timeout=5, check=True)
+        self.assertEqual(self.calls.read_text().count('/admin/reload/profiles'), 2)
+
 
 if __name__ == '__main__':
     unittest.main()
