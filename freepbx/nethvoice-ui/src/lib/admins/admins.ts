@@ -52,6 +52,7 @@ export type AdminAccount = {
   twoFactorEnabled: boolean | null
   locked: boolean | null
   exists: boolean | null
+  hasExtension: boolean | null
   editable: boolean
   removable: boolean
 }
@@ -88,6 +89,7 @@ const AdminAccountSchema = v.object({
   two_factor_enabled: v.optional(v.nullable(v.boolean()), null),
   locked: v.optional(v.nullable(v.boolean()), null),
   exists: v.optional(v.nullable(v.boolean()), null),
+  has_extension: v.optional(v.nullable(v.boolean()), null),
   editable: v.optional(v.boolean(), false),
   removable: v.optional(v.boolean(), false),
 })
@@ -137,6 +139,7 @@ export const parseAdminAccount = (raw: unknown): AdminAccount => {
     twoFactorEnabled: admin.two_factor_enabled,
     locked: admin.locked,
     exists: admin.exists,
+    hasExtension: admin.has_extension,
     editable: admin.editable && !administrator,
     removable: admin.removable && !administrator,
   }

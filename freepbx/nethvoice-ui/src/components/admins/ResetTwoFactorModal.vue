@@ -87,7 +87,6 @@ function confirmReset() {
             : 'admin_control.reset_two_factor_description',
           {
             name: admin?.displayName || admin?.username || '',
-            cti: runtimeConfigStore.config.ctiProductName,
           },
         )
       }}

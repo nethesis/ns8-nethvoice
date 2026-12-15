@@ -27,7 +27,6 @@ import {
   NeCheckboxCards,
   NeCombobox,
   NeInlineNotification,
-  NeModal,
   NePasswordRequirements,
   NeRadioSelection,
   NeSideDrawer,
@@ -132,8 +131,6 @@ const sectionsIssue = ref('')
 const newIssues = ref<Partial<Record<NewAdminField, string>>>({})
 const showPasswordErrors = ref(false)
 const focusAfterSave = ref<NewAdminField | null>(null)
-const isShownUnsavedModal = ref(false)
-const initialState = ref('')
 const usernameRef = useTemplateRef<Focusable>('usernameRef')
 const accessRef = useTemplateRef<Focusable>('accessRef')
 const sectionsRef = useTemplateRef<Focusable>('sectionsRef')
@@ -167,18 +164,6 @@ const { state: candidatesState, asyncStatus: candidatesStatus } = useAdminCandid
 const settings = computed<AdminSettings>(() =>
   buildLevelSettings(level.value, sections.value, twoFactorRequired.value),
 )
-
-const formState = () =>
-  JSON.stringify({
-    mode: mode.value,
-    username: username.value,
-    newAccount: newAccount.value,
-    level: level.value,
-    sections: level.value === 'administrator' ? [] : [...sections.value].sort(),
-    twoFactorRequired: twoFactorRequired.value,
-  })
-
-const isDirty = computed(() => formState() !== initialState.value)
 
 const newPassword = computed(() => newAccount.value.password)
 
@@ -355,7 +340,6 @@ watch(
     newIssues.value = {}
     showPasswordErrors.value = false
     focusAfterSave.value = null
-    isShownUnsavedModal.value = false
     mode.value = 'existing'
     search.value = ''
     selectedOption.value = undefined
@@ -367,7 +351,6 @@ watch(
         ? getLevelSections(currentAdmin.permissions)
         : []
     twoFactorRequired.value = currentAdmin?.twoFactorRequired ?? true
-    initialState.value = formState()
     focusElement(currentAdmin ? accessRef : usernameRef)
   },
 )
@@ -487,15 +470,6 @@ function requestClose() {
     return
   }
 
-  if (isDirty.value) {
-    isShownUnsavedModal.value = true
-    return
-  }
-  emit('close')
-}
-
-function discardChanges() {
-  isShownUnsavedModal.value = false
   emit('close')
 }
 </script>
@@ -709,18 +683,5 @@ function discardChanges() {
         </NeButton>
       </div>
     </form>
-    <NeModal
-      :visible="isShownUnsavedModal"
-      :title="t('common.unsaved_changes')"
-      kind="warning"
-      :primary-label="t('common.discard_changes')"
-      primary-button-kind="danger"
-      :cancel-label="t('common.keep_editing')"
-      :close-aria-label="t('common.close')"
-      @close="isShownUnsavedModal = false"
-      @primary-click="discardChanges"
-    >
-      <p>{{ t('common.unsaved_changes_description') }}</p>
-    </NeModal>
   </NeSideDrawer>
 </template>
