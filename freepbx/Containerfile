@@ -519,6 +519,14 @@ RUN cd /var/www/html/freepbx/admin/modules/pm2/node && \
 	find . -type f ! -perm /111 -exec chmod 0644 {} + && \
 	rm -rf "${npm_cache}"
 
+# Keep the NethVoice prompts as Core's link targets. On reload FreePBX
+# converts identical files on the sounds volume to links and leaves local
+# recordings with different content untouched.
+RUN for prompt in /var/www/html/freepbx/admin/modules/core/sounds/en/*.sln; do \
+        stock="/var/lib/asterisk/sounds/en/${prompt##*/}"; \
+        if [ -f "$stock" ]; then cp "$stock" "$prompt" || exit 1; fi; \
+    done
+
 # Apply NethVoice compatibility fixes to pinned FreePBX modules and PM2.
 COPY patches /tmp/nethvoice-core-patches
 RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
