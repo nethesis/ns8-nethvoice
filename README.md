@@ -618,6 +618,132 @@ Stale when the Asterisk uptime has not changed for 15 minutes: the
 `export-metrics` output is no longer updated and the other panels show old
 values.
 
+## Facts
+
+The `get-facts` action returns anonymous usage facts of the instance: NS8
+collects them with the facts of the other modules and sends them to
+my.nethesis.it (see "Subscription" in the NS8 core documentation). Only
+counts, booleans and fixed values are collected: never names, usernames,
+extensions, phone numbers, addresses, URLs or secrets. A fact that cannot be
+read (a container that is down, a table that does not exist yet) is left
+out and logged; the other facts are still returned.
+
+Check the output by hand:
+
+```bash
+api-cli run module/nethvoice1/get-facts
+```
+
+### Users and devices
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_users_count` | int | Users whose main extension is not `none` |
+| `nethvoice_mobile_users_count` | int | Mobile app devices (`rest_devices_phones` rows of type `mobile`) |
+| `nethvoice_users_by_origin` | object | Users with a main extension, as `{"normal": {...}, "admin": {...}}`: `admin` are the users with access to the administration interface (administrators file or NethVoice administrator), `normal` the others. Each one counts the users by how they got their extension: `ui` created in the Users page or in the setup of the new interface, `csv` imported from a CSV file in the new interface, `csv_legacy` imported from a CSV file in the previous wizard, `legacy_wizard` extension assigned in the previous wizard, `existing` an account of the user domain that got an extension in the new interface, `unknown` users configured before this was recorded |
+| `nethvoice_admin_users_count` | int | Users with a main extension that also have access to the administration interface |
+| `nethvoice_devices_count` | int | Devices assigned to a user |
+| `nethvoice_devices_by_type` | object | Devices assigned to a user, by type (`physical`, `webrtc`, `nethlink`, `mobile`, ...) |
+| `nethvoice_physical_devices_by_vendor` | object | Assigned physical phones, by vendor |
+| `nethvoice_physical_devices_by_model` | object | Assigned physical phones, by model |
+| `nethvoice_physical_phones_count` | int | Extensions of the physical phones assigned to a user |
+| `nethvoice_physical_phones_registered` | int | Of those, the extensions with a registered contact that answers (`pjsip show contacts`, status other than `Unavail`) |
+| `nethvoice_mobile_app_users_count` | int | Users with a mobile app (Acrobits) extension |
+| `nethvoice_mobile_app_users_with_calls_last_14d` | int | Of those, the users whose mobile app extension made or answered a call in the last 14 days (CDR channel or destination channel) |
+| `nethvoice_cti_users_count` | int | Users with CTI settings |
+| `nethvoice_cti_2fa_enabled_count` | int | NethVoice CTI users with two-factor authentication enabled |
+| `nethvoice_nethlink_active_count` | int | NethLink clients seen in the last 14 days |
+| `nethvoice_nethlink_by_version` | object | NethLink clients seen in the last 14 days, by version |
+| `nethvoice_nethlink_by_os_type` | object | NethLink clients seen in the last 14 days, by operating system |
+| `nethvoice_nethlink_by_os_release` | object | NethLink clients seen in the last 14 days, by operating system release |
+| `nethvoice_nethlink_by_arch` | object | NethLink clients seen in the last 14 days, by architecture |
+
+### Telephony
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_trunks_count` | int | Trunks |
+| `nethvoice_trunks_by_tech` | object | Trunks by technology |
+| `nethvoice_trunks_by_provider` | object | PJSIP trunks by provider template |
+| `nethvoice_trunks_registration` | object | Outbound registrations of the trunks (`pjsip show registrations`): `registered`, `rejected`, `other` (unregistered or any other state). IP trunks without registration are not counted |
+| `nethvoice_inbound_routes_count` | int | Inbound routes |
+| `nethvoice_outbound_routes_count` | int | Outbound routes |
+| `nethvoice_ivr_count` | int | IVRs |
+| `nethvoice_queues_count` | int | Queues |
+| `nethvoice_ringgroups_count` | int | Ring groups |
+| `nethvoice_cqr_count` | int | CQRs |
+| `nethvoice_announcements_count` | int | Announcements |
+| `nethvoice_offhour_count` | int | Off-hour rules |
+| `nethvoice_calls_last_24h` | int | CDR rows of the last 24 hours |
+| `nethvoice_total_calls` | int | CDR rows |
+
+### Configuration and administration
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_setup_completed` | bool | The first configuration is completed |
+| `nethvoice_setup_completed_by` | string or null | Interface that completed it: `new_ui`, `legacy_wizard`, or `unknown` when it was completed before this was recorded; null while not completed |
+| `nethvoice_setup_step` | int or null | Step of the first configuration that is not completed, in the numbering shared by the two interfaces (0-13); null when completed or not started |
+| `nethvoice_admin_ui_enabled` | bool | The new administration interface is enabled (a NethVoice administrator is set) |
+| `nethvoice_admins_count` | int | Users granted access in the administrators file, apart from the NethVoice administrator |
+| `nethvoice_admins_by_access` | object | Those users by access: `administrator`, `limited`, `read_only` |
+| `nethvoice_admins_by_section` | object | Limited users, by section they can use |
+| `nethvoice_admins_two_factor_required_count` | int | Administrators that must use two-factor authentication |
+| `nethvoice_admins_two_factor_enabled_count` | int | Administrators with two-factor authentication enabled |
+| `nethvoice_admins_active_last_30d` | int | Administrators that used the new interface in the last 30 days |
+| `nethvoice_legacy_wizard_active_last_30d` | int | Local accounts (`admin`, local limited accounts) that opened the previous wizard in the last 30 days. Recorded since this version |
+| `nethvoice_legacy_wizard_last_used_days_ago` | int or null | Days since the previous wizard was last opened; null if never since this version |
+| `nethvoice_api_keys_count` | int | Active API keys |
+| `nethvoice_api_keys_by_mode` | object | Active API keys by mode: `read`, `write` |
+| `nethvoice_api_keys_used_last_30d` | int | API keys used in the last 30 days |
+| `nethvoice_authentication_method` | string | Authentication method of NethVoice CTI |
+| `nethvoice_user_domain_type` | string | Schema of the user domain (`ad`, `rfc2307`) |
+| `nethvoice_user_domain_location` | string | Location of the user domain (`internal`, `external`) |
+| `nethvoice_subscription_enabled` | bool | The system has a subscription |
+| `nethvoice_alerts_enabled` | bool | Monitoring alerts are enabled |
+| `nethvoice_hotel_enabled` | bool | The hotel module is enabled |
+| `nethvoice_chat_enabled` | bool | The chat is enabled |
+| `nethvoice_rebranding_active` | bool | Rebranding is in effect: at least one surface has custom values (custom values are accepted only when the subscription allows rebranding) |
+| `nethvoice_rebranding_surfaces` | object | Surfaces with custom values: `cti`, `admin_ui` (new interface, previous wizard and FreePBX, also when they show the logos of the CTI), `reports`, `nethlink` (company name or address), `mobile_app` (rebranded mobile app) |
+
+### CTI and integrations
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_cti_profiles_count` | int | CTI profiles |
+| `nethvoice_cti_groups_count` | int | CTI groups |
+| `nethvoice_streaming_count` | int | Video sources |
+| `nethvoice_streaming_by_type` | object | Video sources by type: `image`, `rtsp` |
+| `nethvoice_streaming_gates_by_type` | object | Gates of the video sources by opening method: `dtmf`, `url` |
+| `nethvoice_door_phones_count` | int | Video sources configured as door phones |
+| `nethvoice_video_gateway_enabled` | bool | The RTSP video gateway (MediaMTX) has its ports and is running |
+| `nethvoice_paramurl_count` | int | Parameterized URLs |
+| `nethvoice_customer_cards_count` | int | Customer cards |
+| `nethvoice_customer_card_templates_custom_count` | int | Customer card templates added to the stock ones |
+| `nethvoice_db_connections_by_type` | object | Database connections of the customer cards, by type (`mysql`, `postgres`, `mssql:*`, `other`) |
+| `nethvoice_phonebook_sources_by_type` | object | Phonebook sources by type: `mysql`, `mssql`, `csv`, `infinity`, `other` |
+| `nethvoice_phonebook_sync_by_status` | object | Phonebook sources by outcome of their last synchronization: `ok`, `partial`, `failed`, `running` |
+
+### AI and voice agents
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_ai_call_summary_enabled` | bool | AI call summary is enabled |
+| `nethvoice_ai_call_transcription_enabled` | bool | AI call transcription is enabled |
+| `nethvoice_ai_voicemail_transcription_enabled` | bool | AI voicemail transcription is enabled |
+| `nethvoice_voice_agents_enabled` | bool | Voice agents are enabled in the module settings |
+| `nethvoice_voice_agents_count` | int | Voice agents (removed ones excluded) |
+| `nethvoice_voice_agents_by_kind` | object | Voice agents by kind: `builtin`, `custom` |
+| `nethvoice_voice_agents_enabled_count` | int | Enabled voice agents |
+| `nethvoice_voice_agents_published_count` | int | Voice agents with a published version |
+| `nethvoice_voice_agents_bindings_by_provider` | object | AI provider connections by provider: `openai`, `grok` |
+| `nethvoice_voice_agents_routes_count` | int | Inbound routes whose destination is a voice agent (direct destination only, not through IVRs or time conditions) |
+| `nethvoice_voice_agents_tools_count` | int | Built-in tools enabled in at least one published voice agent |
+| `nethvoice_voice_agents_runs_last_30d` | int | Voice agent runs started in the last 30 days (within the monitoring retention, 90 days by default) |
+| `nethvoice_voice_agents_runs_last_30d_by_outcome` | object | Those runs by outcome: `running`, `completed`, `fallback`, `failed`, `interrupted`, `transferred`, `ended_by_agent` |
+| `nethvoice_voice_agents_runs_last_30d_by_provider` | object | Those runs by provider: `openai`, `grok`, `other` |
+| `nethvoice_voice_agents_minutes_last_30d` | float | Total duration of those runs, in minutes |
+
 ## Uninstall
 
 To uninstall the instance:
