@@ -19,7 +19,6 @@ export interface DropdownProps extends ComponentProps<'div'> {
     | 'bottom'
     | 'leftSingleItem'
     | 'topMultipleItem'
-    | 'leftUpTwoItems'
     | 'topVoicemail'
     | 'fullWidth'
   size?: 'full'

@@ -95,7 +95,7 @@ const Queues: NextPage = () => {
           </h1>
           {/* queues error */}
           {queuesStore.errorMessage && (
-            <InlineNotification type='error' title={queuesStore.errorMessage}></InlineNotification>
+            <InlineNotification type='error' title={queuesStore.errorMessage} className='mb-6'></InlineNotification>
           )}
           {/* empty state */}
           {queuesStore.isLoaded && isEmpty(visibleQueues) && (

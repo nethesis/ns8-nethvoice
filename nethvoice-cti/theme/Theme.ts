@@ -457,7 +457,6 @@ const theme = {
         bottom: 'bottom-0',
         leftSingleItem: 'w-60 right-[2.8rem] top-[0rem]',
         topMultipleItem: 'right-[1.2rem] top-[-3.3rem]',
-        leftUpTwoItems: 'w-60 right-[2.7rem] top-[-3.3rem]',
         topVoicemail: 'w-60 right-[0rem] bottom-[2.6rem]',
         fullWidth: 'left-0 w-full mt-2',
       },

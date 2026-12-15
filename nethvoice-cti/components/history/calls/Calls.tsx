@@ -1267,7 +1267,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
             </div>
 
             {historyError && (
-              <InlineNotification type='error' title={historyError}></InlineNotification>
+              <InlineNotification type='error' title={historyError} className='mb-6'></InlineNotification>
             )}
 
             <div className='mx-auto'>

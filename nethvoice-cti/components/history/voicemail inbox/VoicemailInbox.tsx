@@ -492,7 +492,7 @@ export const VoicemailInbox: FC<VoicemailInboxProps> = ({ className }): JSX.Elem
             </div>
           </div>
           {voicemailError && (
-            <InlineNotification type='error' title={voicemailError}></InlineNotification>
+            <InlineNotification type='error' title={voicemailError} className='mb-6'></InlineNotification>
           )}
 
           <div className='mx-auto'>
