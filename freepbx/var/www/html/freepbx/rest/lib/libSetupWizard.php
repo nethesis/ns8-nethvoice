@@ -5,6 +5,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
+require_once __DIR__ . '/libUsageFacts.php';
+
 const SETUP_WIZARD_FINAL_STEP = 13;
 const SETUP_WIZARD_NOTIFICATIONS = ['restart_nethcti-server', 'restart_nethcti-middleware'];
 const SETUP_WIZARD_KVSTORE_ID = 'setup';
@@ -26,13 +28,35 @@ function setupWizardRestartServices(): void
     }
 }
 
-function setupWizardStore($step, $status): bool
+function setupWizardInProgress($status): bool
 {
+    return $status === true || $status === 1 || in_array(strtolower(trim((string) $status)), ['true', '1'], true);
+}
+
+function setupWizardOpen(): bool
+{
+    try {
+        $rows = setupWizardRows();
+    } catch (\Throwable $e) {
+        return false;
+    }
+    $row = is_array($rows) && $rows ? reset($rows) : null;
+
+    return !is_array($row) || setupWizardInProgress($row['status'] ?? null);
+}
+
+function setupWizardStore($step, $status, ?string $completedBy = null): bool
+{
+    $completing = $completedBy !== null && ($status === false || (is_string($status) && strtolower(trim($status)) === 'false')) && setupWizardOpen();
     sql('TRUNCATE `rest_wizard`');
     $dbh = FreePBX::Database();
     $sql = "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)";
     $stmt = $dbh->prepare($sql);
-    return (bool) $stmt->execute(array($step,$status));
+    $stored = (bool) $stmt->execute(array($step,$status));
+    if ($stored && $completing) {
+        usageFactsSetupCompleted($completedBy);
+    }
+    return $stored;
 }
 
 function setupWizardClear(): void

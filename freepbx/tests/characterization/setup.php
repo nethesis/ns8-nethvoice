@@ -12,5 +12,7 @@ return [
         ['name' => 'wizard step saved as a string', 'method' => 'POST', 'path' => '/configuration/wizard', 'body' => ['step' => '12', 'status' => 'true']],
         ['name' => 'wizard step saved without a status', 'method' => 'POST', 'path' => '/configuration/wizard', 'body' => ['step' => 0]],
         ['name' => 'wizard completed', 'method' => 'POST', 'path' => '/configuration/wizard', 'body' => ['step' => 13, 'status' => 'false']],
+        ['name' => 'wizard completed before the last step', 'method' => 'POST', 'path' => '/configuration/wizard', 'body' => ['step' => 12, 'status' => 'false'], 'rows' => [['/SELECT \* FROM rest_wizard/', [['step' => '12', 'status' => 'true']]]], 'mask' => ['/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/' => 'DATETIME']],
+        ['name' => 'wizard completed again', 'method' => 'POST', 'path' => '/configuration/wizard', 'body' => ['step' => 12, 'status' => 'false'], 'rows' => [['/SELECT \* FROM rest_wizard/', [['step' => '13', 'status' => 'false']]]]],
     ],
 ];

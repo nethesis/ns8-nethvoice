@@ -22,11 +22,9 @@ function nethvoiceV2SetupRead(): array
     if (!is_array($row)) {
         return ['step' => null, 'in_progress' => true];
     }
-    $status = $row['status'] ?? null;
-
     return [
         'step' => is_numeric($row['step'] ?? null) ? (int) $row['step'] : null,
-        'in_progress' => $status === true || $status === 1 || in_array(strtolower(trim((string) $status)), ['true', '1'], true),
+        'in_progress' => setupWizardInProgress($row['status'] ?? null),
     ];
 }
 
@@ -91,7 +89,7 @@ function nethvoiceV2CompleteSetup(Request $request, Response $response, array $a
 {
     nethvoiceV2AccountNoBody($request);
     setupWizardRestartServices();
-    if (!setupWizardStore(SETUP_WIZARD_FINAL_STEP, 'false')) {
+    if (!setupWizardStore(SETUP_WIZARD_FINAL_STEP, 'false', 'new_ui')) {
         nethvoiceV2Fail(500, 'cannot complete the setup');
     }
     nethvoiceV2Log('INFO', NETHVOICE_V2_SETUP_COMPONENT, 'setup completed, asterisk restart requested');

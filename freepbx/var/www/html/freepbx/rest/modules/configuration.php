@@ -90,7 +90,7 @@ $app->post('/configuration/wizard', function (Request $request, Response $respon
         if ($step == SETUP_WIZARD_FINAL_STEP) {
             setupWizardRestartServices();
         }
-        if (setupWizardStore($step, $status)) {
+        if (setupWizardStore($step, $status, 'legacy_wizard')) {
             return $response->withStatus(200);
         } else {
             return $response->withStatus(500);

@@ -234,6 +234,10 @@ def collect_legacy_wizard(facts):
     facts.update(nethvoice_usage_facts.legacy_wizard(
         sql_rows(AMPDBNAME, nethvoice_usage_facts.LEGACY_WIZARD_QUERY, timeout=SQL_TIMEOUT)))
 
+def collect_setup(facts):
+    facts.update(nethvoice_usage_facts.setup(
+        sql_rows(AMPDBNAME, nethvoice_usage_facts.SETUP_QUERY, timeout=SQL_TIMEOUT)[0]))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -263,4 +267,5 @@ safe("trunks-by-provider", collect_trunks_by_provider, facts)
 safe("admins", collect_admins, facts)
 safe("admins-activity", collect_admins_activity, facts)
 safe("legacy-wizard", collect_legacy_wizard, facts)
+safe("setup", collect_setup, facts)
 json.dump(facts, fp=sys.stdout)

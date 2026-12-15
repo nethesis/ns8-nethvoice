@@ -26,3 +26,12 @@ function usageFactsLegacyWizardUsed(string $username, ?int $now = null): bool
             ->execute([$username, gmdate('Y-m-d H:i:s', $now), gmdate('Y-m-d H:i:s', $now - USAGE_FACTS_LEGACY_WIZARD_TOUCH_AFTER)]);
     });
 }
+
+function usageFactsSetupCompleted(string $by, ?int $now = null): bool
+{
+    $now = $now ?? time();
+    return usageFactsRun('the interface that completed the setup', function ($dbh) use ($by, $now) {
+        $dbh->prepare('REPLACE INTO rest_setup_completion (id, completed_by, completed_at) VALUES (1, ?, ?)')
+            ->execute([$by, gmdate('Y-m-d H:i:s', $now)]);
+    });
+}
