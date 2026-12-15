@@ -5,6 +5,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
+require_once __DIR__ . '/libUsageFacts.php';
+
 const CSV_IMPORT_STATUS = '/var/run/nethvoice/csvimport.code';
 const CSV_IMPORT_MAX_BASE64_LENGTH = 131072;
 const CSV_IMPORT_START_GRACE_SECONDS = 30;
@@ -263,7 +265,7 @@ function csvImportStatus($id, string $statusFile = CSV_IMPORT_STATUS, ?callable 
 
 function csvImportArguments(array $arguments): array
 {
-    $parsed = ['payload' => null, 'id' => null, 'caller' => '', 'restricted' => false, 'rfc4180' => false, 'createOnly' => false, 'file' => null];
+    $parsed = ['payload' => null, 'id' => null, 'caller' => '', 'restricted' => false, 'rfc4180' => false, 'createOnly' => false, 'file' => null, 'origin' => null];
     foreach ($arguments as $index => $argument) {
         $argument = (string) $argument;
         if (str_starts_with($argument, '--file=')) {
@@ -279,6 +281,9 @@ function csvImportArguments(array $arguments): array
             $parsed['rfc4180'] = true;
         } elseif ($argument === 'create-only') {
             $parsed['createOnly'] = true;
+        } elseif (str_starts_with($argument, '--origin=')) {
+            $origin = substr($argument, 9);
+            $parsed['origin'] = in_array($origin, USAGE_FACTS_USER_ORIGINS, true) ? $origin : null;
         } elseif ($index === 0) {
             $parsed['payload'] = $argument;
         }

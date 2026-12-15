@@ -62,7 +62,7 @@ $app->post('/mainextensions', function (Request $request, Response $response, $a
     if (mainExtensionsLimitReached($username, $mainextension)) {
         return jsonResponse($response, array("status"=>'ERROR: community version is limited to 8 users'), 403);
     }
-        $ret = createMainExtensionForUser($username,$mainextension,$outboundcid);
+        $ret = createMainExtensionForUser($username,$mainextension,$outboundcid,'legacy_wizard');
 
     system('/var/www/html/freepbx/rest/lib/retrieveHelper.sh > /dev/null &');
 

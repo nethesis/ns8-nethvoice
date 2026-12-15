@@ -35,3 +35,32 @@ function usageFactsSetupCompleted(string $by, ?int $now = null): bool
             ->execute([$by, gmdate('Y-m-d H:i:s', $now)]);
     });
 }
+
+const USAGE_FACTS_USER_ORIGINS = ['ui', 'csv', 'csv_legacy', 'legacy_wizard', 'existing'];
+
+function usageFactsUserOrigin(string $username, string $origin, ?int $now = null): bool
+{
+    $now = $now ?? time();
+    if ($username === '' || !in_array($origin, USAGE_FACTS_USER_ORIGINS, true)) {
+        return false;
+    }
+    return usageFactsRun('the origin of a user', function ($dbh) use ($username, $origin, $now) {
+        $dbh->prepare('INSERT IGNORE INTO rest_users_origin (username, origin, created_at) VALUES (?, ?, ?)')
+            ->execute([$username, $origin, gmdate('Y-m-d H:i:s', $now)]);
+    });
+}
+
+function usageFactsForgetUser(string $username): bool
+{
+    return usageFactsRun('the removal of the origin of a user', function ($dbh) use ($username) {
+        $dbh->prepare('DELETE FROM rest_users_origin WHERE username = ?')->execute([$username]);
+    });
+}
+
+function usageFactsForgetOrphan(string $extension): bool
+{
+    return usageFactsRun('the removal of the origin of a removed user', function ($dbh) use ($extension) {
+        $dbh->prepare('DELETE FROM rest_users_origin WHERE username IN (SELECT username FROM rest_orphan_extensions WHERE extension = ?) AND username NOT IN (SELECT username FROM userman_users WHERE username IS NOT NULL)')
+            ->execute([$extension]);
+    });
+}

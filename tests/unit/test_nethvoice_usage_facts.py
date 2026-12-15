@@ -63,5 +63,42 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(usage.setup("1\t0\tNULL\tNULL")["nethvoice_setup_completed"])
 
 
+def admins_file(*usernames):
+    return json.dumps({"version": 1, "domain": "example.org", "admins": {
+        username: {"permissions": ["users"], "read_only": False, "two_factor_required": False} for username in usernames
+    }})
+
+
+class UsersByOriginTest(unittest.TestCase):
+    ROWS = [
+        "anna\tui", "bruno\tcsv", "carla\tcsv_legacy", "dario\tlegacy_wizard",
+        "elena\texisting", "fabio\tunknown", "gino\tsomething", "Boss\tui", "helper\tcsv",
+    ]
+
+    def test_splits_users_with_access_from_the_others(self):
+        result = usage.users_by_origin(self.ROWS, admins_file("helper", "nobody"), "boss")
+        self.assertEqual(result, {
+            "nethvoice_users_by_origin": {
+                "normal": {"ui": 1, "csv": 1, "csv_legacy": 1, "legacy_wizard": 1, "existing": 1, "unknown": 2},
+                "admin": {"ui": 1, "csv": 1, "csv_legacy": 0, "legacy_wizard": 0, "existing": 0, "unknown": 0},
+            },
+            "nethvoice_admin_users_count": 2,
+        })
+
+    def test_without_administrators(self):
+        result = usage.users_by_origin(["anna\tui", "malformed"], "", "")
+        self.assertEqual(result["nethvoice_admin_users_count"], 0)
+        self.assertEqual(sum(result["nethvoice_users_by_origin"]["normal"].values()), 1)
+
+    def test_never_reports_usernames(self):
+        output = json.dumps(usage.users_by_origin(["secret.person\tui", "201\tcsv"], admins_file("secret.person"), "the.boss"))
+        self.assertNotIn("secret.person", output)
+        self.assertNotIn("the.boss", output)
+        self.assertNotIn("201", output)
+
+    def test_counts_only_users_with_an_extension(self):
+        self.assertIn("NOT IN ('', 'none')", usage.USERS_ORIGIN_QUERY)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -240,6 +240,13 @@ $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_setup_completion` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_users_origin` (
+  `username` varchar(190) NOT NULL,
+  `origin` varchar(16) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_legacy_wizard_usage` (
   `username` varchar(190) NOT NULL,
   `used_at` datetime NOT NULL,

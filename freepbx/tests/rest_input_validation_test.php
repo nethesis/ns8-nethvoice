@@ -759,7 +759,7 @@ function usersAdminProtectedTargetError($client, $username, $caller) { $GLOBALS[
 function ctiCreateGroup($name) { $GLOBALS["events"][] = ["group", $name]; return 5; }
 function getProfileID($name) { return null; }
 function getUserID($username) { $GLOBALS["events"][] = ["getUserID", $username]; return 7; }
-function createMainExtensionForUser($username, $extension) { $GLOBALS["events"][] = ["createMainExtensionForUser", $username, $extension]; return true; }
+function createMainExtensionForUser($username, $extension, $outboundcid = "", $origin = null) { $GLOBALS["events"][] = ["createMainExtensionForUser", $username, $extension]; if ($origin !== null) { $GLOBALS["events"][] = ["origin", $username, $origin]; } return true; }
 function fake_curl_init($url) { return ["url" => $url]; }
 function fake_curl_setopt(&$ch, $option, $value) { $ch["body"] = json_decode($value, true); }
 function fake_curl_exec($ch) {
@@ -879,11 +879,11 @@ foreach ([['superadmin'], ['users']] as $caller) {
 }
 $_ENV['NETHVOICE_USER_PORTAL_URL'] = 'https://users-admin.example.org';
 foreach ([
-    [['users'], ['file' => 'ZmFrZQ=='], ['--caller=', 'restricted']],
-    [['users'], ['file' => 'ZmFrZQ==', 'rfc4180' => true], ['--caller=', 'restricted', 'rfc4180']],
-    [['users'], ['file' => 'ZmFrZQ==', 'rfc4180' => 'true'], ['--caller=', 'restricted']],
-    [['superadmin'], ['file' => 'ZmFrZQ=='], []],
-    [['superadmin'], ['file' => 'ZmFrZQ==', 'rfc4180' => true], ['rfc4180']],
+    [['users'], ['file' => 'ZmFrZQ=='], ['--caller=', 'restricted', '--origin=csv_legacy']],
+    [['users'], ['file' => 'ZmFrZQ==', 'rfc4180' => true], ['--caller=', 'restricted', 'rfc4180', '--origin=csv_legacy']],
+    [['users'], ['file' => 'ZmFrZQ==', 'rfc4180' => 'true'], ['--caller=', 'restricted', '--origin=csv_legacy']],
+    [['superadmin'], ['file' => 'ZmFrZQ=='], ['--origin=csv_legacy']],
+    [['superadmin'], ['file' => 'ZmFrZQ==', 'rfc4180' => true], ['rfc4180', '--origin=csv_legacy']],
 ] as [$caller, $body, $options]) {
     $systemCalls = [];
     @unlink($routeImportStatus);
@@ -998,6 +998,15 @@ foreach ([true, false] as $restricted) {
 }
 [$exitCode, $problems, $events] = $importWith([base64_encode(serializeRows([['qa_race', 'Race Example', '231', 'Strong-Pass-1']])), 'rfc4180', 'create-only'], ['QA_ADD_CONFLICT' => 'qa_race']);
 check($exitCode === 1 && $problems['problems'] === [['code' => 'user_exists', 'line' => 1, 'username' => 'qa_race']] && !in_array(['removeCreated', 'qa_race'], $events, true) && !in_array(['getUserID', 'qa_race'], $events, true), 'a creation that met an account created meanwhile was not reported as existing: ' . json_encode([$problems, $events]));
+check(!in_array('origin', array_column($events, 0), true) && !in_array('sql', array_column($events, 0), true), 'an import without an origin recorded one: ' . json_encode($events));
+foreach (['ui', 'csv', 'csv_legacy'] as $origin) {
+    [$exitCode, , $events] = $importWith([base64_encode(serializeRows([['qa_new', 'New Example', '232', 'Strong-Pass-1'], ['qa_old', 'Old Example', '233']])), 'rfc4180', "--origin=$origin"], ['QA_EXISTING' => 'qa_old']);
+    $recorded = array_values(array_filter($events, fn($event) => $event[0] === 'sql' && count($event[1]) === 3 && $event[1][0] === 'qa_new'));
+    check($exitCode === 0 && count($recorded) === 1 && $recorded[0][1][1] === $origin && in_array(['origin', 'qa_new', $origin], $events, true) && in_array(['origin', 'qa_old', $origin], $events, true), "the users of an import were not recorded with the origin $origin: " . json_encode($events));
+}
+[$exitCode, , $events] = $importWith([base64_encode(serializeRows([['qa_new', 'New Example', '232', 'Strong-Pass-1']])), 'rfc4180', '--origin=elsewhere']);
+check($exitCode === 0 && !in_array('origin', array_column($events, 0), true) && !in_array('sql', array_column($events, 0), true), 'an unknown origin was recorded: ' . json_encode($events));
+check(csvImportArguments(['x', '--origin=ui'])['origin'] === 'ui' && csvImportArguments(['x', '--origin=Ui'])['origin'] === null && csvImportArguments(['x'])['origin'] === null, 'the origin argument of the importer is not parsed');
 $eight = 'U1,u2,u3,u4,u5,u6,u7,u8';
 [$exitCode, $problems, $events] = $problemsOf([['qa_ninth', 'Ninth Example', '240'], ['u1', 'User One', '241'], ['qa_plain', 'Plain Example']], ['QA_CONFIGURED' => $eight, 'QA_EXISTING' => 'u1', 'QA_MAIN' => 'u1=201']);
 check($problems === [['code' => 'users_limit', 'line' => 1, 'username' => 'qa_ninth', 'extension' => '240']] && array_column($addedUsersOf($events), 'user') === ['qa_plain'] && in_array(['createMainExtensionForUser', 'u1', '241'], $events, true) && !in_array(['getUserID', 'qa_ninth'], $events, true), 'the users limit was not applied to new extensions only: ' . json_encode([$problems, $events]));

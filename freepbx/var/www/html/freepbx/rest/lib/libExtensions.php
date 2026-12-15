@@ -21,6 +21,7 @@
 #
 
 require_once __DIR__.'/libPhoneKeyLabels.php';
+require_once __DIR__.'/libUsageFacts.php';
 
 define('NETHVOICE_CODECS_SOFTPHONE', 'opus,g722,ulaw,alaw,h264,vp8');
 define('NETHVOICE_CODECS_PHONE', 'g722,ulaw,alaw,h264,vp8');
@@ -1302,6 +1303,7 @@ function releaseOrphanExtensions($extensions) {
     $delete = $dbh->prepare('DELETE FROM rest_orphan_extensions WHERE extension = ?');
     foreach ($orphans as $orphan) {
         releaseUserExtensions((int) $orphan['user_id'], (string) $orphan['extension']);
+        usageFactsForgetOrphan((string) $orphan['extension']);
         $delete->execute(array($orphan['extension']));
     }
     return true;
@@ -1312,6 +1314,7 @@ function deleteRemovedUserExtensions($username) {
     if (is_array($user) && isset($user['id'])) {
         return false;
     }
+    usageFactsForgetUser((string) $username);
     if (!checkTableExists('rest_orphan_extensions')) {
         return true;
     }
@@ -1321,7 +1324,7 @@ function deleteRemovedUserExtensions($username) {
     return $extensions === array() || releaseOrphanExtensions($extensions) === true;
 }
 
-function createMainExtensionForUser($username,$mainextension,$outboundcid='') {
+function createMainExtensionForUser($username,$mainextension,$outboundcid='',$origin=null) {
     $fpbx = FreePBX::create();
     $dbh = FreePBX::Database();
 
@@ -1407,6 +1410,9 @@ function createMainExtensionForUser($username,$mainextension,$outboundcid='') {
     $stmt = $dbh->prepare('INSERT IGNORE INTO rest_cti_users_groups (user_id, group_id) VALUES (?, ?)');
     foreach ($groups as $group) {
         $stmt->execute(array($uid, (int) $group));
+    }
+    if ($origin !== null && ($currentmain === null || $currentmain === 'none')) {
+        usageFactsUserOrigin((string) $username, (string) $origin);
     }
     return true;
 }
