@@ -271,6 +271,29 @@ def collect_voice_agents(facts):
         os.getenv('VOICE_AGENT_ENABLED', '').lower() == 'true', existing,
         lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT), AMPDBNAME, CDRDBNAME))
 
+def collect_phonebook_sources(facts):
+    facts.update(nethvoice_feature_facts.phonebook_sources(
+        nethvoice_feature_facts.freepbx_output(nethvoice_feature_facts.PHONEBOOK_SOURCE_TYPES_SCRIPT)))
+
+def collect_phonebook_sync(facts):
+    phonebook_db = os.getenv('PHONEBOOK_DB_NAME', 'phonebook')
+    existing = set(sql_rows(AMPDBNAME, nethvoice_feature_facts.tables_query(('sync_status',)), timeout=SQL_TIMEOUT))
+    facts.update(nethvoice_feature_facts.phonebook_sync(
+        existing, lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT), phonebook_db))
+
+def collect_db_connections(facts):
+    facts.update(nethvoice_feature_facts.db_connections(lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT)))
+
+def collect_card_templates(facts):
+    facts.update(nethvoice_feature_facts.card_templates(
+        nethvoice_feature_facts.freepbx_output(nethvoice_feature_facts.CUSTOM_CARD_TEMPLATES_SCRIPT)))
+
+def collect_door_phones(facts):
+    facts.update(nethvoice_feature_facts.door_phones(lambda db, query: sql_rows(db, query, timeout=SQL_TIMEOUT), AMPDBNAME))
+
+def collect_video_gateway(facts):
+    facts.update(nethvoice_feature_facts.video_gateway(os.environ, nethvoice_feature_facts.service_active('mediamtx.service')))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -307,4 +330,10 @@ safe("mobile-app", collect_mobile_app, facts)
 safe("trunks-registration", collect_trunks_registration, facts)
 safe("physical-phones", collect_physical_phones, facts)
 safe("voice-agents", collect_voice_agents, facts)
+safe("phonebook-sources", collect_phonebook_sources, facts)
+safe("phonebook-sync", collect_phonebook_sync, facts)
+safe("db-connections", collect_db_connections, facts)
+safe("card-templates", collect_card_templates, facts)
+safe("door-phones", collect_door_phones, facts)
+safe("video-gateway", collect_video_gateway, facts)
 json.dump(facts, fp=sys.stdout)

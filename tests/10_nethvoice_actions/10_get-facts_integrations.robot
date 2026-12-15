@@ -117,6 +117,13 @@ Check if the facts are returned as expected
     Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_runs_last_30d_by_provider
     Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_minutes_last_30d
 
+    Dictionary Should Contain Key   ${response}    nethvoice_phonebook_sources_by_type
+    Dictionary Should Contain Key   ${response}    nethvoice_phonebook_sync_by_status
+    Dictionary Should Contain Key   ${response}    nethvoice_db_connections_by_type
+    Should Be Equal As Integers    ${response['nethvoice_customer_card_templates_custom_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_door_phones_count']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_video_gateway_enabled
+
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_voicemail_transcription_enabled
