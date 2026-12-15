@@ -47,7 +47,6 @@ func applyTestEnv() {
 	os.Setenv("NETHVOICE_MIDDLEWARE_SECRET_JWT", "test-secret-key-for-jwt-tokens")
 	os.Setenv("NETHVOICE_MIDDLEWARE_SECRETS_DIR", "/tmp/test-secrets/nethcti-db")
 	os.Setenv("NETHVOICE_MIDDLEWARE_ISSUER_2FA", "NetCTI-Test")
-	os.Setenv("NETHVOICE_MIDDLEWARE_SENSITIVE_LIST", "password,secret")
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_HOST", "127.0.0.1")
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_PORT", "3306")
 	os.Setenv("NETHVOICE_MIDDLEWARE_MARIADB_USER", "root")

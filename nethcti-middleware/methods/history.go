@@ -242,13 +242,13 @@ func fetchLegacyHistoryFromV1(ctx context.Context, req *historyFilterRequest) (*
 	defer cancel()
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, withoutURL(err)
 	}
 	httpReq.Header.Set("Authorization", req.LegacyToken)
 
 	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, withoutURL(err)
 	}
 	defer resp.Body.Close()
 
@@ -271,6 +271,16 @@ func fetchLegacyHistoryFromV1(ctx context.Context, req *historyFilterRequest) (*
 	}
 
 	return &payload, nil
+}
+
+// withoutURL drops the URL from the error: its path carries the username and
+// the search text, and the error is logged and returned to the client
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
 }
 
 func buildLegacyHistoryPath(req *historyFilterRequest) (string, url.Values, error) {
