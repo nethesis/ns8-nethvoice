@@ -859,6 +859,7 @@ async def test_chat_opening_uses_internal_language_prompt_and_cannot_decide(monk
     runtime,storage,controller,call,client=await prepared(chat=True)
     value=publication('consultation');value['chat_model']='synthetic-text-model';value['conversation']['language']='fr'
     value['conversation']['instructions']='Configured private assistant prompt.'
+    value['conversation']['greeting']='Bienvenue chez Example.'
     captured=[]
     output={'role':'assistant','content':'Bonjour. Voulez-vous accepter cet appel ?'}
     if decision_before_reply:output['tool_calls']=[{'function':{'name':'nv_consultation_decide_v1','arguments':'{"decision":"accept","text":""}'}}]
@@ -883,6 +884,7 @@ async def test_chat_opening_uses_internal_language_prompt_and_cannot_decide(monk
         assert captured[0]['model']=='synthetic-text-model' and 'tools' not in captured[0]
         assert 'Configured private assistant prompt.' in captured[0]['messages'][0]['content']
         assert 'configured language fr' in captured[0]['messages'][0]['content']
+        assert value['conversation']['greeting'] not in captured[0]['messages'][0]['content']
         assert 'ask whether to accept the call, decline it or leave a message to relay' in captured[0]['messages'][1]['content']
         assert c.responses.empty() and c.state=='pending'
     finally:await runtime.finish(call,'completed')
@@ -890,39 +892,51 @@ async def test_chat_opening_uses_internal_language_prompt_and_cannot_decide(monk
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('language,name,expected', [
-    ('it-IT', 'Marco', 'Marco è in attesa'),
-    ('it', '', 'Una persona è in attesa'),
-    ('en', 'Alice', 'Alice is waiting'),
+    ('it-IT', 'Marco', 'Ciao! Marco è in attesa'),
+    ('it', '', 'Ciao! Una persona è in attesa'),
+    ('en', 'Alice', 'Hello! Alice is waiting'),
 ])
 async def test_chat_invitation_does_not_wait_for_text_provider(language, name, expected):
     from voice_agent.consultation_transport import ChatConversation
     profile = publication('consultation')
     profile['chat_model'] = 'synthetic-text-model'
-    profile['conversation'].update(language=language, greeting='')
+    profile['conversation'].update(language=language, greeting='Welcome to Example.')
     c = SimpleNamespace(caller=SimpleNamespace(caller_name=name), reason='test ticket')
     conversation = ChatConversation(profile, {'provider':'openai'}, c)
     conversation._complete = AsyncMock(side_effect=TimeoutError)
     body = await conversation.opening()
-    assert expected in body and 'test ticket' in body and body.endswith('?')
+    assert body.startswith(expected) and 'test ticket' in body and body.endswith('?')
+    assert profile['conversation']['greeting'] not in body
     conversation._complete.assert_not_awaited()
     assert not conversation.messages
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('stage', ['opening', 'send', 'phone_then_opening'])
-async def test_retry_only_after_pre_contact_timeout_and_new_caller_turn(monkeypatch, stage):
+@pytest.mark.parametrize('stage,language,outcome,offers_retry', [
+    ('opening', 'fr', 'timed_out', True),
+    ('connect', 'it-IT', 'failed', True),
+    ('connect', 'en', 'failed', True),
+    ('send', 'en', 'timed_out', False),
+    ('phone_then_opening', 'fr', 'timed_out', False),
+])
+async def test_retry_only_after_pre_contact_failure_and_new_caller_turn(monkeypatch, stage, language, outcome, offers_retry):
+    from aiohttp import ClientConnectorError
     from voice_agent.consultation_transport import ChatConversation
     from voice_agent.runtime import Transfer
     from voice_agent.tools import ToolRegistry
     runtime, storage, _, call, client = await prepared(phone=stage=='phone_then_opening', chat=True)
     call.binding['adapter'] = 'live_ws'
     call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    call.assistant_snapshot['conversation']['language'] = language
     call.tools = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call))
     args = {'destination_id':'extension:203', 'confirmed': True, 'reason':'Test'}
     async def request(key):
         return (await call.tools.invoke(key, 'nv_pbx_transfer_v3', args))['outcome']
-    if stage == 'send':
-        monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Test'))
+    if stage == 'connect':
+        transport = ConsultationClient()
+        transport.request = AsyncMock(side_effect=ClientConnectorError(None, ConnectionRefusedError()))
+        client.send.side_effect = transport.send
+    elif stage == 'send':
         client.send.side_effect = TimeoutError
     else:
         monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(side_effect=TimeoutError))
@@ -934,14 +948,18 @@ async def test_retry_only_after_pre_contact_timeout_and_new_caller_turn(monkeypa
         first = call.consultation
         await runtime.consultations.begin(call)
         await first.task
-        assert first.state == 'timed_out'
+        assert first.state == outcome
+        if stage == 'connect':
+            client.close_attempt.assert_not_awaited()
+        elif stage == 'send':
+            client.close_attempt.assert_awaited_once_with(first)
         retry_args = {'offer_ref': first.id, 'confirmed': True}
         async def respond(key, **overrides):
             return await call.tools.invoke(key, 'nv_consultation_retry_v1', {**retry_args, **overrides})
         assert await request('automatic') == 'unavailable'
         assert (await respond('same_turn'))['outcome'] == 'unavailable'
         runtime.observe(call, {'type':'input_speech'})
-        if stage != 'opening':
+        if not offers_retry:
             assert await request('after_contact') == 'unavailable'
             assert (await respond('after_contact_retry'))['outcome'] == 'unavailable'
             return
@@ -963,7 +981,7 @@ async def test_retry_only_after_pre_contact_timeout_and_new_caller_turn(monkeypa
         assert retry.id != first.id and retry.retry and retry.reason == first.reason
         await runtime.consultations.begin(call)
         await retry.task
-        assert retry.state == 'timed_out'
+        assert retry.state == outcome
         runtime.observe(call, {'type':'input_speech'})
         assert await request('repeat') == 'unavailable'
         assert (await respond('replayed'))['outcome'] == 'unavailable'
@@ -972,12 +990,16 @@ async def test_retry_only_after_pre_contact_timeout_and_new_caller_turn(monkeypa
 
 
 @pytest.mark.asyncio
-async def test_caller_can_retry_during_opening_timeout_report(monkeypatch):
-    from voice_agent.consultation_transport import ChatConversation
+@pytest.mark.parametrize('outcome', ['timed_out', 'failed'])
+async def test_caller_can_retry_during_invitation_failure_report(monkeypatch, outcome):
+    from voice_agent.consultation_transport import ChatConversation, ConsultationNotSent
     runtime, _, _, call, client = await prepared(phone=False, chat=True)
     call.binding['adapter'] = 'live_ws'
     call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
-    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(side_effect=TimeoutError))
+    if outcome == 'timed_out':
+        monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(side_effect=TimeoutError))
+    else:
+        client.send.side_effect = ConsultationNotSent('private_service_unavailable')
     reporting = asyncio.Event()
     async def speak(instruction, data=None, **kwargs):
         if data is not None:
@@ -990,12 +1012,14 @@ async def test_caller_can_retry_during_opening_timeout_report(monkeypatch):
         first = call.consultation
         await coordinator.begin(call)
         await asyncio.wait_for(reporting.wait(), 1)
+        assert first.state == outcome
         runtime.observe(call, {'type': 'input_speech'})
         result = await asyncio.wait_for(coordinator.retry(call, first.id), 1)
         assert result['outcome'] == 'consulting'
         assert first.task.done() and first.cleanup_task.done()
         assert call.consultation.retry and call.consultation is not first
-        client.send.assert_not_awaited()
+        assert client.send.await_count == (1 if outcome == 'failed' else 0)
+        client.close_attempt.assert_not_awaited()
     finally:
         await runtime.finish(call, 'completed')
 

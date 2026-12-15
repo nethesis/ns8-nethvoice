@@ -380,6 +380,8 @@ func (s *Store) PruneAppMsgs(before time.Time) {
 	for _, q := range []string{`DELETE FROM app_msgs WHERE at < ?`, `DELETE FROM app_hidden WHERE at < ?`} {
 		_, _ = s.db.Exec(q, before.Unix())
 	}
+	// An offline phone can fetch the deletion after the consultation has expired.
+	_, _ = s.db.Exec(`DELETE FROM app_room_removals WHERE at < ?`, before.UnixMicro())
 }
 
 // Pref is one of a person's chat settings, "" when never set.

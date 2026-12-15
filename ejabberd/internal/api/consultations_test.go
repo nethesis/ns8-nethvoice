@@ -214,6 +214,7 @@ func TestRemovalThroughPagedHistory(t *testing.T) {
 
 func TestMobileRemovalOnlyTargetsDeliveredIDs(t *testing.T) {
 	s, _ := archiveFixture(t)
+	s.Retention = 30
 	s.Store.PutAppMsgs("alice", []store.AppMsg{{SmsID: "123", Peer: testJID, Author: consultation.Identity},
 		{SmsID: "127", Peer: testJID, Author: "alice"}, {SmsID: "456", Peer: "other", Author: "alice"}})
 	if err := s.Store.MarkRoomRemoved(testJID); err != nil {
@@ -237,12 +238,23 @@ func TestMobileRemovalOnlyTargetsDeliveredIDs(t *testing.T) {
 	if len(late) != 1 || !strings.Contains(late[0].SmsText, "late-origin") {
 		t.Fatal("missed outgoing ID after purge")
 	}
-	s.Store.PruneConsultations(time.Now().Add(3 * time.Minute))
-	if _, ok := s.Store.AppMsg("alice", "123"); ok {
-		t.Fatal("retained delivered IDs")
+	delayedFetch := time.Now().Add(24 * time.Hour)
+	s.Store.PruneConsultations(delayedFetch)
+	s.Store.PruneAppMsgs(delayedFetch.AddDate(0, 0, -s.Retention-1))
+	if delayed := s.mobileRemovals("alice", "123", delayedFetch.UnixMicro()); len(delayed) != 1 || delayed[0].SmsText != late[0].SmsText {
+		t.Fatal("missed room deletion after a day offline", delayed)
 	}
 	if _, ok := s.Store.AppMsg("alice", "456"); !ok {
 		t.Fatal("unrelated ID lost")
+	}
+	s.Store.PruneAppMsgs(delayedFetch)
+	if _, ok := s.Store.AppMsg("alice", "123"); ok {
+		t.Fatal("retained delivered IDs")
+	}
+	// Give a stale removal timestamp a receipt to join if pruning left it behind.
+	s.Store.PutAppMsgs("alice", []store.AppMsg{{SmsID: "late-receipt", Peer: testJID, Author: "alice"}})
+	if expired := s.mobileRemovals("alice", "123", delayedFetch.UnixMicro()); len(expired) != 0 {
+		t.Fatal("retained room deletion past chat history retention", expired)
 	}
 	if address.RoomThread("g-sales@conference.chat.internal", testJID) == testJID {
 		t.Fatal("title aliases consultation")

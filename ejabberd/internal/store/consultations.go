@@ -37,14 +37,11 @@ func (s *Store) PendingConsultations() (map[string]string, error) {
 
 func (s *Store) PruneConsultations(now time.Time) {
 	s.db.Exec(`DELETE FROM consultation_rooms WHERE recipient='' AND expires < ?`, now.Add(-2*time.Minute).UnixMicro())
-	cutoff := now.Add(-2 * time.Minute).UnixMicro()
-	s.db.Exec(`DELETE FROM app_msgs WHERE peer IN (SELECT peer FROM app_room_removals WHERE at < ?)`, cutoff)
-	s.db.Exec(`DELETE FROM app_room_removals WHERE at < ?`, cutoff)
 	// Retire old direct-message receipts after an upgrade.
 	s.db.Exec(`DELETE FROM meta WHERE key LIKE 'consultation:%' AND unixepoch(json_extract(value,'$.expires_at')) < ?`, now.Add(-2*time.Minute).Unix())
 }
 
-// Keep only a short-lived deletion timestamp. Message IDs come from the
+// Keep a deletion timestamp for incremental fetches. Message IDs come from the
 // existing per-account record of what was actually handed to the app.
 func (s *Store) MarkRoomRemoved(jid string) error {
 	_, err := s.db.Exec(`INSERT OR IGNORE INTO app_room_removals(peer,at) VALUES (?,?)`, jid, time.Now().UnixMicro())

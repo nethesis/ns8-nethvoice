@@ -52,7 +52,7 @@ class Consultation:
     chat_started: bool = False
     phone_attempted: bool = False
     retry: bool = False
-    opening_timed_out: bool = False
+    invitation_not_sent: bool = False
     chat_opened: bool = False
     chat_closing: bool = False
     chat_reconfirm: bool = False
@@ -128,7 +128,7 @@ class Consultations:
         if config.get('mode') != 'attended' or not call.assistant_snapshot or not call.assistant_binding:
             return {'outcome': 'unavailable'}
         previous = call.consultation
-        if (previous and offer and previous.task and previous.state == 'timed_out'
+        if (previous and offer and previous.task and previous.state in ('timed_out', 'failed')
                 and previous.id == offer.reference):
             # A caller may interrupt the failure report to request another attempt.
             # Finish the old reservation's cleanup before checking permission again.
@@ -497,6 +497,8 @@ class Consultations:
             LOG.warning('Voice agent consultation room close failed')
 
     async def send_chat(self, c, body, *, preserve_replies=False):
+        from .consultation_transport import ConsultationNotSent
+
         async with consultation_step('chat_recipient'):
             recipient = await self.current(c)
             if not c.owns_request():
@@ -508,9 +510,16 @@ class Consultations:
             # Keep reply polls and their prompt generations in sync.
             async with c.chat_transport_lock:
                 # Even a timed-out first POST may have created a room.
+                first_send = not c.chat_started
                 c.chat_started = True
                 c.chat_prompt += 1
-                await self.client.send(c, body, preserve_replies=preserve_replies)
+                try:
+                    await self.client.send(c, body, preserve_replies=preserve_replies)
+                except ConsultationNotSent:
+                    if first_send:
+                        c.chat_started = False
+                        c.invitation_not_sent = True
+                    raise
 
     async def chat(self, c):
         from .consultation_transport import ChatConversation
@@ -541,7 +550,7 @@ class Consultations:
                 try:
                     opening = await conversation.opening()
                 except TimeoutError:
-                    c.opening_timed_out = True
+                    c.invitation_not_sent = True
                     raise
             # Observe even DND intervals entirely between two archive polls.
             c.watching_dnd = True
@@ -704,7 +713,7 @@ class Consultations:
                 # result. Failed announcements must also resume conversation.
                 if c.phone:
                     await c.phone.close(wait=False)
-                retryable = (outcome == 'timed_out' and c.opening_timed_out and not c.retry
+                retryable = (outcome in ('timed_out', 'failed') and c.invitation_not_sent and not c.retry
                              and not c.phone_attempted and not c.chat_started and not c.chat_opened
                              and c.caller.binding.get('adapter') != 'live')
                 if retryable:
