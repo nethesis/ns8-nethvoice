@@ -251,7 +251,7 @@ function setCompAuthorization(comp) {
         * ### <a id="download_announcementget">**`offhour/download_announcement/:id`**</a>
         *
         * The user can download the announcement message of the user. The id must be the identifier of the announcement
-        * in the database. It returns the filename that can be downloaded getting it from /webrest/static/.
+        * in the database. It returns the filename that can be downloaded getting it from /api/static/ (authenticated, within 5 minutes).
         *
         *
         * # POST requests
@@ -579,8 +579,8 @@ function setCompAuthorization(comp) {
         try {
           // extract the username added in the authentication step
           var username = req.headers.authorization_user;
-          if (typeof req.params.id !== 'string') {
-            compUtil.net.sendHttp400(IDLOG, res, req.params);
+          if (typeof req.params.id !== 'string' || !/^[0-9]+$/.test(req.params.id)) {
+            compUtil.net.sendHttp400(IDLOG, res);
             return;
           }
           var id = req.params.id;
@@ -1528,7 +1528,7 @@ function downloadAnnouncement(id, username, res) {
         } else {
           logger.log.info(IDLOG, 'download of the recording call with id "' + id + '" has been sent successfully to user "' + username + '"');
           // get base path of the call recordings and then construct the filepath using the arguments
-          var filename = 'announcement' + id + 'tmpaudio.wav';
+          var filename = compStaticHttp.tmpName('announcement' + id, 'tmpaudio.wav');
 
           compStaticHttp.copyFile(filepath, filename, function(err1) {
             try {
