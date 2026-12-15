@@ -1,0 +1,7 @@
+--- a/Queueprio.class.php
++++ b/Queueprio.class.php
+@@ -86,3 +86,3 @@
+ 		$data = array_merge($data, $params);
+-		switch($request['view'])
++		switch($request['view'] ?? '')
+ 		{
