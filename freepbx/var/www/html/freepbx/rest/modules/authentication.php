@@ -24,6 +24,7 @@ use \Psr\Http\Message\ResponseInterface as Response;
 
 require_once __DIR__ . '/../lib/libAdmins.php';
 require_once __DIR__ . '/../lib/libFreepbxSession.php';
+require_once __DIR__ . '/../lib/libUsageFacts.php';
 
 /*
 * /login - POST
@@ -37,6 +38,9 @@ require_once __DIR__ . '/../lib/libFreepbxSession.php';
 $app->get('/login', function (Request $request, Response $response) {
     /*Login success - set auth cookie: a session of the previous wizard, not bound to a NethVoice session*/
     freepbxOpenSession();
+    if ($request->getAttribute(NETHVOICE_AUTH_KIND_ATTRIBUTE) === 'session') {
+        usageFactsLegacyWizardUsed((string) $request->getAttribute(NETHVOICE_USERNAME_ATTRIBUTE, ''));
+    }
     return jsonResponse($response, ['success' => true]);
 });
 
