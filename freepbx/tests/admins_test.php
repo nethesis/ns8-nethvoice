@@ -695,6 +695,22 @@ $tests['an external user domain signs in, lists and searches through LDAP'] = fu
     $f->cleanup();
 };
 
+$tests['the overview tells which users have an extension'] = function () {
+    $f = new Fixture();
+    $f->store([
+        'alice' => ['permissions' => ['trunks'], 'read_only' => false, 'two_factor_required' => false],
+        'bob' => ['permissions' => ['users'], 'read_only' => false, 'two_factor_required' => false],
+    ]);
+    [, $control] = $f->admins()->overview();
+    check(array_unique(array_column($control['admins'], 'has_extension')) === [null], 'unknown without the users table: ' . json_encode($control['admins']));
+    $f->db->exec("CREATE TABLE userman_users (id INTEGER PRIMARY KEY, username TEXT NOT NULL, default_extension TEXT NULL)");
+    $f->db->exec("INSERT INTO userman_users (username, default_extension) VALUES ('Alice', '201'), ('bob', 'none')");
+    [, $control] = $f->admins()->overview();
+    $extensions = array_change_key_case(array_column($control['admins'], 'has_extension', 'username'));
+    check($extensions['alice'] === true && $extensions['bob'] === false, 'unexpected extensions: ' . json_encode($extensions));
+    $f->cleanup();
+};
+
 $tests['the LDAP filters are escaped'] = function () {
     check(domainDirectoryEscape('a*b(c)\\d' . "\0") === 'a\\2ab\\28c\\29\\5cd\\00', 'unexpected escape');
     check(domainDirectoryAny('uid', ['x*)(uid=*']) === '(uid=x\\2a\\29\\28uid=\\2a)', 'unexpected filter: ' . domainDirectoryAny('uid', ['x*)(uid=*']));

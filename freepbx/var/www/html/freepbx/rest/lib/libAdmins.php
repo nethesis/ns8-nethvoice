@@ -1015,6 +1015,7 @@ class Admins
             'two_factor_enabled' => $this->twoFactor?->status($username),
             'locked' => is_array($user) ? $user['locked'] : null,
             'exists' => $users === null ? null : is_array($user),
+            'has_extension' => $this->hasExtension($username),
             'editable' => !$administrator,
             'removable' => !$administrator,
         ];
@@ -1307,6 +1308,15 @@ class Admins
             ($this->revoke)($changes, $keep);
         } catch (\Throwable $e) {
             error_log('admins: cannot update the administrator phones: ' . $e->getMessage());
+        }
+    }
+
+    private function hasExtension(string $username): ?bool
+    {
+        try {
+            return $this->query("SELECT 1 FROM userman_users WHERE LOWER(username) = LOWER(?) AND default_extension IS NOT NULL AND default_extension NOT IN ('', 'none') LIMIT 1", [$username]) !== [];
+        } catch (\Throwable) {
+            return null;
         }
     }
 

@@ -2648,6 +2648,8 @@ export interface components {
       locked: boolean | null
       /** @description False when the user no longer exists in the user domain, null when it cannot be read. */
       exists: boolean | null
+      /** @description True when the user has an extension, null when it cannot be read. */
+      has_extension?: boolean | null
       editable: boolean
       removable: boolean
     }
