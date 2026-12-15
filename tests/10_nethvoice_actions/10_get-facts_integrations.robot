@@ -104,6 +104,19 @@ Check if the facts are returned as expected
     Should Be Equal As Integers    ${response['nethvoice_physical_phones_count']}    0
     Should Be Equal As Integers    ${response['nethvoice_physical_phones_registered']}    0
 
+    Should Not Be True    ${response['nethvoice_voice_agents_enabled']}
+    Should Be Equal As Integers    ${response['nethvoice_voice_agents_count']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_by_kind
+    Should Be Equal As Integers    ${response['nethvoice_voice_agents_enabled_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_voice_agents_published_count']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_bindings_by_provider
+    Should Be Equal As Integers    ${response['nethvoice_voice_agents_routes_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_voice_agents_tools_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_voice_agents_runs_last_30d']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_runs_last_30d_by_outcome
+    Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_runs_last_30d_by_provider
+    Dictionary Should Contain Key   ${response}    nethvoice_voice_agents_minutes_last_30d
+
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_voicemail_transcription_enabled
