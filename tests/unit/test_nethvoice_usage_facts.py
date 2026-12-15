@@ -4,6 +4,7 @@
 #
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -155,6 +156,20 @@ class MobileAppTest(unittest.TestCase):
         self.assertEqual(query.count("c.calldate >= NOW() - INTERVAL 14 DAY"), 2)
         self.assertEqual(query.count("FROM `asteriskcdrdb`.cdr c WHERE c.calldate"), 2)
         self.assertIn("type = 'mobile'", query)
+
+
+class UpdateTablesTest(unittest.TestCase):
+    UPDATE = (Path(__file__).resolve().parents[2] / "freepbx" / "initdb.d" / "update.php").read_text()
+
+    def table(self, name):
+        match = re.search(r'\$db->exec\("CREATE TABLE IF NOT EXISTS `asterisk`\.`' + name + r'` \((.*?)\) ENGINE=InnoDB', self.UPDATE, re.S)
+        self.assertIsNotNone(match, name)
+        return re.findall(r"^\s*`(\w+)`", match.group(1), re.M)
+
+    def test_every_start_creates_the_tables_of_the_usage_facts(self):
+        self.assertEqual(self.table("rest_legacy_wizard_usage"), ["username", "used_at"])
+        self.assertEqual(self.table("rest_setup_completion"), ["id", "completed_by", "completed_at"])
+        self.assertEqual(self.table("rest_users_origin"), ["username", "origin", "created_at"])
 
 
 if __name__ == "__main__":
