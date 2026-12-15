@@ -102,6 +102,9 @@ $app->post('/users', function (Request $request, Response $response, $args) {
     if ( ! $username || ! $fullname || preg_match('/^[0-9]/',$username)) {
         return jsonResponse($response, ['result' => 'User name or full name invalid'], 422);
     }
+    if (!is_executable('/usr/bin/sudo') || !is_executable('/sbin/e-smith/signal-event')) {
+        return $response->withStatus(422);
+    }
     $username = strtolower($username);
     if ( userExists($username) ) {
         exec("/usr/bin/sudo /sbin/e-smith/signal-event user-modify ".escapeshellarg($username)." ".escapeshellarg($fullname)." '/bin/false'", $out, $ret);
@@ -139,6 +142,9 @@ $app->post('/users/{username}/password', function (Request $request, Response $r
         if ( ! userExists($username) ) {
             return jsonResponse($response, ['result' => "$username user doesn't exist"], 422);
         } else {
+            if (!is_executable('/usr/bin/sudo') || !is_executable('/sbin/e-smith/signal-event')) {
+                return $response->withStatus(422);
+            }
             $tmp = tempnam("/tmp","ASTPWD");
             file_put_contents($tmp, $password);
 
