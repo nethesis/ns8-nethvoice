@@ -8855,6 +8855,10 @@ components:
           type: boolean
           nullable: true
           description: False when the user no longer exists in the user domain, null when it cannot be read.
+        has_extension:
+          type: boolean
+          nullable: true
+          description: True when the user has an extension, null when it cannot be read.
         editable:
           type: boolean
         removable:
