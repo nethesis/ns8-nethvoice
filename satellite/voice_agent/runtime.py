@@ -42,6 +42,14 @@ def activity_number(value):
     return normalize_number(value)
 
 
+@dataclass(frozen=True)
+class ConsultationRetry:
+    destination: str
+    candidate: str | None
+    recipient_id: str
+    after_turn: int
+
+
 @dataclass
 class Call:
     session_id: str
@@ -103,6 +111,7 @@ class Call:
     private_consultation: object | None = field(default=None, repr=False)
     parent_run_id: str | None = None
     consulted_recipients: set = field(default_factory=set, repr=False)
+    consultation_retry: ConsultationRetry | None = field(default=None, repr=False)
     text_only: bool = False
 
     def clear_reason_task(self, finished):
@@ -128,7 +137,7 @@ class Transfer:
         if (not call.media_connected or call.terminal or call.caller_left
                 or call.ending_by_agent or call.transfer_target or call.consultation):
             return {'error': 'tool_unavailable'}
-        message = 'The PBX asks the caller for the reason. Wait for the next caller turn.'
+        message = 'Internal only. Stay silent until the reason question cue. Wait for the next caller turn.'
         closing = call.tools.hangup_context('the available hangup tool')
         if closing:
             message += ' On the next caller turn, resolve an explicit farewell first. ' + closing
@@ -174,7 +183,8 @@ class Transfer:
         async with call.lock:
             c = call.consultation
             if (call.terminal or call.transfer_target or call.ending_by_agent or not call.media_connected
-                    or (c and (reason != 'caller_request' or c.held or c.releasing or c.transferred or c.uncertain))
+                    or (c and (reason != 'caller_request' or c.state != 'clarification'
+                               or c.held or c.releasing or c.transferred or c.uncertain))
                     or self.runtime.calls.get(call.session_id) is not call):
                 return {'error': 'hangup_unavailable'}
             call.ending_by_agent = True
@@ -755,9 +765,8 @@ class Runtime:
                   'We are about to reach the call time limit. This conversation with the assistant will end in a few seconds.')
         instruction = f'In the configured language ({language}), briefly tell the caller: {notice}'
         try:
-            if call.consultation:
-                await self.consultations.notice(call.consultation, instruction, restore_hold=True)
-            else:
+            # Do not reconnect a held caller for a timer-driven announcement.
+            if not call.consultation:
                 await call.adapter.consultation_say(instruction)
         except Exception:
             pass  # The independent hard deadline owns fallback.

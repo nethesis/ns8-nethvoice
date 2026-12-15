@@ -29,7 +29,11 @@ function checkSyncScope(array $r): void {
     $db=FreePBX::Database();
     foreach ($db->query("SELECT id,freepbx_trunk_id,provider,settings_json,removed,sync_status FROM voice_agent_bindings")->fetchAll(PDO::FETCH_ASSOC) as $binding) {
         demand($binding['sync_status']==='synced', 'unrelated_trunk_pending_sync');
-        if (!$binding['removed']) demand(FreePBX::Satellite()->agentTrunkReady($binding),'unrelated_trunk_not_ready');
+        if ($binding['removed']) continue;
+        $settings=json_decode($binding['settings_json'],true,512,JSON_THROW_ON_ERROR);
+        $requiresSip=$binding['provider']!=='openai' || !empty($settings['openai_project_id']);
+        $ready=$requiresSip ? FreePBX::Satellite()->agentTrunkReady($binding) : empty($binding['freepbx_trunk_id']);
+        demand($ready,'unrelated_trunk_not_ready');
     }
     $allowed=array_map(fn($suffix)=>$r['owner'].'-'.$suffix,['realtime','live','assistant-realtime','assistant-live']);
     foreach ($db->query("SELECT name FROM voice_agent_agents WHERE sync_status<>'synced' AND (enabled=1 OR active_workflow_version IS NOT NULL OR removed=1)")->fetchAll(PDO::FETCH_COLUMN) as $name) {
@@ -141,9 +145,31 @@ function retireCtiProjection(array $r, bool $settingsOnly): void {
         $lookup->execute([$uid]);
         $identity=$lookup->fetch(PDO::FETCH_ASSOC);
         if ($identity) {
-            demand(count($matches)===1 && (int)$matches[0]===$uid && $identity['username']===$name
+            demand($identity['username']===$name
                 && $identity['description']===$r['owner'] && (string)$identity['default_extension']===$r['extensions']['colleague']
                 && (int)$identity['auth']===$directory,'cti_identity_mismatch');
+            // Userman may have imported the temporary directory login during
+            // a long test. The controller already verified its removal from
+            // OpenLDAP. Retire only the exact, unconfigured local copy.
+            if (count($matches)===2 && preg_match('/^openldap[0-9]+$/D',$r['directory_provider']??'')) {
+                $sources=$db->query("SELECT id FROM userman_directories WHERE driver='Openldap2'
+                    AND active=1 AND locked=0 FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
+                $other=array_values(array_diff(array_map('intval',$matches),[$uid]));
+                demand(count($sources)===1 && count($other)===1 && $other[0]>0,'cti_identity_mismatch');
+                $copyId=$other[0];
+                $copy=$db->prepare("SELECT id FROM userman_users WHERE id=? AND auth=?
+                    AND BINARY username=? AND BINARY displayname=? AND COALESCE(description,'')=''
+                    AND default_extension='none' FOR UPDATE");
+                $copy->execute([$copyId,$sources[0],$name,$r['owner']]);
+                demand((int)$copy->fetchColumn()===$copyId,'cti_identity_mismatch');
+                $profileCheck=$db->prepare('SELECT id FROM rest_users FORCE INDEX (user_id) WHERE user_id=? FOR UPDATE');
+                $profileCheck->execute([$copyId]);
+                demand(!$profileCheck->fetchAll(),'unexpected_fixture_cti_profile');
+                demand(FreePBX::Userman()->deleteUserByID($copyId)['status'],'directory_copy_cleanup_failed');
+                $ids->execute([$name]);
+                $matches=$ids->fetchAll(PDO::FETCH_COLUMN);
+            }
+            demand(count($matches)===1 && (int)$matches[0]===$uid,'cti_identity_mismatch');
         } else demand(!$matches,'cti_identity_mismatch');
         $lookup=$db->prepare('SELECT id,profile_id,mobile,password FROM rest_users FORCE INDEX (user_id) WHERE user_id=? FOR UPDATE');
         $lookup->execute([$uid]);
@@ -208,16 +234,13 @@ function publishAgent(Service $service, array $r, bool $internal = false): array
     } else {
         $e = $r['extensions'];
         $extensionIds = ['extension:'.$e['colleague'], 'extension:'.$e['alternate']];
-        $inventory = FreePBX::Satellite()->agentDirectory()['items'];
-        $extensions = array_column(array_filter($inventory, fn($d) => $d['type'] === 'extension'), 'id');
-        $allowedCallbacks = $r['exclude_callback'] ? [$extensionIds[1]] : $extensionIds;
         foreach ($draft['tool_bindings'] as &$tool) {
             if ($tool['tool_id'] === 'pbx.transfer') {
                 $tool['config'] = array_replace($tool['config'], [
                     'extensions_enabled'=>$r['direct'], 'extension_allowlist'=>$extensionIds,
                     'queues_enabled'=>$r['queues'], 'queue_allowlist'=>['queue:'.$r['queue']],
                     'recent_callers_enabled'=>$r['callbacks'],
-                    'recent_caller_denylist'=>array_values(array_diff($extensions, $allowedCallbacks)),
+                    'recent_caller_denylist'=>$r['exclude_callback'] ? [$extensionIds[0]] : [],
                     'descriptions'=>[
                         ['destination_id'=>$extensionIds[0],'description'=>'Giulia Ferri, referente collaudo e assistenza clienti, responsabile delle spedizioni'],
                         ['destination_id'=>$extensionIds[1],'description'=>'Luca Riva, referente collaudo e assistenza clienti'],
@@ -278,7 +301,9 @@ try {
     if ($op === 'preflight') {
         $bindings = array_filter($service->trunks(), fn($t) => $t['provider'] === 'openai' && $t['sync_status'] === 'synced' && $t['api_key_configured']);
         demand(count($bindings) > 0, 'missing_synced_openai_trunk');
-        $result = ['binding'=>array_values($bindings)[0]['binding_id'], 'domain'=>$r['domain'],
+        $sipBindings = array_values(array_filter($bindings, fn($t) => !empty($t['openai_project_id']) && $t['webhook_secret_configured']
+            && in_array($t['webhook_status'], ['manual','configured','verified'], true)));
+        $result = ['binding'=>array_values($bindings)[0]['binding_id'], 'sip_binding'=>$sipBindings[0]['binding_id']??null, 'domain'=>$r['domain'],
             'directory'=>internalDirectory(), 'client_proxy'=>getenv('NETHVOICE_PROXY_FQDN'),
             'endpoint_proxy'=>getenv('PROXY_IP'), 'proxy_port'=>(int)getenv('PROXY_PORT')];
     } elseif ($op === 'create') {

@@ -43,8 +43,8 @@ type Message struct {
 	Retract  string
 	// A read marker (XEP-0333 displayed): the message it covers, with every earlier one.
 	Displayed string
-	// In a group: a reactions set (XEP-0444) to the message with that origin-id, empty takes them back;
-	// a reply (XEP-0461) with the quote's span in the body (XEP-0428 fallback, in characters).
+	// In a group: a reactions set (XEP-0444) to the message with that origin-id, empty takes them back.
+	// A reply (XEP-0461) with the quote's span in the body (XEP-0428 fallback, in characters).
 	ReactTo, ReplyID, ReplyTo string
 	Reactions                 []string
 	QuoteStart, QuoteEnd      int
@@ -124,9 +124,9 @@ func (ses *Session) send(ctx context.Context, to, body string, oob []string, typ
 	return ses.sendWith(ctx, to, body, oob, typ, "")
 }
 
-// SendID binds private gateway idempotency to the XMPP origin/message ID.
-func (ses *Session) SendID(ctx context.Context, id, to, body string) error {
-	_, err := ses.sendID(ctx, id, to, body, nil, stanza.ChatMessage, "")
+// SendGroupID binds private gateway idempotency to the XMPP origin/message ID.
+func (ses *Session) SendGroupID(ctx context.Context, id, to, body string) error {
+	_, err := ses.sendID(ctx, id, to, body, nil, stanza.GroupChatMessage, "")
 	return err
 }
 
@@ -333,7 +333,7 @@ func (ses *Session) onResult(_ stanza.Message, t xmlstream.TokenReadEncoder) err
 					Origin    idAttr `xml:"urn:xmpp:sid:0 origin-id"`
 					Retract   idAttr `xml:"urn:xmpp:message-retract:1 retract"`
 					Displayed idAttr `xml:"urn:xmpp:chat-markers:0 displayed"`
-					// In a room's own archive, the message as the room sent it.
+					// Direct messages and a room's own archive use the unwrapped extensions.
 					Reactions struct {
 						ID       string   `xml:"id,attr"`
 						Reaction []string `xml:"reaction"`
@@ -344,9 +344,9 @@ func (ses *Session) onResult(_ stanza.Message, t xmlstream.TokenReadEncoder) err
 					} `xml:"urn:xmpp:reply:0 reply"`
 					Fallback []struct {
 						For  string `xml:"for,attr"`
-						Body struct {
-							Start int `xml:"start,attr"`
-							End   int `xml:"end,attr"`
+						Body []struct {
+							Start int  `xml:"start,attr"`
+							End   *int `xml:"end,attr"`
 						} `xml:"body"`
 					} `xml:"urn:xmpp:fallback:0 fallback"`
 					// A group message reaches a subscriber wrapped in a pubsub event.
@@ -428,6 +428,29 @@ func (ses *Session) onResult(_ stanza.Message, t xmlstream.TokenReadEncoder) err
 	ses.mu.Lock()
 	room := ses.rooms[m.Result.QueryID]
 	ses.mu.Unlock()
+	if msg.Room == "" || room != "" {
+		msg.ReplyID, msg.ReplyTo = fm.Reply.ID, fm.Reply.To
+		direct := msg.Room == "" && room == ""
+		seenFallback := false
+		for _, f := range fm.Fallback {
+			if f.For != ns.Reply {
+				continue
+			}
+			if direct && (seenFallback || len(f.Body) != 1 || f.Body[0].End == nil) {
+				// Only a single quoted prefix can leave usable reply text.
+				msg.QuoteStart, msg.QuoteEnd = 0, utf8.RuneCountInString(msg.Body)
+				break
+			}
+			seenFallback = true
+			msg.QuoteStart, msg.QuoteEnd = 0, 0
+			for _, span := range f.Body {
+				msg.QuoteStart = span.Start
+				if span.End != nil {
+					msg.QuoteEnd = *span.End
+				}
+			}
+		}
+	}
 	if room != "" {
 		// The room's own archive: its id is the room's id, the author the resource.
 		msg.Room, msg.RoomSID = room, m.Result.ID
@@ -435,12 +458,6 @@ func (ses *Session) onResult(_ stanza.Message, t xmlstream.TokenReadEncoder) err
 			msg.Nick = fm.From[i+1:]
 		}
 		msg.ReactTo, msg.Reactions = fm.Reactions.ID, fm.Reactions.Reaction
-		msg.ReplyID, msg.ReplyTo = fm.Reply.ID, fm.Reply.To
-		for _, f := range fm.Fallback {
-			if f.For == ns.Reply {
-				msg.QuoteStart, msg.QuoteEnd = f.Body.Start, f.Body.End
-			}
-		}
 	}
 	if len(msg.Files) > 0 {
 		msg.OOB = msg.Files[0]

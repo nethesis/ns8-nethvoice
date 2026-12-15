@@ -39,6 +39,8 @@ type Server struct {
 	CTIConfig   string                                        // the CTI's users.json and profiles.json, read-only; "" skips KickRevoked
 	Secret      string                                        // signs the service passwords the gateway logs in with
 
+	MobileConsultation func(room, user string) bool
+
 	failures   window // failed Acrobits logins, by username
 	ipFails    window // failed Acrobits logins, by client address
 	sends      window // messages from the app
@@ -221,7 +223,21 @@ func (s *Server) groupByName(ctx context.Context, ses *xmppc.Session, name strin
 	if err != nil {
 		return ""
 	}
+	if address.IsConsultation(name) {
+		if s.MobileConsultation == nil || !s.MobileConsultation(name, address.Local(ses.Me())) {
+			return ""
+		}
+		for _, room := range rooms {
+			if room == name {
+				return room
+			}
+		}
+		return ""
+	}
 	for _, room := range rooms {
+		if address.IsConsultation(room) {
+			continue
+		}
 		if room == name || strings.EqualFold(s.roomName(ctx, ses, room), name) {
 			return room
 		}
@@ -623,6 +639,8 @@ func (s *Server) fetchMessages(w http.ResponseWriter, r *http.Request) {
 			after = id
 		}
 	}
+	cursor, started := after, time.Now().UnixMicro()
+	var caughtUp bool
 	var msgs []xmppc.Message
 	if after == "" {
 		// A new install: every chat, each with its latest messages, not just the newest page of the archive.
@@ -642,6 +660,7 @@ func (s *Server) fetchMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		msgs = append(msgs, batch...)
 		if complete || len(batch) == 0 {
+			caughtUp = true
 			break
 		}
 		after = batch[len(batch)-1].ID
@@ -743,6 +762,12 @@ func (s *Server) fetchMessages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.Store.PutAppMsgs(in.Username, known)
+	if cursor != "" {
+		if removals := s.mobileRemovals(in.Username, cursor, removalThrough(msgs, started, caughtUp)); len(removals) > 0 {
+			received = append(received, removals...)
+			sort.SliceStable(received, func(i, j int) bool { return olderID(received[i].SmsID, received[j].SmsID) })
+		}
+	}
 	writeJSON(w, 200, map[string]any{"date": time.Now().UTC().Format(time.RFC3339), "received_smss": received, "sent_smss": sent})
 }
 
@@ -821,7 +846,7 @@ func readUpTo(msgs []xmppc.Message, me, user string) map[string]time.Time {
 func (s *Server) thread(ctx context.Context, ses *xmppc.Session, names map[string]string, room string) string {
 	name, ok := names[room]
 	if !ok {
-		name = address.Thread(s.roomName(ctx, ses, room))
+		name = address.RoomThread(room, s.roomName(ctx, ses, room))
 		names[room] = name
 	}
 	return name
@@ -894,7 +919,7 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	users, _ := s.MW.Users(ctx, jwt)
 	to := strings.SplitN(in.SmsTo, "@", 2)[0]
 	known := false
-	if users != nil {
+	if users != nil && !address.IsConsultation(in.SmsTo) {
 		if u, ok := users.byExt[to]; ok {
 			to, known = u, true
 		} else if _, ok := users.byUser[to]; ok {
@@ -941,10 +966,11 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	origin := id
 	if archived := ses.FindSent(ctx, id); archived != "" {
 		id = archived
-		if !group {
-			// Known at once, so it can be deleted before the next fetch (a group's room id comes with that).
-			s.Store.PutAppMsgs(in.Username, []store.AppMsg{{SmsID: id, Ref: origin, Peer: dest, Author: in.Username}})
-		}
+	}
+	// A consultation can close before FindSent sees the outgoing MAM copy.
+	// Record exactly the ID returned to the phone in either case.
+	if address.IsConsultation(dest) || !group && id != origin {
+		s.Store.PutAppMsgs(in.Username, []store.AppMsg{{SmsID: id, Ref: origin, Peer: dest, Author: in.Username}})
 	}
 	writeJSON(w, 200, map[string]string{"sms_id": id})
 }

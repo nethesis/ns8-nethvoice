@@ -5373,6 +5373,10 @@ function isExten(id) {
   }
 }
 
+// Serialize hint, database and rollback per extension. A failed operation
+// must never restore the state from before another completed request.
+const dndUpdates = new Map();
+
 /**
  * Enable/disable the do not disturb status of the endpoint.
  *
@@ -5382,26 +5386,62 @@ function isExten(id) {
  * @param {function} cb The callback function
  */
 function setDnd(exten, activate, cb) {
+  const pending = dndUpdates.get(exten);
+  if (pending) {
+    pending.push(apply);
+    return;
+  }
+  const queue = [];
+  dndUpdates.set(exten, queue);
+  apply();
+
+  function apply() {
+    applyDnd(exten, activate, function (err) {
+      const updates = dndUpdates.get(exten);
+      try {
+        cb(err);
+      } finally {
+        if (updates.length) updates.shift()();
+        else dndUpdates.delete(exten);
+      }
+    });
+  }
+}
+
+function applyDnd(exten, activate, cb) {
   try {
     // check parameters
-    if (typeof exten !== 'string' && typeof activate !== 'boolean') {
+    if (typeof exten !== 'string' || typeof activate !== 'boolean') {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
 
     if (extensions[exten]) { // the exten is an extension
 
-      // this command doesn't generate any asterisk event, so if it's successful, it simulate the event
-      astProxy.doCmd({
-        command: 'dndSet',
-        exten: exten,
-        activate: activate
-      }, function (err) {
-        if (err) {
-          cb(err);
-        } else {
-          // Update the dnd status of the extension
+      // AstDB writes alone do not publish DeviceStateChanged. Update the
+      // numeric extension hint first, including direct astproxy/dnd requests,
+      // so short DND intervals remain observable between consultation polls.
+      const numeric = /^[0-9]{1,20}$/.test(exten);
+      const previous = extensions[exten].getDnd();
+      function setHint(enabled, done) {
+        if (!numeric) return done(null);
+        astProxy.doCmd({
+          command: 'setState',
+          exten: exten,
+          state: enabled ? 'BUSY' : 'UNAVAILABLE'
+        }, done);
+      }
+      setHint(activate, function (err) {
+        if (err) return cb(err);
+        astProxy.doCmd({
+          command: 'dndSet',
+          exten: exten,
+          activate: activate
+        }, function (writeError) {
+          if (writeError) {
+            return setHint(previous, function () { cb(writeError); });
+          }
           getDndExten(exten)(cb);
-        }
+        });
       });
     } else {
       var str = 'try to set dnd status of non existent extension "' + exten + '"';
@@ -9991,39 +10031,17 @@ function setAsteriskPresence(extension, presenceState, cb) {
     }, function (error) {
       if (error) {
         logger.error(IDLOG, 'setPresenceState to "'+ presenceState +'" for "' + extension + ' failed');
-        cb(error);
+        return cb(error);
       }
 
-      // if presence is DND, set also state to BUSY
-      if(presenceState === 'DND') {
-        astProxy.doCmd({
+      // Keep the main hint in sync even for changes initiated by a handset.
+      if (presenceState === 'DND' || presenceState === 'AVAILABLE') {
+        return astProxy.doCmd({
           command: 'setState',
           exten: extension,
-          state: 'BUSY'
-        }, function (error) {
-          if (error) {
-            logger.error(IDLOG, 'setState to "BUSY" for "' + extension + ' failed');
-            cb(error);
-          }
-        });
+          state: presenceState === 'DND' ? 'BUSY' : 'UNAVAILABLE'
+        }, cb);
       }
-
-      // if presence is AVAILABLE, set also state to UNAVAILABLE (as FreePBX does)
-      // to not mask the state of the real devices in the extension hint
-      if(presenceState === 'AVAILABLE') {
-        astProxy.doCmd({
-          command: 'setState',
-          exten: extension,
-          state: 'UNAVAILABLE'
-        }, function (error) {
-          if (error) {
-            logger.error(IDLOG, 'setState to "UNAVAILABLE" for "' + extension + ' failed');
-            cb(error);
-          }
-        });
-      }
-
-      // return callback
       cb();
     });
   } catch (e) {

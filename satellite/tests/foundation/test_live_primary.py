@@ -11,6 +11,15 @@ from voice_agent.providers.live_primary import OpenAILiveWebSocketSession
 from voice_agent.providers.realtime import ProviderError
 
 
+def test_only_public_attended_calls_suppress_the_generic_backend_acknowledgment():
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    profile = snapshot('gpt-live-1')['conversation']
+    for attended in (True, False):
+        config = session.configuration({**profile, '_attended_public': attended}, [])
+        assert ('Briefly acknowledge a request' in config['instructions']) is not attended
+        assert ('wait silently' in config['instructions']) is attended
+
+
 @pytest.mark.asyncio
 async def test_primary_start_real_identity_audio_tools_and_finalization():
     accepted, inputs, commands = [], [], []
@@ -215,6 +224,62 @@ async def test_consultation_continues_tool_and_waits_for_pbx_speech_then_quiet()
         await bridge.stop()
         await session.close()
         await server.close()
+
+
+@pytest.mark.asyncio
+async def test_live_hold_waits_for_current_acknowledgment_without_repeating_it():
+    from unittest.mock import AsyncMock
+
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    session._send = AsyncMock()
+    session._append = AsyncMock()
+    session._profile = {'_attended_public': True}
+    voice, silence = b'\x80' * 160, b'\xff' * 160
+    await session.send_audio(voice)
+    for delta in ('Un mo', 'mento.'):
+        await session._handle({'type': 'session.output_transcript.delta', 'delta': delta})
+    for _ in range(12):
+        session.audio_played(voice)
+    hold = asyncio.create_task(session.consultation_say('Please hold.', hold=True))
+    await asyncio.sleep(.06)
+    assert not hold.done()
+    for _ in range(50):
+        session.audio_played(silence)
+    await asyncio.wait_for(hold, .5)
+    session._append.assert_not_awaited()
+
+    async def played(*args):
+        session.audio_played(voice)
+        for _ in range(50):
+            session.audio_played(silence)
+
+    session._append.side_effect = played
+    # A decision must still be spoken even if no new caller audio has arrived.
+    await session.consultation_say('Relay the message.', {'message': 'Call tomorrow.'})
+    assert session._append.await_count == 1
+    # A later request resets playback evidence. Unrelated speech is insufficient.
+    await session.send_audio(voice)
+    await session._handle({'type': 'session.output_transcript.delta', 'delta': 'Certo.'})
+    for _ in range(12):
+        session.audio_played(voice)
+    await asyncio.wait_for(session.consultation_say('Please hold.', hold=True), 1)
+    session._append.assert_awaited_with('commentary', 'Please hold.')
+
+
+@pytest.mark.asyncio
+async def test_live_clarification_translates_trusted_tool_reference_only():
+    from unittest.mock import AsyncMock
+    session = OpenAILiveWebSocketSession({'api_key': 'synthetic'})
+    session._wire_tools = {'nv_live_example': 'nv_consultation_answer_v1'}
+    async def play(*args):
+        session._played_speech_sequence = 1
+        session._played_quiet_bytes = 8000
+    session._append = AsyncMock(side_effect=play)
+    await session.consultation_say('Submit using nv_consultation_answer_v1.',
+                                   {'question': 'What is nv_consultation_answer_v1?'})
+    content = session._append.await_args.args[1]
+    assert content.startswith('Submit using nv_live_example.')
+    assert 'What is nv_consultation_answer_v1?' in content
 
 
 @pytest.mark.asyncio

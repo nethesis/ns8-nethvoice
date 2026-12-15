@@ -488,6 +488,44 @@ async def test_ari_receives_queued_transfer_events_before_disconnect_cleanup():
 
 
 @pytest.mark.asyncio
+async def test_dnd_events_do_not_wait_for_a_blocked_channel_handler():
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    from voice_agent.ari import AriController
+
+    blocked, release, invalidated = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def events(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        await ws.send_json({'type': 'StasisStart'})
+        await blocked.wait()
+        await ws.send_json({'type': 'DeviceStateChanged', 'device_state': {'name': 'Custom:DND203'}})
+        await release.wait()
+        return ws
+
+    async def on_event(event):
+        if event['type'] == 'StasisStart':
+            blocked.set()
+            await release.wait()
+        elif event['type'] == 'DeviceStateChanged':
+            invalidated.set()
+
+    app = web.Application()
+    app.router.add_get('/ari/events', events)
+    async with TestServer(app) as server:
+        controller = AriController(str(server.make_url('/')), 'user', 'test', on_event=on_event)
+        await controller.start()
+        try:
+            await asyncio.wait_for(invalidated.wait(), 2)
+            assert controller.observing_devices
+        finally:
+            release.set()
+            await controller.stop()
+        assert not controller.observing_devices
+
+
+@pytest.mark.asyncio
 async def test_ari_drains_full_queue_in_order_without_disconnect():
     from aiohttp import web
     from aiohttp.test_utils import TestServer

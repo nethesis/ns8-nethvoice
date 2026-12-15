@@ -42,7 +42,7 @@ ATTENDED_REASON = (
 )
 CONSULTATION_TOOLS = json.loads(Path(__file__).with_name('consultation-tools-v1.json').read_text())
 REASON_TOOL = {'type': 'function', 'name': 'nv_consultation_request_reason_v1',
-    'description': 'Ask the caller for a missing reason before an attended transfer. Use only when the caller already chose the person and gave no reason. The PBX speaks the question. Wait for the caller to answer.',
+    'description': 'Request the reason question when the caller chose the person and gave no reason. The coordinator cues the speaking assistant. Wait for the caller to answer.',
     'parameters': {'type': 'object', 'additionalProperties': False, 'properties': {}}}
 VOICEMAIL_TOOL = {'type': 'function', 'name': 'nv_consultation_voicemail_v1',
     'description': 'Send the caller to the selected colleague voicemail only after the backend offered it and the caller explicitly agreed. Use the exact offer_ref from that offer. Never guess a mailbox, reuse an old offer or treat unavailability as consent.',
@@ -231,7 +231,8 @@ class ToolRegistry:
             return (TRANSFER_CONFIRMATION + ATTENDED_REASON
                     + ('If the reason is still missing, delegate to nv_consultation_request_reason_v1 '
                        'and let it ask the caller. ' if self._reason_tool_enabled() else '')
-                    + 'The consultation coordinator announces the private call before hold. Do not make a separate announcement. ')
+                    + 'Only the coordinator cues the hold announcement. A consulting result is silent. '
+                    'Do not promise a transfer, narrate progress or announce that the call has not been transferred. ')
         return TRANSFER_CONFIRMATION + ('The speaking assistant gives one brief announcement before the direct handoff. '
                                         'The delegated backend must continue directly to the tool after lookup. ')
 
@@ -251,10 +252,11 @@ class ToolRegistry:
                 'or connection. Do not issue another transfer while a consultation is pending. The backend will return the '
                 'colleague decision or one question to relay. Submit only the caller actual clarification answer using '
                 'nv_consultation_answer_v1. After an unavailable or declined result, ask the caller before trying a different '
-                'permitted person. Relay any colleague message, including a request to send an email, faithfully with attribution. '
+                'permitted person. Relay any colleague message directly to the caller, preserving who is asked to do what. '
                 'If the backend supplies a voicemail offer, ask whether the caller wants to leave a voicemail; only after explicit agreement '
                 'use nv_consultation_voicemail_v1 with its offer_ref and confirmed=true. Never offer voicemail without backend evidence. '
-                'Never retry the same person automatically or replace consultation with direct transfer.\n')
+                'Never retry the same person automatically or replace consultation with direct transfer. '
+                'After a retry offer, only a new explicit request to try again confirms the same person and reason.\n')
         search = self.bindings['pbx.find_destinations']['enabled']
         if search:
             guidance += ('Use nv_pbx_find_destinations_v1 for name, number or purpose lookup; an empty query lists '

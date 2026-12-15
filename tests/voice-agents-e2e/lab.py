@@ -128,6 +128,8 @@ class Lab:
                   fallback=False, callbacks=True, exclude_callback=False, direct=True, queues=False, debug=False):
         if not self.manifest.exists() or transport not in self.state["routes"]:
             raise LabError("missing run-owned fixture or unknown transport")
+        if transport == "realtime" and not self.metadata.get("sip_binding"):
+            raise LabError("Realtime requires a synced OpenAI SIP trunk with a configured webhook secret")
         key=(language, greeting, instructions, hangup, duration, attended, chat, fallback, callbacks, exclude_callback, direct, queues, debug)
         if self._configured.get(transport)==key:
             self._php("verify_links")
@@ -144,7 +146,8 @@ class Lab:
             self._cti_ready = True
         if chat:
             self.ensure_cti_login()
-        agent = self._php("configure", transport=transport, binding=self.metadata["binding"], language=language,
+        binding = self.metadata["sip_binding" if transport == "realtime" else "binding"]
+        agent = self._php("configure", transport=transport, binding=binding, language=language,
                           greeting=greeting, instructions=instructions, hangup=hangup, duration=duration,
                           attended=attended, chat=chat, fallback=fallback, callbacks=callbacks,
                           exclude_callback=exclude_callback, direct=direct, queues=queues, debug=debug)
@@ -256,9 +259,7 @@ print(json.dumps(records))
         self._ssh(["systemctl", "--user", "reload", "nethcti-server.service"])
         self._cti_login_ready = True
 
-    def _add_directory_identity(self):
-        if not self.cti:
-            raise LabError("CTI fixture credentials unavailable")
+    def _directory_provider(self):
         domain=self._ssh(["printenv","USER_DOMAIN"]).strip()
         # Filter out bind credentials on the node before returning the directory map.
         script='set -o pipefail; api-cli run list-user-domains | jq -er --arg d "$1" \'[.domains[] | select(.name==$d) | .providers[].id | select(test("^openldap[0-9]+$"))] | if length==1 then .[0] else error("directory unavailable") end\''
@@ -268,6 +269,13 @@ print(json.dumps(records))
         recorded = self.state.get("directory_provider")
         if recorded and recorded != provider:
             raise LabError("directory provider changed since the fixture was journaled")
+        return provider
+
+    def _add_directory_identity(self):
+        if not self.cti:
+            raise LabError("CTI fixture credentials unavailable")
+        provider = self._directory_provider()
+        recorded = self.state.get("directory_provider")
         if self._php("directory_owner")["owned"]:
             if recorded == provider:
                 return
@@ -390,19 +398,20 @@ else:
         if provider:
             if not re.fullmatch(r"openldap[0-9]+", provider):
                 raise LabError("invalid recovery directory provider")
-            self._php("directory_owner")  # Reject a replaced authentication identity before CTI cleanup.
+            # Retire the temporary login before FreePBX reloads can import it
+            # as a second Userman identity under the same CTI username.
+            self._directory_provider()
+            if self._php("directory_owner")["owned"]:
+                self._root(["api-cli","run","module/"+provider+"/remove-user","--data","-"],
+                           data=json.dumps(dict(user=self.state["owner"]+"-colleague")))
+                if self._php("directory_owner")["owned"]:
+                    raise LabError("directory fixture still present")
         if self.state.get("cti_profile_id"):
             self._php("retire_cti")
             self._reload()  # Regenerate users.json while the owned Userman identity still exists.
             self._reload_cti_profiles(present=False)
             self._ssh(["systemctl", "--user", "reload", "nethcti-server.service"])
             self._php("retire_cti_settings")
-        if provider:
-            if self._php("directory_owner")["owned"]:
-                self._root(["api-cli","run","module/"+provider+"/remove-user","--data","-"],
-                           data=json.dumps(dict(user=self.state["owner"]+"-colleague")))
-                if self._php("directory_owner")["owned"]:
-                    raise LabError("directory fixture still present")
         self._php("delete")
         self._reload()
         if self.state.get("cti_profile_id"):

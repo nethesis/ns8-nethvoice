@@ -12,117 +12,190 @@ import (
 	"time"
 
 	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/store"
-	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/xmppc"
 )
 
-func TestPrivateAuthCorrelationExpiryAndIdempotency(t *testing.T) {
+type fakeRooms struct {
+	creates, posts, removes int
+	fail                    string
+	replies                 []Reply
+	hook                    func()
+	at                      time.Time
+}
+
+func (f *fakeRooms) CreateConsultation(ctx context.Context, room, user, language string) error {
+	f.creates++
+	if f.hook != nil {
+		f.hook()
+	}
+	if f.fail == "invite" {
+		return errors.New("invite")
+	}
+	return nil
+}
+func (f *fakeRooms) PostConsultation(ctx context.Context, room, id, body string) (time.Time, error) {
+	f.posts++
+	if f.fail == "send" {
+		return time.Time{}, errors.New("uncertain")
+	}
+	f.at = time.Now().UTC()
+	return f.at, nil
+}
+func (f *fakeRooms) ConsultationReplies(ctx context.Context, room, user string, after, expires time.Time) ([]Reply, error) {
+	if f.hook != nil {
+		f.hook()
+	}
+	return f.replies, nil
+}
+func (f *fakeRooms) RemoveConsultation(ctx context.Context, room, user string) error {
+	f.removes++
+	if f.fail == "cleanup" {
+		return errors.New("purge")
+	}
+	return nil
+}
+func fixture(t *testing.T) (*Service, *fakeRooms, Message) {
+	t.Helper()
 	st, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC()
-	sent := 0
-	chat := true
-	fail := false
-	messages := []xmppc.Message{}
-	service := &Service{Store: st, Host: "chat.internal", Token: strings.Repeat("t", 32),
-		Read: func(context.Context, string) (Recipient, error) {
-			return Recipient{Version: 1, ID: "alice", Extension: "203", Chat: chat, Presence: "dnd", At: time.Now()}, nil
-		},
-		Send: func(_ context.Context, id, to, body string) error {
-			sent++
-			if fail {
-				return errors.New("uncertain")
+	rooms := &fakeRooms{}
+	s := New(st, "chat.internal", rooms)
+	s.Token = strings.Repeat("t", 32)
+	s.Read = func(context.Context, string) (Recipient, error) {
+		return Recipient{Version: 1, ID: "alice", Extension: "203", Chat: true, Presence: "dnd", At: time.Now()}, nil
+	}
+	return s, rooms, Message{ID: strings.Repeat("b", 32), Opening: true, Recipient: "alice", Extension: "203", Language: "it", Body: "Synthetic call reason", Expires: time.Now().Add(time.Minute)}
+}
+
+const callID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const roomJID = "consultation-" + callID + "@conference.chat.internal"
+const path = "/v1/consultations/" + callID
+
+func request(t *testing.T, s *Service, method, suffix string, m Message, want int) string {
+	t.Helper()
+	data, _ := json.Marshal(m)
+	r := httptest.NewRequest(method, path+suffix, bytes.NewReader(data))
+	if want != 401 {
+		r.Header.Set("Authorization", "Bearer "+s.Token)
+	}
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != want {
+		t.Fatalf("%s %s: got %d want %d", method, suffix, w.Code, want)
+	}
+	return w.Body.String()
+}
+
+func TestPrivateRoom(t *testing.T) {
+	s, f, m := fixture(t)
+	for _, op := range []struct{ method, suffix string }{{"POST", "/messages"}, {"GET", "/replies"}, {"DELETE", ""}} {
+		request(t, s, op.method, op.suffix, m, 401)
+	}
+	m.Recipient = "bob"
+	request(t, s, "POST", "/messages", m, 403)
+	m.Recipient = "alice"
+	request(t, s, "POST", "/messages", m, 204)
+	request(t, s, "POST", "/messages", m, 204)
+	m.Body = "changed"
+	request(t, s, "POST", "/messages", m, 409)
+	if f.creates != 1 || f.posts != 1 || !s.DND(t.Context(), "alice") {
+		t.Fatal("duplicate send or missing DND")
+	}
+	if !s.MobileAllowed(roomJID, "alice") || s.MobileAllowed(roomJID, "bob") || s.MobileAllowed("Chiamata in attesa", "alice") {
+		t.Fatal("mobile ownership")
+	}
+	f.replies = []Reply{{"old", "no", f.at}, {"ok", "Accetto", f.at.Add(time.Microsecond)}, {"ok", "Accetto", f.at.Add(time.Microsecond)}, {"late", "no", m.Expires}}
+	if !strings.Contains(request(t, s, "GET", "/replies", m, 200), "Accetto") {
+		t.Fatal("plain reply lost")
+	}
+	if !strings.Contains(request(t, s, "GET", "/replies", m, 200), `"replies":[]`) {
+		t.Fatal("reply replayed")
+	}
+	m.Opening = false
+	m.ID = strings.Repeat("c", 32)
+	request(t, s, "POST", "/messages", m, 204)
+	if f.creates != 1 || f.posts != 2 {
+		t.Fatal("recreated room")
+	}
+	f.hook = func() { request(t, s, "DELETE", "", m, 204) }
+	request(t, s, "GET", "/replies", m, 410)
+	if s.MobileAllowed(roomJID, "alice") {
+		t.Fatal("closed mobile room")
+	}
+	request(t, s, "GET", "/replies", m, 410)
+	request(t, s, "DELETE", "", m, 204)
+	s.sweep(t.Context())
+	if f.removes != 1 {
+		t.Fatal("missing removal")
+	}
+	request(t, s, "POST", "/messages", m, 410)
+}
+
+func TestRecoveryNeverRestoresDecisions(t *testing.T) {
+	for _, failure := range []string{"invite", "send", "restart", "expired", "revoke", "cancel"} {
+		t.Run(failure, func(t *testing.T) {
+			s, f, m := fixture(t)
+			f.fail = failure
+			status := 204
+			if failure == "invite" || failure == "send" || failure == "cancel" {
+				status = 503
 			}
-			return nil
-		},
-		History: func(context.Context) ([]xmppc.Message, error) { return messages, nil }}
-	handler := service.Handler()
-	request := func(method, path string, body interface{}, auth bool) *httptest.ResponseRecorder {
-		encoded, _ := json.Marshal(body)
-		req := httptest.NewRequest(method, path, bytes.NewReader(encoded))
-		if auth {
-			req.Header.Set("Authorization", "Bearer "+service.Token)
-		}
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, req)
-		return response
+			if failure == "cancel" {
+				f.hook = func() { request(t, s, "DELETE", "", m, 204); s.sweep(t.Context()) }
+			}
+			request(t, s, "POST", "/messages", m, status)
+			if failure == "cancel" && (f.posts != 0 || f.removes != 0) {
+				t.Fatal("cleanup raced creation")
+			}
+			switch failure {
+			case "restart":
+				next := New(s.Store, s.Host, f)
+				next.Token, next.Read = s.Token, s.Read
+				s = next
+			case "expired":
+				s.known[callID].expires = time.Now()
+			case "revoke":
+				s.Read = func(context.Context, string) (Recipient, error) { return Recipient{}, nil }
+				request(t, s, "GET", "/replies", m, 403)
+			}
+			request(t, s, "GET", "/replies", m, 410)
+			f.fail = "cleanup"
+			s.sweep(t.Context())
+			pending, err := s.Store.PendingConsultations()
+			if err != nil || pending[callID] != "alice" {
+				t.Fatal("lost cleanup record")
+			}
+			f.fail = ""
+			s.sweep(t.Context())
+			pending, err = s.Store.PendingConsultations()
+			if err != nil || len(pending) != 1 {
+				t.Fatal("missing delayed verification")
+			}
+			s.verify[callID] = time.Now()
+			s.sweep(t.Context())
+			pending, err = s.Store.PendingConsultations()
+			if err != nil || len(pending) != 0 || f.removes != 3 {
+				t.Fatal("cleanup retry")
+			}
+			if failure != "revoke" {
+				request(t, s, "POST", "/messages", m, 410)
+			}
+			if f.creates != 1 {
+				t.Fatal("replayed create")
+			}
+		})
 	}
-	payload := map[string]interface{}{"id": strings.Repeat("a", 32), "recipient": "alice", "mainextension": "203", "reference": "ABCDEF12", "body": "Synthetic call reason", "expires_at": now.Add(time.Minute)}
-	if r := request("POST", "/v1/consultations/messages", payload, false); r.Code != 401 {
-		t.Fatal(r.Code)
-	}
-	if r := request("GET", "/healthz", nil, true); r.Code != 404 {
-		t.Fatal("private mux includes public routes")
-	}
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 204 {
-		t.Fatal(r.Code, r.Body.String())
-	}
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 204 || sent != 1 {
-		t.Fatal("duplicate resend", r.Code, sent)
-	}
-	payload["body"] = "Changed reason"
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 409 {
-		t.Fatal("same id changed body", r.Code)
-	}
-	payload["body"] = "Synthetic call reason"
-	handler = service.Handler() // A gateway reconnect retains idempotency, never acceptance.
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 204 || sent != 1 {
-		t.Fatal("restart resent message", r.Code, sent)
-	}
-	raw, _ := st.Meta("consultation:" + strings.Repeat("a", 32))
-	if strings.Contains(raw, "Synthetic call reason") {
-		t.Fatal("message body persisted in receipt")
-	}
-	payload["recipient"] = "bob"
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 403 {
-		t.Fatal("recipient impersonation", r.Code)
-	}
-	payload["recipient"] = "alice"
-	payload["expires_at"] = now.Add(-time.Second)
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 400 {
-		t.Fatal("expired send", r.Code)
-	}
-	payload["expires_at"] = now.Add(time.Minute)
-	at := time.Now().UTC().Add(time.Millisecond)
-	good := xmppc.Message{ID: "reply-1", From: "alice@chat.internal", To: Identity + "@chat.internal", Body: "#ABCDEF12 Yes, connect.", At: at}
-	messages = append(messages, good)
-	for _, bad := range []xmppc.Message{
-		{ID: "forged", From: "bob@chat.internal", To: good.To, Body: good.Body, At: at},
-		{ID: "bare", From: good.From, To: good.To, Body: "yes", At: at},
-		{ID: "quoted", From: good.From, To: good.To, Body: "> #ABCDEF12\nyes", At: at},
-		{ID: "email-quote", From: good.From, To: good.To, Body: "yes\nOn Tuesday the assistant wrote:\n#ABCDEF12 call consultation", At: at},
-		{ID: "html-quote", From: good.From, To: good.To, Body: "yes\n<blockquote>\n#ABCDEF12 call consultation\n</blockquote>", At: at},
-		{ID: "expired", From: good.From, To: good.To, Body: good.Body, At: now.Add(time.Hour)},
-		{ID: "old", From: good.From, To: good.To, Body: good.Body, At: now.Add(-time.Minute)},
-		{ID: "wrong-ref", From: good.From, To: good.To, Body: "#00000000 yes", At: at},
-		{ID: "wrong-target", From: good.From, To: "bob@chat.internal", Body: good.Body, At: at},
-	} {
-		messages = append(messages, bad)
-	}
-	result := request("GET", "/v1/consultations/replies?id="+strings.Repeat("a", 32), nil, true)
-	var replies struct {
-		Replies []struct{ ID, Sender, Reference, Text string }
-	}
-	if result.Code != 200 || json.Unmarshal(result.Body.Bytes(), &replies) != nil || len(replies.Replies) != 1 || replies.Replies[0].ID != "reply-1" {
-		t.Fatal("correlation", result.Code, result.Body.String())
-	}
-	chat = false
-	if r := request("GET", "/v1/consultations/replies?id="+strings.Repeat("a", 32), nil, true); r.Code != 403 {
-		t.Fatal("permission revoked", r.Code)
-	}
-	chat = true
-	fail = true
-	payload["id"] = strings.Repeat("b", 32)
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 503 {
-		t.Fatal("uncertain send", r.Code)
-	}
-	count := sent
-	if r := request("POST", "/v1/consultations/messages", payload, true); r.Code != 503 || sent != count {
-		t.Fatal("uncertain send replayed", r.Code)
-	}
-	if !service.DND(context.Background(), "alice") {
-		t.Fatal("DND must use native state without human login")
+}
+
+func TestCloseBeforeCreateAndExpiry(t *testing.T) {
+	s, f, m := fixture(t)
+	request(t, s, "DELETE", "", m, 204)
+	request(t, s, "POST", "/messages", m, 410)
+	m.Expires = time.Now()
+	request(t, s, "POST", "/messages", m, 400)
+	if f.creates != 0 {
+		t.Fatal("unexpected room")
 	}
 }
 

@@ -103,6 +103,11 @@ class AriController:
                                 LOG.warning("Agent ARI event rejected")
                                 await ws.close()
                                 break
+                            # DND transitions invalidate consent synchronously. An
+                            # unrelated channel handler can be waiting on REST.
+                            if event.get('type') == 'DeviceStateChanged' and self.on_event:
+                                await self.on_event(event)
+                                continue
                             # Wait for room so a burst preserves FIFO without ending active calls.
                             await self._queue.put((self._generation, event))
                         elif message.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED):
@@ -185,6 +190,17 @@ class AriController:
     async def unsubscribe_channel(self, channel_id):
         await self.request('DELETE', f'/applications/{quote(self.app, safe="")}/subscription',
                            params={'eventSource': 'channel:' + channel_id})
+
+    async def watch_dnd(self, extension, enabled):
+        if not extension.isascii() or not extension.isdigit() or len(extension) > 20:
+            raise ValueError('invalid_main_extension')
+        await self.request('POST' if enabled else 'DELETE',
+                           f'/applications/{quote(self.app, safe="")}/subscription',
+                           params={'eventSource': 'deviceState:Custom:DND' + extension})
+
+    @property
+    def observing_devices(self):
+        return self.connected and not self._queue.full()
 
     async def originate_local(self, session_id, channel_id, variables):
         validate_channel_id(channel_id)

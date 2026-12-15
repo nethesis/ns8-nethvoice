@@ -32,10 +32,24 @@ Existing agents stay direct until an administrator publishes these settings.
 
 ## Call behavior
 
-The Receptionist obtains a concise reason, announces the consultation and places
-the caller on hold. The caller is detached from provider audio while held.
-A separate provider session talks privately to the colleague. Only a main
-extension uniquely belonging to one CTI person qualifies.
+The Receptionist obtains a concise reason and looks up the requested colleague.
+Only a main extension uniquely belonging to one CTI person qualifies. The caller
+can correct their request while Satellite verifies the destination.
+GPT-Live asks for a missing reason in the current Receptionist voice. If the
+caller stays silent, Satellite waits eight seconds after Asterisk confirms
+playback and then requests one reminder in the same voice.
+
+The Receptionist asks the caller to wait once while checking availability.
+On GPT-Live, Satellite checks for a wait phrase in the assistant's output
+since the caller last spoke and checks playback at the media bridge. When
+both checks pass, Satellite skips the extra announcement. This check uses
+no caller transcript and stores no recording.
+
+Once Satellite reserves the verified colleague, speech, noise and delayed
+audio events cannot cancel the request or change its recipient. Hanging up
+still ends the consultation. While the caller is on hold, Asterisk disconnects
+their audio from the Receptionist. A separate provider session talks privately
+to the colleague.
 
 When current CTI presence and native device state permit, the phone rings for at
 most 20 seconds. Busy, unavailable, no answer or an ordinary phone/provider failure
@@ -48,8 +62,9 @@ checks DND/forwarding and ignores endpoint redirect requests.
 The colleague may accept, decline, return a message or ask one question. The
 Receptionist temporarily resumes the caller conversation for that question and
 returns one bounded answer. A final decision may supersede the question. Hold
-updates occur around 20 and 40 seconds. Everything shares one 60-second budget,
-bounded by the caller's remaining session. Updates never reset it.
+music continues without periodic spoken updates until a question or outcome
+is ready. The entire consultation shares one 60-second budget, bounded by the
+caller's remaining session.
 
 A phone answer or voicemail greeting is not acceptance. Backend actions require
 colleague input before a phone decision; the configured model interprets the
@@ -57,6 +72,10 @@ colleague's explicit intent. Phone acceptance reuses the answered leg. Chat
 acceptance rings only after a fresh eligibility check. A result never silently
 becomes blind transfer. Failed consultations resume the working Receptionist.
 The same person cannot be retried automatically within the caller session.
+If preparing an invitation times out before a phone or chat delivery attempt,
+the caller can explicitly request one more attempt on a new turn. Satellite
+verifies the colleague and permissions again. A timeout after sending began
+does not qualify because the colleague may have received the invitation.
 
 ## Private services and chat
 
@@ -76,14 +95,40 @@ never a staff JWT, administrator token or broad XMPP component secret. Provision
 stores keys in protected module state and includes them in normal backup/restore.
 No reverse-proxy route exposes either private listener.
 
-The reserved XMPP identity is `voice-agent-assistant`. Human JWT login as that
-identity is forbidden and account retirement excludes it. Consultation messages
-contain a short `#REFERENCE` and expiry. Start the first line of your reply with that reference and a decision;
-bare yes, quoted references, wrong senders, rooms, expired and replayed replies
-cannot authorize connection. Gateway receipts contain bounded metadata and a body
-hash, not message text. Reconnects preserve send idempotency, never decisions.
-Unsolicited messages receive a bounded consultation-only explanation. DND push
-suppression uses the scoped native presence reader without a human login.
+At the chat stage the colleague receives an invitation to a private group such
+as **Chiamata in attesa**. The only other member is the reserved service account
+`voice-agent-assistant`. Both accounts are subscribed automatically. Human login
+as the assistant, guest access, further invitations and public discovery are
+disabled. Each consultation has a distinct room address, even on mobile where
+two conversations may show the same title.
+
+Satellite prepares Italian and English invitations locally using the configured
+greeting, available caller name and reason. Other languages use the configured
+chat model for the opening. The chat model interprets replies in all languages.
+
+Reply in the room with ordinary text such as **Accetto**, **Rifiuto** or
+**Digli che lo richiamo tra dieci minuti**. The Receptionist addresses the
+caller directly. For example, when Marco writes **Digli di mandarmi
+un’email**, the caller should hear **Marco le chiede di mandargli un’email**.
+The gateway checks the authenticated sender, room, current permission and
+server timestamp. It ignores quoted text,
+attachments, duplicates and direct messages. Satellite watches the main
+extension's DND device through ARI for changes between polls and rechecks the
+colleague's permission before acting on a decision. If the colleague accepts in DND,
+the assistant waits for availability, asks again and requires a new answer.
+The original deadline still applies. Push suppression uses native presence
+without a human login.
+
+Deploy Satellite and the gateway with the matching ejabberd configuration
+and CTI server. The CTI server updates the numeric extension's `Custom:DND`
+device for both individual extension and user presence changes.
+
+A final decision, hangup, failure or timeout closes the consultation. The gateway
+destroys the room, notifies clients and purges the room and subscriber archives.
+The gateway keeps a short cleanup journal without message bodies and retries
+incomplete removal after a restart. Satellite cannot replay a decision from a
+previous run. Previously delivered notifications and local device copies may
+persist. Agents Activity follows its existing retention policy.
 
 ## Native handoff and cleanup
 
@@ -129,8 +174,8 @@ Synthetic CDR/CEL history remains. No persistent probe rollback is pending.
 Automated coverage includes PHP/Python publication parity, immutable v8 assets,
 internal admission rejection, permission/concurrency/deadline limits, decline,
 phone-to-chat fallback, DND chat acceptance, one clarification, exact native bridge
-confirmation, uncertain-release safety, owned restart recovery, gateway sender/
-reference/expiry/reconnect checks, repeatable setup and existing transcription
+confirmation, uncertain-release safety, owned restart recovery, gateway room and sender
+isolation, expiry and restart checks, repeatable setup and existing transcription
 regressions. Browser checks exercise EN/IT opt-in settings and unchanged direct
 agents. See [testing](voice-agents-testing.md) for commands.
 
@@ -181,6 +226,10 @@ native Asterisk hold music before attempting the verified recipient's phone.
 Native idle hint state `0` is required alongside available effective presence.
 An acknowledgement or audio activity alone does not verify announcement wording;
 the listening checks above remain required.
+
+Satellite mutes audio going to the provider before returning the consultation
+tool result and restores it once Asterisk has detached the caller. The Receptionist
+can hear the caller again when returning for a clarification or to report the outcome.
 
 Fresh installation and repeated setup extend the consultation event enum without
 rewriting historical events or publications. Bounded failure-stage codes use the

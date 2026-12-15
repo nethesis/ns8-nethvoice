@@ -104,6 +104,7 @@ modules:
   mod_mam:
     default: always
     assume_mam_usage: true
+    clear_archive_on_room_destroy: true
   mod_carboncopy: {}
   mod_stream_mgmt:
     resend_on_timeout: if_offline
@@ -113,6 +114,8 @@ modules:
   mod_muc:
     host: conference.@HOST@
     access_create: muc_create
+    # Only the gateway admin API can create a consultation, even after closure.
+    regexp_room_id: '^(?!consultation-[a-f0-9]{32}$$)'
     default_room_options:
       persistent: true
       members_only: true
