@@ -93,6 +93,9 @@ func main() {
 	router.Run(configuration.Config.ListenAddress)
 }
 
+// staticPathRe matches the only /static/ paths proxied to V1
+var staticPathRe = regexp.MustCompile(`^/static/[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+
 func createRouter() *gin.Engine {
 	// Disable log to stdout when running in release mode
 	if gin.Mode() == gin.ReleaseMode {
@@ -248,9 +251,10 @@ func createRouter() *gin.Engine {
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
 
-		// Serve static assets through legacy V1 without enforcing JWT auth
-		if strings.HasPrefix(path, "/static/") {
-			methods.ProxyV1Request(c, path, true)
+		// Static files are only the temporary audio copies of the downloads:
+		// accept only a flat name made of safe characters
+		if strings.HasPrefix(path, "/static/") && !staticPathRe.MatchString(path) {
+			c.JSON(404, gin.H{"code": 404, "message": "not found"})
 			return
 		}
 

@@ -155,6 +155,11 @@ func mockNetCTIServer() *httptest.Server {
 			w.WriteHeader(http.StatusOK)
 			w.Write([]byte(`{"token": "phone-island-token"}`))
 		default:
+			if strings.HasPrefix(r.URL.Path, "/webrest/static/") {
+				w.WriteHeader(http.StatusOK)
+				w.Write([]byte("static"))
+				return
+			}
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
@@ -254,6 +259,52 @@ func TestCreateRouter_IncludesLegacyPhonebookTrailingSlashRoutes(t *testing.T) {
 
 	for routeKey, found := range expectedRoutes {
 		assert.True(t, found, "expected route %s to be registered", routeKey)
+	}
+}
+
+// Test that the static files need a logged-in user
+func TestStaticRequiresAuth(t *testing.T) {
+	resetTestState()
+
+	get := func(path string, auth string) int {
+		req, err := http.NewRequest(http.MethodGet, testServerURL+path, nil)
+		assert.NoError(t, err)
+		if auth != "" {
+			req.Header.Set("Authorization", "Bearer "+auth)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		assert.NoError(t, err)
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	// static files (temporary audio copies of the downloads) need a logged-in user
+	tmpPaths := []string{
+		"/static/anything.png",
+		"/static/voicemail42alice0123456789abcdef0123456789abcdeftmpaudio.wav",
+		"/static/voicemail42alice0123456789abcdef0123456789abcdeftmpaudio.wav?x=1",
+		"/static/custom_msg_vm_201alice_busy_0123456789abcdef0123456789abcdef.wav",
+		"/static/announcement7tmpaudio.wav",
+	}
+	for _, p := range tmpPaths {
+		assert.Equal(t, http.StatusUnauthorized, get(p, ""), p)
+	}
+
+	token := utils.PerformLogin(testServerURL)
+	assert.Equal(t, http.StatusOK, get(tmpPaths[0], token))
+
+	// only flat names made of safe characters reach V1, with or without a token
+	for _, p := range []string{
+		"/static/%2500",
+		"/static/x%2500.wav",
+		"/static/voicemail42alice0123456789abcdef0123456789abcdef%2574mpaudio.wav",
+		"/static/sub/dir.wav",
+		"/static/..%2fsecret",
+		"/static/.hidden",
+		"/static/a%20b.wav",
+	} {
+		assert.Equal(t, http.StatusNotFound, get(p, token), p)
+		assert.Equal(t, http.StatusNotFound, get(p, ""), p)
 	}
 }
 
