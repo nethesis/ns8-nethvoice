@@ -76,6 +76,17 @@ Check if the facts are returned as expected
     Dictionary Should Contain Key   ${response}    nethvoice_user_domain_type
     Dictionary Should Contain Key   ${response}    nethvoice_user_domain_location
 
+    Dictionary Should Contain Key   ${response}    nethvoice_admin_ui_enabled
+    Should Be Equal As Integers    ${response['nethvoice_admins_count']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_admins_by_access
+    Dictionary Should Contain Key   ${response}    nethvoice_admins_by_section
+    Dictionary Should Contain Key   ${response}    nethvoice_admins_two_factor_required_count
+    Dictionary Should Contain Key   ${response}    nethvoice_admins_two_factor_enabled_count
+    Dictionary Should Contain Key   ${response}    nethvoice_admins_active_last_30d
+    Should Be Equal As Integers    ${response['nethvoice_api_keys_count']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_api_keys_by_mode
+    Should Be Equal As Integers    ${response['nethvoice_api_keys_used_last_30d']}    0
+
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_voicemail_transcription_enabled
