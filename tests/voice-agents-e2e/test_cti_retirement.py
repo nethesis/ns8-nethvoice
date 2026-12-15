@@ -11,6 +11,40 @@ def fixture_lab(directory):
 
 
 class CTIRetirementTests(unittest.TestCase):
+    def test_retirement_rechecks_directory_and_removes_owned_login_before_reload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lab = fixture_lab(directory)
+            lab.state.update(cti_user_id=51, cti_profile_id=2, directory_provider="openldap6")
+            lab.manifest.write_text(json.dumps(lab.state))
+            lab._cli = Mock(return_value="")
+            lab._ssh = Mock(return_value="test.example")
+            lab._root = Mock(return_value="openldap7")
+            lab._php = Mock()
+            with self.assertRaisesRegex(LabError, "directory provider changed"):
+                lab.cleanup()
+            lab._php.assert_not_called()
+            self.assertTrue(lab.manifest.exists())
+            lab._root.side_effect = ["openldap6", ""]
+            lab._php.side_effect = [{"owned": True}, {"owned": False}, LabError("identity check")]
+            with self.assertRaisesRegex(LabError, "identity check"):
+                lab.cleanup()
+            self.assertEqual([c.args[0] for c in lab._php.call_args_list],
+                             ["directory_owner", "directory_owner", "retire_cti"])
+            removal = lab._root.call_args_list[-1]
+            self.assertEqual(removal.args[0][2], "module/openldap6/remove-user")
+            self.assertEqual(json.loads(removal.kwargs["data"]), {"user": lab.state["owner"] + "-colleague"})
+            self.assertTrue(lab.manifest.exists())
+            # Retrying after the local import disappears must not attempt a
+            # second removal of the original directory account.
+            lab._root.reset_mock(side_effect=True)
+            lab._root.return_value = "openldap6"
+            lab._php.side_effect = lambda op, **args: {"owned": False} if op == "directory_owner" else {}
+            lab._reload = Mock()
+            lab.cleanup()
+            self.assertEqual(lab._root.call_count, 1)
+            lab._php.assert_called_with("verify")
+            self.assertFalse(lab.manifest.exists())
+
     def test_projection_is_journaled_before_first_profile_write(self):
         with tempfile.TemporaryDirectory() as directory:
             lab = fixture_lab(directory)

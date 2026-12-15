@@ -103,6 +103,11 @@ class AriController:
                                 LOG.warning("Agent ARI event rejected")
                                 await ws.close()
                                 break
+                            # DND transitions invalidate consent synchronously. An
+                            # unrelated channel handler can be waiting on REST.
+                            if event.get('type') == 'DeviceStateChanged' and self.on_event:
+                                await self.on_event(event)
+                                continue
                             # Wait for room so a burst preserves FIFO without ending active calls.
                             await self._queue.put((self._generation, event))
                         elif message.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED):
@@ -186,6 +191,17 @@ class AriController:
         await self.request('DELETE', f'/applications/{quote(self.app, safe="")}/subscription',
                            params={'eventSource': 'channel:' + channel_id})
 
+    async def watch_dnd(self, extension, enabled):
+        if not extension.isascii() or not extension.isdigit() or len(extension) > 20:
+            raise ValueError('invalid_main_extension')
+        await self.request('POST' if enabled else 'DELETE',
+                           f'/applications/{quote(self.app, safe="")}/subscription',
+                           params={'eventSource': 'deviceState:Custom:DND' + extension})
+
+    @property
+    def observing_devices(self):
+        return self.connected and not self._queue.full()
+
     async def originate_local(self, session_id, channel_id, variables):
         validate_channel_id(channel_id)
         return await self.request("POST", "/channels", params={
@@ -254,7 +270,7 @@ class AriController:
         return await self.request("POST", "/channels", params=params, json_body={"variables": {"__AGENT_ROLE": "consult",
                 "__AGENT_SESSION_ID": session_id, "__AGENT_CONSULT_ATTEMPT": attempt_id}})
 
-    async def native_handoff(self, consultation, colleague):
+    async def native_handoff(self, consultation, colleague, *, before_release):
         c = consultation
         caller = c.caller.caller_id
         if not re.fullmatch(r'[a-f0-9]{32}', c.id):
@@ -271,8 +287,10 @@ class AriController:
         await self.set_variable(caller,'AGENT_SESSION_ID',c.caller.session_id)
         await self.set_variable(caller,'VOICE_AGENT_HANDOFF_PEER_ID',colleague)
         await self.set_variable(colleague,'VOICE_AGENT_HANDOFF_PEER_ID',caller)
+        await before_release()
         c.native_started = True
         await self.continue_channel(colleague,{'context':'voice-agent-handoff-wait','extension':'s','priority':1})
+        await before_release()
         c.caller_release_requested = True
         await self.continue_channel(caller,{'context':'voice-agent-handoff','extension':'s','priority':1})
 

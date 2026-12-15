@@ -14,6 +14,12 @@ from ..media import AudioBuffer, FRAME_BYTES, FRAME_SECONDS, MAX_AUDIO_BYTES
 
 LOG = logging.getLogger(__name__)
 FRAME_MS = round(FRAME_SECONDS * 1000)
+# Recognize a wait request across provider output fragments. Keep only a
+# matching prefix of a known phrase, never a caller or assistant transcript.
+HOLD_PHRASES = ('un momento', 'un attimo', 'in linea', 'in attesa', 'attenda', 'attendi',
+                'please hold', 'please wait', 'one moment', 'just a moment', 'on the line')
+HOLD_PREFIXES = sorted({phrase[:n] for phrase in HOLD_PHRASES for n in range(1, len(phrase))},
+                       key=len, reverse=True)
 
 
 def _pcmu_power(value):
@@ -45,6 +51,13 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
         self.startup_audio = {'packets_to_signal': 0, 'max_packet_gap_ms': 0, 'leading_quiet_ms': 0}
         self._last_startup_packet = None
         self._greeting_played = asyncio.Event()
+        self._speech_at_caller_input = None
+        self._hold_prefix = ''
+        self._hold_cue = False
+        self._reason_phrase = ''
+        self._reason_prefix = ''
+        self._reason_cue = False
+        self._reason_baseline = 0
         self._caller_onset = None
         self._last_caller_voice = None
         self._greeting_interruption = None
@@ -131,12 +144,50 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
                         break
                     stats['leading_quiet_ms'] += FRAME_MS
         else:
+            if kind == 'session.output_transcript.delta':
+                delta = raw.get('delta')
+                if isinstance(delta, str) and len(delta) <= 16384:
+                    self._observe_cues(delta.casefold())
             await super()._handle(raw)
             if kind == 'session.closed' or (kind == 'error' and self._call is None):
                 self._startup_error = True
                 # Wake startup immediately on failure, rather than charging for
                 # a session until its readiness deadline expires.
                 self._ready.set()
+
+    def _observe_cues(self, delta):
+        if self._reason_phrase and not self._reason_cue:
+            fragment = self._reason_prefix + delta
+            phrase = self._reason_phrase
+            self._reason_cue = phrase in fragment
+            self._reason_prefix = next((phrase[:n] for n in range(len(phrase)-1, 0, -1)
+                                        if fragment.endswith(phrase[:n])), '')
+        if (self._speech_at_caller_input is not None and (self._profile or {}).get('_attended_public')
+                and not self._hold_cue):
+            fragment = self._hold_prefix + delta
+            self._hold_cue = any(phrase in fragment for phrase in HOLD_PHRASES)
+            self._hold_prefix = next((p for p in HOLD_PREFIXES if fragment.endswith(p)), '')
+
+    async def ask_reason(self, language):
+        question, phrase = {
+            'it': ('Qual è il motivo della chiamata?', 'motivo della chiamata'),
+            'en': ('What is the reason for your call?', 'reason for your call'),
+        }[language]
+        self._reason_phrase = phrase
+        self._reason_baseline = getattr(self, '_played_speech_sequence', 0)
+        try:
+            async with asyncio.timeout(12):
+                await self._append('commentary', f'Ask only this question verbatim once, then listen: “{question}”')
+                # Lookup speech queued before this cue cannot arm the reminder.
+                while (not self._reason_cue
+                       or (getattr(self, '_played_speech_sequence', 0) - self._reason_baseline) * FRAME_MS < 160
+                       or getattr(self, '_played_quiet_bytes', 0) < 8000):
+                    if self._closed or self._closed_event.is_set():
+                        raise ProviderError('provider_disconnected')
+                    await asyncio.sleep(.05)
+        finally:
+            self._reason_phrase = self._reason_prefix = ''
+            self._reason_cue = False
 
     async def respond(self, instructions=None, *, response_id=None):
         if response_id is not None:
@@ -202,10 +253,28 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
                     await self._emit({'type':'input_speech'})
                 self._consultation_input_active = True
                 self._consultation_input_at = time.monotonic()
+                # Count only voice actually played after the caller last spoke.
+                # This excludes the greeting and any earlier clarification.
+                self._speech_at_caller_input = getattr(self, '_played_speech_sequence', 0)
+                self._hold_prefix = ''
+                self._hold_cue = False
             elif time.monotonic()-getattr(self,'_consultation_input_at',0)>.5:
                 self._consultation_input_active = False
             await self._send({'type': 'session.input_audio.append',
                               'audio': base64.b64encode(frame).decode()})
+
+    async def _hold_already_spoken(self):
+        baseline = self._speech_at_caller_input
+        if baseline is None:
+            return False
+        # Live can acknowledge a lookup before the tool returns. Allow a short
+        # in-flight onset, but don't treat a single noisy frame as a spoken cue.
+        deadline = time.monotonic() + .4
+        while not self._hold_cue or (getattr(self, '_played_speech_sequence', 0) - baseline) * FRAME_MS < 160:
+            if time.monotonic() >= deadline:
+                return False
+            await asyncio.sleep(FRAME_SECONDS)
+        return True
 
     def audio_played(self, frame):
         if sum(PCMU_POWER[value] for value in frame) >= len(frame) * 200 ** 2:
@@ -217,6 +286,8 @@ class OpenAILiveWebSocketSession(OpenAILiveAdapter):
             self._played_quiet_bytes = 0
         else:
             self._played_quiet_bytes = min(8000, getattr(self, '_played_quiet_bytes', 0) + len(frame))
+            if self._reason_phrase and not self._reason_cue and self._played_quiet_bytes == 8000:
+                self._reason_baseline = getattr(self, '_played_speech_sequence', 0)
 
     def stop_audio(self):
         self._audio_enabled = False

@@ -95,15 +95,10 @@ var IDLOG = '[setState]';
        */
       data: function(data) {
         try {
-          // check callback
-          if (map[data.actionid]) {
-            map[data.actionid](null);
-            delete map[data.actionid]; // remove association ActionID-callback
-          } else {
-            map[data.actionid](new Error('error'));
-            delete map[data.actionid]; // remove association ActionID-callback
-          }
-
+          var done = map[data.actionid];
+          if (!done) return;
+          delete map[data.actionid];
+          done(data.response === 'Error' ? new Error(data.message || 'Device state update failed') : null);
         } catch (err) {
           logger.error(IDLOG, err.stack);
           if (map[data.actionid]) {

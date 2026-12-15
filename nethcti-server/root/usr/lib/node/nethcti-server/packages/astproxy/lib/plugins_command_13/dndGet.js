@@ -112,10 +112,11 @@ var IDLOG = '[dndGet]';
             delete map[data.actionid]; // remove association ActionID-callback
 
           } else if (map[data.actionid] && data.response === 'Error') {
-            map[data.actionid](null, {
-              exten: exten,
-              dnd: 'off'
-            });
+            if (data.message === 'Database entry not found') {
+              map[data.actionid](null, {exten: exten, dnd: 'off'});
+            } else {
+              map[data.actionid](new Error(data.message || 'DND database lookup failed'));
+            }
             delete map[data.actionid]; // remove association ActionID-callback
           }
 

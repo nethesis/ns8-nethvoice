@@ -5,7 +5,6 @@ import logging
 import re
 import time
 import uuid
-from pathlib import Path
 
 import aiohttp
 
@@ -231,7 +230,6 @@ class AudioBridge:
         self.input_real_frames = self.input_silence_frames = 0
         self.output_skipped_frames = 0
         self.max_input_gap_ms = self.max_real_input_gap_ms = 0
-        self.output_lock = asyncio.Lock()
         self.playing_prompt = False
 
     def start(self):
@@ -279,13 +277,11 @@ class AudioBridge:
                 await asyncio.sleep(max(0, deadline - time.monotonic()))
                 if self.stopped:
                     return
-                if not self.playing_prompt:
-                    async with self.output_lock:
-                        sent = await self.media.write(frame)
-                        if not sent:
-                            self.output_skipped_frames += 1
-                        elif hasattr(self.provider, 'audio_played'):
-                            self.provider.audio_played(frame)
+                sent = await self.media.write(frame)
+                if not sent:
+                    self.output_skipped_frames += 1
+                elif hasattr(self.provider, 'audio_played'):
+                    self.provider.audio_played(frame)
                 deadline = max(deadline + FRAME_SECONDS, time.monotonic())
         except asyncio.CancelledError:
             raise
@@ -295,31 +291,18 @@ class AudioBridge:
                 self.failure('media_backpressure' if overloaded else 'media_transport_failed')
 
     async def play_reason_question(self, language):
-        if language not in ('en', 'it'):
-            return False
-        path = Path(__file__).with_name('prompts') / (language + '-reason.ulaw')
-        audio = await asyncio.to_thread(path.read_bytes)
-        if self.stopped or self.playing_prompt or not audio or len(audio) % FRAME_BYTES:
+        if language not in ('it', 'en') or self.stopped or self.playing_prompt:
             return False
         self.playing_prompt = True
+        skipped = self.output_skipped_frames
         try:
-            # Keep pumping incoming caller audio and consume provider output.
-            # Only these fixed question frames reach the mark on this channel.
-            budget = len(audio) // FRAME_BYTES * FRAME_SECONDS + OUTPUT_BACKPRESSURE_TIMEOUT
-            async with asyncio.timeout(budget), self.output_lock:
-                pos = 0
-                while pos < len(audio) and not self.stopped:
-                    # A short full queue can skip live audio. Retry this exact
-                    # prompt frame before advancing, within one playback budget.
-                    if await self.media.write(audio[pos:pos + FRAME_BYTES]):
-                        pos += FRAME_BYTES
-                    await asyncio.sleep(FRAME_SECONDS)
-                if self.stopped:
-                    return False
-                await self.media.wait_for_playback()
-                return True
-        except TimeoutError:
-            return False
+            # Keep the original Live voice and the normal paced output stream.
+            # Only arm a reminder after speech, quiet and the matching PBX mark.
+            await self.provider.ask_reason(language)
+            if self.stopped or self.output_skipped_frames != skipped:
+                return False
+            await self.media.wait_for_playback()
+            return True
         finally:
             self.playing_prompt = False
 

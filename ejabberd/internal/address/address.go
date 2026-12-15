@@ -48,3 +48,17 @@ func Author(nick, name string) string {
 	}
 	return strings.TrimSuffix(nick, " ·") + " (External)"
 }
+
+const ConsultationPrefix = "consultation-"
+
+var consultation = regexp.MustCompile(`^consultation-[0-9a-f]{32}@conference\.[^@/]+$`)
+
+func IsConsultation(room string) bool { return consultation.MatchString(room) }
+
+// RoomThread keeps equal display titles from merging two calls on a phone.
+func RoomThread(room, name string) string {
+	if IsConsultation(room) || IsConsultation(name) {
+		return room
+	}
+	return Thread(name)
+}

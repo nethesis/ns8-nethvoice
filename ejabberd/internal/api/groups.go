@@ -45,9 +45,9 @@ func (s *Server) groups(w http.ResponseWriter, r *http.Request) {
 	out := []group{}
 	for _, room := range rooms {
 		name := s.roomName(ctx, ses, room)
-		g := group{Room: room, Name: name, Address: address.Thread(name)}
+		g := group{Room: room, Name: name, Address: address.RoomThread(room, name)}
 		// A CTI group's room is the gateway's own: nobody can give it a picture.
-		if !strings.HasPrefix(address.Local(room), CTIRoomPrefix) {
+		if !address.IsConsultation(room) && !strings.HasPrefix(address.Local(room), CTIRoomPrefix) {
 			g.Avatar = ses.RoomAvatar(ctx, room)
 		}
 		out = append(out, g)

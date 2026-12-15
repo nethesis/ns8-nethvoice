@@ -27,7 +27,7 @@ from .contract import validate_snapshot
 from .recent_callers import RecentCallerResolver, normalize_number
 from .providers.webhook import InvalidPayload, InvalidSignature, decode_payload, sip_correlation, verify_webhook
 from .storage import ClaimRejected, trusted_target
-from .tools import REASON_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
+from .tools import REASON_TOOL, RETRY_TOOL, ToolRegistry, WIRE_IDS, bounded_caller_name
 
 
 LOG=logging.getLogger(__name__)
@@ -40,6 +40,16 @@ def activity_number(value):
     if isinstance(value, str) and re.fullmatch(r'[0-9]{1,2}', value):
         return value
     return normalize_number(value)
+
+
+@dataclass(frozen=True)
+class ConsultationRetry:
+    destination: str
+    candidate: str | None
+    recipient_id: str
+    after_turn: int
+    reference: str
+    reason: str = field(repr=False)
 
 
 @dataclass
@@ -103,6 +113,7 @@ class Call:
     private_consultation: object | None = field(default=None, repr=False)
     parent_run_id: str | None = None
     consulted_recipients: set = field(default_factory=set, repr=False)
+    consultation_retry: ConsultationRetry | None = field(default=None, repr=False)
     text_only: bool = False
 
     def clear_reason_task(self, finished):
@@ -128,11 +139,14 @@ class Transfer:
         if (not call.media_connected or call.terminal or call.caller_left
                 or call.ending_by_agent or call.transfer_target or call.consultation):
             return {'error': 'tool_unavailable'}
-        message = 'The PBX asks the caller for the reason. Wait for the next caller turn.'
+        message = 'Internal only. Stay silent until the reason question cue. Wait for the next caller turn.'
         closing = call.tools.hangup_context('the available hangup tool')
         if closing:
             message += ' On the next caller turn, resolve an explicit farewell first. ' + closing
         return {'outcome': 'reason_prompt_requested', 'message': message}
+
+    async def retry_consultation(self, reference):
+        return await self.runtime.consultations.retry(self.call, reference)
 
     async def voicemail(self, reference):
         call = self.call
@@ -163,6 +177,8 @@ class Transfer:
         return value['recipient_id'] == recipient_id and value.get('voicemail_enabled') is True
 
     async def hangup(self, reason):
+        from .consultation import TERMINAL
+
         call = self.call
         binding = next((b for b in call.snapshot.get('tool_bindings', [])
                         if b['tool_id'] == 'telephony.hangup'), None)
@@ -174,7 +190,9 @@ class Transfer:
         async with call.lock:
             c = call.consultation
             if (call.terminal or call.transfer_target or call.ending_by_agent or not call.media_connected
-                    or (c and (reason != 'caller_request' or c.held or c.releasing or c.transferred or c.uncertain))
+                    or (c and (reason != 'caller_request'
+                               or (c.state != 'clarification' and c.state not in TERMINAL)
+                               or c.held or c.provider_muted or c.releasing or c.transferred or c.uncertain))
                     or self.runtime.calls.get(call.session_id) is not call):
                 return {'error': 'hangup_unavailable'}
             call.ending_by_agent = True
@@ -755,9 +773,8 @@ class Runtime:
                   'We are about to reach the call time limit. This conversation with the assistant will end in a few seconds.')
         instruction = f'In the configured language ({language}), briefly tell the caller: {notice}'
         try:
-            if call.consultation:
-                await self.consultations.notice(call.consultation, instruction, restore_hold=True)
-            else:
+            # Do not reconnect a held caller for a timer-driven announcement.
+            if not call.consultation:
                 await call.adapter.consultation_say(instruction)
         except Exception:
             pass  # The independent hard deadline owns fallback.
@@ -1094,7 +1111,7 @@ class Runtime:
         try:
             name = event.get('name')
             # Consultation tools continue an attended transfer.
-            consultation_tools = ('nv_consultation_voicemail_v1', REASON_TOOL['name'])
+            consultation_tools = ('nv_consultation_voicemail_v1', REASON_TOOL['name'], RETRY_TOOL['name'])
             tool_id = 'pbx.transfer' if name in consultation_tools else WIRE_IDS.get(name, name if name in WIRE_IDS.values() else None)
             arguments = event.get('arguments')
             destination = arguments.get('destination_id') if isinstance(arguments, dict) and tool_id == 'pbx.transfer' else None

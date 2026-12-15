@@ -5373,6 +5373,12 @@ function isExten(id) {
   }
 }
 
+// Serialize hint, database and rollback per extension. A failed operation
+// must never restore the state from before another completed request.
+const dndUpdates = new Map();
+const numericDndExtension = /^[0-9]{1,20}$/;
+let dndReady = false;
+
 /**
  * Enable/disable the do not disturb status of the endpoint.
  *
@@ -5382,26 +5388,112 @@ function isExten(id) {
  * @param {function} cb The callback function
  */
 function setDnd(exten, activate, cb) {
+  const update = {activate, cb};
+  const pending = dndUpdates.get(exten);
+  if (pending) {
+    pending.push(update);
+    return;
+  }
+  const queue = [update];
+  dndUpdates.set(exten, queue);
+  if (dndReady) runDndUpdate(exten, queue);
+}
+
+function runDndUpdate(exten, queue) {
+  const update = queue[0];
+  function done(err) {
+    if (dndUpdates.get(exten) !== queue) return;
+    if (update.repair && err) {
+      logger.warn(IDLOG, 'DND hint reconciliation failed for ' + exten + ': ' + err);
+      setTimeout(function () {
+        if (dndUpdates.get(exten) === queue) runDndUpdate(exten, queue);
+      }, 2000);
+      return;
+    }
+    if (!update.repair) notifyDndUpdate(update, err);
+    if (dndUpdates.get(exten) !== queue) return;
+    queue.shift();
+    if (queue.length) runDndUpdate(exten, queue);
+    else dndUpdates.delete(exten);
+  }
+  if (update.repair) repairDndHint(exten, done);
+  else applyDnd(exten, update.activate, done);
+}
+
+function notifyDndUpdate(update, err) {
+  try {
+    update.cb(err);
+  } catch (callbackError) {
+    logger.error(IDLOG, callbackError.stack);
+  }
+}
+
+function resetDndUpdates() {
+  dndReady = false;
+  const interrupted = Array.from(dndUpdates);
+  dndUpdates.clear();
+  // The hint and AstDB update may have landed independently. Install the
+  // repair ahead of new requests, including requests from these callbacks.
+  for (const [exten] of interrupted) {
+    if (numericDndExtension.test(exten)) dndUpdates.set(exten, [{repair: true}]);
+  }
+  for (const [, queue] of interrupted) {
+    for (const update of queue) {
+      if (!update.repair) notifyDndUpdate(update, 'Asterisk reconnected before the DND update completed');
+    }
+  }
+}
+
+function resumeDndUpdates() {
+  if (dndReady) return;
+  dndReady = true;
+  for (const [exten, queue] of Array.from(dndUpdates)) runDndUpdate(exten, queue);
+}
+
+function setDndHint(exten, enabled, done) {
+  if (!numericDndExtension.test(exten)) return done(null);
+  astProxy.doCmd({
+    command: 'setState',
+    exten: exten,
+    state: enabled ? 'BUSY' : 'UNAVAILABLE'
+  }, done);
+}
+
+function repairDndHint(exten, done) {
+  astProxy.doCmd({command: 'dndGet', exten: exten}, function (err, resp) {
+    if (err) return done(err);
+    setDndHint(exten, resp.dnd === 'on', function (hintError) {
+      if (!hintError) setDndStatus(null, resp);
+      done(hintError);
+    });
+  });
+}
+
+function applyDnd(exten, activate, cb) {
   try {
     // check parameters
-    if (typeof exten !== 'string' && typeof activate !== 'boolean') {
+    if (typeof exten !== 'string' || typeof activate !== 'boolean') {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
 
     if (extensions[exten]) { // the exten is an extension
 
-      // this command doesn't generate any asterisk event, so if it's successful, it simulate the event
-      astProxy.doCmd({
-        command: 'dndSet',
-        exten: exten,
-        activate: activate
-      }, function (err) {
-        if (err) {
-          cb(err);
-        } else {
-          // Update the dnd status of the extension
+      // AstDB writes alone do not publish DeviceStateChanged. Update the
+      // numeric extension hint first, including direct astproxy/dnd requests,
+      // so short DND intervals remain observable between consultation polls.
+      const previous = extensions[exten].getDnd();
+      setDndHint(exten, activate, function (err) {
+        if (err) return cb(err);
+        astProxy.doCmd({
+          command: 'dndSet',
+          exten: exten,
+          activate: activate
+        }, function (writeError) {
+          if (writeError) {
+            return setDndHint(exten, previous, function () { cb(writeError); });
+          }
           getDndExten(exten)(cb);
-        }
+        });
       });
     } else {
       var str = 'try to set dnd status of non existent extension "' + exten + '"';
@@ -9991,39 +10083,17 @@ function setAsteriskPresence(extension, presenceState, cb) {
     }, function (error) {
       if (error) {
         logger.error(IDLOG, 'setPresenceState to "'+ presenceState +'" for "' + extension + ' failed');
-        cb(error);
+        return cb(error);
       }
 
-      // if presence is DND, set also state to BUSY
-      if(presenceState === 'DND') {
-        astProxy.doCmd({
+      // Keep the main hint in sync even for changes initiated by a handset.
+      if (presenceState === 'DND' || presenceState === 'AVAILABLE') {
+        return astProxy.doCmd({
           command: 'setState',
           exten: extension,
-          state: 'BUSY'
-        }, function (error) {
-          if (error) {
-            logger.error(IDLOG, 'setState to "BUSY" for "' + extension + ' failed');
-            cb(error);
-          }
-        });
+          state: presenceState === 'DND' ? 'BUSY' : 'UNAVAILABLE'
+        }, cb);
       }
-
-      // if presence is AVAILABLE, set also state to UNAVAILABLE (as FreePBX does)
-      // to not mask the state of the real devices in the extension hint
-      if(presenceState === 'AVAILABLE') {
-        astProxy.doCmd({
-          command: 'setState',
-          exten: extension,
-          state: 'UNAVAILABLE'
-        }, function (error) {
-          if (error) {
-            logger.error(IDLOG, 'setState to "UNAVAILABLE" for "' + extension + ' failed');
-            cb(error);
-          }
-        });
-      }
-
-      // return callback
       cb();
     });
   } catch (e) {
@@ -10293,6 +10363,8 @@ exports.reset = reset;
 exports.setCfb = setCfb;
 exports.setCfu = setCfu;
 exports.setDnd = setDnd;
+exports.resetDndUpdates = resetDndUpdates;
+exports.resumeDndUpdates = resumeDndUpdates;
 exports.isTrunk = isTrunk;
 exports.isExten = isExten;
 exports.setCfbVm = setCfbVm;

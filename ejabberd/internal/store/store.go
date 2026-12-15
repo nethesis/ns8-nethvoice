@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/nethesis/ns8-nethvoice/ejabberd/internal/address"
 	_ "modernc.org/sqlite"
 )
 
@@ -40,8 +41,13 @@ func Open(dir string) (*Store, error) {
 		`CREATE TABLE IF NOT EXISTS upload_info (link TEXT PRIMARY KEY, size INTEGER NOT NULL, hash TEXT NOT NULL)`,
 		`DROP TABLE IF EXISTS group_access`, // CTI group rooms follow the group members only
 		`CREATE TABLE IF NOT EXISTS cti_rooms (slug TEXT PRIMARY KEY, name TEXT NOT NULL)`,
+		// Unfinished consultations survive a crash only for cleanup. A blank
+		// recipient marks a completed cleanup until retries can no longer arrive.
+		`CREATE TABLE IF NOT EXISTS consultation_rooms (id TEXT PRIMARY KEY, recipient TEXT NOT NULL, expires INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS app_room_removals (peer TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
 		// The app knows a message by its id in its own archive; a retraction names it otherwise.
 		`CREATE TABLE IF NOT EXISTS app_msgs (username TEXT NOT NULL, sms_id TEXT NOT NULL, ref TEXT NOT NULL, peer TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (username, sms_id))`,
+		`CREATE INDEX IF NOT EXISTS app_msgs_peer ON app_msgs(peer)`,
 		`CREATE INDEX IF NOT EXISTS app_msgs_ref ON app_msgs(username, peer, ref)`,
 		// Deleted in the app for that person only.
 		`CREATE TABLE IF NOT EXISTS user_prefs (username TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (username, key))`,
@@ -309,7 +315,19 @@ func (s *Store) PutAppMsgs(username string, msgs []AppMsg) {
 	}
 	now := time.Now().Unix()
 	for _, m := range msgs {
-		_, _ = tx.Exec(`INSERT OR IGNORE INTO app_msgs (username, sms_id, ref, peer, author, at) VALUES (?,?,?,?,?,?)`, username, m.SmsID, m.Ref, m.Peer, m.Author, now)
+		res, err := tx.Exec(`INSERT OR IGNORE INTO app_msgs (username, sms_id, ref, peer, author, at) VALUES (?,?,?,?,?,?)`, username, m.SmsID, m.Ref, m.Peer, m.Author, now)
+		if err == nil && address.IsConsultation(m.Peer) {
+			// A send or fetch already in progress during closure may finish
+			// after the phone has consumed the first deletion notification.
+			if n, _ := res.RowsAffected(); n == 1 {
+				_, _ = tx.Exec(`UPDATE app_room_removals SET at=max(at+1,?) WHERE peer=?`, time.Now().UnixMicro(), m.Peer)
+			} else if m.Ref != "" {
+				// An archive fetch can supply the room stanza ID missing from
+				// a delivery receipt, or replace a legacy sender origin ID.
+				_, _ = tx.Exec(`UPDATE app_msgs SET ref=? WHERE username=? AND sms_id=? AND peer=? AND author=? AND ref<>?`,
+					m.Ref, username, m.SmsID, m.Peer, m.Author, m.Ref)
+			}
+		}
 	}
 	_ = tx.Commit()
 }
@@ -362,6 +380,8 @@ func (s *Store) PruneAppMsgs(before time.Time) {
 	for _, q := range []string{`DELETE FROM app_msgs WHERE at < ?`, `DELETE FROM app_hidden WHERE at < ?`} {
 		_, _ = s.db.Exec(q, before.Unix())
 	}
+	// An offline phone can fetch the deletion after the consultation has expired.
+	_, _ = s.db.Exec(`DELETE FROM app_room_removals WHERE at < ?`, before.UnixMicro())
 }
 
 // Pref is one of a person's chat settings, "" when never set.
