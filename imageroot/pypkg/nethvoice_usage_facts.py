@@ -66,3 +66,51 @@ def users_by_origin(rows, admins_text, administrator):
         'nethvoice_users_by_origin': counts,
         'nethvoice_admin_users_count': sum(counts['admin'].values()),
     }
+
+
+DEFAULT_BRAND_NAMES = ('', 'NethVoice', 'NethVoice CTI', 'NethVoice Reports')
+
+
+def env_value(env, *names, default=''):
+    for name in names:
+        if name in env:
+            return env[name]
+    return default
+
+
+def custom_name(value):
+    return value.strip() not in DEFAULT_BRAND_NAMES
+
+
+def any_url(*values):
+    return any(value.strip() != '' for value in values)
+
+
+def rebranding(env):
+    cti = custom_name(env_value(env, 'NETHCTI_UI_PRODUCT_NAME', 'BRAND_NAME')) or any_url(
+        env_value(env, 'NAVBAR_LOGO_URL'), env_value(env, 'NAVBAR_LOGO_DARK_URL'),
+        env_value(env, 'LOGIN_LOGO_URL'), env_value(env, 'LOGIN_LOGO_DARK_URL'),
+        env_value(env, 'FAVICON_URL'), env_value(env, 'LOGIN_BACKGROUND_URL'))
+    admin_ui = custom_name(env_value(env, 'WIZARD_BRAND_NAME', 'BRAND_NAME')) or any_url(
+        env_value(env, 'WIZARD_LOGIN_LOGO_URL', 'LOGIN_LOGO_URL'), env_value(env, 'WIZARD_LOGO_LIGHT_URL'),
+        env_value(env, 'WIZARD_FAVICON_URL', 'FAVICON_URL'),
+        env_value(env, 'WIZARD_LOGIN_BACKGROUND_URL', 'LOGIN_BACKGROUND_URL'),
+        env_value(env, 'FREEPBX_ADMIN_LOGO_URL', 'WIZARD_LOGIN_LOGO_URL', 'LOGIN_LOGO_URL'),
+        env_value(env, 'FREEPBX_ADMIN_FAVICON_URL', 'WIZARD_FAVICON_URL', 'FAVICON_URL'))
+    reports = custom_name(env_value(env, 'REPORTS_UI_APP_NAME', 'REPORTS_UI_BRAND_NAME')) or any_url(
+        env_value(env, 'REPORTS_UI_LOGIN_LOGO_URL'), env_value(env, 'REPORTS_UI_FAVICON_URL'),
+        env_value(env, 'REPORTS_UI_LOGIN_BACKGROUND_URL'))
+    nethlink = (env_value(env, 'NETHCTI_UI_COMPANY_NAME', 'NETHCTI_COMPANY_NAME', default='Nethesis').strip() not in ('', 'Nethesis')
+                or env_value(env, 'NETHCTI_UI_COMPANY_URL', 'NETHCTI_COMPANY_URL', default='https://www.nethesis.it/').strip()
+                not in ('', 'https://www.nethesis.it/'))
+    surfaces = {
+        'cti': cti,
+        'admin_ui': admin_ui,
+        'reports': reports,
+        'nethlink': nethlink,
+        'mobile_app': env_value(env, 'NETHCTI_UI_MOBILE_APP_REBRANDING') == 'true',
+    }
+    return {
+        'nethvoice_rebranding_active': any(surfaces.values()),
+        'nethvoice_rebranding_surfaces': surfaces,
+    }

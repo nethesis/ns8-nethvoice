@@ -94,6 +94,8 @@ Check if the facts are returned as expected
     Dictionary Should Contain Key   ${response}    nethvoice_setup_step
     Dictionary Should Contain Key   ${response}    nethvoice_users_by_origin
     Should Be Equal As Integers    ${response['nethvoice_admin_users_count']}    0
+    Should Not Be True    ${response['nethvoice_rebranding_active']}
+    Dictionary Should Contain Key   ${response}    nethvoice_rebranding_surfaces
 
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled
