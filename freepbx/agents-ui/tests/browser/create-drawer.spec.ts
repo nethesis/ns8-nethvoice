@@ -20,20 +20,20 @@ test("basic voice agent: three steps, Next checks the step, Publish jumps to the
   await page.getByLabel("Name", { exact: true }).fill("Front desk");
   await button(page, "Next").click();
   await expect(drawer(page).getByText("Step 2/3")).toBeVisible();
-  // SIP lab off: only GPT-Live, preselected.
+  // SIP lab off: GPT-Live is preselected, with Marin for Italian.
   await expect(page.getByRole("combobox", { name: "Voice model" })).toHaveValue(/GPT Live 1/);
+  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toHaveValue("Marin");
   await page.getByRole("combobox", { name: "Voice model" }).click();
   await expect(page.getByRole("option")).toHaveText([/GPT Live 1.*Fastest answers/]);
   await page.keyboard.press("Escape");
   // GPT-Live settings are collapsed under Advanced settings.
   await expect(page.getByRole("button", { name: "Advanced settings of GPT Live 1" })).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Reasoning effort", { exact: true })).toBeHidden();
-  // Voice and instructions are required: Next stays on step 2.
+  // Instructions are still required: Next stays on step 2.
   await button(page, "Next").click();
   await expect(drawer(page).getByText("Step 2/3")).toBeVisible();
-  await expect(page.getByText("Select a voice", { exact: true })).toBeVisible();
   await expect(page.getByText("Enter the conversation instructions", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toBeFocused();
+  await expect(page.getByLabel("Conversation instructions")).toBeFocused();
   await choose(page, "Voice", "Coral");
   await page.getByLabel("Conversation instructions").fill("Greet and transfer.");
   await button(page, "Next").click();
@@ -62,6 +62,25 @@ test("basic voice agent: three steps, Next checks the step, Publish jumps to the
   const transfer = created.draft.tool_bindings.find((b: { tool_id: string }) => b.tool_id === "pbx.transfer");
   expect(transfer.enabled).toBe(true);
   expect(transfer.config).toMatchObject({ queues_enabled: true, queue_allowlist: ["queue:401"], extensions_enabled: false });
+});
+
+test("an English-language agent requires a voice selection", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("./#/agents/new");
+  await page.getByLabel("Name", { exact: true }).fill("Front desk");
+  await choose(page, "Default language", "English (en)");
+  await button(page, "Next").click();
+  await expect(page.getByRole("combobox", { name: "Voice model" })).toHaveValue(/GPT Live 1/);
+  const voice = page.getByRole("combobox", { name: "Voice", exact: true });
+  await expect(voice).toHaveValue("");
+  await page.getByLabel("Conversation instructions").fill("Greet the caller.");
+  await button(page, "Next").click();
+  await expect(drawer(page).getByText("Step 2/3")).toBeVisible();
+  await expect(drawer(page).getByText("Select a voice", { exact: true })).toBeVisible();
+  await expect(voice).toBeFocused();
+  await choose(page, "Voice", "Coral");
+  await button(page, "Next").click();
+  await expect(drawer(page).getByText("Step 3/3")).toBeVisible();
 });
 
 test("Next needs the provider trunk and shows the next step from its title", async ({ page }) => {
