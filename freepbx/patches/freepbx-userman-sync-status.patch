@@ -6,29 +6,50 @@
 +		$exitCode = Command::SUCCESS;
    		$force = $input->getOption('force');
  		$sync = $input->getOption('sync');
-@@ -61,5 +62,7 @@
+@@ -57,11 +58,20 @@
+ 			exit(-1);
+ 		}
++		if ($input->getOption('syncall') || $sync) {
++			// Both commands share a stable inode. Closing the handle also
++			// releases the lock on exceptions and process termination.
++			$lock = fopen(FreePBX::Config()->get('ASTRUNDIR').'/userman.lock', 'ce');
++			if (!$lock || !flock($lock, LOCK_EX)) {
++				throw new Exception('Cannot lock User Manager synchronization');
++			}
++		}
+ 		if($input->getOption('syncall')) {
+-			$this->setLock();
  			$directories = $userman->getAllDirectories();
  			foreach($directories as $directory) {
 -				$this->syncDirectory($directory,$output,$force);
+-			}
+-			$this->removeLock();
 +				if (!$this->syncDirectory($directory,$output,$force)) {
 +					$exitCode = Command::FAILURE;
 +				}
- 			}
- 			$this->removeLock();
-@@ -81,5 +84,5 @@
++			}
++			fclose($lock);
+ 		}
+ 		if($input->getOption('deletegenerictemplate')) {
+@@ -78,9 +88,8 @@
+ 		}
+ 		if($input->getOption('sync')) {
+-			$this->setLock();
  			$id = $input->getOption('sync');
  			$directory = $userman->getDirectoryByID($id);
 -			$this->syncDirectory($directory,$output,$force);
+-			$this->removeLock();
 +			$exitCode = $this->syncDirectory($directory,$output,$force) ? Command::SUCCESS : Command::FAILURE;
- 			$this->removeLock();
++			fclose($lock);
  		}
-@@ -88,4 +91,5 @@
+ 		if(!$input->getOption('syncall') && !$input->getOption('sync') && !$input->getOption('list') && !$input->getOption('deletegenerictemplate')) {
+@@ -88,4 +97,5 @@
  			exit(4);
  		}
 +		return $exitCode;
  	}
  
-@@ -159,10 +163,10 @@
+@@ -159,10 +169,10 @@
  	}
  
 -	private function syncDirectory($directory,$output,$force=false) {
@@ -41,14 +62,14 @@
 +				return true;
  			}
  			$dir = $userman->getDirectoryObjectByID($directory['id']);
-@@ -170,5 +174,5 @@
+@@ -170,5 +180,5 @@
  				if(!$force && empty($directory['config']['sync'])) {
  					$output->writeln("Directory '".$directory['name']."' sync is None. Skipping (Unless --force flag is set)");
 -					return;
 +					return true;
  				}
  				$timeSince = $userman->getConfig("directory-last-sync-time");
-@@ -201,6 +205,8 @@
+@@ -201,6 +211,8 @@
  					} catch(Exception $e) {
  						$output->writeln("\t<error>".$e->getMessage()."</error>");
 +						return false;
@@ -58,13 +79,46 @@
 -					$userman->unlockDirectory($directory['id']);
  					if(\FreePBX::Config()->get("USERMAN_ACCOUNT_CODE")) {
                  	                        $output->writeln("Updating account codes...");
-@@ -226,6 +232,8 @@
+@@ -226,41 +238,5 @@
  		} else {
  			$output->writeln("Directory not found");
 -		}
+-	}
+-
+-	private function setLock() {
+-		$ASTRUNDIR = FreePBX::Config()->get("ASTRUNDIR");
+-		$lock = $ASTRUNDIR."/userman.lock";
+-
+-		if(!$this->checkLock()) {
+-			$pid = getmypid();
+-			file_put_contents($lock,$pid);
+-			return true;
+-		} else {
+-			$pid = file_get_contents($lock);
+-			throw new Exception("User Manager is already syncing (Process: ".$pid.")");
+-		}
+-		return false;
+-	}
+-
+-	private function checkLock() {
+-		$ASTRUNDIR = FreePBX::Config()->get("ASTRUNDIR");
+-		$lock = $ASTRUNDIR."/userman.lock";
+-		if(file_exists($lock)) {
+-			$pid = file_get_contents($lock);
+-			if(posix_getpgid($pid) !== false) {
+-				return true;
+-			} else {
+-				$this->removeLock();
+-			}
+-		}
+-		return false;
+-	}
+-
+-	private function removeLock() {
+-		$ASTRUNDIR = FreePBX::Config()->get("ASTRUNDIR");
+-		$lock = $ASTRUNDIR."/userman.lock";
+-		if(file_exists($lock)) {
+-			unlink($lock);
 +			return false;
-+		}
-+		return true;
- 	}
- 
- 	private function setLock() {
+ 		}
+ 		return true;
