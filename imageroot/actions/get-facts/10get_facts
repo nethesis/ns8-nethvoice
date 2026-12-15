@@ -10,6 +10,7 @@ import subprocess
 import os
 import sys
 import agent
+import nethvoice_admin_facts
 from agent.ldapproxy import Ldapproxy
 
 MARIADB_ROOT_PASSWORD = agent.read_envfile("passwords.env")['MARIADB_ROOT_PASSWORD']
@@ -209,6 +210,24 @@ def collect_env_features(facts):
     facts['nethvoice_alerts_enabled'] = os.getenv('NETHVOICE_ALERTS_ENABLED', 'False') == 'True'
 
 
+def collect_admins(facts):
+    facts.update(nethvoice_admin_facts.summarize(
+        nethvoice_admin_facts.read_file(nethvoice_admin_facts.ADMINS_FILE),
+        nethvoice_admin_facts.read_file(nethvoice_admin_facts.TWO_FACTOR_FILE),
+        os.getenv('NETHVOICE_ADMIN_USER', ''),
+    ))
+
+def collect_admins_activity(facts):
+    rows = sql_rows(AMPDBNAME,
+        "SELECT COUNT(*) FROM rest_domain_admins WHERE key_used_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY "
+        "UNION ALL SELECT COUNT(*) FROM rest_api_keys WHERE revoked_at IS NULL AND expires_at > UTC_TIMESTAMP() "
+        "UNION ALL SELECT COUNT(*) FROM rest_api_keys WHERE revoked_at IS NULL AND expires_at > UTC_TIMESTAMP() AND mode = 'write' "
+        "UNION ALL SELECT COUNT(*) FROM rest_api_keys WHERE last_used_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY;")
+    facts['nethvoice_admins_active_last_30d'] = int(rows[0])
+    facts['nethvoice_api_keys_count'] = int(rows[1])
+    facts['nethvoice_api_keys_by_mode'] = {'read': int(rows[1]) - int(rows[2]), 'write': int(rows[2])}
+    facts['nethvoice_api_keys_used_last_30d'] = int(rows[3])
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -235,4 +254,6 @@ safe("physical-devices-by-model", collect_physical_devices_by_model, facts)
 safe("env-features", collect_env_features, facts)
 safe("user-domain", collect_user_domain, facts)
 safe("trunks-by-provider", collect_trunks_by_provider, facts)
+safe("admins", collect_admins, facts)
+safe("admins-activity", collect_admins_activity, facts)
 json.dump(facts, fp=sys.stdout)
