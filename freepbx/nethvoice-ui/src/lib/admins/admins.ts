@@ -264,6 +264,58 @@ export const buildPermissions = (access: AdminAccess, sections: readonly string[
 export const getAdminAccess = (permissions: readonly AdminPermission[]): AdminAccess =>
   isFullAccess(permissions) ? 'full' : 'sections'
 
+export const ACCESS_LEVELS = ['superadmin', 'administrator', 'limited', 'read_only'] as const
+
+export type AccessLevel = (typeof ACCESS_LEVELS)[number]
+
+export type GrantedAccessLevel = Exclude<AccessLevel, 'superadmin'>
+
+export const ACCESS_LEVEL_LABELS: Record<AccessLevel, string> = {
+  superadmin: 'admin_control.superadmin',
+  administrator: 'admin_control.full_access',
+  limited: 'admin_control.selected_sections',
+  read_only: 'admin_control.read_only_badge',
+}
+
+export const getAccessLevel = (
+  admin: Pick<AdminAccount, 'administrator' | 'permissions' | 'readOnly'>,
+): AccessLevel => {
+  if (admin.administrator) {
+    return 'superadmin'
+  }
+  if (admin.readOnly) {
+    return 'read_only'
+  }
+  return isFullAccess(admin.permissions) ? 'administrator' : 'limited'
+}
+
+export const getLevelSections = (permissions: readonly AdminPermission[]): Section[] =>
+  isFullAccess(permissions) ? [...SECTIONS] : getAdminSections(permissions)
+
+export const buildLevelSettings = (
+  level: GrantedAccessLevel,
+  sections: readonly string[],
+  twoFactorRequired: boolean,
+): AdminSettings => ({
+  permissions: buildPermissions(level === 'administrator' ? 'full' : 'sections', sections),
+  readOnly: level === 'read_only',
+  twoFactorRequired,
+})
+
+export type TwoFactorStatus = 'configured' | 'not_configured' | 'disabled' | 'unknown'
+
+export const getTwoFactorStatus = (
+  admin: Pick<AdminAccount, 'twoFactorEnabled' | 'twoFactorRequired'>,
+): TwoFactorStatus => {
+  if (admin.twoFactorEnabled === null) {
+    return 'unknown'
+  }
+  if (admin.twoFactorEnabled) {
+    return 'configured'
+  }
+  return admin.twoFactorRequired ? 'not_configured' : 'disabled'
+}
+
 export const isSameSettings = (first: AdminSettings, second: AdminSettings): boolean =>
   first.readOnly === second.readOnly &&
   first.twoFactorRequired === second.twoFactorRequired &&

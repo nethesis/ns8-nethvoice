@@ -90,16 +90,15 @@ function confirmRemove() {
     @close="requestClose"
     @primary-click="confirmRemove"
   >
-    <div class="flex flex-col gap-3">
-      <p>
-        {{
-          t('admin_control.remove_admin_confirmation', {
-            name: admin?.displayName || admin?.username || '',
-          })
-        }}
-      </p>
-      <p>{{ t('admin_control.remove_admin_domain') }}</p>
-    </div>
+    <p>
+      {{
+        t('admin_control.revoke_admin_description', {
+          name: admin?.displayName || admin?.username || '',
+          username: admin?.username ?? '',
+          brand: runtimeConfigStore.config.brandName,
+        })
+      }}
+    </p>
     <NeInlineNotification
       v-if="error"
       kind="error"

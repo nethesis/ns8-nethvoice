@@ -6,13 +6,17 @@ import * as v from 'valibot'
 import { apiV2, unwrap } from '@/lib/api/v2'
 import { ApiError } from '@/lib/api/errors'
 import {
+  buildLevelSettings,
   buildNewAdmin,
   buildPermissions,
   canResetTwoFactor,
+  getAccessLevel,
   getAdminAccess,
   getAdminErrorCode,
   getAdminSections,
+  getLevelSections,
   getNewAdminFieldIssue,
+  getTwoFactorStatus,
   grantAdmin,
   isSameSettings,
   NewAdminAccountSchema,
@@ -152,6 +156,69 @@ describe('permissions', () => {
     expect(isSameSettings(settings, { ...settings, readOnly: true })).toBe(false)
     expect(isSameSettings(settings, { ...settings, twoFactorRequired: true })).toBe(false)
     expect(isSameSettings(settings, { ...settings, permissions: ['full_access'] })).toBe(false)
+  })
+
+  it('tells the access level of each account', () => {
+    const control = parseAdminControl({
+      admins: [
+        rawAdmin({ username: 'admin', source: 'administrator', permissions: ['superadmin'] }),
+        rawAdmin({ permissions: ['full_access'] }),
+        rawAdmin({ permissions: ['users'] }),
+        rawAdmin({ permissions: ['users'], read_only: true }),
+        rawAdmin({ permissions: ['full_access'], read_only: true }),
+      ],
+      manageable: true,
+    })
+
+    expect(control.admins.map(getAccessLevel)).toEqual([
+      'superadmin',
+      'administrator',
+      'limited',
+      'read_only',
+      'read_only',
+    ])
+  })
+
+  it('opens a read-only full access as every section', () => {
+    expect(getLevelSections(['full_access'])).toEqual([
+      'dashboard',
+      'users',
+      'trunks',
+      'routes',
+      'phones',
+      'agents',
+      'integrations',
+    ])
+    expect(getLevelSections(['phones', 'users'])).toEqual(['phones', 'users'])
+  })
+
+  it('builds the settings of each access level', () => {
+    expect(buildLevelSettings('administrator', ['users'], true)).toEqual({
+      permissions: ['full_access'],
+      readOnly: false,
+      twoFactorRequired: true,
+    })
+    expect(buildLevelSettings('limited', ['phones', 'users'], false)).toEqual({
+      permissions: ['users', 'phones'],
+      readOnly: false,
+      twoFactorRequired: false,
+    })
+    expect(buildLevelSettings('read_only', ['trunks'], false)).toEqual({
+      permissions: ['trunks'],
+      readOnly: true,
+      twoFactorRequired: false,
+    })
+  })
+
+  it('tells the two-factor authentication status', () => {
+    const status = (twoFactorEnabled: boolean | null, twoFactorRequired: boolean) =>
+      getTwoFactorStatus({ twoFactorEnabled, twoFactorRequired })
+
+    expect(status(true, false)).toBe('configured')
+    expect(status(true, true)).toBe('configured')
+    expect(status(false, true)).toBe('not_configured')
+    expect(status(false, false)).toBe('disabled')
+    expect(status(null, true)).toBe('unknown')
   })
 
   it('resets two-factor authentication only of granted users that enabled it', () => {

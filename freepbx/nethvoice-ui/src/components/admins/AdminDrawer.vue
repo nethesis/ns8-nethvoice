@@ -6,7 +6,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
+  faCircleInfo,
   faCubes,
   faHouse,
   faNetworkWired,
@@ -24,7 +26,6 @@ import {
   NeButton,
   NeCheckboxCards,
   NeCombobox,
-  NeFormItemLabel,
   NeInlineNotification,
   NeModal,
   NePasswordRequirements,
@@ -32,28 +33,29 @@ import {
   NeSideDrawer,
   NeTextInput,
   NeToggle,
+  NeTooltip,
   usePasswordRequirements,
   type NeComboboxOption,
 } from '@nethesis/vue-components'
 import {
+  buildLevelSettings,
   buildNewAdmin,
-  buildPermissions,
-  getAdminAccess,
+  getAccessLevel,
   getAdminErrorCode,
-  getAdminSections,
+  getLevelSections,
   getNewAdminFieldIssue,
   grantAdmin,
-  isSameSettings,
   NewAdminAccountSchema,
   SectionsSchema,
   updateAdmin,
-  type AdminAccess,
   type AdminAccount,
   type AdminControl,
   type AdminSettings,
+  type GrantedAccessLevel,
   type NewAdmin,
   type NewAdminField,
 } from '@/lib/admins/admins'
+import ReadOnlyField from '@/components/common/ReadOnlyField.vue'
 import type { Focusable } from '@/lib/common'
 import { SECTIONS, type Section } from '@/lib/permissions/permissions'
 import { PASSWORD_MIN_LENGTH } from '@/lib/users/createUser'
@@ -122,10 +124,9 @@ const username = ref('')
 const search = ref('')
 const debouncedSearch = refDebounced(search, SEARCH_DELAY)
 const newAccount = ref(emptyAccount())
-const access = ref<AdminAccess>('sections')
+const level = ref<GrantedAccessLevel>('limited')
 const sections = ref<string[]>([])
-const readOnly = ref(false)
-const twoFactorRequired = ref(false)
+const twoFactorRequired = ref(true)
 const usernameIssue = ref('')
 const sectionsIssue = ref('')
 const newIssues = ref<Partial<Record<NewAdminField, string>>>({})
@@ -163,35 +164,21 @@ const { state: candidatesState, asyncStatus: candidatesStatus } = useAdminCandid
   () => isShown && !isEdit.value && mode.value === 'existing',
 )
 
-const settings = computed<AdminSettings>(() => ({
-  permissions: buildPermissions(access.value, sections.value),
-  readOnly: readOnly.value,
-  twoFactorRequired: twoFactorRequired.value,
-}))
+const settings = computed<AdminSettings>(() =>
+  buildLevelSettings(level.value, sections.value, twoFactorRequired.value),
+)
 
 const formState = () =>
   JSON.stringify({
     mode: mode.value,
     username: username.value,
     newAccount: newAccount.value,
-    access: access.value,
-    sections: [...sections.value].sort(),
-    readOnly: readOnly.value,
+    level: level.value,
+    sections: level.value === 'administrator' ? [] : [...sections.value].sort(),
     twoFactorRequired: twoFactorRequired.value,
   })
 
-const isDirty = computed(() =>
-  currentAdmin
-    ? !isSameSettings(
-        {
-          permissions: currentAdmin.permissions.filter((item) => item !== 'superadmin'),
-          readOnly: currentAdmin.readOnly,
-          twoFactorRequired: currentAdmin.twoFactorRequired,
-        },
-        settings.value,
-      )
-    : formState() !== initialState.value,
-)
+const isDirty = computed(() => formState() !== initialState.value)
 
 const newPassword = computed(() => newAccount.value.password)
 
@@ -243,23 +230,26 @@ const selectedOption = ref<NeComboboxOption | undefined>()
 
 const accessOptions = computed(() => [
   {
-    id: 'full',
+    id: 'administrator',
     label: t('admin_control.full_access'),
-    description: t('admin_control.full_access_description', {
-      brand: runtimeConfigStore.config.brandName,
-    }),
+    description: t('admin_control.level_administrator_description'),
   },
   {
-    id: 'sections',
+    id: 'limited',
     label: t('admin_control.selected_sections'),
-    description: t('admin_control.selected_sections_description'),
+    description: t('admin_control.level_limited_option_description'),
+  },
+  {
+    id: 'read_only',
+    label: t('admin_control.read_only_badge'),
+    description: t('admin_control.level_read_only_option_description'),
   },
 ])
 
 const accessValue = computed({
-  get: () => access.value,
+  get: () => level.value,
   set: (value: string) => {
-    access.value = value === 'full' ? 'full' : 'sections'
+    level.value = value === 'administrator' || value === 'read_only' ? value : 'limited'
     sectionsIssue.value = ''
   },
 })
@@ -371,10 +361,12 @@ watch(
     selectedOption.value = undefined
     newAccount.value = emptyAccount()
     username.value = currentAdmin?.username ?? ''
-    access.value = currentAdmin ? getAdminAccess(currentAdmin.permissions) : 'sections'
-    sections.value = currentAdmin ? getAdminSections(currentAdmin.permissions) : []
-    readOnly.value = currentAdmin?.readOnly ?? false
-    twoFactorRequired.value = currentAdmin?.twoFactorRequired ?? false
+    level.value = initialLevel()
+    sections.value =
+      currentAdmin && level.value !== 'administrator'
+        ? getLevelSections(currentAdmin.permissions)
+        : []
+    twoFactorRequired.value = currentAdmin?.twoFactorRequired ?? true
     initialState.value = formState()
     focusElement(currentAdmin ? accessRef : usernameRef)
   },
@@ -412,8 +404,16 @@ for (const field of NEW_FIELDS) {
   )
 }
 
+function initialLevel(): GrantedAccessLevel {
+  const current = currentAdmin ? getAccessLevel(currentAdmin) : 'limited'
+  return current === 'superadmin' ? 'administrator' : current
+}
+
 function validateSections(): boolean {
-  const result = v.safeParse(SectionsSchema, { access: access.value, sections: sections.value })
+  const result = v.safeParse(SectionsSchema, {
+    access: level.value === 'administrator' ? 'full' : 'sections',
+    sections: sections.value,
+  })
   const issue = result.success ? undefined : result.issues[0]
   sectionsIssue.value = issue ? t(issue.message) : ''
   return result.success
@@ -509,12 +509,13 @@ function discardChanges() {
   >
     <form novalidate @submit.prevent="save">
       <div class="space-y-6">
-        <div v-if="currentAdmin" data-testid="admin-user-name">
-          <NeFormItemLabel>{{ t('admin_control.user') }}</NeFormItemLabel>
-          <div>{{ currentAdmin.displayName || currentAdmin.username }}</div>
-          <div v-if="currentAdmin.displayName" class="text-secondary-neutral text-sm">
-            {{ currentAdmin.username }}
-          </div>
+        <div v-if="currentAdmin" class="space-y-6" data-testid="admin-user-name">
+          <ReadOnlyField
+            v-if="currentAdmin.displayName"
+            :value="currentAdmin.displayName"
+            :label="t('common.name')"
+          />
+          <ReadOnlyField :value="currentAdmin.username" :label="t('users.username')" />
         </div>
         <template v-else>
           <NeRadioSelection
@@ -545,25 +546,29 @@ function discardChanges() {
             ref="newUsernameRef"
             v-model.trim="newAccount.username"
             :label="t('users.username')"
+            :placeholder="t('admin_control.new_username_placeholder')"
+            :helper-text="t('admin_control.new_username_helper')"
             :invalid-message="newIssue('username')"
             :disabled="isLoading"
             :maxlength="USERNAME_MAX_LENGTH"
             autocomplete="off"
           />
-          <NeTextInput
-            ref="nameRef"
-            v-model="newAccount.name"
-            :label="t('users.name')"
-            :invalid-message="newIssue('name')"
-            :disabled="isLoading"
-          />
-          <NeTextInput
-            ref="surnameRef"
-            v-model="newAccount.surname"
-            :label="t('users.surname')"
-            :invalid-message="newIssue('surname')"
-            :disabled="isLoading"
-          />
+          <div class="grid gap-6 sm:grid-cols-2 sm:gap-4">
+            <NeTextInput
+              ref="nameRef"
+              v-model="newAccount.name"
+              :label="t('users.name')"
+              :invalid-message="newIssue('name')"
+              :disabled="isLoading"
+            />
+            <NeTextInput
+              ref="surnameRef"
+              v-model="newAccount.surname"
+              :label="t('users.surname')"
+              :invalid-message="newIssue('surname')"
+              :disabled="isLoading"
+            />
+          </div>
           <div class="flex flex-col gap-2">
             <NeTextInput
               ref="passwordRef"
@@ -647,7 +652,7 @@ function discardChanges() {
           data-testid="admin-access"
         />
         <NeCheckboxCards
-          v-if="access === 'sections'"
+          v-if="level !== 'administrator'"
           ref="sectionsRef"
           v-model="sections"
           :label="t('admin_control.sections')"
@@ -656,30 +661,35 @@ function discardChanges() {
           :invalid-message="sectionsIssue"
           :disabled="isLoading"
         />
-        <div>
-          <NeToggle
-            v-model="readOnly"
-            :top-label="t('admin_control.read_only')"
-            :label="readOnly ? t('common.enabled') : t('common.disabled')"
-            :disabled="isLoading"
-            data-testid="admin-read-only"
-          />
-          <p class="text-tertiary-neutral mt-1 text-sm">
-            {{ t('admin_control.read_only_description') }}
-          </p>
-        </div>
-        <div>
-          <NeToggle
-            v-model="twoFactorRequired"
-            :top-label="t('admin_control.require_two_factor')"
-            :label="twoFactorRequired ? t('common.enabled') : t('common.disabled')"
-            :disabled="isLoading"
-            data-testid="admin-two-factor-required"
-          />
-          <p class="text-tertiary-neutral mt-1 text-sm">
-            {{ t('admin_control.require_two_factor_description') }}
-          </p>
-        </div>
+        <NeToggle
+          v-model="twoFactorRequired"
+          role="group"
+          :aria-label="t('admin_control.two_factor_mandatory_label')"
+          :top-label="t('admin_control.two_factor_mandatory_label')"
+          :label="twoFactorRequired ? t('common.enabled') : t('common.disabled')"
+          :disabled="isLoading"
+          data-testid="admin-two-factor-required"
+        >
+          <template #topTooltip>
+            <NeTooltip trigger-event="mouseenter focus">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="inline-flex"
+                  :aria-label="t('admin_control.two_factor_info')"
+                  data-testid="admin-two-factor-info"
+                >
+                  <FontAwesomeIcon
+                    :icon="faCircleInfo"
+                    class="size-4 text-indigo-500 dark:text-indigo-300"
+                    aria-hidden="true"
+                  />
+                </button>
+              </template>
+              <template #content>{{ t('admin_control.require_two_factor_description') }}</template>
+            </NeTooltip>
+          </template>
+        </NeToggle>
         <NeInlineNotification
           v-if="isErrorShown"
           kind="error"
