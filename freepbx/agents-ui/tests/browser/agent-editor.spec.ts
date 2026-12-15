@@ -218,7 +218,8 @@ test("publish checks what the agent needs and goes back to the list", async ({ p
   await expect(page.getByRole("combobox", { name: "Provider trunk" })).toBeFocused();
   await choose(page, "Provider trunk", /OpenAI production/);
   await expect(page.getByRole("combobox", { name: "Voice model" })).toHaveValue(/GPT Live 1/);
-  await choose(page, "Voice", "Coral");
+  await choose(page, "Default language", "Italiano (it)");
+  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toHaveValue("Marin");
   await page.getByLabel("Conversation instructions").fill("Greet.");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   // Transfer is on with no destination: choose one, or turn it off.
@@ -228,6 +229,7 @@ test("publish checks what the agent needs and goes back to the list", async ({ p
   await expect(page).toHaveURL(/#\/agents$/);
   await expect(page.getByText("Agent published", { exact: true })).toBeVisible();
   expect(mock.requests).toEqual(["PUT /profiles/receptionist", "POST /profiles/receptionist/publish"]);
+  expect(mock.profiles.receptionist.published.conversation).toMatchObject({ language: "it", voice: "marin" });
 });
 
 for (const scenario of ["one", "several", "none"] as const)

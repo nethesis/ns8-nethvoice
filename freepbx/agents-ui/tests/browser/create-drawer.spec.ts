@@ -20,20 +20,20 @@ test("basic voice agent: three steps, Next checks the step, Publish jumps to the
   await page.getByLabel("Name", { exact: true }).fill("Front desk");
   await button(page, "Next").click();
   await expect(drawer(page).getByText("Step 2/3")).toBeVisible();
-  // SIP lab off: only GPT-Live, preselected.
+  // SIP lab off: GPT-Live is preselected, with Marin for Italian.
   await expect(page.getByRole("combobox", { name: "Voice model" })).toHaveValue(/GPT Live 1/);
+  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toHaveValue("Marin");
   await page.getByRole("combobox", { name: "Voice model" }).click();
   await expect(page.getByRole("option")).toHaveText([/GPT Live 1.*Fastest answers/]);
   await page.keyboard.press("Escape");
   // GPT-Live settings are collapsed under Advanced settings.
   await expect(page.getByRole("button", { name: "Advanced settings of GPT Live 1" })).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("Reasoning effort", { exact: true })).toBeHidden();
-  // Voice and instructions are required: Next stays on step 2.
+  // Instructions are still required: Next stays on step 2.
   await button(page, "Next").click();
   await expect(drawer(page).getByText("Step 2/3")).toBeVisible();
-  await expect(page.getByText("Select a voice", { exact: true })).toBeVisible();
   await expect(page.getByText("Enter the conversation instructions", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Voice", exact: true })).toBeFocused();
+  await expect(page.getByLabel("Conversation instructions")).toBeFocused();
   await choose(page, "Voice", "Coral");
   await page.getByLabel("Conversation instructions").fill("Greet and transfer.");
   await button(page, "Next").click();
