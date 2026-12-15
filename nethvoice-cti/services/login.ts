@@ -11,6 +11,7 @@ import { store } from '../store'
 import { isEmpty } from 'lodash'
 import { clearLocalStorageAndCache, reloadPage, saveQueryParams } from '../lib/utils'
 import { clearPhoneKeysConfigurationCache } from '../lib/devices'
+import { resetRealtimeUpdates } from '../lib/realtimeUpdates'
 
 /**
  * This method performs the logout action
@@ -65,6 +66,8 @@ const leaveChat = () =>
   })
 
 export const doLogout = async (isLogoutError?: any) => {
+  // no realtime event or operators refresh of this session reaches the store any more
+  resetRealtimeUpdates()
   await leaveChat()
   const res = await logout()
   //// TODO logout API is currently authenticated. For this reason, we must not check res.ok (this is a temporary workaround)

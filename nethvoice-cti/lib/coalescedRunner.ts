@@ -56,5 +56,11 @@ export const createCoalescedRunner = (task: () => Promise<any> | any, minInterva
     trailing = false
   }
 
-  return { schedule, cancel, isRunning: () => inFlight }
+  // cancel and forget the last run: the next schedule() runs the task at once
+  const reset = () => {
+    cancel()
+    lastRunAt = 0
+  }
+
+  return { schedule, cancel, reset, isRunning: () => inFlight }
 }

@@ -57,7 +57,11 @@ import { usePasswordExpirationWarning } from '../../hooks/usePasswordExpirationW
 import { setMainDevice, getFeatureCodes } from '../../lib/devices'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { setIncomingCallsPreference } from '../../lib/incomingCall'
-import { realtimeBatcher, scheduleOperatorsRefresh } from '../../lib/realtimeUpdates'
+import {
+  realtimeBatcher,
+  resetRealtimeUpdates,
+  scheduleOperatorsRefresh,
+} from '../../lib/realtimeUpdates'
 import { createCoalescedRunner } from '../../lib/coalescedRunner'
 import { createUserInfoLoader } from '../../lib/userInfoLoader'
 
@@ -195,6 +199,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     return () => {
       userInfoReloadRunner?.cancel()
       userInfoLoader.stop()
+      resetRealtimeUpdates()
     }
   }, [])
 
