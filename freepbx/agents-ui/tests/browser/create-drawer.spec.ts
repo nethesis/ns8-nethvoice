@@ -64,6 +64,25 @@ test("basic voice agent: three steps, Next checks the step, Publish jumps to the
   expect(transfer.config).toMatchObject({ queues_enabled: true, queue_allowlist: ["queue:401"], extensions_enabled: false });
 });
 
+test("an English-language agent requires a voice selection", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("./#/agents/new");
+  await page.getByLabel("Name", { exact: true }).fill("Front desk");
+  await choose(page, "Default language", "English (en)");
+  await button(page, "Next").click();
+  await expect(page.getByRole("combobox", { name: "Voice model" })).toHaveValue(/GPT Live 1/);
+  const voice = page.getByRole("combobox", { name: "Voice", exact: true });
+  await expect(voice).toHaveValue("");
+  await page.getByLabel("Conversation instructions").fill("Greet the caller.");
+  await button(page, "Next").click();
+  await expect(drawer(page).getByText("Step 2/3")).toBeVisible();
+  await expect(drawer(page).getByText("Select a voice", { exact: true })).toBeVisible();
+  await expect(voice).toBeFocused();
+  await choose(page, "Voice", "Coral");
+  await button(page, "Next").click();
+  await expect(drawer(page).getByText("Step 3/3")).toBeVisible();
+});
+
 test("Next needs the provider trunk and shows the next step from its title", async ({ page }) => {
   await mockApi(page, {
     trunks: [openaiTrunk, { ...openaiTrunk, binding_id: "trunk_test", name: "OpenAI test" }],
