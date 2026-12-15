@@ -541,6 +541,7 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/voicemail < /tmp/nethvoice-core-patches/freepbx-voicemail-primary-mailbox.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/daynight < /tmp/nethvoice-core-patches/freepbx-daynight-list-view.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/queueprio < /tmp/nethvoice-core-patches/freepbx-queueprio-list-view.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/queues < /tmp/nethvoice-core-patches/freepbx-queues-list-view.patch && \
     for framework_root in /var/www/html/freepbx /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs; do \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-signature-notice.patch || exit 1; \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-saved-agent-destination.patch || exit 1; \

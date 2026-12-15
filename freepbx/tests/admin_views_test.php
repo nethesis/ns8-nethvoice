@@ -9,7 +9,7 @@ if (!function_exists('_')) {
 set_error_handler(function ($severity, $message) {
     throw new ErrorException($message, 0, $severity);
 }, E_WARNING);
-foreach (['daynight', 'queueprio'] as $name) {
+foreach (['daynight', 'queueprio', 'queues'] as $name) {
     $class = ucfirst($name);
     require "$argv[1]/$name/$class.class.php";
     $module = (new ReflectionClass("FreePBX\\modules\\$class"))->newInstanceWithoutConstructor();
