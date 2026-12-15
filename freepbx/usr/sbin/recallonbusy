@@ -72,7 +72,7 @@ class AMIClient:
 					event = self._parse_event(raw_event)
 					await self._handle_event(event)
 			except Exception as e:
-				logger.error(f"in listener task: {e}", file=sys.stderr)
+				logger.error("in listener task: %s", e)
 				break
 
 	def _parse_event(self, data):
