@@ -100,6 +100,10 @@ $tests['completing the setup restarts Asterisk and the CTI services'] = function
     [$status, $json, , $effects] = v2Call('POST', '/setup/complete', null, BOSS);
     check($status === 200 && $json['data'] === ['setup' => ['step' => 13, 'in_progress' => false]], 'completed expected: ' . json_encode($json));
     check(restarted($effects) && stored($effects) === [13, 'false'], 'Asterisk must restart and the row must be completed: ' . json_encode($effects));
+    $completion = array_values(array_filter($effects, fn($effect) => $effect[0] === 'execute' && str_contains($effect[1], 'rest_setup_completion')));
+    check(count($completion) === 1 && $completion[0][1] === 'REPLACE INTO rest_setup_completion (id, completed_by, completed_at) VALUES (1, ?, ?)' && $completion[0][2][0] === 'new_ui' && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $completion[0][2][1]) === 1, 'the new interface must be recorded as the one that completed the setup: ' . json_encode($effects));
+    [, , , $effects] = v2Call('POST', '/setup/complete', null, BOSS, [], ['rows' => [[STATE, [['step' => '13', 'status' => 'false']]]]]);
+    check(array_filter($effects, fn($effect) => str_contains((string) ($effect[1] ?? ''), 'rest_setup_completion')) === [], 'completing a completed setup again must keep the interface that completed it: ' . json_encode($effects));
     foreach (SETUP_WIZARD_NOTIFICATIONS as $notification) {
         check(is_file($GLOBALS['run'] . "/$notification"), "$notification must be notified");
         unlink($GLOBALS['run'] . "/$notification");

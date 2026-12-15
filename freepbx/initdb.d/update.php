@@ -233,6 +233,13 @@ $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_cti_domain_groups` (
   KEY `group_id` (`group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+$db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_setup_completion` (
+  `id` tinyint(3) unsigned NOT NULL,
+  `completed_by` varchar(16) NOT NULL,
+  `completed_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
 $db->exec("CREATE TABLE IF NOT EXISTS `asterisk`.`rest_legacy_wizard_usage` (
   `username` varchar(190) NOT NULL,
   `used_at` datetime NOT NULL,

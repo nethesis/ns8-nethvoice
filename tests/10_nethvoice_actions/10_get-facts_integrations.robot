@@ -89,6 +89,9 @@ Check if the facts are returned as expected
 
     Dictionary Should Contain Key   ${response}    nethvoice_legacy_wizard_active_last_30d
     Dictionary Should Contain Key   ${response}    nethvoice_legacy_wizard_last_used_days_ago
+    Dictionary Should Contain Key   ${response}    nethvoice_setup_completed
+    Dictionary Should Contain Key   ${response}    nethvoice_setup_completed_by
+    Dictionary Should Contain Key   ${response}    nethvoice_setup_step
 
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled

@@ -117,5 +117,75 @@
                 "/usr/sbin/asterisk -rx 'core restart when convenient' >/dev/null 2>&1"
             ]
         ]
+    },
+    "wizard completed before the last step": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM rest_wizard",
+                "getAll"
+            ],
+            [
+                "sql",
+                "TRUNCATE `rest_wizard`",
+                "query"
+            ],
+            [
+                "prepare",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)"
+            ],
+            [
+                "execute",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)",
+                [
+                    12,
+                    "false"
+                ]
+            ],
+            [
+                "prepare",
+                "REPLACE INTO rest_setup_completion (id, completed_by, completed_at) VALUES (1, ?, ?)"
+            ],
+            [
+                "execute",
+                "REPLACE INTO rest_setup_completion (id, completed_by, completed_at) VALUES (1, ?, ?)",
+                [
+                    "legacy_wizard",
+                    "DATETIME"
+                ]
+            ]
+        ]
+    },
+    "wizard completed again": {
+        "status": 200,
+        "content_type": "",
+        "body": "",
+        "effects": [
+            [
+                "sql",
+                "SELECT * FROM rest_wizard",
+                "getAll"
+            ],
+            [
+                "sql",
+                "TRUNCATE `rest_wizard`",
+                "query"
+            ],
+            [
+                "prepare",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)"
+            ],
+            [
+                "execute",
+                "SET STATEMENT sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'NO_AUTO_VALUE_ON_ZERO') FOR REPLACE INTO `rest_wizard` (`step`,`status`) VALUES (?,?)",
+                [
+                    12,
+                    "false"
+                ]
+            ]
+        ]
     }
 }
