@@ -2430,10 +2430,11 @@
     "setup_pending_title": "Setup not completed",
     "setup_pending_description": "The {brand} administrator must complete the first configuration before you can use the PBX administration.",
     "check_again": "Check again",
-    "section_denied_title": "Section not available",
-    "section_denied_description": "Your account cannot manage the section you tried to open. Ask the {brand} administrator to grant you access.",
     "read_only_title": "Read-only access",
-    "read_only_description": "You can view this section, but you cannot change it."
+    "read_only_description": "You can view this section, but you cannot change it.",
+    "restricted_title": "Restricted page",
+    "restricted_description": "It seems that you don't have the necessary permissions to view this page.",
+    "go_to_section": "Go to {section}"
   },
   "system_alerts": {
     "trunk_down_title": "Trunk unreachable",

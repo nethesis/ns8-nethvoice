@@ -7,7 +7,6 @@ import { APP_BASE_PATH } from '@/lib/config'
 import { useLoginStore } from '@/stores/login'
 import { useNavigationStore } from '@/stores/navigation'
 import { useNotificationsStore } from '@/stores/notifications'
-import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 import { SETUP_STEPS, type SetupStepId } from '@/lib/setup/steps'
 import { getInternalRedirect, SETUP_INBOUND_ROUTE_EDITOR_ROUTE } from '@/lib/setup/guard'
 import { loadWizardState } from '@/queries/setup/wizardState'
@@ -16,7 +15,6 @@ import {
   canAccess,
   getAccessRedirect,
   getTwoFactorSetupRoute,
-  isDeniedSectionRedirect,
   isSuperadmin,
   NO_ACCESS_ROUTE,
   SETUP_PENDING_ROUTE,
@@ -59,11 +57,15 @@ const setupStepRoutes: RouteRecordRaw[] = SETUP_STEPS.map((step) => ({
   ...(setupStepChildRoutes[step.id] ? { children: setupStepChildRoutes[step.id] } : {}),
 }))
 
-let deniedSectionPending = false
-
 let agentsUnavailablePending = false
 
 const requireAgents = async () => {
+  const permissions = useMe().state.value.data?.permissions
+
+  if (!permissions || !canAccess(permissions, AGENTS_SECTION)) {
+    return true
+  }
+
   if (await loadAgentsAvailability()) {
     return true
   }
@@ -309,18 +311,7 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: requested ? { redirect: requested } : {} }
   }
 
-  const redirect = getAccessRedirect(
-    to.name,
-    to.meta.section,
-    permissions,
-    wizardState,
-    unavailable,
-  )
-
-  if (redirect && isDeniedSectionRedirect(to.name, to.meta.section, permissions, wizardState)) {
-    deniedSectionPending = true
-  }
-  return redirect ?? true
+  return getAccessRedirect(to.name, to.meta.section, permissions, wizardState, unavailable) ?? true
 })
 
 router.afterEach((to, _from, failure) => {
@@ -340,18 +331,6 @@ router.afterEach((to, _from, failure) => {
       description: i18n.global.t('agents.unavailable_description'),
     })
   }
-
-  if (!deniedSectionPending || failure) {
-    return
-  }
-  deniedSectionPending = false
-  useNotificationsStore().createNotification({
-    kind: 'info',
-    title: i18n.global.t('permissions.section_denied_title'),
-    description: i18n.global.t('permissions.section_denied_description', {
-      brand: useRuntimeConfigStore().config.brandName,
-    }),
-  })
 })
 
 router.onError(() => {

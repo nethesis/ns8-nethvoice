@@ -3374,7 +3374,8 @@ test.describe('user accounts', () => {
     mockApi.allowUnmockedCalls()
     await page.goto('./users/users')
 
-    await expect(page).not.toHaveURL(/\/users\/users$/)
+    await expect(page.getByText('Restricted page')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Go to Physical phones' })).toBeVisible()
     expect(mockApi.callsTo('GET', `${REST_V2}/user-domain`)).toHaveLength(0)
     expect(mockApi.callsTo('GET', `${REST_V2}/user-domain/accounts`)).toHaveLength(0)
   })

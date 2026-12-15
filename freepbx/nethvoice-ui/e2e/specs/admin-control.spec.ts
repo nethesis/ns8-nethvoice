@@ -679,8 +679,11 @@ test.describe('admin control for a limited administrator', () => {
     ).toHaveCount(0)
 
     await page.goto('./admin-control')
+    await expect(page).toHaveURL(/\/pbx\/admin-control$/)
+    await expect(page.getByRole('heading', { name: 'Access control', level: 1 })).toBeVisible()
+    await expect(page.getByText('Restricted page')).toBeVisible()
+    await page.getByRole('button', { name: 'Go to Integrations' }).click()
     await expect(page).toHaveURL(/\/pbx\/integrations(\/[a-z-]+)?$/)
-    await expect(toasts(page).getByText('Section not available')).toBeVisible()
     expect(mockApi.callsTo('GET', `${REST_V2}/admins`)).toHaveLength(0)
   })
 })

@@ -2430,10 +2430,11 @@
     "setup_pending_title": "Configurazione non completata",
     "setup_pending_description": "L'amministratore {brand} deve completare la prima configurazione prima che tu possa usare l'amministrazione del centralino.",
     "check_again": "Verifica di nuovo",
-    "section_denied_title": "Sezione non disponibile",
-    "section_denied_description": "Il tuo account non può gestire la sezione che hai provato ad aprire. Chiedi all'amministratore {brand} di concederti l'accesso.",
     "read_only_title": "Accesso in sola lettura",
-    "read_only_description": "Puoi consultare questa sezione, ma non puoi modificarla."
+    "read_only_description": "Puoi consultare questa sezione, ma non puoi modificarla.",
+    "restricted_title": "Pagina riservata",
+    "restricted_description": "Sembra che tu non abbia i permessi necessari per visualizzare questa pagina.",
+    "go_to_section": "Vai a {section}"
   },
   "system_alerts": {
     "trunk_down_title": "Linea non raggiungibile",

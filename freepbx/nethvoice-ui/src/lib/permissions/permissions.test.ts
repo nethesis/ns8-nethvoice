@@ -8,8 +8,8 @@ import {
   getAccessRedirect,
   getAllowedSections,
   getFirstAllowedRoute,
+  getRestrictedFallback,
   getTwoFactorSetupRoute,
-  isDeniedSectionRedirect,
   isReadOnlyAdmin,
   isSuperadmin,
   parseMe,
@@ -184,14 +184,22 @@ describe('getAccessRedirect', () => {
     expect(getAccessRedirect('setup-pending', undefined, dashboardOnly, undefined)).toBeNull()
   })
 
-  it('should redirect a forbidden section to the first allowed one', () => {
-    expect(getAccessRedirect('trunks', 'trunks', dashboardOnly, completed)).toEqual({
-      name: 'dashboard',
-    })
+  it('should keep a forbidden section open to show the restricted page', () => {
+    expect(getAccessRedirect('trunks', 'trunks', dashboardOnly, completed)).toBeNull()
+    expect(getAccessRedirect('admin-control', 'superadmin', trunksAndRoutes, completed)).toBeNull()
+    expect(getAccessRedirect('routes', 'routes', trunksAndRoutes, completed)).toBeNull()
+  })
+
+  it('should redirect the default page to the first allowed section', () => {
     expect(getAccessRedirect('dashboard', 'dashboard', trunksAndRoutes, completed)).toEqual({
       name: 'trunks',
     })
-    expect(getAccessRedirect('routes', 'routes', trunksAndRoutes, completed)).toBeNull()
+  })
+
+  it('should redirect a forbidden section when no other section can be opened', () => {
+    expect(getAccessRedirect('trunks', 'trunks', agentsOnly, completed, ['agents'])).toEqual({
+      name: 'no-access',
+    })
   })
 
   it('should keep pages without a section open', () => {
@@ -246,28 +254,44 @@ describe('getAccessRedirect', () => {
   })
 })
 
-describe('isDeniedSectionRedirect', () => {
-  it('should report a section the administrator cannot open', () => {
-    expect(isDeniedSectionRedirect('trunks', 'trunks', dashboardOnly, completed)).toBe(true)
-    expect(isDeniedSectionRedirect('setup-users', 'superadmin', dashboardOnly, completed)).toBe(
-      true,
-    )
+describe('getRestrictedFallback', () => {
+  it('should lead from a forbidden section to the first allowed one', () => {
+    expect(getRestrictedFallback('trunks', 'trunks', dashboardOnly, completed)).toEqual({
+      name: 'dashboard',
+    })
+    expect(getRestrictedFallback('phones', 'phones', trunksAndRoutes, completed)).toEqual({
+      name: 'trunks',
+    })
+    expect(
+      getRestrictedFallback('admin-control', 'superadmin', trunksAndRoutes, completed),
+    ).toEqual({ name: 'trunks' })
+    expect(
+      getRestrictedFallback('trunks', 'trunks', agentsAndIntegrations, completed, ['agents']),
+    ).toEqual({ name: 'integrations' })
   })
 
-  it('should stay silent on the default page and on allowed sections', () => {
-    expect(isDeniedSectionRedirect('dashboard', 'dashboard', trunksAndRoutes, completed)).toBe(
-      false,
-    )
-    expect(isDeniedSectionRedirect('routes', 'routes', trunksAndRoutes, completed)).toBe(false)
-    expect(isDeniedSectionRedirect('not-found', undefined, dashboardOnly, completed)).toBe(false)
-    expect(isDeniedSectionRedirect('trunks', 'trunks', superadmin, completed)).toBe(false)
+  it('should not restrict the allowed sections nor the pages without a section', () => {
+    expect(getRestrictedFallback('routes', 'routes', trunksAndRoutes, completed)).toBeNull()
+    expect(getRestrictedFallback('not-found', undefined, dashboardOnly, completed)).toBeNull()
+    expect(getRestrictedFallback('account', undefined, dashboardOnly, completed)).toBeNull()
+    expect(getRestrictedFallback('trunks', 'trunks', superadmin, completed)).toBeNull()
   })
 
-  it('should stay silent when another page explains the redirect', () => {
-    expect(isDeniedSectionRedirect('trunks', 'trunks', dashboardOnly, atVoipTrunks)).toBe(false)
-    expect(isDeniedSectionRedirect('trunks', 'trunks', nothing, completed)).toBe(false)
-    expect(isDeniedSectionRedirect('trunks', 'trunks', undefined, completed)).toBe(false)
-    expect(isDeniedSectionRedirect('trunks', 'trunks', dashboardOnly, undefined)).toBe(false)
+  it('should leave the default page and the setup to the redirects', () => {
+    expect(getRestrictedFallback('dashboard', 'dashboard', trunksAndRoutes, completed)).toBeNull()
+    expect(getRestrictedFallback('setup', 'superadmin', dashboardOnly, completed)).toBeNull()
+    expect(getRestrictedFallback('setup-users', 'superadmin', dashboardOnly, completed)).toBeNull()
+    expect(
+      getRestrictedFallback('setup-inbound-routes-editor', 'superadmin', dashboardOnly, completed),
+    ).toBeNull()
+  })
+
+  it('should leave the redirects to the pages that explain them', () => {
+    expect(getRestrictedFallback('trunks', 'trunks', dashboardOnly, atVoipTrunks)).toBeNull()
+    expect(getRestrictedFallback('trunks', 'trunks', dashboardOnly, undefined)).toBeNull()
+    expect(getRestrictedFallback('trunks', 'trunks', nothing, completed)).toBeNull()
+    expect(getRestrictedFallback('trunks', 'trunks', undefined, completed)).toBeNull()
+    expect(getRestrictedFallback('trunks', 'trunks', agentsOnly, completed, ['agents'])).toBeNull()
   })
 })
 
