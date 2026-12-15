@@ -261,19 +261,11 @@ function start() {
     fileStaticRoot = new(nodeStatic.Server)(webroot, {
       cache: false,
       headers: {
-        'Cache-Control': 'no-store',
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET',
-        'Access-Control-Allow-Headers': 'Content-Type'
+        'Cache-Control': 'no-store'
       }
     });
     customFileStaticRoot = new(nodeStatic.Server)(customWebroot, {
-      cache: 3600,
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET',
-        'Access-Control-Allow-Headers': 'Content-Type'
-      }
+      cache: 3600
     });
 
     // remove the temporary files left by a previous run
