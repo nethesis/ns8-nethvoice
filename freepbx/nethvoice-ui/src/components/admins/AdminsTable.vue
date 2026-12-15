@@ -11,6 +11,8 @@ import {
   faArrowRotateLeft,
   faBan,
   faCircleCheck,
+  faCircleInfo,
+  faCircleQuestion,
   faCircleXmark,
   faLock,
   faPenToSquare,
@@ -72,16 +74,18 @@ const runtimeConfigStore = useRuntimeConfigStore()
 
 const LEVEL_BADGES: Record<AccessLevel, NeBadgeV2Kind> = {
   superadmin: 'rose',
-  administrator: 'amber',
+  administrator: 'custom',
   limited: 'blue',
   read_only: 'gray',
 }
 
-const TWO_FACTOR_ICONS: Record<TwoFactorStatus, { icon: IconDefinition; color: string } | null> = {
+const ORANGE_BADGE = 'bg-orange-100 text-orange-800 dark:bg-orange-700 dark:text-orange-100'
+
+const TWO_FACTOR_ICONS: Record<TwoFactorStatus, { icon: IconDefinition; color: string }> = {
   configured: { icon: faCircleCheck, color: 'text-icon-enabled' },
   not_configured: { icon: faTriangleExclamation, color: 'text-icon-warning' },
   disabled: { icon: faCircleXmark, color: 'text-icon-neutral' },
-  unknown: null,
+  unknown: { icon: faCircleQuestion, color: 'text-icon-neutral' },
 }
 
 const brand = () => runtimeConfigStore.config.brandName
@@ -212,6 +216,28 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
               ]"
             >
               {{ admin.displayName || admin.username }}
+              <NeTooltip
+                v-if="admin.exists === false"
+                trigger-event="mouseenter focus"
+                placement="top"
+                class="inline-flex align-middle"
+              >
+                <template #trigger>
+                  <button
+                    type="button"
+                    class="inline-flex align-middle"
+                    :aria-label="t('admin_control.user_missing')"
+                    :data-testid="`admin-missing-${admin.username}`"
+                  >
+                    <FontAwesomeIcon
+                      :icon="faCircleInfo"
+                      class="size-4 text-indigo-800 dark:text-indigo-300"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </template>
+                <template #content>{{ t('admin_control.user_missing') }}</template>
+              </NeTooltip>
               <span
                 v-if="me"
                 class="text-tertiary-neutral whitespace-nowrap"
@@ -223,17 +249,8 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
             <span v-if="admin.displayName" class="text-secondary-neutral text-sm wrap-break-word">
               {{ admin.username }}
             </span>
-            <NeBadgeV2
-              v-if="admin.exists === false"
-              kind="rose"
-              size="xs"
-              class="mt-1"
-              :data-testid="`admin-missing-${admin.username}`"
-            >
-              {{ t('admin_control.user_missing') }}
-            </NeBadgeV2>
             <EnabledStatus
-              v-else-if="admin.locked === true"
+              v-if="admin.exists !== false && admin.locked === true"
               :enabled="false"
               class="mt-1"
               :data-testid="`admin-disabled-${admin.username}`"
@@ -248,7 +265,11 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
                 class="focus-visible:ring-primary-500 dark:focus-visible:ring-primary-300 inline-flex rounded-md focus-visible:ring-2 focus-visible:outline-hidden"
                 :data-testid="`admin-access-${admin.username}`"
               >
-                <NeBadgeV2 :kind="LEVEL_BADGES[level]" size="xs">
+                <NeBadgeV2
+                  :kind="LEVEL_BADGES[level]"
+                  :custom-kind-classes="LEVEL_BADGES[level] === 'custom' ? ORANGE_BADGE : undefined"
+                  size="xs"
+                >
                   {{ levelLabel(level) }}
                 </NeBadgeV2>
                 <span class="sr-only">{{ levelDescription(level) }}</span>
@@ -267,10 +288,10 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
         </NeTableCell>
         <NeTableCell :data-label="t('admin_control.two_factor_status')">
           <div
-            class="flex flex-col items-start gap-1"
+            class="flex flex-wrap items-center gap-x-2 gap-y-1"
             :data-testid="`admin-two-factor-${admin.username}`"
           >
-            <span v-if="twoFactorIcon" class="flex items-center gap-2">
+            <span class="flex items-center gap-2">
               <FontAwesomeIcon
                 :icon="twoFactorIcon.icon"
                 :class="['size-4 shrink-0', twoFactorIcon.color]"
@@ -278,7 +299,6 @@ const menuItems = (admin: AdminAccount): NeDropdownItem[] => [
               />
               <span class="text-primary-neutral">{{ twoFactorLabel(twoFactor) }}</span>
             </span>
-            <span v-else class="text-tertiary-neutral">{{ twoFactorLabel(twoFactor) }}</span>
             <NeBadgeV2
               v-if="admin.twoFactorRequired && twoFactor === 'configured'"
               kind="gray"

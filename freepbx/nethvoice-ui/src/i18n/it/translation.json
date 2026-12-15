@@ -2541,8 +2541,9 @@
     "new_username_placeholder": "es. mario.rossi",
     "new_username_helper": "L'utente lo usa per accedere.",
     "revoke_admin_description": "{name} non potrà più accedere all'amministrazione di {brand} e la sua sessione verrà chiusa subito. L'utente {username} resta nel provider di account, con il suo interno e i suoi dispositivi.",
-    "reset_two_factor_description": "L'autenticazione a due fattori di {name} verrà reimpostata e la sua sessione verrà chiusa. Potrà abilitarla di nuovo da @:{'account.title'}. L'autenticazione a due fattori di {cti} e NethLink non cambia.",
-    "reset_two_factor_description_required": "L'autenticazione a due fattori di {name} verrà reimpostata e la sua sessione verrà chiusa. Dovrà configurarla di nuovo al prossimo accesso. L'autenticazione a due fattori di {cti} e NethLink non cambia."
+    "revoke_admin_description_no_extension": "{name} non potrà più accedere all'amministrazione di {brand} e la sua sessione verrà chiusa subito. L'utente {username} resta nel provider di account.",
+    "reset_two_factor_description": "L'autenticazione a due fattori di {name} verrà reimpostata e la sua sessione verrà chiusa. Potrà abilitarla di nuovo da @:{'account.title'}.",
+    "reset_two_factor_description_required": "L'autenticazione a due fattori di {name} verrà reimpostata e la sua sessione verrà chiusa. Dovrà configurarla di nuovo al prossimo accesso."
   },
   "account": {
     "title": "Impostazioni account",

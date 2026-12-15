@@ -23,6 +23,7 @@ type Admin = {
   two_factor_enabled: boolean | null
   locked: boolean | null
   exists: boolean | null
+  has_extension?: boolean | null
   editable: boolean
   removable: boolean
 }
@@ -200,6 +201,15 @@ test.describe('admin control', () => {
     await expect(page.getByTestId('admin-sections-admin')).toHaveText('All sections')
     await expect(page.getByTestId('admin-two-factor-admin')).toContainText('Configured')
     await expect(page.getByTestId('admin-two-factor-admin')).toContainText('Mandatory')
+    const configured = await page
+      .getByTestId('admin-two-factor-admin')
+      .getByText('Configured')
+      .boundingBox()
+    const mandatory = await page.getByTestId('admin-two-factor-required-admin').boundingBox()
+    expect(mandatory!.x).toBeGreaterThan(configured!.x + configured!.width)
+    expect(
+      Math.abs(mandatory!.y + mandatory!.height / 2 - (configured!.y + configured!.height / 2)),
+    ).toBeLessThan(4)
     await expect(row(page, 'a.miller')).toContainText('Anna Miller')
     await expect(page.getByTestId('admin-me-a.miller')).toHaveCount(0)
     await expect(page.getByTestId('admin-access-a.miller')).toContainText('Limited access')
@@ -213,9 +223,13 @@ test.describe('admin control', () => {
     )
     await expect(page.getByTestId('admin-disabled-b.smith')).toHaveText('Disabled')
     await expect(page.getByTestId('admin-two-factor-b.smith')).toHaveText('Not configured')
-    await expect(page.getByTestId('admin-missing-g.white')).toHaveText(
-      'Not in the account provider',
-    )
+    const missing = row(page, 'g.white').getByRole('button', {
+      name: 'Not in the account provider',
+    })
+    await expect(missing).toHaveAttribute('data-testid', 'admin-missing-g.white')
+    await expect(row(page, 'g.white')).not.toContainText('Not in the account provider')
+    await missing.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Not in the account provider')
     await expect(page.getByTestId('admin-access-g.white')).toContainText('Limited access')
     await expect(page.getByTestId('admin-sections-g.white')).toHaveText('Dialplan')
     await expect(page.getByTestId('admin-two-factor-g.white')).toHaveText('Unknown')
@@ -448,8 +462,9 @@ test.describe('admin control', () => {
     const modal = page.getByRole('dialog', { name: 'Revoke access' })
 
     await expect(modal).toContainText(
-      'g.white will no longer be able to sign in to the administration of NethVoice and will be signed out at once. The user g.white stays in the account provider',
+      'g.white will no longer be able to sign in to the administration of NethVoice and will be signed out at once. The user g.white stays in the account provider.',
     )
+    await expect(modal).not.toContainText('extension')
     await modal.getByRole('button', { name: 'Revoke' }).click()
 
     await expect(modal).toBeHidden()
@@ -466,6 +481,7 @@ test.describe('admin control', () => {
     const modal = page.getByRole('dialog', { name: 'Reset 2FA' })
     await expect(modal).toContainText('The user can enable it again from Account settings.')
     await expect(modal).not.toContainText('must set it up again')
+    await expect(modal).not.toContainText('NethLink')
     await modal.getByRole('button', { name: 'Reset' }).click()
 
     await expect(modal).toBeHidden()
@@ -493,6 +509,57 @@ test.describe('admin control', () => {
 
     await expect(modal).toContainText('The user must set it up again at the next sign-in.')
     await expect(modal).not.toContainText('enable it again')
+    await expect(modal).not.toContainText('NethLink')
+  })
+
+  test('says that a user with an extension keeps it after the revocation', async ({
+    page,
+    mockApi,
+  }) => {
+    mockAdminsApi(mockApi, {
+      admins: [
+        ADMINISTRATOR,
+        granted('a.miller', 'Anna Miller', ['users'], { has_extension: true }),
+      ],
+    })
+    await page.goto('./admin-control')
+    await page.getByRole('button', { name: 'Actions for a.miller' }).click()
+    await page.getByRole('menuitem', { name: 'Revoke access' }).click()
+
+    await expect(page.getByRole('dialog', { name: 'Revoke access' })).toContainText(
+      'The user a.miller stays in the account provider, with their extension and devices.',
+    )
+  })
+
+  test('shows the administrator access in orange', async ({ page, mockApi }) => {
+    mockAdminsApi(mockApi, {
+      admins: [ADMINISTRATOR, granted('a.miller', 'Anna Miller', ['full_access'])],
+    })
+    await page.goto('./admin-control')
+    const badge = page.getByTestId('admin-access-a.miller').getByText('Administrator')
+
+    await expect(badge).toHaveClass(/bg-orange-100/)
+    await expect(badge).toHaveClass(/text-orange-800/)
+  })
+
+  test('closes the drawers without asking to discard the changes', async ({ page, mockApi }) => {
+    await page.goto('./admin-control')
+    await page.getByRole('button', { name: 'Edit a.miller' }).click()
+    const edit = page.getByRole('dialog', { name: 'Edit access' })
+    await edit.getByText('Administrator', { exact: true }).click()
+    await edit.getByRole('button', { name: 'Cancel' }).click()
+
+    await expect(edit).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Grant access' }).click()
+    const grant = page.getByRole('dialog', { name: 'Grant access' })
+    await grant.getByText('Limited access', { exact: true }).click()
+    await grant.getByRole('button', { name: 'Close side drawer' }).click()
+
+    await expect(grant).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0)
+    expect(mockApi.callsTo('PUT', `${REST_V2}/admins/a.miller`)).toHaveLength(0)
   })
 
   test('opens a read-only full access as read-only access to every section', async ({

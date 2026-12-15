@@ -2541,8 +2541,9 @@
     "new_username_placeholder": "e.g. jane.doe",
     "new_username_helper": "The user signs in with it.",
     "revoke_admin_description": "{name} will no longer be able to sign in to the administration of {brand} and will be signed out at once. The user {username} stays in the account provider, with their extension and devices.",
-    "reset_two_factor_description": "Two-factor authentication of {name} will be reset, and the user will be signed out. The user can enable it again from @:{'account.title'}. Two-factor authentication of {cti} and NethLink is not affected.",
-    "reset_two_factor_description_required": "Two-factor authentication of {name} will be reset, and the user will be signed out. The user must set it up again at the next sign-in. Two-factor authentication of {cti} and NethLink is not affected."
+    "revoke_admin_description_no_extension": "{name} will no longer be able to sign in to the administration of {brand} and will be signed out at once. The user {username} stays in the account provider.",
+    "reset_two_factor_description": "Two-factor authentication of {name} will be reset, and the user will be signed out. The user can enable it again from @:{'account.title'}.",
+    "reset_two_factor_description_required": "Two-factor authentication of {name} will be reset, and the user will be signed out. The user must set it up again at the next sign-in."
   },
   "account": {
     "title": "Account settings",

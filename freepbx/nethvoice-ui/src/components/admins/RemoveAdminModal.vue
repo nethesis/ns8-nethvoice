@@ -14,7 +14,7 @@ import { useFocusReturn } from '@/composables/useFocusReturn'
 import { useAdminControlCache, useInvalidateAdmins } from '@/queries/admins/admins'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
 
-type RemovedAdmin = { username: string; displayName?: string }
+type RemovedAdmin = { username: string; displayName?: string; hasExtension?: boolean | null }
 
 const { visible = false, admin = undefined } = defineProps<{
   visible: boolean
@@ -92,11 +92,16 @@ function confirmRemove() {
   >
     <p>
       {{
-        t('admin_control.revoke_admin_description', {
-          name: admin?.displayName || admin?.username || '',
-          username: admin?.username ?? '',
-          brand: runtimeConfigStore.config.brandName,
-        })
+        t(
+          admin?.hasExtension
+            ? 'admin_control.revoke_admin_description'
+            : 'admin_control.revoke_admin_description_no_extension',
+          {
+            name: admin?.displayName || admin?.username || '',
+            username: admin?.username ?? '',
+            brand: runtimeConfigStore.config.brandName,
+          },
+        )
       }}
     </p>
     <NeInlineNotification
