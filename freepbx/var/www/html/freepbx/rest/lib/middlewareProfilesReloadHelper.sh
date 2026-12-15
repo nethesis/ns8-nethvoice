@@ -4,6 +4,9 @@ retry=()
 if [[ $1 == --after-reload ]]; then
     # Startup has already written users.json, but middleware may still be starting.
     retry=(--retry-connrefused --retry 30 --retry-delay 2 --retry-max-time 60)
+elif [[ $1 == --sync-users ]]; then
+    fwconsole userman --syncall --force || exit $?
+    sleep 2
 else
     while (ps aux | grep -q [f]"wconsole userman.*syncall"); do
         sleep 1

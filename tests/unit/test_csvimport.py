@@ -39,6 +39,7 @@ function triggerMiddlewareProfilesReload() {}
             (self.root / name).write_text("<?php\n")
         sync = self.root / "fwconsole"
         sync.write_text('''#!/bin/sh
+[ "$*" = "userman --syncall --force --lock-timeout=60" ] || exit 99
 sleep 0.2
 if [ "${TEST_SYNC_EXIT:-0}" -ne 0 ]; then
     exit "$TEST_SYNC_EXIT"

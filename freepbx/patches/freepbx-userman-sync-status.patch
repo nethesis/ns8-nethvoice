@@ -1,55 +1,98 @@
 --- a/Console/Userman.class.php
 +++ b/Console/Userman.class.php
-@@ -39,4 +39,5 @@
+@@ -25,6 +25,7 @@
+ 				new InputOption('syncall', null, InputOption::VALUE_NONE, _('Syncronize all directories')),
+ 				new InputOption('sync', null, InputOption::VALUE_REQUIRED, _('Syncronize a single directory by id (obtained from --list)')),
+ 				new InputOption('force', null, InputOption::VALUE_NONE, _('Force syncronization')),
++				new InputOption('lock-timeout', null, InputOption::VALUE_REQUIRED, _('Seconds to wait for another directory sync'), 0),
+ 				new InputOption('list', null, InputOption::VALUE_NONE, _('List directories')),
+ 				new InputOption('deletegenerictemplate', null, InputOption::VALUE_NONE, _('Delete generic templates user')),
+ 				new InputOption('from', null, InputOption::VALUE_REQUIRED, _('Display name sync source: userman or extension')),
+@@ -38,8 +39,38 @@
+ 		}
  
  		$status = [];
 +		$exitCode = Command::SUCCESS;
    		$force = $input->getOption('force');
  		$sync = $input->getOption('sync');
-@@ -57,11 +58,20 @@
- 			exit(-1);
- 		}
-+		if ($input->getOption('syncall') || $sync) {
-+			// Both commands share a stable inode. Closing the handle also
-+			// releases the lock on exceptions and process termination.
++		$syncAll = $input->getOption('syncall');
++		if($syncAll && $sync) {
++			$output->writeln("<error>Can not sync and syncall at the same time!</error>");
++			exit(-1);
++		}
++		if ($syncAll || $sync) {
++			$timeout = filter_var($input->getOption('lock-timeout'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
++			if ($timeout === false) {
++				$output->writeln('<error>Lock timeout must be a non-negative integer</error>');
++				return Command::INVALID;
++			}
++			// Keep the inode in place so every sync locks the same file.
 +			$lock = fopen(FreePBX::Config()->get('ASTRUNDIR').'/userman.lock', 'ce');
-+			if (!$lock || !flock($lock, LOCK_EX)) {
-+				throw new Exception('Cannot lock User Manager synchronization');
++			if (!$lock) {
++				throw new Exception('Cannot open User Manager synchronization lock');
++			}
++			$deadline = hrtime(true) + $timeout * 1000000000;
++			while (!flock($lock, LOCK_EX | LOCK_NB, $wouldBlock)) {
++				if (!$wouldBlock) {
++					throw new Exception('Cannot lock User Manager synchronization');
++				}
++				if (hrtime(true) >= $deadline) {
++					$output->writeln('<error>User Manager is already syncing</error>');
++					return Command::FAILURE;
++				}
++				usleep(100000);
 +			}
 +		}
- 		if($input->getOption('syncall')) {
++
+ 		$userman = FreePBX::create()->Userman;
+ 		if($input->getOption('list')) {
+ 			$table = new Table($output);
+@@ -52,17 +83,14 @@
+ 			$table->setRows($rows);
+ 			$table->render();
+ 		}
+-		if($input->getOption('syncall') && $input->getOption('sync')) {
+-			$output->writeln("<error>Can not sync and syncall at the same time!</error>");
+-			exit(-1);
+-		}
+-		if($input->getOption('syncall')) {
 -			$this->setLock();
++		if($syncAll) {
  			$directories = $userman->getAllDirectories();
  			foreach($directories as $directory) {
 -				$this->syncDirectory($directory,$output,$force);
--			}
--			$this->removeLock();
 +				if (!$this->syncDirectory($directory,$output,$force)) {
 +					$exitCode = Command::FAILURE;
 +				}
-+			}
+ 			}
+-			$this->removeLock();
 +			fclose($lock);
  		}
  		if($input->getOption('deletegenerictemplate')) {
-@@ -78,9 +88,8 @@
+ 			try {
+@@ -77,16 +105,15 @@
+ 			exit(-1);
  		}
  		if($input->getOption('sync')) {
 -			$this->setLock();
- 			$id = $input->getOption('sync');
- 			$directory = $userman->getDirectoryByID($id);
+-			$id = $input->getOption('sync');
+-			$directory = $userman->getDirectoryByID($id);
 -			$this->syncDirectory($directory,$output,$force);
 -			$this->removeLock();
++			$directory = $userman->getDirectoryByID($sync);
 +			$exitCode = $this->syncDirectory($directory,$output,$force) ? Command::SUCCESS : Command::FAILURE;
 +			fclose($lock);
  		}
  		if(!$input->getOption('syncall') && !$input->getOption('sync') && !$input->getOption('list') && !$input->getOption('deletegenerictemplate')) {
-@@ -88,4 +97,5 @@
+ 			$this->outputHelp($input,$output);
  			exit(4);
  		}
 +		return $exitCode;
  	}
  
-@@ -159,10 +169,10 @@
+ 	/**
+@@ -158,18 +185,18 @@
+ 		return empty($stats['errors']) ? Command::SUCCESS : Command::FAILURE;
  	}
  
 -	private function syncDirectory($directory,$output,$force=false) {
@@ -62,14 +105,16 @@
 +				return true;
  			}
  			$dir = $userman->getDirectoryObjectByID($directory['id']);
-@@ -170,5 +180,5 @@
+ 			if(method_exists($dir,"sync")) {
  				if(!$force && empty($directory['config']['sync'])) {
  					$output->writeln("Directory '".$directory['name']."' sync is None. Skipping (Unless --force flag is set)");
 -					return;
 +					return true;
  				}
  				$timeSince = $userman->getConfig("directory-last-sync-time");
-@@ -201,6 +211,8 @@
+ 				$timeSince = !empty($timeSince) ? $timeSince : 0;
+@@ -200,8 +227,10 @@
+ 						$dir->sync($output);
  					} catch(Exception $e) {
  						$output->writeln("\t<error>".$e->getMessage()."</error>");
 +						return false;
@@ -79,7 +124,9 @@
 -					$userman->unlockDirectory($directory['id']);
  					if(\FreePBX::Config()->get("USERMAN_ACCOUNT_CODE")) {
                  	                        $output->writeln("Updating account codes...");
-@@ -226,41 +238,5 @@
+                         	                $userman->updateUserAccountCodes($directory['id']);
+@@ -225,43 +254,7 @@
+ 			}
  		} else {
  			$output->writeln("Directory not found");
 -		}
@@ -122,3 +169,4 @@
 +			return false;
  		}
  		return true;
+ 	}

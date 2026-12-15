@@ -23,7 +23,7 @@ echo "$(basename "$0") $*" >> "$TEST_CALLS"
 case "$(basename "$0")" in
 asterisk) echo 'Asterisk 22';;
 fwconsole)
-    if [[ "$*" == 'userman --syncall --force --verbose' && -n "${TEST_SYNC_GATE:-}" ]]; then
+    if [[ "$*" == 'userman --syncall '* && -n "${TEST_SYNC_GATE:-}" ]]; then
         touch "$TEST_SYNC_GATE.entered"
         until test -f "$TEST_SYNC_GATE"; do /bin/sleep 0.05; done
     fi;;
@@ -184,7 +184,7 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
         self.assertTrue((self.root / 'freepbx-failed').exists())
 
     def test_failed_sync_preserves_readiness_and_skips_second_reload(self):
-        result, calls = self.run_init(TEST_FAILURE='fwconsole userman --syncall --force --verbose')
+        result, calls = self.run_init(TEST_FAILURE='fwconsole userman --syncall --force --lock-timeout=60 --verbose')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('FreePBX user sync failed (exit 1)', result.stderr)
         self.assertEqual(calls.count('su asterisk'), 1)
@@ -219,7 +219,7 @@ if [[ "$(basename "$0") $*" == "${TEST_FAILURE:-}" ]]; then exit 1; fi
                 result, calls = self.run_init(TEST_FAILURE=command, TEST_LEGACY_EXTENSIONS='1201')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(command, calls)
-                self.assertIn('fwconsole userman --syncall --force --verbose', calls)
+                self.assertIn('fwconsole userman --syncall --force --lock-timeout=60 --verbose', calls)
                 self.assertIn('su asterisk', calls)
                 self.assertIn('phonesRpsResetHelper', calls)
                 self.assertIn('slow_database_updates.php', calls)

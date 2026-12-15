@@ -13,24 +13,35 @@ if (!function_exists('_')) {
 class FreePBX {
     public static $provider;
     public static $runDir;
-    public static function create() { return (object)['Userman' => self::$provider]; }
+    public static function create() { return (object)['Userman' => self::$provider ??= new TestDirectories()]; }
     public static function Config() { return new self(); }
     public function get($key) { return $key === 'ASTRUNDIR' ? self::$runDir : false; }
 }
 
 class TestDirectories {
-    public $fail = true;
+    public $fail = false;
     public $locked = [];
     public $finished = [];
+    private $directoryIds;
+    public function __construct() {
+        $this->directoryIds = array_column($this->getAllDirectories(), 'id');
+    }
     public function getAllDirectories() {
-        return [
+        $directories = [
             ['id' => 1, 'name' => 'first', 'active' => true, 'config' => ['sync' => '']],
             ['id' => 2, 'name' => 'second', 'active' => true, 'config' => ['sync' => '']],
             ['id' => 3, 'name' => 'disabled', 'active' => false],
         ];
+        if (file_exists(FreePBX::$runDir.'/added-directory')) {
+            $directories[] = ['id' => 4, 'name' => 'new', 'active' => true, 'config' => ['sync' => '']];
+        }
+        return $directories;
     }
     public function getDirectoryByID($id) { return $this->getAllDirectories()[$id - 1]; }
     public function getDirectoryObjectByID($id) {
+        if (!in_array($id, $this->directoryIds)) {
+            return null;
+        }
         return new class($this->fail && $id === 1) {
             public function __construct(private bool $fail) {}
             public function sync($output) {
@@ -50,12 +61,24 @@ class TestDirectories {
 
 if (isset($argv[3])) {
     FreePBX::$runDir = $argv[3];
-    $provider = FreePBX::$provider = new TestDirectories();
-    $provider->fail = false;
-    $options = $argv[4] === 'all' ? ['--syncall' => true] : ['--sync' => '1'];
+    $options = $argv[4] === 'one' ? ['--sync' => '4'] : ['--syncall' => true];
+    if ($argv[4] !== 'busy') {
+        $options['--lock-timeout'] = $argv[4] === 'timeout' ? '1' : '5';
+    }
     echo "ready\n";
-    $status = (new Userman())->run(new ArrayInput($options + ['--force' => true]), new BufferedOutput());
-    exit($status === 0 && $provider->finished === ($argv[4] === 'all' ? [1, 2] : [1]) ? 0 : 1);
+    $output = new BufferedOutput();
+    $start = hrtime(true);
+    $status = (new Userman())->run(new ArrayInput($options + ['--force' => true]), $output);
+    if (in_array($argv[4], ['busy', 'timeout'], true)) {
+        $elapsed = (hrtime(true) - $start) / 1000000000;
+        $ok = $status === 1 && FreePBX::$provider === null
+            && str_contains($output->fetch(), 'User Manager is already syncing')
+            && ($argv[4] === 'busy' || $elapsed >= 1);
+    } else {
+        $ok = $status === 0 && FreePBX::$provider->finished === ($argv[4] === 'all' ? [1, 2, 4] : [4]);
+    }
+    echo $ok ? "passed\n" : "failed\n";
+    exit($ok ? 0 : 1);
 }
 
 FreePBX::$runDir = sys_get_temp_dir().'/userman-sync-'.bin2hex(random_bytes(8));
@@ -65,25 +88,37 @@ try {
     $lock = fopen(FreePBX::$runDir.'/userman.lock', 'ce');
     fwrite($lock, (string)getmypid());
     fflush($lock);
-    foreach (['all', 'one'] as $mode) {
+    foreach (['busy', 'timeout', 'all', 'one'] as $mode) {
         if (!flock($lock, LOCK_EX | LOCK_NB)) {
             throw new RuntimeException('Cannot acquire test lock');
         }
         $child = proc_open([PHP_BINARY, __FILE__, $argv[1], $argv[2], FreePBX::$runDir, $mode],
             [1 => ['pipe', 'w']], $pipes);
+        $waits = in_array($mode, ['all', 'one'], true);
         try {
+            stream_set_timeout($pipes[1], $mode === 'busy' ? 1 : 3);
             if (fgets($pipes[1]) !== "ready\n") {
                 throw new RuntimeException('Userman test process failed to start');
             }
-            $read = [$pipes[1]];
-            $write = $except = [];
-            if (stream_select($read, $write, $except, 0, 150000) !== 0) {
-                throw new RuntimeException('Concurrent sync did not wait for the lock');
+            if ($waits) {
+                $read = [$pipes[1]];
+                $write = $except = [];
+                if (stream_select($read, $write, $except, 0, 150000) !== 0) {
+                    throw new RuntimeException('Concurrent sync did not wait for the lock');
+                }
+                touch(FreePBX::$runDir.'/added-directory');
+                flock($lock, LOCK_UN);
+            }
+            if (fgets($pipes[1]) !== "passed\n") {
+                throw new RuntimeException('Unexpected result for concurrent sync: '.$mode);
             }
         } finally {
             flock($lock, LOCK_UN);
             fclose($pipes[1]);
             $status = proc_close($child);
+            if (file_exists(FreePBX::$runDir.'/added-directory')) {
+                unlink(FreePBX::$runDir.'/added-directory');
+            }
         }
         if ($status !== 0) {
             throw new RuntimeException('Waiting sync failed after lock release');
@@ -114,4 +149,4 @@ try {
     if (file_exists(FreePBX::$runDir.'/userman.lock')) { unlink(FreePBX::$runDir.'/userman.lock'); }
     rmdir(FreePBX::$runDir);
 }
-echo "PASS: Userman serializes syncs and reports directory failures\n";
+echo "PASS: Userman bounds lock waits, loads current directories and reports directory failures\n";

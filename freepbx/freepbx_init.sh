@@ -252,7 +252,7 @@ touch "$ready" || exit $?
 # Refresh the directory and regenerate CTI configuration after startup.
 (
     trap - EXIT
-    fwconsole userman --syncall --force --verbose || {
+    fwconsole userman --syncall --force --lock-timeout=60 --verbose || {
         status=$?
         echo "FreePBX user sync failed (exit $status)" >&2
         exit "$status"

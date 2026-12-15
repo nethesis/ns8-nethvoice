@@ -51,8 +51,8 @@ function triggerMiddlewareProfilesReload() {
     }
 }
 
-function triggerMiddlewareProfilesReloadAfterUserSync() {
-    system('/bin/bash /var/www/html/freepbx/rest/lib/middlewareProfilesReloadHelper.sh > /dev/null 2>&1 &');
+function syncUsersAndReloadMiddlewareInBackground() {
+    system('/bin/bash /var/www/html/freepbx/rest/lib/middlewareProfilesReloadHelper.sh --sync-users > /dev/null 2>&1 &');
 }
 
 /**

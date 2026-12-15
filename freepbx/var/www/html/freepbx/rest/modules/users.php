@@ -80,8 +80,7 @@ $app->get('/users/sync', function (Request $request, Response $response, $args) 
 $app->get('/users/{all}', function (Request $request, Response $response, $args) {
     $all = $args['all'];
     if($all == "true") {
-        system('fwconsole userman --syncall --force > /dev/null &'); // force FreePBX user sync
-        triggerMiddlewareProfilesReloadAfterUserSync();
+        syncUsersAndReloadMiddlewareInBackground();
     }
     return jsonResponse($response, array_values(getAllUsers($all)),200);
 });
@@ -112,8 +111,7 @@ $app->post('/users', function (Request $request, Response $response, $args) {
         exec("/usr/bin/sudo /sbin/e-smith/signal-event user-create ".escapeshellarg($username)." ".escapeshellarg($fullname)." '/bin/false'", $out, $ret);
     }
     if ( $ret === 0 ) {
-        system('fwconsole userman --syncall --force > /dev/null &');
-        triggerMiddlewareProfilesReloadAfterUserSync();
+        syncUsersAndReloadMiddlewareInBackground();
         return $response->withStatus(201);
     } else {
         return $response->withStatus(422);
@@ -180,8 +178,7 @@ $app->get('/users/{username}/password', function (Request $request, Response $re
 #
 
 $app->post('/users/sync', function (Request $request, Response $response, $args) {
-    system('fwconsole userman --syncall --force > /dev/null &');
-    triggerMiddlewareProfilesReloadAfterUserSync();
+    syncUsersAndReloadMiddlewareInBackground();
     return $response->withStatus(200);
 });
 
