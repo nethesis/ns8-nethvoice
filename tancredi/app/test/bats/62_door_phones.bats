@@ -35,7 +35,7 @@ teardown_file () {
     assert_http_body '"door_open_url_path_1":"/cgi-bin/ConfigManApp.com?egs&output1=OUT1_SOS"'
     assert_http_body '"door_open_url_path_2":"/cgi-bin/ConfigManApp.com?egs&output2=OUT2_SOS"'
     assert_http_body '"door_open_url_user":"admin"'
-    assert_http_body '"cap_linekey_type_blacklist":"conference,forward,transfer,hold,dnd,recall,direct_pickup,dtmf,queuetoggle,voice_mail,line,blf,url,group_pickup,multicast_paging,record,prefix,phone_lock,ldap"'
+    assert_http_body '"cap_linekey_type_blacklist":"conference,forward,transfer,hold,dnd,recall,direct_pickup,dtmf,queuetoggle,voice_mail,line,blf,url,group_pickup,multicast_paging,record,prefix,phone_lock,ldap,action_url_get,action_url_post"'
 }
 
 @test "GET /tancredi/api/v1/models/fanvil-i63 has five call buttons" {

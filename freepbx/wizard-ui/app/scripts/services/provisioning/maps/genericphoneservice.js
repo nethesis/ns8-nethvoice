@@ -80,7 +80,7 @@ angular.module('nethvoiceWizardUiApp')
       let softkey_count = parseInt(variables.cap_softkey_count),
           softkey_type_blacklist = variables.cap_softkey_type_blacklist ? variables.cap_softkey_type_blacklist.split(",") : "",
           linekey_count = parseInt(variables.cap_linekey_count),
-          linekey_type_blacklist = variables.linekey_type_blacklist ? variables.linekey_type_blacklist.split(",") : "",
+          linekey_type_blacklist = variables.cap_linekey_type_blacklist ? variables.cap_linekey_type_blacklist.split(",") : "",
           expmodule_count = parseInt(variables.cap_expmodule_count),
           expkey_count = parseInt(variables.cap_expkey_count),
           expkey_type_blacklist = variables.cap_expkey_type_blacklist ? variables.cap_expkey_type_blacklist.split(",") : "",
@@ -664,6 +664,14 @@ angular.module('nethvoiceWizardUiApp')
                     {
                       "text": "LDAP",
                       "value": "ldap"
+                    },
+                    {
+                      "text": "Action URL (GET)",
+                      "value": "action_url_get"
+                    },
+                    {
+                      "text": "Action URL (POST)",
+                      "value": "action_url_post"
                     }
                   ]
                 },
@@ -764,6 +772,14 @@ angular.module('nethvoiceWizardUiApp')
                     {
                       "text": "URL",
                       "value": "url"
+                    },
+                    {
+                      "text": "Action URL (GET)",
+                      "value": "action_url_get"
+                    },
+                    {
+                      "text": "Action URL (POST)",
+                      "value": "action_url_post"
                     },
                     {
                       "text": "Group Pickup",
@@ -884,6 +900,14 @@ angular.module('nethvoiceWizardUiApp')
                     {
                       "text": "URL",
                       "value": "url"
+                    },
+                    {
+                      "text": "Action URL (GET)",
+                      "value": "action_url_get"
+                    },
+                    {
+                      "text": "Action URL (POST)",
+                      "value": "action_url_post"
                     },
                     {
                       "text": "Group Pickup",
