@@ -115,6 +115,8 @@ function config(path) {
     const json = JSON.parse(fs.readFileSync(path, 'utf8'));
     if (json && json.jitsi && json.jitsi.url) {
       baseURL = json.jitsi.url;
+    } else if (json && json.jitsi && json.jitsi.url === '') {
+      logger.log.info(IDLOG, 'video conference not configured');
     } else {
       logger.log.warn(IDLOG, 'wrong config file ' + path);
     }

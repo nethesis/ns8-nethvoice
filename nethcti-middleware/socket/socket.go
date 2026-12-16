@@ -58,7 +58,11 @@ func WsProxyHandler(c *gin.Context) {
 		Path:     configuration.Config.V1WsPath + "/",
 		RawQuery: c.Request.URL.RawQuery,
 	}
-	backendConn, _, err := websocket.DefaultDialer.Dial(backendURL.String(), nil)
+	backendHeader := http.Header{}
+	if clientIP := c.ClientIP(); clientIP != "" {
+		backendHeader.Set("X-Forwarded-For", clientIP)
+	}
+	backendConn, _, err := websocket.DefaultDialer.Dial(backendURL.String(), backendHeader)
 	if err != nil {
 		c.String(http.StatusBadGateway, "Failed to connect to backend WebSocket: %v", err)
 		return

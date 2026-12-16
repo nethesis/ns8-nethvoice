@@ -1058,10 +1058,10 @@ function setOnlineStatusOnBusy(username, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on busy of user "' + param.username + '" to "' + userPresence.STATUS_ONBUSY.online + '"');
+        logger.log.error(IDLOG, 'setting presence on busy of user "' + username + '" to "' + userPresence.STATUS_ONBUSY.online + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.online + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.online + '" to user "' + username + '"');
       }
     }
   );
@@ -1099,10 +1099,10 @@ function setCallforwardStatusOnBusy(username, destination, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on busy of user "' + param.username + '" to "' + userPresence.STATUS_ONBUSY.callforward + '" to "' + param.destination + '"');
+        logger.log.error(IDLOG, 'setting presence on busy of user "' + username + '" to "' + userPresence.STATUS_ONBUSY.callforward + '" to "' + destination + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.callforward + '" to "' + param.destination + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.callforward + '" to "' + destination + '" to user "' + username + '"');
       }
     }
   );
@@ -1139,10 +1139,10 @@ function setCellphoneStatusOnBusy(username, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on busy of user "' + param.username + '" to "' + userPresence.STATUS_ONBUSY.cellphone + '"');
+        logger.log.error(IDLOG, 'setting presence on busy of user "' + username + '" to "' + userPresence.STATUS_ONBUSY.cellphone + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.cellphone + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.cellphone + '" to user "' + username + '"');
       }
     }
   );
@@ -1179,10 +1179,10 @@ function setVoicemailStatusOnBusy(username, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on busy of user "' + param.username + '" to "' + userPresence.STATUS_ONBUSY.cellphone + '"');
+        logger.log.error(IDLOG, 'setting presence on busy of user "' + username + '" to "' + userPresence.STATUS_ONBUSY.cellphone + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.cellphone + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on busy "' + userPresence.STATUS_ONBUSY.cellphone + '" to user "' + username + '"');
       }
     }
   );
@@ -1358,10 +1358,10 @@ function setOnlineStatusOnUnavailable(username, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + param.username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.online + '"');
+        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.online + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.online + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.online + '" to user "' + username + '"');
       }
     }
   );
@@ -1399,10 +1399,10 @@ function setCallforwardStatusOnUnavailable(username, destination, extensions, cb
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + param.username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.callforward + '" to "' + param.destination + '"');
+        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.callforward + '" to "' + destination + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.callforward + '" to "' + param.destination + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.callforward + '" to "' + destination + '" to user "' + username + '"');
       }
     }
   );
@@ -1439,10 +1439,10 @@ function setCellphoneStatusOnUnavailable(username, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + param.username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '"');
+        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '" to user "' + username + '"');
       }
     }
   );
@@ -1479,10 +1479,10 @@ function setVoicemailStatusOnUnavailable(username, extensions, cb) {
     function(err) {
       if (cb) cb(err);
       if (err) {
-        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + param.username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '"');
+        logger.log.error(IDLOG, 'setting presence on unavailable of user "' + username + '" to "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '"');
         logger.log.error(IDLOG, err);
       } else {
-        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '" to user "' + param.username + '"');
+        logger.log.info(IDLOG, 'set presence on unavailable "' + userPresence.STATUS_ONUNAVAILABLE.cellphone + '" to user "' + username + '"');
       }
     }
   );

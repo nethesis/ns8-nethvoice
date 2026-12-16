@@ -2318,7 +2318,7 @@ function loginHdlr(socket, obj) {
             wsServer.sockets.sockets.get(sid).nethcti.uaType === obj.uaType) {
 
               takeOvered = true;
-              logger.log.warn(IDLOG, `double login by user "${obj.accessKeyId}" (${getWebsocketEndpoint(wsServer.sockets.sockets.get(sid))}): do takeOver procedure`);
+              logger.log.info(IDLOG, `double login by user "${obj.accessKeyId}" (${getWebsocketEndpoint(wsServer.sockets.sockets.get(sid))}): do takeOver procedure`);
 
               wsServer.sockets.sockets.get(sid).on('takeOverAck', function () {
                 try {
@@ -2346,7 +2346,7 @@ function loginHdlr(socket, obj) {
               }
               wsServer.takeOverTimeouts[sid] = setTimeout(function () {
                 try {
-                  logger.log.warn(IDLOG, `no ack for login takeOver procedure recv by user "${obj.accessKeyId}" (${getWebsocketEndpoint(wsServer.sockets.sockets.get(sid))})`);
+                  logger.log.info(IDLOG, `no ack for login takeOver procedure recv by user "${obj.accessKeyId}" (${getWebsocketEndpoint(wsServer.sockets.sockets.get(sid))})`);
                   if (wsServer.sockets.sockets.has(sid)) {
                     wsServer.sockets.sockets.get(sid).removeAllListeners('takeOverAck');
                   }
