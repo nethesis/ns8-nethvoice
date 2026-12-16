@@ -10,6 +10,7 @@ from .telemetry import CHAT_CONFIGURATION_ERRORS, error_info
 
 
 LOG = logging.getLogger(__name__)
+CHAT_REPLY_SECONDS = 20
 
 
 @asynccontextmanager
@@ -242,9 +243,18 @@ class Consultations:
                     return
                 self.emit(c, 'held')
                 config = c.caller.snapshot['consultation']
-                if config['phone'] and not self.can_ring(c.recipient):
+                try_phone = config['phone'] and self.can_ring(c.recipient)
+                if config['chat'] and (c.recipient['chat_allowed'] or not try_phone):
+                    c.state = 'chat'
+                    c.stage = 'chat'
+                    self.emit(c, 'chat')
+                    try_phone = await self.chat(c)
+                    if try_phone:
+                        c.state = 'pending'
+                        await self.close_chat(c)
+                elif not try_phone:
                     c.failure_reason = 'consultation_recipient_unavailable'
-                if config['phone'] and self.can_ring(c.recipient):
+                if try_phone and c.state not in TERMINAL:
                     try:
                         await self.phone(c)
                     except CapacityExceeded:
@@ -255,14 +265,6 @@ class Consultations:
                             raise
                         c.failure_reason = 'consultation_' + c.stage + '_failed'
                         self.emit(c, 'phone_failed', c.failure_reason)
-                if c.state not in TERMINAL and config['chat']:
-                    # A closed phone leg cannot submit a late decision into chat.
-                    while not c.responses.empty():
-                        c.responses.get_nowait()
-                    c.state = 'chat'
-                    c.stage = 'chat'
-                    self.emit(c, 'chat')
-                    await self.chat(c)
                 if c.state not in TERMINAL:
                     await self.resolve(c, 'unavailable')
         except CapacityExceeded:
@@ -527,6 +529,7 @@ class Consultations:
         from .telemetry import CallTrace
         import copy
         import uuid
+        phone_fallback = c.caller.snapshot['consultation']['phone'] and self.can_ring(c.recipient)
         if not (await self.current(c))['chat_allowed']:
             raise ValueError('chat_unavailable')
         if not self.runtime.capacity_available('chat'):
@@ -558,7 +561,9 @@ class Consultations:
             await self.send_chat(c, opening)
             if c.recipient.get('effective_presence') == 'dnd':
                 c.chat_reconfirm = True
+            reply_deadline = time.monotonic() + CHAT_REPLY_SECONDS
             async def poll():
+                waiting_for_reply = phone_fallback
                 while c.state not in TERMINAL and not c.chat_closing:
                     async with consultation_step('chat_poll'):
                         await self.check_available(c, conversation)
@@ -597,7 +602,18 @@ class Consultations:
                                 await decision_done.wait()
                                 # A previous acceptance is no longer consent.
                                 conversation.messages.clear()
-                    await asyncio.sleep(min(1,max(0,c.deadline-time.monotonic())))
+                    # Check the archive once more at the deadline. Any message,
+                    # even one without a model decision, keeps the chat active.
+                    delay = 1
+                    if waiting_for_reply and not c.seen:
+                        remaining = reply_deadline - time.monotonic()
+                        if remaining <= 0:
+                            if self.can_ring(await self.current(c)):
+                                return True
+                            waiting_for_reply = False
+                        else:
+                            delay = min(delay, remaining)
+                    await asyncio.sleep(delay)
             decision_done = asyncio.Event()
             poller = asyncio.create_task(poll())
             while c.state not in TERMINAL:
@@ -605,8 +621,7 @@ class Consultations:
                 try:
                     done,_=await asyncio.wait((response_task,poller),return_when=asyncio.FIRST_COMPLETED)
                     if poller in done:
-                        await poller
-                        return
+                        return await poller
                     response=response_task.result()
                 finally:
                     response_task.cancel()

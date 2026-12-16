@@ -51,9 +51,12 @@ still ends the consultation. While the caller is on hold, Asterisk disconnects
 their audio from the Receptionist. A separate provider session talks privately
 to the colleague.
 
-When current CTI presence and native device state permit, the phone rings for at
-most 20 seconds. Busy, unavailable, no answer or an ordinary phone/provider failure
-falls back to authorized chat. An explicit decline is terminal. DND permits chat
+With both channels enabled, send the private chat invitation first. If the
+recipient is online and idle and sends no reply within 20 seconds, close the
+chat and ring for up to 20 seconds after checking availability again. Any
+reply keeps the consultation in chat. If the recipient cannot ring at either
+check, keep using chat. Without chat permission, try the phone directly if
+available. Never reopen chat after a phone attempt. An explicit decline is terminal. DND permits chat
 but forbids a new ring; a chat acceptance asks the colleague to become available
 and accept again within the original deadline. Forwarding and voicemail routes
 are excluded: the generated route dials only the person's native PJSIP devices,
@@ -175,7 +178,7 @@ Synthetic CDR/CEL history remains. No persistent probe rollback is pending.
 
 Automated coverage includes PHP/Python publication parity, immutable v8 assets,
 internal admission rejection, permission/concurrency/deadline limits, decline,
-phone-to-chat fallback, DND chat acceptance, one clarification, exact native bridge
+chat-to-phone fallback, DND chat acceptance, one clarification, exact native bridge
 confirmation, uncertain-release safety, owned restart recovery, gateway room and sender
 isolation, expiry and restart checks, repeatable setup and existing transcription
 regressions. Browser checks exercise EN/IT opt-in settings and unchanged direct
