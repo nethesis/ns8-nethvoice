@@ -80,7 +80,7 @@ angular.module('nethvoiceWizardUiApp')
       let softkey_count = parseInt(variables.cap_softkey_count),
           softkey_type_blacklist = variables.cap_softkey_type_blacklist ? variables.cap_softkey_type_blacklist.split(",") : "",
           linekey_count = parseInt(variables.cap_linekey_count),
-          linekey_type_blacklist = variables.linekey_type_blacklist ? variables.linekey_type_blacklist.split(",") : "",
+          linekey_type_blacklist = variables.cap_linekey_type_blacklist ? variables.cap_linekey_type_blacklist.split(",") : "",
           expmodule_count = parseInt(variables.cap_expmodule_count),
           expkey_count = parseInt(variables.cap_expkey_count),
           expkey_type_blacklist = variables.cap_expkey_type_blacklist ? variables.cap_expkey_type_blacklist.split(",") : "",
