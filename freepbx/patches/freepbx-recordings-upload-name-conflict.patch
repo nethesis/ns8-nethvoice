@@ -1,24 +1,47 @@
 --- a/assets/js/recordings.js
 +++ b/assets/js/recordings.js
-@@ -575,6 +575,8 @@
+@@ -575,11 +575,15 @@
  				return false;
  			}
  			var s = v.name.replace(/\.[^/.]+$/, "").replace(/\s|&|<|>|\.|`|'|\*|\?|\"/g, '-').toLowerCase();
-+			// NethVoice: remember the name checked here, done checks the name the server returns.
++			// NethVoice: remember the name checked here and whether it was confirmed, done checks the name
++			// the server returns.
 +			data.checkedName = "custom/"+s;
  			if(!$(".replace").length && sysRecConflict("custom/"+s)) {
  				if(!confirm(conflictMessage)) {
  					submit = false;
-@@ -595,9 +597,15 @@
+ 					return false;
+ 				}
++				data.confirmedName = "custom/"+s;
+ 			}
+ 		});
+ 		if(submit) {
+@@ -595,9 +599,31 @@
  	},
  	done: function (e, data) {
  		if(data.result.status) {
 -			var paths = {};
 +			var paths = {},
-+					name = "custom/"+data.result.filename;
++					name = "custom/"+data.result.filename,
++					pending = $(".replace").length ? $() : $("#files li").filter(function() {
++						return $(this).data("name") === name;
++					}).first();
 +			// NethVoice: the server cleans the file name ("però" becomes "pero"), so it can differ from the
-+			// name checked before the upload: ask again before overwriting another recording in this language.
-+			if(!$(".replace").length && name !== data.checkedName && sysRecConflict(name) && !confirm(conflictMessage)) {
++			// name checked before the upload and match a file of this recording or another recording: ask
++			// before overwriting it in this language, and discard the upload when the answer is no.
++			if(pending.length) {
++				var pendingFiles = pending.data("filenames") || {},
++						pendingTemporary = pending.data("temporary") || {};
++				if((pending.data("languages") || []).indexOf(language) !== -1 && name !== data.confirmedName && !confirm(conflictMessage)) {
++					discardUpload(data.result.localfilename);
++					return;
++				}
++				if(pendingTemporary[language] && pendingFiles[language]) {
++					discardUpload(pendingFiles[language]);
++				}
++				pending.addClass("replace");
++			} else if(!$(".replace").length && name !== data.checkedName && sysRecConflict(name) && !confirm(conflictMessage)) {
++				discardUpload(data.result.localfilename);
 +				return;
 +			}
  			paths[language] = data.result.localfilename;
@@ -27,3 +50,18 @@
  		} else {
  			alert(data.result.message);
  		}
+@@ -948,6 +974,14 @@
+  */
+ function sysRecConflict(name) {
+ 	return (typeof systemRecordings[name] !== "undefined" && typeof systemRecordings[name].languages[language] !== "undefined");
++}
++
++/**
++ * NethVoice: remove an uploaded file from the temporary directory
++ * @param  {string} file The temporary file name returned by the upload
++ */
++function discardUpload(file) {
++	$.post("ajax.php", {module: "recordings", command: "deleterecording", filenames: JSON.stringify({"temp": file})});
+ }
+ 
+ /**
