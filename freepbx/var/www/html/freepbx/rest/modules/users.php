@@ -80,8 +80,7 @@ $app->get('/users/sync', function (Request $request, Response $response, $args) 
 $app->get('/users/{all}', function (Request $request, Response $response, $args) {
     $all = $args['all'];
     if($all == "true") {
-        system('fwconsole userman --syncall --force > /dev/null &'); // force FreePBX user sync
-        triggerMiddlewareProfilesReloadAfterUserSync();
+        syncUsersAndReloadMiddlewareInBackground();
     }
     return jsonResponse($response, array_values(getAllUsers($all)),200);
 });
@@ -102,6 +101,9 @@ $app->post('/users', function (Request $request, Response $response, $args) {
     if ( ! $username || ! $fullname || preg_match('/^[0-9]/',$username)) {
         return jsonResponse($response, ['result' => 'User name or full name invalid'], 422);
     }
+    if (!is_executable('/usr/bin/sudo') || !is_executable('/sbin/e-smith/signal-event')) {
+        return $response->withStatus(422);
+    }
     $username = strtolower($username);
     if ( userExists($username) ) {
         exec("/usr/bin/sudo /sbin/e-smith/signal-event user-modify ".escapeshellarg($username)." ".escapeshellarg($fullname)." '/bin/false'", $out, $ret);
@@ -109,8 +111,7 @@ $app->post('/users', function (Request $request, Response $response, $args) {
         exec("/usr/bin/sudo /sbin/e-smith/signal-event user-create ".escapeshellarg($username)." ".escapeshellarg($fullname)." '/bin/false'", $out, $ret);
     }
     if ( $ret === 0 ) {
-        system('fwconsole userman --syncall --force > /dev/null &');
-        triggerMiddlewareProfilesReloadAfterUserSync();
+        syncUsersAndReloadMiddlewareInBackground();
         return $response->withStatus(201);
     } else {
         return $response->withStatus(422);
@@ -139,6 +140,9 @@ $app->post('/users/{username}/password', function (Request $request, Response $r
         if ( ! userExists($username) ) {
             return jsonResponse($response, ['result' => "$username user doesn't exist"], 422);
         } else {
+            if (!is_executable('/usr/bin/sudo') || !is_executable('/sbin/e-smith/signal-event')) {
+                return $response->withStatus(422);
+            }
             $tmp = tempnam("/tmp","ASTPWD");
             file_put_contents($tmp, $password);
 
@@ -174,8 +178,7 @@ $app->get('/users/{username}/password', function (Request $request, Response $re
 #
 
 $app->post('/users/sync', function (Request $request, Response $response, $args) {
-    system('fwconsole userman --syncall --force > /dev/null &');
-    triggerMiddlewareProfilesReloadAfterUserSync();
+    syncUsersAndReloadMiddlewareInBackground();
     return $response->withStatus(200);
 });
 

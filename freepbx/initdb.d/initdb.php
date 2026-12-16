@@ -43,6 +43,12 @@ $stmt = $db->prepare($sql);
 $stmt->execute($exec);
 $stmt->closeCursor();
 
+// FreePBX checks the internal ARI username even with a random password.
+// Match the factory value exactly, including on case-insensitive databases.
+$stmt = $db->prepare("UPDATE `asterisk`.`freepbx_settings` SET `value` = ?
+	WHERE `keyword` = 'FPBX_ARI_USER' AND BINARY `value` = 'freepbxuser'");
+$stmt->execute(['fpbx' . bin2hex(random_bytes(8))]);
+
 // Set a random internal ARI password, once
 $stmt = $db->prepare("SELECT `value` FROM `asterisk`.`freepbx_settings` WHERE `keyword` = 'FPBX_ARI_PASSWORD'");
 $stmt->execute();

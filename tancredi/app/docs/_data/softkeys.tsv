@@ -1,4 +1,6 @@
 type	description	value	label
+action_url_get	Send an HTTP GET request when pushed, e.g. to open a gate. Nethesis and Fanvil phones only	The URL to be requested	Free text label
+action_url_post	Send an HTTP POST request when pushed, e.g. to open a gate. Nethesis and Fanvil phones only	The URL to be requested	Free text label
 [empty string]	The soft key is not available or not assigned	N/A	N/A
 forward	Enable/disable the *forward* state. If enabled all incoming calls are forwarded to the given number	The phone or extension number	Free text label
 dnd	Enable/disable the *do not disturb* state (DND). If enabled all incoming calls are rejected	N/A	N/A

@@ -23,11 +23,11 @@
     "axios": "1.22.0",
     "pinia": "4.1.0",
     "vue": "3.5.47",
-    "vue-i18n": "11.4.28",
+    "vue-i18n": "11.4.29",
     "vue-router": "5.7.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.12",
     "@vitejs/plugin-vue": "6.1.1",

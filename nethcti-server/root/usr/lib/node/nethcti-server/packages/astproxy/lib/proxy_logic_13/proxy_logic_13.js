@@ -4214,8 +4214,10 @@ function addConversationToExten(exten, resp, chid, spyConnected) {
         }
       }
       // add the created conversation to the extension
-      extensions[exten].addConversation(conv);
-      if (reloading) {
+      if (extensions[exten]) {
+        extensions[exten].addConversation(conv);
+      }
+      if (reloading && tempExtensions[exten]) {
         tempExtensions[exten].addConversation(conv);
       }
       logger.info(IDLOG, 'the conversation ' + convid + ' has been added to exten ' + exten);
@@ -7178,20 +7180,25 @@ function pickupParking(parking, destId, extForCtx, cb) {
       astProxy.doCmd({
         command: 'listParkedCalls'
       }, (err, list) => {
+        try {
+          if (err) {
+            logger.warn(IDLOG, 'listing parked calls to pickup parking ' + parking + ': ' + err.toString());
+            cb(err);
+            return;
+          }
 
-        // check action error
-        if (err) throw new Error('error listing parked calls')
+          if (!list || !list[parking] || list[parking].channel === undefined) {
+            const str = 'no parked call in parking ' + parking + ' to pickup';
+            logger.info(IDLOG, str);
+            cb(new Error(str));
+            return;
+          }
 
-        // check parked calls length
-        if (!(Object.keys(list).length > 0)) throw new Error('no parked calls found')
+          const ctx = extensions[extForCtx].getContext();
+          const ch = list[parking].channel;
 
-        const ctx = extensions[extForCtx].getContext();
-        const ch = list[parking].channel;
-
-        logger.info(IDLOG, 'pickup from ' + destId + ' of the channel ' + ch + ' of parking ' + parking + ' ' +
-        'using context "' + ctx + '"');
-
-        if (ch !== undefined) {
+          logger.info(IDLOG, 'pickup from ' + destId + ' of the channel ' + ch + ' of parking ' + parking + ' ' +
+          'using context "' + ctx + '"');
 
           // pickup the call using the redirectChannel action
           astProxy.doCmd({
@@ -7203,11 +7210,10 @@ function pickupParking(parking, destId, extForCtx, cb) {
             cb(err);
             redirectConvCb(err);
           })
-
-        } else {
-          throw new Error('channel is undefined')
+        } catch (err1) {
+          logger.error(IDLOG, err1.stack);
+          cb(err1);
         }
-
       });
     } else {
       var str = 'pickup parking from ' + destId + ' of parking ' + parking;

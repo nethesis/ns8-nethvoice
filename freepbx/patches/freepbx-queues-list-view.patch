@@ -1,0 +1,7 @@
+--- a/Queues.class.php
++++ b/Queues.class.php
+@@ -268,3 +268,3 @@
+ 	public function getRightNav($request) {
+-		if($request['view']=="form"){
++		if (($request['view'] ?? '') === 'form'){
+ 			return load_view(__DIR__."/views/bootnav.php",array());

@@ -492,8 +492,13 @@ module.exports = function(options, imports, register) {
               data += chunk;
             });
             res.on('end', () => {
-              data = JSON.parse(data);
-              if (data.code === 200) {
+              try {
+                data = JSON.parse(data);
+              } catch (err) {
+                reject(`logging-in to nethvoice-report - resp code: ${res.statusCode} - invalid response: ${err.message}`);
+                return;
+              }
+              if (data && data.code === 200) {
                 resolve(data.token);
               } else {
                 reject(`logging-in to nethvoice-report - resp code: ${res.statusCode} - req: ${JSON.stringify(options)}`);
@@ -540,7 +545,12 @@ module.exports = function(options, imports, register) {
               data += chunk;
             });
             res.on('end', () => {
-              data = JSON.parse(data);
+              try {
+                data = JSON.parse(data);
+              } catch (err) {
+                reject(`getting nullCallPeriod from nethvoice report - resp code: ${res.statusCode} - invalid response: ${err.message}`);
+                return;
+              }
               if (data && data.settings && data.settings.null_call_time && data.settings.null_call_time !== '') {
                 resolve(parseInt(data.settings.null_call_time));
               } else {
