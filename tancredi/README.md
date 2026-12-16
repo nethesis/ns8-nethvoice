@@ -29,7 +29,7 @@ filter, and install a patched PHP runtime when available.
 - `PHONEBOOK_LDAP_PORT` port of  the LDAP server used by phonebook, the host is the same as NethVoice host
 - `PHONEBOOK_LDAP_USER` user of the LDAP server used by phonebook
 - `PHONEBOOK_LDAP_PASS` password for the LDAP server used by phonebook
-- `TANCREDI_LOG_LEVEL` verbosity of the Tancredi application log: `WARNING` (default), `ERROR`, `INFO` or `DEBUG`. At `DEBUG` every provisioning and API request is logged with its request and response body. Only these four uppercase values are understood, anything else is read as `DEBUG`
+- `TANCREDI_LOG_LEVEL` controls the Tancredi application log. Supported values are `WARNING` (default), `ERROR`, `INFO` and `DEBUG`. At `DEBUG`, the request logger records the method and status for provisioning and includes request and response bodies for the administrative API. Unrecognized values select `DEBUG`.
 
 ## LLDP provisioning
 
