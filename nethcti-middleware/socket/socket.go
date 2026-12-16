@@ -180,6 +180,7 @@ func WsProxyHandler(c *gin.Context) {
 									logs.Log(fmt.Sprintf("[ERROR][WS] websocket login refused for user=%s (2FA required but OTP not verified in token)", accessKeyId))
 									continue
 								}
+								store.RecordIntegrationUse(session.Username, claims)
 
 								tokenPartsRaw := strings.SplitN(session.NethCTIToken, ":", 2)
 								if len(tokenPartsRaw) < 2 || tokenPartsRaw[1] == "" {
