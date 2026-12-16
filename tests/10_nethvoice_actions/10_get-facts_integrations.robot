@@ -124,6 +124,14 @@ Check if the facts are returned as expected
     Should Be Equal As Integers    ${response['nethvoice_door_phones_count']}    0
     Dictionary Should Contain Key   ${response}    nethvoice_video_gateway_enabled
 
+    Should Not Be True    ${response['nethvoice_chat_enabled']}
+    Should Be Equal As Integers    ${response['nethvoice_chat_users_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_chat_active_users_last_30d']}    0
+    Should Be Equal As Integers    ${response['nethvoice_chat_messages_last_30d']['direct']}    0
+    Should Be Equal As Integers    ${response['nethvoice_chat_messages_last_30d']['group']}    0
+    Should Be Equal As Integers    ${response['nethvoice_chat_group_rooms_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_chat_push_users_count']}    0
+
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_voicemail_transcription_enabled
