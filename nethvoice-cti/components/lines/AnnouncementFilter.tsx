@@ -462,7 +462,7 @@ export const AnnouncementFilter = forwardRef<HTMLButtonElement, AnnouncementFilt
                       <TextToSpeechMenuItem
                         tts={tts}
                         onClick={openCreateTtsAnnouncementDrawer}
-                        iconClassName='mr-2'
+                        iconClassName='mr-2 h-4 w-4'
                       />
                     </>
                   }

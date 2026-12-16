@@ -232,8 +232,6 @@ const Phonebook: NextPage = () => {
           </div>
         </div>
       ),
-      className:
-        'py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-700 dark:text-gray-100 sm:pl-6',
     },
     {
       header: t('Phonebook.Primary phone'),
@@ -272,7 +270,6 @@ const Phonebook: NextPage = () => {
           )}
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-100',
     },
     {
       header: t('Phonebook.Mobile phone'),
@@ -300,7 +297,6 @@ const Phonebook: NextPage = () => {
           )}
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-100',
     },
     {
       header: '',
@@ -313,8 +309,7 @@ const Phonebook: NextPage = () => {
           />
         </div>
       ),
-      className:
-        'px-8 py-3.5 text-right text-sm font-semibold text-gray-700 dark:text-gray-100 sm:pr-6',
+      className: 'text-right',
     },
   ]
 

@@ -139,11 +139,9 @@ export const Voicemail = () => {
     })
   }
 
+  // the type stays while the modal fades out
   const closeDeleteModal = () => {
-    setDeleteModal({
-      isOpen: false,
-      typeToDelete: '',
-    })
+    setDeleteModal((previous) => ({ ...previous, isOpen: false }))
   }
 
   const getTypeTitle = (type: string) =>
@@ -154,6 +152,11 @@ export const Voicemail = () => {
       await deleteVoicemailGreetingMessage(type)
     } catch (error) {
       closeDeleteModal()
+      openToast(
+        'error',
+        t('Settings.Cannot delete custom message', { type: getTypeTitle(type).toLowerCase() }),
+        t('Settings.Cannot delete message'),
+      )
       return
     }
     // Update the UI after deleting the message
@@ -208,7 +211,10 @@ export const Voicemail = () => {
         config: {
           isRecorded: true,
           customTypes,
-          recordedFilename: data.tempFileName,
+          tempFileName: data.tempFileName,
+          onClose: () => {
+            setFirstRender(true)
+          },
         },
       })
       dispatch.sideDrawer.setAvoidClose(true)
@@ -267,6 +273,8 @@ export const Voicemail = () => {
               <Dropdown
                 position='left'
                 className='pb-6 sm:pb-0'
+                // the drawer needs the custom messages to replace
+                disabled={isLoading}
                 items={
                   <>
                     <Dropdown.Item onClick={startRecordingMessage}>
@@ -289,7 +297,12 @@ export const Voicemail = () => {
                   </>
                 }
               >
-                <Button variant='primary' size='large' className='whitespace-nowrap'>
+                <Button
+                  variant='primary'
+                  size='large'
+                  className='whitespace-nowrap'
+                  disabled={isLoading}
+                >
                   <FontAwesomeIcon
                     icon={faCirclePlus}
                     className='mr-2 h-4 w-4'

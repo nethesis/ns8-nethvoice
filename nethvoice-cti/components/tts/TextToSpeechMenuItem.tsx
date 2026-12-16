@@ -10,7 +10,8 @@
 import { FC } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dropdown } from '../common'
-import { AiSparkIcon } from '../common/AiSparkIcon'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faAiSpark } from '../common/AiSparkIcon'
 import { TextToSpeechState } from '../../hooks/useTextToSpeech'
 
 export interface TextToSpeechMenuItemProps {
@@ -34,11 +35,19 @@ export const TextToSpeechMenuItem: FC<TextToSpeechMenuItemProps> = ({
 
   return (
     <Dropdown.Item onClick={onClick} disabled={disabled}>
-      <AiSparkIcon className={`h-4 w-4 shrink-0 ${iconClassName}`} />
+      <FontAwesomeIcon
+        icon={faAiSpark}
+        className={`text-iconSecondaryNeutral dark:text-iconSecondaryNeutralDark ${iconClassName}`}
+        aria-hidden='true'
+      />
       <div className='flex flex-col'>
         <span>{t('TextToSpeech.Generate from text')}</span>
         {disabled && !tts.loading && (
-          <span className='text-xs'>{t('TextToSpeech.Requires the Deepgram integration')}</span>
+          <span className='text-xs'>
+            {tts.error
+              ? t('TextToSpeech.Not available right now')
+              : t('TextToSpeech.Requires the Deepgram integration')}
+          </span>
         )}
       </div>
     </Dropdown.Item>

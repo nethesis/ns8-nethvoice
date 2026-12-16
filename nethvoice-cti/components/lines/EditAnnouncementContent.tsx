@@ -83,12 +83,13 @@ export const EditAnnouncementDrawerContent = forwardRef<
 
   const [firstRender, setFirstRender] = useState(true)
   const user = useSelector((state: RootState) => state.user)
-  const tts = useTextToSpeech()
+  const tts = useTextToSpeech(!!config.isTts)
 
   // Audio generated from text: the upload expects a data URL
   function handleGeneratedAudio(file: File | null) {
     setSelectedFile(file)
     setSelectedFileBase64(null)
+    setUploadAudioMessageError('')
     if (file) {
       const reader = new FileReader()
       reader.readAsDataURL(file)
@@ -227,7 +228,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
         try {
           await modifyMsg(editAnnouncementObj)
         } catch (error) {
-          setUploadAudioMessageError('Cannot edit announcement')
+          setUploadAudioMessageError(t('Lines.Cannot save announcement') || '')
           return
         }
       }
@@ -322,6 +323,7 @@ export const EditAnnouncementDrawerContent = forwardRef<
               voices={tts.voices}
               maxTextLength={tts.maxTextLength}
               disabled={!tts.available}
+              loadError={tts.error}
               remainingCharacters={tts.remainingCharacters}
               limitScope={tts.limitScope}
               onUsageChange={tts.refresh}

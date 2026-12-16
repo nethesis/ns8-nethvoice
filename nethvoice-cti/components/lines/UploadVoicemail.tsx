@@ -17,7 +17,6 @@ import { useSelector } from 'react-redux'
 import {
   uploadVoicemailGreetingMessage,
   uploadVoicemailGreetingMessageFromFile,
-  deleteVoicemailGreetingMessage,
 } from '../../services/voicemail'
 import { TextToSpeechGenerator, TextToSpeechGeneratorHandle } from '../tts/TextToSpeechGenerator'
 import { AudioPreview } from '../common/AudioPreview'
@@ -47,7 +46,7 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
     const [tempFileName, setTempFileName] = useState<string | null>(null)
 
     const user = useSelector((state: RootState) => state.user)
-    const tts = useTextToSpeech()
+    const tts = useTextToSpeech(!!config?.isTts)
 
     // Audio generated from text: the upload expects the base64 content only
     function handleGeneratedAudio(file: File | null) {
@@ -263,15 +262,8 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
       const isReplaced = customTypes.includes(selectedType)
       setIsSaving(true)
       try {
-        // First try to delete any existing greeting message
-        try {
-          await deleteVoicemailGreetingMessage(selectedType)
-          // If deletion succeeds, we can proceed with the upload
-        } catch (error) {
-          // If deletion fails (e.g., no existing message), we still proceed with the upload
-          console.log('Deletion failed, but continuing with upload:', error)
-        }
-
+        // The server replaces the existing message of the type, so it is
+        // kept when the upload fails
         // Use the new endpoint if we have a tempFileName (recorded file)
         if (tempFileName) {
           await uploadVoicemailGreetingMessageFromFile(selectedType, tempFileName)
@@ -395,6 +387,7 @@ export const UploadVoicemail = forwardRef<HTMLButtonElement, EditVoicemailConten
                 voices={tts.voices}
                 maxTextLength={tts.maxTextLength}
                 disabled={!tts.available}
+                loadError={tts.error}
                 remainingCharacters={tts.remainingCharacters}
                 limitScope={tts.limitScope}
                 onUsageChange={tts.refresh}

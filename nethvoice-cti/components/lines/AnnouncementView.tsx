@@ -126,6 +126,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
   const [endPage, setEndPage]: any = useState(0)
   const [cleanLines, setCleanLines]: any = useState([])
 
+  // number of the last request: the answers of older ones are discarded
+  const requestRef = useRef(0)
+
   //Get Lines information
   useEffect(() => {
     async function fetchLines() {
@@ -134,6 +137,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
         return
       }
       if (!isLinesLoaded) {
+        const request = ++requestRef.current
         try {
           setLinesError('')
           const res = await getAnnouncementsFiltered(
@@ -142,6 +146,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
             pageSize,
             privacyFilter,
           )
+          if (request !== requestRef.current) {
+            return
+          }
           setLines(res?.rows)
           //use another state to keep the original lines (not paginated for sorting)
           setCleanLines(res?.rows)
@@ -150,6 +157,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
 
           setDataPagination(res)
         } catch (e) {
+          if (request !== requestRef.current) {
+            return
+          }
           console.error(e)
           setLinesError(t('Lines.Cannot retrieve lines') || '')
         }
@@ -157,8 +167,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
       }
     }
     fetchLines()
+    // the filters and the page start a new request also while one is running
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLinesLoaded, pageSize, firstRender, reloadValue])
+  }, [isLinesLoaded, pageSize, firstRender, reloadValue, textFilter, privacyFilter, pageNum])
 
   const announcement = useSelector((state: RootState) => state.announcement)
 
@@ -333,8 +344,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           </div>
         </div>
       ),
-      className:
-        'py-3.5 pl-4 pr-3 text-left text-sm font-semibold sm:pl-6 text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Author'),
@@ -352,7 +361,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           <div>{operators?.operators[announcement?.username]?.name}</div>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Creation date'),
@@ -361,7 +369,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           <CallsDate call={announcement} isInAnnouncement={true} />
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Privacy'),
@@ -377,7 +384,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           <span>{t(`Lines.${capitalize(announcement.privacy)}`)}</span>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: '',
@@ -408,7 +414,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           </Dropdown>
         </div>
       ),
-      className: 'relative py-3.5 pl-3 pr-4 sm:pr-6',
     },
   ]
 

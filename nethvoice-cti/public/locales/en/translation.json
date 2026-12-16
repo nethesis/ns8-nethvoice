@@ -518,12 +518,9 @@
     "Speakers": "Speakers",
     "Microphones": "Microphones",
     "Voicemail": "Voicemail",
-    "My voicemail messages": "My voicemail messages",
     "Upload message": "Upload message",
     "Record message": "Record message",
     "Greeting message": "Greeting message",
-    "Busy status": "Busy status",
-    "Unavailable status": "Unavailable status",
     "Name": "Name",
     "Creation date": "Creation date",
     "Status": "Status",
@@ -536,13 +533,10 @@
     "Insert message name": "Insert message name",
     "Audio file": "Audio file",
     "Accepted formats": "Accepted formats: .wav, .mp3",
-    "Message category": "Message category",
-    "Greeating status": "Greeating status",
     "Enabled": "Enabled",
     "Disabled": "Disabled",
     "Drag and drop or click to upload": "Drag and drop or click to upload",
     "Delete message": "Delete message",
-    "Are you sure to delete selected message?": "Are you sure to delete selected message?",
     "File must be in WAV or MP3 format": "File must be in WAV or MP3 format",
     "File must be an audio file": "File must be an audio file",
     "Cannot upload message": "Cannot upload message",
@@ -611,7 +605,6 @@
     "Invalid password, please try again": "Invalid password, please try again",
     "No file selected": "No file selected",
     "Could not load recorded file": "Could not load recorded file",
-    "Announcement details": "Announcement details",
     "Busy message": "Busy message",
     "Unavailable message": "Unavailable message",
     "Message type": "Message type",
@@ -622,12 +615,13 @@
     "This message will replace it": "This message will replace it.",
     "Message created": "Message created",
     "Message replaced": "Message replaced",
+    "Cannot delete message": "Cannot delete message",
+    "Cannot delete custom message": "Cannot delete the custom {{type}}. Try again.",
     "Message deleted": "Message deleted",
     "Custom message has been created": "Custom {{type}} has been created",
     "Custom message has been replaced": "Custom {{type}} has been replaced",
     "Custom message has been deleted": "Custom {{type}} has been deleted",
-    "Delete custom message description": "The custom {{type}} will be permanently deleted. Callers will hear the default message.",
-    "AI generated": "AI generated"
+    "Delete custom message description": "The custom {{type}} will be permanently deleted. Callers will hear the default message."
   },
   "TopBar": {
     "Switch to light theme": "Switch to light theme",
@@ -828,7 +822,6 @@
     "Delete": "Delete",
     "Play": "Play",
     "Download": "Download",
-    "Add announcement": "Add announcement",
     "Filter announcement": "Filter announcement",
     "Announcement name": "Announcement name",
     "Public": "Public",
@@ -857,7 +850,6 @@
     "Announcement and voicemail": "Announcement and voicemail",
     "Lines": "Lines",
     "Delete announcement": "Delete announcement",
-    "Are you sure to delete selected announcement?": "Are you sure to delete selected announcement?",
     "Caller number": "Caller number",
     "Typology configuration": "Typology configuration",
     "No lines": "No lines",
@@ -872,7 +864,6 @@
     "Enter announcement information": "Enter announcement information",
     "Description": "Description",
     "Line number": "Line number",
-    "Announcement details": "Announcement details",
     "Select audio file": "Select audio file",
     "All": "All",
     "Configuration type": "Configuration type",
@@ -909,8 +900,7 @@
     "Announcement has been created": "Announcement {{name}} has been created",
     "Announcement deleted": "Announcement deleted",
     "Announcement has been deleted": "Announcement {{name}} has been deleted",
-    "Delete announcement description": "Announcement {{name}} will be permanently deleted.",
-    "AI generated": "AI generated"
+    "Delete announcement description": "Announcement {{name}} will be permanently deleted."
   },
   "SpeedDial": {
     "Create": "Create",
@@ -1527,6 +1517,9 @@
   },
   "TextToSpeech": {
     "Generate from text": "Generate from text",
+    "Cannot load the voices": "Cannot load the voices",
+    "Close the drawer and try again later": "Close the drawer and try again later.",
+    "Not available right now": "Not available right now",
     "Requires the Deepgram integration": "Requires the Deepgram integration",
     "Text": "Text",
     "{{count}} of {{max}} characters": "{{count}} of {{max}} characters",
@@ -1538,6 +1531,7 @@
     "Preview": "Preview",
     "Cannot generate audio": "Cannot generate audio",
     "Text to speech is not available": "Text to speech is not available. Contact your administrator.",
+    "Too many requests": "Too many requests. Try again in a few seconds.",
     "Something went wrong": "Something went wrong.",
     "{{count}} characters left this month_one": "{{formatted}} character left this month.",
     "{{count}} characters left this month_other": "{{formatted}} characters left this month.",
@@ -1558,6 +1552,7 @@
     "Generate the audio to create the message": "Generate the audio to create the message",
     "Generate the audio to create the announcement": "Generate the audio to create the announcement",
     "Preview out of date": "Preview out of date",
-    "Generate the audio again to update the preview": "Text, language or voice have changed. Generate the audio again to update the preview."
+    "Generate the audio again to update the preview": "Text, language or voice have changed. Generate the audio again to update the preview.",
+    "You can still save the audio already generated": "You can still save the audio already generated"
   }
 }

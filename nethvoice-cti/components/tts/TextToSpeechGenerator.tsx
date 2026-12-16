@@ -27,6 +27,8 @@ export interface TextToSpeechGeneratorProps {
   // name of the user, for the example of the voicemail message
   userName?: string
   disabled?: boolean
+  // the voices could not be read
+  loadError?: boolean
   // characters the user can still generate this month, null without limits
   remainingCharacters?: number | null
   limitScope?: TtsLimitScope
@@ -99,6 +101,7 @@ export const TextToSpeechGenerator = forwardRef<
       kind = 'message',
       userName = '',
       disabled = false,
+      loadError = false,
       remainingCharacters = null,
       limitScope = '',
       onUsageChange,
@@ -128,9 +131,14 @@ export const TextToSpeechGenerator = forwardRef<
     const [isAudioMissing, setIsAudioMissing] = useState(false)
     const resultRef = useRef<HTMLDivElement>(null)
 
+    // Spaces at the start and at the end are not read and not counted
+    const trimmedText = text.trim()
     const isStale =
       !!generated &&
-      (generated.text !== text || generated.language !== language || generated.voice !== voice)
+      (generated.text !== trimmedText ||
+        generated.language !== language ||
+        generated.voice !== voice)
+    const isCurrent = !!generated && !isStale
 
     // The parent saves only an audio that matches the text
     useEffect(() => {
@@ -188,12 +196,14 @@ export const TextToSpeechGenerator = forwardRef<
       }
     }, [generated])
 
-    const isTooLong = text.length > maxTextLength
     // The server counts the characters of the trimmed text, not UTF-16 units
-    const usedCharacters = Array.from(text.trim()).length
+    const usedCharacters = Array.from(trimmedText).length
+    const isTooLong = usedCharacters > maxTextLength
     const hasLimit = remainingCharacters !== null
     const isLimitReached = hasLimit && remainingCharacters <= 0
-    const isOverRemaining = hasLimit && !isLimitReached && usedCharacters > remainingCharacters
+    // The characters left already exclude the audio just generated
+    const isOverRemaining =
+      hasLimit && !isLimitReached && !isCurrent && usedCharacters > remainingCharacters
     const limitReachedMessage =
       limitScope === 'pbx'
         ? t('TextToSpeech.The PBX has used all the characters of this month')
@@ -201,7 +211,11 @@ export const TextToSpeechGenerator = forwardRef<
 
     useImperativeHandle(ref, () => ({
       validate: () => {
-        if (!text.trim()) {
+        // the audio of the previous text is about to be replaced
+        if (isGenerating) {
+          return false
+        }
+        if (!trimmedText) {
           setIsTextMissing(true)
           return false
         }
@@ -224,7 +238,7 @@ export const TextToSpeechGenerator = forwardRef<
     }
 
     const generate = async () => {
-      if (!text.trim()) {
+      if (!trimmedText) {
         setIsTextMissing(true)
         return
       }
@@ -234,11 +248,11 @@ export const TextToSpeechGenerator = forwardRef<
       setGenerateError('')
       setIsAudioMissing(false)
       setIsGenerating(true)
-      const request = { text, language, voice }
+      const request = { text: trimmedText, language, voice }
       const controller = new AbortController()
       abortRef.current = controller
       try {
-        const blob = await generateSpeech(text.trim(), voice, controller.signal)
+        const blob = await generateSpeech(trimmedText, voice, controller.signal)
         if (controller.signal.aborted) {
           return
         }
@@ -250,14 +264,17 @@ export const TextToSpeechGenerator = forwardRef<
           return
         }
         const status = error?.response?.status
-        if (status === 429) {
-          const scope = await getLimitScope(error)
+        const scope = status === 429 ? await getLimitScope(error) : ''
+        if (scope) {
           setGenerateError(
             scope === 'pbx'
               ? t('TextToSpeech.The PBX has used all the characters of this month')
               : t('TextToSpeech.The text exceeds the characters left this month'),
           )
           onUsageChange?.()
+        } else if (status === 429) {
+          // too many requests from the same address, not a monthly limit
+          setGenerateError(t('TextToSpeech.Too many requests'))
         } else {
           setGenerateError(
             status === 503
@@ -312,7 +329,7 @@ export const TextToSpeechGenerator = forwardRef<
           helper={
             textError ||
             t('TextToSpeech.{{count}} of {{max}} characters', {
-              count: text.length.toLocaleString(uiLanguage) as any,
+              count: usedCharacters.toLocaleString(uiLanguage) as any,
               max: maxTextLength.toLocaleString(uiLanguage),
             }) ||
             ''
@@ -341,6 +358,23 @@ export const TextToSpeechGenerator = forwardRef<
           onChange={setVoice}
         />
 
+        {loadError && (
+          <InlineNotification type='error' title={t('TextToSpeech.Cannot load the voices')}>
+            <p>{t('TextToSpeech.Close the drawer and try again later')}</p>
+          </InlineNotification>
+        )}
+
+        {/* The voices were read, then text to speech stopped working */}
+        {disabled && !!languageOptions.length && (
+          <InlineNotification type='warning' title={t('TextToSpeech.Not available right now')}>
+            <p>
+              {isCurrent
+                ? t('TextToSpeech.You can still save the audio already generated')
+                : t('TextToSpeech.Close the drawer and try again later')}
+            </p>
+          </InlineNotification>
+        )}
+
         {isLimitReached && !disabled && (
           <InlineNotification type='warning' title={t('TextToSpeech.Monthly limit reached')}>
             <p>{limitReachedMessage}</p>
@@ -364,7 +398,7 @@ export const TextToSpeechGenerator = forwardRef<
               disabled={disabled || isGenerating || !voice || isLimitReached}
             >
               {isGenerating ? <AiSpinner /> : <AiSparkIcon className='h-4 w-4' />}
-              <span className='ml-3 bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent group-hover:from-indigo-700 group-hover:to-pink-700 dark:from-indigo-500 dark:to-pink-500 dark:group-hover:bg-gradient-to-b dark:group-hover:from-indigo-300 dark:group-hover:to-pink-300'>
+              <span className='ml-3 bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent group-enabled:group-hover:from-indigo-700 group-enabled:group-hover:to-pink-700 dark:from-indigo-500 dark:to-pink-500 dark:group-enabled:group-hover:from-indigo-300 dark:group-enabled:group-hover:to-pink-300'>
                 {buttonLabel}
               </span>
             </Button>
@@ -393,7 +427,7 @@ export const TextToSpeechGenerator = forwardRef<
               </InlineNotification>
             )}
 
-            {generated && !isStale && !isGenerating && (
+            {isCurrent && !isGenerating && (
               <AudioPreview src={generated.url} label={t('TextToSpeech.Preview') || ''} />
             )}
           </div>

@@ -22,6 +22,9 @@ export interface AudioPreviewProps {
 }
 
 const BAR_COUNT = 56
+const DEFAULT_PEAKS: number[] = Array(BAR_COUNT).fill(40)
+// larger files keep the flat waveform: decoding them takes too much memory
+const MAX_DECODED_BYTES = 20 * 1024 * 1024
 
 const formatTime = (seconds: number) => {
   const value = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
@@ -41,6 +44,9 @@ const decodeAudio = async (src: string): Promise<{ peaks: number[]; duration: nu
   const context = new AudioContextClass()
   try {
     const buffer = await (await fetch(src)).arrayBuffer()
+    if (buffer.byteLength > MAX_DECODED_BYTES) {
+      return null
+    }
     const audio = await context.decodeAudioData(buffer)
     const data = audio.getChannelData(0)
     const size = Math.max(1, Math.floor(data.length / BAR_COUNT))
@@ -72,12 +78,14 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
   const [duration, setDuration] = useState(0)
   // duration of the decoded audio, used when the audio element has none
   const decodedDurationRef = useRef(0)
-  const [peaks, setPeaks] = useState<number[]>(() => Array(BAR_COUNT).fill(40))
+  const [peaks, setPeaks] = useState<number[]>(DEFAULT_PEAKS)
 
   useEffect(() => {
     let active = true
     setIsPlaying(false)
     setCurrentTime(0)
+    setDuration(0)
+    setPeaks(DEFAULT_PEAKS)
     decodedDurationRef.current = 0
     decodeAudio(src).then((decoded) => {
       if (active && decoded) {
@@ -143,10 +151,14 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowRight') {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
       seek(currentTime + 1)
-    } else if (event.key === 'ArrowLeft') {
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
       seek(currentTime - 1)
+    } else if (event.key === 'PageUp') {
+      seek(currentTime + 10)
+    } else if (event.key === 'PageDown') {
+      seek(currentTime - 10)
     } else if (event.key === 'Home') {
       seek(0)
     } else if (event.key === 'End') {
@@ -191,7 +203,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
             aria-hidden='true'
           />
         </Button>
-        <CustomThemedTooltip id={tooltipId} place='top' />
+        <CustomThemedTooltip id={tooltipId} place='top' positionStrategy='fixed' />
         <span className='w-10 shrink-0 text-sm tabular-nums text-gray-900 dark:text-gray-50'>
           {formatTime(currentTime)}
         </span>
@@ -199,6 +211,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
           role='slider'
           tabIndex={0}
           aria-label={t('Common.Seek') || ''}
+          aria-disabled={!duration}
           aria-valuemin={0}
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(currentTime)}
@@ -206,7 +219,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
             time: formatTime(currentTime),
             duration: formatTime(duration),
           })}
-          className='relative flex h-8 flex-1 cursor-pointer touch-none select-none items-center gap-[2px] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:focus-visible:ring-primaryDark'
+          className='relative flex h-8 flex-1 cursor-pointer touch-none select-none items-center gap-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryLight dark:focus-visible:ring-primaryDark'
           onPointerDown={(event) => {
             if (event.button !== 0) {
               return
@@ -233,7 +246,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
               <span
                 key={color}
                 aria-hidden='true'
-                className='pointer-events-none absolute inset-0 flex items-center gap-[2px]'
+                className='pointer-events-none absolute inset-0 flex items-center gap-0.5'
                 style={layer ? { clipPath: `inset(0 ${(1 - progress) * 100}% 0 0)` } : undefined}
               >
                 {peaks.map((peak, index) => (
@@ -249,7 +262,7 @@ export const AudioPreview: FC<AudioPreviewProps> = ({ src, label, className }) =
           {currentTime > 0 && (
             <span
               aria-hidden='true'
-              className='pointer-events-none absolute top-1/2 flex h-9 -translate-x-1/2 -translate-y-[55%] flex-col items-center'
+              className='pointer-events-none absolute -top-1 flex h-9 -translate-x-1/2 flex-col items-center'
               style={{ left: `${progress * 100}%` }}
             >
               <span className='h-1.5 w-1.5 rounded-full bg-gray-900 dark:bg-gray-50' />
