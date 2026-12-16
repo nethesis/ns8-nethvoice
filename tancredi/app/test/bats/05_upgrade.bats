@@ -98,6 +98,20 @@ EOF
     grep -q '^inheritFrom = "nethesis-NPX5v2"$' "$scope_path"
 }
 
+@test "Seed saved yealink-T46 and fanvil-X5U scopes without the Action URL blacklists" {
+    local model scope_path
+    for model in yealink-T46 fanvil-X5U; do
+        scope_path="$(tancredi_scope_path "$model")"
+        mkdir -p "$(dirname "$scope_path")"
+        sed -e 's/^cap_\(line\|soft\|exp\)key_type_blacklist *=.*/cap_\1key_type_blacklist = ""/' \
+            "$(tancredi_shipped_scope_path "$model")" > "$scope_path"
+        run grep -F 'action_url' "$scope_path"
+        [[ $status -eq 1 ]]
+    done
+    # a saved blacklist keeps its own types
+    sed -i 's/^cap_linekey_type_blacklist = ""/cap_linekey_type_blacklist = "hold"/' "$(tancredi_scope_path yealink-T46)"
+}
+
 @test "Run upgrade script" {
     run php "$(tancredi_upgrade_script)"
     [[ $status -eq 0 ]]
@@ -188,9 +202,28 @@ EOF
     assert_http_code "404"
 }
 
+@test "Upgrade hides the Action URL key types of the saved models (015)" {
+    run GET /tancredi/api/v1/models/yealink-T46
+    assert_http_code "200"
+    assert_http_body '"cap_linekey_type_blacklist":"hold,action_url_get,action_url_post"'
+    assert_http_body '"cap_softkey_type_blacklist":"action_url_get,action_url_post"'
+    assert_http_body '"cap_expkey_type_blacklist":"action_url_get,action_url_post"'
+
+    run GET /tancredi/api/v1/models/fanvil-X5U
+    assert_http_code "200"
+    ! assert_http_body "action_url"
+}
+
 @test "Upgrade is idempotent (second run succeeds)" {
     run php "$(tancredi_upgrade_script)"
     [[ $status -eq 0 ]]
+}
+
+@test "Action URL blacklists unchanged after idempotent upgrade (015)" {
+    run grep -c 'action_url' "$(tancredi_scope_path yealink-T46)"
+    [[ "$output" == "3" ]]
+    run GET /tancredi/api/v1/models/yealink-T46
+    assert_http_body '"cap_linekey_type_blacklist":"hold,action_url_get,action_url_post"'
 }
 
 @test "Models unchanged after idempotent upgrade" {

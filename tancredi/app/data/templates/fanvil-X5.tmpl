@@ -480,6 +480,8 @@ Desktop Softkey    :{% for index in 1..cap_softkey_count -%}
      'status': 'status',
      'ldap': 'dss' ~ index,
      'prefix': 'dss' ~ index,
+     'action_url_get': 'dss' ~ index,
+     'action_url_post': 'dss' ~ index,
 } %}
     {{- (screen_type[_context['softkey_type_' ~ index]] ?: 'none') ~ ';' -}}
 {%- endfor %}
@@ -787,6 +789,11 @@ Fkey{{ index }} Title    :{{ _context['softkey_label_' ~ index] | default('N/A')
 Fkey{{ index }} Type     :1
 Fkey{{ index }} Value    :{{ pickup_group ~ '@1/f' }}
 Fkey{{ index }} Title    :{{ _context['softkey_label_' ~ index] | default(l10n.gettext('Pickup', language)) }}
+Fkey{{ index }} ICON     :Green
+{% elseif _context['softkey_type_' ~ index] in ['action_url_get', 'action_url_post'] %}
+Fkey{{ index }} Type     :20
+Fkey{{ index }} Value    :{{ (_context['softkey_type_' ~ index] == 'action_url_post' ? 'post:' : 'get:') ~ _context['softkey_value_' ~ index] }}
+Fkey{{ index }} Title    :{{ _context['softkey_label_' ~ index] | default(l10n.gettext('URL', language)) }}
 Fkey{{ index }} ICON     :Green
 {% else %}
 Fkey{{ index }} Type     :0

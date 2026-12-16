@@ -1,4 +1,6 @@
 type	description	value	label
+action_url_get	Send an HTTP GET request when pushed, e.g. to open a gate. Nethesis and Fanvil phones only	The URL to be requested	Free text label
+action_url_post	Send an HTTP POST request when pushed, e.g. to open a gate. Nethesis and Fanvil phones only	The URL to be requested	Free text label
 blf	Monitor the state of an extension and depending on that do a pickup or speed dial when pushed	Target extension	Free text label
 conference	Active calls are joined together in a conference call, where all partecipants can talk and hear the others simultaneously	N/A	N/A
 direct_pickup	Answer a ringing call directed to the given extension	The extension number	Free text label

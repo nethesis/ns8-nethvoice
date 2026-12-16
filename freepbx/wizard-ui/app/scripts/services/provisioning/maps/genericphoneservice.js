@@ -664,6 +664,14 @@ angular.module('nethvoiceWizardUiApp')
                     {
                       "text": "LDAP",
                       "value": "ldap"
+                    },
+                    {
+                      "text": "Action URL (GET)",
+                      "value": "action_url_get"
+                    },
+                    {
+                      "text": "Action URL (POST)",
+                      "value": "action_url_post"
                     }
                   ]
                 },
@@ -764,6 +772,14 @@ angular.module('nethvoiceWizardUiApp')
                     {
                       "text": "URL",
                       "value": "url"
+                    },
+                    {
+                      "text": "Action URL (GET)",
+                      "value": "action_url_get"
+                    },
+                    {
+                      "text": "Action URL (POST)",
+                      "value": "action_url_post"
                     },
                     {
                       "text": "Group Pickup",
@@ -884,6 +900,14 @@ angular.module('nethvoiceWizardUiApp')
                     {
                       "text": "URL",
                       "value": "url"
+                    },
+                    {
+                      "text": "Action URL (GET)",
+                      "value": "action_url_get"
+                    },
+                    {
+                      "text": "Action URL (POST)",
+                      "value": "action_url_post"
                     },
                     {
                       "text": "Group Pickup",
