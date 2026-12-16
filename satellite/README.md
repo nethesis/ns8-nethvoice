@@ -4,6 +4,13 @@ Satellite is a Python application that creates a bridge between Asterisk PBX and
 
 The original project documentation is in [README.upstream.md](README.upstream.md).
 
+## Downgrading Satellite
+
+Saving a Live 1 agent after the upgrade stores `gpt-live-1.1`. Older Satellite
+versions that only support `gpt-live-1` reject that profile with
+`invalid_provider_model`. Before downgrading, back up current profiles and
+make sure you can restore compatible versions of the affected agents.
+
 ## Shared voice-agent runtime
 
 The NethVoice Satellite image runs `python main.py` in the existing

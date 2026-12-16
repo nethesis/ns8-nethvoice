@@ -31,6 +31,9 @@ def _llm(model: str):
     # Other models may reject the parameter or the "none" effort level.
     if model in (DEFAULT_AI_MODEL, DEFAULT_SUMMARY_MODEL):
         return ChatOpenAI(model=model, reasoning_effort="none")
+    # Keep low sampling variance without forcing temperature on reasoning models.
+    if model.startswith(("gpt-4", "gpt-3.5-turbo")):
+        return ChatOpenAI(model=model, temperature=0.2)
     return ChatOpenAI(model=model)
 
 

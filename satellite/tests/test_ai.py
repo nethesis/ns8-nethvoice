@@ -99,7 +99,13 @@ def test_post_call_models(monkeypatch, override):
     general = {"model": "gpt-6-luna", "reasoning_effort": "none"}
     summary = {"model": "gpt-6.1-terra", "reasoning_effort": "none"}
     if override == "SATELLITE_AI_MODEL":
-        general = {"model": "gpt-4.1-mini"}
+        general = {"model": "gpt-4.1-mini", "temperature": 0.2}
     elif override == "SATELLITE_SUMMARY_MODEL":
-        summary = {"model": "gpt-4.1-mini"}
+        summary = {"model": "gpt-4.1-mini", "temperature": 0.2}
     assert calls == [general, summary, summary, general]
+
+
+@pytest.mark.parametrize("model", ["o3-mini", "gpt-6-sol", "custom-model"])
+def test_other_overrides_keep_provider_defaults(monkeypatch, model):
+    monkeypatch.setattr(ai, "ChatOpenAI", lambda **options: options)
+    assert ai._llm(model) == {"model": model}
