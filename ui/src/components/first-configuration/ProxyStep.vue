@@ -378,11 +378,8 @@ export default {
       handler(newVal) {
         this.internalIsProxyInstalled = newVal;
 
-        if (!newVal) {
-          this.$emit("set-next-label", this.$t("welcome.proxy.install_proxy"));
-        } else {
-          this.$emit("set-next-label", this.$t("common.next"));
-        }
+        // "Next" also when it installs the proxy
+        this.$emit("set-next-label", this.$t("common.next"));
       },
     },
     "loading.installProxy": {

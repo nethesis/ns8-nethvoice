@@ -5,63 +5,78 @@
 <template>
   <div>
     <!-- last step, shown after configure-module succeeded: choosing the
-         NethVoice administrator is optional, "Not now" and the close button
-         end the wizard without it -->
-    <h4 class="mg-bottom-md">
-      {{ $t("welcome.new_interface_title") }}
-    </h4>
-    <div class="mg-bottom-lg">
-      {{ $t("welcome.new_interface_description") }}
-    </div>
-    <NsInlineNotification
-      v-if="error.domainUsers"
-      kind="error"
-      :title="$t('action.list-domain-users')"
-      :description="error.domainUsers"
-      :actionLabel="$t('settings.retry')"
-      @action="loadUsers"
-      :showCloseButton="false"
-    />
-    <!-- no user of the domain can be the administrator: every name is
-         reserved (admin, guest, krbtgt, ldapservice, support-*) or one the
-         two-factor client cannot represent. Rare: the administrator user of
-         a new OpenLDAP domain is not reserved -->
-    <NsInlineNotification
-      v-else-if="isLoaded && !options.length"
-      kind="info"
-      :title="$t('welcome.no_admin_user_candidates')"
-      :showCloseButton="false"
-    >
-      <template #description>
-        <i18n path="welcome.no_admin_user_candidates_description" tag="div">
-          <template v-slot:domain>{{ domain }}</template>
-          <template v-slot:domainsAndUsers>
-            <cv-link @click="goToDomainUsers">
-              {{ core.$t("domains.title") }}
-            </cv-link>
-          </template>
-        </i18n>
-      </template>
-    </NsInlineNotification>
-    <cv-form v-else @submit.prevent="next">
-      <NsComboBox
-        v-model="selected"
-        :title="$t('welcome.nethvoice_administrator')"
-        :label="
-          loading.domainUsers
-            ? $t('settings.admin_user_loading')
-            : $t('settings.admin_user_placeholder')
-        "
-        :options="options"
-        :autoFilter="true"
-        :autoHighlight="true"
-        :acceptUserInput="false"
-        :disabled="loading.domainUsers || loading.setAdminUser"
-        :invalid-message="error.admin_user"
-        light
-        ref="admin_user"
+         NethVoice administrator is optional, "Configure" without a user and
+         the close button end the wizard without it -->
+    <template v-if="loading.setAdminUser">
+      <NsEmptyState
+        :title="$t('welcome.configuring_new_interface')"
+        :animationData="GearsLottie"
+        animationTitle="gears"
+        :loop="true"
       />
-    </cv-form>
+      <NsProgressBar :indeterminate="true" class="mg-bottom-md" />
+    </template>
+    <!-- hidden, not removed: the field keeps the chosen user if the task
+         fails -->
+    <div v-show="!loading.setAdminUser">
+      <div class="mg-bottom-lg">
+        {{ $t("welcome.new_interface_title") }}
+      </div>
+      <div class="mg-bottom-lg">
+        {{ $t("welcome.new_interface_description") }}
+      </div>
+      <NsInlineNotification
+        v-if="error.domainUsers"
+        kind="error"
+        :title="$t('action.list-domain-users')"
+        :description="error.domainUsers"
+        :actionLabel="$t('settings.retry')"
+        @action="loadUsers"
+        :showCloseButton="false"
+      />
+      <!-- no user of the domain can be the administrator: every name is
+           reserved (admin, guest, krbtgt, ldapservice, support-*) or one the
+           two-factor client cannot represent. Rare: the administrator user
+           of a new OpenLDAP domain is not reserved -->
+      <NsInlineNotification
+        v-else-if="isLoaded && !options.length"
+        kind="info"
+        :title="$t('welcome.no_admin_user_candidates')"
+        :showCloseButton="false"
+      >
+        <template #description>
+          <i18n path="welcome.no_admin_user_candidates_description" tag="div">
+            <template v-slot:domain>{{ domain }}</template>
+            <template v-slot:domainsAndUsers>
+              <cv-link @click="goToDomainUsers">
+                {{ core.$t("domains.title") }}
+              </cv-link>
+            </template>
+          </i18n>
+        </template>
+      </NsInlineNotification>
+      <cv-form v-else @submit.prevent="next" @focusin.native="showListRoom">
+        <NsComboBox
+          v-model="selected"
+          :title="$t('welcome.nethvoice_administrator_optional')"
+          :label="
+            loading.domainUsers
+              ? $t('settings.admin_user_loading')
+              : $t('settings.admin_user_placeholder')
+          "
+          :options="options"
+          :autoFilter="true"
+          :autoHighlight="true"
+          :acceptUserInput="false"
+          :disabled="loading.domainUsers"
+          :invalid-message="error.admin_user"
+          light
+          ref="admin_user"
+        />
+        <!-- room for the open list, which the modal content would clip -->
+        <div class="list-room" ref="listRoom"></div>
+      </cv-form>
+    </div>
     <NsInlineNotification
       v-if="error.setAdminUser"
       kind="error"
@@ -73,14 +88,25 @@
 </template>
 
 <script>
-import { UtilService, TaskService, IconService } from "@nethserver/ns8-ui-lib";
+import {
+  UtilService,
+  TaskService,
+  IconService,
+  LottieService,
+} from "@nethserver/ns8-ui-lib";
 import { mapState } from "vuex";
 import to from "await-to-js";
 import DomainUsersService from "@/mixins/domainUsers";
 
 export default {
   name: "AdminUserStep",
-  mixins: [UtilService, TaskService, IconService, DomainUsersService],
+  mixins: [
+    UtilService,
+    TaskService,
+    IconService,
+    LottieService,
+    DomainUsersService,
+  ],
   props: {
     // the account provider just bound by configure-module
     accountProvider: {
@@ -93,6 +119,9 @@ export default {
       selected: "",
       options: [],
       isLoaded: false,
+      // the domain of the loaded users: the step is kept alive, the account
+      // provider can change if the configuration is done again
+      loadedDomain: "",
       // listeners of the running set-admin-user task, removed when the
       // wizard closes before its end
       taskListeners: [],
@@ -112,41 +141,48 @@ export default {
     domain() {
       return (this.accountProvider && this.accountProvider.domain) || "";
     },
-    canSetAdminUser() {
-      return (
-        !!this.selected &&
-        !this.loading.domainUsers &&
-        !this.loading.setAdminUser
-      );
-    },
   },
   watch: {
-    canSetAdminUser: {
-      immediate: true,
-      handler(value) {
-        this.$emit("set-next-enabled", value);
-      },
-    },
-    "loading.setAdminUser"(value) {
-      this.$emit("set-next-loading", value);
+    "loading.setAdminUser"() {
+      this.emitNavigation();
     },
     selected() {
       this.error.admin_user = "";
       this.error.setAdminUser = "";
     },
   },
-  created() {
-    this.$emit("set-next-loading", false);
-    this.$emit("set-next-label", this.$t("welcome.set_admin_user"));
-    this.loadUsers();
+  // kept alive by the wizard: Previous goes back to the application step
+  // and the choice survives the round trip
+  activated() {
+    this.$emit("set-next-label", this.$t("welcome.configure"));
+    this.emitNavigation();
+    if (this.loadedDomain !== this.domain) {
+      this.selected = "";
+      this.loadUsers();
+    }
   },
   beforeDestroy() {
     this.removeTaskListeners();
   },
   methods: {
+    emitNavigation() {
+      const busy = this.loading.setAdminUser;
+      this.$emit("set-next-loading", busy);
+      this.$emit("set-next-enabled", !busy);
+      this.$emit("set-previous-enabled", !busy);
+    },
+    // on a low window the modal content scrolls: bring the room of the list
+    // into view when the field takes the focus
+    showListRoom() {
+      const room = this.$refs.listRoom;
+      if (room && room.scrollIntoView) {
+        room.scrollIntoView({ block: "nearest" });
+      }
+    },
     async loadUsers() {
       this.error.domainUsers = "";
       this.isLoaded = false;
+      this.loadedDomain = this.domain;
       if (!this.domain) {
         return;
       }
@@ -174,8 +210,14 @@ export default {
     goToDomainUsers() {
       this.core.$router.push(`/domains/${this.domain}`);
     },
+    // no user chosen: the wizard ends, the administrator can be chosen
+    // later in Settings
     next() {
-      if (!this.canSetAdminUser) {
+      if (this.loading.setAdminUser) {
+        return;
+      }
+      if (!this.selected) {
+        this.$emit("finish");
         return;
       }
       this.setAdminUser();
@@ -267,4 +309,10 @@ export default {
 
 <style scoped lang="scss">
 @import "../../styles/carbon-utils";
+
+// as in the user and group modals of the core: the open list is at most
+// 13.75rem high (Carbon), then it scrolls
+.list-room {
+  height: 14rem;
+}
 </style>

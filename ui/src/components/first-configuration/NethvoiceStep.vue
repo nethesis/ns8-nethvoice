@@ -211,6 +211,11 @@ export default {
       configuringNethvoiceProgress: 0,
       focusPasswordField: { element: "" },
       isConfigureModuleValidationCompleted: false,
+      // the values of the last configuration that completed, and of the one
+      // running: coming back from the last step, "Next" with the same values
+      // moves on without configuring again
+      configuredValues: "",
+      runningValues: "",
       loading: {
         configureModule: false,
         setAdminPassword: false,
@@ -243,7 +248,7 @@ export default {
     if (!this.loading.configureModule) {
       this.isConfigureModuleValidationCompleted = false;
     }
-    this.$emit("set-next-label", this.$t("welcome.configure"));
+    this.$emit("set-next-label", this.$t("common.next"));
     this.emitNavigation();
   },
   created() {
@@ -260,7 +265,7 @@ export default {
       this.timezone = this.defaults.local_timezone;
     });
 
-    this.$emit("set-next-label", this.$t("welcome.configure"));
+    this.$emit("set-next-label", this.$t("common.next"));
     this.focusElement("nethvoice_host");
   },
   methods: {
@@ -404,11 +409,27 @@ export default {
     next() {
       this.startConfiguration();
     },
+    currentValues() {
+      return JSON.stringify([
+        this.accountProvider && this.accountProvider.domain,
+        this.nethvoice_host,
+        this.nethcti_ui_host,
+        this.isLetsEncryptEnabled,
+        this.timezone,
+        this.nethvoice_admin_password,
+      ]);
+    },
     startConfiguration() {
       const isValidationOk = this.validateConfigureModule();
       if (!isValidationOk) {
         return;
       }
+      const values = this.currentValues();
+      if (values === this.configuredValues) {
+        this.$emit("finish");
+        return;
+      }
+      this.runningValues = values;
       this.configureModule();
       // can be called concurrently
       this.setAdminPassword();
@@ -551,6 +572,7 @@ export default {
     },
     configureModuleCompleted(taskContext) {
       this.loading.configureModule = false;
+      this.configuredValues = this.runningValues;
 
       // emit to parent that configuration is finished
       this.$emit("finish");

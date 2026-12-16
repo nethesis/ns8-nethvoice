@@ -3,7 +3,8 @@
 // First configuration wizard of the module UI (ui/src/components/
 // first-configuration): account provider, NethVoice application
 // (configure-module), then the optional NethVoice administrator of the new
-// administration interface (set-admin-user). The ui/ project has no test
+// administration interface (set-admin-user). Every step moves on with
+// "Next", the last one ends with "Configure". The ui/ project has no test
 // runner: the <script> of each component runs in a vm with a minimal
 // stand-in for the Vue instance.
 const assert = require('node:assert/strict');
@@ -148,7 +149,7 @@ test('the proxy step leads to the NethVoice application step', () => {
   assert.doesNotMatch(proxy, /ADMIN_USER_STEP/);
 });
 
-test('previous goes back before the configuration, never after it', () => {
+test('previous goes back to the previous step, also from the last one', () => {
   const wizard = instantiate(Modal);
   wizard.step = NETHVOICE_STEP;
   wizard.previousStep();
@@ -159,9 +160,42 @@ test('previous goes back before the configuration, never after it', () => {
   assert.equal(wizard.step, ACCOUNT_PROVIDER_STEP);
   wizard.step = ADMIN_USER_STEP;
   wizard.previousStep();
-  assert.equal(wizard.step, ADMIN_USER_STEP);
+  assert.equal(wizard.step, NETHVOICE_STEP);
   const template = fs.readFileSync(path.join(wizardDir, 'FirstConfigurationModal.vue'), 'utf8');
-  assert.match(template, /:isPreviousShown="step != ADMIN_USER_STEP"/);
+  assert.doesNotMatch(template, /isPreviousShown/);
+});
+
+test('every step moves on with "Next", only the last one says "Configure"', () => {
+  const read = file => fs.readFileSync(path.join(wizardDir, file), 'utf8');
+  for (const file of ['AccountProviderStep.vue', 'OpenldapStep.vue', 'ProxyStep.vue', 'NethvoiceStep.vue']) {
+    const labels = [...read(file).matchAll(/"set-next-label",\s*this\.\$t\("([\w.]+)"\)/g)].map(match => match[1]);
+    assert.ok(labels.length, file);
+    assert.deepEqual([...new Set(labels)], ['common.next'], file);
+  }
+  assert.match(read('AdminUserStep.vue'), /"set-next-label", this\.\$t\("welcome\.configure"\)/);
+  assert.match(read('FirstConfigurationModal.vue'), /:cancelLabel="core\.\$t\('common\.cancel'\)"/);
+});
+
+test('coming back from the last step, the same values do not configure again', async () => {
+  const step = instantiate(NethvoiceStep, { accountProvider: { domain: 'prova.test' } },
+    { validateConfigureModule: () => true, setAdminPassword() {} });
+  Object.assign(step, { nethvoice_host: 'voice.prova.test', nethcti_ui_host: 'cti.prova.test', timezone: 'Europe/Rome',
+    nethvoice_admin_password: 'Nethesis,1234' });
+  step.next();
+  await new Promise(setImmediate);
+  assert.equal(step.tasks.length, 1);
+  step.configureModuleCompleted({ action: 'configure-module', extra: { eventId: 'uuid' } });
+  assert.equal(step.emitted.filter(([event]) => event === 'finish').length, 1);
+
+  step.next();
+  await new Promise(setImmediate);
+  assert.equal(step.tasks.length, 1);
+  assert.equal(step.emitted.filter(([event]) => event === 'finish').length, 2);
+
+  step.nethvoice_host = 'pbx.prova.test';
+  step.next();
+  await new Promise(setImmediate);
+  assert.equal(step.tasks.length, 2);
 });
 
 test('configure-module does not send the administrator', async () => {
@@ -221,29 +255,44 @@ function adminStep(options = [{ value: 'mario.rossi', label: 'Mario Rossi (mario
 
 test('the last step lists the users of the domain just configured', async () => {
   const step = adminStep();
-  AdminUserStep.created.call(step);
+  AdminUserStep.activated.call(step);
   assert.equal(step.loading.domainUsers, true);
-  assert.equal(step.canSetAdminUser, false);
   await new Promise(setImmediate);
   assert.equal(step.loading.domainUsers, false);
   assert.deepEqual(step.options.map(option => option.value), ['mario.rossi']);
-  assert.deepEqual(step.emitted.find(([event]) => event === 'set-next-label'), ['set-next-label', 'welcome.set_admin_user']);
+  assert.deepEqual(step.emitted.find(([event]) => event === 'set-next-label'), ['set-next-label', 'welcome.configure']);
+  assert.deepEqual(step.emitted.find(([event]) => event === 'set-next-enabled'), ['set-next-enabled', true]);
+  assert.deepEqual(step.emitted.find(([event]) => event === 'set-previous-enabled'), ['set-previous-enabled', true]);
+
+  // back from the application step: same domain, the list is kept
+  step.selected = 'mario.rossi';
+  AdminUserStep.activated.call(step);
+  assert.equal(step.loading.domainUsers, false);
+  assert.equal(step.selected, 'mario.rossi');
+  // configured again with another account provider: the list is read again
+  step.accountProvider = { domain: 'other.test' };
+  step.listAdminUserOptions = () => Promise.resolve([]);
+  AdminUserStep.activated.call(step);
+  assert.equal(step.selected, '');
+  assert.equal(step.loading.domainUsers, true);
 });
 
 test('a listing error is shown and the step can still be skipped', async () => {
   const step = adminStep(new Error('cannot list'));
   await step.loadUsers();
   assert.equal(step.error.domainUsers, 'cannot list');
-  assert.equal(step.canSetAdminUser, false);
+  step.next();
+  assert.equal(step.tasks.length, 0);
+  assert.deepEqual(step.emitted.filter(([event]) => event === 'finish'), [['finish', undefined]]);
 });
 
-test('without a choice the primary button does nothing: "Not now" ends the wizard', async () => {
+test('"Configure" without a choice ends the wizard without an administrator', async () => {
   const step = adminStep();
   await step.loadUsers();
   step.next();
   assert.equal(step.tasks.length, 0);
+  assert.deepEqual(step.emitted.filter(([event]) => event === 'finish'), [['finish', undefined]]);
   const template = fs.readFileSync(path.join(wizardDir, 'FirstConfigurationModal.vue'), 'utf8');
-  assert.match(template, /step == ADMIN_USER_STEP \? \$t\('welcome\.not_now'\)/);
   assert.match(template, /@cancel="\$emit\('hide'\)"/);
   assert.match(template, /@modal-hidden="\$emit\('hide'\)"/);
 });
@@ -252,13 +301,15 @@ test('the chosen user is set with set-admin-user, then the wizard ends', async (
   const step = adminStep();
   await step.loadUsers();
   step.selected = 'mario.rossi';
-  assert.equal(step.canSetAdminUser, true);
   let reloaded = 0;
   step.$root.$once('reloadConfig', () => reloaded++);
   step.next();
   await new Promise(setImmediate);
   assert.equal(step.loading.setAdminUser, true);
-  assert.equal(step.canSetAdminUser, false);
+  // a second press while the task runs does nothing
+  step.next();
+  await new Promise(setImmediate);
+  assert.equal(step.tasks.length, 1);
   assert.deepEqual(plain(step.tasks.map(task => [task.module, task.action, task.data])),
     [['nethvoice1', 'set-admin-user', { admin_user: 'mario.rossi' }]]);
   // the administrator is stored: no need to wait for the FreePBX restart
@@ -303,13 +354,15 @@ test('every wizard string exists in English and Italian, the old ones are gone',
     // keys built at run time end with a dot
     .filter(key => !key.endsWith('.')));
   for (const key of ['welcome.new_interface', 'welcome.new_interface_title', 'welcome.new_interface_description',
-    'welcome.set_admin_user', 'welcome.not_now', 'welcome.nethvoice_administrator']) {
+    'welcome.nethvoice_administrator_optional', 'welcome.configuring_new_interface', 'welcome.configure']) {
     assert.ok(keys.has(key), key);
   }
   for (const lang of ['en', 'it']) {
     const tree = strings(lang);
     for (const key of keys) assert.ok(lookup(tree, key), `${lang} ${key}`);
-    for (const key of ['welcome.admin_user_step_description', 'welcome.admin_user_skip_description', 'settings.admin_user_optional']) {
+    for (const key of ['welcome.admin_user_step_description', 'welcome.admin_user_skip_description', 'settings.admin_user_optional',
+      'welcome.set_admin_user', 'welcome.not_now', 'welcome.nethvoice_administrator', 'welcome.install_openldap',
+      'welcome.proxy.install_proxy']) {
       assert.equal(lookup(tree, key), undefined, `${lang} ${key}`);
     }
     for (const text of [tree.welcome.new_interface_title, tree.welcome.new_interface_description]) {

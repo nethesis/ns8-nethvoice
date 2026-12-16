@@ -233,16 +233,10 @@ export default {
     this.$emit("set-next-loading", false);
   },
   methods: {
+    // every step but the last one moves on with "Next", also when it
+    // installs the OpenLDAP provider
     updateNextButtonLabel() {
-      // the generic label until the account providers are known
-      if (
-        this.isDomainsLoaded &&
-        (!this.domains.length || this.accountProviderType == "create_openldap")
-      ) {
-        this.$emit("set-next-label", this.$t("welcome.install_openldap"));
-      } else {
-        this.$emit("set-next-label", this.$t("common.next"));
-      }
+      this.$emit("set-next-label", this.$t("common.next"));
     },
     goToDomainsAndUsers() {
       this.core.$router.push("/domains");

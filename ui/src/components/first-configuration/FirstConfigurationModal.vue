@@ -7,13 +7,10 @@
     size="default"
     class="first-configuration-wizard"
     :visible="isShown"
-    :cancelLabel="
-      step == ADMIN_USER_STEP ? $t('welcome.not_now') : core.$t('common.cancel')
-    "
+    :cancelLabel="core.$t('common.cancel')"
     :previousLabel="$t('common.previous')"
     :nextLabel="nextButtonLabel || $t('common.next')"
     :isPreviousDisabled="!isPreviousEnabled"
-    :isPreviousShown="step != ADMIN_USER_STEP"
     :isLastStep="step == ADMIN_USER_STEP"
     :isNextDisabled="isNextButtonDisabled"
     :isNextLoading="isNextLoading"
@@ -101,18 +98,19 @@
             @set-next-label="nextButtonLabel = $event"
             @finish="onNethvoiceConfigured"
           />
+          <!-- after the configuration: the instance is configured, closing
+               the wizard here ends it without an administrator -->
+          <AdminUserStep
+            v-else-if="step == ADMIN_USER_STEP"
+            :accountProvider="accountProvider"
+            @set-previous-enabled="isPreviousEnabled = $event"
+            @set-next-enabled="isNextEnabled = $event"
+            @set-next-loading="isNextLoading = $event"
+            @set-next-label="nextButtonLabel = $event"
+            @finish="$emit('hide')"
+            ref="adminUserStep"
+          />
         </keep-alive>
-        <!-- after the configuration: the instance is configured, closing
-             the wizard here is the same as "Not now" -->
-        <AdminUserStep
-          v-if="step == ADMIN_USER_STEP"
-          :accountProvider="accountProvider"
-          @set-next-enabled="isNextEnabled = $event"
-          @set-next-loading="isNextLoading = $event"
-          @set-next-label="nextButtonLabel = $event"
-          @finish="$emit('hide')"
-          ref="adminUserStep"
-        />
       </div>
     </template>
   </NsWizard>
@@ -296,7 +294,11 @@ export default {
             ? ACCOUNT_PROVIDER_STEP
             : PROXY_STEP;
           break;
-        // ADMIN_USER_STEP: the configuration is done, no way back
+        // the instance is configured: "Next" there with the same values
+        // comes back here without configuring again
+        case ADMIN_USER_STEP:
+          this.step = NETHVOICE_STEP;
+          break;
       }
     },
     next() {

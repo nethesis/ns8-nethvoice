@@ -562,7 +562,7 @@
                       :showCloseButton="false"
                     />
                     <NsButton
-                      kind="primary"
+                      kind="secondary"
                       :icon="Save20"
                       :loading="loading.setAdminUser"
                       :disabled="
@@ -605,7 +605,7 @@
                       :showCloseButton="false"
                     />
                     <NsButton
-                      kind="danger--ghost"
+                      kind="tertiary"
                       :icon="Reset20"
                       :loading="loading.resetAdminTwoFactor"
                       :disabled="
