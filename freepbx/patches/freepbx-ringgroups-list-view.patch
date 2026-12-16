@@ -1,0 +1,9 @@
+--- a/Ringgroups.class.php
++++ b/Ringgroups.class.php
+@@ -178,4 +178,4 @@
+ 		}
+-		if ($_GET['view'] != 'form') {
+-			unset($buttons);
++		if (($request['view'] ?? '') !== 'form') {
++			return [];
+ 		}

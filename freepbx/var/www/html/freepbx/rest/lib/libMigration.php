@@ -24,12 +24,23 @@ include_once ("/etc/freepbx.conf");
 include_once('/var/www/html/freepbx/rest/lib/libCTI.php');
 include_once('/var/www/html/freepbx/rest/lib/libExtensions.php');
 
+// The NS7 migration database is absent from the NethVoice container.
+function oldDatabasePassword() {
+    if (!is_executable('/usr/bin/sudo')) {
+        throw new RuntimeException('Legacy migration database is unavailable');
+    }
+    $password = exec('/usr/bin/sudo /usr/bin/cat /var/lib/nethserver/secrets/asteriskOldDB', $output, $status);
+    if ($status !== 0 || $password === '') {
+        throw new RuntimeException('Cannot read legacy migration credentials');
+    }
+    return $password;
+}
+
 class OldDB {
     private static $db;
 
     public static function Init() {
-        //get password
-        $pass=exec('/usr/bin/sudo /usr/bin/cat /var/lib/nethserver/secrets/asteriskOldDB');
+        $pass = oldDatabasePassword();
         self::$db = new PDO(
             'mysql:host=localhost;dbname=asterisk11',
             'migration',
@@ -49,8 +60,7 @@ class OldCDRDB {
     private static $db;
 
     public static function Init() {
-        //get password
-        $pass=exec('/usr/bin/sudo /usr/bin/cat /var/lib/nethserver/secrets/asteriskOldDB');
+        $pass = oldDatabasePassword();
         self::$db = new PDO(
             'mysql:host=localhost;dbname=asteriskcdrdb11',
             'migration',

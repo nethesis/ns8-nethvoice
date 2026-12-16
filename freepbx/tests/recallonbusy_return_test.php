@@ -15,10 +15,11 @@ class FreePBX_Helpers {}
 class FreePBX {
     public static function Core() { return new self(); }
     public static function Modules() { return new self(); }
-    public function getAllUsers() { return ['201' => []]; }
+    public function getAllUsers() { return ['202' => [], '201' => []]; }
     public function moduleHasMethod(...$args) { return false; }
 }
 require __DIR__.'/../var/www/html/freepbx/admin/modules/recallonbusy/Recallonbusy.class.php';
+require __DIR__.'/../var/www/html/freepbx/admin/modules/nethcti3/functions.inc.php';
 class TestRecallonbusy extends FreePBX\modules\Recallonbusy {
     public string $default = 'enabled';
     public function getConfig($key) { return $this->default; }
@@ -39,6 +40,11 @@ foreach (['enabled', 'disabled'] as $default) {
     $end = strpos($core, '/* macro-exten-vm  */', $start);
     eval(substr($core, $start, $end - $start));
     $hook->doDialplanHook($ext, 'asterisk', 100);
+    nethcti3_configure_local_names($ext, [['202'], ['201']]);
+    check(!isset($ext->_exts['ext-local'][' 202 ']), 'missing extensions must not acquire partial routes');
+    $local = array_map(fn($step) => $step['cmd']->output(), $ext->_exts['ext-local'][' 201 ']);
+    check(count($local) === 5 && str_contains(implode(' ', $local), 'recall-on-busy,s,1')
+        && str_contains(implode(' ', $local), 'CDR(dst_cnam)'), 'existing extension lost its hooks');
     $commands = array_map(fn($step) => $step['cmd']->output(), $ext->_exts['macro-exten-vm'][' s ']);
     $voicemail = array_search('GotoIf($["${ARG1}"="novm"]?s-${DIALSTATUS},1)', $commands, true);
     check($voicemail !== false && str_ends_with($commands[$voicemail-1], '?Return())'), 'busy exit must precede the real Core voicemail branch');

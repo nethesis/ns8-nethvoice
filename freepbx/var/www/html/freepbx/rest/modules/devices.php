@@ -439,6 +439,9 @@ $app->post('/devices/phones/provision', function (Request $request, Response $re
         }
         $mac = $body['mac'];
 
+        if (!is_executable('/usr/bin/sudo') || !is_executable('/usr/bin/scl')) {
+            return jsonResponse($response, ['message' => 'Legacy phone provisioning is unavailable'], 500);
+        }
         $endpoint = FreePBX::endpointmanager();
 
         $mac_id = $endpoint->eda->sql('SELECT id FROM endpointman_mac_list WHERE mac = \''. str_replace(':', '', $mac) .'\'', 'getOne');

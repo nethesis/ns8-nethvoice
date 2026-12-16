@@ -22,16 +22,6 @@
 use \Psr\Http\Message\ServerRequestInterface as Request;
 use \Psr\Http\Message\ResponseInterface as Response;
 
-function getLegacyMode() {
-    exec("/usr/bin/sudo /sbin/e-smith/config getprop nethvoice LegacyMode", $out);
-    return $out[0];
-}
-
-function setLegacyMode($value) {
-    exec("/usr/bin/sudo /sbin/e-smith/config setprop nethvoice LegacyMode $value", $out, $ret);
-}
-
-
 $app->get('/configuration/userprovider', function (Request $request, Response $response, $args) {
     # Get domain
     $provider_domain = strtolower($_ENV['NETHVOICE_LDAP_BASE']);
@@ -49,10 +39,12 @@ $app->get('/configuration/userprovider', function (Request $request, Response $r
 
 # get enabled mode
 $app->get('/configuration/mode', function (Request $request, Response $response, $args) {
-    $mode = getLegacyMode();
-    # return 'unknown' if LegacyMode prop is not set
-    if ( $mode == "" ) {
-        return jsonResponse($response, ['result' => 'unknown'],200);
+    if (!is_executable('/usr/bin/sudo') || !is_executable('/sbin/e-smith/config')) {
+        return jsonResponse($response, ['result' => 'unknown'], 200);
+    }
+    $mode = exec('/usr/bin/sudo /sbin/e-smith/config getprop nethvoice LegacyMode');
+    if (!$mode) {
+        return jsonResponse($response, ['result' => 'unknown'], 200);
     }
     exec("/usr/bin/rpm -q nethserver-directory", $out, $ret);
     # return true, if LegacyMode is enabled and nethserver-directory is installed

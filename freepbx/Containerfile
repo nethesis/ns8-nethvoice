@@ -519,6 +519,14 @@ RUN cd /var/www/html/freepbx/admin/modules/pm2/node && \
 	find . -type f ! -perm /111 -exec chmod 0644 {} + && \
 	rm -rf "${npm_cache}"
 
+# Keep the NethVoice prompts as Core's link targets. On reload FreePBX
+# converts identical files on the sounds volume to links and leaves local
+# recordings with different content untouched.
+RUN for prompt in /var/www/html/freepbx/admin/modules/core/sounds/en/*.sln; do \
+        stock="/var/lib/asterisk/sounds/en/${prompt##*/}"; \
+        if [ -f "$stock" ]; then cp "$stock" "$prompt" || exit 1; fi; \
+    done
+
 # Apply NethVoice compatibility fixes to pinned FreePBX modules and PM2.
 COPY patches /tmp/nethvoice-core-patches
 RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
@@ -539,7 +547,12 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/userman < /tmp/nethvoice-core-patches/freepbx-userman-sync-status.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/cdr < /tmp/nethvoice-core-patches/freepbx-cdr-record-link.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/voicemail < /tmp/nethvoice-core-patches/freepbx-voicemail-primary-mailbox.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/daynight < /tmp/nethvoice-core-patches/freepbx-daynight-list-view.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/queueprio < /tmp/nethvoice-core-patches/freepbx-queueprio-list-view.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/queues < /tmp/nethvoice-core-patches/freepbx-queues-list-view.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/ringgroups < /tmp/nethvoice-core-patches/freepbx-ringgroups-list-view.patch && \
     for framework_root in /var/www/html/freepbx /var/www/html/freepbx/admin/modules/framework/amp_conf/htdocs; do \
+        patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-signature-notice.patch || exit 1; \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-saved-agent-destination.patch || exit 1; \
         patch --batch --fuzz=0 -p1 -d "$framework_root" < /tmp/nethvoice-core-patches/freepbx-framework-agent-destination-guard.patch || exit 1; \
     done && \
