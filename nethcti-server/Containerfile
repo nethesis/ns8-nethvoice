@@ -39,6 +39,7 @@ ENTRYPOINT ["/entrypoint"]
 CMD ["node", "nethcti.js"]
 # copy application
 COPY --chown=asterisk:asterisk root/var/lib/nethserver/nethcti/templates/customer_card /var/lib/nethserver/nethcti/templates/customer_card
+COPY root/var/lib/nethserver/nethcti/templates/customer_card /usr/share/nethcti/customer_card
 COPY root/usr/lib/node/nethcti-server/packages packages
 COPY root/usr/lib/node/nethcti-server/plugins plugins
 # webroot of the static server: it holds the temporary files of the downloads
