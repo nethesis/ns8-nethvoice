@@ -1,0 +1,29 @@
+--- a/assets/js/recordings.js
++++ b/assets/js/recordings.js
+@@ -575,6 +575,8 @@
+ 				return false;
+ 			}
+ 			var s = v.name.replace(/\.[^/.]+$/, "").replace(/\s|&|<|>|\.|`|'|\*|\?|\"/g, '-').toLowerCase();
++			// NethVoice: remember the name checked here, done checks the name the server returns.
++			data.checkedName = "custom/"+s;
+ 			if(!$(".replace").length && sysRecConflict("custom/"+s)) {
+ 				if(!confirm(conflictMessage)) {
+ 					submit = false;
+@@ -595,9 +597,15 @@
+ 	},
+ 	done: function (e, data) {
+ 		if(data.result.status) {
+-			var paths = {};
++			var paths = {},
++					name = "custom/"+data.result.filename;
++			// NethVoice: the server cleans the file name ("però" becomes "pero"), so it can differ from the
++			// name checked before the upload: ask again before overwriting another recording in this language.
++			if(!$(".replace").length && name !== data.checkedName && sysRecConflict(name) && !confirm(conflictMessage)) {
++				return;
++			}
+ 			paths[language] = data.result.localfilename;
+-			addFile("custom/"+data.result.filename, paths, [language], true, true);
++			addFile(name, paths, [language], true, true);
+ 		} else {
+ 			alert(data.result.message);
+ 		}

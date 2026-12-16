@@ -50,6 +50,11 @@ foreach ([
     $old = (string) clean_before($file);
     check($old === '' || $old === $name, "$file keeps the name it had before the patch");
 }
+// Letters outside ISO-8859-1 are left to iconv, as before the patch (on glibc, Œuvre becomes OEuvre).
+foreach (['Œuvre.wav', 'cœur.wav', 'Œ.wav'] as $file) {
+    check(clean_after($file) === clean_before($file), "$file keeps the name it had before the patch");
+}
+
 // A Latin-1 letter neither table knows is dropped alone, the rest of the name stays.
 check(clean_after('Chiusura ¿.wav') === 'Chiusura_', 'a leftover Latin-1 character does not empty the name');
 

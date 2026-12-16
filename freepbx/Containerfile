@@ -536,6 +536,7 @@ RUN for core_patch in /tmp/nethvoice-core-patches/freepbx-core-821*.patch; do \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/paging < /tmp/nethvoice-core-patches/freepbx-paging-transfers.patch && \
     patch --batch --forward --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/pm2/node/node_modules/pm2 < /tmp/nethvoice-core-patches/freepbx-pm2-array-isarray.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/recordings < /tmp/nethvoice-core-patches/freepbx-recordings-italian-placeholders.patch && \
+    patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/recordings < /tmp/nethvoice-core-patches/freepbx-recordings-upload-name-conflict.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/userman < /tmp/nethvoice-core-patches/freepbx-userman-sync-status.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/cdr < /tmp/nethvoice-core-patches/freepbx-cdr-record-link.patch && \
     patch --batch --fuzz=0 -p1 -d /var/www/html/freepbx/admin/modules/voicemail < /tmp/nethvoice-core-patches/freepbx-voicemail-primary-mailbox.patch && \
