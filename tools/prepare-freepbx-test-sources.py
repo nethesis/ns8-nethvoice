@@ -13,7 +13,7 @@ dest = Path(sys.argv[1]).resolve()
 dest.mkdir(parents=True, exist_ok=True)
 containerfile = (root / 'freepbx/Containerfile').read_text()
 checksums = dict(line.split()[::-1] for line in (root / 'freepbx/remote-artifacts.sha256').read_text().splitlines())
-for module in ('core', 'framework', 'ringgroups', 'queues', 'queueprio', 'daynight', 'paging', 'iaxsettings', 'sipsettings', 'userman'):
+for module in ('core', 'framework', 'ringgroups', 'queues', 'queueprio', 'daynight', 'paging', 'iaxsettings', 'sipsettings', 'timeconditions', 'userman'):
     url = re.search(r'install_module ' + module + r' (\S+)', containerfile)[1]
     version = url.removesuffix('.tar.gz').rsplit('/', 1)[1]
     archive = dest / f'{module}-{version}.tar.gz'
@@ -41,6 +41,7 @@ for module in ('core', 'framework', 'ringgroups', 'queues', 'queueprio', 'daynig
         'queueprio': [root / 'freepbx/patches/freepbx-queueprio-list-view.patch'],
         'queues': [root / 'freepbx/patches/freepbx-queues-list-view.patch'],
         'ringgroups': [root / 'freepbx/patches/freepbx-ringgroups-list-view.patch'],
+        'timeconditions': [root / 'freepbx/patches/freepbx-timeconditions-list-view.patch'],
         'paging': [root / 'freepbx/patches/freepbx-paging-transfers.patch'],
         'iaxsettings': [root / 'freepbx/patches/freepbx-iaxsettings-preserve.patch'],
         'userman': [root / 'freepbx/patches/freepbx-userman-sync-status.patch'],

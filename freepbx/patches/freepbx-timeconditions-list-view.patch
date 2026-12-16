@@ -1,0 +1,26 @@
+--- a/Timeconditions.class.php
++++ b/Timeconditions.class.php
+@@ -197,8 +197,8 @@
+ 			if (empty($request['extdisplay']) && $request['display'] === 'timegroups') {
+ 				unset($buttons['delete']);
+ 			}
+-			if ($request['view'] != 'form') {
+-				unset($buttons);
++			if (($request['view'] ?? '') !== 'form') {
++				return [];
+ 			}
+ 		}
+ 		return $buttons;
+@@ -384,10 +384,10 @@
+ 		return [];
+ 	}
+ 	public function getRightNav($request) {
+-		if($request['display'] === 'timegroups' && $request['view'] === 'form'){
++		if($request['display'] === 'timegroups' && ($request['view'] ?? '') === 'form'){
+ 			return load_view(__DIR__."/views/timegroups/bootnav.php",['request'=>$request]);
+ 		}
+-		if($request['display'] === 'timeconditions' && $request['view'] === 'form'){
++		if($request['display'] === 'timeconditions' && ($request['view'] ?? '') === 'form'){
+ 			return load_view(__DIR__ . "/views/timeconditions/bootnav.php", ['request' => $request]);
+ 		}
+ 		return;

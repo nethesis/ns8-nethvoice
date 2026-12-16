@@ -9,13 +9,13 @@ if (!function_exists('_')) {
 set_error_handler(function ($severity, $message) {
     throw new ErrorException($message, 0, $severity);
 }, E_WARNING);
-foreach (['daynight', 'queueprio', 'queues', 'ringgroups'] as $name) {
+foreach (['daynight', 'queueprio', 'queues', 'ringgroups', 'timeconditions'] as $name) {
     $class = ucfirst($name);
     require "$argv[1]/$name/$class.class.php";
     $module = (new ReflectionClass("FreePBX\\modules\\$class"))->newInstanceWithoutConstructor();
     $list = ['display' => $name];
     $form = $list + ['view' => 'form'];
-    if ($name === 'ringgroups') {
+    if ($name === 'ringgroups' || $name === 'timeconditions') {
         if ($module->getActionBar($list) !== [] || !isset($module->getActionBar($form)['submit'])) {
             throw new RuntimeException("Unexpected action bar for $name");
         }
