@@ -63,7 +63,7 @@ async def test_primary_start_real_identity_audio_tools_and_finalization():
             session.audio_played(bytes(160))
         await session.respond()
         assert accepted[0]['audio']['format'] == {'type': 'audio/pcmu', 'rate': 8000}
-        assert accepted[0]['store'] is False and accepted[0]['model'] == 'gpt-live-1'
+        assert accepted[0]['store'] is False and accepted[0]['model'] == 'gpt-live-1.1'
         assert 'Synthetic full opening.' in accepted[0]['input'][0]['content'][0]['text']
         assert 'Approved context.' in accepted[0]['delegation']['responses']['instructions']
         await session.close()

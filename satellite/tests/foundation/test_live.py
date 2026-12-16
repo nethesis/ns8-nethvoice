@@ -162,7 +162,7 @@ async def test_live_accepts_pinned_options_separate_prompts_and_safe_function_to
     profile['options'].update(backend_model='gpt-6-sol',reasoning_effort='high',verbosity='medium',service_tier='priority',max_output_tokens=4096)
     async with connected(profile) as (adapter,emulator):
         session=emulator.accepted[0]['session'];backend=session['delegation']['responses']
-        assert session['model']=='gpt-live-1' and session['store'] is False
+        assert session['model']=='gpt-live-1.1' and session['store'] is False
         assert session['audio']=={'output':{'voice':'marin'}}
         assert 'Speak briefly' in session['instructions']
         assert backend['instructions']=='Use only approved tools.\n\n'

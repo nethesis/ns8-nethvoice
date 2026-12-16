@@ -83,7 +83,7 @@ async def test_primary_bridge_preserves_live_startup_grants_and_carries_both_aud
         assert input_frames == [bytes([255] * 160)]
         assert pbx_frames == [bytes([128] * 160)]
         session = accepted[0]
-        assert session['model'] == 'gpt-live-1' and session['store'] is False
+        assert session['model'] == 'gpt-live-1.1' and session['store'] is False
         assert session['audio']['format'] == {'type': 'audio/pcmu', 'rate': 8000}
         assert 'Synthetic full opening.' in session['input'][0]['content'][0]['text']
         assert session['delegation']['responses']['tools'][0]['name'] in adapter._wire_tools

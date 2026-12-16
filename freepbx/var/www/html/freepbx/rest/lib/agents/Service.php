@@ -202,7 +202,7 @@ final class Service
     }
     private function bindingReady(array $snapshot): bool
     {
-        $live=($snapshot['conversation']['model']??null)==='gpt-live-1';
+        $live=self::isLiveModel($snapshot['conversation']['model']??null);
         if (!$live && !Preview::sipEnabled()) return false;
         try { $binding=$this->binding($snapshot['provider_binding_id']); }
         catch (\RuntimeException $error) { if ($error->getCode()===404) return false; throw $error; }
@@ -350,7 +350,7 @@ PROMPT;
                 if ($assistant['agent_type']!=='consultation' || !$assistant['enabled'] || !$assistant['published'] || $assistant['sync_status']!=='synced' || !$this->bindingReady($assistant['published'])) self::fail('consultation_assistant_unavailable');
                 if ($draft['consultation']['chat']) {
                     $published=$assistant['published'];
-                    if (!$published['chat_model'] && $published['conversation']['model']!=='gpt-live-1') self::fail('consultation_chat_model_required');
+                    if (!$published['chat_model'] && !self::isLiveModel($published['conversation']['model'])) self::fail('consultation_chat_model_required');
                     if ($published['chat_model'] && !ProviderCatalog::supportsChatModel($published['provider'],$published['chat_model'])) self::fail('consultation_chat_model_unsupported');
                 }
             }
@@ -359,8 +359,8 @@ PROMPT;
             if (($draft['chat_model']??null) && !ProviderCatalog::supportsChatModel($binding['provider'],$draft['chat_model'])) self::fail('consultation_chat_model_unsupported',field:'draft.chat_model');
             $secrets=json_decode($this->crypto->decryptSecret($binding['secrets_encrypted']),true,512,JSON_THROW_ON_ERROR);
             if (empty($secrets['api_key']) && ProviderCatalog::environmentKey($binding['provider'])==='') self::fail('provider_credentials_unavailable',field:'draft.provider_binding_id');
-            if ($draft['conversation']['model']!==null && $draft['conversation']['model']!=='gpt-live-1' && !Preview::sipEnabled()) self::fail('sip_lab_required',409,'draft.conversation.model');
-            if ($binding['provider']==='openai' && ($draft['conversation']['model']??null)!=='gpt-live-1') {
+            if ($draft['conversation']['model']!==null && !self::isLiveModel($draft['conversation']['model']) && !Preview::sipEnabled()) self::fail('sip_lab_required',409,'draft.conversation.model');
+            if ($binding['provider']==='openai' && !self::isLiveModel($draft['conversation']['model']??null)) {
                 if (!self::requiresNativeTrunk($binding)) self::fail('openai_project_required',field:'draft.provider_binding_id');
                 if (($secrets['openai_webhook']['state']??null)==='recovery') self::fail('webhook_secret_recovery_required',409);
                 if (empty($secrets['webhook_secret'])) self::fail('webhook_not_configured',field:'draft.provider_binding_id');
@@ -556,7 +556,7 @@ PROMPT;
                 $snapshot=json_decode($definition,true,512,JSON_THROW_ON_ERROR);
                 if (($snapshot['provider_binding_id']??null)===$id && isset($snapshot['conversation']['model'])) $models[]=$snapshot['conversation']['model'];
             }
-            if ($models && !array_diff($models,['gpt-live-1'])) self::fail('webhook_unsupported');
+            if ($models && !array_filter($models,fn($model)=>!self::isLiveModel($model))) self::fail('webhook_unsupported');
             $secrets=json_decode($this->crypto->decryptSecret($row['secrets_encrypted']),true,512,JSON_THROW_ON_ERROR);
             $key=$secrets['api_key']??ProviderCatalog::environmentKey('openai');
             if ($key==='') self::fail('provider_credentials_unavailable');
@@ -722,16 +722,20 @@ PROMPT;
         if ($test && isset($result['discovery_error'])) throw new FieldError($result['discovery_error'],503,'api_key',$webhookCheck);
         if ($webhookCheck!==null) $result['webhook_check']=$webhookCheck;
         if ($provider==='openai' && !Preview::sipEnabled()) {
-            $result['items']=array_values(array_filter($result['items'],fn($item)=>$item['id']==='gpt-live-1'));
-            $result['default_model']='gpt-live-1';
+            $result['items']=array_values(array_filter($result['items'],fn($item)=>$item['adapter']==='live'));
+            $result['default_model']='gpt-live-1.1';
         }
         if ($provider==='openai' && $this->native->defaultLanguage()==='it') {
             foreach ($result['items'] as &$item) {
-                if ($item['id']==='gpt-live-1') $item['defaults']['backend_instructions']=ReceptionistDefaults::ITALIAN_BACKEND_INSTRUCTIONS;
+                if ($item['adapter']==='live') $item['defaults']['backend_instructions']=ReceptionistDefaults::ITALIAN_BACKEND_INSTRUCTIONS;
             }
             unset($item);
         }
         return $result;
+    }
+    private static function isLiveModel(?string $model): bool
+    {
+        return $model!==null && ProviderCatalog::currentModel('openai',$model)==='gpt-live-1.1';
     }
     public function inheritedAgents(): array
     {

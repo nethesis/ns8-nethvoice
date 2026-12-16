@@ -61,7 +61,7 @@ check($external['draft']['tool_bindings'][1]['enabled'] && $external['draft']['t
 check($external['draft']['conversation']['language']==='it','freepbx_language_default');
 putenv('OPENAI_API_KEY=synthetic-environment-key');
 $models=array_column($service->models(['provider'=>'openai'])['items'],null,'id');
-check(str_starts_with($models['gpt-live-1']['defaults']['backend_instructions'],'Usa solo gli strumenti'),'localized_backend_prompt');
+check(str_starts_with($models['gpt-live-1.1']['defaults']['backend_instructions'],'Usa solo gli strumenti'),'localized_backend_prompt');
 $envTrunk=$service->saveTrunk(null,['name'=>'Environment provider','provider'=>'openai','openai_project_id'=>'proj_env','api_key'=>'','webhook_secret'=>'whsec_'.base64_encode('synthetic-webhook')],0,'test-admin');
 check($envTrunk['api_key_source']==='environment','environment_key_supported');
 check(!str_contains(json_encode($envTrunk),'synthetic-environment-key'),'environment_key_hidden');

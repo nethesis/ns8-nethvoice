@@ -75,3 +75,22 @@ def test_invoke_chain_counts_one_success_after_json_retry():
 
     assert _openai_metric("summary", "success") == "1"
     assert _openai_metric("summary", "failure") == "0"
+
+
+def test_post_call_models(monkeypatch):
+    calls = []
+    replies = iter(["Ciao", "Saluto", "Saluto", "8"])
+
+    def fake_client(model, reasoning_effort):
+        def invoke(prompt):
+            calls.append((model, reasoning_effort))
+            return SimpleNamespace(content=next(replies))
+        return invoke
+
+    monkeypatch.delenv("SATELLITE_AI_MODEL", raising=False)
+    monkeypatch.delenv("SATELLITE_SUMMARY_MODEL", raising=False)
+    monkeypatch.setattr(ai, "ChatOpenAI", fake_client)
+    assert ai.generate_clean_summary_sentiment("Ciao") == ("Ciao", "Saluto", 8)
+    luna = ("gpt-6-luna", "none")
+    terra = ("gpt-6.1-terra", "none")
+    assert calls == [luna, terra, terra, luna]

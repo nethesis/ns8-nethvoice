@@ -149,11 +149,11 @@ async def probe(extension, agent_id, mode, caller_extension):
         raise ValueError("Extension outside the fixture's published allowlist")
     assistant = runtime.load_snapshot(public["consultation"]["assistant_id"])
     bound = storage.binding(assistant["provider_binding_id"])
-    if assistant["role"] != "consultation" or assistant["conversation"]["model"] != "gpt-live-1" or bound["provider"] != "openai":
+    if assistant["role"] != "consultation" or assistant["conversation"]["model"] not in ("gpt-live-1", "gpt-live-1.1") or bound["provider"] != "openai":
         raise ValueError("Expected a published GPT-Live consultation assistant")
     parent = SimpleNamespace(session_id=str(uuid4()), run_id=str(uuid4()), caller_id=None,
                              caller_name="Mario Rossi", caller_number=None, linkedid=None, terminal=False,
-                             assistant_snapshot=assistant, assistant_binding={**bound, "adapter": "live_ws", "model": "gpt-live-1"})
+                             assistant_snapshot=assistant, assistant_binding={**bound, "adapter": "live_ws", "model": assistant["conversation"]["model"]})
     recipient = {"mainextension": extension, "recipient_id": "lab-colleague",
                  "effective_presence": "online", "device_state": "0"}
     consultation = Consultation(parent, "extension:" + extension, recipient, "consegna del pianoforte",

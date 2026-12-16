@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { currentModel, LIVE } from "../conversationModel";
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import {
@@ -78,7 +79,7 @@ function supportsWebhook(trunk: Trunk) {
         (snapshot) =>
           snapshot &&
           "conversation" in snapshot &&
-          snapshot.conversation.model !== "gpt-live-1",
+          currentModel(snapshot.conversation.model) !== LIVE,
       ))
   );
 }

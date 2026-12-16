@@ -67,7 +67,7 @@ test("chat consultation follows the model of the published assistant", async ({ 
   await page.reload();
   await page.getByRole("radio", { name: /Consult before connecting/ }).check();
   await expect(chat).toBeDisabled();
-  await expect(page.getByText("Not available: Private assistant has no text model for chat. Set its Chat model ID, or use GPT Live 1 as its voice model.")).toBeVisible();
+  await expect(page.getByText("Not available: Private assistant has no text model for chat. Set its Chat model ID, or use GPT Live 1.1 as its voice model.")).toBeVisible();
   // With a chat model it can.
   mock.profiles.internal = { ...assistant, published: published("gpt-realtime-2.1", "synthetic-text-model") };
   await page.reload();

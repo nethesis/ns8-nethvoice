@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from .models import AGENT_CAPABILITIES
+from .models import AGENT_CAPABILITIES, current_model
 
 
 def private_url(value):
@@ -117,11 +117,11 @@ class ChatConversation:
     def __init__(self, snapshot, binding, consultation):
         self.snapshot, self.binding, self.consultation = snapshot, binding, consultation
         self.messages = []
-        self.model = snapshot.get('chat_model') or (snapshot['conversation']['options']['backend_model'] if snapshot['conversation']['model']=='gpt-live-1' else None)
+        self.model = snapshot.get('chat_model') or (snapshot['conversation']['options']['backend_model'] if current_model(binding['provider'], snapshot['conversation']['model']) == 'gpt-live-1.1' else None)
         if not self.model:
             raise ValueError('chat_model_required')
         provider = binding['provider']
-        if (any(item['id'] == self.model for item in AGENT_CAPABILITIES.get(provider, {}).get('models', []))
+        if (any(item['id'] == current_model(provider, self.model) for item in AGENT_CAPABILITIES.get(provider, {}).get('models', []))
                 or (provider == 'openai' and 'realtime' in self.model)):
             raise ValueError('chat_model_unsupported')
         self._usage = {'response_input_tokens':0,'response_output_tokens':0,'response_total_tokens':0}

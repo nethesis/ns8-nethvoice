@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 import unicodedata
 
@@ -22,11 +23,8 @@ def _split_big(text: str):
     return [c for c in chunks if c]
 
 
-def _llm():
-    model = "gpt-5-mini"
-    temperature = 0.2
-    logger.debug("Creating ChatOpenAI client (model=%s, temperature=%s)", model, temperature)
-    return ChatOpenAI(temperature=temperature, model=model)
+def _llm(model: str):
+    return ChatOpenAI(model=model, reasoning_effort="none")
 
 
 def _clamp_sentiment(value: int) -> int:
@@ -120,7 +118,8 @@ def generate_clean_summary_sentiment(text: str):
         [len(c) for c in chunks],
     )
 
-    llm = _llm()
+    llm = _llm(os.getenv("SATELLITE_AI_MODEL", "gpt-6-luna"))
+    summary_llm = _llm(os.getenv("SATELLITE_SUMMARY_MODEL", "gpt-6.1-terra"))
 
     clean_prompt = ChatPromptTemplate.from_messages(
         [
@@ -245,7 +244,7 @@ Summarize this chunk concisely.
             ),
         ]
     )
-    summarize_chunk_chain = summarize_chunk_prompt | llm
+    summarize_chunk_chain = summarize_chunk_prompt | summary_llm
 
     chunk_summaries = []
     summarize_chunks = _split_big(cleaned)
@@ -288,7 +287,7 @@ No preamble or conclusion.
             ),
         ]
     )
-    reduce_chain = reduce_prompt | llm
+    reduce_chain = reduce_prompt | summary_llm
     try:
         summary = _invoke_chain(
             reduce_chain,

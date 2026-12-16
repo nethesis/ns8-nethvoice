@@ -108,6 +108,12 @@ Call transcription is enabled by setting the environment variable `SATELLITE_CAL
 `DEEPGRAM_API_KEY` should be set to a valid Deepgram API key
 `OPENAI_API_KEY` should be set to a valid OpenAI API key (For the call summary, optional)
 
+`SATELLITE_AI_MODEL` selects the transcript cleanup and sentiment model (default `gpt-6-luna`).
+
+`SATELLITE_SUMMARY_MODEL` selects the model for individual sections and the combined call summary (default `gpt-6.1-terra`).
+
+`SATELLITE_MONITORING_TRANSCRIPTION_MODEL` selects the Realtime monitoring transcription model (default `gpt-live-transcribe`).
+
 Calls are transcribed in real time and the transcription is published to an MQTT broker for further processing.
 
 On topic `satellite/transcription` real time transcription is published.
