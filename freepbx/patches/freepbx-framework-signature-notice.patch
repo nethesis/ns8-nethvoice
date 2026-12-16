@@ -1,0 +1,14 @@
+--- a/admin/libraries/Console/Reload.class.php
++++ b/admin/libraries/Console/Reload.class.php
+@@ -438,8 +438,7 @@
+ 		needreload();
+ 
+-		if(!$this->freepbx->Config->get('SIGNATURECHECK')) {
+-			$this->freepbx->Notifications->add_notice('freepbx', 'SIGNATURE_CHECK', _('Signature checking is disabled'), _('FreePBX Module Signature checking has been disabled. Your system could be exposed to security vulnerabilities from compromised or tampered code'));
+-		} else {
+-			$this->freepbx->Notifications->delete('freepbx', 'SIGNATURE_CHECK');
++		// NethVoice verifies module archives before applying its patches.
++		$this->freepbx->Notifications->delete('freepbx', 'SIGNATURE_CHECK');
++		if($this->freepbx->Config->get('SIGNATURECHECK')) {
+ 			$this->freepbx->Performance->Start("Signature Checks");
+ 			$external = true;

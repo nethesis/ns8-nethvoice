@@ -340,6 +340,11 @@ Fkey{{ keyidx }} Type               :7
 Fkey{{ keyidx }} Value              :{{ linekey_value }}
 Fkey{{ keyidx }} Title              :{{ linekey_label | default(l10n.gettext('URL', language)) }}
 Fkey{{ keyidx }} ICON               :Green
+{% elseif linekey_type == 'action_url_get' or linekey_type == 'action_url_post' %}
+Fkey{{ keyidx }} Type               :20
+Fkey{{ keyidx }} Value              :{{ (linekey_type == 'action_url_post' ? 'post:' : 'get:') ~ linekey_value }}
+Fkey{{ keyidx }} Title              :{{ linekey_label | default(l10n.gettext('URL', language)) }}
+Fkey{{ keyidx }} ICON               :Green
 {% elseif linekey_type == 'voice_mail' %}
 Fkey{{ keyidx }} Type               :3
 Fkey{{ keyidx }} Value              :F_MWI

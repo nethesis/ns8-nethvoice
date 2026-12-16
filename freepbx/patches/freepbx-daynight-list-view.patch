@@ -1,0 +1,7 @@
+--- a/Daynight.class.php
++++ b/Daynight.class.php
+@@ -74,3 +74,3 @@
+ 	public function getRightNav($request) {
+-		if ($request['view'] === 'form') {
++		if (($request['view'] ?? '') === 'form') {
+ 			return load_view(__DIR__ . "/views/bootnav.php", []);

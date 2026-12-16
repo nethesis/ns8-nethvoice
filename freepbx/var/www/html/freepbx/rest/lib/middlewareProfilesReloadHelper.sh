@@ -4,6 +4,12 @@ retry=()
 if [[ $1 == --after-reload ]]; then
     # Startup has already written users.json, but middleware may still be starting.
     retry=(--retry-connrefused --retry 30 --retry-delay 2 --retry-max-time 60)
+elif [[ $1 == --sync-users ]]; then
+    # Keep one wizard job in flight while it waits for Userman and reloads profiles.
+    exec 9>/var/run/nethvoice/userman-wizard.lock || exit $?
+    flock -n 9 || exit $?
+    fwconsole userman --syncall --force --lock-timeout=60 9>&- || exit $?
+    sleep 2
 else
     while (ps aux | grep -q [f]"wconsole userman.*syncall"); do
         sleep 1

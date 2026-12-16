@@ -35,7 +35,18 @@ steps:
 1. Render the selected Twig template, checking `rw_dir/templates-custom/`
    before `ro_dir/templates/`.
 
-If no pattern matches, Tancredi returns `404 Not Found`.
+Tancredi returns `404 Not Found` if no pattern matches or if the request
+cannot be associated with an existing phone. For tokenless requests, the
+pattern's `scopeid` must identify a phone. Firmware patterns that identify a
+model require a token so Tancredi can select the phone. A token pointing to a
+deleted phone also returns `404` for both configuration and asset requests.
+
+Unmatched routes and unsupported methods return their usual HTTP responses
+without logging stack traces. To keep tokens and credentials out of the
+request log, the provisioning middleware logs only the method and status at
+debug level. Unexpected errors include the exception class, source file and
+line number. For Twig errors, the log also identifies the template and its
+line number when available.
 
 ## LLDP settings
 

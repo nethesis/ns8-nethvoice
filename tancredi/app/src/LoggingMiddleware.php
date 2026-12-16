@@ -33,7 +33,7 @@ class LoggingMiddleware implements MiddlewareInterface
 {
     private $logger;
     
-    public function __construct(LoggerInterface $logger)
+    public function __construct(LoggerInterface $logger, private bool $logDetails = true)
     {
         $this->logger = $logger;
     }
@@ -41,6 +41,14 @@ class LoggingMiddleware implements MiddlewareInterface
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $response = $handler->handle($request);
+        if (!$this->logDetails) {
+            $this->logger->debug('{method} ({status})', [
+                'method' => $request->getMethod(),
+                'status' => $response->getStatusCode(),
+            ]);
+            return $response;
+        }
+
         $context = [
             'method' => $request->getMethod(),
             'uri' => (string) $request->getUri(),

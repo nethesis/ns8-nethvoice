@@ -150,6 +150,9 @@ install -d -o asterisk -g asterisk -m 0755 /var/log/asterisk /var/log/apache2
 
 chown -c asterisk:asterisk /etc/asterisk/*.conf
 
+# Startup runs Userman as root and the wizard runs it as asterisk.
+install -o asterisk -g asterisk -m 0660 /dev/null /var/run/asterisk/userman.lock || exit $?
+
 # Configure ODBC for asteriskcdrdb
 cat > /etc/odbc.ini <<EOF
 [MySQL-asteriskcdrdb]
