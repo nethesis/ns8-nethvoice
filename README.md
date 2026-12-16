@@ -732,6 +732,18 @@ api-cli run module/nethvoice1/get-facts
 | `nethvoice_phonebook_sources_by_type` | object | Phonebook sources by type: `mysql`, `mssql`, `csv`, `infinity`, `other` |
 | `nethvoice_phonebook_sync_by_status` | object | Phonebook sources by outcome of their last synchronization: `ok`, `partial`, `failed`, `running` |
 
+### Chat
+
+All null when the chat is enabled but its database cannot be read, all 0 when the chat is disabled (`nethvoice_chat_enabled`, above). The databases are read only to count rows: messages, names and addresses never leave the system. Group chats exclude the private rooms of the call consultations, active users exclude guests and the call consultation assistant.
+
+| Fact | Type | Meaning |
+|---|---|---|
+| `nethvoice_chat_users_count` | int or null | Accounts that used the chat and are still CTI users |
+| `nethvoice_chat_active_users_last_30d` | int or null | Users that sent a direct or group message in the last 30 days |
+| `nethvoice_chat_messages_last_30d` | object or null | Messages of the last 30 days, kept in the archive (retention `chat_retention_days`), as `{"direct": n, "group": n}`. A direct message counts once even though both people keep a copy |
+| `nethvoice_chat_group_rooms_count` | int or null | Group chats: CTI groups and rooms created by users |
+| `nethvoice_chat_push_users_count` | int or null | Users with at least one device registered for push notifications (browser or mobile app) |
+
 ### AI and voice agents
 
 | Fact | Type | Meaning |

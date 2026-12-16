@@ -9,11 +9,13 @@ import json
 import subprocess
 import os
 import sys
+import time
 import agent
 import nethvoice_admin_facts
 import nethvoice_usage_facts
 import nethvoice_registration_facts
 import nethvoice_feature_facts
+import nethvoice_chat_facts
 from agent.ldapproxy import Ldapproxy
 
 MARIADB_ROOT_PASSWORD = agent.read_envfile("passwords.env")['MARIADB_ROOT_PASSWORD']
@@ -294,6 +296,13 @@ def collect_door_phones(facts):
 def collect_video_gateway(facts):
     facts.update(nethvoice_feature_facts.video_gateway(os.environ, nethvoice_feature_facts.service_active('mediamtx.service')))
 
+def collect_chat(facts):
+    enabled = os.getenv('CHAT_ENABLED', 'false').lower() == 'true'
+    facts.update(nethvoice_chat_facts.summarize(enabled, {}))
+    if enabled:
+        facts.update(nethvoice_chat_facts.summarize(True,
+            nethvoice_chat_facts.read_databases(nethvoice_chat_facts.since(time.time()))))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -336,4 +345,5 @@ safe("db-connections", collect_db_connections, facts)
 safe("card-templates", collect_card_templates, facts)
 safe("door-phones", collect_door_phones, facts)
 safe("video-gateway", collect_video_gateway, facts)
+safe("chat", collect_chat, facts)
 json.dump(facts, fp=sys.stdout)
