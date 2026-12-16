@@ -131,6 +131,8 @@ Check if the facts are returned as expected
     Should Be Equal As Integers    ${response['nethvoice_chat_messages_last_30d']['group']}    0
     Should Be Equal As Integers    ${response['nethvoice_chat_group_rooms_count']}    0
     Should Be Equal As Integers    ${response['nethvoice_chat_push_users_count']}    0
+    Dictionary Should Contain Key   ${response}    nethvoice_integration_tokens_by_type
+    Dictionary Should Contain Key   ${response}    nethvoice_integration_active_last_30d
 
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_summary_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_ai_call_transcription_enabled

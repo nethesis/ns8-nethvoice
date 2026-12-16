@@ -16,6 +16,7 @@ import nethvoice_usage_facts
 import nethvoice_registration_facts
 import nethvoice_feature_facts
 import nethvoice_chat_facts
+import nethvoice_integration_facts
 from agent.ldapproxy import Ldapproxy
 
 MARIADB_ROOT_PASSWORD = agent.read_envfile("passwords.env")['MARIADB_ROOT_PASSWORD']
@@ -303,6 +304,11 @@ def collect_chat(facts):
         facts.update(nethvoice_chat_facts.summarize(True,
             nethvoice_chat_facts.read_databases(nethvoice_chat_facts.since(time.time()))))
 
+def collect_integration_tokens(facts):
+    facts['nethvoice_integration_tokens_by_type'] = None
+    facts['nethvoice_integration_active_last_30d'] = None
+    facts.update(nethvoice_integration_facts.summarize(nethvoice_integration_facts.read_sessions(), time.time()))
+
 def collect_user_domain(facts):
     facts['nethvoice_user_domain_type'] = os.getenv('NETHVOICE_LDAP_SCHEMA', '')
     lp = Ldapproxy()
@@ -346,4 +352,5 @@ safe("card-templates", collect_card_templates, facts)
 safe("door-phones", collect_door_phones, facts)
 safe("video-gateway", collect_video_gateway, facts)
 safe("chat", collect_chat, facts)
+safe("integration-tokens", collect_integration_tokens, facts)
 json.dump(facts, fp=sys.stdout)

@@ -731,6 +731,8 @@ api-cli run module/nethvoice1/get-facts
 | `nethvoice_db_connections_by_type` | object | Database connections of the customer cards, by type (`mysql`, `postgres`, `mssql:*`, `other`) |
 | `nethvoice_phonebook_sources_by_type` | object | Phonebook sources by type: `mysql`, `mssql`, `csv`, `infinity`, `other` |
 | `nethvoice_phonebook_sync_by_status` | object | Phonebook sources by outcome of their last synchronization: `ok`, `partial`, `failed`, `running` |
+| `nethvoice_integration_tokens_by_type` | object or null | Users holding an integration token, by type: `phone_island` (phone-island widget), `chat_island` (chat-island widget), `mobile_app`, `nethlink`. Read from the NethVoice CTI sessions (`sessions.json` of the middleware); null when the middleware is not running |
+| `nethvoice_integration_active_last_30d` | object or null | Same types: users whose integration token of that type authenticated a request in the last 30 days (recorded by the middleware since this version, at most every 5 minutes per user and type; cleared when the token is revoked) |
 
 ### Chat
 
