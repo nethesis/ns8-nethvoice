@@ -33,13 +33,15 @@ import (
 // generation: it bounds the cost of a single request to the paid TTS service
 const TTSMaxTextLength = 1000
 
-// Largest generated audio accepted from Satellite
-const ttsMaxAudioBytes = 50 << 20
+// Largest generated audio accepted from Satellite: 1,000 characters of MP3
+// are about 2 MB
+const ttsMaxAudioBytes = 10 << 20
 
 var (
 	ttsModelsTimeout = 10 * time.Second
-	// Satellite synthesizes long texts in sequential chunks
-	ttsSpeechTimeout = 3 * time.Minute
+	// Longer than the 300 s Satellite waits for Deepgram, so that the
+	// characters are not given back while Deepgram may still bill them
+	ttsSpeechTimeout = 6 * time.Minute
 	ttsHTTPClient    = &http.Client{}
 	ttsBaseURLFunc   = satelliteBaseURL
 )
@@ -218,6 +220,11 @@ func GetTTSVoices(c *gin.Context) {
 func GenerateTTS(c *gin.Context) {
 	var req ttsGenerateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			ttsError(c, http.StatusRequestEntityTooLarge, "request too large")
+			return
+		}
 		ttsError(c, http.StatusBadRequest, "invalid request")
 		return
 	}
@@ -226,10 +233,6 @@ func GenerateTTS(c *gin.Context) {
 	voice := strings.TrimSpace(req.Voice)
 	if text == "" {
 		ttsError(c, http.StatusBadRequest, "text is required")
-		return
-	}
-	if !utf8.ValidString(text) {
-		ttsError(c, http.StatusBadRequest, "invalid text")
 		return
 	}
 	if utf8.RuneCountInString(text) > TTSMaxTextLength {
@@ -303,6 +306,10 @@ func GenerateTTS(c *gin.Context) {
 			}
 			cancel()
 		}
+		if errors.Is(err, errTTSUnavailable) {
+			ttsError(c, http.StatusServiceUnavailable, errTTSUnavailable.Error())
+			return
+		}
 		ttsError(c, http.StatusBadGateway, "speech generation failed")
 		return
 	}
@@ -333,6 +340,10 @@ func synthesizeSpeech(ctx context.Context, text, voice string) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		// Satellite is applying a new configuration
+		return nil, fmt.Errorf("%w: satellite get_speech returned status 503", errTTSUnavailable)
+	}
 	if resp.StatusCode != http.StatusOK {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		return nil, fmt.Errorf("satellite get_speech returned status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))

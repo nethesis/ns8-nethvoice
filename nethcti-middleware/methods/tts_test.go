@@ -385,3 +385,44 @@ func TestGetTTSVoicesUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateTTSSatelliteBusy(t *testing.T) {
+	logs.Init("nethcti-test")
+	sat := &fakeSatellite{available: true, speechStatus: http.StatusServiceUnavailable}
+	sat.start(t)
+	quota := &fakeTTSQuota{userLimit: limit(100)}
+	quota.install(t)
+
+	w := postGenerate(t, `{"text":"ciao","voice":"aura-2-cinzia-it"}`)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d: %s", w.Code, w.Body.String())
+	}
+	if quota.refunds != 1 || quota.userUsed != 0 {
+		t.Fatalf("expected the characters given back, got refunds %d used %d", quota.refunds, quota.userUsed)
+	}
+}
+
+func TestGenerateTTSBodyTooLarge(t *testing.T) {
+	logs.Init("nethcti-test")
+	sat := &fakeSatellite{available: true}
+	sat.start(t)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64)
+		c.Set("JWT_PAYLOAD", jwtlib.MapClaims{"id": "andrea"})
+	})
+	r.POST("/tts/generate", GenerateTTS)
+	w := httptest.NewRecorder()
+	payload := `{"text":"` + strings.Repeat("a", 200) + `","voice":"aura-2-cinzia-it"}`
+	req := httptest.NewRequest(http.MethodPost, "/tts/generate", strings.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413, got %d: %s", w.Code, w.Body.String())
+	}
+	if sat.speechCalls != 0 {
+		t.Fatalf("expected no generation, got %d", sat.speechCalls)
+	}
+}
