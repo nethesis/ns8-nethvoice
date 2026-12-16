@@ -32,7 +32,7 @@
 +			if(pending.length) {
 +				var pendingFiles = pending.data("filenames") || {},
 +						pendingTemporary = pending.data("temporary") || {};
-+				if((pending.data("languages") || []).indexOf(language) !== -1 && name !== data.confirmedName && !confirm(conflictMessage)) {
++				if(name !== data.confirmedName && ((pending.data("languages") || []).indexOf(language) !== -1 || sysRecConflict(name)) && !confirm(conflictMessage)) {
 +					discardUpload(data.result.localfilename);
 +					return;
 +				}

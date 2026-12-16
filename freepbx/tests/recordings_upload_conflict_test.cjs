@@ -152,6 +152,13 @@ assert.equal(p.files.length, 1, 'the language is added to the file of this recor
 assert.deepEqual(p.files[0].filenames, { en: 'pero-en.wav', it: 'pero-1.wav' }, 'both languages are kept');
 assert.deepEqual(deleted(p), [], 'the other language is not discarded');
 
+// The same name in another language of this recording, and saved in this language: still asks.
+p = page({ saved: ['custom/pero'], answers: [false], files: [{ name: 'custom/pero', filenames: { en: 'pero-en.wav' }, temporary: { en: 1 }, languages: ['en'] }] });
+p.upload('però.wav', 'pero', 'pero-1.wav');
+assert.equal(p.asked, 1, 'a saved recording in this language asks even when this recording has the name in another language');
+assert.deepEqual(p.files[0].filenames, { en: 'pero-en.wav' }, 'declining keeps the other language and the saved recording');
+assert.deepEqual(deleted(p), ['pero-1.wav'], 'declining discards the upload');
+
 // Explicit replace mode is left as it was.
 p = page({ saved: ['custom/pero'], files: [{ name: 'custom/martedi', filenames: { it: 'martedi-1.wav' }, temporary: { it: 1 }, languages: ['it'] }], replace: 0 });
 p.upload('però.wav', 'pero', 'pero-1.wav');
