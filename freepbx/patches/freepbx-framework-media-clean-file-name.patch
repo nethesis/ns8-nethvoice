@@ -1,0 +1,26 @@
+--- a/admin/libraries/media/Media/Media.php
++++ b/admin/libraries/media/Media/Media.php
+@@ -42,11 +42,22 @@
+ 		$find 		= Array(" ","(",")","/","ö" ,"ü" ,"ä" ,"Ä" ,"Ü" ,"Ö", "à","â","é","è","ê","ë","ï","î","ù","û","ü","ô","ö","ÿ","ç");
+ 		$replace 	= Array("_","_","_","_","oe","oe","oe","Ae","Ue","Oe","a","a","e","e","e","e","i","i","u","u","u","o","o","y","c");
+ 		$name = str_replace($find,$replace,$name);
++		// NethVoice: the table above misses common letters such as "ì" or "ò", and the last replace below
++		// runs in UTF-8 mode on the ISO-8859-1 string iconv returns: any letter left over made it fail and
++		// return an empty name, so two recordings named "Martedì" overwrote the same custom/.wav file.
++		// Only ISO-8859-1 letters are listed: iconv already transliterates the others (Œ becomes OE).
++		$name = strtr($name, [
++			"á" => "a", "ã" => "a", "å" => "a", "æ" => "ae", "ì" => "i", "í" => "i", "ñ" => "n", "ò" => "o", "ó" => "o",
++			"õ" => "o", "ø" => "o", "ú" => "u", "ý" => "y", "ß" => "ss",
++			"À" => "A", "Á" => "A", "Â" => "A", "Ã" => "A", "Å" => "A", "Æ" => "Ae", "Ç" => "C", "È" => "E", "É" => "E",
++			"Ê" => "E", "Ë" => "E", "Ì" => "I", "Í" => "I", "Î" => "I", "Ï" => "I", "Ñ" => "N", "Ò" => "O", "Ó" => "O",
++			"Ô" => "O", "Õ" => "O", "Ø" => "O", "Ù" => "U", "Ú" => "U", "Û" => "U", "Ý" => "Y",
++		]);
+ 		if(function_exists('iconv')) {
+ 			$name = iconv("UTF-8", "ISO-8859-1//TRANSLIT", $name);
+ 		}
+ 		$name = preg_replace('/\s+|\'+|\\\+|\$+|`+|\"+|<+|>+|\?+|\*+|,+|\.+|&+|;+|\/+/','-',$name);
+-		$name = preg_replace('/[\x00-\x1F\x80-\xFF]/u', '', $name);
++		$name = preg_replace('/[\x00-\x1F\x80-\xFF]/', '', $name);
+ 		return $name;
+ 	}
+ 

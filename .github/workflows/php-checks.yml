@@ -36,6 +36,9 @@ jobs:
       - name: Run Python unit tests
         run: python3 -m pytest -q tests/unit
 
+      - name: Run FreePBX script patch tests
+        run: node freepbx/tests/recordings_upload_conflict_test.cjs
+
       - name: Run PHP checks
         run: |
           container=$(buildah from docker.io/library/php:8.3-cli-alpine)
