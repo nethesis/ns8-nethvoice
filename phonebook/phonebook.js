@@ -57,7 +57,7 @@ server.on('error', function (err) {
     console.error("LDAP server fatal error: " + err.message);
     process.exit(1);
   }
-  console.error("LDAP client error: " + (err && err.message));
+  _debug("LDAP client error: " + (err && err.message));
 });
 
 if (config.username !== undefined && config.password !== undefined) {

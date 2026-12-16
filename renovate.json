@@ -154,6 +154,14 @@
       "enabled": false
     },
     {
+      "description": "The module UI and the reports UI are Vue 2: vue-i18n 9 and later need Vue 3, so its majors wait for approval in the Dependency Dashboard (security updates too)",
+      "matchFileNames": ["ui/**", "reports/ui/**"],
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["vue-i18n"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "Reports UI: node-sass majors need a newer sass-loader and vue-cli, so they wait for approval in the Dependency Dashboard (security updates too)",
       "matchFileNames": ["reports/ui/**"],
       "matchManagers": ["npm"],
