@@ -60,3 +60,19 @@ func EpochToHumanDate(epochTime int) string {
 	tm := time.Unix(i, 0)
 	return tm.Format("2006-01-02 15:04:05")
 }
+
+// RouteLabel returns the route template (e.g. /phonebook/search/:term) so
+// that path parameters, which may hold personal data, never reach the logs.
+// Requests without a matched route go to the legacy V1 API, whose paths are
+// /<plugin>/<method>/<parameters>: only the first two segments are kept.
+// fullPath is gin's c.FullPath(), empty when no route matched.
+func RouteLabel(fullPath, path string) string {
+	if fullPath != "" {
+		return fullPath
+	}
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	if len(segments) > 2 {
+		return "/" + strings.Join(segments[:2], "/") + "/..."
+	}
+	return "/" + strings.Join(segments, "/")
+}

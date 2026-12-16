@@ -26,7 +26,11 @@ import (
 	"github.com/nethesis/nethcti-middleware/socket"
 	"github.com/nethesis/nethcti-middleware/store"
 	"github.com/nethesis/nethcti-middleware/summary"
+	"github.com/nethesis/nethcti-middleware/utils"
 )
+
+// Context key of the route label printed by the access log
+const routeLabelKey = "route_label"
 
 func main() {
 	// Init logger first
@@ -111,10 +115,11 @@ func createRouter() *gin.Engine {
 			if _, proxied := params.Keys["proxied"]; proxied {
 				proxyFlag = " [proxied]"
 			}
-			// path only: the query string may carry the token (?jwt=)
-			path := params.Path
-			if params.Request != nil {
-				path = params.Request.URL.Path
+			// route label only: path parameters may hold personal data and
+			// the query string may carry the token (?jwt=)
+			path, _ := params.Keys[routeLabelKey].(string)
+			if path == "" && params.Request != nil {
+				path = utils.RouteLabel("", params.Request.URL.Path)
 			}
 			return fmt.Sprintf("[GIN] %v | %3d | %13v | %15s | %-7s %#v%s\n",
 				params.TimeStamp.Format("2006/01/02 - 15:04:05"),
@@ -126,6 +131,12 @@ func createRouter() *gin.Engine {
 				proxyFlag,
 			)
 		}),
+		// the formatter has no FullPath: store the label for it before any
+		// handler can abort the request
+		func(c *gin.Context) {
+			c.Set(routeLabelKey, utils.RouteLabel(c.FullPath(), c.Request.URL.Path))
+			c.Next()
+		},
 		gin.Recovery(),
 	)
 
