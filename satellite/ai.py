@@ -13,6 +13,10 @@ import metrics
 
 logger = logging.getLogger("ai")
 
+DEFAULT_AI_MODEL = "gpt-6-luna"
+DEFAULT_SUMMARY_MODEL = "gpt-6.1-terra"
+
+
 def _split_big(text: str):
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=400000,
@@ -24,7 +28,10 @@ def _split_big(text: str):
 
 
 def _llm(model: str):
-    return ChatOpenAI(model=model, reasoning_effort="none")
+    # Other models may reject the parameter or the "none" effort level.
+    if model in (DEFAULT_AI_MODEL, DEFAULT_SUMMARY_MODEL):
+        return ChatOpenAI(model=model, reasoning_effort="none")
+    return ChatOpenAI(model=model)
 
 
 def _clamp_sentiment(value: int) -> int:
@@ -118,8 +125,8 @@ def generate_clean_summary_sentiment(text: str):
         [len(c) for c in chunks],
     )
 
-    llm = _llm(os.getenv("SATELLITE_AI_MODEL", "gpt-6-luna"))
-    summary_llm = _llm(os.getenv("SATELLITE_SUMMARY_MODEL", "gpt-6.1-terra"))
+    llm = _llm(os.getenv("SATELLITE_AI_MODEL", DEFAULT_AI_MODEL))
+    summary_llm = _llm(os.getenv("SATELLITE_SUMMARY_MODEL", DEFAULT_SUMMARY_MODEL))
 
     clean_prompt = ChatPromptTemplate.from_messages(
         [
