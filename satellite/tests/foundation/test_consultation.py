@@ -307,6 +307,8 @@ def test_private_transports_reject_nonlocal_or_injected_urls(url):
     ('silent', 'declined', 1), ('no_answer', 'unavailable', 1),
     ('provider_failure', 'unavailable', 1), ('reply', 'declined', 0),
     ('busy', 'declined', 0), ('undecided', 'declined', 0),
+    ('slow_poll', 'declined', 0), ('busy_at_send', 'declined', 0),
+    ('online_at_send', 'declined', 1),
 ])
 async def test_chat_before_phone(monkeypatch, case, outcome, rings):
     from voice_agent.consultation_transport import ChatConversation
@@ -316,9 +318,24 @@ async def test_chat_before_phone(monkeypatch, case, outcome, rings):
     monkeypatch.setattr('voice_agent.consultation.CHAT_REPLY_SECONDS', .05)
     monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
     monkeypatch.setattr(ChatConversation, 'reply', AsyncMock(return_value={'decision':'decline','text':''}))
+    if case in ('busy_at_send', 'online_at_send'):
+        initial = 'online' if case == 'busy_at_send' else 'busy'
+        client.recipient.return_value['effective_presence'] = initial
+        async def opening(self):
+            presence = 'busy' if case == 'busy_at_send' else 'online'
+            client.recipient.return_value = dict(recipient(), effective_presence=presence)
+            return 'Accept?'
+        monkeypatch.setattr(ChatConversation, 'opening', opening)
     if case == 'undecided':
         ChatConversation.reply.side_effect = [None, {'decision':'decline','text':''}]
     async def replies(room):
+        if case == 'slow_poll' and client.replies.await_count == 1:
+            await asyncio.sleep(.075)
+            return []
+        if case in ('slow_poll', 'busy_at_send', 'online_at_send'):
+            client.recipient.return_value = recipient()
+            if case == 'slow_poll' or client.replies.await_count >= 3:
+                return [{'id':'1', 'text':'No'}]
         if case == 'undecided':
             if client.replies.await_count == 1:
                 return [{'id':'1', 'text':'One moment'}]
@@ -1751,11 +1768,13 @@ async def test_private_opening_does_not_invent_unknown_caller_identity():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('decision',['decline','reply'])
-async def test_private_final_message_is_relayed_and_phone_closed_before_caller_speech(decision):
+@pytest.mark.parametrize('chat_opened', [False, True])
+async def test_private_final_message_is_relayed_and_phone_closed_before_caller_speech(decision, chat_opened):
     runtime,storage,controller,call,client=await prepared()
     try:
         await runtime.consultations.start(call,'extension:203','Open ticket')
         c=call.consultation;c.state='phone';c.deadline=time.monotonic()+60;c.colleague_spoke=True
+        c.chat_opened = chat_opened
         c.phone=Phone(runtime,runtime.consultations,c)
         tools=PrivateTools(runtime.consultations,c)
         message='Please ask Bob to send me an email about the ticket.'
