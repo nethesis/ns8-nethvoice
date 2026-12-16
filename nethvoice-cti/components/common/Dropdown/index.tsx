@@ -27,6 +27,8 @@ export interface DropdownProps extends ComponentProps<'div'> {
   anchor?: ComponentProps<typeof MenuItems>['anchor']
   // style of the menu (e.g. --anchor-max-height to limit an anchored menu)
   itemsStyle?: CSSProperties
+  // the menu does not open
+  disabled?: boolean
 }
 
 const DropdownComponent: FC<DropdownProps> = ({
@@ -38,12 +40,13 @@ const DropdownComponent: FC<DropdownProps> = ({
   className,
   anchor,
   itemsStyle,
+  disabled,
 }) => {
   const { dropdown: theme } = useTheme().theme
 
   return (
     <Menu as='div' className={classNames(theme.base, className)}>
-      <MenuButton as='div' className={classNames(size && theme.size[size])}>
+      <MenuButton as='div' disabled={disabled} className={classNames(size && theme.size[size])}>
         {children}
       </MenuButton>
       <MenuItems

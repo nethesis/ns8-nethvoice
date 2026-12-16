@@ -72,6 +72,22 @@ Check if the facts are returned as expected
     Dictionary Should Contain Key    ${response}    nethvoice_ai_call_transcription_enabled
     Dictionary Should Contain Key    ${response}    nethvoice_ai_voicemail_transcription_enabled
 
+    Should Not Be True    ${response['nethvoice_ai_text_to_speech_available']}
+    Should Be Equal As Integers    ${response['nethvoice_ai_text_to_speech_users_count']}    0
+    Should Be Equal As Integers    ${response['nethvoice_ai_text_to_speech_characters_current_month']}    0
+    Should Be Equal As Integers    ${response['nethvoice_ai_text_to_speech_characters_previous_month']}    0
+    Should Be Equal As Integers    ${response['nethvoice_ai_text_to_speech_active_users_current_month']}    0
+    Should Be Equal As Integers    ${response['nethvoice_ai_text_to_speech_active_users_previous_month']}    0
+    Should Be Equal    ${response['nethvoice_ai_text_to_speech_monthly_limit']}    ${None}
+    Should Be Equal    ${response['nethvoice_ai_text_to_speech_user_monthly_limit']}    ${None}
+
+    FOR    ${month}    IN    current_month    previous_month
+        Should Be Equal As Integers    ${response['nethvoice_ai_transcriptions_${month}']}    0
+        Should Be Equal As Integers    ${response['nethvoice_ai_transcriptions_failed_${month}']}    0
+        Should Be Equal As Integers    ${response['nethvoice_ai_transcribed_minutes_${month}']}    0
+        Should Be Equal As Integers    ${response['nethvoice_ai_summaries_${month}']}    0
+    END
+
     Dictionary Should Contain Key   ${response}    nethvoice_subscription_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_alerts_enabled
     Dictionary Should Contain Key   ${response}    nethvoice_user_domain_type

@@ -340,9 +340,13 @@ def get_models(language: str | None = None) -> list[str]:
     return [model for model in models if model.lower().endswith(language_suffix)]
 
 
+def is_tts_available() -> bool:
+    return bool((DEEPGRAM_API_KEY or "").strip())
+
+
 @api_router.get("/get_models")
 async def get_models_endpoint(language: str | None = None):
-    return {"models": get_models(language)}
+    return {"models": get_models(language), "tts_available": is_tts_available()}
 
 
 @api_router.post("/get_speech")

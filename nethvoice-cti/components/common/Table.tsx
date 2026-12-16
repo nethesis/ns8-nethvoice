@@ -13,6 +13,7 @@ export interface TableColumn {
   accessor?: string
   cell?: (data: any, rowIndex: number) => ReactNode
   width?: string
+  // classes added to the header cell, e.g. its width or text alignment
   className?: string
 }
 
@@ -90,7 +91,7 @@ export const Table: React.FC<TableProps> = ({
                 {columns.map((column, index) => (
                   <th
                     key={`th-${index}`}
-                    className={column.className || thClassName}
+                    className={classNames(thClassName, column.className)}
                     style={column.width ? { width: column.width } : {}}
                   >
                     <Skeleton height='1.25rem' />
@@ -174,7 +175,7 @@ export const Table: React.FC<TableProps> = ({
               {columns.map((column, index) => (
                 <th
                   key={`th-${index}`}
-                  className={column.className || thClassName}
+                  className={classNames(thClassName, column.className)}
                   style={column.width ? { width: column.width } : {}}
                 >
                   {column.header}

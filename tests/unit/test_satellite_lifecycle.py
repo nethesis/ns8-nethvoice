@@ -113,6 +113,21 @@ def test_effective_service_matrix(installation, agents, transcription):
     assert not any('stop' in c or 'enable' in c for c in s.calls)
 
 
+def test_deepgram_key_alone_runs_satellite_for_text_to_speech(installation):
+    s = installation
+    s.secrets['DEEPGRAM_API_KEY'] = 'synthetic-deepgram'
+    assert s.apply()
+    assert 'satellite.service' in s.units
+    assert 'satellite-pgsql.service' not in s.units
+    assert 'satellite-mqtt.service' not in s.units
+    projection = Path('satellite.env').read_text()
+    assert 'DEEPGRAM_API_KEY=synthetic-deepgram' in projection
+    assert 'SATELLITE_CALL_TRANSCRIPTION_ENABLED=False' in projection
+    del s.secrets['DEEPGRAM_API_KEY']
+    assert s.apply()
+    assert 'satellite.service' not in s.units
+
+
 def test_model_overrides_reach_satellite(installation):
     installation.env.update(SATELLITE_CALL_TRANSCRIPTION_ENABLED='true',
                             SATELLITE_AI_MODEL='cleanup-test',

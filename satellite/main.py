@@ -72,8 +72,10 @@ async def run(shutdown_event=None):
         loop.add_signal_handler(signum, shutdown_event.set)
 
     tasks = []
-    if transcription_enabled:
+    # The API also serves text to speech, which needs only the Deepgram key.
+    if transcription_enabled or os.getenv("DEEPGRAM_API_KEY"):
         tasks.append(asyncio.create_task(serve_api(), name="transcription-api"))
+    if transcription_enabled:
         tasks.append(asyncio.create_task(run_transcription(), name="transcription"))
     if os.getenv("VOICE_AGENT_ENABLED") == "true":
         tasks.append(asyncio.create_task(serve_voice_agents(), name="voice-agents"))

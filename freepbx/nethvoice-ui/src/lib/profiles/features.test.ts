@@ -44,6 +44,7 @@ describe('buildFeatureTree', () => {
       'phonebook',
       'call_history',
       'call_queues',
+      'ai',
       'additional',
     ])
   })
@@ -71,6 +72,18 @@ describe('buildFeatureTree', () => {
       'profiles.features.spy_tooltip',
     )
     expect(nodes.find((node) => node.key === 'settings.dnd')?.tooltipKey).toBe('')
+  })
+
+  it('should group the AI features', () => {
+    const ai = buildFeatureTree(form()).ctiGroups.find((group) => group.id === 'ai')
+    expect(ai?.nodes.map((item) => item.key)).toEqual([
+      'nethvoice_cti.satellite_stt',
+      'nethvoice_cti.text_to_speech',
+    ])
+    const node = ai?.nodes.find((item) => item.key === 'nethvoice_cti.text_to_speech')
+
+    expect(node?.labelKey).toBe('profiles.features.text_to_speech')
+    expect(node?.tooltipKey).toBe('profiles.features.text_to_speech_tooltip')
   })
 })
 

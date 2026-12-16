@@ -971,7 +971,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
           </button>
         )
       },
-      className: 'px-4 py-3.5 w-0',
+      className: 'w-0',
     },
     {
       header: t('History.Date'),
@@ -994,8 +994,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
         />
       ),
       width: '15%',
-      className:
-        'px-6 py-3.5 text-left text-sm font-semibold text-primaryNeutral dark:text-primaryNeutralDark w-0',
+      className: 'w-0',
     },
     {
       header: '',
@@ -1007,8 +1006,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
         />
       ),
       width: '5%',
-      className:
-        'px-6 py-3.5 text-left text-sm font-semibold text-primaryNeutral dark:text-primaryNeutralDark w-0',
+      className: 'w-0',
     },
     {
       header: t('History.Destination'),
@@ -1182,7 +1180,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
         return <div className='flex' />
       },
       width: '5%',
-      className: 'px-6 py-3.5 text-center w-0',
+      className: 'text-center w-0',
     },
     {
       header: '',
@@ -1197,7 +1195,7 @@ export const Calls: FC<CallsProps> = ({ className }): JSX.Element => {
           />
         ),
       width: '20%',
-      className: 'px-6 py-3.5 w-0',
+      className: 'w-0',
     },
   ]
 

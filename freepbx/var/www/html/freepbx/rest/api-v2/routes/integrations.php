@@ -47,5 +47,7 @@ return [
     ['DELETE', '/phonebook-uploads/{name}', 'nethvoiceV2DeletePhonebookUpload', ['access' => 'integrations']],
     ['GET', '/phonebook-imports', 'nethvoiceV2PhonebookImports', ['access' => 'integrations']],
     ['POST', '/phonebook-imports', 'nethvoiceV2ImportPhonebook', ['access' => 'integrations']],
+    ['GET', '/text-to-speech/limits', 'nethvoiceV2TextToSpeechLimits', ['access' => 'integrations']],
+    ['PUT', '/text-to-speech/limits', 'nethvoiceV2SetTextToSpeechLimits', ['access' => 'integrations']],
     ['GET', '/extensions', 'nethvoiceV2Extensions', ['access' => 'lookup']],
 ];

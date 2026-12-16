@@ -30,6 +30,7 @@ import {
   downloadStaticFile,
   sortByProperty,
   playFileAudio,
+  openToast,
   sortByDateAsc,
   sortByDateDesc,
 } from '../../lib/utils'
@@ -50,6 +51,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
   const [pageSize, setPageSize] = useState(PAGE_SIZE)
   const [firstRender, setFirstRender]: any = useState(true)
   const [textFilter, setTextFilter]: any = useState('')
+  const [privacyFilter, setPrivacyFilter] = useState<string[]>([])
   // incremented by the "Reset filters" button of the empty state
   const [resetFiltersTrigger, setResetFiltersTrigger] = useState(0)
   const [donwloadAudioMessageError, setDownloadAudioMessageError] = useState('')
@@ -68,6 +70,12 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
   }
 
   const debouncedUpdateTextFilter = useMemo(() => debounce(updateTextFilter, 400), [])
+
+  const updatePrivacyFilter = (newPrivacyFilter: string[]) => {
+    setPrivacyFilter(newPrivacyFilter)
+    setLinesLoaded(false)
+    setPageNum(1)
+  }
 
   // stop invocation of debounced function after unmounting
   useEffect(() => {
@@ -118,6 +126,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
   const [endPage, setEndPage]: any = useState(0)
   const [cleanLines, setCleanLines]: any = useState([])
 
+  // number of the last request: the answers of older ones are discarded
+  const requestRef = useRef(0)
+
   //Get Lines information
   useEffect(() => {
     async function fetchLines() {
@@ -126,9 +137,18 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
         return
       }
       if (!isLinesLoaded) {
+        const request = ++requestRef.current
         try {
           setLinesError('')
-          const res = await getAnnouncementsFiltered(textFilter.trim(), pageNum, pageSize)
+          const res = await getAnnouncementsFiltered(
+            textFilter.trim(),
+            pageNum,
+            pageSize,
+            privacyFilter,
+          )
+          if (request !== requestRef.current) {
+            return
+          }
           setLines(res?.rows)
           //use another state to keep the original lines (not paginated for sorting)
           setCleanLines(res?.rows)
@@ -137,6 +157,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
 
           setDataPagination(res)
         } catch (e) {
+          if (request !== requestRef.current) {
+            return
+          }
           console.error(e)
           setLinesError(t('Lines.Cannot retrieve lines') || '')
         }
@@ -144,8 +167,9 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
       }
     }
     fetchLines()
+    // the filters and the page start a new request also while one is running
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLinesLoaded, pageSize, firstRender, reloadValue])
+  }, [isLinesLoaded, pageSize, firstRender, reloadValue, textFilter, privacyFilter, pageNum])
 
   const announcement = useSelector((state: RootState) => state.announcement)
 
@@ -188,12 +212,14 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
 
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteAnnouncementId, setDeleteAnnouncementId] = useState<any>(null)
+  const [deleteAnnouncementName, setDeleteAnnouncementName] = useState('')
   const [deleteAudioMessageError, setDeleteAudioMessageError] = useState('')
   const cancelDeleteButtonRef = useRef() as React.MutableRefObject<HTMLButtonElement>
 
-  const deleteAnnouncement = (announcementId: any) => {
+  const deleteAnnouncement = (announcement: any) => {
     setShowDeleteModal(true)
-    setDeleteAnnouncementId(announcementId)
+    setDeleteAnnouncementId(announcement.id)
+    setDeleteAnnouncementName(announcement.description || '')
   }
 
   async function closedModalDeleteAnnouncement() {
@@ -205,6 +231,11 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
         setDeleteAudioMessageError('Cannot delete announcement')
         return
       }
+      openToast(
+        'success',
+        t('Lines.Announcement has been deleted', { name: deleteAnnouncementName }),
+        t('Lines.Announcement deleted'),
+      )
     }
     setShowDeleteModal(false)
   }
@@ -234,7 +265,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           </Dropdown.Item>
         </div>
         {isOwner && (
-          <Dropdown.Item icon={faTrash} isRed onClick={() => deleteAnnouncement(announcement.id)}>
+          <Dropdown.Item icon={faTrash} isRed onClick={() => deleteAnnouncement(announcement)}>
             {t('Common.Delete')}
           </Dropdown.Item>
         )}
@@ -313,8 +344,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           </div>
         </div>
       ),
-      className:
-        'py-3.5 pl-4 pr-3 text-left text-sm font-semibold sm:pl-6 text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Author'),
@@ -332,7 +361,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           <div>{operators?.operators[announcement?.username]?.name}</div>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Creation date'),
@@ -341,7 +369,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           <CallsDate call={announcement} isInAnnouncement={true} />
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: t('Lines.Privacy'),
@@ -357,7 +384,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           <span>{t(`Lines.${capitalize(announcement.privacy)}`)}</span>
         </div>
       ),
-      className: 'px-3 py-3.5 text-left text-sm font-semibold text-gray-700 dark:text-gray-200',
     },
     {
       header: '',
@@ -388,7 +414,6 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           </Dropdown>
         </div>
       ),
-      className: 'relative py-3.5 pl-3 pr-4 sm:pr-6',
     },
   ]
 
@@ -401,6 +426,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
           resetTrigger={resetFiltersTrigger}
           updateTextFilter={debouncedUpdateTextFilter}
           updateSortFilter={updateSortFilter}
+          updatePrivacyFilter={updatePrivacyFilter}
         />
       </div>
       {linesError && <InlineNotification type='error' title={linesError}></InlineNotification>}
@@ -414,13 +440,17 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
                   data={announcementsArray}
                   isLoading={!isLinesLoaded}
                   emptyState={
-                    textFilter
+                    textFilter || privacyFilter.length
                       ? {
                           title: t('Lines.No announcements found'),
                           description: t('Common.Try changing your search filters') || '',
                           icon: <FontAwesomeIcon icon={faMagnifyingGlass} aria-hidden='true' />,
                           action: (
-                            <Button variant='ghost' size='large' onClick={() => setResetFiltersTrigger((n) => n + 1)}>
+                            <Button
+                              variant='ghost'
+                              size='large'
+                              onClick={() => setResetFiltersTrigger((n) => n + 1)}
+                            >
                               {t('Common.Reset filters')}
                             </Button>
                           ),
@@ -471,7 +501,7 @@ export const AnnouncementView: FC<AnnouncementViewProps> = ({ className }): JSX.
         focus={cancelDeleteButtonRef}
         onClose={() => setShowDeleteModal(false)}
         title={t('Lines.Delete announcement')}
-        description={t('Lines.Are you sure to delete selected announcement?')}
+        description={t('Lines.Delete announcement description', { name: deleteAnnouncementName })}
         confirmLabel={t('Common.Delete')}
         onConfirm={() => closedModalDeleteAnnouncement()}
       />
