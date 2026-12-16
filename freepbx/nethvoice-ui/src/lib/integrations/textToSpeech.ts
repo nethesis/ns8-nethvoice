@@ -52,11 +52,12 @@ export const parseTextToSpeechLimits = (raw: unknown): TextToSpeechLimits => {
 
 export const limitToInput = (limit: number | null): string => (limit === null ? '' : String(limit))
 
-// An empty field is no limit; otherwise a whole number of characters
+// An empty field is no limit; otherwise a whole number of characters, also
+// written with the separators of the thousands ("50,000", "50.000", "50 000")
 export const parseLimitInput = (
   value: string,
 ): { ok: true; limit: number | null } | { ok: false; issue: string } => {
-  const text = value.trim()
+  const text = value.trim().replace(/(\d)[\s.,'\u00a0\u202f](?=\d{3}(\D|$))/g, '$1')
 
   if (text === '') {
     return { ok: true, limit: null }
@@ -76,7 +77,8 @@ export const parseLimitInput = (
 export const getUsagePercent = (limits: TextToSpeechLimits): number | null =>
   limits.monthlyCharacters === null
     ? null
-    : Math.min(100, Math.round((limits.usedCharacters / limits.monthlyCharacters) * 100))
+    : // rounded down: 100 only when the limit is reached
+      Math.min(100, Math.floor((limits.usedCharacters / limits.monthlyCharacters) * 100))
 
 export const getTextToSpeechLimits = async (): Promise<TextToSpeechLimits> =>
   parseTextToSpeechLimits(unwrap(await apiV2.GET('/text-to-speech/limits')))

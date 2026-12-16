@@ -35,6 +35,7 @@ import {
 import { useTextToSpeechLimits } from '@/queries/integrations/textToSpeech'
 import { useSectionReadOnly } from '@/queries/permissions/me'
 import { describeError, useNotificationsStore } from '@/stores/notifications'
+import { useRuntimeConfigStore } from '@/stores/runtimeConfig'
 
 const FIELDS: TextToSpeechLimitField[] = ['monthlyCharacters', 'userMonthlyCharacters']
 
@@ -47,6 +48,7 @@ const API_FIELDS: Record<string, TextToSpeechLimitField> = {
 const { t, n } = useI18n()
 const queryCache = useQueryCache()
 const notificationsStore = useNotificationsStore()
+const runtimeConfigStore = useRuntimeConfigStore()
 const { state, refetch } = useTextToSpeechLimits()
 const readOnly = useSectionReadOnly('integrations')
 
@@ -62,9 +64,15 @@ const fieldRefs = {
   userMonthlyCharacters: useTemplateRef<Focusable>('userMonthlyCharactersRef'),
 }
 
+// Compares the values, so "05000" or "5,000" equal the limit 5000
+const isFieldEqualTo = (field: TextToSpeechLimitField, limit: number | null) => {
+  const result = parseLimitInput(form.value[field])
+  return result.ok ? result.limit === limit : false
+}
+
 const isFormEqualTo = (limits: TextToSpeechLimits) =>
-  form.value.monthlyCharacters.trim() === limitToInput(limits.monthlyCharacters) &&
-  form.value.userMonthlyCharacters.trim() === limitToInput(limits.userMonthlyCharacters)
+  isFieldEqualTo('monthlyCharacters', limits.monthlyCharacters) &&
+  isFieldEqualTo('userMonthlyCharacters', limits.userMonthlyCharacters)
 
 const isDirty = computed(() => !!state.value.data && !isFormEqualTo(state.value.data))
 
@@ -77,11 +85,16 @@ const usageText = computed(() => {
     return ''
   }
   return limits.monthlyCharacters === null
-    ? t('integrations.ai.characters_used', { count: n(limits.usedCharacters) })
-    : t('integrations.ai.characters_used_of_limit', {
-        count: n(limits.usedCharacters),
-        limit: n(limits.monthlyCharacters),
-      })
+    ? t(
+        'integrations.ai.characters_used',
+        { count: n(limits.usedCharacters) },
+        limits.usedCharacters,
+      )
+    : t(
+        'integrations.ai.characters_used_of_limit',
+        { count: n(limits.usedCharacters), limit: n(limits.monthlyCharacters) },
+        limits.monthlyCharacters,
+      )
 })
 
 const describeLimit = (limit: number | null) =>
@@ -122,6 +135,18 @@ const {
     queryCache.invalidateQueries({ key: [TEXT_TO_SPEECH_LIMITS_KEY] })
   },
 })
+
+// The error of the last save no longer applies when the administrator
+// brings the fields back to the saved limits
+watch(
+  () => !!state.value.data && isFormEqualTo(state.value.data),
+  (equal) => {
+    if (equal && saveError.value) {
+      saveReset()
+      validationIssues.value = {}
+    }
+  },
+)
 
 const saveErrorShown = computed(
   () => !!saveError.value && Object.keys(validationIssues.value).length === 0,
@@ -202,7 +227,11 @@ const issueMessage = (field: TextToSpeechLimitField) => {
             {{ $t('integrations.ai.text_to_speech') }}
           </h4>
           <p class="text-tertiary-neutral">
-            {{ $t('integrations.ai.text_to_speech_description') }}
+            {{
+              $t('integrations.ai.text_to_speech_description', {
+                brand: runtimeConfigStore.config.brandName,
+              })
+            }}
           </p>
         </div>
         <form class="flex w-full flex-col gap-6 lg:max-w-105" novalidate @submit.prevent="save">

@@ -44,7 +44,16 @@ describe('parseLimitInput', () => {
     expect(parseLimitInput(' 5000 ')).toEqual({ ok: true, limit: 5000 })
   })
 
-  it.each(['abc', '1.5', '-3', '1e3'])('should refuse %s', (value) => {
+  it.each([
+    ['50,000', 50000],
+    ['50.000', 50000],
+    ['50 000', 50000],
+    ['1,000,000', 1000000],
+  ])('should read %s with the separators of the thousands', (value, limit) => {
+    expect(parseLimitInput(value)).toEqual({ ok: true, limit })
+  })
+
+  it.each(['abc', '1.5', '-3', '1e3', '1,00', '5.0000'])('should refuse %s', (value) => {
     expect(parseLimitInput(value)).toEqual({ ok: false, issue: 'integrations.ai.limit_invalid' })
   })
 
@@ -66,6 +75,10 @@ describe('limitToInput', () => {
 describe('getUsagePercent', () => {
   it('should be null without a limit of the PBX', () => {
     expect(getUsagePercent(parseTextToSpeechLimits(raw(null, 100, 50)))).toBeNull()
+  })
+
+  it('should reach 100 only at the limit', () => {
+    expect(getUsagePercent(parseTextToSpeechLimits(raw(1000, null, 999)))).toBe(99)
   })
 
   it('should stop at 100', () => {
