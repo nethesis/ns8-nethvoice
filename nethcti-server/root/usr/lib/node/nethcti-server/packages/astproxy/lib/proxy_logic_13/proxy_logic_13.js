@@ -634,7 +634,7 @@ var CHANNELS_REFRESH_STALE_MAX = 60000;
  * @private
  */
 var channelsRefresh = {
-  extens: {}, // keys are the extensions, values are true for a connected spy
+  extens: {}, // keys are the extensions to be updated
   allExtens: false,
   trunks: {},
   allTrunks: false,
@@ -647,6 +647,18 @@ var channelsRefresh = {
   appliedSeq: 0, // the number of the newest request whose channel list has been applied
   paused: false // true from a new asterisk connection to its login
 };
+
+/**
+ * The channels of the extensions that are spying (ChanSpy) a conversation:
+ * their conversations are connected. Keys are the channel names, values are
+ * the number of the first channel list request sent after the spy start: a
+ * channel is removed when that list, or a newer one, does not have it.
+ *
+ * @property spyChannels
+ * @type object
+ * @private
+ */
+var spyChannels = {};
 
 /**
  * The update of the waiting callers of all the queues requested by the
@@ -3605,15 +3617,14 @@ function getListChannelsForTrunks() {
  *
  * @method scheduleExtenConversationsUpdate
  * @param {string} exten The extension identifier
- * @param {boolean} [spyConnected] True if the conversation of the spier is connected
  * @private
  */
-function scheduleExtenConversationsUpdate(exten, spyConnected) {
+function scheduleExtenConversationsUpdate(exten) {
   try {
     if (!extensions[exten]) {
       return;
     }
-    channelsRefresh.extens[exten] = channelsRefresh.extens[exten] === true || spyConnected === true;
+    channelsRefresh.extens[exten] = true;
     scheduleChannelsRefresh();
   } catch (err) {
     logger.error(IDLOG, err.stack);
@@ -3753,7 +3764,7 @@ function mergeChannelsRefreshBatch(batch) {
   var state = channelsRefresh;
   var k;
   for (k in batch.extens) {
-    state.extens[k] = state.extens[k] === true || batch.extens[k] === true;
+    state.extens[k] = true;
   }
   for (k in batch.trunks) {
     state.trunks[k] = true;
@@ -3803,6 +3814,7 @@ function runChannelsRefresh() {
     state.inFlight = now;
     state.inFlightBatch = batch;
     var seq = ++state.seq;
+    batch.seq = seq;
     logger.info(IDLOG, 'requests the channel list to update the conversations');
     astProxy.doCmd({
       command: 'listChannels'
@@ -4036,6 +4048,13 @@ function resumeRefreshRequests() {
  * @private
  */
 function applyChannelsRefresh(err, resp, batch) {
+  // the spy channels that have ended
+  var ch;
+  for (ch in spyChannels) {
+    if (resp && !resp[ch] && batch.seq >= spyChannels[ch]) {
+      delete spyChannels[ch];
+    }
+  }
   var emitted = {};
   if (batch.allExtens) {
     emitted = updateConversationsForAllExten(err, resp) || {};
@@ -4043,10 +4062,10 @@ function applyChannelsRefresh(err, resp, batch) {
   var exten;
   for (exten in batch.extens) {
     // already updated and emitted with all the extensions
-    if (emitted[exten] && batch.extens[exten] !== true) {
+    if (emitted[exten]) {
       continue;
     }
-    updateExtenConversations(err, resp, exten, batch.extens[exten]);
+    updateExtenConversations(err, resp, exten);
   }
   if (batch.allTrunks) {
     updateConversationsForAllTrunk(err, resp);
@@ -5040,7 +5059,9 @@ function addConversationToExten(exten, resp, chid, spyConnected) {
       }
 
       // create a new conversation
-      let conv = new Conversation(exten, chSource, chDest, queue, resp[chid].linkedid, resp[chid].uniqueid, spyConnected);
+      // the channel of a spier is connected to the spied conversation
+      var connectedSpy = spyConnected === true || spyChannels[chid] !== undefined;
+      let conv = new Conversation(exten, chSource, chDest, queue, resp[chid].linkedid, resp[chid].uniqueid, connectedSpy);
       let convid = conv.getId();
       conv.setThroughTrunk(isConvThroughTrunk(conv));
 
@@ -7115,11 +7136,12 @@ function evtSpyStartConversation(data) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
 
-    // update the conversations of the spier, setting the spy conversation as connected.
-    // It shares the channel list with the other pending updates, so that an update
-    // requested before this event can not overwrite the connected spy conversation
-    const spyConnected = true;
-    scheduleExtenConversationsUpdate(data.spierId, spyConnected);
+    // update the conversations of the spier, setting the conversation of the spy
+    // channel as connected in this and the next channel lists, until it ends
+    if (typeof data.spierChannel === 'string' && data.spierChannel !== '') {
+      spyChannels[data.spierChannel] = channelsRefresh.seq + 1;
+    }
+    scheduleExtenConversationsUpdate(data.spierId);
 
   } catch (err) {
     logger.error(IDLOG, err.stack);

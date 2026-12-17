@@ -227,7 +227,7 @@ console.log('PASS: hangup emitted at once, conversations removed by the next upd
     'PJSIP/201-00000003': channel('PJSIP/201-00000003', '201', { status: 'ring', bridgeid: '', linkedid: 'spy1' })
   };
   proxy.logic.evtExtenStatusChanged('201', 'busy');
-  proxy.logic.evtSpyStartConversation({ spierId: '201', spiedId: '202' });
+  proxy.logic.evtSpyStartConversation({ spierId: '201', spierChannel: 'PJSIP/201-00000003' });
   proxy.advance(100);
   assert.strictEqual(proxy.count('listChannels'), 1);
   proxy.answerChannels(spyChannels);
@@ -237,6 +237,52 @@ console.log('PASS: hangup emitted at once, conversations removed by the next upd
   assert.deepStrictEqual(proxy.changed(), ['201']);
 }
 console.log('PASS: spy conversations stay connected');
+
+// The connected spy is the spy channel only: when the spy request is lost and sent again,
+// another call of the spier that starts meanwhile is not connected, and the spy channel is
+// forgotten after it ends.
+{
+  const proxy = createProxy();
+  proxy.addExten('201');
+  proxy.logic.evtSpyStartConversation({ spierId: '201', spierChannel: 'PJSIP/201-00000003' });
+  proxy.advance(100);
+  assert.strictEqual(proxy.count('listChannels'), 1);
+  proxy.pending.length = 0; // response lost
+  // the spy ends and a new call rings on the same extension before the request is sent again
+  proxy.logic.evtDeviceStatusChanged('201');
+  proxy.advance(5000);
+  assert.strictEqual(proxy.count('listChannels'), 2);
+  const ringing = {
+    'PJSIP/201-00000004': channel('PJSIP/201-00000004', '201', { status: 'ring', bridgeid: '', linkedid: 'call2' })
+  };
+  proxy.answerChannels(ringing);
+  let convs = proxy.context.extensions['201'].getAllConversations();
+  assert.strictEqual(Object.keys(convs).length, 1);
+  assert.strictEqual(convs[Object.keys(convs)[0]].isConnected(), false);
+  assert.deepStrictEqual(Object.keys(proxy.context.spyChannels), []);
+  // the same spy channel name is not connected afterwards (all extensions update too)
+  proxy.logic.evtDeviceStatusChanged('201');
+  proxy.advance(100);
+  proxy.answerChannels({
+    'PJSIP/201-00000003': channel('PJSIP/201-00000003', '201', { status: 'ring', bridgeid: '', linkedid: 'spy1' })
+  });
+  convs = proxy.context.extensions['201'].getAllConversations();
+  assert.strictEqual(convs[Object.keys(convs)[0]].isConnected(), false);
+  // a response to a request sent before the spy start does not forget the spy channel
+  proxy.logic.evtDeviceStatusChanged('201');
+  proxy.advance(100);
+  proxy.logic.evtSpyStartConversation({ spierId: '201', spierChannel: 'PJSIP/201-00000005' });
+  proxy.answerChannels({});
+  assert.deepStrictEqual(Object.keys(proxy.context.spyChannels), ['PJSIP/201-00000005']);
+  proxy.advance(100);
+  proxy.answerChannels({
+    'PJSIP/201-00000005': channel('PJSIP/201-00000005', '201', { status: 'ring', bridgeid: '', linkedid: 'spy2' })
+  });
+  convs = proxy.context.extensions['201'].getAllConversations();
+  assert.strictEqual(convs[Object.keys(convs)[0]].isConnected(), true);
+  assert.deepStrictEqual(proxy.errors, []);
+}
+console.log('PASS: the connected spy is limited to the spy channel');
 
 // All the conversations: one event for each extension, not for each channel.
 {
