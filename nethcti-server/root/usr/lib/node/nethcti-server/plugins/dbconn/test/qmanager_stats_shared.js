@@ -547,6 +547,116 @@ function endBetweenReads() {
       assert.strictEqual(t.queries.length, 0, kind + ': all from the shared data');
       deq(t.errors, []);
       console.log('PASS: a ' + kind + ' ended between the statements is counted once');
+      if (kind === 'login') {
+        slowQueryAfterEnd();
+      }
     });
+  });
+}
+
+// A slow query: the members status of a request proves the pause running when the request
+// was made, not when the response arrives. Logged in at 998 s, in pause at 999 s, the pause
+// statement reads it running at 1000 s; unpause at 1001 s, logout at 1002 s, the login
+// statement reads 4 s closed and the last statement answers at 1012 s.
+function slowQueryAfterEnd() {
+  const t = createDb();
+  const got = [];
+  const m = { isInPause: true, isLoggedIn: true, pauseVersion: 1, loginVersion: 2 };
+  const read = () => {
+    t.db.getAgentsStatsByList({ 'LT 1': { '6000': Object.assign({}, m) } }, (err, res) => got.push(res), ['6000']);
+    return got[got.length - 1] && got[got.length - 1]['LT 1']['6000'];
+  };
+  const seen = [];
+  const check = (r, pause, logon, what) => {
+    assert.strictEqual(r.time_in_pause, pause, what + ': pause');
+    assert.strictEqual(r.time_in_logon, logon, what + ': login');
+    assert.ok(r.time_in_pause <= r.time_in_logon, what + ': pause within the login');
+    assert.ok(!(r.pause_percent > 100), what + ': pause percentage ' + r.pause_percent);
+    const prev = seen[seen.length - 1];
+    if (prev) {
+      assert.ok(r.time_in_pause >= prev.p && r.time_in_logon >= prev.l, what + ': totals never drop');
+    }
+    seen.push({ p: r.time_in_pause, l: r.time_in_logon });
+  };
+  read();
+  t.answer('`calls_taken`', null, []);
+  t.answer('"PAUSE","UNPAUSE"', null, [{ last_time: 999000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' }]);
+  t.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: null, start: 999 }]);
+  t.advance(1000);
+  m.isInPause = false; m.pauseVersion = 3;
+  t.advance(1000);
+  m.isLoggedIn = false; m.loginVersion = 4;
+  t.answer('"REMOVEMEMBER","ADDMEMBER"', null, [
+    { last_time: 998000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' },
+    { last_time: 1002000, queuename: '6000', agent: 'LT 1', event: 'REMOVEMEMBER' }
+  ]);
+  t.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: 4, start: 998 }]);
+  t.answer('RINGNOANSWER', null, []);
+  t.answer('AS caller', null, []);
+  // a request after the logout, waiting for the same queries
+  t.advance(1000);
+  read();
+  t.advance(9000);
+  t.findAll[0].resolve([]);
+  setImmediate(() => {
+    assert.strictEqual(got.length, 2);
+    check(got[0]['LT 1']['6000'], 1, 4, 'the first request');
+    check(got[1]['LT 1']['6000'], 1, 4, 'the request after the logout');
+    t.advance(5000);
+    check(read(), 1, 4, 'a cache hit');
+    // the next data has the exact values
+    t.advance(20000);
+    read();
+    t.answer('`calls_taken`', null, []);
+    t.answer('"PAUSE","UNPAUSE"', null, [
+      { last_time: 999000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' },
+      { last_time: 1001000, queuename: '6000', agent: 'LT 1', event: 'UNPAUSE' }
+    ]);
+    t.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: 2, start: 999 }]);
+    t.answer('"REMOVEMEMBER","ADDMEMBER"', null, [
+      { last_time: 998000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' },
+      { last_time: 1002000, queuename: '6000', agent: 'LT 1', event: 'REMOVEMEMBER' }
+    ]);
+    t.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: 4, start: 998 }]);
+    t.answer('RINGNOANSWER', null, []);
+    t.answer('AS caller', null, []);
+    t.findAll[t.findAll.length - 1].resolve([]);
+    setImmediate(() => {
+      check(got[got.length - 1]['LT 1']['6000'], 2, 4, 'the next data');
+      assert.strictEqual(got[got.length - 1]['LT 1']['6000'].pause_percent, 50);
+      deq(t.errors, []);
+      console.log('PASS: a slow query counts a running pause until the request only');
+
+      pauseWithinLogin();
+    });
+  });
+}
+
+// The login statement reads before the end of a pause that the pause statement reads
+// closed: the pause is never longer than the login.
+function pauseWithinLogin() {
+  const t = createDb();
+  const got = [];
+  const m = { isInPause: true, isLoggedIn: true, pauseVersion: 1, loginVersion: 2 };
+  t.db.getAgentsStatsByList({ 'LT 1': { '6000': Object.assign({}, m) } }, (err, res) => got.push(res), ['6000']);
+  t.answer('`calls_taken`', null, []);
+  t.answer('"REMOVEMEMBER","ADDMEMBER"', null, [{ last_time: 998000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' }]);
+  t.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: null, start: 998 }]);
+  t.advance(3000);
+  t.answer('"PAUSE","UNPAUSE"', null, [
+    { last_time: 999000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' },
+    { last_time: 1003000, queuename: '6000', agent: 'LT 1', event: 'UNPAUSE' }
+  ]);
+  t.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: 4, start: 999 }]);
+  t.answer('RINGNOANSWER', null, []);
+  t.answer('AS caller', null, []);
+  t.findAll[0].resolve([]);
+  setImmediate(() => {
+    const r = got[0]['LT 1']['6000'];
+    assert.strictEqual(r.time_in_logon, 2);
+    assert.strictEqual(r.time_in_pause, 2);
+    assert.strictEqual(r.pause_percent, 100);
+    deq(t.errors, []);
+    console.log('PASS: the pause is never longer than the login');
   });
 }

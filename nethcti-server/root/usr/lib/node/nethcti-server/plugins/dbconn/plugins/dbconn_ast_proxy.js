@@ -1633,6 +1633,9 @@ function getAgentsStatsByList(members, cb, qlist) {
       throw new Error('wrong parameters: ' + JSON.stringify(arguments));
     }
     var agents = Object.keys(members);
+    // the time the members status of this request was taken: it proves a
+    // pause or login running until then, not later (see runningTime below)
+    var membersTime = Math.round(new Date().getTime() / 1000);
     // the database results are shared by all the requests about the same
     // agents for CACHE_TIMEOUT ms (one run of the queries at a time); the
     // result is built for each request from a copy of them, with the
@@ -1776,7 +1779,10 @@ function getAgentsStatsByList(members, cb, qlist) {
            * changes. That is added while the same pause (or login) is still
            * running; once it ends, or another one starts, the totals stay at
            * the last value returned until the next data, that has the exact
-           * values: they never go back and nothing is counted twice.
+           * values: they never go back and nothing is counted twice. The time
+           * since the snapshot goes up to the time the members status of the
+           * request was taken, not to the time of the response: a slow query
+           * can end after the pause (or login) has ended.
            */
           var runningTime = function (user, queue, prop, versionProp, open) {
             var then = data.member_status && data.member_status[user] && data.member_status[user][queue];
@@ -1791,7 +1797,7 @@ function getAgentsStatsByList(members, cb, qlist) {
             var key = user + '\u0000' + queue + '\u0000' + prop;
             var now = members[user] && members[user][queue];
             if (now && now[prop] === true && now[versionProp] === then[versionProp]) {
-              var since = Math.max(0, nowtime - snapshotTime);
+              var since = Math.max(0, Math.min(nowtime, membersTime) - snapshotTime);
               if (!(reported[key] >= since)) {
                 reported[key] = since;
               }
@@ -1823,6 +1829,11 @@ function getAgentsStatsByList(members, cb, qlist) {
               ret[u][q].time_in_logon = data.logon_durations[u][q];
               // the login running at the snapshot time
               ret[u][q].time_in_logon += runningTime(u, q, 'isLoggedIn', 'loginVersion', data.logon_open);
+              // a pause is within a login: the statements read at different times can
+              // see a pause end that the login read does not count yet
+              if (ret[u][q].time_in_pause > ret[u][q].time_in_logon && ret[u][q].time_in_logon > 0) {
+                ret[u][q].time_in_pause = ret[u][q].time_in_logon;
+              }
               // pause percentage of logon time
               if (ret[u][q].time_in_pause && ret[u][q].time_in_logon) {
                 var cp = (ret[u][q].time_in_pause * 100) / ret[u][q].time_in_logon;
