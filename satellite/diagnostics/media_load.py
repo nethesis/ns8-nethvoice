@@ -19,7 +19,7 @@ from voice_agent.providers.live_primary import OpenAILiveWebSocketSession
 
 
 PROFILE = {
-    'model': 'gpt-live-1', 'voice': 'marin', 'greeting': 'Hello.', 'language': 'en',
+    'model': 'gpt-live-1.1', 'voice': 'marin', 'greeting': 'Hello.', 'language': 'en',
     'options': {'backend_model': 'gpt-6-luna', 'backend_instructions': 'Synthetic call.',
                 'reasoning_effort': 'medium', 'verbosity': 'low', 'service_tier': 'default',
                 'max_output_tokens': 2048},

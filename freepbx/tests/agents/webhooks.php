@@ -179,7 +179,7 @@ $before=count($calls);
 $clever=$service->saveTrunk(null,['name'=>'Excluded CleverAI','provider'=>'cleverai','openai_project_id'=>'proj_external'],0,'test-admin');denied(fn()=>$setup($clever),'webhook_unsupported');
 $grok=$service->saveTrunk(null,['name'=>'Excluded Grok','provider'=>'grok','grok_phone_number'=>'+390721123456','api_key'=>'synthetic-xai','webhook_secret'=>$secret],0,'test-admin');denied(fn()=>$setup($grok),'webhook_unsupported');
 $live=$make('Excluded GPT-Live');$draft['provider_binding_id']=$live['binding_id'];$draft['conversation']['model']='gpt-live-1';
-$draft['conversation']['options']=json_decode(file_get_contents(__DIR__.'/../../var/www/html/freepbx/rest/lib/agents/contracts/provider-models-v2.json'),true)['openai']['models'][4]['defaults'];
+$draft['conversation']['options']=json_decode(file_get_contents(__DIR__.'/../../var/www/html/freepbx/rest/lib/agents/contracts/provider-models-v2.json'),true)['openai']['models'][3]['defaults'];
 $draft['conversation']['options']['backend_instructions']='Test backend';
 $service->save(null,['name'=>'Live-only','draft'=>$draft],0,'test-admin');denied(fn()=>$setup($live),'webhook_unsupported');
 check(count($calls)===$before,'excluded_providers_not_contacted');

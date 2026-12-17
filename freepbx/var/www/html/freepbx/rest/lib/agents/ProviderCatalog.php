@@ -14,8 +14,13 @@ final class ProviderCatalog
         if (!isset($catalog[$provider])) throw new \RuntimeException('invalid_provider',422);
         return $catalog[$provider];
     }
+    public static function currentModel(string $provider, string $model): string
+    {
+        return self::capabilities($provider)['aliases'][$model] ?? $model;
+    }
     public static function validateModel(string $provider, $model): string
     {
+        if (is_string($model)) $model=self::currentModel($provider,$model);
         if (!is_string($model) || !in_array($model,array_column(self::capabilities($provider)['models'],'id'),true)) {
             throw new \RuntimeException('invalid_provider_model',422);
         }
@@ -23,7 +28,7 @@ final class ProviderCatalog
     }
     public static function supportsChatModel(string $provider, string $model): bool
     {
-        return !in_array($model,array_column(self::capabilities($provider)['models'],'id'),true)
+        return !in_array(self::currentModel($provider,$model),array_column(self::capabilities($provider)['models'],'id'),true)
             && ($provider!=='openai' || !str_contains($model,'realtime'));
     }
     public static function validateConversation(string $provider, array $conversation): void
@@ -39,7 +44,7 @@ final class ProviderCatalog
             ($model['voices'] && !in_array($voice,array_column($model['voices'],'id'),true))) {
             throw new \RuntimeException('invalid_voice',422);
         }
-        if ($id==='gpt-live-1' && trim($conversation['options']['backend_instructions'])==='') throw new \RuntimeException('invalid_model_options',422);
+        if ($model['adapter']==='live' && trim($conversation['options']['backend_instructions'])==='') throw new \RuntimeException('invalid_model_options',422);
     }
     /** Model availability and adapter compatibility are separate requirements. */
     public function models(string $provider, string $key,bool $fresh=false,?string $project=null): array
@@ -52,7 +57,7 @@ final class ProviderCatalog
         // xAI explicitly ignores the model query parameter for SIP call_id sessions.
         if ($capabilities['selection']==='provider_managed') return $base+['items'=>$capabilities['models'],'backend_models'=>[],'source'=>'provider_managed'];
         if ($key==='' || preg_match('/[\r\n\x00]/',$key)) throw new \RuntimeException('provider_credentials_unavailable',422);
-        $cacheKey='voice_agent_models_v2_'.hash('sha256',$provider.$key);
+        $cacheKey='voice_agent_models_v2_1_'.hash('sha256',$provider.$key);
         if (!$fresh && $project===null && !$this->fetchModels && function_exists('apcu_fetch')) {
             $cached=apcu_fetch($cacheKey);
             if (is_array($cached)) return $base+$cached+['source'=>'cached_provider_api'];

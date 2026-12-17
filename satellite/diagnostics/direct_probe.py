@@ -20,7 +20,7 @@ from .rtp import decode_ulaw
 from .scoped_runner import fingerprint
 
 LIVE_URL = 'wss://api.openai.com/v1/live/sessions'
-REALTIME_URL = 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2'
+REALTIME_URL = 'wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1'
 STREAM_SECONDS = 35
 
 
@@ -39,7 +39,7 @@ async def probe(case, expected_snapshot, speech):
     live = case == 'direct-live'
     url = LIVE_URL if live else REALTIME_URL
     session_config = {
-        'model': 'gpt-live-1', 'store': False,
+        'model': 'gpt-live-1.1', 'store': False,
         'instructions': 'Speak concisely in Italian. Greet the caller, then listen and answer briefly. Do not use tools.',
         'input': [{'type': 'message', 'role': 'developer', 'content': [
             {'type': 'input_text', 'text': 'Say the opening greeting immediately: ' + snapshot['conversation']['greeting']}]}],
@@ -78,7 +78,7 @@ async def probe(case, expected_snapshot, speech):
                         await ws.send_json({'type': 'session.start', 'session': session_config})
                     else:
                         await ws.send_json({'type': 'session.update', 'session': {
-                            'type': 'realtime', 'model': 'gpt-realtime-2',
+                            'type': 'realtime', 'model': 'gpt-realtime-2.1',
                             'instructions': session_config['instructions'],
                             'audio': {'input': {'format': {'type': 'audio/pcmu'},
                                                'turn_detection': {'type': 'server_vad'}},

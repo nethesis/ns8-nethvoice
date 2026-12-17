@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 import ai
 
 
@@ -75,3 +77,35 @@ def test_invoke_chain_counts_one_success_after_json_retry():
 
     assert _openai_metric("summary", "success") == "1"
     assert _openai_metric("summary", "failure") == "0"
+
+
+@pytest.mark.parametrize("override", [None, "SATELLITE_AI_MODEL", "SATELLITE_SUMMARY_MODEL"])
+def test_post_call_models(monkeypatch, override):
+    calls = []
+    replies = iter(["Ciao", "Saluto", "Saluto", "8"])
+
+    def fake_client(**options):
+        def invoke(prompt):
+            calls.append(options)
+            return SimpleNamespace(content=next(replies))
+        return invoke
+
+    monkeypatch.delenv("SATELLITE_AI_MODEL", raising=False)
+    monkeypatch.delenv("SATELLITE_SUMMARY_MODEL", raising=False)
+    if override:
+        monkeypatch.setenv(override, "gpt-4.1-mini")
+    monkeypatch.setattr(ai, "ChatOpenAI", fake_client)
+    assert ai.generate_clean_summary_sentiment("Ciao") == ("Ciao", "Saluto", 8)
+    general = {"model": "gpt-6-luna", "reasoning_effort": "none"}
+    summary = {"model": "gpt-6.1-terra", "reasoning_effort": "none"}
+    if override == "SATELLITE_AI_MODEL":
+        general = {"model": "gpt-4.1-mini", "temperature": 0.2}
+    elif override == "SATELLITE_SUMMARY_MODEL":
+        summary = {"model": "gpt-4.1-mini", "temperature": 0.2}
+    assert calls == [general, summary, summary, general]
+
+
+@pytest.mark.parametrize("model", ["o3-mini", "gpt-6-sol", "custom-model"])
+def test_other_overrides_keep_provider_defaults(monkeypatch, model):
+    monkeypatch.setattr(ai, "ChatOpenAI", lambda **options: options)
+    assert ai._llm(model) == {"model": model}

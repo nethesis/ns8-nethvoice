@@ -98,7 +98,7 @@ async def test_signed_admission_v3_tools_denial_and_provider_disconnect(provider
         session = emulator.accepted[0] if provider == 'openai' else next(e['session'] for e in emulator.received if e['type'] == 'session.update')
         assert {t['name'] for t in session['tools']} == {'nv_pbx_find_destinations_v1', 'nv_pbx_transfer_v2','nv_pbx_find_recent_callers_v1'}
         assert bool(emulator.accepted) == (provider == 'openai')
-        if provider == 'openai': assert session['model'] == 'gpt-realtime-2'
+        if provider == 'openai': assert session['model'] == 'gpt-realtime-2.1'
         else: assert 'model' not in session
         # Names/results only: no arbitrary target, payload or caller-number grants.
         await emulator.tool('nv_pbx_transfer_v2', {'confirmed': True, 'destination_id': 'extension:999'}, 'denied')

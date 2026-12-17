@@ -113,6 +113,17 @@ def test_effective_service_matrix(installation, agents, transcription):
     assert not any('stop' in c or 'enable' in c for c in s.calls)
 
 
+def test_model_overrides_reach_satellite(installation):
+    installation.env.update(SATELLITE_CALL_TRANSCRIPTION_ENABLED='true',
+                            SATELLITE_AI_MODEL='cleanup-test',
+                            SATELLITE_SUMMARY_MODEL='summary-test',
+                            SATELLITE_MONITORING_TRANSCRIPTION_MODEL='monitor-test')
+    assert installation.apply()
+    projection = Path('satellite.env').read_text()
+    for name in ('SATELLITE_AI_MODEL', 'SATELLITE_SUMMARY_MODEL', 'SATELLITE_MONITORING_TRANSCRIPTION_MODEL'):
+        assert f'{name}={installation.env[name]}' in projection
+
+
 def test_retention_continues_after_agents_are_turned_off(installation):
     # Stored runs and transcripts must still expire with the preview off.
     s = installation

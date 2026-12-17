@@ -58,7 +58,7 @@ test("basic voice agent: three steps, Next checks the step, Publish jumps to the
   await expect(page.getByText("Agent published", { exact: true })).toBeVisible();
   expect(mock.requests).toEqual(["POST /profiles", "POST /profiles/agent_new/publish"]);
   const created = mock.profiles.agent_new;
-  expect(created.draft.conversation).toMatchObject({ model: "gpt-live-1", voice: "coral", language: "it" });
+  expect(created.draft.conversation).toMatchObject({ model: "gpt-live-1.1", voice: "coral", language: "it" });
   const transfer = created.draft.tool_bindings.find((b: { tool_id: string }) => b.tool_id === "pbx.transfer");
   expect(transfer.enabled).toBe(true);
   expect(transfer.config).toMatchObject({ queues_enabled: true, queue_allowlist: ["queue:401"], extensions_enabled: false });

@@ -419,7 +419,7 @@ class _RealtimeAdapter:
         try:
             await self._send({"event_id": update_id, "type": "session.update", "session": {
                 "type": "realtime", "audio": {"input": {"transcription": {
-                    "model": os.getenv("SATELLITE_MONITORING_TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe")
+                    "model": os.getenv("SATELLITE_MONITORING_TRANSCRIPTION_MODEL", "gpt-live-transcribe")
                 } if self._capture else None}}}})
         except Exception:
             self._capture = False

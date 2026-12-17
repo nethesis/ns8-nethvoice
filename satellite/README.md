@@ -4,6 +4,13 @@ Satellite is a Python application that creates a bridge between Asterisk PBX and
 
 The original project documentation is in [README.upstream.md](README.upstream.md).
 
+## Downgrading Satellite
+
+Saving a Live 1 agent after the upgrade stores `gpt-live-1.1`. Older Satellite
+versions that only support `gpt-live-1` reject that profile with
+`invalid_provider_model`. Before downgrading, back up current profiles and
+make sure you can restore compatible versions of the affected agents.
+
 ## Shared voice-agent runtime
 
 The NethVoice Satellite image runs `python main.py` in the existing
@@ -107,6 +114,12 @@ The voicemail transcription is added to the voicemail message body and saved by 
 Call transcription is enabled by setting the environment variable `SATELLITE_CALL_TRANSCRIPTION_ENABLED` to `True` (also on NS8 interface)
 `DEEPGRAM_API_KEY` should be set to a valid Deepgram API key
 `OPENAI_API_KEY` should be set to a valid OpenAI API key (For the call summary, optional)
+
+`SATELLITE_AI_MODEL` selects the transcript cleanup and sentiment model (default `gpt-6-luna`).
+
+`SATELLITE_SUMMARY_MODEL` selects the model for individual sections and the combined call summary (default `gpt-6.1-terra`).
+
+`SATELLITE_MONITORING_TRANSCRIPTION_MODEL` selects the Realtime monitoring transcription model (default `gpt-live-transcribe`).
 
 Calls are transcribed in real time and the transcription is published to an MQTT broker for further processing.
 

@@ -124,7 +124,7 @@ async def test_provider_transcripts_off_by_default_and_optional_failure_is_nonfa
     async def send(event): sent.append(event)
     monkeypatch.setattr(adapter, '_send', send)
     await adapter.set_capture(True)
-    assert sent[-1]['session']['audio']['input']['transcription']['model'] == 'gpt-4o-mini-transcribe'
+    assert sent[-1]['session']['audio']['input']['transcription']['model'] == 'gpt-live-transcribe'
     await adapter._handle(raw)
     assert adapter._observation_queue.get_nowait()['text'] == 'Synthetic text'
     await adapter._handle({'type': 'error', 'error': {'event_id': sent[-1]['event_id'], 'message': 'Synthetic secret detail'}})

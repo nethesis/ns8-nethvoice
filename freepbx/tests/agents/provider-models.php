@@ -4,11 +4,11 @@ require_once __DIR__.'/../../var/www/html/freepbx/rest/lib/agents/ProviderCatalo
 use NethVoice\Agents\ProviderCatalog;
 function ensure($condition, string $name): void { if (!$condition) throw new RuntimeException($name); }
 $catalog=new ProviderCatalog(fn($provider,$key)=>['data'=>[
-    ['id'=>'gpt-realtime-2.1'],['id'=>'gpt-realtime-2'],['id'=>'gpt-live-1'],
+    ['id'=>'gpt-realtime-2.1'],['id'=>'gpt-realtime-2'],['id'=>'gpt-live-1.1'],
     ['id'=>'gpt-4o-mini-transcribe'],['id'=>'grok-voice-3.0'],['id'=>'gpt-realtime-2.1'],
 ]]);
 $models=$catalog->models('openai','synthetic-key');
-ensure(array_column($models['items'],'id')===['gpt-realtime-2.1','gpt-realtime-2','gpt-live-1'],'compatible_models_only');
+ensure(array_column($models['items'],'id')===['gpt-realtime-2.1','gpt-live-1.1'],'compatible_models_only');
 ensure($models['source']==='provider_api','live_source');
 ensure(!str_contains(json_encode($models),'synthetic-key'),'key_hidden');
 $empty=new ProviderCatalog(fn()=>['data'=>[]]);

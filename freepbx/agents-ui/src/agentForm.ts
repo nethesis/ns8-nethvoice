@@ -1,3 +1,4 @@
+import { currentModel, LIVE } from "./conversationModel";
 import type {
   Agent,
   Catalog,
@@ -199,7 +200,7 @@ export function validateAgent(
       errors.voice = t("agentEditor.errors.voice");
     if (publishing && !conversation.instructions.trim())
       errors.instructions = t("agentEditor.errors.instructions");
-    if (conversation.model === "gpt-live-1") {
+    if (currentModel(conversation.model) === LIVE) {
       const options = conversation.options || {};
       if (!integer(options.max_output_tokens, 16, 8192))
         errors.max_output_tokens = t("agentEditor.errors.range", {
