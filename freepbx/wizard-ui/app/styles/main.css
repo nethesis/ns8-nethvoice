@@ -4002,26 +4002,19 @@ a.black:active {
   padding: 4px 12px;
   font-size: 12px;
   line-height: 20px;
-  color: #030712;
-  background-color: #10b981;
+  color: #fff;
+  background-color: #047857;
   background-image: none;
-  border-color: #10b981;
-  border-radius: 4px;
-  transition: background-color 0.2s, border-color 0.2s;
+  border-color: #047857;
 }
 
 .navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:hover,
 .navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:focus,
 .navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:active {
-  color: #030712;
-  background-color: #6ee7b7;
-  border-color: #6ee7b7;
+  color: #fff;
+  background-color: #10b981;
+  border-color: #047857;
   text-decoration: none;
-}
-
-.navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn:focus {
-  outline: none;
-  box-shadow: 0 0 0 2px #171717, 0 0 0 4px #6ee7b7;
 }
 
 .navbar-pf-alt .navbar-iconic > li.new-interface-item > a.new-interface-btn .fa {
