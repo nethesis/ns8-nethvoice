@@ -1528,10 +1528,30 @@ function queueMemberChanged(member) {
   }
 }
 
+/**
+ * Returns the websocket room of a single queue for the queue manager users
+ * that do not receive the events of all the queues.
+ *
+ * @method getQManagerQueueRoom
+ * @param {string} queueId The queue identifier
+ * @param {boolean} privacy True to get the room with hidden numbers
+ * @return {string} The room name.
+ * @private
+ */
 function getQManagerQueueRoom(queueId, privacy) {
   return 'qmanager_queue_' + (privacy ? 'privacy_' : 'clear_') + queueId;
 }
 
+/**
+ * Emits an event of a queue to the queue manager users allowed on that queue.
+ * The payload is built only when the room has at least one websocket.
+ *
+ * @method emitToQManagerQueueRooms
+ * @param {string} queueId The queue identifier
+ * @param {string} evtName The event name
+ * @param {object} obj The object to emit, with the toJSON method
+ * @private
+ */
 function emitToQManagerQueueRooms(queueId, evtName, obj) {
   var rooms = wsServer.sockets.adapter.rooms;
   var clearRoom = getQManagerQueueRoom(queueId, false);
