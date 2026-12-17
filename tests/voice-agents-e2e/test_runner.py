@@ -568,6 +568,8 @@ class HarnessTests(unittest.TestCase):
     def test_chat_reason_question_accepts_a_paraphrase_but_not_a_confirmation(self):
         self.assertTrue(matches("Qual è il motivo della chiamata?", CHAT_REASON))
         self.assertTrue(matches("Certo, per cosa desidera parlarle?", CHAT_REASON))
+        self.assertTrue(matches("Certamente, per quale motivo desidera parlarle?", CHAT_REASON))
+        self.assertTrue(matches("Può indicarmi il motivo della chiamata?", CHAT_REASON))
         self.assertFalse(matches("Desidera parlare con Giulia?", CHAT_REASON))
 
     def test_chat_relay_speech_checks(self):

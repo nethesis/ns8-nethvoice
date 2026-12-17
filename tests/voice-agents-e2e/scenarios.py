@@ -108,7 +108,9 @@ ONE_HOLD = rf"(?s)^(?!.*{TRANSFER_STATUS})(?!.*{HOLD_CUE}.*{HOLD_CUE}).*{HOLD_CU
 # Every name here is dispatched below. The second transport repeats its riskiest handoffs.
 # This scenario checks delivery after a reason question, including a natural
 # paraphrase. The dedicated reason playback tests still require the exact cue.
-CHAT_REASON = REASON_QUESTION + r"|\bper cosa desidera parlar(?:le|gli)\b"
+CHAT_REASON = (REASON_QUESTION + r"|\bper (?:cosa|(?:che|quale) motivo)\b"
+               r"|\b(?:qual e|puo (?:dirmi|indicarmi)) (?:il )?motivo\b"
+               r"|\bdi (?:cosa|che cosa) (?:si tratta|desidera parlar)")
 CHAT_DND = ("chat-dnd", "chat-expired", "chat-decline", "chat-relay", "chat-email", "chat-hangup")
 BOTH = ("conversation", "name", "callback", "attended-accept", "chat-dnd", "voicemail-yes", "voicemail-no")
 FULL = ("english", "known-name", "known-name-en", "reason-farewell", "reason-split", "quoted-farewell", "profileless", "hangup-disabled", "anonymous", "barge-in", "silence", "long-conversation", "activity-numbers", "debug-transcript", "queue",
