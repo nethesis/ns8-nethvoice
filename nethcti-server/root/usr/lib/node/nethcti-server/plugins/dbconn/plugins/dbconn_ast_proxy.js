@@ -1042,13 +1042,99 @@ WHERE disposition = "ANSWERED" AND cnam != "NONE" AND billsec > 0 AND calldate >
 ORDER BY calldate`;
 
 /**
+ * The wildcards of a compiled LIKE pattern, see compileLike.
+ */
+var LIKE_ANY = 0;
+var LIKE_ONE = 1;
+
+/**
+ * Folds a text as the utf8_general_ci collation compares it: lower case,
+ * without accents.
+ *
+ * @method foldCase
+ * @param {string} text The text
+ * @return {string} The folded text
+ * @private
+ */
+function foldCase(text) {
+  var lower = text.toLowerCase();
+  return /^[\x00-\x7f]*$/.test(lower) ? lower : lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Compiles a pattern of the MySQL LIKE operator, case and accent insensitive: "%" any
+ * string, "_" any character, a backslash makes the next character literal
+ * (a backslash at the end is literal).
+ *
+ * @method compileLike
+ * @param {string} pattern The pattern
+ * @return {array} The characters, folded by foldCase, and the LIKE_ANY/LIKE_ONE wildcards
+ * @private
+ */
+function compileLike(pattern) {
+  var chars = Array.from(foldCase(pattern));
+  var tokens = [];
+  for (var i = 0; i < chars.length; i++) {
+    var ch = chars[i];
+    if (ch === '\\' && i + 1 < chars.length) {
+      tokens.push(chars[++i]);
+    } else if (ch === '%') {
+      // consecutive "%" are one
+      if (tokens[tokens.length - 1] !== LIKE_ANY) {
+        tokens.push(LIKE_ANY);
+      }
+    } else if (ch === '_') {
+      tokens.push(LIKE_ONE);
+    } else {
+      tokens.push(ch);
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Tests a text against a pattern compiled by compileLike. It goes back only
+ * to the last "%" seen, so the time is at most the product of the two
+ * lengths, never exponential as with a regular expression.
+ *
+ * @method likeMatch
+ * @param {array} tokens The compiled pattern
+ * @param {array} text The characters of the text, folded by foldCase
+ * @return {boolean} True if the text matches the pattern
+ * @private
+ */
+function likeMatch(tokens, text) {
+  var t = 0, p = 0, star = -1, resume = 0;
+  while (t < text.length) {
+    if (p < tokens.length && tokens[p] === LIKE_ANY) {
+      star = p++;
+      resume = t;
+    } else if (p < tokens.length && (tokens[p] === LIKE_ONE || tokens[p] === text[t])) {
+      p++;
+      t++;
+    } else if (star !== -1) {
+      // the last "%" takes one more character
+      p = star + 1;
+      t = ++resume;
+    } else {
+      return false;
+    }
+  }
+  while (p < tokens.length && tokens[p] === LIKE_ANY) {
+    p++;
+  }
+  return p === tokens.length;
+}
+
+/**
  * Match the lost calls with their first recall, as the former single statement
  * did with "daily_cdr.dst LIKE CONCAT('%', caller, '%') AND calldate > time1",
  * one row for each lost call and queue, ordered by recall time. The former
  * statement compared every lost call with every row of daily_cdr in MariaDB
  * (minutes on a busy day, blocking all the other queue_log queries that share
  * the same connection): here every daily_cdr row is read once and its dst is
- * looked up by substring in the set of the lost callers.
+ * looked up by substring in the set of the lost callers. The other callers
+ * (empty, not ASCII, or with LIKE wildcards) are tested with likeMatch.
  *
  * @method matchRecalls
  * @param {array} lost The rows of queryRecallLostCalls
@@ -1058,7 +1144,7 @@ ORDER BY calldate`;
  */
 function matchRecalls(lost, cdrs) {
   var i, j, k, p, l;
-  var asciiNoWildcards = /^[\x20-\x7e]*$/;
+  var asciiNoWildcards = /^[\x20-\x7e]+$/;
   // matching cdr rows (indexes in calldate order) of each caller; callers
   // and dst come from the trunks: no prototype, so that names such as
   // "constructor" or "__proto__" are plain keys
@@ -1070,9 +1156,6 @@ function matchRecalls(lost, cdrs) {
     if (typeof caller !== 'string' || lost[i].time1 === null) {
       continue;
     }
-    if (caller === '') {
-      continue;
-    }
     if (asciiNoWildcards.test(caller) && !/[%_\\]/.test(caller)) {
       plain[caller.toLowerCase()] = [];
       plainLengths[caller.length] = true;
@@ -1082,26 +1165,16 @@ function matchRecalls(lost, cdrs) {
   }
   var lengths = Object.keys(plainLengths).map(Number);
   var complexCallers = Object.keys(complex);
-  var complexRe = complexCallers.map(function (c) {
-    // LIKE '%c%': % any string, _ any char, backslash escapes
-    var re = '';
-    for (var x = 0; x < c.length; x++) {
-      var ch = c[x];
-      if (ch === '\\' && x + 1 < c.length) {
-        x++;
-        re += c[x].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      } else if (ch === '%') {
-        re += '[\\s\\S]*';
-      } else if (ch === '_') {
-        re += '[\\s\\S]';
-      } else {
-        re += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      }
-    }
-    return new RegExp(re, 'i');
+  var complexPatterns = complexCallers.map(function (c) {
+    // the pattern of the former statement: CONCAT('%', caller, '%')
+    return compileLike('%' + c + '%');
   });
   for (j = 0; j < cdrs.length; j++) {
-    var dst = typeof cdrs[j].dst === 'string' ? cdrs[j].dst.toLowerCase() : '';
+    if (typeof cdrs[j].dst !== 'string') {
+      // NULL LIKE anything is not true
+      continue;
+    }
+    var dst = foldCase(cdrs[j].dst);
     for (k = 0; k < lengths.length; k++) {
       l = lengths[k];
       for (p = 0; p + l <= dst.length; p++) {
@@ -1111,23 +1184,17 @@ function matchRecalls(lost, cdrs) {
         }
       }
     }
-    for (k = 0; k < complexCallers.length; k++) {
-      if (complexRe[k].test(dst)) {
-        complex[complexCallers[k]].push(j);
+    if (complexCallers.length > 0) {
+      var dstChars = Array.from(dst);
+      for (k = 0; k < complexCallers.length; k++) {
+        if (likeMatch(complexPatterns[k], dstChars)) {
+          complex[complexCallers[k]].push(j);
+        }
       }
     }
   }
   // first matching cdr after "time1" (binary search on calldate)
   function firstAfter(caller, time1) {
-    if (caller === '') {
-      // LIKE '%%' matches any dst
-      var lo0 = 0, hi0 = cdrs.length;
-      while (lo0 < hi0) {
-        var mid0 = (lo0 + hi0) >> 1;
-        if (cdrs[mid0].calldate > time1) { hi0 = mid0; } else { lo0 = mid0 + 1; }
-      }
-      return lo0 < cdrs.length ? lo0 : -1;
-    }
     var idx = complex[caller] || plain[caller.toLowerCase()];
     if (!idx) {
       return -1;
