@@ -90,6 +90,50 @@ async def test_attended_reason_guidance_survives_directory_delegation():
     controller.transfer.assert_awaited_once_with('extension:203', reason='about a quote')
 
 
+@pytest.mark.asyncio
+async def test_return_missed_call_by_reference_starts_private_consultation():
+    from voice_agent.recent_callers import RecentCallerResolver
+    from voice_agent.runtime import Transfer
+    from voice_agent.tools import ToolRegistry
+    runtime, storage, _, call, _ = await prepared()
+    try:
+        # A recent contact is permitted even when direct dialling is off.
+        call.snapshot['tool_bindings'][1]['config']['extensions_enabled'] = False
+        scope = (call.session_id, call.snapshot['agent_id'], call.snapshot['workflow_version'])
+        call.recent = RecentCallerResolver(call.snapshot, '5550100',
+            lambda number, days: [{'destination_id': 'extension:203', 'called_at': datetime.now(timezone.utc)}], scope)
+        registry = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call), recent=call.recent)
+        context = registry.recent_callback_context()
+        assert 'only when the caller says they missed the call and are calling back' in context
+        assert 'reconnecting after an answered call, use the caller’s stated reason or ask for it if required and missing' in context
+        result = await registry.invoke('recent', 'nv_pbx_find_recent_callers_v1', {})
+        ref = result['candidates'][0]['candidate_ref']
+        args = {'candidate_ref': ref, 'reason': 'Returning a missed call'}
+        assert await registry.invoke('pending', 'nv_pbx_transfer_v3', args) == {'error': 'confirmation_required'}
+        assert call.consultation is None
+        result = await registry.invoke('confirmed', 'nv_pbx_transfer_v3', dict(args, confirmed=True))
+        assert result['outcome'] == 'consulting'
+        assert call.consultation.destination == 'extension:203'
+        assert call.consultation.candidate == ref
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_explicit_chat_acceptance_cannot_become_a_caller_question():
+    from voice_agent.consultation_transport import ChatConversation
+    conversation = ChatConversation(dict(publication('consultation'), chat_model='synthetic-text-model'),
+                                    {'provider':'openai'}, None)
+    conversation._complete = AsyncMock()
+    for command in ('Accetta', ' ACCETTO ', 'Accept', 'I accept'):
+        assert await conversation.reply(command) == {'decision': 'accept', 'text': ''}
+        assert await conversation.reply_or_decline(command) is None
+    conversation._complete.assert_not_awaited()
+    for text in ('Accetta?', 'Non accetto', '“Accetta”', 'Accetto se è urgente'):
+        await conversation.reply(text)
+        conversation._complete.assert_awaited_with(text)
+
+
 async def prepared(phone=True,chat=False):
     runtime,storage,controller,_=fixtures()
     call=await admit(runtime)
@@ -449,19 +493,26 @@ async def test_chat_before_phone(monkeypatch, case, outcome, rings):
 
 
 @pytest.mark.asyncio
-async def test_dnd_chat_acceptance_requires_new_available_state_before_ringing():
+@pytest.mark.parametrize('presence, language, cue', [
+    ('dnd', 'it', 'Non disturbare'), ('busy', 'it', 'Termina la chiamata'),
+    ('dnd', 'en', 'DND'), ('busy', 'en', 'another call'), ('offline', 'it', 'non posso chiamarti'),
+])
+async def test_chat_acceptance_requires_new_available_state_before_ringing(presence, language, cue):
     runtime,storage,controller,call,client=await prepared(phone=False,chat=True)
     coordinator=runtime.consultations
     try:
         await coordinator.start(call,'extension:203','reason')
         c=call.consultation;c.deadline=time.monotonic()+5;c.state='chat'
-        client.recipient.return_value['effective_presence']='dnd'
+        client.recipient.return_value['effective_presence'] = presence
+        call.assistant_snapshot['conversation']['language'] = language
         coordinator.phone=AsyncMock()
         assert not await coordinator.decision(c,{'decision':'accept','text':''})
         coordinator.phone.assert_not_awaited()
         client.send.assert_awaited_once()
         assert c.state=='chat' and not call.terminal
-        assert '#' not in client.send.await_args.args[1]
+        prompt = client.send.await_args.args[1]
+        assert cue in prompt and '#' not in prompt
+        assert ('Non disturbare' in prompt or 'DND' in prompt) == (presence == 'dnd')
         client.close_attempt.assert_not_awaited()
         client.recipient.return_value['effective_presence']='online'
         # An acceptance in flight before the new prompt must not trigger a ring.
@@ -580,9 +631,9 @@ async def test_chat_reconfirmation_keeps_pending_non_acceptance(monkeypatch, dec
         {'decision': decision, 'text': 'A message for the caller'},
     ])
     client.replies.side_effect = [
-        [{'id': '1', 'text': 'Accetto'}],
+        [{'id': '1', 'text': 'Passami pure la chiamata'}],
         [{'id': '2', 'text': 'Ambiguous reply'}],
-        [{'id': '3', 'text': 'Accetto', 'before_prompt': True}],
+        [{'id': '3', 'text': 'Passami pure la chiamata', 'before_prompt': True}],
         [{'id': '4', 'text': 'A message', 'before_prompt': True}],
     ]
 
@@ -1602,6 +1653,8 @@ async def test_reason_tool_repeats_farewell_policy_only_when_hangup_is_enabled(h
     try:
         result = await call.tools.invoke('reason-policy', REASON_TOOL['name'], {})
         assert result['outcome'] == 'reason_prompt_requested'
+        assert 'invoke the transfer tool with that reason' in result['message']
+        assert 'only for a question from the colleague' in result['message']
         assert ('caller_request' in result['message']) is hangup_enabled
         assert ('quoted farewell' in result['message']) is hangup_enabled
         assert 'nv_telephony_hangup_v1' not in result['message']

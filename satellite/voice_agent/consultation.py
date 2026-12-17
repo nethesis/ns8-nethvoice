@@ -434,10 +434,7 @@ class Consultations:
                 c.waiting_available = True
                 if self.can_ring(recipient):
                     return False
-                await self.send_chat(c, self.localized(c,
-                    'Per poterti chiamare, disattiva Non disturbare o torna disponibile. Quando sarai disponibile ti chiederò conferma.',
-                    'Please turn off DND or become available. I will then ask you to confirm.'),
-                    preserve_replies=True)
+                await self.send_chat(c, self.availability_prompt(c, recipient), preserve_replies=True)
                 return False
         elif decision == 'reply':
             c.failure_reason = None
@@ -493,6 +490,20 @@ class Consultations:
     def localized(c, italian, english):
         language = c.caller.assistant_snapshot['conversation'].get('language', '')
         return italian if language.lower().split('-')[0] == 'it' else english
+
+    def availability_prompt(self, c, recipient):
+        presence = recipient['effective_presence']
+        if presence == 'dnd':
+            return self.localized(c,
+                'Disattiva Non disturbare per ricevere la chiamata. Poi ti chiederò conferma.',
+                'Please turn off DND to receive the call. I will then ask you to confirm.')
+        if presence == 'busy':
+            return self.localized(c,
+                'Sei già al telefono. Termina la chiamata in corso per ricevere questa chiamata. Poi ti chiederò conferma.',
+                'You are on another call. Please finish that call first. I will then ask you to confirm.')
+        return self.localized(c,
+            'Al momento non posso chiamarti. Quando sarai disponibile ti chiederò conferma.',
+            'I cannot call you right now. I will ask you to confirm when you are available.')
 
     async def check_available(self, c, conversation):
         if not c.waiting_available or not self.can_ring(await self.current(c)):
