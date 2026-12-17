@@ -26,6 +26,40 @@ interface RealtimeBatcherOptions {
   delayMs?: number
 }
 
+// conversations of an event without the extension: they replace all the operator ones
+const ALL_EXTENSIONS = '\u0000all'
+
+// the conversations of an operator after the events of some of its extensions: each
+// event replaces the conversations of its extension (phone island sends one extension
+// at a time), the ones of the extension of the last event come first
+const mergeConversations = (current: any[] | undefined, byExtension: Map<string, any>) => {
+  let list: any[] = Array.isArray(current) ? current : []
+  byExtension.forEach((conversationsObj, exten) => {
+    const updated = Object.values(conversationsObj || {})
+    list =
+      exten === ALL_EXTENSIONS
+        ? updated
+        : updated.concat(list.filter((conversation: any) => conversation?.owner !== exten))
+  })
+  return list
+}
+
+const setConversations = (
+  target: Map<string, Map<string, any>>,
+  operatorName: string,
+  exten: string,
+  conversations: any,
+) => {
+  let byExtension = target.get(operatorName)
+  if (!byExtension || exten === ALL_EXTENSIONS) {
+    byExtension = new Map()
+    target.set(operatorName, byExtension)
+  }
+  // the latest extension last
+  byExtension.delete(exten)
+  byExtension.set(exten, conversations)
+}
+
 export interface RealtimeBatcherStats {
   flushes: number
   dispatches: number
@@ -54,8 +88,8 @@ export const createRealtimeBatcher = ({
 }: RealtimeBatcherOptions) => {
   // extension number -> fields of the extension (merged, last value wins)
   let pendingExtensions = new Map<string, Record<string, any>>()
-  // operator username -> conversations object of the event
-  let pendingConversations = new Map<string, any>()
+  // operator username -> extension -> conversations object of the event
+  let pendingConversations = new Map<string, Map<string, any>>()
   // operator username -> main presence
   let pendingMainPresence = new Map<string, string>()
   // queue id -> { queueData, seq }
@@ -88,11 +122,13 @@ export const createRealtimeBatcher = ({
     schedule()
   }
 
-  const enqueueConversations = (operatorName: string, conversations: any) => {
+  // the conversations of one extension of an operator (all of them without the extension)
+  const enqueueConversations = (operatorName: string, conversations: any, exten?: string) => {
     if (!operatorName) {
       return
     }
-    pendingConversations.set(operatorName, conversations)
+    const key = exten === undefined || exten === null || exten === '' ? ALL_EXTENSIONS : exten
+    setConversations(pendingConversations, operatorName, key, conversations)
     schedule()
   }
 
@@ -130,7 +166,7 @@ export const createRealtimeBatcher = ({
 
   const flushOperators = (
     extensions: Map<string, Record<string, any>>,
-    conversations: Map<string, any>,
+    conversations: Map<string, Map<string, any>>,
     mainPresence: Map<string, string>,
   ) => {
     const operatorsState = getState()?.operators || {}
@@ -162,12 +198,12 @@ export const createRealtimeBatcher = ({
       }
     })
 
-    conversations.forEach((conversationsObj, operatorName) => {
+    conversations.forEach((byExtension, operatorName) => {
       const op = storeOperators[operatorName]
       if (!op) {
         return
       }
-      const list = Object.values(conversationsObj || {})
+      const list = mergeConversations(op.conversations, byExtension)
       if (!isEqual(op.conversations, list)) {
         batch.conversations[operatorName] = list
         changed = true

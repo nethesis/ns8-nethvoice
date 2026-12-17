@@ -767,7 +767,12 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
 
     // The store update is batched for every operator (see lib/realtimeBatcher.ts): the batcher
     // also updates the connected calls of the queues from the conversations of all operators.
-    realtimeBatcher.enqueueConversations(opName, conversations)
+    // phone island sends the conversations of one extension of the operator at a time
+    realtimeBatcher.enqueueConversations(
+      opName,
+      conversations,
+      data[opName]?.exten ?? data[opName]?.number,
+    )
 
     if (!data[currentUsername]) {
       // event of another operator: nothing else to do
