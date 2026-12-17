@@ -103,7 +103,9 @@ async def test_return_missed_call_by_reference_starts_private_consultation():
         call.recent = RecentCallerResolver(call.snapshot, '5550100',
             lambda number, days: [{'destination_id': 'extension:203', 'called_at': datetime.now(timezone.utc)}], scope)
         registry = ToolRegistry(call.snapshot, storage.routing_targets, Transfer(runtime, call), recent=call.recent)
-        assert 'returning the missed call' in registry.recent_callback_context()
+        context = registry.recent_callback_context()
+        assert 'only when the caller says they missed the call and are calling back' in context
+        assert 'reconnecting after an answered call, use the caller’s stated reason or ask for it if required and missing' in context
         result = await registry.invoke('recent', 'nv_pbx_find_recent_callers_v1', {})
         ref = result['candidates'][0]['candidate_ref']
         args = {'candidate_ref': ref, 'reason': 'Returning a missed call'}

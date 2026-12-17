@@ -165,7 +165,9 @@ class ToolRegistry:
             'if the contact remains ambiguous, explain that and offer permitted routing without guessing. '
             'Ask for selection or confirmation before transferring. For a confirmed callback use the returned '
             'candidate_ref and confirmed=true, without a new directory lookup or destination_id. '
-            'When a reason is required, returning the missed call is itself the reason. '
+            'Use returning a missed call as the reason only when the caller says they missed the call and are calling back. '
+            'Otherwise, including when reconnecting after an answered call, use the caller’s stated reason '
+            'or ask for it if required and missing. '
             'If caller identity or history is unavailable '
             'or there are no matches, explain briefly and offer permitted routing.\n')
 
