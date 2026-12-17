@@ -193,6 +193,7 @@ class Phone:
 @pytest.mark.asyncio
 async def test_decline_is_terminal_and_does_not_fall_back_to_chat():
     runtime,storage,controller,call,client=await prepared(chat=True)
+    client.recipient.return_value['chat_allowed'] = False
     runtime.consultations.phone_factory=Phone;Phone.decision='decline';Phone.rings=0
     try:
         await runtime.consultations.start(call,'extension:203','reason')
@@ -302,26 +303,149 @@ def test_private_transports_reject_nonlocal_or_injected_urls(url):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('failure',['no_answer','provider_failure'])
-async def test_phone_failure_uses_authorized_chat_and_preserves_caller(failure):
-    runtime,storage,controller,call,client=await prepared(chat=True)
-    coordinator=runtime.consultations
-    class FailedPhone(Phone):
-        async def ring(self,*args):
-            if failure=='provider_failure':raise RuntimeError('synthetic provider outage')
-            return False
-    coordinator.phone_factory=FailedPhone
-    async def chat(c):
-        assert c.state=='chat'
-        await coordinator.resolve(c,'replied','Please call tomorrow.')
-    coordinator.chat=AsyncMock(side_effect=chat)
+@pytest.mark.parametrize('failure', ['capacity', 'opening', 'not_sent', 'permission', 'uncertain', 'busy'])
+async def test_phone_fallback_requires_confirmed_non_delivery_and_idle_recipient(monkeypatch, failure):
+    from voice_agent.consultation_transport import ChatConversation, ConsultationNotSent
+    runtime, _, _, call, client = await prepared(chat=True)
+    coordinator = runtime.consultations
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
+    class FallbackPhone(Phone):
+        decision = 'decline'
+        rings = 0
+    coordinator.phone_factory = FallbackPhone
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        if failure == 'capacity':
+            monkeypatch.setattr(runtime, 'capacity_available', lambda channel: channel != 'chat')
+        elif failure == 'opening':
+            ChatConversation.opening.side_effect = TimeoutError
+        elif failure == 'permission':
+            client.recipient.return_value = dict(recipient(), chat_allowed=False)
+        elif failure == 'uncertain':
+            client.send.side_effect = TimeoutError
+        else:
+            client.send.side_effect = ConsultationNotSent
+            if failure == 'busy':
+                client.recipient.return_value = dict(recipient(), effective_presence='busy')
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 3)
+        expected = {'uncertain': 'timed_out', 'busy': 'failed'}.get(failure, 'declined')
+        assert c.state == expected
+        assert FallbackPhone.rings == (expected == 'declined')
+        assert client.send.await_count == (failure in ('not_sent', 'uncertain', 'busy'))
+        client.replies.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_late_phone_answer_allows_clarification_past_chat_deadline(monkeypatch):
+    from voice_agent.consultation_transport import ChatConversation
+    runtime, _, _, call, client = await prepared(chat=True)
+    coordinator = runtime.consultations
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr('voice_agent.consultation.CHAT_REPLY_SECONDS', .01)
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
+    call.deadline = time.monotonic() + 10
+
+    answer = AsyncMock(side_effect=lambda text: c.responses.put_nowait({'decision':'decline'}))
+
+    class LatePhone(Phone):
+        decision = 'question'
+        async def ring(self, seconds, connect_only=False):
+            self.answer = answer
+            await asyncio.sleep(original - time.monotonic() + .02)
+            return await super().ring(seconds, connect_only)
+
+    async def say(instruction, data=None, **kwargs):
+        if data and 'question' in data:
+            await coordinator.answer(call, 'The signed copy.')
+
+    coordinator.phone_factory = LatePhone
+    call.adapter.consultation_say.side_effect = say
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        original = c.deadline = time.monotonic() + .5
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 3)
+        assert c.state == 'declined' and c.deadline == call.deadline
+        answer.assert_awaited_once_with('The signed copy.')
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('case, outcome, rings', [
+    ('silent', 'declined', 1), ('no_answer', 'unavailable', 1),
+    ('provider_failure', 'unavailable', 1), ('reply', 'declined', 0),
+    ('busy', 'declined', 0), ('undecided', 'declined', 0),
+    ('slow_poll', 'declined', 0), ('busy_at_send', 'declined', 0),
+    ('online_at_send', 'declined', 1),
+])
+async def test_chat_before_phone(monkeypatch, case, outcome, rings):
+    from voice_agent.consultation_transport import ChatConversation
+    runtime, _, _, call, client = await prepared(chat=True)
+    coordinator = runtime.consultations
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr('voice_agent.consultation.CHAT_REPLY_SECONDS', .05)
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
+    monkeypatch.setattr(ChatConversation, 'reply', AsyncMock(return_value={'decision':'decline','text':''}))
+    if case in ('busy_at_send', 'online_at_send'):
+        initial = 'online' if case == 'busy_at_send' else 'busy'
+        client.recipient.return_value['effective_presence'] = initial
+        async def opening(self):
+            presence = 'busy' if case == 'busy_at_send' else 'online'
+            client.recipient.return_value = dict(recipient(), effective_presence=presence)
+            return 'Accept?'
+        monkeypatch.setattr(ChatConversation, 'opening', opening)
+    if case == 'undecided':
+        ChatConversation.reply.side_effect = [None, {'decision':'decline','text':''}]
+    async def replies(room):
+        if case == 'slow_poll' and client.replies.await_count == 1:
+            await asyncio.sleep(.075)
+            return []
+        if case in ('slow_poll', 'busy_at_send', 'online_at_send'):
+            client.recipient.return_value = recipient()
+            if case == 'slow_poll' or client.replies.await_count >= 3:
+                return [{'id':'1', 'text':'No'}]
+        if case == 'undecided':
+            if client.replies.await_count == 1:
+                return [{'id':'1', 'text':'One moment'}]
+            if client.replies.await_count >= 3:
+                return [{'id':'2', 'text':'No'}]
+        if case == 'busy':
+            client.recipient.return_value['effective_presence'] = 'busy'
+        if case == 'reply' or (case == 'busy' and client.replies.await_count > 2):
+            return [{'id':'1', 'text':'No'}]
+        return []
+    client.replies.side_effect = replies
+    class FallbackPhone(Phone):
+        decision = 'decline'
+        rings = 0
+        async def ring(self, *args):
+            client.close_attempt.assert_awaited_once()
+            assert client.replies.await_count >= 2
+            if case in ('no_answer', 'provider_failure'):
+                type(self).rings += 1
+                if case == 'provider_failure':
+                    raise RuntimeError('synthetic provider outage')
+                return False
+            return await super().ring(*args)
+    coordinator.phone_factory = FallbackPhone
     try:
         await coordinator.start(call,'extension:203','reason')
-        c=call.consultation;await coordinator.begin(call);await c.task
-        assert c.state=='replied' and not call.terminal
-        coordinator.chat.assert_awaited_once()
+        c = call.consultation
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 3)
+        assert c.state == outcome and not call.terminal
+        assert FallbackPhone.rings == rings
+        client.send.assert_awaited_once()
         assert not coordinator.recipients
-    finally:await runtime.finish(call,'completed')
+    finally:
+        await runtime.finish(call,'completed')
 
 
 @pytest.mark.asyncio
@@ -917,14 +1041,13 @@ async def test_chat_invitation_does_not_wait_for_text_provider(language, name, e
     ('connect', 'it-IT', 'failed', True),
     ('connect', 'en', 'failed', True),
     ('send', 'en', 'timed_out', False),
-    ('phone_then_opening', 'fr', 'timed_out', False),
 ])
 async def test_retry_only_after_pre_contact_failure_and_new_caller_turn(monkeypatch, stage, language, outcome, offers_retry):
     from aiohttp import ClientConnectorError
     from voice_agent.consultation_transport import ChatConversation
     from voice_agent.runtime import Transfer
     from voice_agent.tools import ToolRegistry
-    runtime, storage, _, call, client = await prepared(phone=stage=='phone_then_opening', chat=True)
+    runtime, storage, _, call, client = await prepared(phone=False, chat=True)
     call.binding['adapter'] = 'live_ws'
     call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
     call.assistant_snapshot['conversation']['language'] = language
@@ -940,9 +1063,6 @@ async def test_retry_only_after_pre_contact_failure_and_new_caller_turn(monkeypa
         client.send.side_effect = TimeoutError
     else:
         monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(side_effect=TimeoutError))
-    if stage == 'phone_then_opening':
-        runtime.consultations.phone_factory = lambda *a: SimpleNamespace(
-            ring=AsyncMock(return_value=False), close=AsyncMock())
     try:
         assert await request('first') == 'consulting'
         first = call.consultation
@@ -1231,7 +1351,7 @@ async def test_caller_can_correct_request_during_recipient_lookup():
 @pytest.mark.parametrize('channel', ['phone', 'chat'])
 @pytest.mark.parametrize('when', ['before_begin', 'announcement', 'hold', 'last_lookup'])
 async def test_confirmed_transfer_survives_caller_audio_and_cannot_be_replaced(channel, when):
-    runtime, _, controller, call, client = await prepared(chat=True)
+    runtime, _, controller, call, client = await prepared(chat=channel=='chat')
     coordinator = runtime.consultations
     if channel == 'chat':
         client.recipient.return_value['effective_presence'] = 'dnd'
@@ -1723,11 +1843,13 @@ async def test_private_opening_does_not_invent_unknown_caller_identity():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('decision',['decline','reply'])
-async def test_private_final_message_is_relayed_and_phone_closed_before_caller_speech(decision):
+@pytest.mark.parametrize('chat_opened', [False, True])
+async def test_private_final_message_is_relayed_and_phone_closed_before_caller_speech(decision, chat_opened):
     runtime,storage,controller,call,client=await prepared()
     try:
         await runtime.consultations.start(call,'extension:203','Open ticket')
         c=call.consultation;c.state='phone';c.deadline=time.monotonic()+60;c.colleague_spoke=True
+        c.chat_opened = chat_opened
         c.phone=Phone(runtime,runtime.consultations,c)
         tools=PrivateTools(runtime.consultations,c)
         message='Please ask Bob to send me an email about the ticket.'
