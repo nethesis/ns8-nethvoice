@@ -503,7 +503,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       !isQueuesLoaded &&
       profile?.macro_permissions?.queue_agent?.value
     ) {
-      retrieveQueues(authStore.username, mainextension, store.getState().operators.operators)
+      retrieveQueues(authStore.username, mainextension)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -521,7 +521,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       !isQueueManagerLoaded &&
       profile?.macro_permissions?.qmanager?.value
     ) {
-      retrieveQueueManager(authStore.username, mainextension, store.getState().operators.operators)
+      retrieveQueueManager(authStore.username, mainextension)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -1201,9 +1201,12 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     store?.dispatch?.queueManagerQueues?.setQueueMember(queueMemberData)
 
     // the agent queues are loaded only with the queue agent permission
-    const operators = store.getState().operators.operators
-    if (authStore.username && operators && profile?.macro_permissions?.queue_agent?.value) {
-      retrieveQueues(authStore.username, mainextension, operators)
+    if (
+      authStore.username &&
+      store.getState().operators.operators &&
+      profile?.macro_permissions?.queue_agent?.value
+    ) {
+      retrieveQueues(authStore.username, mainextension)
     }
   })
 
