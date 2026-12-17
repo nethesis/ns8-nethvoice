@@ -108,6 +108,39 @@ const waitForFirstLoad = () => {
   }
 }
 
+// the events received during the first load of the operators
+let firstLoadTracker: ReturnType<typeof realtimeBatcher.track> | null = null
+
+/**
+ * Call when the first load of the operators starts: the events received from now on
+ * can be newer than the data loaded, and the ones of operators not built yet would be
+ * lost. operatorsBuilt() applies them again on top of the operators.
+ */
+export const trackOperatorsLoad = () => {
+  firstLoadTracker?.stop()
+  firstLoadTracker = realtimeBatcher.track()
+}
+
+// the first load of the operators failed
+export const stopTrackingOperatorsLoad = () => {
+  firstLoadTracker?.stop()
+  firstLoadTracker = null
+}
+
+/**
+ * Call after the operators are built: applies the events received during the first
+ * load, and the connected calls of the queues follow the conversations of the operators.
+ */
+export const operatorsBuilt = () => {
+  const tracker = firstLoadTracker
+  firstLoadTracker = null
+  if (tracker) {
+    tracker.replay()
+  } else {
+    realtimeBatcher.syncConnectedCalls()
+  }
+}
+
 /**
  * Ask for a background refresh of the operators data (e.g. after a socket reconnection).
  * Requests within OPERATORS_REFRESH_MIN_INTERVAL_MS collapse into one trailing refresh.
@@ -122,6 +155,7 @@ export const scheduleOperatorsRefresh = () => operatorsRefreshRunner.schedule()
 export const resetRealtimeUpdates = () => {
   refreshGeneration++
   stopWaitingFirstLoad?.()
+  firstLoadTracker = null
   realtimeBatcher.reset()
   operatorsRefreshRunner.reset()
 }

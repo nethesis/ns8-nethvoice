@@ -112,13 +112,20 @@ export const operators = createModel<RootModel>()({
       state.isFavoritesLoaded = isFavoritesLoaded
       return state
     },
-    updateMainPresence: (state, operatorName: string, newMainPresence: string) => {
+    updateMainPresence: (state: any, operatorName: string, newMainPresence: string) => {
       const op = state?.operators[operatorName]
+      // the operators are built again from the user endpoints (e.g. for a new avatar)
+      const userEndpoint = state?.userEndpoints?.[operatorName]
 
-      if (!op) {
+      if (!op && !userEndpoint) {
         return
       }
-      op.mainPresence = newMainPresence
+      if (op) {
+        op.mainPresence = newMainPresence
+      }
+      if (userEndpoint) {
+        userEndpoint.mainPresence = newMainPresence
+      }
       return state
     },
     updateConversations: (state, operatorName: string, newConversations: any) => {
@@ -170,10 +177,15 @@ export const operators = createModel<RootModel>()({
         }
       }
 
+      // also in the user endpoints: the operators are built again from them
       for (const operatorName in batch.mainPresence || {}) {
         const op = state.operators[operatorName]
         if (op) {
           op.mainPresence = batch.mainPresence[operatorName]
+        }
+        const userEndpoint = state.userEndpoints?.[operatorName]
+        if (userEndpoint) {
+          userEndpoint.mainPresence = batch.mainPresence[operatorName]
         }
       }
       return state

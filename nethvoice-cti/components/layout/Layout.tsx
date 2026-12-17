@@ -58,9 +58,12 @@ import { setMainDevice, getFeatureCodes } from '../../lib/devices'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { setIncomingCallsPreference } from '../../lib/incomingCall'
 import {
+  operatorsBuilt,
   realtimeBatcher,
   resetRealtimeUpdates,
   scheduleOperatorsRefresh,
+  stopTrackingOperatorsLoad,
+  trackOperatorsLoad,
 } from '../../lib/realtimeUpdates'
 import { createCoalescedRunner } from '../../lib/coalescedRunner'
 import { createUserInfoLoader } from '../../lib/userInfoLoader'
@@ -426,6 +429,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
           store.dispatch.operators.setLoading(true)
           store.dispatch.operators.setOperatorsLoaded(false)
           store.dispatch.operators.setErrorMessage('')
+          // the events received during the load are applied again when the operators are built
+          trackOperatorsLoad()
 
           try {
             const userEndpoints = await retrieveUserEndpoints()
@@ -434,6 +439,7 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
             retrieveAvatars(authStore)
             retrieveFavoriteOperators(authStore, userEndpoints)
           } catch (e) {
+            stopTrackingOperatorsLoad()
             store.dispatch.operators.setErrorMessage('Cannot retrieve operators')
             store.dispatch.operators.setOperatorsLoaded(true)
             store.dispatch.operators.setLoading(false)
@@ -466,6 +472,8 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
       // pending realtime events are older than the data loaded now
       realtimeBatcher.flush()
       buildOperators(store.getState().operators)
+      // events newer than the data loaded, and connected calls of the queues
+      operatorsBuilt()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isUserEndpointsLoaded, isGroupsLoaded, isExtensionsLoaded, isAvatarsLoaded, isFavoritesLoaded])

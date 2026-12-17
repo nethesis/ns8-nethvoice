@@ -229,6 +229,7 @@ export const createRealtimeBatcher = ({
     const operatorsState = getState()?.operators || {}
     const storeExtensions = operatorsState.extensions || {}
     const storeOperators = operatorsState.operators || {}
+    const storeUserEndpoints = operatorsState.userEndpoints || {}
     const batch: any = { extensions: {}, conversations: {}, mainPresence: {} }
     // operators with conversations in the events: derived again from their extensions
     const touchedOperators = new Set<string>()
@@ -283,9 +284,14 @@ export const createRealtimeBatcher = ({
       })
     }
 
+    // the main presence of the operators and of the user endpoints they are built from
     mainPresence.forEach((presence, operatorName) => {
       const op = storeOperators[operatorName]
-      if (op && op.mainPresence !== presence) {
+      const userEndpoint = storeUserEndpoints[operatorName]
+      if (
+        (op && op.mainPresence !== presence) ||
+        (userEndpoint && userEndpoint.mainPresence !== presence)
+      ) {
         batch.mainPresence[operatorName] = presence
         changed = true
       }
