@@ -8,8 +8,10 @@ package methods
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -1301,5 +1303,231 @@ func TestAlignRecordingRowsWithCalls_KeepsRowsWithoutLinkedidInPlace(t *testing.
 	}
 	if !jsonEqual(ids, []interface{}{"L1.1", "S.1", "L2.1"}) {
 		t.Fatalf("expected the All view order L1.1, S.1, L2.1, got %v", ids)
+	}
+}
+
+func serveHistoryFixture(t *testing.T, body []byte) (func(query string) (int, []map[string]interface{}), func()) {
+	t.Helper()
+	router, cleanup := setupHistoryArtifactTest(t, func([]string, []string) ([]SummaryListItem, error) {
+		return nil, nil
+	})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	configuration.Config.V1ApiEndpoint = strings.TrimPrefix(upstream.URL, "http://")
+
+	fetch := func(query string) (int, []map[string]interface{}) {
+		w := httptest.NewRecorder()
+		req, _ := http.NewRequest("GET", "/history/calls?username=alice&from=20261217&to=20261217&"+query, nil)
+		router.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d: %s", query, w.Code, w.Body.String())
+		}
+		var response struct {
+			Count int                      `json:"count"`
+			Rows  []map[string]interface{} `json:"rows"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+			t.Fatalf("%s: decode: %v", query, err)
+		}
+		return response.Count, response.Rows
+	}
+	return fetch, func() {
+		upstream.Close()
+		cleanup()
+	}
+}
+
+func readHistoryFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	body, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+func historyLinkedIDs(rows []map[string]interface{}) []interface{} {
+	ids := make([]interface{}, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row["linkedid"])
+	}
+	return ids
+}
+
+func assertRecordingRowsMatchAllView(t *testing.T, fixture []byte, all, recording []map[string]interface{}) {
+	t.Helper()
+	var upstream struct {
+		Rows []map[string]interface{} `json:"rows"`
+	}
+	if err := json.Unmarshal(fixture, &upstream); err != nil {
+		t.Fatal(err)
+	}
+	recordedLeg := func(uniqueID, file interface{}) bool {
+		for _, leg := range upstream.Rows {
+			if leg["uniqueid"] == uniqueID && leg["disposition"] == "ANSWERED" && leg["recordingfile"] == file && file != "" {
+				return true
+			}
+		}
+		return false
+	}
+	ignored := map[string]bool{"uniqueid": true, "recordingfile": true, "interactions": true, "interactionsCount": true}
+	allByID := map[interface{}]map[string]interface{}{}
+	for _, row := range all {
+		allByID[row["linkedid"]] = row
+	}
+	for _, row := range recording {
+		base := allByID[row["linkedid"]]
+		if base == nil {
+			t.Fatalf("call %v is not in the All view", row["linkedid"])
+		}
+		for field := range base {
+			if !ignored[field] && !jsonEqual(base[field], row[field]) {
+				t.Fatalf("call %v field %s: All %v, Recording %v", row["linkedid"], field, base[field], row[field])
+			}
+		}
+		for field := range row {
+			if _, ok := base[field]; !ok && !ignored[field] {
+				t.Fatalf("call %v has field %s that the All view does not have", row["linkedid"], field)
+			}
+		}
+		if !recordedLeg(row["uniqueid"], row["recordingfile"]) {
+			t.Fatalf("call %v: uniqueid %v with %v is not an answered recorded leg", row["linkedid"], row["uniqueid"], row["recordingfile"])
+		}
+		if legs, ok := row["interactions"].([]interface{}); ok {
+			for _, item := range legs {
+				leg := item.(map[string]interface{})
+				if leg["disposition"] != "ANSWERED" || strings.TrimSpace(fmt.Sprint(leg["recordingfile"])) == "" {
+					t.Fatalf("call %v lists a leg that was not recorded: %v", row["linkedid"], leg)
+				}
+			}
+		}
+	}
+}
+
+func TestGetFilteredHistory_RecordingOnRealSwitchboardCalls(t *testing.T) {
+	fixture := readHistoryFixture(t, "history_recording_switchboard.json")
+	fetch, cleanup := serveHistoryFixture(t, fixture)
+	defer cleanup()
+
+	_, all := fetch("callType=switchboard&pageSize=50&artifact=all")
+	count, recording := fetch("callType=switchboard&pageSize=50&artifact=recording")
+
+	want := []interface{}{"1797511225.14934", "1797511171.14920", "1797511019.14909"}
+	if count != 3 || !jsonEqual(historyLinkedIDs(recording), want) {
+		t.Fatalf("expected %v (count 3), got %v (count %d)", want, historyLinkedIDs(recording), count)
+	}
+	assertRecordingRowsMatchAllView(t, fixture, all, recording)
+	queueCall := recording[1]
+	if queueCall["uniqueid"] != "1797511171.14920" || queueCall["recordingfile"] != "exten-202-210-20261217-133940-140.wav" || queueCall["dst"] != "202" {
+		t.Fatalf("queue call recorded on the queue side: got uniqueid %v, file %v, dst %v", queueCall["uniqueid"], queueCall["recordingfile"], queueCall["dst"])
+	}
+}
+
+func TestGetFilteredHistory_RecordingOnRealPersonalCalls(t *testing.T) {
+	fixture := readHistoryFixture(t, "history_recording_personal.json")
+	fetch, cleanup := serveHistoryFixture(t, fixture)
+	defer cleanup()
+
+	_, all := fetch("callType=user&pageSize=50&artifact=all")
+	_, recording := fetch("callType=user&pageSize=50&artifact=recording")
+
+	want := []interface{}{"1797511225.14934", "1797511019.14909"}
+	if !jsonEqual(historyLinkedIDs(recording), want) {
+		t.Fatalf("expected %v, got %v", want, historyLinkedIDs(recording))
+	}
+	assertRecordingRowsMatchAllView(t, fixture, all, recording)
+}
+
+func TestGetFilteredHistory_RecordingOldestFirst(t *testing.T) {
+	var upstream struct {
+		Count int                      `json:"count"`
+		Rows  []map[string]interface{} `json:"rows"`
+	}
+	if err := json.Unmarshal(readHistoryFixture(t, "history_recording_switchboard.json"), &upstream); err != nil {
+		t.Fatal(err)
+	}
+	for i, j := 0, len(upstream.Rows)-1; i < j; i, j = i+1, j-1 {
+		upstream.Rows[i], upstream.Rows[j] = upstream.Rows[j], upstream.Rows[i]
+	}
+	fixture, _ := json.Marshal(upstream)
+	fetch, cleanup := serveHistoryFixture(t, fixture)
+	defer cleanup()
+
+	_, all := fetch("callType=switchboard&pageSize=50&sort=time%20asc&artifact=all")
+	_, recording := fetch("callType=switchboard&pageSize=50&sort=time%20asc&artifact=recording")
+
+	recorded := map[interface{}]bool{"1797511225.14934": true, "1797511171.14920": true, "1797511019.14909": true}
+	var expected []interface{}
+	for _, row := range all {
+		if recorded[row["linkedid"]] {
+			expected = append(expected, row["linkedid"])
+		}
+	}
+	if !jsonEqual(historyLinkedIDs(recording), expected) {
+		t.Fatalf("expected the All view order %v, got %v", expected, historyLinkedIDs(recording))
+	}
+	assertRecordingRowsMatchAllView(t, fixture, all, recording)
+}
+
+func TestGetFilteredHistory_RecordingPagination(t *testing.T) {
+	fetch, cleanup := serveHistoryFixture(t, readHistoryFixture(t, "history_recording_switchboard.json"))
+	defer cleanup()
+
+	_, full := fetch("callType=switchboard&pageSize=50&artifact=recording")
+	var paged []map[string]interface{}
+	for page := 1; page <= 3; page++ {
+		count, rows := fetch(fmt.Sprintf("callType=switchboard&pageSize=1&pageNum=%d&artifact=recording", page))
+		if count != 3 || len(rows) != 1 {
+			t.Fatalf("page %d: expected 1 of 3 rows, got %d of %d", page, len(rows), count)
+		}
+		paged = append(paged, rows...)
+	}
+	if !jsonEqual(historyLinkedIDs(paged), historyLinkedIDs(full)) {
+		t.Fatalf("pages %v differ from the full list %v", historyLinkedIDs(paged), historyLinkedIDs(full))
+	}
+	if count, rows := fetch("callType=switchboard&pageSize=1&pageNum=4&artifact=recording"); count != 3 || len(rows) != 0 {
+		t.Fatalf("page after the last: expected no rows of 3, got %d of %d", len(rows), count)
+	}
+}
+
+func TestGetFilteredHistory_RecordingDropsAudioTestCalls(t *testing.T) {
+	fetch, cleanup := serveHistoryFixture(t, []byte(`{"count":2,"rows":[
+		{"linkedid":"E1","uniqueid":"E1.1","time":300,"lastapp":"Playback","disposition":"ANSWERED","src":"202","cnum":"202","dst":"*41","recordingfile":"echo.wav"},
+		{"linkedid":"D1","uniqueid":"D1.1","time":200,"lastapp":"Dial","disposition":"ANSWERED","src":"200","cnum":"200","dst":"202","recordingfile":"d.wav"}
+	]}`))
+	defer cleanup()
+
+	count, rows := fetch("callType=user&pageSize=50&artifact=recording&audioTest=*41")
+	if count != 1 || len(rows) != 1 || rows[0]["linkedid"] != "D1" {
+		t.Fatalf("expected only D1, got %v (count %d)", historyLinkedIDs(rows), count)
+	}
+}
+
+func TestFilterHistoryRowsByArtifact_RecordingQueueBranches(t *testing.T) {
+	collapse := func(rows []map[string]interface{}) []map[string]interface{} {
+		filtered, err := filterHistoryRowsByArtifact(nil, historyArtifactRecording, true, rows)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return collapseHistoryRowsByLinkedid(filtered)
+	}
+
+	twoQueueLegs := collapse([]map[string]interface{}{
+		{"linkedid": "Q", "uniqueid": "Q.1", "time": float64(100), "lastapp": "Queue", "disposition": "ANSWERED", "dst": "401", "recordingfile": "q.wav"},
+		{"linkedid": "Q", "uniqueid": "Q.2", "time": float64(101), "lastapp": "Queue", "disposition": "ANSWERED", "dst": "401", "recordingfile": "q.wav"},
+		{"linkedid": "Q", "uniqueid": "Q.3", "time": float64(102), "lastapp": "Dial", "disposition": "ANSWERED", "dst": "202", "recordingfile": ""},
+	})
+	if len(twoQueueLegs) != 1 || twoQueueLegs[0]["recordingfile"] != "q.wav" || (twoQueueLegs[0]["uniqueid"] != "Q.1" && twoQueueLegs[0]["uniqueid"] != "Q.2") {
+		t.Fatalf("two recorded queue legs: expected one playable row, got %+v", twoQueueLegs)
+	}
+
+	queueAndAgent := collapse([]map[string]interface{}{
+		{"linkedid": "R", "uniqueid": "R.1", "time": float64(100), "lastapp": "Queue", "disposition": "ANSWERED", "dst": "401", "recordingfile": "q.wav"},
+		{"linkedid": "R", "uniqueid": "R.2", "time": float64(101), "lastapp": "Dial", "disposition": "ANSWERED", "dst": "202", "recordingfile": "a.wav"},
+	})
+	if len(queueAndAgent) != 1 || queueAndAgent[0]["uniqueid"] != "R.2" || queueAndAgent[0]["recordingfile"] != "a.wav" {
+		t.Fatalf("queue and agent both recorded: expected the agent leg, got %+v", queueAndAgent)
 	}
 }
