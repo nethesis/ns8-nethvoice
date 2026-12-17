@@ -10,6 +10,7 @@ from .telemetry import CHAT_CONFIGURATION_ERRORS, error_info
 
 
 LOG = logging.getLogger(__name__)
+CONSULTATION_SECONDS = 60
 CHAT_REPLY_SECONDS = 20
 
 
@@ -85,6 +86,10 @@ class Consultation:
 
 
 class CapacityExceeded(Exception):
+    pass
+
+
+class ChatUnavailable(ValueError):
     pass
 
 
@@ -167,7 +172,7 @@ class Consultations:
                 return {'outcome': 'unavailable'}
             c = Consultation(call, destination, recipient, reason.strip(), candidate,
                              recipient_name=recipient_name, requested_turn=requested_turn, retry=retry,
-                             deadline=min(call.deadline, time.monotonic() + 60))
+                             deadline=min(call.deadline, time.monotonic() + CONSULTATION_SECONDS))
             call.voicemail_offer = None
             call.consultation_retry = None
             call.consultation = c
@@ -221,6 +226,8 @@ class Consultations:
             await c.caller.adapter.consultation_say(instruction, data)
 
     async def run(self, c):
+        from .consultation_transport import ConsultationNotSent
+
         try:
             async with asyncio.timeout_at(c.deadline) as c.budget:
                 if not c.owns_request():
@@ -248,10 +255,21 @@ class Consultations:
                     c.state = 'chat'
                     c.stage = 'chat'
                     self.emit(c, 'chat')
-                    try_phone = await self.chat(c)
+                    try:
+                        try_phone = await self.chat(c)
+                    except (CapacityExceeded, ChatUnavailable, TimeoutError, ConsultationNotSent) as error:
+                        # A timed-out POST may already have delivered the invitation.
+                        if (c.chat_started or c.chat_opened or c.phone_attempted
+                                or not (isinstance(error, (CapacityExceeded, ChatUnavailable)) or c.invitation_not_sent)
+                                or not config['phone'] or not self.can_ring(c.recipient)):
+                            raise
+                        try_phone = True
                     if try_phone:
                         c.state = 'pending'
                         await self.close_chat(c)
+                        # Ringing and clarification share one fresh phone budget.
+                        c.deadline = min(c.caller.deadline, time.monotonic() + CONSULTATION_SECONDS)
+                        c.budget.reschedule(c.deadline)
                 elif not try_phone:
                     c.failure_reason = 'consultation_recipient_unavailable'
                 if try_phone and c.state not in TERMINAL:
@@ -507,7 +525,7 @@ class Consultations:
                 await self.resolve(c, 'cancelled', speak=False)
                 return
             if not recipient['chat_allowed']:
-                raise ValueError('chat_denied')
+                raise ChatUnavailable('chat_denied')
         async with consultation_step('chat_send'):
             # Keep reply polls and their prompt generations in sync.
             async with c.chat_transport_lock:
@@ -530,7 +548,7 @@ class Consultations:
         import copy
         import uuid
         if not (await self.current(c))['chat_allowed']:
-            raise ValueError('chat_unavailable')
+            raise ChatUnavailable('chat_unavailable')
         if not self.runtime.capacity_available('chat'):
             raise CapacityExceeded()
         conversation = ChatConversation(c.caller.assistant_snapshot, c.caller.assistant_binding, c)

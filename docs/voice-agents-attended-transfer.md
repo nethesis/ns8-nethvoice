@@ -56,7 +56,9 @@ recipient is online and idle and sends no reply within 20 seconds, close the
 chat and ring for up to 20 seconds after checking availability again. Any
 reply keeps the consultation in chat. If the recipient cannot ring at either
 check, keep using chat. Without chat permission, try the phone directly if
-available. Never reopen chat after a phone attempt. An explicit decline is terminal. DND permits chat
+available. Also try the phone if chat capacity is exhausted, the opening
+times out or the gateway confirms the invitation was never sent. An uncertain
+delivery stops the attempt. Never reopen chat after a phone attempt. An explicit decline is terminal. DND permits chat
 but forbids a new ring; a chat acceptance asks the colleague to become available
 and accept again within the original deadline. Forwarding and voicemail routes
 are excluded: the generated route dials only the person's native PJSIP devices,
@@ -66,8 +68,9 @@ The colleague may accept, decline, return a message or ask one question. The
 Receptionist temporarily resumes the caller conversation for that question and
 returns one bounded answer. A final decision may supersede the question. Hold
 music continues without periodic spoken updates until a question or outcome
-is ready. The entire consultation shares one 60-second budget, bounded by the
-caller's remaining session.
+is ready. The consultation starts with 60 seconds. Switching from chat to a
+private phone consultation starts a fresh 60 seconds for ringing, conversation
+and clarification together. Neither deadline can exceed the caller's session.
 
 A phone answer or voicemail greeting is not acceptance. Backend actions require
 colleague input before a phone decision; the configured model interprets the

@@ -303,6 +303,81 @@ def test_private_transports_reject_nonlocal_or_injected_urls(url):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('failure', ['capacity', 'opening', 'not_sent', 'permission', 'uncertain', 'busy'])
+async def test_phone_fallback_requires_confirmed_non_delivery_and_idle_recipient(monkeypatch, failure):
+    from voice_agent.consultation_transport import ChatConversation, ConsultationNotSent
+    runtime, _, _, call, client = await prepared(chat=True)
+    coordinator = runtime.consultations
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
+    class FallbackPhone(Phone):
+        decision = 'decline'
+        rings = 0
+    coordinator.phone_factory = FallbackPhone
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        if failure == 'capacity':
+            monkeypatch.setattr(runtime, 'capacity_available', lambda channel: channel != 'chat')
+        elif failure == 'opening':
+            ChatConversation.opening.side_effect = TimeoutError
+        elif failure == 'permission':
+            client.recipient.return_value = dict(recipient(), chat_allowed=False)
+        elif failure == 'uncertain':
+            client.send.side_effect = TimeoutError
+        else:
+            client.send.side_effect = ConsultationNotSent
+            if failure == 'busy':
+                client.recipient.return_value = dict(recipient(), effective_presence='busy')
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 3)
+        expected = {'uncertain': 'timed_out', 'busy': 'failed'}.get(failure, 'declined')
+        assert c.state == expected
+        assert FallbackPhone.rings == (expected == 'declined')
+        assert client.send.await_count == (failure in ('not_sent', 'uncertain', 'busy'))
+        client.replies.assert_not_awaited()
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
+async def test_late_phone_answer_allows_clarification_past_chat_deadline(monkeypatch):
+    from voice_agent.consultation_transport import ChatConversation
+    runtime, _, _, call, client = await prepared(chat=True)
+    coordinator = runtime.consultations
+    call.assistant_snapshot['chat_model'] = 'synthetic-text-model'
+    monkeypatch.setattr('voice_agent.consultation.CHAT_REPLY_SECONDS', .01)
+    monkeypatch.setattr(ChatConversation, 'opening', AsyncMock(return_value='Accept?'))
+    call.deadline = time.monotonic() + 10
+
+    answer = AsyncMock(side_effect=lambda text: c.responses.put_nowait({'decision':'decline'}))
+
+    class LatePhone(Phone):
+        decision = 'question'
+        async def ring(self, seconds, connect_only=False):
+            self.answer = answer
+            await asyncio.sleep(original - time.monotonic() + .02)
+            return await super().ring(seconds, connect_only)
+
+    async def say(instruction, data=None, **kwargs):
+        if data and 'question' in data:
+            await coordinator.answer(call, 'The signed copy.')
+
+    coordinator.phone_factory = LatePhone
+    call.adapter.consultation_say.side_effect = say
+    try:
+        await coordinator.start(call, 'extension:203', 'reason')
+        c = call.consultation
+        original = c.deadline = time.monotonic() + .5
+        await coordinator.begin(call)
+        await asyncio.wait_for(c.task, 3)
+        assert c.state == 'declined' and c.deadline == call.deadline
+        answer.assert_awaited_once_with('The signed copy.')
+    finally:
+        await runtime.finish(call, 'completed')
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('case, outcome, rings', [
     ('silent', 'declined', 1), ('no_answer', 'unavailable', 1),
     ('provider_failure', 'unavailable', 1), ('reply', 'declined', 0),
