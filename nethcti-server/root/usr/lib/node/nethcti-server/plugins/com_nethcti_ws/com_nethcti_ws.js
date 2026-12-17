@@ -1522,8 +1522,26 @@ function queueMemberChanged(member) {
     wsServer.sockets.in(WS_ROOM.QUEUES_AST_EVT_CLEAR).emit(EVT_QUEUE_MEMBER_UPDATE, member.toJSON());
     // emits the event with hide numbers to all users with privacy enabled
     wsServer.sockets.in(WS_ROOM.QUEUES_AST_EVT_PRIVACY).emit(EVT_QUEUE_MEMBER_UPDATE, member.toJSON(privacyStrReplace));
+    emitToQManagerQueueRooms(member.getQueue(), EVT_QUEUE_MEMBER_UPDATE, member);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
+  }
+}
+
+function getQManagerQueueRoom(queueId, privacy) {
+  return 'qmanager_queue_' + (privacy ? 'privacy_' : 'clear_') + queueId;
+}
+
+function emitToQManagerQueueRooms(queueId, evtName, obj) {
+  var rooms = wsServer.sockets.adapter.rooms;
+  var clearRoom = getQManagerQueueRoom(queueId, false);
+  var privacyRoom = getQManagerQueueRoom(queueId, true);
+
+  if (rooms.has(clearRoom)) {
+    wsServer.sockets.in(clearRoom).emit(evtName, obj.toJSON());
+  }
+  if (rooms.has(privacyRoom)) {
+    wsServer.sockets.in(privacyRoom).emit(evtName, obj.toJSON(privacyStrReplace));
   }
 }
 
@@ -1958,6 +1976,7 @@ function queueChanged(queue) {
     wsServer.sockets.in(WS_ROOM.QUEUES_AST_EVT_CLEAR).emit(EVT_QUEUE_UPDATE, queue.toJSON());
     // emits the event with hide numbers to all users with privacy enabled
     wsServer.sockets.in(WS_ROOM.QUEUES_AST_EVT_PRIVACY).emit(EVT_QUEUE_UPDATE, queue.toJSON(privacyStrReplace));
+    emitToQManagerQueueRooms(queue.getQueue(), EVT_QUEUE_UPDATE, queue);
   } catch (err) {
     logger.log.error(IDLOG, err.stack);
   }
@@ -2468,6 +2487,15 @@ function doLogin(socket, obj) {
     // qmanager instances
     if (compAuthorization.authorizeQManagerUser(username) === true) {
       socket.join(WS_ROOM.QMANAGER_EVT);
+
+      if (compAuthorization.authorizeQueuesUser(username) !== true &&
+        compAuthorization.authorizeAdminQueuesUser(username) !== true) {
+
+        var qmanagerPrivacy = compAuthorization.isPrivacyEnabled(username) === true;
+        compAuthorization.getAllowedQManagerQueues(username).forEach(function (queueId) {
+          socket.join(getQManagerQueueRoom(queueId, qmanagerPrivacy));
+        });
+      }
     }
     // emits the event for a logged in client. This event is emitted when a user has been logged in by a websocket connection
     logger.log.info(IDLOG, 'emit event "' + EVT_WS_CLIENT_LOGGEDIN + '" for username "' + obj.accessKeyId + '"');
