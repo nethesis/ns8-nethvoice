@@ -18,7 +18,7 @@ $native=new class {
     public function extensions(): array { return [['id'=>'extension:203','name'=>'Test extension']]; }
     public function destination(string $id): string { return 'app-blackhole,hangup,1'; }
 };
-$keys=[];$projects=[];$available=['gpt-realtime-2.1','gpt-realtime-2','gpt-live-1','gpt-6-luna','gpt-6-sol'];
+$keys=[];$projects=[];$available=['gpt-realtime-2.1','gpt-realtime-2','gpt-live-1.1','gpt-6-luna','gpt-6-sol'];
 $discoveryError=null;
 $catalog=new ProviderCatalog(function($provider,$key,$project) use (&$keys,&$projects,&$available,&$discoveryError) {
     if ($discoveryError!==null) throw new RuntimeException($discoveryError);
@@ -62,7 +62,7 @@ ensure(end($keys)==='synthetic-unsaved-key','unsaved_key_precedence');
 rejected(fn()=>$service->models(['provider'=>'grok','binding_id'=>$trunk['binding_id']]),'invalid_provider');
 $draft=Service::emptyDraft();
 $draft['provider_binding_id']=$trunk['binding_id'];
-$draft['conversation']=['language'=>'en','voice'=>'marin','greeting'=>'Hello','instructions'=>'Speak briefly.','model'=>'gpt-live-1','options'=>ProviderCatalog::capabilities('openai')['models'][4]['defaults']];
+$draft['conversation']=['language'=>'en','voice'=>'marin','greeting'=>'Hello','instructions'=>'Speak briefly.','model'=>'gpt-live-1','options'=>ProviderCatalog::capabilities('openai')['models'][3]['defaults']];
 $draft['fallback_destination_id']='hangup';
 $first=$service->save(null,['name'=>'Model agent','draft'=>$draft],0,'synthetic-admin');
 $first=$service->publish($first['agent_id'],$first['revision'],'synthetic-admin');
@@ -89,7 +89,7 @@ foreach (['provider_catalog_unavailable','provider_permission_denied'] as $error
     ensure($edited['published']['conversation']['model']==='gpt-live-1','publish_does_not_require_discovery');
 }
 $discoveryError=null;
-$available=['gpt-live-1'];
+$available=['gpt-live-1.1'];
 $proof=$db->prepare('UPDATE asterisk.voice_agent_bindings SET webhook_verified_at=NOW(),webhook_verified_key_generation=? WHERE binding_id=?');
 $crypto=new \NethVoice\Agents\SecretStore();
 $markVerified=fn(string $id,string $key)=>$proof->execute([$crypto->webhookKeyGeneration('openai',$key),$id]);
@@ -185,7 +185,7 @@ $service->reconcileWebhookKeys();
 ensure($service->models($testInput)['webhook_check']==='signed_call_required' && end($keys)==='synthetic-environment-key','restored_key_available_without_stale_proof');
 ensure($readProjection($dedicated['binding_id'])===$dedicatedBefore,'key_restoration_preserves_dedicated_proof');
 putenv('VOICE_AGENT_SIP_LAB_ENABLED=false');
-ensure(array_column($service->models(['provider'=>'openai','binding_id'=>$trunk['binding_id']])['items'],'id')===['gpt-live-1'],'preview_catalog_only_live');
+ensure(array_column($service->models(['provider'=>'openai','binding_id'=>$trunk['binding_id']])['items'],'id')===['gpt-live-1.1'],'preview_catalog_only_live');
 rejected(fn()=>$service->configureWebhook($trunk['binding_id'],$trunk['revision'],'test-admin'),'sip_lab_required');
 $provisioned=$native->provisions;
 $liveTrunk=$service->saveTrunk(null,['name'=>'Live only','provider'=>'openai'],0,'synthetic-admin');

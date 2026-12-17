@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { currentModel, LIVE } from "../conversationModel";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -36,7 +37,7 @@ const unpublished = computed(() =>
 );
 const chatModelMissing = computed(() => {
   if (known.value?.model)
-    return !known.value.chat_model && known.value.model !== "gpt-live-1";
+    return !known.value.chat_model && currentModel(known.value.model) !== LIVE;
   // Older FreePBX images expose the model on the profile only.
   const published = props.agents?.find(
     (item) => item.agent_id === selected.value,
@@ -44,7 +45,7 @@ const chatModelMissing = computed(() => {
   return (
     !!published &&
     !published.chat_model &&
-    published.conversation?.model !== "gpt-live-1"
+    currentModel(published.conversation?.model) !== LIVE
   );
 });
 const chatDisabled = computed(() => props.catalog?.chat_enabled === false);

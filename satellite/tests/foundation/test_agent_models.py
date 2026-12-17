@@ -14,7 +14,7 @@ def snapshot(model='gpt-realtime-2.1'):
     value=json.loads((CONTRACT/'published-v8.example.json').read_text())
     value['contract_version']=8
     value['conversation'].update(model=model, voice='marin', options=None)
-    if model=='gpt-live-1':
+    if model in ('gpt-live-1','gpt-live-1.1'):
         value['conversation']['options']={
             'backend_model':'gpt-6-luna', 'backend_instructions':'Use only approved tools.',
             'reasoning_effort':'medium', 'verbosity':'low', 'service_tier':'default',
@@ -22,10 +22,10 @@ def snapshot(model='gpt-realtime-2.1'):
     return value
 
 
-@pytest.mark.parametrize('model',['gpt-realtime-2.1','gpt-live-1'])
+@pytest.mark.parametrize('model',['gpt-realtime-2.1','gpt-live-1','gpt-live-1.1','gpt-realtime-2'])
 def test_v5_contract_and_php_python_agree(model):
     value=snapshot(model)
-    if model=='gpt-live-1':
+    if model in ('gpt-live-1','gpt-live-1.1'):
         value['conversation']['voice']='quartz'  # Live-only built-in voice.
     assert validate_snapshot(value)==value
     result=subprocess.run(['php',str(ROOT/'freepbx/tests/agents/validate.php')],
@@ -74,7 +74,8 @@ async def test_agent_model_wins_over_stale_trunk_and_is_detached():
     call=await admit(runtime)
     first['conversation']['options']['backend_model']='gpt-6-sol'
     first['conversation']['voice']='ash'
-    assert call.binding['model']=='gpt-live-1'
+    assert call.binding['model']=='gpt-live-1.1'
+    assert call.snapshot['conversation']['model']=='gpt-live-1'
     assert call.snapshot['conversation']['voice']=='marin'
     assert call.snapshot['conversation']['options']['backend_model']=='gpt-6-luna'
     await runtime.finish(call,'completed')

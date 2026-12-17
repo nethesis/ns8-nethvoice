@@ -54,7 +54,7 @@ test('agent owns model, Live voice and advanced settings across save/reload/publ
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   // Wait for the save: checking the mock right after the click was flaky.
   await expect(page.getByText('Draft saved',{exact:true})).toBeVisible();
-  expect(profiles.receptionist.draft.conversation).toMatchObject({model:'gpt-live-1',voice:'quartz',options:{backend_model:'gpt-6-sol',reasoning_effort:'high',verbosity:'medium',service_tier:'priority',max_output_tokens:4096}});
+  expect(profiles.receptionist.draft.conversation).toMatchObject({model:'gpt-live-1.1',voice:'quartz',options:{backend_model:'gpt-6-sol',reasoning_effort:'high',verbosity:'medium',service_tier:'priority',max_output_tokens:4096}});
   expect(profiles.second.draft.conversation.model).toBe('gpt-realtime-2.1');
   await page.reload();
   await expect(field(page,'Voice model')).toHaveValue(/GPT Live 1/);
@@ -62,7 +62,7 @@ test('agent owns model, Live voice and advanced settings across save/reload/publ
   await expect(page.getByLabel('Maximum answer length',{exact:true})).toHaveValue('4096');
   await page.getByRole('button',{name:'Publish',exact:true}).click();
   await expect(page).toHaveURL(/#\/agents$/);
-  expect(profiles.receptionist.published).toMatchObject({contract_version:8,conversation:{model:'gpt-live-1',voice:'quartz'}});
+  expect(profiles.receptionist.published).toMatchObject({contract_version:8,conversation:{model:'gpt-live-1.1',voice:'quartz'}});
   await page.goto('./#/agents/receptionist');
   await advanced(page);
   await page.setViewportSize({width:390,height:844});
@@ -104,7 +104,7 @@ test('changing model drops incompatible voice and options; trunk editor has no m
   await setup(page);await page.goto('./#/agents/receptionist');
   await choose(page,'Voice model',/^GPT Live 1/);
   await choose(page,'Voice','Quartz');
-  await choose(page,'Voice model',/^GPT Realtime 2\s*Previous version/);
+  await choose(page,'Voice model',/^GPT Realtime 2\.1\s*Best quality/);
   await expect(field(page,'Voice')).not.toHaveValue(/Quartz/);
   await expect(page.getByRole('button',{name:/^Advanced settings of /})).toHaveCount(0);
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
@@ -137,6 +137,19 @@ test('voice and companion models have separate dropdowns',async({page})=>{
   await advanced(page);
   await expect(field(page,'Text model')).toHaveValue(/GPT-6 Luna/);
   await choose(page,'Text model',/^GPT-6 Sol/);
-  await choose(page,'Voice model',/^GPT Realtime 2\s*Previous version/);
+  await choose(page,'Voice model',/^GPT Realtime 2\.1\s*Best quality/);
   await expect(field(page,'Text model')).toHaveCount(0);
+});
+
+test('editing a legacy Live agent preserves custom backend settings', async ({page}) => {
+  const profiles = await setup(page);
+  const model = live.items.find((item:any) => item.adapter === 'live');
+  const options = {...model.defaults, backend_model:'gpt-6-sol', backend_instructions:'Use only approved routing tools.'};
+  Object.assign(profiles.receptionist.draft.conversation, {model:'gpt-live-1', options});
+  await page.goto('./#/agents/receptionist');
+  await expect(field(page,'Voice model')).toHaveValue(/GPT Live 1\.1/);
+  await choose(page,'Voice','Quartz');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await expect(page.getByText('Draft saved',{exact:true})).toBeVisible();
+  expect(profiles.receptionist.draft.conversation).toMatchObject({voice:'quartz', options});
 });

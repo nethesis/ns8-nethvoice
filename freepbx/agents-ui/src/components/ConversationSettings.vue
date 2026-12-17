@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { currentModel, LIVE } from "../conversationModel";
 import { computed, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
@@ -28,7 +29,6 @@ const emit = defineEmits<{
   clearError: [key: string];
 }>();
 const { t, te } = useI18n();
-const LIVE = "gpt-live-1";
 const models = useQuery({
   queryKey: [
     "conversation-models",
@@ -46,7 +46,7 @@ const usable = (item: ConversationModel) =>
   props.sipLab || item.adapter === "live";
 const items = computed(() => (models.data.value?.items || []).filter(usable));
 const selected = computed(() =>
-  items.value.find((item) => item.id === props.modelValue.model),
+  items.value.find((item) => item.id === currentModel(props.modelValue.model)),
 );
 const voices = useQuery({
   queryKey: [
@@ -72,7 +72,7 @@ const modelOptions = computed(() => [
   ...(props.modelValue.model && !selected.value
     ? [
         {
-          id: props.modelValue.model,
+          id: currentModel(props.modelValue.model) || props.modelValue.model,
           label:
             props.modelValue.model +
             (models.data.value ? " (" + t("modelUnavailable") + ")" : ""),
@@ -117,7 +117,7 @@ const savedUnavailable = computed(
 );
 function chooseModel(value: string) {
   const item = items.value.find((item) => item.id === value);
-  if (!item || value === props.modelValue.model) return;
+  if (!item || value === currentModel(props.modelValue.model)) return;
   emit("clearError", "model");
   emit("update:modelValue", {
     ...props.modelValue,
@@ -223,7 +223,7 @@ const option = (key: string) => String(props.modelValue.options?.[key] ?? "");
   <div v-else class="flex flex-col gap-6" :aria-busy="models.isFetching.value">
     <div data-field="model">
       <FieldCombobox
-        :model-value="modelValue.model || ''"
+        :model-value="currentModel(modelValue.model) || ''"
         :label="t('voiceModel')"
         :invalid-message="errors?.model"
         :options="modelOptions"
@@ -326,7 +326,7 @@ const option = (key: string) => String(props.modelValue.options?.[key] ?? "");
       kind="warning"
       :title="
         t(
-          sipLab || modelValue.model === LIVE
+          sipLab || currentModel(modelValue.model) === LIVE
             ? 'savedModelUnavailable'
             : 'agentEditor.sipModelUnavailable',
         )

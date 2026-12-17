@@ -272,7 +272,7 @@
   "error": {
     "provider_catalog_unavailable": "Il provider non è disponibile. Riprova a verificare la credenziale.",
     "provider_permission_denied": "Questa chiave non ha il permesso di elencare i modelli.",
-    "sip_lab_required": "I modelli SIP Realtime sono sperimentali e non sono attivi su questo sistema. Seleziona GPT Live 1.",
+    "sip_lab_required": "I modelli SIP Realtime sono sperimentali e non sono attivi su questo sistema. Seleziona GPT Live 1.1.",
     "consultation_assistant_unavailable": "Pubblica prima un assistente interno disponibile.",
     "consultation_chat_model_required": "Imposta un modello di testo sull’assistente interno prima di abilitare la consultazione in chat.",
     "consultation_chat_model_unsupported": "Scegli un modello di testo per la consultazione in chat.",
@@ -775,18 +775,18 @@
     "greetingHelp": "Cosa dice l'agente quando risponde. Lascia vuoto per far salutare il chiamante con parole sue.",
     "chatModel": "ID del modello per la chat",
     "chatModelPlaceholder": "es. gpt-6-luna",
-    "chatModelHelp": "Modello di testo di questo provider che risponde alle consultazioni in chat. Lascia vuoto per usare il modello di testo di GPT Live 1. I modelli solo voce richiedono un modello di testo separato per la chat.",
+    "chatModelHelp": "Modello di testo di questo provider che risponde alle consultazioni in chat. Lascia vuoto per usare il modello di testo di GPT Live 1.1. I modelli solo voce richiedono un modello di testo separato per la chat.",
     "selectTrunkTitle": "Seleziona un trunk del provider",
     "selectTrunkHelp": "I modelli vocali e le voci dipendono dal trunk del provider. Selezionalo in @:{'generalSettings'}.",
     "liveExperimental": "Sperimentale: le chiamate usano la connessione WebSocket del servizio degli agenti.",
-    "sipModelUnavailable": "Il modello salvato è un modello SIP Realtime sperimentale, non attivo su questo sistema. Seleziona GPT Live 1 per pubblicare l'agente.",
+    "sipModelUnavailable": "Il modello salvato è un modello SIP Realtime sperimentale, non attivo su questo sistema. Seleziona GPT Live 1.1 per pubblicare l'agente.",
     "advancedSettingsOf": "Impostazioni avanzate di {model}",
     "modelHints": {
       "gpt_realtime_2_1": "Qualità migliore, costo più alto",
       "gpt_realtime_2_1_mini": "Buona qualità, costo inferiore",
       "gpt_realtime_2": "Versione precedente",
       "gpt_realtime_1_5": "Versione meno recente",
-      "gpt_live_1": "Risposte più rapide, modello di testo per le richieste complesse",
+      "gpt_live_1_1": "Risposte più rapide, modello di testo per le richieste complesse",
       "grok": "Il modello lo sceglie Grok"
     },
     "live": {
@@ -863,7 +863,7 @@
       "phone": "Telefonata",
       "chat": "Messaggio in chat",
       "chatHelp": "Invia un messaggio al collega nella chat di NethVoice CTI. Il collega deve avere il permesso chat di NethVoice CTI.",
-      "chatNeedsModel": "Non disponibile: {name} non ha un modello di testo per la chat. Imposta il suo @:{'agentEditor.chatModel'} o usa GPT Live 1 come modello vocale.",
+      "chatNeedsModel": "Non disponibile: {name} non ha un modello di testo per la chat. Imposta il suo @:{'agentEditor.chatModel'} o usa GPT Live 1.1 come modello vocale.",
       "chatDisabled": "Abilita la chat NethVoice nelle integrazioni per usare la consultazione in chat."
     },
     "errors": {
@@ -892,7 +892,7 @@
       "conversation_required_voice": "Seleziona una voce",
       "conversation_required_instructions": "Inserisci le istruzioni di conversazione",
       "model_required": "Seleziona un modello vocale",
-      "sip_lab_required": "I modelli SIP Realtime sono sperimentali e non sono attivi su questo sistema. Seleziona GPT Live 1."
+      "sip_lab_required": "I modelli SIP Realtime sono sperimentali e non sono attivi su questo sistema. Seleziona GPT Live 1.1."
     },
     "serverErrors": {
       "fallback_managed_by_visualplan": "La destinazione alternativa si gestisce in VisualPlan.",
