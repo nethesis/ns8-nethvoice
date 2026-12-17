@@ -1,5 +1,7 @@
 import asyncio
 import json
+import os
+import threading
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
@@ -87,19 +89,26 @@ async def test_runtime_persists_usage_with_capture_disabled():
 
 @pytest.mark.asyncio
 async def test_slow_spool_does_not_block_audio_loop(tmp_path, monkeypatch):
-    import time
     monitor = Monitoring(MagicMock(), tmp_path)
-    real_fsync = __import__('os').fsync
+    loop = asyncio.get_running_loop()
+    release = threading.Event()
+    real_fsync = os.fsync
+
     def slow_fsync(fd):
-        time.sleep(.1)
+        # Only the audio loop can release this write while fsync is blocked.
+        loop.call_soon_threadsafe(release.set)
+        assert release.wait(5)
         real_fsync(fd)
+
     monkeypatch.setattr('os.fsync', slow_fsync)
     await monitor.start()
-    start = asyncio.get_running_loop().time()
-    monitor.emit(str(uuid.uuid4()), 'admitted')
-    await asyncio.sleep(.01)
-    assert asyncio.get_running_loop().time() - start < .07
-    await monitor.stop()
+    try:
+        assert monitor.emit(str(uuid.uuid4()), 'admitted')
+        await asyncio.wait_for(monitor.spool_queue.join(), 10)
+        assert release.is_set()
+        assert not monitor.spool_disabled
+    finally:
+        await monitor.stop()
 
 
 def test_response_observations_can_arrive_out_of_order():
