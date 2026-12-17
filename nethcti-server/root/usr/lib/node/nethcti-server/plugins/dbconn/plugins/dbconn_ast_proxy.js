@@ -1625,9 +1625,8 @@ function getAgentsStatsByList(members, cb, qlist) {
     var key = 'agentsstats|' + agents.slice().sort().join(',');
     sharedQuery(key, CACHE_ENABLED ? CACHE_TIMEOUT : 0, function (done) {
       logger.log.info(IDLOG, 'getAgentsStatsByList CACHE MISS for queue agent stats');
-      // the pause and login status when the queries start: the running pause
-      // or login is added to the durations only if the snapshot has it too,
-      // otherwise a new pause would start from the time of the previous one
+      // the pause and login status when the queries start, with their
+      // versions: see runningTime below
       var memberStatus = {};
       var mu, mq;
       for (mu in members) {
@@ -1635,7 +1634,9 @@ function getAgentsStatsByList(members, cb, qlist) {
         for (mq in members[mu]) {
           memberStatus[mu][mq] = {
             isInPause: !!(members[mu][mq] && members[mu][mq].isInPause === true),
-            isLoggedIn: !!(members[mu][mq] && members[mu][mq].isLoggedIn === true)
+            isLoggedIn: !!(members[mu][mq] && members[mu][mq].isLoggedIn === true),
+            pauseVersion: members[mu][mq] ? members[mu][mq].pauseVersion : undefined,
+            loginVersion: members[mu][mq] ? members[mu][mq].loginVersion : undefined
           };
         }
       }
@@ -1652,6 +1653,10 @@ function getAgentsStatsByList(members, cb, qlist) {
       async.parallel(functs, function (err, results) {
         if (!err && results) {
           results.member_status = memberStatus;
+          // the time of the durations read: the snapshot time
+          results.snapshot_time = Math.round(new Date().getTime() / 1000);
+          // the time added since the snapshot to each running pause and login
+          results.reported = {};
         }
         done(err, results);
       });
@@ -1740,11 +1745,33 @@ function getAgentsStatsByList(members, cb, qlist) {
           }
           // pause durations
           var nowtime = Math.round(new Date().getTime() / 1000);
-          // in pause (or logged in) now and when the shared data was read
-          var stillIn = function (user, queue, prop) {
-            return members[user] && members[user][queue] && members[user][queue][prop] === true &&
-              data.member_status && data.member_status[user] && data.member_status[user][queue] &&
-              data.member_status[user][queue][prop] === true;
+          /*
+           * The time of the pause (or login) running at the snapshot time,
+           * to add to the closed ones of the shared data: the totals are
+           * computed at the snapshot time and only the time since then
+           * changes. That is added while the same pause (or login) is still
+           * running; once it ends, or another one starts, the totals stay at
+           * the last value returned until the next data, that has the exact
+           * values: they never go back and nothing is counted twice.
+           */
+          var runningTime = function (user, queue, prop, versionProp, lastIn, lastOut) {
+            var then = data.member_status && data.member_status[user] && data.member_status[user][queue];
+            // running at the snapshot for the member status and for the database too
+            if (!then || then[prop] !== true || !(lastIn > 0) || lastOut > lastIn) {
+              return 0;
+            }
+            var snapshotTime = data.snapshot_time || nowtime;
+            var time = Math.max(0, snapshotTime - lastIn);
+            var reported = sharedData.reported || (sharedData.reported = {});
+            var key = user + '\u0000' + queue + '\u0000' + prop;
+            var now = members[user] && members[user][queue];
+            if (now && now[prop] === true && now[versionProp] === then[versionProp]) {
+              var since = Math.max(0, nowtime - snapshotTime);
+              if (!(reported[key] >= since)) {
+                reported[key] = since;
+              }
+            }
+            return time + (reported[key] || 0);
           };
           for (u in data.pause_durations) {
             if (!ret[u]) {
@@ -1755,10 +1782,11 @@ function getAgentsStatsByList(members, cb, qlist) {
                 ret[u][q] = {};
               }
               ret[u][q].time_in_pause = data.pause_durations[u][q];
-              // check if the agent is currently in pause: in this case add
-              // current time passed from the last pause
-              if (stillIn(u, q, 'isInPause')) {
-                ret[u][q].time_in_pause += nowtime - data.pause_unpause[u][q].last_paused_time;
+              // the pause running at the snapshot time
+              var pauses = data.pause_unpause[u] && data.pause_unpause[u][q];
+              if (pauses) {
+                ret[u][q].time_in_pause += runningTime(u, q, 'isInPause', 'pauseVersion',
+                  pauses.last_paused_time, pauses.last_unpaused_time);
               }
             }
           }
@@ -1772,10 +1800,11 @@ function getAgentsStatsByList(members, cb, qlist) {
                 ret[u][q] = {};
               }
               ret[u][q].time_in_logon = data.logon_durations[u][q];
-              // check if the agent is currently logged-in: in this case add
-              // current time passed from the last logon
-              if (stillIn(u, q, 'isLoggedIn')) {
-                ret[u][q].time_in_logon += nowtime - data.login_logout[u][q].last_login_time;
+              // the login running at the snapshot time
+              var logins = data.login_logout[u] && data.login_logout[u][q];
+              if (logins) {
+                ret[u][q].time_in_logon += runningTime(u, q, 'isLoggedIn', 'loginVersion',
+                  logins.last_login_time, logins.last_logout_time);
               }
               // pause percentage of logon time
               if (ret[u][q].time_in_pause && ret[u][q].time_in_logon) {

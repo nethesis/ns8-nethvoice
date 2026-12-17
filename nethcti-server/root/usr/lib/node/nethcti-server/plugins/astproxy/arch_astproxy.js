@@ -161,7 +161,10 @@ module.exports = function(options, imports, register) {
           }
           allAgents[temp[m].getName()][q] = {
             isInPause: temp[m].isInPause(),
-            isLoggedIn: temp[m].isLoggedIn()
+            isLoggedIn: temp[m].isLoggedIn(),
+            // tell a running pause or login from a new one
+            pauseVersion: temp[m].getPauseVersion(),
+            loginVersion: temp[m].getLoginVersion()
           };
         }
       }

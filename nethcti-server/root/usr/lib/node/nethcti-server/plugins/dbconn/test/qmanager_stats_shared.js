@@ -337,7 +337,8 @@ function objectKeyCallers() {
 }
 
 // The running pause and login are added to the durations only if the shared data was read
-// with the same status: a pause started after it does not start at the previous pause.
+// with the same status: a pause started after it does not start at the previous pause, and
+// a login ended after it keeps the time counted until then.
 function memberStatusSnapshot() {
   const t = createDb();
   const got = [];
@@ -369,9 +370,9 @@ function memberStatusSnapshot() {
     assert.strictEqual(t.queries.length, 0);
     assert.strictEqual(at(1).time_in_pause, 60);
     assert.strictEqual(at(1).time_in_logon, 960);
-    // logged out since: the running login is not added
+    // logged out since: the login time counted until then stays
     t.db.getAgentsStatsByList(status(false, false), (err, res) => got.push({ err, res }), ['6000']);
-    assert.strictEqual(at(2).time_in_logon, 10);
+    assert.strictEqual(at(2).time_in_logon, 960);
     // new data with the pause started at 990 s: its time is added
     t.advance(20000);
     t.db.getAgentsStatsByList(status(true, true), (err, res) => got.push({ err, res }), ['6000']);
@@ -384,6 +385,111 @@ function memberStatusSnapshot() {
       assert.strictEqual(at(3).time_in_logon, 10 + 970);
       deq(t.errors, []);
       console.log('PASS: running pauses and logins are added only with the status of the shared data');
+
+      snapshotTotals();
+    });
+  });
+}
+
+// Within the cache lifetime the totals are those of the snapshot time plus the time since then
+// of the same running pause or login: unpause, re-pause, logout and re-login never make them
+// drop or count a time twice, and the next data has the exact values.
+function snapshotTotals() {
+  const t = createDb();
+  const got = [];
+  const st = { isInPause: true, isLoggedIn: true, pauseVersion: 1, loginVersion: 2 };
+  let version = 2;
+  const members = () => ({ 'LT 1': { '6000': Object.assign({}, st) } });
+  const read = () => {
+    t.db.getAgentsStatsByList(members(), (err, res) => got.push({ err, res }), ['6000']);
+    return got[got.length - 1] && got[got.length - 1].res && got[got.length - 1].res['LT 1']['6000'];
+  };
+  const answerAll = (pauseUnpause, loginLogout, pauseSecs, logonSecs) => {
+    const rows = (o, a, b) => Object.keys(o).map(ev => ({ last_time: o[ev] * 1000, queuename: '6000', agent: 'LT 1', event: ev }));
+    t.answer('`calls_taken`', null, []);
+    t.answer('"PAUSE","UNPAUSE"', null, rows(pauseUnpause));
+    t.answer('"REMOVEMEMBER","ADDMEMBER"', null, rows(loginLogout));
+    t.answer('RINGNOANSWER', null, []);
+    t.answer('b.event = "UNPAUSE"', null, pauseSecs.map(secs => ({ agent: 'LT 1', queue: '6000', secs })));
+    t.answer('b.event = "REMOVEMEMBER"', null, logonSecs.map(secs => ({ agent: 'LT 1', queue: '6000', secs })));
+    t.answer('AS caller', null, []);
+    t.findAll[t.findAll.length - 1].resolve([]);
+  };
+  const seen = [];
+  const check = (r, pause, logon, what) => {
+    assert.strictEqual(r.time_in_pause, pause, what + ': pause');
+    assert.strictEqual(r.time_in_logon, logon, what + ': login');
+    const prev = seen[seen.length - 1];
+    if (prev) {
+      assert.ok(r.time_in_pause >= prev.p && r.time_in_logon >= prev.l, what + ': totals never drop');
+    }
+    seen.push({ p: r.time_in_pause, l: r.time_in_logon });
+  };
+  // now 1000 s: in pause since 400 s (500 s of closed pauses before), logged in since 100 s
+  // (200 s of a closed login before)
+  read();
+  answerAll({ PAUSE: 400, UNPAUSE: 300 }, { ADDMEMBER: 100, REMOVEMEMBER: 50 }, [500, null], [200, null]);
+  setImmediate(() => {
+    check(got[0].res['LT 1']['6000'], 1100, 1100, 'snapshot');
+    assert.strictEqual(got[0].res['LT 1']['6000'].pause_percent, 100);
+    t.advance(5000);
+    check(read(), 1105, 1105, 'same pause and login');
+    // unpause at 1006 s
+    t.advance(1000);
+    st.isInPause = false; st.pauseVersion = ++version;
+    check(read(), 1105, 1106, 'unpause');
+    // re-pause at 1007 s: neither the new pause nor the time out of pause is added
+    t.advance(1000);
+    st.isInPause = true; st.pauseVersion = ++version;
+    check(read(), 1105, 1107, 're-pause');
+    // logout at 1008 s (it ends the pause too)
+    t.advance(1000);
+    st.isInPause = false; st.pauseVersion = ++version;
+    st.isLoggedIn = false; st.loginVersion = ++version;
+    const out = read();
+    check(out, 1105, 1107, 'logout');
+    assert.strictEqual(out.pause_percent, 100, 'pause percentage of the same totals');
+    // re-login at 1009 s
+    t.advance(1000);
+    st.isLoggedIn = true; st.loginVersion = ++version;
+    check(read(), 1105, 1107, 're-login');
+    assert.strictEqual(t.queries.length, 0, 'all from the shared data');
+    // the next data (now 1029 s) has the exact values, not lower than the ones returned
+    t.advance(20000);
+    read();
+    answerAll({ PAUSE: 1007, UNPAUSE: 1008 }, { ADDMEMBER: 1009, REMOVEMEMBER: 1008 }, [500, 606, 1], [200, 908, null]);
+    setImmediate(() => {
+      check(got[got.length - 1].res['LT 1']['6000'], 1107, 200 + 908 + 20, 'next data');
+
+      // a pause ended and started again between two reads: the same flags, another pause
+      const t2 = createDb();
+      const got2 = [];
+      const m = { isInPause: true, isLoggedIn: true, pauseVersion: 10, loginVersion: 11 };
+      const read2 = () => {
+        t2.db.getAgentsStatsByList({ 'LT 1': { '6000': Object.assign({}, m) } }, (err, res) => got2.push(res), ['6000']);
+        return got2[got2.length - 1] && got2[got2.length - 1]['LT 1']['6000'];
+      };
+      read2();
+      t2.answer('`calls_taken`', null, []);
+      t2.answer('"PAUSE","UNPAUSE"', null, [{ last_time: 900000, queuename: '6000', agent: 'LT 1', event: 'PAUSE' }]);
+      t2.answer('"REMOVEMEMBER","ADDMEMBER"', null, [{ last_time: 800000, queuename: '6000', agent: 'LT 1', event: 'ADDMEMBER' }]);
+      t2.answer('RINGNOANSWER', null, []);
+      t2.answer('b.event = "UNPAUSE"', null, [{ agent: 'LT 1', queue: '6000', secs: null }]);
+      t2.answer('b.event = "REMOVEMEMBER"', null, [{ agent: 'LT 1', queue: '6000', secs: null }]);
+      t2.answer('AS caller', null, []);
+      t2.findAll[0].resolve([]);
+      setImmediate(() => {
+        assert.strictEqual(got2[0]['LT 1']['6000'].time_in_pause, 100);
+        t2.advance(2000);
+        assert.strictEqual(read2().time_in_pause, 102);
+        t2.advance(8000);
+        m.pauseVersion = 12;
+        assert.strictEqual(read2().time_in_pause, 102, 'the time out of pause is not counted');
+        assert.strictEqual(read2().time_in_logon, 210, 'the same login goes on');
+        deq(t.errors, []);
+        deq(t2.errors, []);
+        console.log('PASS: totals at the snapshot time never drop and never count twice');
+      });
     });
   });
 }
