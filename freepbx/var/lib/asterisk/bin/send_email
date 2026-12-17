@@ -225,10 +225,13 @@ try:
     if SMTP_USERNAME:
         smtp.login(SMTP_USERNAME, SMTP_PASSWORD)
     
+    # smtplib only normalizes line endings when the message is a str.
+    # Encoding to bytes keeps bare LF, which strict servers reject
+    # (e.g. Exchange Online: 550 5.6.11 BareLinefeedsAreIllegal).
     smtp.sendmail(
         from_address,
         recipient_emails,
-        message.as_string().encode('utf-8')
+        re.sub(r'\r?\n', '\r\n', message.as_string()).encode('utf-8')
     )
 
     smtp.quit()
