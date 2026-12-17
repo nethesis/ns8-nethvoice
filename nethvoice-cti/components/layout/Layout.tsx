@@ -1165,7 +1165,12 @@ export const Layout: FC<LayoutProps> = ({ children }) => {
     store?.dispatch?.queues?.setQueueMember(queueMemberData)
     store?.dispatch?.queueManagerQueues?.setQueueMember(queueMemberData)
 
-    if (opMainExtension === mainextension && authStore.username && operatorsStore.operators) {
+    if (
+      opMainExtension === mainextension &&
+      authStore.username &&
+      operatorsStore.operators &&
+      profile?.macro_permissions?.queue_agent?.value
+    ) {
       retrieveQueues(authStore.username, mainextension, operatorsStore.operators)
     }
   })
