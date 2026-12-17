@@ -161,7 +161,7 @@ class Colleague:
                                 and presence.find(f"{MUC_USER}x/{MUC_USER}destroy") is not None):
                             yield room, "removed", ""
 
-    def receive(self, timeout=30, *, reconfirm=None, online=False):
+    def receive(self, timeout=30, *, reconfirm=None, online=False, busy=False):
         """Require both the invitation and automatic delivery, in either order."""
         if reconfirm != self.room:
             raise CTIError("unexpected consultation room")
@@ -179,6 +179,10 @@ class Colleague:
                 raise CTIError("assistant included a technical reply code")
             if reconfirm is not None:
                 pattern = r"ora sei disponibile|now available" if online else r"\b(?:DND|non disturbare)\b"
+                if busy:
+                    pattern = r"termina la chiamata|finish that call"
+                    if re.search(r"\b(?:DND|non disturbare)\b", body, re.I):
+                        raise CTIError("busy colleague received DND instructions")
                 if event == "message" and re.search(pattern, body, re.I):
                     return room
                 continue
