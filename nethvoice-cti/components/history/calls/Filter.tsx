@@ -85,6 +85,7 @@ const contentFilter = {
     { value: 'summary', label: 'Summary' },
     { value: 'transcription', label: 'Transcription' },
     { value: 'voicemail', label: 'Voicemail' },
+    { value: 'recording', label: 'Recording' },
   ],
 }
 
